@@ -570,9 +570,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   image HTTP profiles
   (OpenAI Image and Gemini native image — never selectable as Chat, Work, or
   Code turn drivers), SDK/RPC drivers (Claude Agent SDK, Codex app-server,
-  OpenCode, Pi, and Oh My Pi — whose driver discovers models but refuses
-  `acquire`, so its probe reports `unavailable` and it never reaches a
-  picker), and ACP-based agent CLIs
+  OpenCode, Pi, and [Oh My Pi](provider-runtimes.md#oh-my-pi)), and ACP-based agent CLIs
   (Kilo, Devin, Mistral Vibe, Kimi Code, Grok Build, Goose, GLM Agent, Gemini CLI,
   GitHub Copilot, Cline, Qwen Code, fx).
   OpenCode's minimum release, written session posture, tool-bridge
@@ -985,9 +983,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   Ollama) use `request-tool-calls`; Claude uses `sdk-tool-server`, the in-process tool
   server its Agent SDK connection owns; Codex uses `app-server-dynamic-tools`;
   OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
-  server registered with one session; Pi uses `session-tool-bridge`, a
-  loopback bridge its extension calls; Oh My Pi and image profiles
-  have none. Each transport is owned by the provider connection, so none writes
+  server registered with one session. Pi and Oh My Pi use `session-tool-bridge`.
+  Pi's extension calls a loopback bridge. Oh My Pi exchanges host tool calls
+  over its existing RPC connection. Image profiles have none. Each transport is owned by the provider connection, so none writes
   provider MCP or hook configuration.
   **Activity** reuses the fleet `activitySource` vocabulary: `session` with the
   event kinds the live session reports, or `none` when no session runs here.

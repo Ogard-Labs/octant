@@ -12,8 +12,8 @@ tools from plugins or MCP servers the person added are not listed.
 - **Transport.** Each runtime receives the same definitions through the channel
   its adapter verified: Claude Code through Octant's in-process MCP server,
   Codex as dynamic tools when a thread starts, OpenCode and ACP agents through
-  a private bridge, Pi through Octant's extension, and Octant Harness and model
-  endpoints in the request itself. See
+  a private bridge, Pi through Octant's extension, Oh My Pi through RPC
+  host tools, and Octant Harness and model endpoints in the request itself. See
   [Architecture: Process topology](../architecture.md#process-topology).
 - **Availability.** Only a provider that carries app-managed tools receives
   them: `capabilities.appManagedTools` is supported, or the model is verified

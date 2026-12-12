@@ -1,3 +1,4 @@
+import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import {
   acpAgentConfigurationKind,
   acpAgentCreateCommandKind,
@@ -118,9 +119,8 @@ export function createProviderFromDiscoveryCandidate(
           configuration: {
             kind: "oh-my-pi-rpc",
             binaryPath,
-            // Discovery only proves binary presence; the fail-closed runtime probe
-            // re-validates the pinned version before readiness is accepted.
-            supportedVersion: "17.2.1",
+            // Discovery proves presence. The runtime verifies compatibility before launch.
+            supportedVersion: OH_MY_PI_MINIMUM_VERSION,
           },
           enabled: options.enabled,
         },

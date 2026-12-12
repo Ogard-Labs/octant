@@ -565,12 +565,9 @@ governed by external stacks.
   than running it, and it ends the read's whole process group when the read settles.
   Process exec and fork stay allowed, a scoped exception to the rule that a readiness probe launches with no process exec or fork, because a
   configured path is routinely a launcher that starts the program that answers; a child inherits
-  the same profile. Three readiness launches stay unconfined, and each is expected to retain
-  confinement: `scanDescriptor`'s optional `authProbeArgs`, which reads the provider's credential
-  state out of the user's home against a candidate found on `PATH`; Claude's `auth status --json`
-  in `runProbe`; and the Oh My Pi connection check's RPC process in `ohMyPiProcess.ts`. Each bounds
-  its timeout and output and sanitizes its environment. Giving them a home they can read is a
-  readiness-probe question.
+  the same profile. Oh My Pi checks the connection through the same confined Chat launch as Pi,
+  with no native tools, a disposable session and a single Octant probe tool.
+  See [readiness probes](../design/provider-confinement.md) for the account paths and launch rules.
 - **Extension executable quarantine.** Executable components are quarantined until explicit trust
   (`packages/plugin-host/src/activation.ts`), then run only in supervised processes launched under
   `sandbox-exec` with `PATH=/usr/bin:/bin`, an explicit ready-handshake, bounded handshake bytes,

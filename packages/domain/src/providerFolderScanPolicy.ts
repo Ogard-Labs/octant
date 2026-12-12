@@ -41,6 +41,7 @@ const PROVIDER_ORDER: ReadonlyArray<DiscoveredFolderProvider> = [
   "codex",
   "opencode",
   "pi",
+  "oh-my-pi",
 ];
 
 const SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;

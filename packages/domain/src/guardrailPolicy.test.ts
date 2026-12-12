@@ -150,12 +150,13 @@ describe("guardrail levels", () => {
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "codex" })).toBe(false);
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "claude" })).toBe(false);
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "pi" })).toBe(false);
+    expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "oh-my-pi" })).toBe(false);
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "opencode" })).toBe(false);
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "mistral-vibe" })).toBe(false);
     expect(refusesFullAccessSandbox({ access: sandboxed, driverKind: "openai-compatible" })).toBe(
       false,
     );
-    for (const driverKind of ["oh-my-pi", undefined] as const) {
+    for (const driverKind of ["openai-image", undefined] as const) {
       expect(refusesFullAccessSandbox({ access: sandboxed, driverKind })).toBe(true);
     }
     // Without the choice, or below Full access, nothing refuses.
@@ -611,11 +612,12 @@ describe("which runtimes Octant Shield can review", () => {
       "codex",
       "opencode",
       "pi",
+      "oh-my-pi",
       "kilo",
     ]) {
       expect(shieldRoutesApprovals(kind as never), kind).toBe(true);
     }
-    for (const kind of ["oh-my-pi", "openai-image"]) {
+    for (const kind of ["openai-image", "gemini-video"]) {
       expect(shieldRoutesApprovals(kind as never), kind).toBe(false);
     }
   });

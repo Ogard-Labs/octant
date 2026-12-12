@@ -6,11 +6,17 @@ import { AggregateVersion, UtcTimestamp } from "./events";
  * The providers whose tools a person may block in Settings › Permissions ›
  * Blocked tools: each one has a way to keep a named tool from its runtime at
  * every level (Claude Code's `disallowedTools`, OpenCode's permission deny,
- * Codex's own configuration, Pi's tool list and Octant's approval bridge).
+ * Codex's own configuration, Pi and Oh My Pi's tool lists and Octant's approval bridge).
  * A provider with no such way is not offered, rather than listed and left
  * unenforced.
  */
-export const BlockableToolProvider = Schema.Literals(["claude", "codex", "opencode", "pi"]);
+export const BlockableToolProvider = Schema.Literals([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "oh-my-pi",
+]);
 export type BlockableToolProvider = typeof BlockableToolProvider.Type;
 
 /**

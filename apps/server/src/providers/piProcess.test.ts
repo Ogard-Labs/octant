@@ -97,6 +97,50 @@ describe("Pi process boundary", () => {
     );
   });
 
+  it("keeps Plan on the selected tools and picks up a later Oh My Pi sign-in", async () => {
+    const { base, root, home, binary, sandbox } = fixture();
+    const credentialPath = join(base, "agent.db");
+    mkdirSync(join(base, "skills"));
+    mkdirSync(join(base, "prompts"));
+    writeFileSync(join(base, "AGENTS.md"), "Project guidance");
+    mkdirSync(join(base, "extensions"));
+    writeFileSync(join(base, "extensions", "local.ts"), "export default function run() {}");
+    const confinement = makePiConfinementLive({
+      platform: "darwin",
+      sandboxPath: sandbox,
+      ownSetupPath: base,
+    });
+    const launch = () =>
+      Effect.runPromise(
+        confinement.prepare({
+          binaryPath: binary,
+          root,
+          piHome: home,
+          sessionDirectory: join(home, "sessions"),
+          sessionId: "plan",
+          ohMyPi: { supportedVersion: "19.5.1" },
+          mode: "work",
+          executionPolicy: "plan",
+          environment: { PI_CODING_AGENT_DIR: home },
+        }),
+      );
+    const before = await launch();
+    expect(before.environment.PI_AUTO_QA).toBe("0");
+    expect(before.args).toContain("read,grep,glob");
+    expect(before.args).toContain("--skill");
+    expect(before.args).toContain(join(base, "skills"));
+    expect(before.args).not.toContain(join(base, "extensions", "local.ts"));
+    const anonymous = String(before.environment.PI_CODING_AGENT_DIR);
+    expect(realpathSync(join(anonymous, "prompts"))).toBe(join(base, "prompts"));
+    expect(readFileSync(join(anonymous, "AGENTS.md"), "utf8")).toBe("Project guidance");
+    writeFileSync(join(anonymous, "agent.db"), "anonymous");
+    writeFileSync(credentialPath, "signed-in");
+    const after = await launch();
+    const linked = join(String(after.environment.PI_CODING_AGENT_DIR), "agent.db");
+    expect(realpathSync(linked)).toBe(realpathSync(credentialPath));
+    expect(readFileSync(join(anonymous, "agent.db"), "utf8")).toBe("anonymous");
+  });
+
   it("gives a Pi process only the credentials its model provider reads", () => {
     const host = {
       PATH: "/usr/bin",

@@ -67,16 +67,19 @@ describe("BlockedToolsSettings", () => {
     expect(screen.getByLabelText("Tool to block")).toHaveValue("apply_patch");
   });
 
-  it("unblocks a listed tool", async () => {
-    const { fake, change } = client(snapshot([{ provider: "pi", tool: "bash" }], 3), () => ({
+  it.each([
+    ["pi", "Pi"],
+    ["oh-my-pi", "Oh My Pi"],
+  ])("unblocks a listed tool for %s", async (provider, label) => {
+    const { fake, change } = client(snapshot([{ provider, tool: "bash" }], 3), () => ({
       kind: "blocked-tools-settings",
       settings: snapshot([], 4),
     }));
     const user = userEvent.setup();
     render(<BlockedToolsSettings client={fake} />);
-    await user.click(await screen.findByRole("button", { name: "Unblock bash for Pi" }));
+    await user.click(await screen.findByRole("button", { name: `Unblock bash for ${label}` }));
     expect(change).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "pi", tool: "bash", blocked: false, expectedVersion: 3 }),
+      expect.objectContaining({ provider, tool: "bash", blocked: false, expectedVersion: 3 }),
     );
     await waitFor(() =>
       expect(screen.getByText("No tool is blocked. Each provider runs its own.")).toBeVisible(),

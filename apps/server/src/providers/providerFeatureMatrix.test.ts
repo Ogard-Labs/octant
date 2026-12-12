@@ -198,7 +198,7 @@ const COLUMN_SOURCES: Readonly<Record<string, ReadonlyArray<ColumnSource>>> = {
       anchors: ["const outsideHarnessEndpointCeiling: ProviderCapabilities = {"],
     },
   ],
-  "Oh My Pi": [{ file: "ohMyPiDriver.ts", anchors: ["const capabilities = {"] }],
+  "Oh My Pi": [{ file: "piDriver.ts", anchors: ["const capabilities = {"] }],
 };
 
 const capabilityRows = tableRows(matrixSection, "Capability");

@@ -1,3 +1,4 @@
+import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import type {
   AgentEligibleModelRef,
   DiscoverySnapshot,
@@ -2014,7 +2015,7 @@ function ProviderRow(props: ProviderRowProps) {
                 {!isOhMyPi ? null : (
                   <div className="provider-card__facts provider-card__facts--oh-my-pi">
                     <span>Authentication: provider-owned Oh My Pi credentials</span>
-                    <span>Supported version: {props.instance.configuration.supportedVersion}</span>
+                    <span>Minimum version: {OH_MY_PI_MINIMUM_VERSION}</span>
                   </div>
                 )}
                 {!isOllama ? null : (
@@ -2504,10 +2505,7 @@ function guidance(
             : "Review unavailable capabilities before starting work."}
       </p>
     );
-  // Oh My Pi's probe reports `unavailable` after a successful discovery because
-  // turn execution refuses; an untrusted added ACP package reports `unavailable`
-  // when its deferred install script has not run yet. In both cases the host's
-  // own sentence is actionable, whereas generic binary-path advice would mislead.
+  // The host can explain a failed runtime check more precisely than binary-path advice.
   if (
     readiness === "unavailable" &&
     (driverKind === "oh-my-pi" || driverKind === "acp-agent") &&

@@ -376,14 +376,12 @@ describe("ProviderCatalogView", () => {
     expect(view.onOpenModelEndpoints).toHaveBeenCalledTimes(1);
   });
 
-  it("states modes and agent loop honestly, including a driver that runs no turns", () => {
+  it("offers checked Oh My Pi models with the same modes and agent loop as Pi", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Oh My Pi, /);
     const section = screen.getByRole("heading", { name: "What it can do" }).closest("section")!;
-    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("No");
-    expect(
-      within(section).getByText("Octant lists its models but does not start turns with it yet"),
-    ).toBeDefined();
+    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("Yes");
+    expect(within(section).getByText(/Runs its own agent loop/)).toBeDefined();
   });
 
   it.each([

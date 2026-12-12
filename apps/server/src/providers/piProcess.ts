@@ -1,6 +1,9 @@
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash } from "node:crypto";
+import { checkOhMyPiVersion, ohMyPiTools, ohMyPiLaunch, type OhMyPiLaunch } from "./ohMyPiLaunch";
+import { ohMyPiRpc } from "./ohMyPiRpc";
+import { readPiSessionHeader, samePiProject, ohMyPiAgentDirectory } from "./piNativeSessions";
 import { stopWindowsProcessTree } from "../process/windowsProcessTree";
 import { awsProfileReadPaths, providerHostEnvironment } from "./providerHostEnvironment";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -92,6 +95,7 @@ export interface PiConfinementPort {
     readonly network?: ProviderRuntimeProxiedNetwork;
     /** The folder through which Pi's own `ssh` reaches the Project's registered servers. */
     readonly servers?: ProviderServerAccess;
+    readonly ohMyPi?: OhMyPiLaunch;
     readonly binaryPath: string;
     readonly root: string;
     /** The Project's extra folders, granted what `root` is granted. */
@@ -138,6 +142,7 @@ export interface PiRpcConnection {
 
 export interface PiProcessPort {
   readonly start: (input: {
+    readonly ohMyPi?: OhMyPiLaunch;
     readonly binaryPath: string;
     readonly root: string;
     /** The Project's extra folders, granted what `root` is granted. */
@@ -779,22 +784,10 @@ function existingPiHistory(directory: string, sessionId: string, root: string): 
   const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     if (!fstatSync(descriptor).isFile()) return undefined;
-    const buffer = Buffer.alloc(8192);
+    const buffer = Buffer.alloc(64 * 1024);
     const length = readSync(descriptor, buffer, 0, buffer.length, 0);
-    const line = buffer.subarray(0, length).toString("utf8").split("\n")[0];
-    if (line === undefined) return undefined;
-    const header: unknown = JSON.parse(line);
-    if (
-      typeof header !== "object" ||
-      header === null ||
-      !("type" in header) ||
-      header.type !== "session" ||
-      !("id" in header) ||
-      header.id !== sessionId ||
-      !("cwd" in header) ||
-      header.cwd !== root
-    )
-      return undefined;
+    const header = readPiSessionHeader(buffer.subarray(0, length).toString("utf8"));
+    if (!header || header.id !== sessionId || !samePiProject(header.cwd, root)) return undefined;
     return path;
   } finally {
     closeSync(descriptor);
@@ -887,7 +880,11 @@ function prepareProviderOwnedLink(piHome: string, sourcePath: string, fileName: 
   if (!existsSync(sourcePath)) return;
   if (!existsSync(target) && !lstatExists(target)) {
     try {
-      symlinkSync(sourcePath, target);
+      symlinkSync(
+        sourcePath,
+        target,
+        process.platform === "win32" && statSync(sourcePath).isDirectory() ? "junction" : undefined,
+      );
     } catch (error) {
       // Windows lets a standard account create a file symlink only in
       // Developer Mode (EPERM otherwise); a hard link to the same file needs no
@@ -981,12 +978,16 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
   const platform = options.platform ?? process.platform;
   const sandboxPath =
     options.sandboxPath ?? (platform === "darwin" ? "/usr/bin/sandbox-exec" : "/usr/bin/bwrap");
-  const credentialPath = options.credentialPath ?? join(homedir(), ".pi/agent/auth.json");
-  const modelsPath = options.modelsPath ?? join(homedir(), ".pi/agent/models.json");
-  const ownSetupPath = options.ownSetupPath ?? join(homedir(), ".pi/agent");
   return {
     prepare: (input) =>
       Effect.gen(function* () {
+        const omp = input.ohMyPi;
+        const ownSetupPath =
+          options.ownSetupPath ?? (omp ? ohMyPiAgentDirectory() : join(homedir(), ".pi/agent"));
+        const credentialPath =
+          options.credentialPath ?? join(ownSetupPath, omp ? "agent.db" : "auth.json");
+        const modelsPath =
+          options.modelsPath ?? join(ownSetupPath, omp ? "models.yml" : "models.json");
         const invalid = validateBinary(input.binaryPath);
         if (invalid !== undefined) return yield* Effect.fail(invalid);
         if (!/^[A-Za-z0-9._-]+$/.test(input.sessionId)) {
@@ -1012,8 +1013,21 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           return yield* Effect.fail(
             failure("stale-resume", "Pi native history is missing or belongs to another Project."),
           );
+        if (
+          omp &&
+          !omp.probe &&
+          !input.resume &&
+          (yield* Effect.try({
+            try: () =>
+              readdirSync(sessionDirectory).some((name) =>
+                name.endsWith("_" + input.sessionId + ".jsonl"),
+              ),
+            catch: () => failure("stale-resume", "Oh My Pi session history is unavailable."),
+          }))
+        )
+          return yield* Effect.fail(failure("stale-resume", "Oh My Pi session already exists."));
         const tools = input.tools ?? [];
-        if (tools.length > 0 && input.toolBridge === undefined) {
+        if (!omp && tools.length > 0 && input.toolBridge === undefined) {
           return yield* Effect.fail(
             failure("invalid-configuration", "Pi app-managed tool bridge is missing."),
           );
@@ -1026,15 +1040,57 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
         const names = tools.map((tool) => tool.name);
         if (
           new Set(names).size !== names.length ||
-          names.some((name) => BUILT_IN_TOOL_NAMES.has(name))
+          names.some(
+            (name) =>
+              BUILT_IN_TOOL_NAMES.has(name) ||
+              (omp && (name === "glob" || input.blockedTools?.includes(name))),
+          )
         ) {
           return yield* Effect.fail(
             failure("invalid-configuration", "Pi app-managed tool name collides with a built-in."),
           );
         }
+        // An unsigned-in OMP creates its own database. Keep it separate so
+        // it never shadows the person's account after they sign in.
+        const ompHome =
+          omp && !piRunsOnOwnHome(input)
+            ? existsSync(credentialPath)
+              ? piHome
+              : yield* managedDirectory(join(piHome, "unlinked"), "Oh My Pi unsigned profile")
+            : undefined;
+        const own = piOwnSetup(input.mode, input.executionPolicy);
+        const ownResources = own.resources ? readPiOwnResources(ownSetupPath) : NO_OWN_RESOURCES;
         const bridgePath = join(piHome, PI_BRIDGE_FILE_NAME);
+        const ompLaunch = omp
+          ? ohMyPiLaunch(input, sessionDirectory, resumePath, READ_ROOTS_CHECK, ownResources.skills)
+          : undefined;
         yield* Effect.try({
           try: () => {
+            if (ompLaunch) {
+              if (ompLaunch.extension) {
+                const { path, source } = ompLaunch.extension;
+                const descriptor = openSync(
+                  path,
+                  constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+                  0o600,
+                );
+                try {
+                  writeFileSync(descriptor, source);
+                } finally {
+                  closeSync(descriptor);
+                }
+              }
+              if (ompHome) {
+                prepareProviderOwnedLink(ompHome, credentialPath, "agent.db");
+                prepareProviderOwnedLink(ompHome, modelsPath, "models.yml");
+                if (own.resources) {
+                  prepareProviderOwnedLink(ompHome, join(ownSetupPath, "AGENTS.md"), "AGENTS.md");
+                  if (ownResources.prompts)
+                    prepareProviderOwnedLink(ompHome, ownResources.prompts, "prompts");
+                }
+              }
+              return;
+            }
             writeFileSync(
               join(piHome, "settings.json"),
               `${JSON.stringify({ defaultProjectTrust: "never", enableInstallTelemetry: false }, null, 2)}\n`,
@@ -1057,6 +1113,9 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
         const environment = {
           ...input.environment,
           OCTANT_PI_APPROVALS: approvals,
+          // OMP can otherwise inject report_issue even under a read-only allowlist.
+          ...(omp ? { PI_AUTO_QA: "0" } : {}),
+          ...(ompHome ? { PI_CODING_AGENT_DIR: ompHome } : {}),
           ...(input.toolBridge === undefined
             ? {}
             : {
@@ -1070,21 +1129,21 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
             failure("invalid-configuration", "Pi app-managed tool bridge must be loopback HTTP."),
           );
         }
-        const own = piOwnSetup(input.mode, input.executionPolicy);
-        const ownResources = own.resources ? readPiOwnResources(ownSetupPath) : NO_OWN_RESOURCES;
-        const args = piArguments(
-          bridgePath,
-          sessionDirectory,
-          input.sessionId,
-          input.mode,
-          input.executionPolicy,
-          tools.map((tool) => tool.name),
-          resumePath,
-          ownResources,
-          input.version,
-          input.blockedTools ?? [],
-          piRunsOnOwnHome(input),
-        );
+        const args =
+          ompLaunch?.args ??
+          piArguments(
+            bridgePath,
+            sessionDirectory,
+            input.sessionId,
+            input.mode,
+            input.executionPolicy,
+            tools.map((tool) => tool.name),
+            resumePath,
+            ownResources,
+            input.version,
+            input.blockedTools ?? [],
+            piRunsOnOwnHome(input),
+          );
         const wall = piWallPolicy(input);
         if (platform === "win32") {
           // Windows has no Octant sandbox: Full access, or a level below it
@@ -1163,8 +1222,15 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
             ),
           );
         }
+        // OMP stores its own account in SQLite. WAL and journal files live
+        // beside the database after SQLite resolves the managed symlink.
+        const accountFiles =
+          omp && existsSync(credentialPath)
+            ? ["", "-wal", "-shm", "-journal"].map((suffix) => credentialPath + suffix)
+            : [];
         const credentialPaths = [
-          ...(existsSync(credentialPath) ? [credentialPath] : []),
+          ...accountFiles,
+          ...(!omp && existsSync(credentialPath) ? [credentialPath] : []),
           ...(existsSync(modelsPath) ? [modelsPath] : []),
         ];
         // The person's resources live in their home, which the wall otherwise
@@ -1174,7 +1240,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           ? [
               ...(ownResources.skills === undefined ? [] : [ownResources.skills]),
               ...(ownResources.prompts === undefined ? [] : [ownResources.prompts]),
-              ...(own.extensions ? ownResources.extensions : []),
+              ...(own.extensions && !omp ? ownResources.extensions : []),
               ...(existsSync(globalContext) ? [globalContext] : []),
             ]
           : [];
@@ -1196,7 +1262,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
               temporaryDirectory: temporaryDirectoryPath,
               networkEgress,
               writeBoundRoot: !(input.executionPolicy === "plan" || input.mode === "chat"),
-              additionalWriteRoots: [piHome],
+              additionalWriteRoots: [piHome, ...accountFiles],
               allowFileReadStar: true,
               // Outside Strict Pi's own tools may use the protected files
               // inside its folders, other providers' sign-ins excepted.
@@ -1252,7 +1318,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
               // connection check binds it, a bound root is never counted as
               // an account home, and Pi died reading its own working folder
               // ("EPERM: process.cwd failed", Pi 1.6.0).
-              ownAccountPaths: [piHome],
+              ownAccountPaths: [piHome, ...accountFiles],
               ...(platform === "darwin" && (bridgeRule !== undefined || input.servers !== undefined)
                 ? {
                     extraRules: [
@@ -1341,6 +1407,7 @@ async function terminate(child: ChildProcess, timeoutMs: number): Promise<void> 
 async function inspectVersion(
   launch: ConfinedVersionProbeLaunch,
   timeoutMs: number,
+  omp: boolean,
 ): Promise<string> {
   const { stdout } = await execVersionRead(launch.command, launch.args, {
     cwd: launch.workingDirectory,
@@ -1348,7 +1415,7 @@ async function inspectVersion(
     timeout: timeoutMs,
     maxBuffer: 1024,
   });
-  const version = stdout.trim();
+  const version = omp ? stdout.trim().replace(/^omp\//, "") : stdout.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error();
   return version;
 }
@@ -1364,7 +1431,10 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
     start: (configured) => {
       // Pi from its own installer runs its release's entry point, not the
       // shell launcher in front of it (see `piManagedRelease`).
-      const managed = platform === "win32" ? undefined : piManagedRelease(configured.binaryPath);
+      const managed =
+        configured.ohMyPi || platform === "win32"
+          ? undefined
+          : piManagedRelease(configured.binaryPath);
       const input =
         managed === undefined ? configured : { ...configured, binaryPath: managed.entry };
       return Effect.acquireRelease(
@@ -1384,6 +1454,19 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             launchOwnChannels(input.strict !== false, input.ownChannels),
             piRunsOnOwnHome(input),
           );
+          if (input.ohMyPi && !piRunsOnOwnHome(input)) {
+            for (const key of [
+              "OMP_PROFILE",
+              "PI_PROFILE",
+              "PI_CONFIG_DIR",
+              "PI_CODING_AGENT_SESSION_DIR",
+              "XDG_CONFIG_HOME",
+              "XDG_DATA_HOME",
+              "XDG_STATE_HOME",
+              "XDG_CACHE_HOME",
+            ])
+              delete piEnvironment[key];
+          }
           const baseEnvironment =
             managed === undefined
               ? piEnvironment
@@ -1447,9 +1530,13 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             return yield* Effect.fail(failure(versionProbe.reason, versionProbe.message));
           }
           const version = yield* Effect.tryPromise({
-            try: () => inspectVersion(versionProbe.launch, versionTimeoutMs),
+            try: () => inspectVersion(versionProbe.launch, versionTimeoutMs, !!input.ohMyPi),
             catch: () => failure("incompatible", "Pi version could not be verified."),
           }).pipe(Effect.ensuring(Effect.sync(() => versionProbe.launch.release())));
+          if (input.ohMyPi) {
+            const error = checkOhMyPiVersion(version, input.ohMyPi.supportedVersion);
+            if (error) return yield* Effect.fail(error);
+          }
           // The release is read first: it decides how the launch selects tools.
           const launch = yield* confinement.prepare({
             ...input,
@@ -1478,7 +1565,11 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             return yield* Effect.fail(failure("unavailable", "Pi process could not be started."));
           }
           child.stderr?.resume();
-          const rpc = makePiRpcClient({ stdin: child.stdin, stdout: child.stdout });
+          const wire = makePiRpcClient({ stdin: child.stdin, stdout: child.stdout });
+          const selected = input.ohMyPi ? ohMyPiTools(input) : undefined;
+          const rpc = selected
+            ? ohMyPiRpc(wire, input.tools ?? [], selected.nativeTools, selected.attestation)
+            : wire;
           const exited = new Promise<void>((resolveExit, rejectExit) => {
             child.once("exit", (code, signal) => {
               if (code === 0 || code === 143 || signal === "SIGTERM") resolveExit();

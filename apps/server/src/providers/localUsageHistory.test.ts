@@ -792,6 +792,52 @@ describe("local provider usage history", () => {
     expect(unchanged.coverage.scannedFileCount).toBe(0);
   });
 
+  it("counts Oh My Pi assistant and background usage once across copied sessions, separately from Pi", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-omp-history-"));
+    const timestamp = "2026-09-09T10:00:02.000Z";
+    const assistant = piAssistant("m1", timestamp, { input: 100, cacheRead: 40, cost: 0.25 });
+    const side = JSON.stringify({
+      type: "model_usage",
+      id: "m2",
+      timestamp,
+      model: "tiny",
+      usage: { input: 3, output: 4, cost: { total: 0.01 } },
+    });
+    for (const id of ["a", "b"])
+      await writeFile(join(root, id + ".jsonl"), [piHeader(id), assistant, side].join("\n") + "\n");
+    const source = createLocalUsageHistorySourceForDriver({
+      driverKind: "oh-my-pi",
+      home: root,
+      piRoots: [root],
+    });
+    if (!source) throw new Error("Expected Oh My Pi local history.");
+    expect(source.sourceKind).toBe("oh-my-pi");
+    const { records } = await Effect.runPromise(source.read(request));
+    expect(records).toHaveLength(2);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceKind: "oh-my-pi",
+          providerKey: "oh-my-pi",
+          inputTokens: 145,
+          outputTokens: 20,
+        }),
+        expect.objectContaining({
+          sourceKind: "oh-my-pi",
+          providerKey: "oh-my-pi",
+          inputTokens: 3,
+          outputTokens: 4,
+          modelId: "tiny",
+        }),
+      ]),
+    );
+    const pi = await Effect.runPromise(
+      createPiLocalUsageHistorySource({ roots: [root] }).read(request),
+    );
+    expect(pi.records).toHaveLength(1);
+    expect(records.map((entry) => entry.sourceEventId)).not.toContain(pi.records[0]?.sourceEventId);
+  });
+
   it("reads Pi usage with Pi's own recorded cost", async () => {
     const people = await mkdtemp(join(tmpdir(), "octant-pi-person-"));
     const homes = await mkdtemp(join(tmpdir(), "octant-pi-homes-"));

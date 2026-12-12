@@ -5414,8 +5414,7 @@ function LaunchedShell(
         providerOrder: providerController.defaults.providerOrder,
         hiddenModels: providerController.defaults.hiddenModels,
         mode: "chat",
-        // A saved Oh My Pi default is discovery-only: without this, the
-        // unavailable group is dropped and new Chat binds a different model.
+        // Keep an unavailable saved default visible until the person chooses another model.
         ...(firstRunChatDefault === undefined ? {} : { currentSelection: firstRunChatDefault }),
       }),
     [

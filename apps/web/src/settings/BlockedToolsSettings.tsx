@@ -23,6 +23,7 @@ const PROVIDERS = [
   "codex",
   "opencode",
   "pi",
+  "oh-my-pi",
 ] as const satisfies ReadonlyArray<BlockableToolProvider>;
 
 const PRODUCT: Readonly<Record<BlockableToolProvider, string>> = {
@@ -30,6 +31,7 @@ const PRODUCT: Readonly<Record<BlockableToolProvider, string>> = {
   codex: "Codex",
   opencode: "OpenCode",
   pi: "Pi",
+  "oh-my-pi": "Oh My Pi",
 };
 
 /** An example of each provider's own tool names, shown as the field's placeholder. */
@@ -38,6 +40,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
   codex: "shell",
   opencode: "webfetch",
   pi: "bash",
+  "oh-my-pi": "bash",
 };
 
 /** What the section says the list does, in the person's words. */
