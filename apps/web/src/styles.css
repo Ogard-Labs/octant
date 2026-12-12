@@ -652,10 +652,6 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
   text-align: left;
 }
 
-.thread-activity-pip__browser-open {
-  cursor: pointer;
-}
-
 .thread-activity-pip__browser-open:hover .thread-activity-pip__browser-image {
   opacity: 0.94;
 }
@@ -729,7 +725,6 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   border-radius: calc(var(--oct-radius-sm) - 2px);
-  cursor: pointer;
 }
 
 .thread-activity-pip__pill-expand:hover {
