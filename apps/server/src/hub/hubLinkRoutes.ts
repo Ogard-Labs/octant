@@ -668,7 +668,26 @@ export function createHubLinkRouteHandler(
       });
       if (verified.status === "refused") return refused(401, verified.kind);
       if (route === HUB_LINK_ROUTES.publicSealingKey) {
-        return Response.json(options.webhooks.sealingKey(), { headers: NO_STORE });
+        // Older spokes send `{}` and reject unknown fields under strict schema
+        // decoding; include `hybrid` only when the caller asks for it.
+        let includeHybrid = false;
+        if (body.trim() !== "") {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            return refused(400, "invalid");
+          }
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+            return refused(400, "invalid");
+          }
+          const acceptHybrid = Reflect.get(parsed, "acceptHybrid");
+          if (acceptHybrid !== undefined && typeof acceptHybrid !== "boolean") {
+            return refused(400, "invalid");
+          }
+          includeHybrid = acceptHybrid === true;
+        }
+        return Response.json(options.webhooks.sealingKey({ includeHybrid }), { headers: NO_STORE });
       }
       let update;
       try {

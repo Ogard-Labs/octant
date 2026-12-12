@@ -839,3 +839,58 @@ describe("a webhook delivery from a named standby", () => {
     expect(await fromHub?.json()).toEqual({ status: "accepted" });
   });
 });
+
+describe("the hub sealing-key endpoint negotiates hybrid support for rolling upgrades", () => {
+  it("omits hybrid for legacy spokes sending an empty object and includes it when requested", async () => {
+    const { a: hub, b: spoke } = await joinedPair();
+
+    const legacyResponse = await hub.hubLink(
+      signedRequest({
+        signer: spoke,
+        recipient: hub,
+        method: "POST",
+        path: HUB_LINK_ROUTES.publicSealingKey,
+        body: "{}",
+      }),
+    );
+    expect(legacyResponse?.status).toBe(200);
+    const legacyBody = (await legacyResponse?.json()) as Readonly<Record<string, unknown>>;
+    expect(Object.keys(legacyBody).sort()).toEqual([
+      "memberId",
+      "sealingPublicKey",
+      "signature",
+      "signerPublicKey",
+    ]);
+
+    const hybridResponse = await hub.hubLink(
+      signedRequest({
+        signer: spoke,
+        recipient: hub,
+        method: "POST",
+        path: HUB_LINK_ROUTES.publicSealingKey,
+        body: JSON.stringify({ acceptHybrid: true }),
+      }),
+    );
+    expect(hybridResponse?.status).toBe(200);
+    const hybridBody = (await hybridResponse?.json()) as Readonly<Record<string, unknown>>;
+    expect(Object.keys(hybridBody).sort()).toEqual([
+      "hybrid",
+      "memberId",
+      "sealingPublicKey",
+      "signature",
+      "signerPublicKey",
+    ]);
+
+    const invalidResponse = await hub.hubLink(
+      signedRequest({
+        signer: spoke,
+        recipient: hub,
+        method: "POST",
+        path: HUB_LINK_ROUTES.publicSealingKey,
+        body: JSON.stringify({ acceptHybrid: "yes" }),
+      }),
+    );
+    expect(invalidResponse?.status).toBe(400);
+    expect(await invalidResponse?.json()).toEqual({ status: "refused", kind: "invalid" });
+  });
+});

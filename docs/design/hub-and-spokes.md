@@ -3916,9 +3916,15 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
 - **Sealed to the hub.** The hub and each named standby keep two sealing keys
   in their state file: a hybrid X-Wing (`X25519` + `ML-KEM-768`) sealing key
   generated on first use alongside the legacy P-256 sealing key kept for
-  compatibility, and hand both out signed with their host identity key
+  compatibility, and hand them out signed with their host identity key
   (`octant/sealing-key/v2|<memberId>|xwing|<publicKey>` for the hybrid key and
-  `octant/sealing-key/v1|<memberId>|<publicKey>` for P-256). A spoke takes a
+  `octant/sealing-key/v1|<memberId>|<publicKey>` for P-256). On
+  `POST /api/hub/public/sealing-key`, the hub omits `hybrid` unless the spoke
+  requests `{ "acceptHybrid": true }`, so older spokes whose strict four-field
+  schema decoder rejects unknown fields continue to fetch the P-256 key and
+  publish endpoints during rolling upgrades (older hubs ignore the request body
+  and return the four-field P-256 response, which upgraded spokes accept). A
+  spoke takes a
   sealing key only when every signature passes against the roster's identity
   key for that member (refusing an unlisted key or tampered hybrid signature),
   so no roster field is added and the identity key is never used for key

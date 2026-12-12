@@ -28,6 +28,10 @@ export default defineConfig([
         // startup (Arbitrary pulls in fast-check); bundling makes the cached
         // start measurably faster and drops effect from the staged payload.
         /^effect(?:\/|$)/,
+        // Pure-JS hybrid X-Wing (X25519 + ML-KEM-768) sealing used by hub and
+        // spoke webhooks; bundle it and its @noble/* dependencies so packaged
+        // desktop and headless builds do not need extra external packages.
+        /^@noble\//,
       ],
       onlyBundle: false,
     },

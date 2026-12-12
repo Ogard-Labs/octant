@@ -74,7 +74,11 @@ export function spokeWebhookHubPort(
       const own = deps.own?.();
       if (own !== undefined && isSelf(deps.state.load(), memberId))
         return own.webhooks.sealingKey();
-      const response = await toMember(memberId, HUB_LINK_ROUTES.publicSealingKey, {});
+      // Older hubs ignore the request body and return the four-field P-256 key;
+      // upgraded hubs include `hybrid` only when `acceptHybrid: true` is sent.
+      const response = await toMember(memberId, HUB_LINK_ROUTES.publicSealingKey, {
+        acceptHybrid: true,
+      });
       try {
         return response === undefined ? undefined : decodeHubSealingKey(await response.json());
       } catch {

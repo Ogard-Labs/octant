@@ -118,9 +118,11 @@ export class HubWebhookService {
   /**
    * This hub's sealing keys, made on first use and kept in the state file,
    * signed with its identity key. Keeps the legacy P-256 key so existing v1
-   * seals still open alongside the v2 hybrid X-Wing key.
+   * seals still open alongside the v2 hybrid X-Wing key. Callers serving
+   * older spokes that enforce a strict four-field schema pass
+   * `includeHybrid: false` to omit `hybrid`.
    */
-  sealingKey(): HubSealingKey {
+  sealingKey(options?: { readonly includeHybrid?: boolean }): HubSealingKey {
     const state = this.#options.state.load();
     const held = state.webhookHub;
     const key = held?.sealingKey ?? makeSealingKeyPair();
@@ -147,11 +149,15 @@ export class HubWebhookService {
     }
     const memberId = this.#options.hubMemberId();
     const identity = this.#options.identity();
-    return {
+    const base = {
       memberId: decodeMemberId(memberId),
       sealingPublicKey: key.publicKey,
       signerPublicKey: identity.signing.hostPublicKey,
       signature: identity.signing.signHostPayload(hubSealingKeyPayload(memberId, key.publicKey)),
+    };
+    if (options?.includeHybrid === false) return base;
+    return {
+      ...base,
       hybrid: {
         algorithm: hybridKey.algorithm,
         publicKey: hybridKey.publicKey,
