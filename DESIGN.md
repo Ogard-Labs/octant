@@ -1491,11 +1491,12 @@ says what the list shows: the Project scope with its chevron or borderless view
 pills, and the view-and-filter control the list hands up into the row, 4px
 apart; it takes no room while the list hands it nothing. The
 Work and Code switch is 54px wide. In Code, New thread and its options
-chevron form one outline split button. Both faces are 28px square with a
-shared straight 1px seam and rounded outside corners only. The collapsed
-window controls use the same button and reserve its full width before the
-first pane title. Every icon-only control in the head is a 28px face
-with a 16px drawing. Each row is a navigation row, 32px (28px compact): the
+chevron form one outline split button. Both square faces follow the icon
+button size (26px at the default 13px interface size) and share a straight
+1px seam. Only the outside corners are rounded. The collapsed window
+controls use the same button and reserve its full width before the first
+pane title. The other header icon buttons have 28px faces. All use 16px
+drawings. Each row is a navigation row, 32px (28px compact): the
 first two were 36px until the maintainer found them loose beside the list
 (2026-12-10). While the person is using the search (a press on it, the
 thread-search key, or typing in it) or it holds text, the field takes a quiet
