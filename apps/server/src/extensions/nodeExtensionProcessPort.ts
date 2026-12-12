@@ -416,8 +416,12 @@ async function prepareProcessLaunch(
         hostEnvironment,
       );
     }
-    if (input.sandbox.kind === "canvas-export") {
-      return await prepareWindowsCanvasExportLaunch(
+    if (
+      input.sandbox.kind === "outside-driver" ||
+      input.sandbox.kind === "canvas-export" ||
+      input.sandbox.kind === "cloud-machine"
+    ) {
+      return await prepareWindowsIsolatedWorkerLaunch(
         input,
         input.sandbox,
         homeDirectory,
@@ -530,24 +534,23 @@ async function prepareProcessLaunch(
   };
 }
 
-/**
- * Pure confinement plan input for a Windows Canvas export worker: read-only
- * plugin bundle and runtime folder, one fresh private temp folder for writes
- * and the staged bootstrap, zero network capabilities, and active-process
- * limit 1 (no child processes).
- */
-export function buildWindowsCanvasExportConfinementInput(input: {
+export interface WindowsIsolatedWorkerConfinementInput {
   readonly executable: string;
   readonly args: ReadonlyArray<string>;
   readonly packageRoot: string;
   readonly temporaryDirectory: string;
   readonly homeDirectory?: string;
-}): ProcessConfinementPrepareInput {
+}
+
+function buildWindowsIsolatedWorkerConfinementInput(
+  input: WindowsIsolatedWorkerConfinementInput,
+  label: string,
+): ProcessConfinementPrepareInput {
   const executable = windowsNativePath(input.executable);
   if (executable === undefined || !/\.exe$/iu.test(executable)) {
     throw new ProcessConfinementError(
       "incompatible",
-      "Windows Canvas export confinement starts only a .exe runtime.",
+      `Windows ${label} confinement starts only a .exe runtime.`,
     );
   }
   const packageRoot = windowsNativePath(input.packageRoot);
@@ -555,7 +558,7 @@ export function buildWindowsCanvasExportConfinementInput(input: {
   if (packageRoot === undefined || temporaryDirectory === undefined) {
     throw new ProcessConfinementError(
       "invalid-configuration",
-      "Windows Canvas export confinement requires drive-absolute paths.",
+      `Windows ${label} confinement requires drive-absolute paths.`,
     );
   }
   assertWindowsTemporaryPathDisjoint(temporaryDirectory, packageRoot, input.homeDirectory);
@@ -574,25 +577,99 @@ export function buildWindowsCanvasExportConfinementInput(input: {
   };
 }
 
+function prepareWindowsIsolatedWorkerConfinedLaunch(
+  input: WindowsIsolatedWorkerConfinementInput,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+  label: string,
+): ConfinedProcessLaunch {
+  if (windowsConfinement === undefined) {
+    throw new ProcessConfinementError(
+      "incompatible",
+      `Windows ${label} confinement requires octant-windows-confine.exe.`,
+    );
+  }
+  const preparedInput = buildWindowsIsolatedWorkerConfinementInput(input, label);
+  return makeProcessConfinementLive({
+    platform: "win32",
+    windowsConfinement,
+  }).prepare(preparedInput);
+}
+
+/**
+ * Pure confinement plan input for a Windows Canvas export worker: read-only
+ * plugin bundle and runtime folder, one fresh private temp folder for writes
+ * and the staged bootstrap, zero network capabilities, and active-process
+ * limit 1 (no child processes).
+ */
+export function buildWindowsCanvasExportConfinementInput(
+  input: WindowsIsolatedWorkerConfinementInput,
+): ProcessConfinementPrepareInput {
+  return buildWindowsIsolatedWorkerConfinementInput(input, "Canvas export");
+}
+
 /**
  * Prepares a Windows AppContainer + kill-on-close Job Object launch for a
  * Canvas export worker. Fails closed when `windowsConfinement` is absent.
  */
 export function prepareWindowsCanvasExportConfinedLaunch(
-  input: Parameters<typeof buildWindowsCanvasExportConfinementInput>[0],
+  input: WindowsIsolatedWorkerConfinementInput,
   windowsConfinement: WindowsConfinementOptions | undefined,
 ): ConfinedProcessLaunch {
-  if (windowsConfinement === undefined) {
-    throw new ProcessConfinementError(
-      "incompatible",
-      "Windows Canvas export confinement requires octant-windows-confine.exe.",
-    );
-  }
-  const preparedInput = buildWindowsCanvasExportConfinementInput(input);
-  return makeProcessConfinementLive({
-    platform: "win32",
+  return prepareWindowsIsolatedWorkerConfinedLaunch(input, windowsConfinement, "Canvas export");
+}
+
+/**
+ * Pure confinement plan input for a Windows outside provider driver: read-only
+ * driver package and runtime folder, one fresh private temp folder for writes,
+ * zero network capabilities, and active-process limit 1 (no child processes).
+ */
+export function buildWindowsOutsideDriverConfinementInput(
+  input: WindowsIsolatedWorkerConfinementInput,
+): ProcessConfinementPrepareInput {
+  return buildWindowsIsolatedWorkerConfinementInput(input, "outside provider driver");
+}
+
+/**
+ * Prepares a Windows AppContainer + kill-on-close Job Object launch for an
+ * outside provider driver. Fails closed when `windowsConfinement` is absent.
+ */
+export function prepareWindowsOutsideDriverConfinedLaunch(
+  input: WindowsIsolatedWorkerConfinementInput,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+): ConfinedProcessLaunch {
+  return prepareWindowsIsolatedWorkerConfinedLaunch(
+    input,
     windowsConfinement,
-  }).prepare(preparedInput);
+    "outside provider driver",
+  );
+}
+
+/**
+ * Pure confinement plan input for a Windows third-party `cloud-machine-target`
+ * worker: read-only plugin package and runtime folder, one fresh private temp
+ * folder for writes and the staged bootstrap, zero network capabilities, and
+ * active-process limit 1 (no child processes).
+ */
+export function buildWindowsCloudMachineConfinementInput(
+  input: WindowsIsolatedWorkerConfinementInput,
+): ProcessConfinementPrepareInput {
+  return buildWindowsIsolatedWorkerConfinementInput(input, "cloud-machine worker");
+}
+
+/**
+ * Prepares a Windows AppContainer + kill-on-close Job Object launch for a
+ * third-party `cloud-machine-target` worker. Fails closed when
+ * `windowsConfinement` is absent.
+ */
+export function prepareWindowsCloudMachineConfinedLaunch(
+  input: WindowsIsolatedWorkerConfinementInput,
+  windowsConfinement: WindowsConfinementOptions | undefined,
+): ConfinedProcessLaunch {
+  return prepareWindowsIsolatedWorkerConfinedLaunch(
+    input,
+    windowsConfinement,
+    "cloud-machine worker",
+  );
 }
 
 function assertWindowsTemporaryPathDisjoint(
@@ -716,9 +793,9 @@ async function prepareWindowsMcpLaunch(
   };
 }
 
-async function prepareWindowsCanvasExportLaunch(
+async function prepareWindowsIsolatedWorkerLaunch(
   input: ExtensionProcessStartInput,
-  sandbox: CanvasExportProcessSandbox,
+  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
   homeDirectory: string | undefined,
   windowsConfinement: WindowsConfinementOptions | undefined,
   hostEnvironment: Readonly<Record<string, string | undefined>>,
@@ -726,43 +803,56 @@ async function prepareWindowsCanvasExportLaunch(
   if (windowsConfinement === undefined) {
     throw new Error("Windows confinement launcher octant-windows-confine.exe is unavailable.");
   }
-  if (input.args[0] !== sandbox.workerEntryPoint) {
-    throw new Error("Canvas export bootstrap does not match its launch.");
-  }
   const temporary = windowsNativePath(sandbox.temporaryDirectory);
   if (temporary === undefined) {
     throw new Error("Extension sandbox paths must be drive-absolute on Windows.");
   }
   await assertWindowsTemporaryDirectoryOnDisk(temporary, { mustBeEmpty: true });
-  const stagedWorker = win32.join(temporary, "canvas-export-bootstrap.mjs");
-  if (process.platform === "win32") {
-    // Stage only the trusted bootstrap in the private scratch folder so the
-    // worker never needs a read grant to the host checkout/resources directory.
-    // Do not set NTFS read-only (`chmod 0o400`) on Windows, which blocks temp
-    // folder cleanup with EPERM.
-    await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
+  let launchArgs: ReadonlyArray<string>;
+  if (sandbox.kind === "canvas-export" || sandbox.kind === "cloud-machine") {
+    if (input.args[0] !== sandbox.workerEntryPoint) {
+      throw new Error("Worker bootstrap does not match its launch.");
+    }
+    const stagedWorker = win32.join(
+      temporary,
+      sandbox.kind === "canvas-export"
+        ? "canvas-export-bootstrap.mjs"
+        : "cloud-machine-bootstrap.mjs",
+    );
+    if (process.platform === "win32") {
+      // Stage only the trusted bootstrap in the private scratch folder so the
+      // worker never needs a read grant to the host checkout/resources directory.
+      // Do not set NTFS read-only (`chmod 0o400`) on Windows, which blocks temp
+      // folder cleanup with EPERM.
+      await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
+    }
+    launchArgs = [stagedWorker, ...input.args.slice(1)];
+  } else {
+    if (input.args.length === 0) {
+      throw new Error("Outside provider driver launch requires an entry module.");
+    }
+    launchArgs = input.args;
   }
   const runtime = resolveWindowsNativePath(input.command);
   const effectiveConfinement: WindowsConfinementOptions =
     homeDirectory !== undefined && windowsConfinement.homeDirectory === undefined
       ? { ...windowsConfinement, homeDirectory }
       : windowsConfinement;
-  const confined = prepareWindowsCanvasExportConfinedLaunch(
-    {
-      executable: runtime,
-      args: windowsNodeAppContainerArgs(
-        runtime,
-        [stagedWorker, ...input.args.slice(1)],
-        sandbox.runtime === "electron-node",
-      ),
-      packageRoot: sandbox.packageRoot,
-      temporaryDirectory: temporary,
-      ...(effectiveConfinement.homeDirectory === undefined
-        ? {}
-        : { homeDirectory: effectiveConfinement.homeDirectory }),
-    },
-    effectiveConfinement,
-  );
+  const confinementInput: WindowsIsolatedWorkerConfinementInput = {
+    executable: runtime,
+    args: windowsNodeAppContainerArgs(runtime, launchArgs, sandbox.runtime === "electron-node"),
+    packageRoot: sandbox.packageRoot,
+    temporaryDirectory: temporary,
+    ...(effectiveConfinement.homeDirectory === undefined
+      ? {}
+      : { homeDirectory: effectiveConfinement.homeDirectory }),
+  };
+  const confined =
+    sandbox.kind === "canvas-export"
+      ? prepareWindowsCanvasExportConfinedLaunch(confinementInput, effectiveConfinement)
+      : sandbox.kind === "cloud-machine"
+        ? prepareWindowsCloudMachineConfinedLaunch(confinementInput, effectiveConfinement)
+        : prepareWindowsOutsideDriverConfinedLaunch(confinementInput, effectiveConfinement);
   return {
     command: confined.command,
     args: [...confined.args],

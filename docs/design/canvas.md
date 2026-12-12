@@ -3191,12 +3191,15 @@ Executable exports use the portable `canvas-export/1` stdio protocol through a
 host-owned supervised worker; package modules never enter the server process.
 Each invocation gets a fresh process and private temporary directory. The OS
 profile denies ambient host data, direct network, child execution and fork.
-macOS uses deny-default Seatbelt and Linux uses Bubblewrap with Landlock
+macOS uses deny-default Seatbelt, Linux uses Bubblewrap with Landlock
 (`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
 read-only package root, private temporary directory with `/tmp` remounted
-read-only, no network, no exec beyond the runtime, and no fork); Windows
-remains host-prohibited until its corresponding boundary is implemented and
-verified. A shared protocol is not evidence of platform confinement.
+read-only, no network, no exec beyond the runtime, and no fork), and Windows
+uses AppContainer with a kill-on-close Job Object (`octant-windows-confine.exe`,
+`--active-process-limit 1`, zero network, read-only package root, private
+temporary directory for the staged bootstrap, stripped environment, and durable
+pre-ACL lease cleanup), staying `host-prohibited` fail-closed when the launcher
+is absent. A shared protocol is not evidence of platform confinement.
 
 The reference page-host example includes a local package document naming its
 built `dist/index.mjs`. Bundle the public SDK schemas with the entry before

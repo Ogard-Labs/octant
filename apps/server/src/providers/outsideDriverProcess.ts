@@ -1,7 +1,9 @@
+import { realpathSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, win32 } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { OutsideProviderDriverReference, ProviderInstanceId } from "@octant/contracts";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { outsideDriverHostLaunch } from "@octant/plugin-host/activation";
 import type {
   ExtensionProcessHandle,
@@ -30,7 +32,7 @@ import type { OutsideDriverChannel } from "./outsideHarnessEndpointProxy";
 
 /** Why no process was started. Each is Octant's; nothing a driver wrote. */
 export type OutsideDriverProcessRefusal =
-  /** This platform runs no driver process (Windows). */
+  /** This platform cannot confine a driver process (e.g. Windows without octant-windows-confine.exe). */
   | "host-prohibited"
   /** The server runs on neither Bun nor Electron's Node, the runtimes a driver runs on. */
   | "runtime-unavailable"
@@ -74,7 +76,9 @@ export interface OutsideDriverRuntimeHost {
 export function resolveOutsideDriverRuntime(
   host: OutsideDriverRuntimeHost,
 ): OutsideDriverRuntime | undefined {
-  if (!isAbsolute(host.execPath)) return undefined;
+  if (!isAbsolute(host.execPath) && windowsNativePath(host.execPath) === undefined) {
+    return undefined;
+  }
   if (host.versions.bun !== undefined) return { kind: "bun", path: host.execPath };
   if (host.versions.electron !== undefined && host.type === undefined) {
     return { kind: "electron-node", path: host.execPath };
@@ -98,6 +102,12 @@ const DEFAULT_LIMITS: OutsideDriverProcessLimits = {
 export interface OutsideDriverProcessesOptions {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive" | "stopInteractive">;
   readonly platform: NodeJS.Platform;
+  /**
+   * Required on Windows (`win32`): outside provider drivers never launch
+   * unconfined there, so `win32` fails closed unless the packaged AppContainer
+   * + Job Object launcher (`octant-windows-confine.exe`) is available.
+   */
+  readonly windowsConfinementAvailable?: boolean;
   /** The runtime that runs this server, or nothing when no driver may run on it. */
   readonly runtime: OutsideDriverRuntime | undefined;
   /** Where each process's private temporary folder is made and removed. */
@@ -131,6 +141,7 @@ interface RunningDriver {
 export class OutsideDriverProcesses {
   readonly #supervisor: OutsideDriverProcessesOptions["supervisor"];
   readonly #platform: NodeJS.Platform;
+  readonly #windowsConfinementAvailable: boolean | undefined;
   readonly #runtime: OutsideDriverRuntime | undefined;
   readonly #temporaryRoot: string;
   readonly #now: () => number;
@@ -144,6 +155,7 @@ export class OutsideDriverProcesses {
   constructor(options: OutsideDriverProcessesOptions) {
     this.#supervisor = options.supervisor;
     this.#platform = options.platform;
+    this.#windowsConfinementAvailable = options.windowsConfinementAvailable;
     this.#runtime = options.runtime;
     this.#temporaryRoot = options.temporaryRoot;
     this.#now = options.now ?? Date.now;
@@ -152,11 +164,20 @@ export class OutsideDriverProcesses {
   }
 
   async start(input: OutsideDriverProcessStartInput): Promise<OutsideDriverProcessStart> {
-    // Decided before any folder or process exists: macOS Seatbelt and Linux
-    // Bubblewrap confine drivers; Windows runs none and refuses here.
-    if (outsideDriverHostLaunch(this.#platform) === "prohibited") return refused("host-prohibited");
+    // Decided before any folder or process exists: macOS Seatbelt, Linux
+    // Bubblewrap, and Windows AppContainer + Job Object (when the launcher is
+    // present) confine drivers; unconfined hosts refuse here.
+    const hostLaunch = outsideDriverHostLaunch(
+      this.#platform,
+      this.#windowsConfinementAvailable === undefined
+        ? undefined
+        : { windowsConfinementAvailable: this.#windowsConfinementAvailable },
+    );
+    if (hostLaunch === "prohibited") return refused("host-prohibited");
     const runtime = this.#runtime;
-    if (runtime === undefined || !isAbsolute(runtime.path)) return refused("runtime-unavailable");
+    if (runtime === undefined || !isAbsoluteForPlatform(runtime.path, this.#platform)) {
+      return refused("runtime-unavailable");
+    }
     const instanceKey = String(input.instanceId);
     // A process on its way out is waited for, so its successor never overlaps it.
     const previous = this.#running.get(instanceKey);
@@ -171,7 +192,9 @@ export class OutsideDriverProcesses {
     ) {
       return refused("quarantined");
     }
-    if (!isInside(input.packageRoot, input.entryPoint)) return refused("start-failed");
+    if (!isInside(input.packageRoot, input.entryPoint, this.#platform)) {
+      return refused("start-failed");
+    }
 
     // Claimed before the next await, so a second start for this instance
     // cannot slip in while this one is still starting.
@@ -191,7 +214,11 @@ export class OutsideDriverProcesses {
         await this.#supervisor.stopInteractive(runtimeInput).catch(() => undefined);
       }
       if (temporaryDirectory !== undefined) {
-        await rm(temporaryDirectory, { recursive: true, force: true }).catch(() => undefined);
+        await rm(temporaryDirectory, {
+          recursive: true,
+          force: true,
+          ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+        }).catch(() => undefined);
       }
       if (this.#running.get(instanceKey) === running) this.#running.delete(instanceKey);
     };
@@ -210,12 +237,21 @@ export class OutsideDriverProcesses {
     this.#running.set(instanceKey, running);
 
     try {
-      const temporaryRoot = await realpath(this.#temporaryRoot).catch(() => this.#temporaryRoot);
-      const folder = await mkdtemp(join(temporaryRoot, "octant-driver-"));
+      const temporaryRoot =
+        process.platform === "win32"
+          ? resolveWindowsNativeDirectory(this.#temporaryRoot)
+          : await realpath(this.#temporaryRoot).catch(() => this.#temporaryRoot);
+      const rawFolder = await mkdtemp(join(temporaryRoot, "octant-driver-"));
+      const folder =
+        process.platform === "win32" ? resolveWindowsNativeDirectory(rawFolder) : rawFolder;
       // A stop during that await already ran the cleanup, before this folder
       // or any process existed; starting now would leave both with no owner.
       if (stopRequested) {
-        await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+        await rm(folder, {
+          recursive: true,
+          force: true,
+          ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+        }).catch(() => undefined);
         return refused("start-failed");
       }
       temporaryDirectory = folder;
@@ -317,7 +353,26 @@ function refused(reason: OutsideDriverProcessRefusal): OutsideDriverProcessStart
   return { status: "refused", reason };
 }
 
-function isInside(root: string, candidate: string): boolean {
+function isAbsoluteForPlatform(path: string, platform: NodeJS.Platform): boolean {
+  return platform === "win32" ? windowsNativePath(path) !== undefined : isAbsolute(path);
+}
+
+function resolveWindowsNativeDirectory(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+function isInside(root: string, candidate: string, platform: NodeJS.Platform): boolean {
+  if (platform === "win32") {
+    const normalizedRoot = windowsNativePath(root);
+    const normalizedCandidate = windowsNativePath(candidate);
+    if (normalizedRoot === undefined || normalizedCandidate === undefined) return false;
+    const child = win32.relative(normalizedRoot.toLowerCase(), normalizedCandidate.toLowerCase());
+    return child !== "" && !win32.isAbsolute(child) && !child.split("\\").includes("..");
+  }
   if (!isAbsolute(root) || !isAbsolute(candidate)) return false;
   const path = relative(root, candidate);
   return path !== "" && !isAbsolute(path) && !path.split(/[\\/]/).includes("..");

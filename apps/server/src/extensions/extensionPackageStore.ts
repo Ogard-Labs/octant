@@ -124,7 +124,7 @@ export class ExtensionPackageStore {
       await chmod(contentDirectory, 0o700);
       for (const file of inspection.files) {
         const destination = safeContentPath(contentDirectory, file.path);
-        const parent = destination.slice(0, destination.lastIndexOf("/"));
+        const parent = dirname(destination);
         await mkdir(parent, { recursive: true, mode: 0o700 });
         await chmod(parent, 0o700);
         await writeFile(destination, file.content, {
@@ -167,7 +167,7 @@ export class ExtensionPackageStore {
       throw new ExtensionPackageStoreError("corrupt", "Extension staging receipt is invalid.");
     }
     const destination = this.#versionPath(staged.target);
-    await mkdir(destination.slice(0, destination.lastIndexOf("/")), {
+    await mkdir(dirname(destination), {
       recursive: true,
       mode: 0o700,
     });

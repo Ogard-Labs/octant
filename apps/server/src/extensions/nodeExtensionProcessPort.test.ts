@@ -641,7 +641,7 @@ describe("node extension process port", () => {
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
       const [command, args, options] = input;
       launches.push({ command: String(command), args: [...(args ?? [])], env: options?.env });
-      return nodeSpawn(process.execPath, ["-e", ""], options);
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], options);
     }) as typeof nodeSpawn;
     const port = createNodeExtensionProcessPort({
       spawn,
@@ -781,7 +781,7 @@ describe("node extension process port", () => {
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
       const [command, args, options] = input;
       launches.push({ command: String(command), args: [...(args ?? [])] });
-      return nodeSpawn(process.execPath, ["-e", ""], options);
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], options);
     }) as typeof nodeSpawn;
     const linuxPort = createNodeExtensionProcessPort({
       spawn,
@@ -1489,6 +1489,11 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
         exportPackageRoot: "C:\\Plugins\\export-target",
         exportTemporaryDirectory: "C:\\OctantTemp\\export-scratch",
         exportWorkerEntry: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
+        driverPackageRoot: "C:\\Plugins\\outside-driver",
+        driverTemporaryDirectory: "C:\\OctantTemp\\driver-scratch",
+        cloudPackageRoot: "C:\\Plugins\\cloud-target",
+        cloudTemporaryDirectory: "C:\\OctantTemp\\cloud-scratch",
+        cloudWorkerEntry: "C:\\Program Files\\Octant\\resources\\cloudMachineWorker.mjs",
       };
     }
     const nativeRoot = realpathSync.native(scratch);
@@ -1501,6 +1506,11 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     const exportPackageRoot = join(nativeRoot, "plugins", "export-target");
     const exportTemporaryDirectory = join(nativeRoot, "export-scratch");
     const exportWorkerEntry = join(nativeRoot, "canvasExportWorker.mjs");
+    const driverPackageRoot = join(nativeRoot, "plugins", "outside-driver");
+    const driverTemporaryDirectory = join(nativeRoot, "driver-scratch");
+    const cloudPackageRoot = join(nativeRoot, "plugins", "cloud-target");
+    const cloudTemporaryDirectory = join(nativeRoot, "cloud-scratch");
+    const cloudWorkerEntry = join(nativeRoot, "cloudMachineWorker.mjs");
     await Promise.all(
       [
         homeDirectory,
@@ -1510,10 +1520,15 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
         temporaryDirectory,
         exportPackageRoot,
         exportTemporaryDirectory,
+        driverPackageRoot,
+        driverTemporaryDirectory,
+        cloudPackageRoot,
+        cloudTemporaryDirectory,
       ].map((directory) => mkdir(directory, { recursive: true })),
     );
     await writeFile(launcherPath, "");
     await writeFile(exportWorkerEntry, "// trusted bootstrap\n");
+    await writeFile(cloudWorkerEntry, "// trusted cloud bootstrap\n");
     const nodeExe = realpathSync.native(process.execPath);
     return {
       scratch,
@@ -1528,6 +1543,11 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       exportPackageRoot,
       exportTemporaryDirectory,
       exportWorkerEntry,
+      driverPackageRoot,
+      driverTemporaryDirectory,
+      cloudPackageRoot,
+      cloudTemporaryDirectory,
+      cloudWorkerEntry,
     };
   }
 
@@ -1789,6 +1809,200 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     expect(runRecovery).toHaveBeenCalledTimes(1);
   });
 
+  it("confines a Windows outside provider driver with active-process-limit 1, zero network, read-only package, stripped env, and durable lease cleanup", async () => {
+    const fixture = await createWindowsFixture("octant-win-driver-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "22222222333333334444444455555555",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        OPENAI_API_KEY: "sk-must-not-leak",
+        OCTANT_BRIDGE_SECRET: "bridge-must-not-leak",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.electronExe,
+      args: [`${fixture.driverPackageRoot}\\driver.mjs`],
+      cwd: fixture.driverPackageRoot,
+      env: {
+        SECRET_FROM_CALLER: "must-be-dropped",
+        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "outside-driver",
+        runtime: "electron-node",
+        instanceId: "driver-win-1",
+        packageRoot: fixture.driverPackageRoot,
+        temporaryDirectory: fixture.driverTemporaryDirectory,
+      },
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([
+      "22222222333333334444444455555555.json",
+    ]);
+    await child.stop();
+
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.22222222333333334444444455555555",
+      "--grant-read",
+      fixture.driverPackageRoot,
+      "--grant-modify",
+      fixture.driverTemporaryDirectory,
+      "--grant-read",
+      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
+      "--active-process-limit",
+      "1",
+      "--cwd",
+      fixture.driverPackageRoot,
+      "--",
+      fixture.electronExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      `${fixture.driverPackageRoot}\\driver.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.options.env).toEqual({
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.driverTemporaryDirectory,
+      TMP: fixture.driverTemporaryDirectory,
+      HOME: fixture.driverTemporaryDirectory,
+      USERPROFILE: fixture.driverTemporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("confines a Windows third-party cloud-machine worker with active-process-limit 1, zero network, staged bootstrap, stripped env, and durable lease cleanup", async () => {
+    const fixture = await createWindowsFixture("octant-win-cloud-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "33333333444444445555555566666666",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        CLOUD_API_KEY: "cloud-must-not-leak",
+        OCTANT_BRIDGE_SECRET: "bridge-must-not-leak",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.electronExe,
+      args: [fixture.cloudWorkerEntry, `${fixture.cloudPackageRoot}\\target.mjs`],
+      cwd: fixture.cloudPackageRoot,
+      env: {
+        SECRET_FROM_CALLER: "must-be-dropped",
+        BUN_OPTIONS: "--preload=evil.js",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "cloud-machine",
+        runtime: "electron-node",
+        instanceId: "cloud-win-1",
+        packageRoot: fixture.cloudPackageRoot,
+        temporaryDirectory: fixture.cloudTemporaryDirectory,
+        workerEntryPoint: fixture.cloudWorkerEntry,
+      },
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([
+      "33333333444444445555555566666666.json",
+    ]);
+    await child.stop();
+
+    const stagedBootstrap = `${fixture.cloudTemporaryDirectory}\\cloud-machine-bootstrap.mjs`;
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.33333333444444445555555566666666",
+      "--grant-read",
+      fixture.cloudPackageRoot,
+      "--grant-modify",
+      fixture.cloudTemporaryDirectory,
+      "--grant-read",
+      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
+      "--active-process-limit",
+      "1",
+      "--cwd",
+      fixture.cloudPackageRoot,
+      "--",
+      fixture.electronExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      stagedBootstrap,
+      `${fixture.cloudPackageRoot}\\target.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.args).not.toContain(fixture.cloudWorkerEntry);
+    expect(observed?.options.env).toEqual({
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.cloudTemporaryDirectory,
+      TMP: fixture.cloudTemporaryDirectory,
+      HOME: fixture.cloudTemporaryDirectory,
+      USERPROFILE: fixture.cloudTemporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
   it("fails closed on Windows without calling spawn when confinement is missing, sandbox is omitted or unsupported, or grants violate boundaries", async () => {
     const fixture = await createWindowsFixture("octant-win-refusal-");
     let spawnCalls = 0;
@@ -1820,6 +2034,43 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       }),
     ).rejects.toThrow("could not be started");
 
+    // Outside provider drivers and cloud-machine workers also fail closed when
+    // octant-windows-confine.exe is unavailable.
+    await expect(
+      noConfinementPort.start({
+        ...startInput,
+        command: fixture.electronExe,
+        args: [`${fixture.driverPackageRoot}\\driver.mjs`],
+        cwd: fixture.driverPackageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "outside-driver",
+          runtime: "electron-node",
+          instanceId: "driver-no-confine",
+          packageRoot: fixture.driverPackageRoot,
+          temporaryDirectory: fixture.driverTemporaryDirectory,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    await expect(
+      noConfinementPort.start({
+        ...startInput,
+        command: fixture.electronExe,
+        args: [fixture.cloudWorkerEntry, `${fixture.cloudPackageRoot}\\target.mjs`],
+        cwd: fixture.cloudPackageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "cloud-machine",
+          runtime: "electron-node",
+          instanceId: "cloud-no-confine",
+          packageRoot: fixture.cloudPackageRoot,
+          temporaryDirectory: fixture.cloudTemporaryDirectory,
+          workerEntryPoint: fixture.cloudWorkerEntry,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
     const confinedPort = createNodeExtensionProcessPort({
       platform: "win32",
       homeDirectory: fixture.homeDirectory,
@@ -1841,7 +2092,7 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       }),
     ).rejects.toThrow("could not be started");
 
-    // macos-seatbelt and outside-driver are refused on Windows.
+    // macos-seatbelt and linux-bubblewrap are refused on Windows.
     await expect(
       confinedPort.start({
         ...startInput,
@@ -1863,15 +2114,51 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       confinedPort.start({
         ...startInput,
         command: fixture.nodeExe,
-        args: [`${fixture.exportPackageRoot}\\driver.mjs`],
-        cwd: fixture.exportPackageRoot,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: windowsScope("t-2b"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Mismatched cloud-machine worker bootstrap and empty outside-driver args refuse.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.electronExe,
+        args: [`${fixture.cloudPackageRoot}\\evil.mjs`, `${fixture.cloudPackageRoot}\\target.mjs`],
+        cwd: fixture.cloudPackageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "cloud-machine",
+          runtime: "electron-node",
+          instanceId: "cloud-bad-bootstrap",
+          packageRoot: fixture.cloudPackageRoot,
+          temporaryDirectory: fixture.cloudTemporaryDirectory,
+          workerEntryPoint: fixture.cloudWorkerEntry,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.electronExe,
+        args: [],
+        cwd: fixture.driverPackageRoot,
         readiness: "spawn",
         sandbox: {
           kind: "outside-driver",
-          runtime: "bun",
-          instanceId: "driver-1",
-          packageRoot: fixture.exportPackageRoot,
-          temporaryDirectory: fixture.exportTemporaryDirectory,
+          runtime: "electron-node",
+          instanceId: "driver-no-entry",
+          packageRoot: fixture.driverPackageRoot,
+          temporaryDirectory: fixture.driverTemporaryDirectory,
         },
       }),
     ).rejects.toThrow("could not be started");
