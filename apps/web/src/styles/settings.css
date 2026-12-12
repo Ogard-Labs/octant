@@ -869,7 +869,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="sandbox-policy-local-services"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
-.setrow:has(> .setrow-control .settings-accent),
+.setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -892,7 +892,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-local-services"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
-.setrow:has(> .setrow-control .settings-accent) > .setrow-control,
+.setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
   grid-row: auto;
@@ -1854,213 +1854,101 @@ textarea.settings-view__text-input {
   border: 0;
 }
 
-/* Color scheme cards: mini previews for System, Light, and Dark. */
-.settings-scheme {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-3);
-  max-width: none;
-  padding: 4px 0 16px;
+/* The sample uses the same row renderer and reading scale as the workspace. */
+.settings-appearance-preview {
+  container-type: inline-size;
+  overflow: hidden;
+  background: var(--oct-settings-card-fill);
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-md);
 }
 
-/* A scheme card is a picture that can be chosen, not a one-line control, so it
-   has to undo the button recipe's control metrics rather than sit inside them.
-   The recipe fixes a single-line height and centres a max-content row; against
-   the card's own `overflow: hidden` that clipped the 48px preview down to the
-   button's height and cut the System/Light/Dark labels off the bottom entirely,
-   which is why the picker read as three blank bars. */
-.settings-scheme__card {
+.settings-appearance-preview__bar,
+.settings-appearance-preview__activity {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+
+.settings-appearance-preview__bar {
+  min-height: 42px;
+  padding: 0 var(--oct-space-3);
+  color: var(--oct-fg);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.settings-appearance-preview__bar > span {
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+}
+
+.settings-appearance-preview__body {
+  display: grid;
+  grid-template-columns: min(40%, 296px) minmax(0, 1fr);
+}
+
+.settings-appearance-preview__threads {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  height: auto;
-  padding: 0;
-  align-items: stretch;
-  justify-content: stretch;
-  justify-items: stretch;
-  overflow: hidden;
-  white-space: normal;
-  text-align: center;
-  border-radius: var(--oct-radius-md);
-  cursor: default;
-}
-
-/* A card-shaped button: the bare variant draws nothing, so the card takes the
-   ghost hover fill and the secondary selected fill itself. */
-.settings-scheme__card:hover {
-  background: var(--muted);
-}
-.settings-scheme__card:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--oct-wash-pressed);
-}
-
-.settings-scheme__card[aria-checked="true"] {
-  background: var(--secondary);
-  outline: 2px solid var(--oct-accent);
-  outline-offset: -2px;
-}
-
-.settings-scheme__card[aria-checked="true"] .settings-scheme__label::before {
-  content: "✓ ";
-  color: var(--oct-accent-fg);
-}
-
-/* The panes keep fixed Light and Dark colours, so against the panel they sit
-   on the Dark pane vanished in dark mode and the Light pane in light mode.
-   The frame is a theme token, which reads in both. */
-.settings-scheme__preview {
-  position: relative;
-  display: flex;
-  height: 92px;
-  overflow: hidden;
-  border: 1px solid var(--oct-border);
-  border-bottom: 0;
-  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
-}
-
-.settings-scheme__preview-pane {
-  display: flex;
-  flex: 1 1 50%;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
-}
-
-.settings-scheme__preview--light .settings-scheme__preview-pane--dark,
-.settings-scheme__preview--dark .settings-scheme__preview-pane--light {
-  display: none;
-}
-
-/* The pane colours are literals on purpose: each card depicts what Light or
-   Dark would look like, so they must not follow the theme that is active. */
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light {
-  background: #f8f8f7;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark {
-  background: #0b0b0c;
-}
-
-.settings-scheme__preview-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  width: 30%;
-  padding: var(--oct-space-1);
-  border-radius: 4px;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light .settings-scheme__preview-sidebar {
-  background: #efefef;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark .settings-scheme__preview-sidebar {
-  background: #141416;
-}
-
-.settings-scheme__preview-dots {
-  display: flex;
+  align-content: center;
   gap: 2px;
-  margin-bottom: 2px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  background: var(--octant-sidebar-opaque);
+  border-inline-end: 1px solid var(--oct-hairline);
 }
 
-.settings-scheme__preview-dots > span {
-  width: 4px;
-  height: 4px;
-  border-radius: var(--oct-radius-pill);
+.settings-appearance-preview__conversation {
+  display: grid;
+  align-content: center;
+  gap: var(--oct-space-5);
+  padding: var(--oct-space-6) clamp(16px, 4cqi, 32px);
+  background: var(--octant-surface-canvas);
 }
 
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light .settings-scheme__preview-dots > span {
-  background: #d0d2d7;
+.settings-appearance-preview__prose {
+  margin: 0;
+  max-width: 42ch;
+  font-family: var(--oct-font-transcript);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-line-reading);
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
 }
 
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark .settings-scheme__preview-dots > span {
-  background: #35353c;
+.settings-appearance-preview__activity {
+  color: var(--oct-meta);
 }
 
-.settings-scheme__preview-nav {
-  height: 4px;
-  border-radius: 2px;
-  width: 80%;
+@container (max-width: 540px) {
+  .settings-appearance-preview__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-appearance-preview__threads {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--oct-hairline);
+  }
+
+  .settings-appearance-preview__threads > :not([data-active="true"]) {
+    display: none;
+  }
 }
 
-.settings-scheme__preview-nav--active {
-  width: 100%;
+.settings-theme-editor__scheme-section {
+  container: appearance-scheme / inline-size;
 }
 
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light .settings-scheme__preview-nav {
-  background: #d8dade;
+.settings-scheme {
+  max-width: 100%;
+  padding: var(--oct-space-1);
+  border: 1px solid var(--oct-hairline);
+  background: transparent;
 }
 
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light .settings-scheme__preview-nav--active {
-  background: #1f6feb;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark .settings-scheme__preview-nav {
-  background: #28282f;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark .settings-scheme__preview-nav--active {
-  background: #1f6feb;
-}
-
-.settings-scheme__preview-content {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  padding-top: var(--oct-space-2);
-}
-
-.settings-scheme__preview-content > span {
-  height: 4px;
-  border-radius: 2px;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light .settings-scheme__preview-content > span {
-  background: #dfe1e5;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark .settings-scheme__preview-content > span {
-  background: #2b2b31;
-}
-
-.settings-scheme__preview-content > span:nth-child(2) {
-  width: 68%;
-}
-
-.settings-scheme__preview-content > .settings-scheme__preview-composer {
-  margin-top: auto;
-  height: 16px;
-  border-radius: 4px;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--light
-  .settings-scheme__preview-content
-  > .settings-scheme__preview-composer {
-  background: #ffffff;
-  border: 1px solid #e2e2e7;
-}
-
-/* ui-style-exception: fixed-scheme */
-.settings-scheme__preview-pane--dark
-  .settings-scheme__preview-content
-  > .settings-scheme__preview-composer {
-  background: #161619;
-  border: 1px solid #28282d;
+.settings-scheme [role="radio"] {
+  padding-inline: clamp(4px, 2cqi, 12px);
+  min-height: var(--oct-nav-row-h);
 }
 
 .settings-view__slider-field {
@@ -2079,19 +1967,6 @@ textarea.settings-view__text-input {
   font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-.settings-scheme__label {
-  padding: var(--oct-space-2) 0 var(--oct-space-2);
-  color: var(--oct-muted);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  border-top: 1px solid var(--oct-border);
-}
-
-.settings-scheme__card[aria-checked="true"] .settings-scheme__label {
-  color: var(--oct-fg);
 }
 
 /* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
@@ -4002,12 +3877,6 @@ html[data-octant-increased-contrast="true"]
   scroll-margin-top: var(--oct-space-4);
 }
 
-/* Appearance's older field rows were written for a card-less list, so they
-   take the card's inset here, and its scheme cards sit inside it. */
-.settings-view .settings-scheme {
-  padding: var(--oct-space-4);
-}
-
 .settings-view
   .settings-theme-editor
   .settings-card-section--open
@@ -4442,26 +4311,30 @@ html[data-octant-increased-contrast="true"]
 /* Appearance › Accent: one round swatch per colour, the chosen one ringed in
    the primary ink. The dot inside paints the shape and the ring, so the
    shared button recipe is placed but never repainted. */
-.settings-accent-wrap {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.settings-accent {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-}
-
+.settings-accent-wrap,
+.settings-accent,
 .settings-accent__meta {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-.settings-accent__name {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+.settings-accent-wrap,
+.settings-accent {
+  flex-wrap: wrap;
+}
+
+@container appearance-scheme (max-width: 580px) {
+  .setrow:has(.settings-scheme, .settings-accent-wrap) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setrow:has(.settings-scheme, .settings-accent-wrap) > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    margin-top: var(--oct-space-3);
+  }
 }
 
 .settings-accent__swatch {

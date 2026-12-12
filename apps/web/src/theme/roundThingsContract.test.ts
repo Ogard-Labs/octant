@@ -14,10 +14,8 @@ function sourceFiles(directory: string, suffix: string): ReadonlyArray<string> {
   return found;
 }
 
-// A selector that is inherently round: nothing here is a button, a field, a
-// tab, a menu row, or a chip. A control takes the control radius instead, so a
-// rule that reaches for the pill token or a circle on one of those fails below
-// until it is moved to `--oct-radius-sm`.
+// Limit the pill token to inherently round marks and the deliberately round
+// controls listed below. Other controls use the shared control radius.
 const ROUND_SELECTORS: ReadonlyArray<string> = [
   // Switches and radio buttons.
   "input.switch",
@@ -79,6 +77,11 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-workspace-tab__agent-dot",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
+  // Browser navigation and address controls share the rounded toolbar silhouette.
+  ".browser-workspace__navigation",
+  ".browser-workspace__navigation > button",
+  ".browser-workspace__chrome > .shell-icon-button, .browser-workspace__chrome > :is(.browser-workspace__more, .browser-extensions-button) > button",
+  ".browser-workspace__field",
   // The page's annotation toolbar under a Browser page: one pill, and the
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
@@ -100,7 +103,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
   ".settings-transparency__dots > span",
-  ".settings-scheme__preview-dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",

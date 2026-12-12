@@ -68,8 +68,8 @@ same stylesheets and described in
    state, and something appearing above an anchored surface (a notice above the
    composer) grows away from it instead of pushing it. Data still on its way
    never places what is already drawn: New thread's column stands a fixed
-   distance from the sheet's top whatever is under it, Home draws every tile at
-   its box from the first frame and a read fills only its slots, and a mode switch
+   distance from the sheet's top whatever is under it, Home loads with sections in their
+   reading order and preserves the position of pending decisions, and a mode switch
    draws the target mode's list whole on its first frame, its pictures asked for
    before any row shows them. A placeholder stays until its content can paint, in the
    same box: a first read is never drawn as an empty section, and the content
@@ -198,7 +198,7 @@ menu shows under reduced transparency. `#9b9b9b` was the first grey that clears
 4.55:1 there and stays 6:1 or more on the page. Under the five steps a float
 takes the secondary ink for meta in dark (`--octant-float-meta`; muted itself in
 light), because the quiet meta ink reads 3.6:1 on a dark float and the reading
-ink drew a float's captions, such as the Environment card's "Where", brighter than
+ink drew a float's captions, such as the Environment card's "Workspace", brighter than
 their rows (maintainer decision, 2026-12-10).
 
 **Derived surfaces.** These are mixed in the stylesheets, never persisted. The
@@ -589,12 +589,9 @@ under the fill).
   float; a card over the ground under Glass is its card colour at 94%. Increased
   contrast and Reduced transparency make every surface opaque. A browser keeps
   the frosted fills, where the blur is drawn over an opaque page.
-- **Home's tiles are flat.** Nothing on New thread or Home is frosted: a Home
-  tile is the in-page card (the float's glass step and a hairline) on the veil
-  every destination page lays, with no frost or shadow, on glass and off it
-  (maintainer decision, 2026-12-03). The
-  frosted start-screen cards chosen on 2026-11-30 retired with the list and the
-  card grid they held.
+- **Home** uses a flat overview. A pending decision has a quiet fill. Headings,
+  whitespace and a single inset divider separate the other groups. Saved boards
+  and Customize retain fixed in-page tiles. Neither layout uses frost or shadow.
 - **Settings and a dialog dim and soften the window behind them.** Behind
   the Settings sheet, in every window that shows it (the desktop app on any
   system, full screen included, and a browser), and behind a dialog in the
@@ -765,26 +762,26 @@ read as a web page in a frame.
 Sizes and pixel leadings in this table are drawn pixels at the 14px default
 interface size.
 
-| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                 | Recipe and where                                                                                                                                                 |
-| ---------------- | --------------------------- | --------------------------- | ---------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hero             | 22                          | 400                         | 28px                         | strong                                              | `oct-title--hero`: the welcome question only                                                                                                                     |
-| Title            | 30                          | 700                         | 1.15                         | strong                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                                           |
-| Page title       | 22                          | 600                         | 1.2                          | strong                                              | `oct-page-title`: every destination and Settings page, snug display tracking (`--oct-tracking-snug`); its one line of state sits on the baseline, 14px secondary |
-| Dialog title     | 18                          | 600                         | 1.35                         | strong                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                                             |
-| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | strong                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                                                   |
-| Section label    | 15                          | 600                         | 18px                         | secondary                                           | `oct-section-label`                                                                                                                                              |
-| Row label        | 14                          | 400                         | 17px                         | primary                                             | `oct-row-label`, the row label role (`--oct-type-row-label`)                                                                                                     |
-| Navigation name  | 14                          | 400                         | 17px                         | primary                                             | `oct-nav-name`                                                                                                                                                   |
-| Navigation group | 12                          | 500                         | 14px                         | muted                                               | `oct-nav-group`, the section head role (`--oct-type-section-head`)                                                                                               |
-| Menu option      | 14                          | 400                         | 17px                         | primary                                             | `oct-menu-option`                                                                                                                                                |
-| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                                          |
-| Tab label        | 14                          | 400                         | one line in a 28px tab       | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                                        |
-| Body             | 14                          | 400                         | 1.5                          | primary                                             | Running interface text                                                                                                                                           |
-| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                                        |
-| Activity line    | 13                          | 400                         | 1.4                          | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                                        |
-| Detail           | 14                          | 400                         | 1.45                         | secondary                                           | `oct-row-detail`                                                                                                                                                 |
-| Meta             | 13                          | 400                         | 1.4                          | muted                                               | `oct-meta`, the meta role (`--oct-type-meta`)                                                                                                                    |
-| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                         | `oct-meta--mono`: one step under the meta line it stands in                                                                                                      |
+| Role             | Size at the 14px default    | Weight                      | Leading                     | Ink                                                 | Recipe and where                                                                                                                                                 |
+| ---------------- | --------------------------- | --------------------------- | --------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hero             | 22                          | 400                         | 28px                        | strong                                              | `oct-title--hero`: the welcome question only                                                                                                                     |
+| Title            | 30                          | 700                         | 1.15                        | strong                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                                           |
+| Page title       | 22                          | 600                         | 1.2                         | strong                                              | `oct-page-title`: every destination and Settings page, snug display tracking (`--oct-tracking-snug`); its one line of state sits on the baseline, 14px secondary |
+| Dialog title     | 18                          | 600                         | 1.35                        | strong                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                                             |
+| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                         | strong                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                                                   |
+| Section label    | 15                          | 600                         | 18px                        | secondary                                           | `oct-section-label`                                                                                                                                              |
+| Row label        | 14                          | 400                         | 17px                        | primary                                             | `oct-row-label`, the row label role (`--oct-type-row-label`)                                                                                                     |
+| Navigation name  | 14                          | 400                         | 17px                        | primary                                             | `oct-nav-name`                                                                                                                                                   |
+| Navigation group | 12                          | 500                         | 14px                        | muted                                               | `oct-nav-group`, the section head role (`--oct-type-section-head`)                                                                                               |
+| Menu option      | 14                          | 400                         | 17px                        | primary                                             | `oct-menu-option`                                                                                                                                                |
+| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px         | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                                          |
+| Tab label        | 14                          | 400                         | one line in a 28px tab      | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                                        |
+| Body             | 14                          | 400                         | 1.5                         | primary                                             | Running interface text                                                                                                                                           |
+| Reply text       | transcript size (15)        | 400                         | 1.6, in whole pixels (24px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                                        |
+| Activity line    | 13                          | 400                         | 1.4                         | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                                        |
+| Detail           | 14                          | 400                         | 1.45                        | secondary                                           | `oct-row-detail`                                                                                                                                                 |
+| Meta             | 13                          | 400                         | 1.4                         | muted                                               | `oct-meta`, the meta role (`--oct-type-meta`)                                                                                                                    |
+| Identifier       | 12                          | 400                         | 1.4                         | muted, mono                                         | `oct-meta--mono`: one step under the meta line it stands in                                                                                                      |
 
 - **Size tokens** (`octant.css`, each `round(N * --oct-text-step, 1px)`), as
   the step and then the pixels drawn at the 14px default: `--oct-text-2xs` 11,
@@ -806,7 +803,7 @@ interface size.
   surfaces drew the same three kinds of text at 13, 14 and 15px with no name
   between them.
   `--oct-text-transcript-code` is one pixel step under the transcript size and
-  is set beside it (12, 13 and 15px for Small, Medium and Large). Nothing
+  is set beside it (12, 14 and 15px for Small, Medium and Large). Nothing
   essential is under 12px at the default interface size and above; a person
   who chose a smaller interface gets the smallest steps under it (11px at 13,
   10px at 12). Feature CSS reads a token and never computes or rounds a step
@@ -824,18 +821,16 @@ interface size.
   `--oct-tracking-stat` -0.04em on display type only (20 steps and up);
   `--oct-tracking-wide` 0.06em on mono labels.
 - **Leadings**: `--oct-leading-label` 1.35, `-meta` 1.4, `-detail` 1.45,
-  `-snug` 1.3, `-heading` 1.14, `-tight` 1.1, `-body` 1.5, `-reading` 1.55,
+  `-snug` 1.3, `-heading` 1.14, `-tight` 1.1, `-body` 1.5, `-reading` 1.6,
   `-code` 1.7; the whole-pixel lines `--oct-line-label`, `-detail`, `-meta`,
   `-snug`, `-tight` for rows whose height is the sum of their lines, and
-  `--oct-line-reading` for a reply's running text (22px at 14px).
-- **Transcript**: Small 13px, Medium 14px, Large 16px; Narrow 680px, Medium
-  800px, Wide 1040px; a fresh install reads Medium text at Medium width
-  (maintainer decision, 2026-12-02; the default was Small until then). A size a
-  store already holds is kept, and a stored row older than the setting reads
-  Small, so nobody's saved look changes. A reply's paragraphs and list items
-  stand on a 22px line at Medium, its table cells, a person's message and the
-  composer's prompt on a 20px line; inline code is one pixel step under the
-  text around it. The column is
+  `--oct-line-reading` for running text (24px at 15px).
+- **Transcript** uses Small 13px, Medium 15px or Large 16px and Narrow 680px,
+  Medium 800px or Wide 1040px. A new install starts with Medium size and width.
+  Keep saved choices and the Small fallback for older rows without a size.
+  Messages, reply paragraphs and list items share the reading line. Inline code
+  is one pixel smaller than its surrounding text. The interface, sidebar and
+  metadata keep their own scales. The column is
   `width: min(100% - 40px, measure)`. Welcome composers share a 768px maximum.
   Canvas documents use `--oct-canvas-measure` (62ch).
 - A title is never the size and weight of the text it heads. A fact in a list
@@ -1225,7 +1220,7 @@ failed, never painted.
 | `--oct-nav-row-h`               | 32px        | 28px    |
 | Settings row minimum            | 52px        | 44px    |
 | Dock card row                   | 44px        | 32px    |
-| Environment row                 | 28px        | 28px    |
+| Environment row                 | 32px        | 32px    |
 | `--oct-thread-gutter`           | 40px        | 32px    |
 | Composer prompt padding (block) | 12px        | 8px     |
 
@@ -1295,18 +1290,12 @@ transparency and increased contrast).
 - The application ground lies on the sheet under its content, in the sheet's own
   box and shape ([Application ground](docs/design/application-ground.md)).
 
-**Headers on the sheet.** Every pane's and every tool's is 32px. The top row stands at y 2 to 34, with
-its controls centred on y 18: the thread's title row, a top tile's bar, Navigator's
-head, and over them the window's controls at the left and the actions at the right.
-A header of the top row draws no fill, because the pane's fill already runs under
-it. The thread's header draws no rule; the side panel's tab bar, over its tools,
-draws its rule inside its own last pixel row (y 33), as every tool row does, so
-it is 32px with its rule. A divider between two tiles side by side starts under
-that shared tab row (y 34); the panel's own leading divider runs from the sheet's
-top. A lower tile's bar and the bottom panel's toolbar are the same 32px
-on the bar surface with their hairline. A tool's own row under its bar (the Browser's
-address row) is a header of the same 32px with its hairline drawn inside it, so its
-rule meets the thread's and a tile bar's at one y.
+**Headers on the sheet.** The window controls, thread title and Navigator
+keep their 32px row, centred 18px from the top of the window. The right side
+has a 42px row of its own. The pinned Environment title lines up with the side
+panel tabs. A split between tools starts below that strip. Lower tiles and the
+bottom panel keep their 32px toolbars. Browser has a 44px navigation row and,
+when several pages are open, a 36px page strip.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the sheet's left edge,
@@ -1640,40 +1629,20 @@ device and simulator, desktop, Canvas, Review, Document, Files) open at 640px
 and resize between 480px and the dock's ceiling (half the workspace, or what
 the thread's minimum leaves for a split); the handle stands only on a
 flexible tool's edge. A flexible tool beside a fixed one gives the column the
-flexible rules. Environment is not a pane and takes no column: it floats as one
-card over the focused thread's top-right corner, 308px wide, its right edge 10px
-inside the thread pane's right edge and its top 8px under the pane's header. The
-card is as tall as its content, down to 12px above the pane's foot, and its body
-scrolls. It lies over the thread it describes, never over
-a tool beside it, above the thread's content and below every menu, popover, tooltip
-and dialog. The thread pane keeps its width; while the card is open the
-thread's column gives way at its end, so it ends 12px before the card. That is
-read from the pane's own width: in a pane too narrow to keep a 360px column
-beside the card (under about 710px, a split's narrow pane) the column keeps its
-width and the card lies over it, as it does in a window 680px wide or less, and
-a pinned card docks as a column only in a pane of 709px or more: the thread's
-text never goes under 360px for it. It
-has no title row: its accessible name is "Environment", and Pin and Close (28px
-ghost icon buttons with 16px glyphs, each named and reached by Tab) end its
-first row. The computer name leads that row when known, otherwise the Where
-caption does. Both content edges and the section rules are inset 16px. Every action's
-glyph (Close, a "+") ends on it, a row with no action
-runs its value to it, and a row with an action ends its value a gap before the
-action's glyph. The card wears the in-page card's recipe
-(the composer level in [Depth](#depth)): `--octant-float-glass`, one hairline
-outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays open until it is closed,
-by Close, by its button at the end of the thread's header or by Escape while
-focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
-is a flat list with medium captions at the meta size, rows of a 16px muted icon, a row label
-and a right-aligned muted plain-text detail (28px tall, the menu row's height,
-filled only by the pointer; a row that opens a menu ends in a 12px chevron in
-the meta ink on the content edge, and a row that opens a tool draws none, as the
-hover fill and the pointer already say it opens; maintainer decision,
-2026-12-10), and a hairline between sections and none
-between rows. The icon for a shortcut to the selected side panel tool follows
-the tool's icon colour. Every row ends on one trailing edge, and a row's action is one
-style: a 28px ghost icon button whose glyph ends on that edge.
-The list keeps 8px under its last row.
+flexible rules. Environment is a 328px inspector belonging to the focused
+thread. It floats 10px inside the pane and 8px below its header, staying 12px
+above the pane's foot. Pinning it places it alongside the thread from 729px
+of pane width. Below that it floats again, preserving the pin and a 360px
+reading floor. The floating card uses the in-page fill, 16px corner and
+hairline. Pinned, it uses the side panel ground and one straight divider.
+
+The Environment header keeps Pin and Close in view above the scrolling
+groups. Section headings, 32px rows and inset rules share 20px edges.
+A 16px glyph leads each row. Secondary details end on the trailing edge.
+Menus have a chevron. Tool shortcuts use the selected tool's icon accent.
+See [Environment](docs/design/workspace-presentation.md#environment-tool)
+for grouping and [the dock](docs/design/workspace-presentation.md#right-dock-and-bottom-panel)
+for focus and dismissal.
 
 **Narrow windows.**
 
@@ -2454,10 +2423,11 @@ panel toggles and then Environment and the Project actions are not drawn at all
 ([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the menu's word
 returns first, once the header has room for the difference it makes, then the name,
 and an action returns only while the name is shown. A Project with no actions folds
-its name the same way. A header on the sheet reads
-`--oct-pane-header-h`, whatever stands below the window's controls starts at
-`--oct-window-row-h`, and a header that is not on the sheet reads
-`--oct-toolbar-h`; none of them writes a height of its own. In native full screen
+its name the same way. Pane headers read
+`--oct-pane-header-h`, the area below the window controls starts at
+`--oct-window-row-h`, and headers off the sheet use `--oct-toolbar-h`.
+The inspector and Browser have their own [tool rows](#one-pane-bar).
+In native full screen
 macOS hides the
 window buttons, so the desktop reports the change and no room is reserved for
 them. Behaviour of the thread's header controls is
@@ -2465,13 +2435,10 @@ in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.
 
 ### One pane bar
 
-The side panel has one tab bar as tall as the thread's header (32px,
-`--oct-pane-header-h`): the sheet's top row over the panel, on the thread
-header's line, with no fill or rule of its own, its tabs drawn with the panel
-tab recipe below and the + at its end; it runs to the sheet's edge, since nothing
-stands at the corner. Under it every pane has one bar of
-the same height that holds the tool's own controls and names nothing, since the
-tab names the tool and closes it; a tool with no controls has no bar. The bar
+The side panel has a 42px tool strip and an **Open a tool** control.
+Each tool's own controls follow in a 32px row when needed, with the Browser
+navigation row described [separately](docs/design/workspace-presentation.md#browser-toolbar).
+The bar
 has insets of 12px leading and 8px trailing, 4px between controls, on the bar
 surface (the sheet a step toward the ground) with its hairline drawn inside it.
 Controls are 24px with 16px glyphs; a view choice is a 28px word tray of 24px
@@ -2497,17 +2464,15 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
-The side panel's own tabs wear the pane tabs' visual recipe (28px, transparent
-at rest, hover wash, selected wash with a hairline edge in front, hover-reveal ×
-in 32px of reserved trailing padding). Up to three tools share a minimum width
-on a wide bar. Elsewhere the labels size the tabs up to 200px. Idle tabs yield
-space first, then the strip scrolls to keep the selected tab and close in view.
-The selected label is medium weight. In Colour, the selected tool icon and the
-icon of its matching Environment shortcut take `--oct-accent-fg`. The label,
-close, other tools and status marks keep their own inks. Mono keeps both icons
-neutral. The Browser's pages are a 32px row of 112–160px page tabs under its
-address bar, drawn only with two or more pages, in the toolbar's inset with a
-hairline under it.
+The tool tabs share the available width up to 216px each, stand 32px high
+and reserve their close target. A selected tab has a quiet fill, an inset
+hairline and a medium label. In a narrow panel inactive tabs show their icons
+and expose their names to assistive technology. Colour accents the active tool
+icon and its matching Environment shortcut. Mono keeps both neutral. The dark
+tool surface warms the workspace grey slightly. Increased contrast uses the
+theme's solid surface and selection roles. Browser pages have a separate 36px
+strip under the address when at least two are open. Each page tab sizes to its
+title between 112px and 196px with room for its close.
 In the Files pane, a top-level file already named in the pane's tab bar does not
 repeat its bare filename in a stacked sub-header bar underneath unless there is
 a nested directory path, read-only status, or a preview toggle to show.
@@ -2574,7 +2539,7 @@ narrowest pane's width.
   composer (where "Remove <name>" follows it) and 32px with a 24px thumbnail
   box on a message
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
-  and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (20px at Medium). When a follow-up suggestion
+  and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium). When a follow-up suggestion
   is shown, a quiet monospace `Tab` cap sits at the prompt's trailing edge,
   completely clear of the bottom control bar.
 - **Bottom bar** (`.composer-row`, inside the box): 28px controls
@@ -3022,8 +2987,8 @@ how the card is drawn, not its words, its answers or which cards exist.
 What a thread shows is in [Thread view](docs/design/thread-view.md); the paint
 of its rows is here.
 
-- **Agent text** is bare prose at the transcript size, on the 1.55 reading
-  leading in whole pixels (22px at Medium). A turn's quiet lines (a tool's or
+- **Agent text** is bare prose at the transcript size, on the 1.6 reading
+  leading in whole pixels (24px at Medium). A turn's quiet lines (a tool's or
   a step's disclosure line, "Worked for 6s", the time) are the meta size in the
   muted ink.
 - **The person's message** is a bubble at the trailing edge, as wide as its
