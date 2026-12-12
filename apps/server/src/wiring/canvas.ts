@@ -1,5 +1,9 @@
 import { ExtensionActivationScope } from "@octant/contracts/extensions";
 import { canvasExportPluginTargets } from "../canvas/canvasExportPluginTargets";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
+import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
 import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -187,7 +191,10 @@ export function sameCanvasSkillScope(
 
 export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "agentRunPersistence" | "browserCaptures" | "windowAuthorityStore"> &
-  Pick<AgentRunsWiring, "contributeChildTools" | "managedWorktreeReceipts"> &
+  Pick<
+    AgentRunsWiring,
+    "contributeChildTools" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
+  > &
   Pick<
     IntegrationsWiring,
     "gistConnection" | "githubIntegrationIsEffective" | "threadOutsideContentMarks"
@@ -205,7 +212,11 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   > &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "workArtifactProjection" | "workThreadProjection"
+    | "codeRepository"
+    | "externalLinkedWorktrees"
+    | "providerRuntimeRegistry"
+    | "workArtifactProjection"
+    | "workThreadProjection"
   > & {
     /** Late-bound clip ticket issuer from `videoRoutes`. */
     readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
@@ -241,14 +252,17 @@ export function wireCanvas(deps: CanvasDependencies) {
     agentRunPersistence,
     browserCaptures,
     chatDataDirectory,
+    codeRepository,
     contributeChildTools,
     extensionApiService,
+    externalLinkedWorktrees,
     folderBrowseService,
     gistConnection,
     githubIntegrationIsEffective,
     imageJobService,
     videoJobService,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     options,
     persistence,
     projectService,
@@ -404,6 +418,9 @@ export function wireCanvas(deps: CanvasDependencies) {
       readProject: (id) => persistence.readProject(id),
       readCodeCheckout: (id) => persistence.readCodeCheckout(id),
       loadManagedReceipt: (id) => managedWorktreeReceipts.load(id),
+      loadManagedSetForThread: (id) => managedWorktreeSetReceipts.loadSetForThread(id),
+      loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id),
+      observeRepository: (root, signal) => codeRepository.observe(root, signal),
     });
 
   const threadProjectAssetRoot = async (input: {
@@ -1768,9 +1785,10 @@ export function appendArtifactMirrorBundleVersion(input: {
 }
 
 /**
- * Resolves a Code thread's live checkout root (its managed linked worktree or
- * the bound existing-worktree root), checking thread/project lifecycle and the
- * managed worktree ownership receipt.
+ * Resolves a Code thread's live checkout root (its managed worktree, external
+ * linked worktree, plain folder, or the Project's own main checkout), routing
+ * through the shared fail-closed resolver so a missing or moved linked
+ * worktree never falls back to the Project's own folder.
  */
 export async function resolveCodeThreadCheckoutRoot(input: {
   readonly threadId: string;
@@ -1783,6 +1801,16 @@ export async function resolveCodeThreadCheckoutRoot(input: {
   readonly loadManagedReceipt: (
     receiptId: string,
   ) => ReturnType<CanvasDependencies["managedWorktreeReceipts"]["load"]>;
+  readonly loadManagedSetForThread?: (
+    threadId: string,
+  ) => Promise<LoadedManagedWorktreeSet | undefined>;
+  readonly loadExternalLinkedWorktree?: (
+    checkoutId: string,
+  ) => Promise<ExternalLinkedWorktreeBinding | undefined>;
+  readonly observeRepository?: (
+    repositoryRoot: string,
+    signal: AbortSignal,
+  ) => Promise<RepositoryIdentityObservation>;
 }): Promise<string | undefined> {
   const thread = input.readCodeThread(input.threadId);
   if (
@@ -1793,23 +1821,21 @@ export async function resolveCodeThreadCheckoutRoot(input: {
     return undefined;
   }
   const project = input.readProject(thread.projectId);
-  if (project?.type !== "code" || project.lifecycle !== "active") return undefined;
   const checkout = input.readCodeCheckout(thread.checkoutId);
-  if (checkout === undefined) return undefined;
-  if (checkout.kind === "existing-worktree") return project.binding.canonicalRoot;
-  if (checkout.kind !== "managed-worktree") return undefined;
-  const receipt = await input.loadManagedReceipt(String(checkout.ownershipReceiptId));
-  if (
-    receipt === undefined ||
-    receipt.state !== "ready" ||
-    receipt.receiptId !== checkout.ownershipReceiptId ||
-    receipt.threadId !== thread.id ||
-    receipt.checkoutId !== checkout.id ||
-    receipt.repositoryId !== thread.repositoryId ||
-    receipt.repositoryId !== checkout.repositoryId ||
-    receipt.canonicalRepositoryPath !== project.binding.canonicalRoot
-  ) {
-    return undefined;
-  }
-  return receipt.canonicalWorktreePath;
+  const resolved = await resolveCodeCheckoutRoot({
+    thread,
+    checkout,
+    project,
+    loadManagedReceipt: input.loadManagedReceipt,
+    ...(input.loadManagedSetForThread === undefined
+      ? {}
+      : { loadManagedSetForThread: input.loadManagedSetForThread }),
+    ...(input.loadExternalLinkedWorktree === undefined
+      ? {}
+      : { loadExternalLinkedWorktree: input.loadExternalLinkedWorktree }),
+    ...(input.observeRepository === undefined
+      ? {}
+      : { observeRepository: input.observeRepository }),
+  });
+  return resolved?.rootPath;
 }

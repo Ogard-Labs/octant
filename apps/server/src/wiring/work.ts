@@ -1,4 +1,5 @@
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
@@ -306,6 +307,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
@@ -413,6 +415,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "conversationInputTransfer"
     | "browserAuthority"
     | "codeBoardEventStore"
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
@@ -472,6 +476,7 @@ export function wireWork(deps: WorkDependencies) {
     guardChatAttachmentPurge,
     codeAttachments,
     codeBoardEventStore,
+    codeRepository,
     codeService,
     codeSessionAuthority,
     codeWorkingDirectoryProbePath,
@@ -482,6 +487,7 @@ export function wireWork(deps: WorkDependencies) {
     consumeCreateFromIssueFramed,
     contextHarness,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     followUpCreation,
     restartContinuation,
     githubIssueContextService,
@@ -493,6 +499,7 @@ export function wireWork(deps: WorkDependencies) {
     linearIssueContextService,
     liveTurns,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     terminalSessionImports,
     nativeHarnessComposition,
     serverAttachmentCleanup,
@@ -2452,9 +2459,10 @@ export function wireWork(deps: WorkDependencies) {
                 extraRoots,
               };
             }
-            // A Code Project may bind a non-Git folder. Mention
-            // confinement follows the authorized checkout directory rather
-            // than requiring a Git observation.
+            // A Code Project may bind a non-Git folder. Mention confinement
+            // still routes through the shared fail-closed checkout-root
+            // resolver so a missing external linked worktree never falls back
+            // to the Project's own folder.
             const project = persistence.readProject(view.thread.projectId);
             const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
             if (
@@ -2464,20 +2472,19 @@ export function wireWork(deps: WorkDependencies) {
             ) {
               return { kind: "unauthorized" };
             }
-            let rootPath: string;
-            if (view.checkout.kind !== "managed-worktree") {
-              rootPath = project.binding.canonicalRoot;
-            } else {
-              const receipt = await managedWorktreeReceipts.load(view.checkout.ownershipReceiptId);
-              if (
-                receipt === undefined ||
-                receipt.state !== "ready" ||
-                receipt.canonicalWorktreePath === undefined
-              ) {
-                return { kind: "unavailable" };
-              }
-              rootPath = receipt.canonicalWorktreePath;
+            const resolved = await resolveCodeCheckoutRoot({
+              thread: view.thread,
+              checkout: view.checkout,
+              project,
+              loadManagedReceipt: (id) => managedWorktreeReceipts.load(id),
+              loadManagedSetForThread: (id) => managedWorktreeSetReceipts.loadSetForThread(id),
+              loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id),
+              observeRepository: (root, signal) => codeRepository.observe(root, signal),
+            });
+            if (resolved === undefined) {
+              return { kind: "unavailable" };
             }
+            const rootPath = resolved.rootPath;
             const metadata = await lstat(rootPath, { bigint: true });
             if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
               return { kind: "unavailable" };

@@ -19,6 +19,8 @@ import {
 } from "../browser/browserAuthorityResolver";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { readCodeSessionConversation } from "../code/codeSessionConversation";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { requireJournalHydration } from "../persistence/journalHydration";
@@ -338,8 +340,16 @@ export function wireFoundations(deps: FoundationsDependencies) {
   // Draining before an update lives here so every turn admission (Chat, Work,
   // Code, compaction, routines and helper agents) shares one in-process gate.
   const hostDrain = new HostDrain({ now: Date.now });
+  // Non-managed host-side bindings for imported sessions in user-created linked
+  // Git worktrees, kept strictly separate from managed-worktree receipts.
+  const externalLinkedWorktrees = new ExternalLinkedWorktreeStore({
+    dataDirectory: persistence.dataDirectory,
+  });
+  const codeRepository = options.codeRepositoryPort ?? createManagedWorktreeNodePorts().repository;
 
   return {
+    codeRepository,
+    externalLinkedWorktrees,
     hostDrain,
     resolveThreadStrict,
     resolveProjectStrict,

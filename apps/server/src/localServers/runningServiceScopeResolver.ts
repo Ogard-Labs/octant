@@ -15,6 +15,10 @@ import type {
 export const RUNNING_SERVICE_THREAD_LIMIT = 200;
 
 type ManagedWorktreeCheckout = Extract<CodeCheckoutIdentity, { readonly kind: "managed-worktree" }>;
+type ExistingWorktreeCheckout = Extract<
+  CodeCheckoutIdentity,
+  { readonly kind: "existing-worktree" }
+>;
 
 export interface RunningServiceSource {
   readonly readThreads: () => ReadonlyArray<CodeThread>;
@@ -28,6 +32,16 @@ export interface RunningServiceSource {
   readonly managedWorktreeRoot: (
     thread: CodeThread,
     checkout: ManagedWorktreeCheckout,
+    repositoryRoot: string,
+  ) => Promise<string | undefined>;
+  /**
+   * Canonical folder of an imported thread's user-created linked worktree,
+   * proved by its read-only host binding. `undefined` for the Project's own
+   * main folder or any unproven path.
+   */
+  readonly externalWorktreeRoot?: (
+    thread: CodeThread,
+    checkout: ExistingWorktreeCheckout,
     repositoryRoot: string,
   ) => Promise<string | undefined>;
   /** PIDs of processes Octant started and still owns. */
@@ -85,8 +99,16 @@ export function createRunningServiceScopeResolver(
         threads.map(async (thread): Promise<RunningServiceOrigin | undefined> => {
           const project = projects.get(String(thread.projectId));
           const checkout = options.source.readCheckout(thread.checkoutId);
-          if (project === undefined || checkout?.kind !== "managed-worktree") return undefined;
-          const root = await options.source.managedWorktreeRoot(thread, checkout, project.root);
+          if (project === undefined || checkout === undefined) return undefined;
+          let root: string | undefined;
+          if (checkout.kind === "managed-worktree") {
+            root = await options.source.managedWorktreeRoot(thread, checkout, project.root);
+          } else if (
+            checkout.kind === "existing-worktree" &&
+            options.source.externalWorktreeRoot !== undefined
+          ) {
+            root = await options.source.externalWorktreeRoot(thread, checkout, project.root);
+          }
           if (root === undefined || root === project.root) return undefined;
           return {
             root,

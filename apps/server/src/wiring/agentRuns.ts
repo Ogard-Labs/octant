@@ -175,6 +175,8 @@ import type { PersonMemoryTurnScope } from "../personMemory/personMemoryAccess";
 import { type ConfiguredProviderDriverOptions, makeConfiguredProviderDriver } from "./providers";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
+import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
 
@@ -668,7 +670,7 @@ export function createAgentRunControlWorkspace(
   workspace: AgentRunWorkspaceService,
   resolveParentCheckout: (threadId: string) => ReturnType<typeof resolveAgentRunParentCheckout>,
   resolvePrepareCode: (
-    parent: Parameters<typeof resolveAgentRunPrepareCode>[2],
+    parent: Parameters<typeof resolveAgentRunPrepareCode>[5],
   ) => ReturnType<typeof resolveAgentRunPrepareCode>,
 ): NonNullable<AgentRunControlAdmissionDependencies["workspace"]> {
   return {
@@ -741,6 +743,9 @@ function outsideContentGatesHelpers(
 async function resolveAgentRunParentCheckout(
   persistence: PersistenceService,
   receipts: ManagedWorktreeReceiptStore,
+  setReceipts: ManagedWorktreeSetReceiptStore,
+  externalLinkedWorktrees: ExternalLinkedWorktreeStore,
+  codeRepository: ManagedWorktreeRepositoryPort,
   parentThreadId: string,
 ): Promise<{ readonly checkoutRoot: string } | Record<string, never>> {
   try {
@@ -750,14 +755,19 @@ async function resolveAgentRunParentCheckout(
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
     const context = await resolveAgentRunCodeWorkspaceContext({
       thread: {
+        id: String(thread.id),
         projectId: String(thread.projectId),
         bindingRevisionId: String(thread.bindingRevisionId),
         repositoryId: String(thread.repositoryId),
         checkoutId: String(thread.checkoutId),
       },
+      project,
       repositoryRoot: project.binding.canonicalRoot,
       checkout,
       loadManagedReceipt: (receiptId) => receipts.load(receiptId),
+      loadManagedSetForThread: (threadId) => setReceipts.loadSetForThread(threadId),
+      loadExternalLinkedWorktree: (checkoutId) => externalLinkedWorktrees.load(checkoutId),
+      observeRepository: (root, signal) => codeRepository.observe(root, signal),
     });
     return context === undefined ? {} : { checkoutRoot: context.parentCheckoutRoot };
   } catch {
@@ -768,6 +778,9 @@ async function resolveAgentRunParentCheckout(
 async function resolveAgentRunPrepareCode(
   persistence: PersistenceService,
   receipts: ManagedWorktreeReceiptStore,
+  setReceipts: ManagedWorktreeSetReceiptStore,
+  externalLinkedWorktrees: ExternalLinkedWorktreeStore,
+  codeRepository: ManagedWorktreeRepositoryPort,
   parent: { readonly mode: string; readonly threadId: string },
 ): Promise<
   | { readonly code: NonNullable<Awaited<ReturnType<typeof resolveAgentRunCodeWorkspaceContext>>> }
@@ -781,14 +794,19 @@ async function resolveAgentRunPrepareCode(
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
     const resolved = await resolveAgentRunCodeWorkspaceContext({
       thread: {
+        id: String(thread.id),
         projectId: String(thread.projectId),
         bindingRevisionId: String(thread.bindingRevisionId),
         repositoryId: String(thread.repositoryId),
         checkoutId: String(thread.checkoutId),
       },
+      project,
       repositoryRoot: project.binding.canonicalRoot,
       checkout,
       loadManagedReceipt: (receiptId) => receipts.load(receiptId),
+      loadManagedSetForThread: (threadId) => setReceipts.loadSetForThread(threadId),
+      loadExternalLinkedWorktree: (checkoutId) => externalLinkedWorktrees.load(checkoutId),
+      observeRepository: (root, signal) => codeRepository.observe(root, signal),
     });
     return resolved === undefined ? {} : { code: resolved };
   } catch {
@@ -828,6 +846,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     FoundationsWiring,
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "hostDrain"
     | "readResourceMemory"
     | "codeBoardEventStore"
@@ -1411,10 +1431,17 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           String(project.bindingHistory.at(-1)?.revisionId) !== String(thread.bindingRevisionId)
         )
           return refused;
-        const { code } = await resolveAgentRunPrepareCode(persistence, managedWorktreeReceipts, {
-          mode: "code",
-          threadId: String(run.parentThreadId),
-        });
+        const { code } = await resolveAgentRunPrepareCode(
+          persistence,
+          managedWorktreeReceipts,
+          managedWorktreeSetReceipts,
+          deps.externalLinkedWorktrees,
+          deps.codeRepository,
+          {
+            mode: "code",
+            threadId: String(run.parentThreadId),
+          },
+        );
         if (code === undefined) return refused;
         const preparationAuthority = clampAgentRunSessionAuthority(run);
         return agentRunChildWorktree.current.verifyExecution({
@@ -1781,8 +1808,24 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     },
     workspace: createAgentRunControlWorkspace(
       agentRunWorkspace,
-      (threadId) => resolveAgentRunParentCheckout(persistence, managedWorktreeReceipts, threadId),
-      (parent) => resolveAgentRunPrepareCode(persistence, managedWorktreeReceipts, parent),
+      (threadId) =>
+        resolveAgentRunParentCheckout(
+          persistence,
+          managedWorktreeReceipts,
+          managedWorktreeSetReceipts,
+          deps.externalLinkedWorktrees,
+          deps.codeRepository,
+          threadId,
+        ),
+      (parent) =>
+        resolveAgentRunPrepareCode(
+          persistence,
+          managedWorktreeReceipts,
+          managedWorktreeSetReceipts,
+          deps.externalLinkedWorktrees,
+          deps.codeRepository,
+          parent,
+        ),
     ),
     parentContext: {
       resolve: ({ parentThreadId, mode }) => {

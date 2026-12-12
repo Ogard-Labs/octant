@@ -84,6 +84,7 @@ import type {
   CodeWorktreeRefsPort,
   CodeWorktreeSourcePreviewPort,
 } from "../code/codeService";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
   createManagedWorktreeNodePorts,
   listBranchNames,
@@ -846,6 +847,8 @@ export type ProvidersDependencies = Pick<
   Pick<WorkspaceWiring, "spendCeilingService"> &
   Pick<
     FoundationsWiring,
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workThreadProjection"
@@ -869,9 +872,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     capacityScheduler,
     agentRunProcessSupervisor,
     agentRunSessionStore,
+    codeRepository,
     computerUseProcess,
     extensionToolApprovalService,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     githubExtensionSnapshot,
     isRestrictedDeviceScope,
     managedWorktreeReceipts,
@@ -971,7 +976,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const serverAccess: ProviderServerAccessPort = {
       open: (root, openOptions) => {
         if (process.platform === "win32") return Promise.resolve(undefined);
-        const projectId = resolveRuntimeProject(persistence, root);
+        const projectId = resolveRuntimeProject(persistence, root, externalLinkedWorktrees);
         return openRuntimeServerAccess(() => serverRegistry.serversFor?.(projectId) ?? [], {
           personAgentSocket: () => resolvePersonSshAgent().socket,
           keys: serverSshKeys,
@@ -2832,6 +2837,21 @@ export function wireProviders(deps: ProvidersDependencies) {
               readStrict: (threadId) => deps.resolveThreadStrict(threadId),
               isServerProject: (projectId) =>
                 serverProjectStore.project(String(projectId)) !== undefined,
+              resolveCheckoutRoot: async (thread, checkout, project) =>
+                (
+                  await resolveCodeCheckoutRoot({
+                    project,
+                    thread,
+                    checkout,
+                    loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+                    loadManagedSetForThread: (threadId) =>
+                      managedWorktreeSetReceipts.loadSetForThread(threadId),
+                    loadExternalLinkedWorktree: (checkoutId) =>
+                      externalLinkedWorktrees.load(checkoutId),
+                    observeRepository: (repositoryRoot, signal) =>
+                      codeRepository.observe(repositoryRoot, signal),
+                  })
+                )?.rootPath,
               resolveManagedWorktreePath: async (receiptId) => {
                 const receipt = await managedWorktreeReceipts.load(receiptId);
                 return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;

@@ -187,12 +187,18 @@ export function CodeNativeSession<Id extends string>(props: {
   }
   const nativeSessions = client?.nativeSessions;
   const importNativeSession = client?.importNativeSession;
+  const hasLinkedWorktreeSessions =
+    listed !== undefined && listed.sessions.some((session) => session.worktreeBranch !== undefined);
+  const adoptableSessions =
+    listed === undefined
+      ? []
+      : listed.sessions.filter((session) => session.worktreeBranch === undefined);
   const canImport =
     onProjectFolder &&
     nativeSessions !== undefined &&
     importNativeSession !== undefined &&
     listed !== undefined &&
-    (listed.sessions.length >= 2 || listed.more === true || imported);
+    (listed.sessions.length >= 2 || listed.more === true || hasLinkedWorktreeSessions || imported);
   if (
     dismissed ||
     threadHasTurns ||
@@ -211,12 +217,16 @@ export function CodeNativeSession<Id extends string>(props: {
         <span className="code-native-session__label">
           {listed.sessions.length === 0
             ? "No more sessions in this folder to import"
-            : count === "1"
-              ? "1 session in this folder was started outside Octant"
-              : `${count} sessions in this folder were started outside Octant`}
+            : hasLinkedWorktreeSessions
+              ? count === "1"
+                ? "1 session in this folder or its linked worktrees was started outside Octant"
+                : `${count} sessions in this folder and its linked worktrees were started outside Octant`
+              : count === "1"
+                ? "1 session in this folder was started outside Octant"
+                : `${count} sessions in this folder were started outside Octant`}
         </span>
         <div className="code-native-session__bar-actions">
-          {listed.sessions.length === 0 ? null : (
+          {adoptableSessions.length === 0 ? null : (
             <OctantButton
               type="button"
               size="sm"
@@ -254,7 +264,7 @@ export function CodeNativeSession<Id extends string>(props: {
           }}
         />
       ) : null}
-      {open ? (
+      {open && adoptableSessions.length > 0 ? (
         <div className="code-native-session__choices">
           <p className="code-native-session__legend" id={`native-session-${String(threadId)}`}>
             Continue a session in this thread
@@ -265,7 +275,7 @@ export function CodeNativeSession<Id extends string>(props: {
             onValueChange={setChosen}
             value={chosen ?? ""}
           >
-            {listed.sessions.map((session) => (
+            {adoptableSessions.map((session) => (
               <div
                 key={session.nativeSessionId}
                 className="code-native-session__choice"

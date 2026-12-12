@@ -101,15 +101,21 @@ import { threadOfActiveSession } from "../code/codeOperationRuntime";
 
 export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &
-  Pick<AgentRunsWiring, "externalContentIngestionStore" | "managedWorktreeReceipts"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<
+    AgentRunsWiring,
+    "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
+  > &
+  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees" | "workThreadProjection"> &
   Pick<HarnessStateWiring, "shieldHolder">;
 
 export function wireIntegrations(deps: IntegrationsDependencies) {
   const {
     codeActiveTurns,
+    codeRepository,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     options,
     persistence,
     shieldHolder,
@@ -284,6 +290,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribeToolEgressRules));
     const { projectExists, providerRuntimeNetwork, safeNetworkStore } = wireRuntimeNetwork({
       persistence,
+      externalLinkedWorktrees,
       toolEgressRules,
       reviewer: createShieldRuntimeNetworkReviewer({
         shield: () => shieldHolder.port,
@@ -618,6 +625,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
           threads: persistence.readCodeThreads(),
           readCheckout: (threadId) => persistence.readCodeThreadView(threadId)?.checkout,
           loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+          loadManagedSetForThread: (threadId) =>
+            managedWorktreeSetReceipts.loadSetForThread(threadId),
+          loadExternalLinkedWorktree: (checkoutId) => externalLinkedWorktrees.load(checkoutId),
+          observeRepository: (repositoryRoot, signal) =>
+            codeRepository.observe(repositoryRoot, signal),
         }),
       clock: () => new Date().toISOString(),
       uuid: randomUUID,

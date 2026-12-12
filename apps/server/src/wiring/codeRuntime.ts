@@ -70,6 +70,7 @@ import { Effect } from "effect";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
 import { CodeService, CodeServiceError } from "../code/codeService";
 import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
 import {
@@ -583,6 +584,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "codeAttachments"
     | "codeProjectAccess"
     | "codeTestDiscovery"
+    | "discoverExternalLinkedWorktreesForProject"
     | "isCodeProviderModelAllowed"
     | "onPullRequestSnapshotRefreshed"
     | "bindPullRequestSwitchReconciler"
@@ -649,6 +651,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "browserAuthority"
     | "codeBoardEventStore"
     | "codeEvidence"
+    | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
     | "selectCodeConversation"
@@ -728,6 +731,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     codeProjectAccess,
     codeSessionAuthority,
     codeTestDiscovery,
+    discoverExternalLinkedWorktreesForProject,
     codeThreadDrivers,
     codeThreadMentionDirectory,
     computerToolsFor,
@@ -739,6 +743,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     extensionApiService,
     extensionPackageStore,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     fileMentionService,
     githubExtensionSnapshot,
     githubReadToolService,
@@ -1695,6 +1700,38 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   : "The thread for this session could not be started.",
             };
           }
+        },
+        startLinkedWorktreeImportThread: async (windowId, input, actor) => {
+          if (!(codeService instanceof CodeService))
+            return { status: "refused", message: "This host cannot import sessions." };
+          try {
+            return {
+              status: "started",
+              thread: await codeService.startImportedLinkedWorktreeThread(windowId, input, actor),
+            };
+          } catch (error) {
+            return {
+              status: "refused",
+              message:
+                error instanceof CodeServiceError
+                  ? error.message
+                  : "The thread for this linked-worktree session could not be started.",
+            };
+          }
+        },
+        discoverExternalLinkedWorktrees: (input, signal) =>
+          discoverExternalLinkedWorktreesForProject(input, signal),
+        externalLinkedWorktrees,
+        isMainProjectCheckout: (thread, checkout) => {
+          const project = persistence.readProject(thread.projectId);
+          if (project?.type !== "code" || checkout.kind !== "existing-worktree") return false;
+          return isProjectMainExistingWorktree({
+            projectId: String(thread.projectId),
+            bindingRevisionId: String(thread.bindingRevisionId),
+            repositoryId: String(thread.repositoryId),
+            checkoutId: String(checkout.id),
+            canonicalRoot: project.binding.canonicalRoot,
+          });
         },
         archiveThread: async (windowId, thread) => {
           // A failed adoption may have moved the thread on since it was made

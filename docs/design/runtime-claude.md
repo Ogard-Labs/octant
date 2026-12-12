@@ -1172,29 +1172,50 @@ inferred from a full page, since a page skips sessions Octant holds. A page
 promising more with no session on it is answered as unavailable with that
 reason, so no list ends silently. OpenCode's list follows its own cursor past
 100 sessions, up to 20 pages. From an empty, active thread on the Project's
-own folder (the import actions are not shown on a managed worktree or a
-working folder, and the host refuses them there), the picker
-offers **Import all**, which walks every page and imports each session one
-request at a time in order, and **Choose sessions…**, which lists them with
-every box ticked by default, **Load more** while `more`, and **Import N as
-threads**; progress is said in a polite live region, **Stop** ends the run
-after the request in flight, and the run ends with how many were imported,
-skipped and refused, with each refusal's sentence. Each import
+own folder (the import actions are not shown on a managed worktree, an imported
+linked worktree, or a working folder, and the host refuses them there), the
+host lists outside sessions across the Project's own folder and every present,
+unlocked, non-prunable, non-managed linked Git worktree reported by
+`git worktree list --porcelain -z` for the Project's repository (excluding all
+Octant-managed worktrees). Pages merge across those folders newest first with
+deterministic `before` cursor pagination and deterministic `nativeSessionId`
+deduplication (the Project's main folder wins over linked worktrees; among
+linked worktrees, newer `lastModified` then canonical path ascending wins).
+Sessions discovered in a linked worktree carry `worktreeBranch` (the branch
+name or `Detached at <short-oid>`), which is omitted for sessions in the
+Project's main folder. The picker offers **Import all**, which walks every page
+and imports each session one request at a time in order, and **Choose
+sessions…**, which lists them with every box ticked by default, **Load more**
+while `more`, and **Import N as threads**, showing `worktreeBranch` on
+linked-worktree rows (and hiding **Continue one** for linked-worktree-only
+sessions, since in-place adoption stays bound to the open thread's folder);
+progress is said in a polite live region, **Stop** ends the run after the
+request in flight, and the run ends with how many were imported, skipped and
+refused, with each refusal's sentence. Each import
 (`POST /api/code-native-sessions/import`, naming only the thread asked from
 and the session, with the session listed just before it as `before`) answers
-the person only, as adoption does. The host finds the session by listing that
-thread's folder again: first the page after `before`, so an import reads one
-page, then from the newest page on when it is not there; a wrong `before`
-costs a longer look, never a different session. A session no longer listed
-is held by a thread (or gone) and is skipped, not failed; one the list could
-not be followed to (a driver that ignored the bound, or promised more with
-nothing left) is refused with that reason, never counted as skipped. A page
+the person only, as adoption does, and accepts no path from the client. The
+host finds the session by listing the Project's main folder and its discovered
+linked worktrees again: first the page after `before`, so an import reads one
+page per target, then from the newest page on when it is not there; a wrong
+`before` costs a longer look, never a different session. A session no longer
+listed is held by a thread (or gone) and is skipped, not failed; one the list
+could not be followed to (a driver that ignored the bound, or promised more
+with nothing left) is refused with that reason, never counted as skipped. A page
 the host cannot list ends Import all with its reason among the refusals, and
-Load more says it. It then starts a thread as New thread starts one on the Project's
-current checkout, at the Project's own access level, on the asking thread's
-provider and model, checks that the new thread's folder is the asking
-thread's, and adopts the session into it as above, so the import journals
-adoption's events and the outside-content mark and nothing new. The new
+Load more says it. For a session in the Project's main folder, the host starts
+a thread as New thread starts one on the Project's current checkout, at the
+Project's own access level, on the asking thread's provider and model, checks
+that the new thread's folder is the asking thread's, and adopts the session
+into it as above. For a session discovered in a user-created linked worktree,
+the host starts a thread bound to that non-managed linked worktree via a
+read-only host binding (never creating a managed worktree or writing a
+`ManagedWorktreeReceipt`; see
+[Code checkouts and worktrees](code-worktrees.md#rebinding-and-managing-worktrees)),
+at the Project's own access level, checks that the new thread resolves to that
+linked worktree's canonical path, and adopts the session into it as above, so
+the import journals adoption's events and the outside-content mark and nothing
+new. The new
 thread takes the session's own title, trimmed and cut to the title limit, or
 `Imported session` and the first 8 characters of its id when it has none. A
 check that fails after the thread is made, or an adoption refused, archives

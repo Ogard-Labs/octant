@@ -48,8 +48,15 @@ import {
   isAppleSimulatorInputKind,
   isDeviceLifecycleKind,
 } from "@octant/domain";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+import type { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
+import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
+import type { AgentRunsWiring } from "./agentRuns";
+import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
 import type { CodeWiring } from "./code";
 import type { ProvidersWiring } from "./providers";
@@ -62,11 +69,17 @@ export function stableAppleRootId(rootPath: string): string {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
-function appleRestartContext(
+async function appleRestartContext(
   receipt: AppleRuntimeReceipt,
   persistence: PersistenceService,
   artifactRoot: string,
-): AppleExecutionContext | undefined {
+  resolvers: {
+    readonly managedWorktreeReceipts: ManagedWorktreeReceiptStore;
+    readonly managedWorktreeSetReceipts: ManagedWorktreeSetReceiptStore;
+    readonly externalLinkedWorktrees: ExternalLinkedWorktreeStore;
+    readonly codeRepository: ManagedWorktreeRepositoryPort;
+  },
+): Promise<AppleExecutionContext | undefined> {
   const thread = persistence.readCodeThread(decodeCodeThreadId(receipt.threadId));
   const checkout = persistence.readCodeCheckout(decodeCodeCheckoutId(receipt.checkoutId));
   const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
@@ -86,9 +99,25 @@ function appleRestartContext(
     receipt.authority.providerInstanceId !== thread.providerInstanceId ||
     receipt.authority.extension.kind !== "core" ||
     (receipt.authority.worktreeId !== undefined &&
-      String(receipt.authority.worktreeId) !== String(checkout.id)) ||
+      String(receipt.authority.worktreeId) !== String(checkout.id))
+  ) {
+    return undefined;
+  }
+  const resolved = await resolveCodeCheckoutRoot({
+    project,
+    thread,
+    checkout,
+    loadManagedReceipt: (receiptId) => resolvers.managedWorktreeReceipts.load(receiptId),
+    loadManagedSetForThread: (threadId) =>
+      resolvers.managedWorktreeSetReceipts.loadSetForThread(threadId),
+    loadExternalLinkedWorktree: (checkoutId) => resolvers.externalLinkedWorktrees.load(checkoutId),
+    observeRepository: (repositoryRoot, signal) =>
+      resolvers.codeRepository.observe(repositoryRoot, signal),
+  });
+  if (
+    resolved === undefined ||
     (receipt.authority.rootId !== undefined &&
-      String(receipt.authority.rootId) !== stableAppleRootId(project.binding.canonicalRoot))
+      String(receipt.authority.rootId) !== stableAppleRootId(resolved.rootPath))
   ) {
     return undefined;
   }
@@ -96,7 +125,7 @@ function appleRestartContext(
     authority: receipt.authority,
     threadId: thread.id,
     checkoutId: checkout.id,
-    checkoutRoot: project.binding.canonicalRoot,
+    checkoutRoot: resolved.rootPath,
     artifactRoot,
     sourceRevision: checkout.head.oid,
     executionPolicy: thread.executionPolicy,
@@ -124,6 +153,8 @@ export type DevicesDependencies = Pick<ServerStart, "persistence"> &
     AuthorityWiring,
     "androidInputGrants" | "codeSessionAuthority" | "simulatorInputGrants" | "windowAuthorityStore"
   > &
+  Pick<AgentRunsWiring, "managedWorktreeReceipts" | "managedWorktreeSetReceipts"> &
+  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<WorkspaceWiring, "projectService"> &
   Pick<CodeWiring, "roots"> &
   Pick<ProvidersWiring, "providerDataDirectory"> & {
@@ -134,7 +165,11 @@ export type DevicesDependencies = Pick<ServerStart, "persistence"> &
 export function wireDevices(deps: DevicesDependencies) {
   const {
     androidInputGrants,
+    codeRepository,
     codeSessionAuthority,
+    externalLinkedWorktrees,
+    managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     persistence,
     projectService,
     providerDataDirectory,
@@ -552,7 +587,17 @@ export function wireDevices(deps: DevicesDependencies) {
     yield* Effect.promise(async () => {
       const receipts = await appleRuntimeStore.loadReceipts();
       for (const receipt of receipts) {
-        const context = appleRestartContext(receipt, persistence, appleRuntimeStore.artifactRoot);
+        const context = await appleRestartContext(
+          receipt,
+          persistence,
+          appleRuntimeStore.artifactRoot,
+          {
+            managedWorktreeReceipts,
+            managedWorktreeSetReceipts,
+            externalLinkedWorktrees,
+            codeRepository,
+          },
+        );
         if (context !== undefined) {
           const reconciled = await appleToolchainService.reconcileAfterRestart([receipt], context);
           for (const evidence of reconciled) recordAppleEvidence(evidence, receipt.startedAt);
