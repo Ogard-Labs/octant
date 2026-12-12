@@ -2075,7 +2075,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireMethodAndEmptyQuery(request, url, "GET");
           if (dependencies.service.readPlanner === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2098,14 +2101,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Planner designation requires the local user.",
+                message: "Only a local user can designate a coordinator for board surveys.",
               },
               origin,
             );
           }
           if (dependencies.service.executePlanner === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2117,7 +2123,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code planner command is invalid.", 400);
+            throw new CodeRouteRejected("The board survey command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodePlannerCommandOutcome(
@@ -2141,14 +2147,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Resolving a planner proposal requires the local user.",
+                message: "Only a local user can resolve this coordinator proposal.",
               },
               origin,
             );
           }
           if (dependencies.service.executePlannerProposal === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2160,7 +2169,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerProposalCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code planner proposal command is invalid.", 400);
+            throw new CodeRouteRejected("The coordinator proposal command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodePlannerProposalOutcome(

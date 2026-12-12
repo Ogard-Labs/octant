@@ -1,5 +1,4 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
 import { memo } from "react";
 import { WindowControls } from "../shell/WindowControls";
 import type { WindowHistory } from "../shell/windowHistory";
@@ -8,19 +7,9 @@ import type { ShellActions } from "./shellActions";
 export interface WindowControlsContainerProps {
   readonly actions: Pick<
     ShellActions,
-    | "handleSelectVisibleMode"
-    | "openThreadSearch"
-    | "recoverZen"
-    | "selectOrchestrator"
-    | "startNewThread"
+    "openThreadSearch" | "recoverZen" | "startNewCoordinator" | "startNewThread"
   >;
   readonly activeMode: OctantMode;
-  /** The window is on Orchestrator: Code narrowed to its coordinators. */
-  readonly orchestratorView: boolean;
-  /** Which server modes Settings leaves on; Code always is. */
-  readonly chatEnabled: boolean;
-  readonly workEnabled: boolean;
-  readonly modeSwitcherPresentation: ModeSwitcherPresentation;
   readonly presentedSidebarCollapsed: boolean;
   /** The side panel is shown (the sheet in a narrow window). */
   readonly sidePanelOpen: boolean;
@@ -42,13 +31,8 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
   return (
     <WindowControls
       history={props.windowHistory}
-      newThreadLabel={
-        activeMode === "chat"
-          ? "New chat"
-          : activeMode === "code" && props.orchestratorView
-            ? "New coordinator"
-            : "New thread"
-      }
+      newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
+      onNewCoordinator={activeMode === "code" ? actions.startNewCoordinator : undefined}
       onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}

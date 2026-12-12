@@ -1,3 +1,4 @@
+import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import {
   NO_THREAD_ROW_STATE,
@@ -76,6 +77,7 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
   OctantMenu,
+  OctantMenuCheckboxItem,
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuItem as OctantMenuActionItem,
@@ -412,6 +414,7 @@ export interface ProjectSidebarSectionProps {
   readonly projectViewEnvironmentOptions?: ReadonlyArray<ProjectViewEnvironment>;
   readonly now?: Date;
   readonly activityMode?: SidebarActivityMode;
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
   /**
    * Reports which Projects the active view shows, so the sidebar's search
    * looks where the list does: absent while every Project and the threads
@@ -534,10 +537,11 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   // behind the empty message. An activity window on that same view must not
   // take their place either.
   const filteringThreads =
-    currentFilters !== undefined &&
-    (currentFilters.environmentIds.length > 0 ||
-      (currentFilters.statuses?.length ?? 0) > 0 ||
-      currentFilters.activity !== "all");
+    props.coordinatorFilter?.active === true ||
+    (currentFilters !== undefined &&
+      (currentFilters.environmentIds.length > 0 ||
+        (currentFilters.statuses?.length ?? 0) > 0 ||
+        currentFilters.activity !== "all"));
   const threadsReady = props.threadStatus === undefined || props.threadStatus === "ready";
   // A saved view can filter and order on what threads are doing, so the rows it
   // reads carry their status facts alongside their timestamps. Rows keep every
@@ -619,7 +623,10 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
   // no way back.
   const showListSwitch =
     nestThreads &&
-    (listedActiveProjects.length > 0 || (threads?.length ?? 0) > 0 || arrangement === "activity");
+    (listedActiveProjects.length > 0 ||
+      (threads?.length ?? 0) > 0 ||
+      arrangement === "activity" ||
+      props.coordinatorFilter?.active === true);
   const threadsByProject =
     threads !== undefined && props.onSelectThread !== undefined
       ? groupThreadsByProject(threads, listedActiveProjects)
@@ -993,6 +1000,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         projectViewState !== undefined &&
         listedActiveProjects.length > 0 ? (
           <CodeProjectViewSwitcher
+            coordinatorFilter={props.coordinatorFilter}
             onCreate={() => setProjectViewEditor({ mode: "create" })}
             onDelete={(viewId) =>
               persistProjectViewState(deleteCodeProjectView(projectViewState, viewId))
@@ -1032,6 +1040,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           listedActiveProjects.length > 0
         ) ? (
           <ThreadListViewMenu
+            coordinatorFilter={props.coordinatorFilter}
             arrangement={arrangement}
             onChange={showArrangement}
             {...(canCustomizeRows
@@ -1718,6 +1727,7 @@ function ThreadListViewGroup(props: {
  * to the feed or the Project tree is never what went missing.
  */
 function ThreadListViewMenu(props: {
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
   readonly arrangement: SidebarThreadArrangement;
   readonly onChange: (arrangement: SidebarThreadArrangement) => void;
   readonly onCustomizeRows?: () => void;
@@ -1738,6 +1748,14 @@ function ThreadListViewMenu(props: {
         <OctantMenuPositioner align="end" className="outline-none window-no-drag" side="bottom">
           <OctantMenuPopup aria-label="Thread list view" className="min-w-[14rem]">
             <ThreadListViewGroup arrangement={props.arrangement} onChange={props.onChange} />
+            {props.coordinatorFilter && (
+              <OctantMenuCheckboxItem
+                checked={props.coordinatorFilter.active}
+                onCheckedChange={props.coordinatorFilter.onChange}
+              >
+                Coordinators
+              </OctantMenuCheckboxItem>
+            )}
             {props.onCustomizeRows === undefined ? null : (
               <>
                 <OctantMenuSeparator />
@@ -2171,6 +2189,7 @@ function CodeProjectViewSwitcher(props: {
   readonly projectCountFor: (viewId: string) => number;
   readonly state: CodeProjectViewState;
   /** How the thread list is arranged; absent where the list has nothing to arrange. */
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   /** Whether the custom activity range dialog is open; held by the sidebar. */
@@ -2290,6 +2309,7 @@ function CodeProjectViewSwitcher(props: {
         </div>
       )}
       <ProjectViewFilterMenu
+        coordinatorFilter={props.coordinatorFilter}
         environmentOptions={props.environmentOptions}
         filters={props.filters}
         onChange={props.onFiltersChange}
@@ -2370,6 +2390,7 @@ function ProjectViewFilterMenu(props: {
   readonly onChange: (filters: ProjectViewFilters) => void;
   readonly presentation: ProjectViewSwitcherPresentation;
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   readonly onCustomizeRows?: () => void;
@@ -2395,6 +2416,7 @@ function ProjectViewFilterMenu(props: {
   const environmentSelection = props.filters.environmentIds;
   const activityRangeError = projectViewActivityRangeError(props.filters);
   const activeCount =
+    (props.coordinatorFilter?.active ? 1 : 0) +
     (props.filters.lifecycle === "active" ? 0 : 1) +
     (environmentSelection.length > 0 ? 1 : 0) +
     ((props.filters.statuses?.length ?? 0) > 0 ? 1 : 0) +
@@ -2429,6 +2451,7 @@ function ProjectViewFilterMenu(props: {
           <LazyPartBoundary what="the Project view filters">
             <Suspense fallback={null}>
               <ProjectViewFilterMenuItems
+                coordinatorFilter={props.coordinatorFilter}
                 activeCount={activeCount}
                 environmentOptions={options}
                 filters={props.filters}

@@ -737,10 +737,9 @@ describe("New thread's drafts", () => {
     await act(() => vi.dynamicImportSettled());
     const pickOctant = async () =>
       user.click(
-        within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole(
-          "option",
-          { name: /Octant/ },
-        ),
+        within(
+          await screen.findByRole("dialog", { name: /Start a (thread|coordinator) in/ }),
+        ).getByRole("option", { name: /Octant/ }),
       );
     await pressCompose(user, "New thread");
     await pickOctant();
@@ -750,18 +749,32 @@ describe("New thread's drafts", () => {
     );
     expect(screen.queryByRole("heading", { name: "New coordinator" })).toBeNull();
 
-    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
-    await user.click(
-      within(within(sidebar).getByRole("group", { name: "Workspace mode" })).getByRole("button", {
-        name: "Orchestrator",
-      }),
-    );
-    await user.click(await within(sidebar).findByRole("button", { name: "New coordinator" }));
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
     await pickOctant();
 
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
     expect(screen.queryByDisplayValue("Ordinary words")).toBeNull();
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Ordinary words");
+
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Coordinate work");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+    await user.click(
+      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+        name: "Draft: Coordinate work, in Octant",
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Coordinate work");
+
+    await pressCompose(user, "New thread");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Octant/,
+      }),
+    );
+    await screen.findByRole("heading", { name: "What should we build in Octant?" });
+    expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Coordinate work");
   });
 
   it("keeps a draft started from a Project's row in that Project", async () => {

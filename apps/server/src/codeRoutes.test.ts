@@ -3679,7 +3679,7 @@ describe("Code planner routes", () => {
     const executePlanner = vi.fn(() => ({
       status: "refused" as const,
       reason: "thread-in-another-project" as const,
-      message: "A planner thread must belong to the Project it plans.",
+      message: "The designated coordinator must belong to this Project.",
     }));
     const route = routeFixture({ executePlanner });
 

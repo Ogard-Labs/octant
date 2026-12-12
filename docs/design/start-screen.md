@@ -112,13 +112,14 @@ new thread").
 a list of Projects over the window, in the palette's shape (maintainer
 decision, 2026-12-05): a search field, then the mode's active Projects, each
 with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
-Project comes first and is marked; Cmd+1 to Cmd+9 pick the first nine. **No
-project** ends the list where the mode can start a thread with no folder:
-Chat, Work, and Code when it does not require a Git repository. Enter picks the
-highlighted row; Escape closes the list and changes nothing. A mode with no
-Project to list opens the draft at once, where the composer's Project control
-adds a folder. While the mode's draft holds words, New thread returns to it and
-shows no list.
+Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
+**No project** is available in Chat, Work and Code where Git is optional.
+Enter picks the highlighted row. Escape opens the draft directly, as does
+New thread when there are no Projects. The draft’s Project control can add
+a folder. New thread returns to an ordinary draft that holds words.
+[New coordinator](workspace.md#coordinators) has a separate action in Code,
+requires a Project and resumes only a coordinator draft. Escape cancels its
+picker. Switching between the two keeps unsent content in Drafts.
 
 **The draft.** Picking opens a ready draft: one column holds, top to bottom:
 

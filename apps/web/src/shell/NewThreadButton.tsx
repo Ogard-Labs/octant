@@ -1,0 +1,57 @@
+import { useActionShortcut } from "../keybindings/useActionShortcut";
+import { OctantSplitButton } from "../ui/base/OctantSplitButton";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { Network, SquarePen } from "../ui/icons";
+import { IconButton } from "./IconButton";
+
+export function NewThreadButton(props: {
+  readonly label: string;
+  readonly onNewThread: () => void;
+  readonly onNewCoordinator?: (() => void) | undefined;
+  readonly navigationId?: string | undefined;
+}) {
+  const shortcut = useActionShortcut("new-thread");
+  const coordinatorShortcut = useActionShortcut("new-coordinator");
+  const className =
+    props.navigationId === undefined ? "window-chrome__button" : "sidebar__new-thread";
+  if (props.onNewCoordinator === undefined) {
+    return (
+      <OctantTooltip label={props.label} shortcut={shortcut}>
+        <IconButton
+          className={className}
+          data-navigation-id={props.navigationId}
+          icon={SquarePen}
+          label={props.label}
+          onClick={props.onNewThread}
+          title=""
+        />
+      </OctantTooltip>
+    );
+  }
+  return (
+    <OctantSplitButton
+      actionClassName={
+        props.navigationId === undefined ? "window-no-drag" : "sidebar__new-thread window-no-drag"
+      }
+      className="window-no-drag shrink-0"
+      groupLabel="Start a thread"
+      iconAction={{ label: props.label, shortcut, navigationId: props.navigationId }}
+      onClick={props.onNewThread}
+      menu={{
+        items: [
+          {
+            label: "New coordinator",
+            icon: <Network size={16} />,
+            value: "coordinator",
+            ...(coordinatorShortcut === undefined ? {} : { description: coordinatorShortcut }),
+          },
+        ],
+        onValueChange: props.onNewCoordinator,
+        triggerLabel: "New thread options",
+        value: "",
+      }}
+    >
+      <SquarePen aria-hidden="true" size={16} />
+    </OctantSplitButton>
+  );
+}

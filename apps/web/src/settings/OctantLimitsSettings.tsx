@@ -190,7 +190,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "coordinators-per-project",
           label: "Coordinators per Project",
           description:
-            "How many coordinator threads one Code Project may have, its planner included.",
+            "How many coordinator threads one Code Project may have, including the coordinator designated for board surveys.",
           more: "Lowering it stops no coordinator that already exists.",
           defaultValue: MAX_COORDINATORS_PER_PROJECT,
           max: MAX_COORDINATORS_PER_PROJECT_SETTING,

@@ -211,17 +211,12 @@ export function CoordinatorMenu(props: {
               aria-label="Coordinator"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {bounds === undefined || props.doneWhenCount === undefined ? null : (
+              {bounds === undefined ? null : (
                 <OctantMenuItem onClick={() => bounds(threadId)}>
-                  Done when{props.doneWhenCount > 0 ? ` (${props.doneWhenCount})` : ""}
+                  Limits and Done when{props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
                 </OctantMenuItem>
               )}
               <OctantMenuItem onClick={() => setPlaybooksOpen(true)}>Playbooks</OctantMenuItem>
-              {bounds === undefined ? null : (
-                <OctantMenuItem onClick={() => bounds(threadId)}>
-                  Coordinator limits…
-                </OctantMenuItem>
-              )}
               <OctantMenuItem onClick={props.onOpenModelRouting}>Model routing…</OctantMenuItem>
               {messageWake === undefined ? null : (
                 <>

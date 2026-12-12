@@ -440,8 +440,8 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   pointer-events: none;
 }
 
-/* The window's own controls: Hide or Show sidebar, Back and Forward, the mode
-   switch, then Search and New thread while the list that offers them is
+/* The window's own controls: Hide or Show sidebar, Back and Forward,
+   then Search and New thread while the list that offers them is
    hidden, when the list's head that holds them is hidden too. They hang
    from the window's corner and read nothing of the sidebar or the rail, so they
    stand at one place in the window while everything under them opens, shuts and
@@ -483,7 +483,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* In a window 840px or narrower, with the sidebar hidden and the side panel
-   open, the cluster (Show sidebar, Back, Forward, the mode switch, Search and
+   open, the cluster (Show sidebar, Back, Forward, Search and
    New thread) crowded the row; Back and Forward give way, and Show sidebar,
    Search, New thread and the panel toggles stay. They come back as the panel
    closes, and while it is open the narrow window's panel is a modal sheet that
@@ -2522,43 +2522,32 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     --octant-panel-surface: transparent;
   }
 
+  /* The first pane starts after the floating controls. Count the chevron
+     only for Code, where the two faces share a one-pixel seam. */
+  .shell-frame.shell--sidebar-collapsed {
+    --window-actions: calc(4 * var(--oct-rail-button-h));
+    --window-leading: calc(var(--oct-rail-w) + var(--oct-space-4));
+  }
+
+  .shell-frame:has(> .window-controls .octant-split-button) {
+    --window-actions: calc(5 * var(--oct-rail-button-h) - 1px);
+  }
+
+  html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed {
+    --window-leading: calc(
+      var(--octant-native-traffic-light-leading-width, 80px) + var(--oct-rail-button-h) +
+        var(--oct-space-2)
+    );
+  }
+
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
     .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     min-height: var(--oct-window-row-h);
     padding-top: calc(var(--oct-sheet-top) + 2px);
-    --pane-header-inset: calc(4 * var(--oct-rail-button-h) + var(--oct-space-4));
-  }
-
-  .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
-    .primary-workspace-layer
-    .workspace-pane[data-top-left-pane="true"]
-    > .workspace-pane__header:not([data-header-kind="tools"]) {
     --pane-header-inset: calc(
-      var(--oct-rail-w) + 4 * var(--oct-rail-button-h) + var(--oct-space-4)
-    );
-  }
-
-  html[data-octant-native-host="true"]
-    .shell-frame.shell--sidebar-collapsed
-    .primary-workspace-layer
-    .workspace-pane[data-top-left-pane="true"]
-    > .workspace-pane__header:not([data-header-kind="tools"]) {
-    --pane-header-inset: calc(
-      var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) -
-        var(--oct-rail-w) + var(--oct-space-2)
-    );
-  }
-
-  html[data-octant-native-host="true"]
-    .shell-frame.shell--sidebar-collapsed:not(.shell--sidebar-rail)
-    .primary-workspace-layer
-    .workspace-pane[data-top-left-pane="true"]
-    > .workspace-pane__header:not([data-header-kind="tools"]) {
-    --pane-header-inset: calc(
-      var(--octant-native-traffic-light-leading-width, 80px) + 5 * var(--oct-rail-button-h) +
-        var(--oct-space-2)
+      var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width)
     );
   }
 

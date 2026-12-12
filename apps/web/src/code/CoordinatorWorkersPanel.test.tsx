@@ -97,7 +97,7 @@ describe("the coordinator's Workers panel", () => {
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     const menu = await screen.findByRole("menu", { name: "Coordinator" });
-    const doneWhen = within(menu).getByRole("menuitem", { name: /Done when.*2/ });
+    const doneWhen = within(menu).getByRole("menuitem", { name: /Limits and Done when.*2/ });
     await waitFor(() => expect(doneWhen).toHaveFocus());
     await user.keyboard("{Enter}");
     expect(onEditCoordinatorBounds).toHaveBeenCalledWith("c");
@@ -109,9 +109,6 @@ describe("the coordinator's Workers panel", () => {
     expect(wake).toBeChecked();
     await user.click(wake);
     expect(onSetMessageWake).toHaveBeenCalledWith("c", false);
-    await user.click(await screen.findByRole("menuitem", { name: /Coordinator limits/ }));
-    expect(onEditCoordinatorBounds).toHaveBeenCalledTimes(2);
-    await user.click(trigger);
     await user.click(await screen.findByRole("menuitem", { name: /Model routing/ }));
     expect(onOpenModelRouting).toHaveBeenCalledOnce();
   });

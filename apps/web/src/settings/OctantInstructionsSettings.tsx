@@ -24,7 +24,7 @@ export const YOUR_INSTRUCTIONS_MORE =
   "Which provider or model takes which job, and when to use Work, Canvas, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
 
 export const ORCHESTRATION_PURPOSE =
-  "Instructions for coordinator threads and a Project's planner only, sent after your instructions.";
+  "Instructions for coordinators, including those designated for board surveys. Sent after your instructions.";
 
 export const ORCHESTRATION_MORE =
   "When to start a worker, which provider and model suits which task, how workers report back, and when to stop and ask. It grants nothing; a coordinator's start setting and bounds still apply.";

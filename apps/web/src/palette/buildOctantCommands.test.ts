@@ -137,48 +137,18 @@ describe("the Reply detail commands", () => {
   });
 });
 
-describe("the Orchestrator command", () => {
-  it("offers Orchestrator from Code and from Work, and Code again once Orchestrator is on", () => {
-    const onSelect = vi.fn();
-    const onSelectCode = vi.fn();
-    const modeCommands = (activeMode: "code" | "work", active: boolean) =>
-      buildOctantCommands(
-        sources({ activeMode, orchestrator: { active, onSelect, onSelectCode } }),
-      ).filter((candidate) => candidate.group === "Modes");
-    const run = (commands: ReturnType<typeof modeCommands>, title: string) => {
-      const command = commands.find((candidate) => candidate.title === title);
-      if (command?.action.kind !== "run") throw new Error(`expected a run command: ${title}`);
-      command.action.run();
-    };
-
-    const fromCode = modeCommands("code", false);
-    expect(fromCode.map((command) => command.title)).toContain("Switch to Orchestrator");
-    expect(fromCode.map((command) => command.title)).not.toContain("Switch to Code");
-    run(fromCode, "Switch to Orchestrator");
-    expect(onSelect).toHaveBeenCalledOnce();
-
-    const onOrchestrator = modeCommands("code", true);
-    expect(onOrchestrator.map((command) => command.title)).not.toContain("Switch to Orchestrator");
-    run(onOrchestrator, "Switch to Code");
-    expect(onSelectCode).toHaveBeenCalledOnce();
-
-    // The view is kept while Work is in front, where it is not what is shown.
-    const fromWork = modeCommands("work", true).map((command) => command.title);
-    expect(fromWork).toContain("Switch to Orchestrator");
-    expect(fromWork.filter((title) => title === "Switch to Code")).toHaveLength(1);
-  });
-
-  it("is absent where the switch does not offer it, and where Code is off", () => {
-    const titles = (overrides: Parameters<typeof sources>[0]) =>
-      buildOctantCommands(sources(overrides)).map((command) => command.title);
-    expect(titles({})).not.toContain("Switch to Orchestrator");
+describe("New coordinator", () => {
+  it("offers its own Code action alongside New thread", () => {
+    const onNewCoordinator = vi.fn();
+    const commands = buildOctantCommands(sources({ activeMode: "code", onNewCoordinator }));
+    const command = commands.find((candidate) => candidate.title === "New coordinator");
+    if (command?.action.kind !== "run") throw new Error("Expected a coordinator action");
+    command.action.run();
+    expect(onNewCoordinator).toHaveBeenCalledOnce();
+    expect(commands.map((entry) => entry.title)).toContain("New Code thread");
     expect(
-      titles({
-        activeMode: "work",
-        modes: ["chat", "work"],
-        orchestrator: { active: false, onSelect: vi.fn(), onSelectCode: vi.fn() },
-      }),
-    ).not.toContain("Switch to Orchestrator");
+      buildOctantCommands(sources({ activeMode: "work" })).map((entry) => entry.title),
+    ).not.toContain("New coordinator");
   });
 });
 

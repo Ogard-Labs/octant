@@ -713,8 +713,8 @@ import {
 import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
-import { orchestratorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
-import { readOrchestratorView, writeOrchestratorView } from "./shell/orchestratorView";
+import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
 import {
   CodeThreadControllerSlots,
   createCodeThreadControllers,
@@ -1411,6 +1411,7 @@ function LaunchedShell(
     });
   }, [controller.settings, controller.updateSettings]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [creatingForCoordinator, setCreatingForCoordinator] = useState(false);
   const [projectCreateMode, setProjectCreateMode] = useState<OctantMode | undefined>(undefined);
   const [projectCreateSource, setProjectCreateSource] = useState<"folder" | "github" | undefined>(
     undefined,
@@ -1715,10 +1716,8 @@ function LaunchedShell(
   // The Thread Search query lives here as well as in the overlay, because the
   // archived half of the Chat listing is fetched from the host per query.
   const [searchQuery, setSearchQuery] = useState("");
-  // Orchestrator: Code with its list narrowed to coordinators. The window keeps
-  // it; the host is told nothing (shell/orchestratorView.ts).
-  const [orchestratorView, setOrchestratorView] = useState(() =>
-    readOrchestratorView(globalThis.sessionStorage),
+  const [coordinatorFilter, setCoordinatorFilter] = useState(() =>
+    readCoordinatorFilter(globalThis.sessionStorage),
   );
   const [preferredWorkKind, setPreferredWorkKind] = useState<WorkKind | undefined>(() =>
     readPreferredWorkKind(globalThis.localStorage),
@@ -2122,7 +2121,7 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  useNewThreadShortcut(() => startNewThread());
+  useNewThreadShortcut(startNewThread, activeMode === "code" ? startNewCoordinator : undefined);
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
     if (activeMode === "code") return;
@@ -7202,7 +7201,7 @@ function LaunchedShell(
     );
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
-      codeThreads: orchestratorView ? orchestratorThreads(codeSidebarThreads) : codeSidebarThreads,
+      codeThreads: coordinatorFilter ? coordinatorThreads(codeSidebarThreads) : codeSidebarThreads,
       workThreads: workProjectThreads,
     });
 
@@ -7303,7 +7302,7 @@ function LaunchedShell(
     codeController.status,
     listedCodeThreads,
     codeProviderRequestsByThreadId,
-    orchestratorView,
+    coordinatorFilter,
     snoozeClockNow,
     providerController.instances,
     workNavigation.navigation,
@@ -7685,7 +7684,11 @@ function LaunchedShell(
       handleDraftCreateThread,
       handleSelectCreateHost,
       handleSelectVisibleMode,
-      selectOrchestrator,
+      setCoordinatorFilter: (active) => {
+        setCoordinatorFilter(active);
+        writeCoordinatorFilter(active, globalThis.sessionStorage);
+      },
+      startNewCoordinator,
       loadCodeBoard,
       markChatThreadRead: chatController.markThreadRead,
       markCodeFollowUp: codeController.markFollowUp,
@@ -7912,6 +7915,8 @@ function LaunchedShell(
   // The sidebar is memoized, so its Drafts keep one identity while the shell
   // renders again for a streamed event.
   const openDraftProjectId = draftProjectSelection[activeMode];
+  const hasCoordinatorDraft =
+    pendingDraftCoordinator !== undefined && pendingDraftCoordinator === draftProjectSelection.code;
   const allProjects = projectController.allProjects;
   const sidebarDrafts = useMemo(
     () => (
@@ -7921,7 +7926,7 @@ function LaunchedShell(
           host={String(LOCAL_HOST_ID)}
           mode={activeMode}
           onDiscardOpen={() => void actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
-          onOpenDraft={() => actions.startNewThreadDraft(activeMode)}
+          onOpenDraft={() => actions.startNewThreadDraft(activeMode, hasCoordinatorDraft)}
           onOpenSaved={actions.openSavedNewThreadDraft}
           openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
           projectName={(projectId) =>
@@ -7930,7 +7935,7 @@ function LaunchedShell(
         />
       </Suspense>
     ),
-    [actions, activeMode, allProjects, newTaskDrafts, openDraftProjectId],
+    [actions, activeMode, allProjects, hasCoordinatorDraft, newTaskDrafts, openDraftProjectId],
   );
 
   const dockReferences = useDockReferences({
@@ -9253,16 +9258,13 @@ function LaunchedShell(
 
   /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
   async function openCoordinatorDraftInProject(projectId: ProjectId) {
-    // A draft that could not be kept stays open and ordinary: marking it a
-    // coordinator's would send its words as the coordinator's first message.
-    if (!(await openDraftInProject(projectId))) return;
-    setPendingDraftCoordinator(projectId);
-    setPendingDraftCoordinatorChoices({});
+    await openDraftInProject(projectId, { coordinator: true });
   }
 
   async function openDraftInProject(
     projectId: ProjectId,
     options?: {
+      readonly coordinator?: boolean;
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
     },
@@ -9292,6 +9294,7 @@ function LaunchedShell(
     mode: OctantMode,
     _name: string,
     options?: {
+      readonly coordinator?: boolean;
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
     },
@@ -9301,6 +9304,9 @@ function LaunchedShell(
     const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
     const kept = "then" in outcome ? await outcome : outcome;
     if (kept.status !== "kept" && kept.status !== "nothing") return false;
+    if (mode === "code" && options?.coordinator) {
+      setPendingDraftCoordinator(projectId);
+    }
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -9371,34 +9377,31 @@ function LaunchedShell(
   // Project first, from a list over the window (maintainer decision,
   // 2026-12-05). A draft that already holds words is where the person was, so
   // New thread returns to it instead. A mode with no Project to list opens the
-  // draft at once, where its own picker can add a folder. New coordinator
-  // returns only to a draft that is already a coordinator's: an ordinary draft
-  // with words is kept as a saved draft when the coordinator's opens, so asking
-  // for a coordinator never lands on it.
+  // draft at once, where its own picker can add a folder. Never return to a
+  // draft of the other kind. Keep its words when the new draft opens.
   function startNewThreadDraft(mode: OctantMode, coordinator = false) {
     const asksForCoordinator = coordinator && mode === "code";
     if (
       newThreadDraftHasContent(newTaskDrafts, mode) &&
-      (!asksForCoordinator || pendingDraftCoordinator !== undefined)
+      (mode !== "code" || asksForCoordinator === hasCoordinatorDraft)
     ) {
       closeWorkspaceReaders();
       void controller.openDraftThread(mode, draftProjectSelection[mode]);
       return;
     }
-    if (newThreadProjectChoices(mode).length === 0) {
+    if (!asksForCoordinator && newThreadProjectChoices(mode).length === 0) {
       openNewThreadIn(mode, undefined);
       return;
     }
-    setNewThreadProjectList({ mode, coordinator: coordinator && mode === "code" });
+    setNewThreadProjectList({ mode, coordinator: asksForCoordinator });
   }
 
-  // New thread's own button and its shortcut. On Orchestrator the button is
-  // named New coordinator and starts one. Every other way to a new thread (the
-  // palette's New Code thread, Home's Start thread, thread search, the menu
-  // bar) keeps its name and starts an ordinary thread: a review found all of
-  // them opening a coordinator under those names.
   function startNewThread() {
-    startNewThreadDraft(activeMode, orchestratorView);
+    startNewThreadDraft(activeMode);
+  }
+
+  function startNewCoordinator() {
+    if (activeMode === "code") startNewThreadDraft("code", true);
   }
 
   /** The Projects New thread's list offers in a mode: the active ones of that mode. */
@@ -9653,12 +9656,6 @@ function LaunchedShell(
   // person used last, so leaving for Code and coming back lands where they were.
   function handleSelectVisibleMode(mode: VisibleMode) {
     if (mode === "code") {
-      // Code chosen from Orchestrator only widens the list again; the page the
-      // person is on stays, since the mode under it has not changed.
-      if (orchestratorView && activeMode === "code") {
-        keepOrchestratorView(false);
-        return;
-      }
       handleSelectMode("code");
       return;
     }
@@ -9677,22 +9674,7 @@ function LaunchedShell(
     void controller.openDraftThread(kind);
   }
 
-  function keepOrchestratorView(on: boolean) {
-    setOrchestratorView(on);
-    writeOrchestratorView(on, globalThis.sessionStorage);
-  }
-
-  // Orchestrator is Code with its list narrowed, so reaching it from Work is a
-  // switch to Code first. From Code nothing moves but the list.
-  function selectOrchestrator() {
-    if (activeMode !== "code") handleSelectMode("code");
-    keepOrchestratorView(true);
-  }
-
   function handleSelectMode(mode: OctantMode) {
-    // Asking for a mode by name ends Orchestrator; `selectOrchestrator` turns
-    // it on again after this.
-    keepOrchestratorView(false);
     markInteraction("renderer", "mode-switch-requested");
     markInteractionAfterPaint("mode-switch");
     setProjectsListOpen(false);
@@ -10244,7 +10226,7 @@ function LaunchedShell(
           plannerReview.proposal.status !== "pending" ||
           input.prompt !== plannerReview.proposal.intent)
       ) {
-        showDraftError("The described planner proposal changed. Refresh it before approving.");
+        showDraftError("The coordinator’s proposal changed. Refresh it before approving.");
         return false;
       }
       if (codeController.bootstrap === undefined) {
@@ -11374,11 +11356,7 @@ function LaunchedShell(
     activeMode,
     modes: enabledModes(controller.settings),
     onSelectMode: handleSelectMode,
-    orchestrator: {
-      active: orchestratorView,
-      onSelect: selectOrchestrator,
-      onSelectCode: () => handleSelectVisibleMode("code"),
-    },
+    onNewCoordinator: startNewCoordinator,
     onNewThread: () => startNewThreadDraft(activeMode),
     onOpenSearch: openThreadSearch,
     onOpenSettings: () => void openSettingsVisible(),
@@ -11700,13 +11678,6 @@ function LaunchedShell(
             <WindowControlsContainer
               actions={actions}
               activeMode={activeMode}
-              orchestratorView={orchestratorView}
-              chatEnabled={(presentedShellSettings ?? controller.settings)?.chatEnabled ?? true}
-              modeSwitcherPresentation={
-                (presentedShellSettings ?? controller.settings)?.modeSwitcherPresentation ??
-                "buttons"
-              }
-              workEnabled={(presentedShellSettings ?? controller.settings)?.workEnabled ?? true}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               sidePanelOpen={dockColumnOpen}
@@ -11754,7 +11725,7 @@ function LaunchedShell(
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
                   activeMode={activeMode}
-                  orchestratorView={orchestratorView}
+                  coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={homeOpen}
@@ -12174,22 +12145,25 @@ function LaunchedShell(
                 return (
                   <Suspense fallback={null}>
                     <NewThreadProjectList
-                      closeHint="Open draft"
+                      coordinator={newThreadProjectList.coordinator}
+                      closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
                       currentProjectId={currentProjectId}
                       offersNoProject={
-                        newThreadProjectList.mode !== "code" ||
-                        codeController.bootstrap?.settings.requireGitRepository !== true
+                        !newThreadProjectList.coordinator &&
+                        (newThreadProjectList.mode !== "code" ||
+                          codeController.bootstrap?.settings.requireGitRepository !== true)
                       }
                       onAddProject={() => {
                         const mode = newThreadProjectList.mode;
                         setNewThreadProjectList(undefined);
+                        setCreatingForCoordinator(newThreadProjectList.coordinator);
                         setProjectCreateMode(mode);
                         setCreateOpen(true);
                       }}
                       onClose={() =>
-                        openNewThreadIn(newThreadProjectList.mode, currentProjectId, {
-                          coordinator: newThreadProjectList.coordinator,
-                        })
+                        newThreadProjectList.coordinator
+                          ? setNewThreadProjectList(undefined)
+                          : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
                       }
                       onPick={(projectId) =>
                         openNewThreadIn(newThreadProjectList.mode, projectId, {
@@ -12221,6 +12195,7 @@ function LaunchedShell(
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
+              setCreatingForCoordinator(false);
               setProjectCreateMode(undefined);
               setProjectCreateSource(undefined);
               setProjectCreateBulk(false);
@@ -12249,7 +12224,9 @@ function LaunchedShell(
               // or clearing an active draft thread; first-run also stays in place.
               if (options?.bulk === true) return;
               if (controller.settings?.firstRunOnboarding === "pending") return;
-              void openDraftInKnownProject(projectId, mode, name);
+              void openDraftInKnownProject(projectId, mode, name, {
+                coordinator: creatingForCoordinator,
+              });
             }}
             searchOpen={searchOpen}
             searchQuery={searchQuery}

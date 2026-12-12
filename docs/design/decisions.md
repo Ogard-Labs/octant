@@ -957,7 +957,7 @@ Status: Partly built. Detail: [Architecture: Device transport and evidence](devi
 Modes are server-enforced domain policy, not renderer flags. The shell shows Work and Code; Work presents the Chat and Work domains together, and nothing converts a thread between Chat and Work.
 
 - Chat and Work can be switched off; Code is always on. Turning a mode off deletes no data.
-- Orchestrator, the mode switch's third choice, is not a mode: it is Code with the sidebar's thread list narrowed to coordinators and their workers, and New thread's own button, named New coordinator, starting one. Each window keeps its own; the server's mode, a thread's kind and its authority do not change (maintainer request, 2026-12-10). Detail: [Workspace: Sidebar](workspace.md#sidebar).
+- Code’s **Coordinators** filter narrows only the sidebar list to coordinators and already visible workers. Each window remembers it. Work and Code remain the workspace choices. New thread and its shortcut always start or resume an ordinary draft. The chevron, palette and rebindable `Mod+Alt+C` action offer **New coordinator** in Code. Switching draft kinds preserves unsent content (maintainer request, 2026-12-12). Detail: [Workspace: Coordinators](workspace.md#coordinators).
 - Chat binds a memory-scoped Project or none, Work one root, Code one directory and a checkout in it. Reaching outside the root asks below Full access, runs at Full access, and is refused in Plan (maintainer decision, 2026-11-14). Octant's sandbox holds commands to the root in Chat, Plan and Strict; otherwise the provider's own sandbox holds the level ([Providers run in their own sandbox](#providers-run-in-their-own-sandbox)).
 - Project memory belongs to one Project; moving it across Projects or modes is explicit and keeps provenance. [Person memory](#person-memory-across-projects) crosses Projects.
 - Plan refuses Project memory writes. Below Full access, unless the Project's "Agents may write Project memory without asking" switch is on (it is when never set; maintainer decision, 2026-12-07), a write waits for the person's confirmation in the thread; only a local window or a person-paired device sets that switch (maintainer decision, 2026-11-12).
@@ -1278,7 +1278,8 @@ Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messag
 
 A person may make a Code thread a coordinator: a long-lived thread that starts worker threads, talks to them, and brings their requests to the person (maintainer request, 2026-11-10).
 
-- Each active Code Project has one host-bound conversation for assignments and evidence-linked worker reports. The report shows a bounded newest page, offers earlier pages, and preserves the opened page depth when worker results are rewound. The sidebar Project row carries status counts for its hidden conversation workers. A completed worker turn uses its finished receipt when available. Named coordinators retain their own workers and stop independently. The Project shortcut opens Conversation, and ordinary navigation remembers the person’s last choice (maintainer decision, 2026-11-26).
+- Each active Code Project has one host-bound conversation for assignments and evidence-linked worker reports. The report shows a bounded newest page, offers earlier pages, and preserves the opened page depth when worker results are rewound. The sidebar Project row carries status counts for its hidden conversation workers. A completed worker turn uses its finished receipt when available. Reports link to active named coordinators and identify this conversation, former and unavailable owners. Named coordinators retain their workers and stop independently. The Project shortcut opens Conversation, and ordinary navigation remembers the person’s last choice (maintainer decision, 2026-11-26).
+- Code coordinator drafts explain the worker model preference and Project overrides, linking to routing settings. Workers and requests stay visible. The Coordinator menu groups the available stopping conditions, limits, playbooks, routing and wake controls.
 - Only a person makes or stops a coordinator, at a local window or a person-paired device, within Settings › Limits (maintainer decision, 2026-11-12).
 - Outside Strict a coordinator's own actions follow its thread's level; under Strict they keep Plan's gate (maintainer decision, 2026-11-25). It is never Done.
 - `start` is offered only to a current coordinator outside Plan; workers are never coordinators. Starting may be set to Propose for approval by a person.
@@ -1288,9 +1289,7 @@ A person may make a Code thread a coordinator: a long-lived thread that starts w
 - Fallback moves a stopped worker to its role's next model at most once, with disclosure, and never moves person-started threads or a person's model choice (maintainer decision, 2026-11-15).
 - Coordinators have not run on a real provider or the desktop app; those live checks are on the maintainer live-smoke list.
 
-Not built yet:
-
-- Work coordinators: a Work thread can message a sibling and be woken by one (maintainer decision, 2026-11-13), but the coordinator role, `start` and state notices are Code's.
+A Work Project can designate one coordinator for its own Work threads. It keeps the folder boundary and requires proposals below Full access.
 
 Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinator-threads.md); [Workspace: Coordinators](workspace.md#coordinators).
 
@@ -1304,7 +1303,7 @@ A person may ask a coordinator to save a multi-step plan as a playbook, journale
 - An ask step asks at every level; the person answers or withdraws it, or an agent at Full access where its author allowed it. A timeout or withdrawal records it unanswered.
 - A coordinator may have several live runs. After a restart, and when a step changes, the host wakes an idle coordinator under its hourly wake bound and switch, not the rounds (a run is finite; the rounds stop agents waking each other), keeping a held-back change queued; each turn carries the runs' states as host facts only.
 - Steps per playbook, playbooks per Project and bytes per result are settings with defaults and no ceiling, kept in a host-wide settings document of their own (not the agent run settings the window reads at start) that the server reads on every save and result.
-- The person stops runs, answers or withdraws ask steps and deletes playbooks from a Playbooks dialog opened beside Workers in the coordinator's pane header; only a session acting as the person may: a local window, or a device the host's person paired (reported to the maintainer for veto, 2026-12-09), each command journaled as its sender.
+- The person stops runs, answers or withdraws ask steps and deletes playbooks from the Coordinator menu’s Playbooks dialog. Only a local window or a device paired by the person can do so. Each command is journaled as its sender.
 - A work step may have a timeout and a retry count; a step past its timeout fails timed out, and the person may grant a step one more attempt. A Code automation in its coordinator thread may name a playbook, whose run it starts before its turn.
 
 Status: Built. Since: 2026-12-07. Detail: [Coordinator threads: Playbooks](coordinator-threads.md#playbooks).
@@ -1412,15 +1411,15 @@ Not built yet:
 
 Status: Partly built. Since: 2026-11-14 (cloud machines). Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#delivery-and-cloud-account-scope).
 
-### Project planner thread
+### Board survey designation
 
-A Code Project may name one of its threads its planner, whose agent proposes new Code threads for a person to accept in the Project overview. [Coordinator threads](#coordinator-threads) are meant to take over this role; a coordinator's proposals use the same path.
+The Project overview’s Board survey section designates a [coordinator](#coordinator-threads) that always proposes work for approval. The existing planner designation and pending decisions persist. This is independent of the Planner model role.
 
-- Only a person confirms or declines. A proposal executes nothing; the planner has no creation authority, and its tools are offered only to the named thread.
+- Only a person confirms or declines. A proposal executes nothing. Only the designated coordinator can survey its own Project’s board.
 - A stale, refused or uncertain decision never starts or retries by itself, and one creation identity is journaled before creation so nothing is created twice.
-- There is no phone or CLI mutation.
+- Designation requires a local user. A person-paired device can resolve a coordinator’s worker proposal as requested.
 
-Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](coordinator-threads.md#coordinator-and-planner-threads).
+Status: Built. Detail: [Coordinator threads: Board surveys](coordinator-threads.md#coordinator-and-planner-threads).
 
 ## Routines and timed turns
 
@@ -3230,7 +3229,7 @@ The window is mode-first: a persistent sidebar, a central workspace and an optio
 - Each active thread appears once in the Project tree. No Project creates no Project and grants no filesystem authority.
 - Sidebar reads are projection-only, and the sidebar timer never walks the checkout tree.
 - A Project's page and a Code Project's conversation stand under the ordinary pane header, named by the Project where a thread's header names it, with the Conversation and Overview switch in the title's place, so the row keeps one shape from a thread to its Project and back. The Project conversation is not a row in the page's Threads (maintainer request, 2026-12-07).
-- A Project's page keeps one card, Repository (Folders on a Work Project). Its main column is labels over hairlines with rows on the column's edge. A thread is one line of title, tags, status and age, with its branch and change count behind Details. A Code Project's planner, Starting workers and Show workers wait behind one Planner and workers row in Access and limits, which stands open while a proposal waits (maintainer request, 2026-12-08).
+- A Project's page keeps one card, Repository (Folders on a Work Project). Its main column is labels over hairlines with rows on the column's edge. A thread is one line of title, tags, status and age, with its branch and change count behind Details. A Code Project’s Board survey, Starting workers and Show workers share one Coordinator and workers row in Access and limits, which stands open while a proposal waits (maintainer request, 2026-12-08).
 
 Status: Built. Detail: [Workspace: Navigation and Projects](workspace.md#navigation-and-projects).
 
@@ -3530,7 +3529,7 @@ New thread holds only what starts a thread: the question, the composer, the mode
 - Suggestions are one row of plain chips that keep their room once the person types (maintainer request, 2026-12-03). The foot line keeps one height and centres the full run with strong-ink counts beneath the composer (maintainer decision, 2026-12-06).
 - While the composer loads, New thread draws its own outline from start-up styles.
 - A start screen has no dock ([Right dock and thread tools](#right-dock-and-thread-tools)).
-- New thread opens a searchable list of the mode's Projects: current Project first, then No project (Alt+Mod+N), then remaining Projects (Mod+1 to Mod+9), and Add project… at the bottom; Enter picks and Escape opens the ready draft screen directly (maintainer decision, 2026-12-07). Picking opens a ready draft whose question names the Project as its own picker, with Environment as its one tool. New thread returns to a draft that holds words instead of listing.
+- New thread opens a searchable list of the mode's Projects: current Project first, then No project (Alt+Mod+N), then remaining Projects (Mod+1 to Mod+9), and Add project… at the bottom; Enter picks and Escape opens the ready draft screen directly (maintainer decision, 2026-12-07). Picking opens a ready draft whose question names the Project as its own picker, with Environment as its one tool. New thread resumes an ordinary draft with words. New coordinator requires a Project and resumes only a coordinator draft.
 - A draft with words is kept until it is sent or discarded, listed in the sidebar's Drafts, and survives a restart. Save draft, beside Send or Mod+S in the draft's composer, keeps it and opens a new one; Discard is in a Draft row's menu and the draft's own, and asks unless the draft is empty. Drafts stay on the client: no thread, worktree or journal event exists before Send (maintainer decision, 2026-12-05).
 - A link (`octant://code|work|chat/new`, `/thread/<id>` or `code/pull?repo=…&number=…`, with `prompt` and optional Project, repository, branch, provider and model) opens a draft or fills a composer for the person to review and never sends; replacing words asks first, hidden characters are removed and counted, the provider and model hold for that draft only, and every composer and sent message offers Copy prompt link (maintainer decisions, 2026-12-07). Detail: [Workspace: New thread and Home](workspace.md#new-thread-and-home).
 

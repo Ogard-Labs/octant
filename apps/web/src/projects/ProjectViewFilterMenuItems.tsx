@@ -1,3 +1,4 @@
+import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import type { ProjectViewSwitcherPresentation } from "@octant/contracts/shell";
 import type { ProjectViewEnvironment, ProjectViewFilters } from "../code/codeProjectViewModel";
@@ -63,6 +64,7 @@ const PROJECT_VIEW_ACTIVITY_OPTIONS = [
 export function ProjectViewFilterMenuItems(props: {
   readonly kit: ProjectViewFilterKit;
   readonly activeCount: number;
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
   readonly environmentOptions: ReadonlyArray<ProjectViewEnvironment>;
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
@@ -103,6 +105,14 @@ export function ProjectViewFilterMenuItems(props: {
           )}
           <OctantMenuGroup>
             <OctantMenuGroupLabel>Filters</OctantMenuGroupLabel>
+            {props.coordinatorFilter && (
+              <OctantMenuCheckboxItem
+                checked={props.coordinatorFilter.active}
+                onCheckedChange={props.coordinatorFilter.onChange}
+              >
+                Coordinators
+              </OctantMenuCheckboxItem>
+            )}
             <FilterRadioSubmenu
               label="Lifecycle"
               onValueChange={(value) => {
@@ -226,7 +236,10 @@ export function ProjectViewFilterMenuItems(props: {
             <>
               <OctantMenuSeparator />
               <OctantMenuActionItem
-                onClick={() => props.onChange(props.kit.normalizeFilters(undefined))}
+                onClick={() => {
+                  props.coordinatorFilter?.onChange(false);
+                  props.onChange(props.kit.normalizeFilters(undefined));
+                }}
               >
                 Reset filters
               </OctantMenuActionItem>

@@ -33,7 +33,7 @@ import {
 } from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { isScratchProject } from "../projects/scratchProject";
-import { orchestratorThreads } from "../code/coordinatorWorkerListing";
+import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
 import { PairedComputersSidebarGroup } from "../projects/PairedComputersSidebarGroup";
@@ -95,7 +95,8 @@ export interface SidebarContainerProps {
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "handleSelectVisibleMode"
-    | "selectOrchestrator"
+    | "setCoordinatorFilter"
+    | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -165,8 +166,7 @@ export interface SidebarContainerProps {
   readonly activeChatThreadId?: ChatThreadId;
   readonly activeCodeThreadId?: CodeThreadId;
   readonly activeMode: OctantMode;
-  /** The window is on Orchestrator: Code narrowed to its coordinators. */
-  readonly orchestratorView: boolean;
+  readonly coordinatorFilter: boolean;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -298,10 +298,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     workStatus,
     workspace,
   } = props;
-  const orchestrator = useMemo(
-    () => ({ active: props.orchestratorView, onSelect: actions.selectOrchestrator }),
-    [actions.selectOrchestrator, props.orchestratorView],
-  );
   const {
     enterZen,
     openAgentsCenter,
@@ -841,7 +837,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       <ShellSidebar
         drafts={props.drafts}
         onSelectMode={actions.handleSelectVisibleMode}
-        orchestrator={orchestrator}
+        onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}
@@ -994,6 +990,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    coordinatorFilter={
+                      activeMode === "code"
+                        ? {
+                            active: props.coordinatorFilter,
+                            onChange: actions.setCoordinatorFilter,
+                          }
+                        : undefined
+                    }
                     statusHeadings={settings.sidebarListHeadings === true}
                     projectViewsMode={activeMode === "code" ? "code" : "work"}
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
@@ -1186,8 +1190,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       onOpenProject={(projectId) => void openDraftInProject(projectId)}
                       onSelectThread={selectCodeThread}
                       projects={serverCodeProjects}
-                      threads={(props.orchestratorView
-                        ? orchestratorThreads(codeSidebarThreads)
+                      threads={(props.coordinatorFilter
+                        ? coordinatorThreads(codeSidebarThreads)
                         : codeSidebarThreads
                       ).map(withProviderMark)}
                     />

@@ -24,6 +24,7 @@ export interface NewThreadProjectChoice {
 }
 
 export interface NewThreadProjectListProps {
+  readonly coordinator?: boolean;
   readonly projects: ReadonlyArray<NewThreadProjectChoice>;
   readonly currentProjectId?: ProjectId | undefined;
   /** Whether the picker offers "No project" (starts an unscoped thread or default folder). */
@@ -153,7 +154,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
     <OctantDialog
       className="command-palette new-thread-projects"
       initialFocus={inputRef}
-      label="Start a thread in"
+      label={props.coordinator ? "Start a coordinator in" : "Start a thread in"}
       onClose={props.onClose}
       open
       popupId="new-thread-projects-dialog"

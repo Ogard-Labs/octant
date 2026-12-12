@@ -1267,7 +1267,8 @@ describe("the planner's board in the threads tool", () => {
           : {
               status: "refused",
               reason: "not-the-planner-thread",
-              message: "Only the Project's designated planner thread may read the board.",
+              message:
+                "Only the coordinator designated for this Project’s board survey may read the board.",
             },
       propose: async () => {
         throw new Error("The threads tool never proposes.");
@@ -1306,7 +1307,8 @@ describe("the planner's board in the threads tool", () => {
     expect((await call({ operation: "board" })).result).toEqual({
       status: "refused",
       reason: "not-the-planner-thread",
-      message: "Only the Project's designated planner thread may read the board.",
+      message:
+        "Only the coordinator designated for this Project’s board survey may read the board.",
     });
     expect(marks()).toEqual([]);
   });
