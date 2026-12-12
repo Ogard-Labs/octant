@@ -552,9 +552,11 @@ inference and command egress.
 ## Extensions and skills
 
 Install, trust, and enable grant separate permissions, and discovery never
-grants authority. Executable extension components (MCP servers and Canvas
-export workers) run confined across desktop platforms: macOS Seatbelt, Linux
-Bubblewrap, and Windows AppContainer. Outside provider-driver packages use
+grants authority. Executable extension components (MCP servers, Canvas export
+workers, and third-party cloud-machine and media-tool workers) run confined:
+macOS Seatbelt and Linux Bubblewrap confine all of them, while Windows
+AppContainer confines MCP servers and Canvas export workers and keeps
+third-party cloud-machine and media-tool workers `host-prohibited`. Outside provider-driver packages use
 dedicated digest-bound admission; non-driver package admission through the
 provider-driver path is retired (maintainer decision, 2026-12-11) — ordinary
 plugins and connectors use the standard extension install/trust/enable flow.

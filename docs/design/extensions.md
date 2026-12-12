@@ -7,7 +7,8 @@
 `@octant/plugin-host` is the pure model: normalized component kinds
 (`skill-instructions`, `mcp-server`, `mcp-tool`, `mcp-prompt`, `mcp-resource`,
 `hook`, `app`, `agent`, `apple-development-adapter`, `board`, `integration`,
-`ui-surface`, `appearance-pack`, `preview-viewer`, `provider-driver`, `replica-store`,
+`ui-surface`, `appearance-pack`, `preview-viewer`, `provider-driver`,
+`canvas-export-target`, `cloud-machine-target`, `media-tool`, `replica-store`,
 `desktop-provider`, `theme`, `ground`, `home-widget`, `language-server` and `debug-adapter` (Code only)), composer addressing
 (`@plugin`, `@plugin/component`, `$skill`), and the activation ladder. The
 manifest and component schemas themselves (`ExtensionPackageManifest`,
@@ -215,7 +216,8 @@ that is not yet effective for the thread is refused and never reaches the model.
   writable plugin data folder only, private `/tmp`, and either no network or
   a host allow-list CONNECT proxy bridged over a private Unix socket into
   `127.0.0.1:3128` inside the capsule). Outside provider drivers, Canvas
-  export workers, and third-party cloud-machine workers run on the server's
+  export workers, third-party cloud-machine workers, and third-party media-tool
+  workers run on the server's
   own runtime (Bun in development, Electron's Node in the packaged app, whose
   app bundle on macOS or install folder on Linux is the runtime's install)
   and take the stricter deny-default profile from the shared confinement
@@ -227,8 +229,8 @@ that is not yet effective for the thread is refused and never reaches the model.
   kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
   closed when the launcher is absent; maintainer decision, 2026-12-11;
   [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
-  while outside provider drivers and third-party cloud-machine workers remain
-  `host-prohibited` there
+  while outside provider drivers, third-party cloud-machine workers, and
+  third-party media-tool workers remain `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
