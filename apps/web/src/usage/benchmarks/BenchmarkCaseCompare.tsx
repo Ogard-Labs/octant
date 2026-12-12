@@ -2,6 +2,7 @@ import { CircleCheck, CircleX, Star } from "../../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   decodeChatThreadId,
+  type BenchmarkRating,
   type BenchmarkCase,
   type BenchmarkCell,
   type BenchmarkCellMetrics,
@@ -45,6 +46,7 @@ export interface BenchmarkCaseCompareProps {
     cellId: string,
     stars: number,
     note: string | undefined,
+    handoff: BenchmarkRating["handoff"],
   ) => Promise<string | undefined>;
 }
 
@@ -200,7 +202,7 @@ function CompareCell(props: {
         </p>
       )}
       {cell.state !== "answered" || props.onRate === undefined ? null : (
-        <StarControl cell={cell} onRate={props.onRate} />
+        <StarControl code={props.benchmarkCase.kind === "code"} cell={cell} onRate={props.onRate} />
       )}
     </article>
   );
@@ -296,11 +298,14 @@ function useCellAnswers(
  * again replaces the earlier rating.
  */
 function StarControl(props: {
+  readonly code: boolean;
   readonly cell: BenchmarkCell;
   readonly onRate: NonNullable<BenchmarkCaseCompareProps["onRate"]>;
 }) {
   const id = String(props.cell.cellId);
   const [stars, setStars] = useState<number | undefined>(props.cell.rating?.stars);
+  const savedHandoff = props.cell.rating?.handoff;
+  const [handoff, setHandoff] = useState<BenchmarkRating["handoff"]>(savedHandoff);
   const [note, setNote] = useState(props.cell.rating?.note ?? "");
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -309,14 +314,20 @@ function StarControl(props: {
   const savedNote = props.cell.rating?.note;
   useEffect(() => {
     setStars(savedStars);
+    setHandoff(savedHandoff);
     setNote(savedNote ?? "");
-  }, [savedStars, savedNote]);
+  }, [savedStars, savedNote, savedHandoff]);
 
   const save = async () => {
     if (stars === undefined) return;
     setPending(true);
     setMessage(undefined);
-    const refusal = await props.onRate(id, stars, note.trim() === "" ? undefined : note.trim());
+    const refusal = await props.onRate(
+      id,
+      stars,
+      note.trim() === "" ? undefined : note.trim(),
+      handoff,
+    );
     setPending(false);
     if (refusal !== undefined) setMessage(refusal);
   };
@@ -346,6 +357,25 @@ function StarControl(props: {
           </OctantRadioGroupItem>
         ))}
       </OctantRadioGroup>
+      {props.code ? (
+        <OctantSelectField
+          aria-label="Handoff"
+          value={handoff ?? "unreviewed"}
+          onValueChange={(value) =>
+            setHandoff(
+              value === "none" || value === "necessary" || value === "avoidable"
+                ? value
+                : undefined,
+            )
+          }
+          options={[
+            { id: "unreviewed", label: "Handoff unreviewed" },
+            { id: "none", label: "No handoff" },
+            { id: "necessary", label: "Necessary handoff" },
+            { id: "avoidable", label: "Avoidable handoff" },
+          ]}
+        />
+      ) : null}
       <OctantInput
         aria-label="Note on this answer"
         maxLength={512}

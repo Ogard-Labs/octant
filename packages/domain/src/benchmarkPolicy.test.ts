@@ -339,6 +339,69 @@ describe("benchmark leaderboard", () => {
   ): BenchmarkCell =>
     ({ ...queued(index, contenderIndex), state: "answered", ...overrides }) as BenchmarkCell;
 
+  it("counts checked Code attempts per contender and only calls reviewed handoffs avoidable", () => {
+    const passing = { checks: [{ index: 0, passed: true }] };
+    const run = {
+      ...runOf(
+        [
+          settled(1, 0, {
+            ...passing,
+            threadId: "one",
+            rating: { stars: 5, handoff: "none", ratedAt: "2026-11-07T10:00:00.000Z" as never },
+          }),
+          settled(2, 0, {
+            ...passing,
+            threadId: "two",
+            rating: {
+              stars: 2,
+              handoff: "avoidable",
+              ratedAt: "2026-11-07T10:00:00.000Z" as never,
+            },
+          }),
+          settled(3, 0, { state: "blocked-on-approval" }),
+          settled(4, 0, { state: "failed" }),
+          settled(5, 0, { ...passing, threadId: "unknown" }),
+          settled(6, 0, { ...passing, threadId: "asked" }),
+          settled(7, 0, { ...passing, caseId: caseB.caseId }),
+          queued(8, 0),
+          settled(9, 1, { ...passing, threadId: "other" }),
+        ],
+        ["p1", "p2"],
+      ),
+      cases: [
+        {
+          ...caseA,
+          kind: "code",
+          title: "Run",
+          prompt: "Test",
+          checks: [{ kind: "command-exits-zero", command: "bun run e2e", timeoutSeconds: 60 }],
+        },
+        { ...caseB, kind: "code", title: "No proof", prompt: "Test", checks: [] },
+      ] as const,
+    };
+    const m: BenchmarkCellMetrics = {
+      stopReason: "end-of-turn",
+      wallMs: 20,
+      requestedInput: false,
+    };
+    const [first, second] = benchmarkLeaderboard(
+      run,
+      new Map([
+        ["one", m],
+        ["two", m],
+        ["asked", { ...m, requestedInput: true }],
+        ["other", m],
+      ]),
+    );
+    expect(first).toMatchObject({
+      autonomousCompletionRate: 1 / 5,
+      avoidableHandoffRate: 1 / 2,
+      autonomy: { completed: 1, attempts: 6, unknown: 1, reviewed: 2, avoidable: 1 },
+    });
+    expect(second?.autonomousCompletionRate).toBe(1);
+    expect(second?.avoidableHandoffRate).toBeUndefined();
+  });
+
   it("computes pass rate, judge and star means, percentiles, tokens, cost, tool failures, and counts", () => {
     const thread = (n: number) => `64000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
     const cells = [
@@ -390,7 +453,7 @@ describe("benchmark leaderboard", () => {
       [thread(3), { stopReason: "failed", wallMs: 1, timeToFirstTokenMs: 200, totalTokens: 200 }],
       [thread(5), { stopReason: "end-of-turn", wallMs: 1 }],
     ]);
-    const rows = benchmarkLeaderboard(runOf(cells, ["p1", "p2"]), metrics);
+    const rows = benchmarkLeaderboard({ ...runOf(cells, ["p1", "p2"]), cases: [] }, metrics);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       contenderIndex: 0,
@@ -438,6 +501,14 @@ describe("benchmark cell metrics", () => {
       startedAt: "2026-11-07T10:00:00.000Z",
       endedAt: "2026-11-07T10:00:05.000Z",
     } as unknown as TurnMetricsRecord;
+    expect(benchmarkCellMetrics({ ...record, mode: "code" }).requestedInput).toBe(false);
+    expect(
+      benchmarkCellMetrics({
+        ...record,
+        mode: "code",
+        diagnostics: { toolCalls: 2, toolFailures: 1, inputRequests: 1 },
+      }).requestedInput,
+    ).toBe(true);
     expect(benchmarkCellMetrics(record)).toEqual({
       stopReason: "end-of-turn",
       wallMs: 5_000,
@@ -461,6 +532,7 @@ describe("benchmark history", () => {
       status: "finished",
       startedAt,
       contenders: [{ providerInstanceId: "p1", modelId: "m" }],
+      cases: [],
       cells: [
         {
           ...queued(1, 0),

@@ -402,13 +402,27 @@ cost. Judging of cells already answered is not itself stopped by the budget: the
 budget gates only which contender cells start.
 
 **Stars.** `POST /api/benchmarks/cells/rate` takes `{runId, cellId, stars 1-5,
-note?}` for an answered cell and journals `benchmark-cell-rated`; rating again
+note?, handoff?}` for an answered cell and journals `benchmark-cell-rated`; rating again
 replaces the earlier rating. It is open to the same principals as the reads, a
 local window and a paired remote device (the host owner's devices), and is
 forwarded on the remote list as `benchmark.rate-cell`, a remote-approvable action
 because it is a note on an answer already on screen that spends nothing and
 changes no thread. An anonymous request is refused with 401. The leaderboard's
 mean stars reads these ratings.
+
+**Autonomous completion.** The leaderboard and JSON export compare contenders
+on Code cases with at least one host-run command. Each answered, failed or
+approval-blocked cell counts once. A completion needs every configured check
+to pass, a normal end of turn, no recorded approval or input request (including
+automatic responses) and no reported handoff. If an otherwise successful
+answer has no diagnostics or the thread has several turns, show it as unknown
+and exclude it from the denominator. No reading shows a dash.
+
+A Code answer's optional handoff review is `none`, `necessary` or `avoidable`.
+Absence means unreviewed. The avoidable rate uses only explicitly reviewed
+answers to these checked tasks. Never infer avoidability from a request, a
+timeout or an approval. Show counts with both rates. These figures measure
+the selected trials and use the host's existing records without new telemetry.
 
 **History and export.** `POST /api/benchmarks/suites/history` takes `{suiteId}` and
 returns that suite's runs, newest first and at most 50. Each run carries its

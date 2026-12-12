@@ -54,7 +54,7 @@ import {
 import { decodeCodeEvidenceReference } from "@octant/contracts/code-operations";
 import { ProductFeedbackService } from "../browser/productFeedbackService";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
-import { isRoutineHostScope } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { isCoordinatorHostTurn } from "./threadSecrets";
 import { BrowserExtensionService } from "../browser/browserExtensionService";
 import { BrowserProfileService } from "../browser/browserProfileService";
@@ -542,6 +542,33 @@ export function wireBrowser(deps: BrowserDependencies) {
     });
     persistentSessionPermissions = browserSessionGrants;
     const browserDelegatedChildren = delegatedChildren;
+    const requestProfileSignIn =
+      (
+        threadId: BrowserThreadId,
+        mode: "code" | "work" | "chat",
+        projectId: ProjectId | undefined,
+      ) =>
+      async (origin: string, profile: StoredBrowserProfile, signal?: AbortSignal) => {
+        if (mode === "chat") return "denied" as const;
+        const authority = browserAuthority.resolve(threadId, mode);
+        if (authority === undefined || projectId === undefined || authority.projectId !== projectId)
+          return "denied" as const;
+        const label =
+          profile.kind === "account"
+            ? `account ${String(profile.profileId).slice(0, 8)}`
+            : profile.kind;
+        return browserToolApprovalService.request({
+          windowId: ROUTINE_HOST_SCOPE_ID,
+          threadId: String(threadId),
+          authority,
+          origin,
+          profile,
+          signIn: {
+            reason: `Background work is waiting. Open this site in a separate Browser page on the execution computer using the ${label} profile.`,
+          },
+          ...(signal === undefined ? {} : { signal }),
+        });
+      };
     const bindTerminalBrowserSessions = (source: NonNullable<typeof terminalSessionSource>) => {
       terminalSessionSource = source;
       return () => {
@@ -613,6 +640,11 @@ export function wireBrowser(deps: BrowserDependencies) {
       };
       return browserDelegatedChildren.tools({
         target: initial.target,
+        requestSignIn: requestProfileSignIn(
+          input.threadId,
+          initial.target.authority.mode,
+          initial.target.authority.projectId,
+        ),
         executionAuthority: () => (current() === undefined ? undefined : input.currentAuthority()),
         uploadPermissions: browserUploadPermissions,
         downloadPermissions: browserDownloadPermissions,
@@ -629,6 +661,11 @@ export function wireBrowser(deps: BrowserDependencies) {
       if (target === undefined || !authority.tools) return undefined;
       return browserDelegatedChildren.tools({
         target,
+        requestSignIn: requestProfileSignIn(
+          decodeBrowserThreadId(String(run.parentThreadId)),
+          target.authority.mode,
+          target.authority.projectId,
+        ),
         strictThreadId: String(run.parentThreadId),
         executionPolicy: authority.executionPolicy,
         current: () =>

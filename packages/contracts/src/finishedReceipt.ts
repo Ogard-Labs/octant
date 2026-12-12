@@ -39,12 +39,19 @@ export const FinishedReceiptCheckCommand = Schema.Trimmed.check(
 );
 export type FinishedReceiptCheckCommand = typeof FinishedReceiptCheckCommand.Type;
 
+const journey = {
+  command: FinishedReceiptCheckCommand,
+  scenario: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  ui: Schema.optional(Schema.Boolean),
+};
+
 /**
  * Input accepted by `octant_report_finished`. The summary describes what the
  * lead believes is finished; `checks` names up to 12 check commands the host
  * runs itself for proof. The agent's own words are never proof.
  */
 export const ReportFinishedInput = Schema.Struct({
+  endToEnd: Schema.optional(Schema.Struct(journey)),
   summary: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_FINISHED_SUMMARY_LENGTH),
@@ -115,6 +122,15 @@ export type FinishedReceiptDiff = typeof FinishedReceiptDiff.Type;
  * agent in the same turn and writes nothing to the journal.
  */
 export const FinishedReceiptRecorded = Schema.Struct({
+  verification: Schema.optional(
+    Schema.Struct({
+      ...journey,
+      screenshot: Schema.optional(
+        Schema.Literals(["octant_browser", "octant_computer", "octant_apple", "octant_android"]),
+      ),
+      reproducedFailure: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
   receiptId: FinishedReceiptId,
   threadId: GuidString,
   mode: Schema.Literals(["work", "code"]),

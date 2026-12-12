@@ -72,7 +72,8 @@ export class BenchmarkReports {
     const byThread = new Map<string, BenchmarkCellMetrics>();
     for (const cell of run.cells) {
       if (cell.threadId === undefined) continue;
-      const record = this.#options.turnMetrics.forThread(cell.threadId).at(-1);
+      const turns = this.#options.turnMetrics.forThread(cell.threadId);
+      const record = turns.length === 1 ? turns[0] : undefined;
       if (record !== undefined) byThread.set(cell.threadId, benchmarkCellMetrics(record));
     }
     return byThread;

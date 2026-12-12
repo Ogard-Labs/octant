@@ -2461,8 +2461,13 @@ function collectSessionEvents(
                 return;
               }
               const execution = yield* Effect.promise(async () => {
+                const waits: Array<() => void> = [];
                 try {
                   return await toolSet.execute({
+                    onApprovalWaitStarted: () => {
+                      waits.push(state.awaitPerson());
+                    },
+                    onApprovalWait: () => waits.pop()?.(),
                     name: event.toolName,
                     inputJson: event.inputJson,
                     signal: executionSignal,
@@ -2470,6 +2475,8 @@ function collectSessionEvents(
                   });
                 } catch {
                   return { result: { error: "tool-execution-failed" }, isError: true } as const;
+                } finally {
+                  for (const resume of waits) resume();
                 }
               });
               if (executionSignal.aborted) return;

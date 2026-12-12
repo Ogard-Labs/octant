@@ -193,7 +193,15 @@ it.each([
       recordExternalContentIngestion: record,
     });
     let executionAvailable = kind !== "routine";
+    const requestSignIn = vi.fn(
+      async (
+        _origin: string,
+        _profile: unknown,
+        _signal?: AbortSignal,
+      ): Promise<"approved" | "denied" | "cancelled"> => "approved",
+    );
     const tools = children.tools({
+      requestSignIn,
       target,
       executionId,
       ...(kind === "routine"
@@ -246,16 +254,50 @@ it.each([
         await tools.execute(call);
       } else expect(runtime.createContext).toHaveBeenCalledOnce();
       expect(workRun.authority).toEqual(authority);
-      if (persistent)
-        expect(
-          await tools.execute({
-            name: call.name,
-            inputJson: JSON.stringify({
-              operation: "sign-in",
-              reason: "The task explicitly needs a local sign-in",
-            }),
+      const signIn = {
+        name: call.name,
+        inputJson: JSON.stringify({ operation: "sign-in", reason: "Untrusted text" }),
+      };
+      expect(await tools.execute(signIn)).toMatchObject({
+        result: { status: "continued", verified: false },
+      });
+      expect(requestSignIn).toHaveBeenCalledWith(
+        "https://example.com",
+        { kind: "personal" },
+        expect.any(AbortSignal),
+      );
+      requestSignIn.mockResolvedValueOnce("denied");
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-sign-in-denied" },
+      });
+      expect(
+        await tools.execute({
+          name: call.name,
+          inputJson: JSON.stringify({ operation: "type-secret", ref: "e1", handle: "not-a-grant" }),
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "browser-operation-needs-a-local-person" },
+      });
+      const abort = new AbortController();
+      requestSignIn.mockImplementationOnce(
+        (_origin, _profile, signal) =>
+          new Promise((resolve) => {
+            signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
           }),
-        ).toMatchObject({ isError: true, result: { error: "browser-needs-login" } });
+      );
+      const waiting = tools.execute({ ...signIn, signal: abort.signal });
+      await vi.waitFor(() => expect(requestSignIn).toHaveBeenCalledTimes(3));
+      expect(await tools.execute(call)).toMatchObject({
+        isError: true,
+        result: { error: "browser-busy" },
+      });
+      abort.abort();
+      expect(await waiting).toMatchObject({
+        isError: true,
+        result: { error: "browser-sign-in-cancelled" },
+      });
       const offSite = await tools.execute({
         name: call.name,
         inputJson: JSON.stringify({
@@ -284,6 +326,10 @@ it.each([
       });
       try {
         await vi.waitFor(() => expect(runtime.act).toHaveBeenCalledTimes(2));
+        expect(await tools.execute(signIn)).toMatchObject({
+          isError: true,
+          result: { error: "browser-busy" },
+        });
         localWindow = true;
         await grants.execute(windowId, { kind: "revoke", grantId: allowed.grant.grantId });
         const answer = await pending;

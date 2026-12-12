@@ -1,3 +1,4 @@
+import { turnVerification, verificationNeeds } from "./turnVerification";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -152,6 +153,122 @@ function sampleGoal(): ThreadGoal {
 }
 
 describe("octant_report_finished tool and receipt store", () => {
+  it("accepts focused checks for known docs and tests but asks for a scenario when the comparison is partial", () => {
+    const scope = { paths: ["README.md", "tests/Example.tsx", "src/Page.spec.tsx"] };
+    expect(verificationNeeds("code", scope)).toEqual({ journey: false, ui: false });
+    expect(verificationNeeds("code", { ...scope, incomplete: true }).journey).toBe(true);
+    expect(verificationNeeds("work", { paths: ["src\\views\\activity.kt"] })).toEqual({
+      ui: true,
+      journey: true,
+    });
+  });
+
+  it("requires a successful journey and a current screenshot for changed UI, including after a repair", async () => {
+    const { journal } = openTestJournal();
+    const { store, unsubscribe } = makeStore(journal);
+    try {
+      let revision: string | undefined;
+      const verification = turnVerification(async () => ({
+        paths: ["src/Search.scss"],
+        ...(revision === undefined ? {} : { revision }),
+      }));
+      const capture = (name = "octant_browser", isError = false) =>
+        verification
+          .track({
+            definitions: [],
+            execute: async () => ({
+              result: {},
+              isError,
+              images: [{ mimeType: "image/png", data: "YWJj" }],
+            }),
+          })
+          .execute({ name, inputJson: "{}" });
+      let exitCode = 0;
+      const command = "bun run e2e search";
+      const { shell, ran } = makeShell(() => ({
+        status: "ran",
+        exitCode,
+        output: "search results",
+        truncated: false,
+      }));
+      const tool = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        turnId: "search",
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell,
+        observeDiff: async () => ({
+          status: "observed",
+          changedFiles: 1,
+          insertions: 1,
+          deletions: 0,
+        }),
+        verificationScope: verification.scope,
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+      const report = (input: object) =>
+        tool.execute({
+          name: REPORT_FINISHED_TOOL_NAME,
+          inputJson: JSON.stringify({ summary: "Search", ...input }),
+        });
+      expect(await report({})).toMatchObject({
+        isError: true,
+        result: { reason: "verification-required" },
+      });
+      expect(await report({ checks: ["lint"] })).toMatchObject({
+        isError: true,
+        result: { reason: "end-to-end-required" },
+      });
+      const journey = {
+        checks: [command],
+        endToEnd: { command, scenario: "Search, open a result and reload" },
+      };
+      expect(await report(journey)).toMatchObject({
+        isError: true,
+        result: { reason: "screenshot-required" },
+      });
+      expect(ran).toHaveLength(0);
+      await capture();
+      expect(await report(journey)).toMatchObject({
+        isError: true,
+        result: { reason: "revision-unavailable" },
+      });
+      revision = "older";
+      await capture();
+      revision = "latest";
+      await capture("other");
+      await capture("octant_browser", true);
+      expect(await report(journey)).toMatchObject({
+        isError: true,
+        result: { reason: "screenshot-required" },
+      });
+      await capture();
+      expect(await report({ ...journey, checks: ["lint"] })).toMatchObject({
+        isError: true,
+        result: { reason: "end-to-end-required" },
+      });
+      exitCode = 1;
+      expect(await report(journey)).toMatchObject({ isError: true, result: { status: "failed" } });
+      expect(store.read(THREAD_ID)).toEqual([]);
+      exitCode = 0;
+      expect(
+        await report({ checks: ["lint"], endToEnd: { ...journey.endToEnd, command: "lint" } }),
+      ).toMatchObject({ isError: true, result: { reason: "recheck-required" } });
+      expect(await report(journey)).toMatchObject({ result: { status: "recorded" } });
+      expect(store.latest(THREAD_ID)?.receipt.verification).toMatchObject({
+        ...journey.endToEnd,
+        screenshot: "octant_browser",
+        reproducedFailure: true,
+      });
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("offers the tool only to Work and Code leads outside Plan, never in Chat, Plan, or child runs", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);
@@ -277,6 +394,10 @@ describe("octant_report_finished tool and receipt store", () => {
         inputJson: JSON.stringify({
           summary: "Fixed parser edge case and verified tests.",
           checks: ["bun run lint", "bun run test parser"],
+          endToEnd: {
+            command: "bun run test parser",
+            scenario: "Parse an input file and inspect the output",
+          },
         }),
       });
       expect(outcome.isError).toBeUndefined();
@@ -366,7 +487,11 @@ describe("octant_report_finished tool and receipt store", () => {
 
       const first = await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run lint", "bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Done",
+          checks: ["bun run lint", "bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(first.isError).toBe(true);
       const failedBody = first.result as {
@@ -395,7 +520,11 @@ describe("octant_report_finished tool and receipt store", () => {
       shouldFail = false;
       const second = await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Done after fix", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Done after fix",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(second.isError).toBeUndefined();
       expect(store.read(THREAD_ID)).toHaveLength(1);
@@ -430,7 +559,11 @@ describe("octant_report_finished tool and receipt store", () => {
 
       const outcome = await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run lint", "bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Done",
+          checks: ["bun run lint", "bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
 
       expect(outcome.isError).toBe(true);
@@ -457,7 +590,7 @@ describe("octant_report_finished tool and receipt store", () => {
       expect(store.read(THREAD_ID)).toEqual([]);
       expect(store.boardMark(THREAD_ID)).toBeUndefined();
 
-      // A check that never started is recorded as unavailable, never proven.
+      // An unavailable check cannot count as completed verification.
       const neverStarted = createReportFinishedTool({
         mode: "code",
         threadId: THREAD_ID,
@@ -478,11 +611,17 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       const recorded = await neverStarted.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Done",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
-      expect(recorded.isError).toBeUndefined();
-      expect(store.read(THREAD_ID)[0]?.status).toBe("unavailable");
-      expect(store.read(THREAD_ID)[0]?.provenCount).toBe(0);
+      expect(recorded).toMatchObject({
+        isError: true,
+        result: { reason: "verification-required" },
+      });
+      expect(store.read(THREAD_ID)).toEqual([]);
     } finally {
       unsubscribe();
     }
@@ -518,7 +657,11 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Ready", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Ready",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(store.latest(THREAD_ID)?.stale).toBe(false);
       expect(store.boardMark(THREAD_ID)?.provenCount).toBe(1);
@@ -672,7 +815,11 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Ready", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Ready",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(store.latest(THREAD_ID)?.stale).toBe(false);
 
@@ -744,7 +891,11 @@ describe("octant_report_finished tool and receipt store", () => {
       // Record a fresh receipt, then restore files via `thread-rewound`.
       await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Ready again", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Ready again",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(store.latest(THREAD_ID)?.stale).toBe(false);
 
@@ -821,7 +972,11 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Verified", checks: ["bun run test"] }),
+        inputJson: JSON.stringify({
+          summary: "Verified",
+          checks: ["bun run test"],
+          endToEnd: { command: "bun run test", scenario: "Import a sample and read it back" },
+        }),
       });
       expect(store.latest(THREAD_ID)?.stale).toBe(false);
 
@@ -1142,7 +1297,11 @@ describe("octant_report_finished tool and receipt store", () => {
       const command = `i=0; while [ "$i" -lt 200 ]; do echo "noise-line-$i-0123456789abcdefghijklmnopqrstuvwxyz0123456789"; i=$((i+1)); done; echo "FINAL_ASSERTION_FAILURE_999"; exit 1`;
       const outcome = await tool.execute({
         name: REPORT_FINISHED_TOOL_NAME,
-        inputJson: JSON.stringify({ summary: "Attempt", checks: [command] }),
+        inputJson: JSON.stringify({
+          summary: "Attempt",
+          checks: [command],
+          endToEnd: { command, scenario: "Run the full check" },
+        }),
       });
 
       expect(outcome.isError).toBe(true);

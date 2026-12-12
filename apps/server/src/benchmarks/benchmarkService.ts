@@ -224,7 +224,9 @@ export class BenchmarkService {
     }> = [];
     for (const cell of run.cells) {
       if (cell.threadId === undefined) continue;
-      const record = this.#options.turnMetrics.forThread(cell.threadId).at(-1);
+      const turns = this.#options.turnMetrics.forThread(cell.threadId);
+      // A metrics record has no turn id. Never attribute a follow-up to the trial.
+      const record = turns.length === 1 ? turns[0] : undefined;
       if (record === undefined) continue;
       const metrics = benchmarkCellMetrics(record);
       metricsByThread.set(cell.threadId, metrics);
@@ -264,7 +266,13 @@ export class BenchmarkService {
     if (cell.state !== "answered") {
       return refused("conflict", "Only an answered cell can be rated.");
     }
+    if (
+      request.handoff !== undefined &&
+      !run.cases.some((entry) => entry.caseId === cell.caseId && entry.kind === "code")
+    )
+      return refused("conflict", "Only a Code answer can be reviewed for handoffs.");
     const rating: BenchmarkRating = {
+      ...(request.handoff === undefined ? {} : { handoff: request.handoff }),
       stars: request.stars,
       ...(request.note === undefined || request.note === "" ? {} : { note: request.note }),
       ratedAt: decodeUtcTimestamp(this.#options.clock()),

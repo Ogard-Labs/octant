@@ -239,6 +239,7 @@ import {
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
+import { folderVerification, turnVerification } from "../finishedReceipts/turnVerification";
 import {
   backgroundSessionIdleLimitMs,
   providerToolCallPauseLimitMs,
@@ -2124,9 +2125,16 @@ export function wireWork(deps: WorkDependencies) {
           threadId: String(input.thread.id),
           projectId: String(input.thread.projectId),
         });
+        const verification = turnVerification(() =>
+          folderVerification(
+            gitObservationPort,
+            folder === undefined ? [] : [folder, ...(input.extraFolders ?? [])],
+          ),
+        );
         const reportFinishedTools = !browserSupported
           ? undefined
           : createReportFinishedTool({
+              verificationScope: verification.scope,
               mode: "work",
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
@@ -2336,29 +2344,31 @@ export function wireWork(deps: WorkDependencies) {
           contributedMedia === undefined
         )
           return undefined;
-        return combineAppManagedToolSets(
-          native,
-          browser,
-          computer,
-          sideTaskTools,
-          threadsTools,
-          routineTools,
-          agentsTools,
-          canvasTools,
-          htmlVisualTools,
-          imageTools,
-          videoTools,
-          narration,
-          transcription,
-          lookTools,
-          contributedMedia,
-          pastThreads,
-          projectMemoryTools,
-          reportFinishedTools,
-          secretTools,
-          terminalTools,
-          planProposalTools,
-          threadFolderTools,
+        return verification.track(
+          combineAppManagedToolSets(
+            native,
+            browser,
+            computer,
+            sideTaskTools,
+            threadsTools,
+            routineTools,
+            agentsTools,
+            canvasTools,
+            htmlVisualTools,
+            imageTools,
+            videoTools,
+            narration,
+            transcription,
+            lookTools,
+            contributedMedia,
+            pastThreads,
+            projectMemoryTools,
+            reportFinishedTools,
+            secretTools,
+            terminalTools,
+            planProposalTools,
+            threadFolderTools,
+          ),
         );
       },
       nativeHarness: nativeHarnessHooks,

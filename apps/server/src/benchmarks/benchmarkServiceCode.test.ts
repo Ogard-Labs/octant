@@ -259,8 +259,20 @@ describe("a run journaled with an upper-case id", () => {
         runId: decodeBenchmarkRunId(id),
         cellId: cell.cellId,
         stars: 4,
+        handoff: "necessary",
       });
       expect(rated.status).toBe("ok");
+      expect(ctx.service.readRun({ runId: run.runId })).toMatchObject({
+        value: {
+          run: {
+            cells: expect.arrayContaining([
+              expect.objectContaining({
+                rating: expect.objectContaining({ handoff: "necessary" }),
+              }),
+            ]),
+          },
+        },
+      });
     }
     expect(
       (await ctx.service.purgeRun({ runId: decodeBenchmarkRunId(upper.toLowerCase()) })).status,

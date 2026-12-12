@@ -315,6 +315,11 @@ import {
 import type { CodePlannerToolPort } from "./codePlannerTools";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import {
+  folderVerification,
+  turnVerification,
+  type VerificationScope,
+} from "../finishedReceipts/turnVerification";
+import {
   executingToolCallId,
   whileApprovalWaited,
   type TurnToolEffects,
@@ -964,6 +969,7 @@ export interface CodeOperationRuntimeOptions {
    * is offered only where it can answer for their files.
    */
   readonly contributedTools?: (input: {
+    readonly verificationScope: () => Promise<VerificationScope>;
     readonly windowId: WindowId;
     readonly thread: CodeThread;
     readonly readThread: () => CodeThread | undefined;
@@ -8202,6 +8208,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.supportsAcpClientCapabilities?.(active.thread) === true;
     const sets: Array<AppManagedToolSet | undefined> = [];
     const service = this.#service;
+    const verification = turnVerification(async (purpose) => {
+      const working = await folderVerification(this.#git, [
+        active.checkoutRoot,
+        ...active.extraFolders,
+      ]);
+      if (purpose === "capture") return working;
+      const preview = await this.reviewPreview({
+        windowId: active.windowId,
+        thread: active.thread,
+        operationId: active.operationId,
+        refresh: true,
+      });
+      if (preview?.status !== "ready" || preview.capture === undefined)
+        return { ...working, incomplete: true };
+      const { changedFiles } = preview.capture;
+      return {
+        ...working,
+        paths: [...working.paths, ...changedFiles.files.map((file) => file.path)],
+        incomplete: working.incomplete === true || changedFiles.truncated,
+      };
+    });
     if (supportsAppManagedTools && service !== undefined) {
       const delegatedBrowserTools =
         active.routineRun === undefined
@@ -8579,6 +8606,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {}),
         }),
         this.#options.contributedTools?.({
+          verificationScope: verification.scope,
           windowId: active.windowId,
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
@@ -8674,7 +8702,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // still open, a paired device's wider in-request reach applied. Each call
     // is judged instead on the turn's window as it stands when the call runs,
     // never on any request's admission.
-    const tools = combineAppManagedToolSets(...sets);
+    const tools = verification.track(combineAppManagedToolSets(...sets));
     const standing = this.#options.windowAccess.standingAuthority;
     return {
       ...tools,

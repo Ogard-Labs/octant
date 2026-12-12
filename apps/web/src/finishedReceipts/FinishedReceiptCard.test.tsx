@@ -60,6 +60,23 @@ function sampleReceipt(overrides: Partial<ThreadFinishedReceipt> = {}): ThreadFi
 }
 
 describe("FinishedReceiptCard", () => {
+  it("distinguishes the reported scenario from observed screenshots and check results", () => {
+    const sample = sampleReceipt();
+    const verification = {
+      command: "bun run test parser",
+      scenario: "Open the result and reload",
+      screenshot: "octant_browser" as const,
+      ui: true,
+      reproducedFailure: true as const,
+    };
+    render(
+      <FinishedReceiptCard receipt={{ ...sample, receipt: { ...sample.receipt, verification } }} />,
+    );
+    expect(screen.getByText(/Open the result and reload/)).toBeVisible();
+    expect(screen.getByText(/Browser screenshot/)).toBeVisible();
+    expect(screen.getByText(/Failed, then passed/)).toBeVisible();
+  });
+
   it("shows summary, checks with statuses, diff counts, and expands check output on keyboard or click", async () => {
     const user = userEvent.setup();
     render(<FinishedReceiptCard receipt={sampleReceipt()} />);

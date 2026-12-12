@@ -830,6 +830,51 @@ describe("rating an answer", () => {
     };
   }
 
+  it("shows measured Code attempts and lets the reviewer distinguish avoidable handoffs", async () => {
+    const actor = user();
+    const response = readResponse("finished");
+    const cases = suite({
+      cases: [
+        {
+          caseId: CASE_ONE,
+          kind: "code",
+          title: "Parser",
+          prompt: "Fix it",
+          code: { codeProjectId: "77000000-0000-4000-8000-0000000000f9", ref: "main" },
+          checks: [{ kind: "command-exits-zero", command: "bun run test", timeoutSeconds: 120 }],
+        },
+      ],
+    }).cases;
+    const { client, column } = await deepColumn(
+      actor,
+      makeClient({
+        readRun: vi.fn(async () => ({
+          ...response,
+          run: { ...response.run, cases },
+          leaderboard: response.leaderboard.map((row) => ({
+            ...row,
+            autonomy: { attempts: 2, completed: 1, unknown: 0, reviewed: 1, avoidable: 0 },
+            autonomousCompletionRate: 0.5,
+            avoidableHandoffRate: 0,
+          })),
+        })),
+      }),
+    );
+    expect(screen.getAllByText("50% (1/2)")).toHaveLength(2);
+    await actor.click(within(column).getByRole("combobox", { name: "Handoff" }));
+    await actor.click(await screen.findByRole("option", { name: "Avoidable handoff" }));
+    await actor.click(within(column).getByRole("radio", { name: "3 of 5 stars" }));
+    await actor.click(within(column).getByRole("button", { name: "Save rating" }));
+    await waitFor(() =>
+      expect(client.rateCell).toHaveBeenCalledWith({
+        runId: RUN_ID,
+        cellId: deepCell,
+        stars: 3,
+        handoff: "avoidable",
+      }),
+    );
+  });
+
   it("posts the stars and note for the answer, then reads the run again", async () => {
     const actor = user();
     const { client, column } = await deepColumn(actor);
