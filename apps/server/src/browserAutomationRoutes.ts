@@ -33,6 +33,11 @@ import {
   decodeBrowserDownloadPermissionsCommand,
   decodeBrowserDownloadPermissionsResult,
 } from "@octant/contracts/browser-download-permissions";
+import {
+  decodeBrowserDownloadsCommand,
+  decodeBrowserDownloadsResponse,
+  type BrowserDownloadEntry,
+} from "@octant/contracts/browser-download";
 import type { BrowserDownloadPermissions } from "./browser/browserDownloadPermissions";
 import {
   decodeBrowserUploadPermissionsCommand,
@@ -172,6 +177,8 @@ export interface BrowserAutomationRouteDependencies {
   >;
   /** The thread's kept screenshots; absent on a host that keeps none. */
   readonly captures?: Pick<BrowserCaptureService, "list" | "read" | "readPoster" | "listSteps">;
+  /** The thread's journaled agent download receipts; absent on a host that keeps none. */
+  readonly listDownloads?: (threadId: BrowserThreadId) => ReadonlyArray<BrowserDownloadEntry>;
   /**
    * Whether this window can open the thread, archived or not. Reading what a
    * thread kept asks this rather than live Browser authority, which an archived
@@ -1237,6 +1244,24 @@ export function createBrowserAutomationRouteHandler(
         return success(
           decodeBrowserStepsResponse({
             steps: dependencies.captures?.listSteps(input.threadId) ?? [],
+          }),
+          origin,
+        );
+      }
+      if (url.pathname === "/api/browser/downloads") {
+        // The thread's agent download receipts belong to the host's own person,
+        // beside its captures and steps: local window or Full person-paired device.
+        const input = decodeBrowserDownloadsCommand(decoded.value);
+        const refusal = await captureReadRefusal(
+          windowId,
+          authenticatedPrincipal,
+          input.threadId,
+          origin,
+        );
+        if (refusal !== undefined) return refusal;
+        return success(
+          decodeBrowserDownloadsResponse({
+            downloads: dependencies.listDownloads?.(input.threadId) ?? [],
           }),
           origin,
         );

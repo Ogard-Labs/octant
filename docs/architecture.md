@@ -1,32 +1,39 @@
 # Octant architecture
 
 Octant is an original, local-first desktop workspace for Chat, Work, and Code
-across many AI providers. The first shipping surface is Apple Silicon macOS; Linux and Windows
-desktop are the same product, sequenced in the
+across many AI providers. The first stable release target is Apple Silicon
+macOS; Linux and Windows desktop are the same product, sequenced in the
 [Current Release Boundary](#current-release-boundary).
-This is the current architecture specification. Read the relevant section for
-system boundaries; use the [design index](design/README.md) for topic owners.
-Edit the current rule with an approved change in the same PR.
-Sections explicitly label approved designs that are not yet fully implemented.
+
+This document is the authoritative specification of what Octant builds today,
+its system and authority boundaries, and why each major architectural decision
+was made. Topic specifications indexed in the
+[design index](design/README.md) own implementation detail for each area;
+[DESIGN.md](../DESIGN.md) owns the visual system and shared patterns. Edit the
+owning specification in place when approved behavior changes, in the same pull
+request as the implementation. Planned, unfinished, and unstarted work is
+tracked in Linear rather than carried as open checklists here.
 
 ## Overview and principles
 
-Octant is one Electron application that hosts a Bun HTTP server, a React
-renderer, and (optionally) remote clients that connect to that same server.
-Everything the user cares about — Projects, threads, memory, event history,
-credential references, layouts — stays on the host machine. Artifact versions
-are the exception once sync is on: they are copied into a store the user owns,
-not into a store Octant operates. The journal does not leave. See
+Octant is one Electron application that hosts an authoritative Bun HTTP and
+SQLite server (`apps/server`), a shared React renderer (`apps/web`, used by
+both desktop windows and paired browsers), an Expo companion phone app
+(`apps/mobile`), and a headless CLI (`packages/cli`). Everything the person
+cares about — Projects, threads, memory, event history, credential references,
+layouts — stays on the host machine. Artifact versions are the one exception
+once sync is enabled: they are copied into a store the person owns, never into
+an Octant-operated cloud. The event journal never leaves the host. See
 [Persistence](#persistence).
 
 ### Product principles
 
-Six principles are the yardstick for every product rule in the
-specifications (maintainer decisions, 2026-10-31). A rule that protects none of
-them is a default a person can change, not a law. Octant's purpose is a useful
-place to run many agents: every provider in one place, plus tools the native
-apps lack. It is not a locked-down workspace; one stricter than the native
-apps gives nobody a reason to use it.
+Six principles are the yardstick for every product rule in the specifications
+(maintainer decisions, 2026-10-31). A rule that protects none of them is a
+default a person can change, not a law. Octant's purpose is a useful place to
+run many agents — every provider in one place, plus app-managed tools the
+providers' own apps lack — never a locked-down workspace stricter than the
+native apps.
 
 1. **The person's ecosystem, the person's call.** Octant runs on their
    machine, with their accounts, folders, and tools. Their explicit choice
@@ -38,42 +45,39 @@ apps gives nobody a reason to use it.
    Protection against malicious tool calls and prompt injection stays strong
    out of the box. A person may relax it per Project, per thread, or globally;
    the choice is visible and journaled
-   ([Guardrail levels](design/approvals.md#guardrail-levels-and-strict)). The first run asks which
-   mode new threads start in and pre-selects Auto, never Full access
-   (maintainer decision, 2026-10-31). Full access means what it means in the
-   providers' own apps: no sandbox and no prompts. Outside content is only
-   recorded there, and every hard line holds.
-4. **Key providers run as themselves; Octant supplements them.** Claude Code,
-   Codex, Mistral Vibe, OpenCode, and every other ACP agent keep their native
-   tools, subagents, skills, hooks, and sandboxes inside Octant. Octant
-   supplements a provider and never replaces it: any workflow that works in
-   the provider's own app (Claude Code first) works in Octant, and Octant adds
-   its journal, views, approvals, and guardrails on top (maintainer decision,
-   2026-11-14). Where Octant cannot yet carry a provider's workflow, that is a
-   recorded gap to close, not a rule; a specification states it as "not built
-   yet" with its reason, never as a refusal Octant chose
-   ([Key providers run as themselves](design/provider-registry.md#driver-policy-catalog-and-accounts)).
+   ([Guardrail levels](design/approvals.md#guardrail-levels-and-strict)). First
+   run asks which mode new threads start in and pre-selects Auto, never Full
+   access (maintainer decision, 2026-10-31). Full access means what it means in
+   the providers' own apps: no sandbox and no prompts, with outside content
+   recorded and every hard line holding.
+4. **Providers run as themselves; Octant supplements them.** Tier-1 providers
+   (Claude Code, Codex, and the Octant Harness) get deep native integration for
+   their workflows, tools, subagents, skills, hooks, and sandboxes inside
+   Octant, with Octant adding its journal, views, approvals, and guardrails on
+   top (maintainer decisions, 2026-11-14 and 2026-12-11). Generic and ACP
+   providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) keep their
+   native setup and run cleanly on their honest generic capabilities without
+   chasing bespoke per-CLI parity
+   ([Driver policy, catalog, and accounts](design/provider-registry.md#driver-policy-catalog-and-accounts)).
+   Upstream SDK and protocol ceilings are documented plainly as upstream limits.
 5. **Honesty never softens.** Octant always says what a provider or tool can
-   and cannot do, and records what happened.
+   and cannot do, fails closed on unsupported capabilities, and records what
+   happened.
 6. **Never stricter than the native app.** Anything a person can allow in a
-   key provider's own app, they can allow in Octant, with the same or fewer
-   steps, and a workflow the provider's own app carries is a workflow Octant
-   carries (principle 4). Octant holds back what a native app would allow
-   only for the hard lines below, the first-run rule that a new thread never
-   starts at Full access (principle 3), the protected provider-account
-   credentials ([Security and authority](#security-and-authority)), and Chat, a mode of Octant's
-   own with no folder and no shell. Rationale (compared 2026-10-31): Claude Code offers a bypass mode,
-   an automatic mode whose classifier reviews each call, its sandbox off by
-   default, and merge-when-ready in its desktop app; Codex offers no
-   approvals with full access, an automatic approval reviewer, and its own
-   subagents on by default; other agent workspace apps start threads in full
-   access and merge, auto-merge, and merge whole stacks. Those apps also send
-   telemetry by default, which Octant never does (principle 2).
+   Tier-1 provider's own app, they can allow in Octant, with the same or fewer
+   steps. Octant holds back what a native app would allow only for the hard
+   lines below, the first-run rule that a new thread never starts at Full
+   access (principle 3), protected provider-account credentials
+   ([Security and authority](#security-and-authority)), and Chat, a mode of
+   Octant's own with no folder and no shell. _Rationale (compared 2026-10-31):_
+   Claude Code and Codex both offer bypass/full-access modes, automatic
+   approval reviewers, and native subagents; making Octant stricter than the
+   tools it hosts removes the reason to run them here, while Octant still keeps
+   its privacy and zero-telemetry boundary.
 
 ### Hard lines
 
-**Hard lines.** No setting, guardrail level, or reviewer turns these
-off:
+**Hard lines.** No setting, guardrail level, or reviewer turns these off:
 
 - No telemetry, no usage data, no Octant cloud; nothing leaves unless the
   person sent it or chose where it goes.
@@ -88,34 +92,32 @@ off:
   force-push, with who allowed it.
 - An agent never force-pushes on its own initiative: only when the person asked
   for it, or under a standing setting the person turned on.
-- An agent never marks a thread Done, and a spend ceiling the person set
-  holds at every level.
-- Plan mode is read-only. That is the definition of Plan, not a guardrail:
-  in Plan an agent may look and propose, and changes nothing in the
-  workspace (the Code checkout or the Work folder), on the host, or in the
-  outside world. Looking includes the page already open in the thread's own
-  Browser ([Browser in Plan](design/browser-agent-tool.md#plan-mode)), and
-  proposing includes an offer the person confirms (a side task, a routine)
-  and a key provider's own plan hand-over: Claude Code's `ExitPlanMode` and
-  Codex's proposed plan become the reply under a **Proposed plan** heading,
-  and the call that would end Claude Code's plan mode is refused, so only the
-  person moves the thread out of Plan
-  ([Provider runtimes](design/provider-runtimes.md#native-plan-capture)).
-  The one thing Plan writes is the thread's own Canvas documents
-  (`octant_canvas` `create` and `revise`), because a Canvas changes only the
-  thread's own document, never the checkout, the host, or the outside world;
-  publishing, sharing, the artifact mirror, and replica sync of a Plan
-  thread's Canvas stay refused ([Canvas](design/canvas.md)).
+- An agent never marks a thread Done, and a spend ceiling the person set holds
+  at every level.
+- Plan mode is read-only. That is the definition of Plan, not a guardrail: in
+  Plan an agent may look and propose, and changes nothing in the workspace (the
+  Code checkout or the Work folder), on the host, or in the outside world.
+  Looking includes the page already open in the thread's own Browser
+  ([Browser in Plan](design/browser-agent-tool.md#plan-mode)), and proposing
+  includes offers the person confirms (a side task, a routine) and a Tier-1
+  provider's own plan hand-over: Claude Code's `ExitPlanMode` and Codex's
+  proposed plan become the reply under a **Proposed plan** heading, and the
+  call that would end Claude Code's plan mode is refused so only the person
+  moves the thread out of Plan
+  ([Native plan capture](design/runtime-claude.md#native-plan-capture)). The
+  one thing Plan writes is the thread's own Canvas documents (`octant_canvas`
+  `create` and `revise`), because a Canvas changes only the thread's own
+  document, never the checkout, the host, or the outside world; publishing,
+  sharing, the artifact mirror, and replica sync of a Plan thread's Canvas stay
+  refused ([Canvas](design/canvas.md)).
 
 Every other product rule that limits what a person or an agent may do is a
 default: on out of the box, lowerable by the person, and journaled when
-lowered. A rule that is allowed
-but not built says so ("allowed; not built yet"), so a specification never
-claims a feature exists.
+lowered.
 
 ### Package invariants
 
-The design rests on a small set of invariants that every package obeys:
+The codebase rests on a small set of invariants that every package obeys:
 
 - [Local-first traffic inventory](design/host-protocol.md#local-first-traffic-inventory).
 - **The server is the authority.** Every authority check (mode, Project,
@@ -126,17 +128,16 @@ The design rests on a small set of invariants that every package obeys:
   append versioned events to a SQLite journal. Read models are idempotent
   projections that can be dropped and rebuilt from the journal at any time.
   _Rationale for a person-operated provider terminal_ (maintainer decision,
-  2026-11-21, replacing the 2026-11-14 exclusion): keystrokes typed into a
-  provider's own terminal program reach the provider directly, so its tool
-  calls bypass Octant's approvals and never reach the journal. Excluding it
-  also blocked workflows only a provider's own interface offers. A Code
-  thread's terminal tab, or a Work task's terminal, may therefore run its
-  provider's program, but only as a person-operated terminal: only the person opens or types into it, it runs
-  the way the thread's turns do (outside Strict without Octant's sandbox, on
-  the provider's own approvals; under Strict confined as that thread's
-  terminals are), and the thread claims nothing that happens in it, so the
-  journal never holds a record it does not have
-  ([Workspace: provider terminal](design/workspace.md)).
+  2026-11-21): keystrokes typed into a provider's own terminal program reach
+  the provider directly, bypassing Octant's approvals and journal, while
+  blocking it locked out workflows only a provider's own CLI offers. A Code
+  thread's terminal tab or a Work task's terminal may therefore run its
+  provider's program only as a person-operated terminal: only the person opens
+  or types into it, it runs under the thread's posture (outside Strict without
+  Octant's sandbox; under Strict confined like the thread's terminals), and the
+  thread claims nothing that happens in it so the journal never fabricates a
+  record it does not have
+  ([Project and provider terminals](design/workspace.md#project-and-provider-terminals)).
 - **Contracts are schema-only, domain is pure.** `@octant/contracts` holds
   Effect Schema definitions and nothing else. `@octant/domain` holds pure
   policy and state transitions with no I/O.
@@ -150,9 +151,8 @@ The design rests on a small set of invariants that every package obeys:
 - **Core capabilities are app-managed.** Browser/computer use, tests, Apple
   validation, approvals, memory, and subagents are app-managed,
   provider-neutral capabilities. Core Apple development cannot depend on an
-  optional extension. App-managed is in addition to a key provider's own
-  tools, never instead of them: its native subagents, web tools, and skills
-  stay available beside Octant's ([Providers](#providers)).
+  optional extension. App-managed tools sit alongside a provider's own tools,
+  never replacing them ([Providers](#providers)).
 - **New providers, tools, and capabilities are plugin-shaped.** They reach the
   system through the published seams (`@octant/provider-sdk`,
   `@octant/plugin-api`, `@octant/plugin-host`) and take no shortcut a
@@ -163,9 +163,8 @@ The design rests on a small set of invariants that every package obeys:
 - **Threads, boards, and Done.** Use the unified real-thread hierarchy and
   server-authoritative Work/Code boards. Chat has no board. A Code thread is
   Done when its user-confirmed delivery target is objectively satisfied, or
-  when a person marks it Done as their own override. A
-  Work thread is Done when a person marks it Done. An agent cannot mark any
-  thread Done.
+  when a person marks it Done as their own override. A Work thread is Done when
+  a person marks it Done. An agent cannot mark any thread Done.
 - [Remote clients and owner devices](design/remote-client-authority.md#remote-clients-and-owner-devices).
 - [Paired Browser control](design/browser-agent-tool.md#paired-browser-control).
 - **Privacy is about third parties.** Preserve local-first and
@@ -178,64 +177,134 @@ The design rests on a small set of invariants that every package obeys:
 
 ## Process topology
 
-The desktop owns native windows and the local host lifecycle. The host journals events, checks authority, and dispatches work. The desktop, browser, and phone render host state under their own authenticated authority.
+The desktop app (`apps/desktop`) owns native windows, OS credential-store
+integration, menus, native pickers, signed update handoffs, and the local host
+lifecycle. The host (`apps/server`) owns the SQLite journal, rebuildable
+projections, authority checks, provider sessions, confined process execution,
+and the authenticated remote listener. Desktop windows, paired browsers, and
+the mobile companion connect to the host under their own authenticated
+authority. Headless computers run the same server through the `octant` CLI
+(`packages/cli`) without a desktop window.
+
+Key built runtime components in this topology:
+
+- **Native browser broker and agent Browser.** Embedded browser contexts with
+  Private, Project, Personal, and named account profiles, extensions, flows,
+  captures, uploads/downloads, sign-in handoff, and live paired-browser/mobile
+  control.
+- **Code language services and debugger.** Confined LSP language servers and
+  DAP debug adapters (`launch` and `attach`, plus child-process debugging) for
+  Code threads.
+- **Device workbench.** Native iOS Simulator (macOS, including `describe-ui`
+  and tap-by-element) and Android emulator panes with managed streaming tools
+  and host-admitted agent device tools.
+- **Disposable Linux desktops and cloud machines.** Thread-leased Linux
+  desktops across local, E2B, Cua Spaces, and Boat.dev providers, plus
+  SSH-backed Server Projects including Boat.dev cloud machines with
+  wake-on-open.
+- **Companion mobile client.** Expo iOS/Android client focused on everyday
+  companion workflows while host administration stays on desktop and paired
+  browser ([Mobile maturity](design/mobile-maturity.md)).
+
+Owning topic specifications:
 
 - [Process topology](design/host-lifecycle.md#process-topology)
 - [Packaged desktop client and host roles](design/nightly-app.md#packaged-desktop-client-and-host-roles)
 - [Renderer startup and read budgets](design/workspace.md#renderer-startup-and-read-budgets)
 - [Native browser broker and favicons](design/browser-profiles.md#native-browser-broker-and-favicons)
 - [Code language services](design/language-services.md#code-language-services)
+- [Code debugger](design/debugger.md)
 - [Phone app and offline demo](design/mobile-maturity.md#phone-app-and-offline-demo)
 - [Managed runtime tool transport](design/provider-runtimes.md#managed-runtime-tool-transport)
 - [Browser and Computer tool admission](design/computer-use.md#browser-and-computer-tool-admission)
 - [Canvas tool discovery](design/canvas.md#canvas-tool-discovery)
 - [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence)
+- [Disposable desktops](design/disposable-desktops.md)
+- [Agent tools](design/agent-tools.md)
 
 ### Local work resource limits
 
-The host admits work against the person's resource preferences and reports the workers it owns.
+The host admits work against the person's resource preferences and reports the
+workers it owns, preventing runaway local concurrency without inventing hidden
+hard caps.
 
 [Local work resource limits](design/host-lifecycle.md#local-work-resource-limits).
 
 ### Keeping the computer awake while agents work
 
-The host reports active work, and the desktop holds a power assertion according to the person's choice. A host the desktop app does not own holds its own inhibitor under the same choice.
+The host reports active work, and the desktop holds a power assertion according
+to the person's choice so unattended turns finish cleanly. A host the desktop
+app does not own holds its own inhibitor under the same choice.
 
 [Keeping the computer awake while agents work](design/host-lifecycle.md#keeping-the-computer-awake-while-agents-work).
 
 ### Draining before an update
 
-The host can close admission and let accepted work settle before an update.
+The host closes new admission and lets accepted work settle cleanly before an
+update restarts the server.
 
 [Draining before an update](design/host-lifecycle.md#draining-before-an-update).
 
 ### Desktop menu bar
 
-The native menu bar shows bounded activity and sends each action through the same window authority as the app.
+The native menu bar shows bounded host activity and routes every action through
+the same window authority as the app.
 
 [Desktop menu bar](design/workspace.md#desktop-menu-bar).
 
 ### Desktop context menus
 
-The desktop maps native context menus to actions admitted for the current surface.
+The desktop maps native context menus to actions admitted for the current
+surface, never bypassing server authority.
 
 [Desktop context menus](design/workspace.md#desktop-context-menus).
 
 ### Canvas documents, designs, and prototypes
 
-Canvas documents belong to a thread or its Project. Typed data, static design frames, and running prototypes have distinct rendering and authority boundaries.
+Canvas documents belong to a thread or its Project, created and revised through
+`octant_canvas` on desktop, paired browser, and mobile. Typed data blocks,
+static design frames, and running prototypes have distinct rendering and
+authority boundaries so static visuals never execute code and prototypes stay
+contained.
 
 [Canvas documents, designs, and prototypes](design/canvas.md#canvas-documents-designs-and-prototypes).
 
 ### Device transport and evidence
 
-The host admits device tools for the thread and binds returned evidence to the tool invocation and device transport.
+The host admits device tools (`octant_apple` on macOS, `octant_android` across
+platforms) for the thread and binds returned evidence — including screenshots,
+logs, `describe-ui` element trees, and tap-by-element actions — to the tool
+invocation and device transport.
 
 [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence).
 
 ## Modes: Chat, Work, and Code
 
-The host enforces each thread's immutable kind. Chat has no folder or shell. Work and Code share one authority model. Work binds a Project root (for a thread with no Project, a scratch folder the host makes for it), and Code binds a checkout. A person controls Done, with objective delivery evidence also available in Code.
+The host enforces each thread's immutable kind so authority never drifts
+silently across boundaries:
+
+- **Chat** has no bound folder, no shell, no Browser, and no board. Chat
+  routines are scheduled-only (`interval`, `weekly-local`, or one-time
+  follow-ups); file-arrival and integration-event routines do not exist in Chat
+  because Chat has no filesystem (maintainer decision, 2026-12-11).
+- **Work** binds a Project folder (or, for a thread started with **No project**,
+  a host-created private scratch folder at
+  `~/.octant/scratch/<date>-<slug>-<id>` that can later be promoted in place)
+  and shares the same guardrail, tool, coordinator, and routine authority model
+  as Code without requiring Git.
+- **Code** binds a Git checkout (single-repository or multi-repository worktree
+  set) with Git observation, diffs, managed worktrees, language services,
+  debugger (`launch` and `attach`), pull-request creation/review/merge, Ship
+  `git-branch` delivery, and Work/Code coordinator threads. Multi-repository
+  Projects list committed submodules read-only; committing, pushing, and file
+  rewinds inside submodules are out of scope (maintainer decision, 2026-12-11).
+- **Bots** are kept as an active planned track built on Work-thread authority
+  rather than a fourth mode (maintainer decision, 2026-12-11). Navigator is the
+  built-in lead bot today on the rail and thread dock; the full bot registry,
+  per-bot home Projects, unattended bot jobs, and channel bots are planned in
+  Linear ([Bots](design/bots.md)).
+
+Owning topic specifications:
 
 - [Modes: Chat, Work, and Code](design/thread-lifecycle.md#modes-chat-work-and-code)
 - [Work driver posture](design/provider-runtimes.md#work-driver-posture)
@@ -255,62 +324,85 @@ The host enforces each thread's immutable kind. Chat has no folder or shell. Wor
 - [Interrupted and usage-limited turns](design/provider-sessions.md#interrupted-and-usage-limited-turns)
 - [Agent task display](design/thread-view.md#agent-task-display)
 - [Web search](design/web-search-backends.md#web-search)
+- [Bots](design/bots.md)
+- [Threads from several Projects in one window](design/mixed-project-panes.md)
 
 ### Project memory
 
-Project memory reaches threads bound to that Project. Agent proposals carry provenance and need the person's confirmation to write.
+Project memory reaches threads bound to that Project. Agent proposals carry
+provenance and require the person's confirmation (on desktop or paired browser)
+before writing.
 
 [Project memory](design/memory.md#project-memory).
 
 ### Person memory
 
-Person memory uses typed-person provenance and applies the person's opt-outs and read scope. Cross-computer sync is a separate opt-in for enrolled owner computers.
+Person memory uses typed-person provenance and respects the person's opt-outs
+and read scope. Cross-computer sync is a separate opt-in across the person's
+own computers.
 
 [Person memory](design/memory.md#person-memory).
 
 ### Repository lessons
 
-The person previews and confirms a change to the bound repository's instruction file. The host checks its exact revision and authority before writing.
+The person previews and confirms any change to the bound repository's
+instruction file. The host verifies its exact revision and authority before
+writing.
 
 [Repository lessons](design/octant-instructions.md#repository-lessons).
 
 ### Projects with several folders
 
-A Work or Code Project has one bound root and may grant extra folders the same thread access.
+A Work or Code Project has one bound root and may grant extra folders the same
+thread access through host-issued picker receipts, supporting multi-repository
+Code Projects and linked worktree sets.
 
 [Projects with several folders](design/workspace.md#projects-with-several-folders).
 
 ## Agent task display
 
-Provider tasks are journaled and projected into the thread's task display.
+Provider tasks are journaled and projected into the thread's task display so
+running work stays legible across desktop, paired browser, and mobile.
 
 [Agent task display](design/thread-view.md#agent-task-display).
 
 ## Tool calls in Chat and Work
 
-The transcript projects tool activity from the host's records.
+The transcript projects tool activity from the host's records. Chat and child
+runs fold runtime-started turns directly into the thread without maintaining a
+separate background-task origin marker (maintainer decision, 2026-12-11).
 
 [Tool calls in Chat and Work](design/thread-view.md#tool-calls-in-chat-and-work).
 
 ### Tool-call records
 
-A host preference controls bounded, separately stored Chat and Work tool input and output.
+A host preference controls bounded, separately stored Chat and Work tool input
+and output, redacted and readable from both desktop windows and paired
+browsers. Built-in tools of runtimes that emit no structured payloads (Codex,
+OpenCode, Pi, and ACP agents) keep no payload records as an upstream runtime
+limit.
 
 [Tool-call records](design/thread-data.md#tool-call-records).
 
 ### Web search
 
-Web search follows the selected backend, mode rules, and the thread's outside-content policy.
+Web search follows the selected backend, mode rules, and the thread's
+outside-content policy. Generic ACP agents' built-in search cannot be toggled
+by Octant because ACP exposes no switch for it (upstream protocol limit).
 
 [Web search](design/web-search-backends.md#web-search).
 
 ## Workspace shell
 
-[Workspace behavior](design/workspace.md) owns navigation, Projects, panes,
-content tabs, dock tools, and their presentation lifecycle. [DESIGN.md](../DESIGN.md)
-owns their visual treatment. Those current specifications replace the earlier
-shell and visual-language migration descriptions; server authority and durable
-state remain owned by the architectural sections here.
+[Workspace behavior](design/workspace.md),
+[Workspace presentation](design/workspace-presentation.md), and
+[Workspace tool lifecycles](design/workspace-tool-lifecycles.md) own
+navigation, Projects, panes, content tabs, dock tools, rendered file previews
+(HTML, Markdown, images) with clickable citations across modes, Home board and
+custom widgets, and presentation lifecycle. [DESIGN.md](../DESIGN.md) owns the
+visual system. Board cards and Project lists intentionally omit extra stack
+and host badges to keep high-density views readable (maintainer decision,
+2026-12-11). Server authority and durable state remain owned here.
 
 ### Zen assistant tool
 
@@ -320,9 +412,19 @@ The Zen assistant acts on the space bound to that Chat thread and window.
 
 ## Persistence
 
-The host's versioned journal is authoritative. Projections are idempotent and rebuildable. Artifacts sync only to a store the person chooses.
+The host's versioned SQLite journal is authoritative; projections are
+idempotent and rebuildable from the journal at any time. After a crash or
+reboot, the host repairs projection-only damage automatically at startup and
+opens the desktop recovery screen with backup restore when journal integrity is
+refused, without requiring CLI commands. Retention and confirmed purge erase
+bulk content and record tombstones so rebuilds never resurrect purged threads.
+Outside-content taint is journaled and reviewable/clearable from desktop and
+paired browser. Single-thread export works from desktop and paired browser;
+whole-host export stays host-local. Artifacts mirror and sync only to a folder
+or bucket the person owns.
 
 - [Persistence](design/journal-and-replay.md#persistence)
+- [Desktop and host lifecycle](design/host-lifecycle.md#process-diagram-and-desktop-ownership)
 - [Code line attribution](design/code-worktrees.md#code-line-attribution)
 - [Untrusted-content taint](design/thread-data.md#untrusted-content-taint)
 - [Browser captures](design/browser-captures.md#browser-captures-1)
@@ -334,9 +436,44 @@ The host's versioned journal is authoritative. Projections are idempotent and re
 
 ## Providers
 
-Providers reach the host through the Provider SDK. The host preserves native workflows, reports capabilities honestly, and refuses unsupported operations.
+Providers reach the host through `@octant/provider-sdk`, preserving native
+workflows, reporting capabilities honestly, and failing closed when an
+operation is unsupported.
+
+**Tier-1 deep integrations vs honest generic and ACP runtimes (maintainer
+decision, 2026-12-11).** Octant organizes provider support into two clear tiers
+so engineering effort matches real protocol depth:
+
+- **Tier-1 deep integrations (Claude Code, Codex, Octant Harness).** These
+  three carry deep native workflow support: native permission modes and
+  reviewers, subagents, native plan capture, session fork/rewind, compaction,
+  Server Project placement over SSH, pull-request/issue linkage, and model/tool
+  verification.
+- **Honest generic and ACP runtimes (OpenCode, Pi, Mistral Vibe, and other ACP
+  agents).** These run cleanly on the shared provider and ACP contracts with
+  the person's own native setup enabled by default, reporting their real
+  capabilities honestly without chasing bespoke per-CLI feature parity.
+- **Upstream limits are not Octant defects.** Third-party SDK and protocol
+  ceilings — such as shared-process runtimes declining single-turn force stop
+  (Codex, OpenCode), ACP lacking a built-in search toggle or `stopChildAgent`
+  RPC, Claude Agent SDK omitting internal Code Mode blocks, Codex omitting
+  structured retry metadata, Gemini CLI lacking a non-mutating telemetry flag,
+  and CLIs keeping private folder-trust lists — are documented plainly as
+  upstream limits.
+- **Provider subscription sign-ins stay with each provider.** The proposed
+  `Subscription sign-in inside the provider's terms` design is retired
+  (maintainer decision, 2026-12-11); Octant never mints or copies provider
+  subscription tokens and relies on each provider's own sign-in flow or API
+  keys in the credential broker.
+
+Owning topic specifications:
 
 - [Providers](design/provider-registry.md#providers)
+- [Provider capabilities](design/provider-capabilities.md)
+- [Provider runtimes](design/provider-runtimes.md)
+- [Claude Code runtime](design/runtime-claude.md)
+- [Codex runtime](design/runtime-codex.md)
+- [ACP agent runtimes](design/runtime-acp.md)
 - [Provider cloud jobs](design/provider-runtimes.md#provider-cloud-jobs)
 - [CLI turn results and model selection](design/native-harness.md#cli-turn-results-and-model-selection)
 - [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting)
@@ -345,64 +482,82 @@ Providers reach the host through the Provider SDK. The host preserves native wor
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
 - [Work fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
+- [Outside provider drivers](design/outside-provider-drivers.md)
+- [Providers and model endpoints](design/model-endpoints.md)
 
 ### Provider cloud jobs
 
-Cloud jobs require per-instance opt-in and per-job consent. Returned evidence is normalized, with returned content treated as untrusted.
+Cloud jobs require per-instance opt-in and per-job consent. Returned evidence
+is normalized, with returned content treated as untrusted.
 
 [Provider cloud jobs](design/provider-runtimes.md#provider-cloud-jobs).
 
 ### Sees images
 
-The host admits image understanding under provider capability and the thread's spend policy.
+The host admits image understanding under provider capability and the thread's
+spend policy.
 
 [Sees images](design/provider-runtimes.md#sees-images).
 
 ### Context and usage accounting
 
-Context and usage are attributed to their actual sources. The host reports unknowns and admits turns against the person's limits.
+Context and usage are attributed to their actual sources. The host reports
+unknowns honestly and admits turns against the person's limits.
 
 [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting).
 
 ### Held standing context
 
-A provider-owned session reuses standing context only within the recorded identity and authority.
+A provider-owned session reuses standing context only within the recorded
+identity and authority.
 
 [Held standing context](design/provider-sessions.md#held-standing-context).
 
 ### Stop reasons
 
-A stop reason records the runtime's observed outcome. Continuations preserve thread authority and remain subject to the person's spend ceiling.
+A stop reason records the runtime's observed outcome. Continuations preserve
+thread authority and remain subject to the person's spend ceiling.
 
 [Stop reasons](design/provider-sessions.md#stop-reasons).
 
 <a id="native-session-anchors"></a>
 
-The host uses a runtime-reported session anchor for continuations that require one.
+The host uses a runtime-reported session anchor for continuations that require
+one.
 
 [Stop reasons](design/provider-sessions.md#native-session-anchors).
 
 ### Native harness
 
-Octant owns the harness loop, tool admission, and journaled conversation. Endpoint capability evidence governs what it can offer.
+Octant owns the harness loop, tool admission, and journaled conversation.
+Endpoint capability evidence governs what models can run tools.
 
-[Native harness](design/native-harness.md#native-harness) and its [parity checklist](design/native-harness.md#parity-checklist).
+[Native harness](design/native-harness.md#native-harness) and its
+[parity checklist](design/native-harness.md#parity-checklist).
 
 ### Harness tool egress rules
 
-The host mediates command egress under the thread's authority. Inference travels separately.
+The host mediates command egress under the thread's authority. Model inference
+travels separately.
 
 [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules).
 
 ### Provider runtime network
 
-Optional network limits govern sandboxed runtimes, with separate authority for inference and command egress.
+Optional network limits govern sandboxed runtimes, with separate authority for
+inference and command egress.
 
 [Provider runtime network](design/network-egress.md#provider-runtime-network).
 
 ## Extensions and skills
 
-Install, trust, and enable grant separate permissions. Discovery itself grants no authority.
+Install, trust, and enable grant separate permissions, and discovery never
+grants authority. Executable extension components (MCP servers and Canvas
+export workers) run confined across desktop platforms: macOS Seatbelt, Linux
+Bubblewrap, and Windows AppContainer. Outside provider-driver packages use
+dedicated digest-bound admission; non-driver package admission through the
+provider-driver path is retired (maintainer decision, 2026-12-11) — ordinary
+plugins and connectors use the standard extension install/trust/enable flow.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
 - [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
@@ -414,13 +569,46 @@ Install, trust, and enable grant separate permissions. Discovery itself grants n
 
 ### Plugin boundaries and remaining extraction
 
-Public plugin seams enforce trust and activation. The extraction table records which capabilities stay in the host and which can move behind a seam.
+Public plugin seams enforce trust and activation. The extraction table records
+which capabilities stay in the host and which can move behind a seam in
+dedicated extraction work tracked in Linear.
 
 [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 
 ## Security and authority
 
-The host checks authority before effects. The guardrail level and Strict govern tools and runtimes, the authenticated principal sets the ceiling, and the credential broker handles secrets.
+The host checks authority before every side effect. The guardrail level and
+optional Strict govern tools and runtimes, the authenticated principal sets the
+ceiling, and the credential broker handles secrets. A server's self-reported
+`readOnlyHint` is never trusted and is not used to pre-suggest Plan read-only
+marks (maintainer decision, 2026-12-11).
+
+**Linked machines and paired devices for one person (maintainer decision,
+2026-12-11).** Octant commits to a simpler one-person model across any number
+of the person's own computers, paired browsers, and phones, over private LAN or
+Tailscale HTTPS with pinned host identity, per-device keys, and revocable
+access levels (`Full`, `Approve and steer`, `Read only`).
+
+- **Paired browsers** are full remote clients for host-owned work and
+  administration (Canvas, downloads, Server Project vitals, session handoff,
+  taint review and clear, tool-call records, Project memory and one-use
+  credential cards, and host administration).
+- **Companion-focused mobile app.** Mobile (`apps/mobile`) is a first-class
+  companion focused on threads, diffs, Canvas, approvals, Browser, Simulator,
+  quick terminal sheet, saved Project actions, and No-project scratch threads.
+  Host administration (packages, providers and keys, replica rings, Shield
+  routing, listener controls) stays on desktop and paired browser.
+- **Host-local-only controls stay local.** Actions that depend on native OS
+  controls or unbounded host state — opening an external editor on the host,
+  Browser profile management pages, worktree setup, private listener
+  administration, whole-host export, native file/folder pickers, and linking a
+  secret store — are intentionally local-host only rather than remote gaps.
+- **Retired multi-member complexity.** Multi-member hub delegation,
+  cross-member thread moving, visitor-link comment posting into threads
+  (visitor links stay read-only), roster trust migration, boot-without-login
+  Mac daemons, and enterprise org-SSO relays for child CLIs are retired.
+
+Owning topic specifications:
 
 - [Security and authority](design/approvals.md#security-and-authority)
 - [Sandbox and confinement matrix](design/provider-confinement.md#sandbox-and-confinement-matrix)
@@ -441,30 +629,37 @@ The host checks authority before effects. The guardrail level and Strict govern 
 - [Feed signing, publication, and fleet updates](design/release-engineering.md#feed-signing-publication-and-fleet-updates)
 - [Secret guard](design/secret-guard.md#secret-guard)
 - [Octant Shield](design/shield.md#octant-shield-1)
+- [Agent access from other machines](design/agent-access.md)
+- [Hub and spokes](design/hub-and-spokes.md)
 
 ### Credential brokers and stores
 
 <a id="thread-secrets"></a>
 
-The host brokers person-approved thread secrets under bounded grants and redacts their values.
+The host brokers person-approved thread secrets and one-use credential cards
+under bounded grants and redacts their values everywhere.
 
 [Thread secrets](design/credentials.md#thread-secrets).
 
 <a id="linked-secret-stores"></a>
 
-A linked store grants only the access the person approved, mediated by the host's credential broker.
+A linked external secret store (built for the 1Password CLI) holds only a
+pointer in the credential broker; values are fetched at use and never stored.
 
 [Linked secret stores](design/credentials.md#linked-secret-stores).
 
 ### Secret guard
 
-The host protects designated files and redacts secrets under the documented coverage and gaps of each posture.
+The host protects designated sensitive files and redacts secrets under the
+documented coverage and gaps of each runtime and platform posture.
 
 [Secret guard](design/secret-guard.md#secret-guard).
 
 ### Octant Shield
 
-Shield's Watcher and Judge operate within the selected level. A verdict applies to the call the host admits.
+Shield's Watcher and Judge operate within the selected guardrail level. Every
+verdict applies to the call the host admits, and Shield configuration lives on
+desktop and paired browser.
 
 [Octant Shield](design/shield.md#octant-shield-1).
 
@@ -484,14 +679,17 @@ Shield's Watcher and Judge operate within the selected level. A verdict applies 
 | `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                   | contracts, domain, plugin-host, host-runtime, provider-sdk, theme |
 | `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                   | contracts, domain, host-runtime                                   |
 | `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
-| `apps/mobile`             | Expo iOS/Android remote-control client                                                                                                                                              | client-runtime, contracts, domain                                 |
+| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                    | client-runtime, contracts, domain                                 |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
 
 ## Current Release Boundary
 
-The first stable release is Apple Silicon macOS. The maintainer owns release, signing, and publication gates. The platform and scope rules below govern implementation.
+The first stable release is Apple Silicon macOS. The maintainer owns release,
+signing, and publication gates. The platform and scope rules below govern
+implementation.
 
 - [Stable artifacts and signed feeds](design/release-engineering.md#stable-artifacts-and-signed-feeds)
 - [Windows below Full access](design/windows-confinement.md#windows-below-full-access)
@@ -500,213 +698,132 @@ The first stable release is Apple Silicon macOS. The maintainer owns release, si
 
 ### Release platforms and scope
 
-This section is the one statement of what the first release includes and
-defers, and it owns the architectural rules behind it.
+This section states the current release platform boundary, the product scope
+built today, what is explicitly out of scope, and the architectural choices
+made on 2026-12-11.
 
-**Where the release stands (2026-11-05).** The first release is the Apple
-Silicon technical preview with the provider-neutral plugin/skill marketplace.
-It needs macOS 15 Sequoia or later: the app bundle declares 15.0 because the
-bundled Simulator accessibility and camera tools need it, while the core
-helpers declare 14.0 and are covered by the app's floor. The speech helper
-declares macOS 26 and is started only there; packaging builds it with an
-installed Xcode that has the macOS 26 SDK and fails without one. Macs on macOS 14
-must not update past the last version released before this requirement. The
-update feed does not guard against it (maintainer decision, 2026-11-22): an
-older installed copy on macOS 14 can still download a newer build, through the
-updater or its Install Octant Nightly button, and that build will not launch
-there. Whether Squirrel keeps the existing app when macOS refuses the new one
-is unverified. The guide and every release's notes say so instead.
-Builds of `main` are meant to publish daily on the `preview` ring as the second
-app Octant Nightly, and on-demand pre-releases of the next stable on the
-`candidate` ring as Octant's Preview channel, as GitHub pre-releases named
-`v0.1.0-<ring>.<date>.<build>` (until the first stable release, the newest
-Preview is promoted out of prerelease to carry the public download link,
-below); each carries a macOS zip, a linux-x64
-AppImage and a signed per-user Windows installer. Nightly is a usable client; a scheduled or rollback Nightly run is
-built and published only after its secret-free
-[usable-client preflight](design/nightly-app.md#the-usable-client-preflight)
-passes, and the first scheduled publication still needs a maintainer's
-approval. The stable ring (a `vMAJOR.MINOR.PATCH` tag, approved
-in the `stable` environment) has not been used, so Octant itself has not
-shipped. The first release counts as shipped when a maintainer approves the
-first stable version; daily builds stay previews. That first stable release is
-the Apple Silicon build, and Linux is not part of it.
+**Release channels and platform floor.** The first stable release target is
+Apple Silicon macOS (requiring macOS 15 Sequoia or later because bundled
+Simulator accessibility and camera helpers require 15.0; the speech helper
+targets macOS 26 and starts only there). The update feed does not block macOS
+14 installs from seeing newer builds (maintainer decision, 2026-11-22), so the
+user guide and release notes state the OS floor explicitly. Builds of `main`
+publish on the `preview` ring as Octant Nightly after passing the secret-free
+[usable-client preflight](design/nightly-app.md#the-usable-client-preflight),
+and on-demand candidates publish on the `candidate` ring (`v0.1.0-<ring>.<date>.<build>`),
+each carrying a macOS zip, a linux-x64 AppImage, and a signed per-user Windows
+installer. The first stable release ships when a maintainer approves a
+`vMAJOR.MINOR.PATCH` release in the `stable` environment.
 
-Cross-platform desktop (macOS, Linux, Windows) remains authorized: the Linux
-desktop shell, then the Linux AppImage with its signed feed, then Windows.
-Work and Code run on Windows at Full access with the sandbox off (step 3 of
-the [Windows sequence](design/windows-platform.md#windows-sequence) below; maintainer request,
-2026-11-15), and below Full access with the provider's own approvals and no
-Octant sandbox claimed, under
-[Windows below Full access](design/windows-confinement.md#windows-below-full-access) below (partly built);
-Strict at every level, and Full access with the sandbox kept, stay refused
-there until the Windows confinement launcher has run a real provider on a
-person's Windows machine. Finding and removing worktrees on this computer is
-authorized on Windows hosts too (maintainer request, 2026-11-11): it runs
-host-side Git and file operations a person confirms, starts no agent, and so
-does not lift that confinement gate. Everything on the work board is in scope for the first
-proper preview release (maintainer decision, 2026-11-06, which replaces the
-2026-10-26 post-preview track): mobile maturity (Android internal builds,
-redacted push, capture and voice, public store distribution), a full LSP /
-extension host / debugger companion, enterprise directory OAuth and cloud-IAM
-provider identity, disposable Linux desktops for headless hosts, third-party
-provider-driver plugins, and the terms and privacy documentation for MIT self-hosted distribution
-(final legal publication review remains required). There is no separate post-preview track.
-Public store distribution, the Windows sequence below, and the full
-LSP / extension host / debugger companion are release-scope choices the
-maintainers schedule, not safety rules; none of them protects an invariant by
-itself.
+**Cross-platform desktop and pragmatic Windows confinement (maintainer
+decision, 2026-12-11).** Desktop is one product across macOS, Linux, and
+Windows:
 
-Also in scope, each design-first (build it only once its owning specification
-documents its authority, privacy, and release boundaries):
+- **macOS** ships the full desktop workspace with Seatbelt confinement,
+  Keychain integration, iOS Simulator workbench (`describe-ui` and
+  tap-by-element), Android emulator pane, Computer use, and signed updates.
+- **Linux** ships the desktop shell, AppImage with signed feed, Bubblewrap
+  confinement for providers, tools, MCP servers, and Canvas export workers, and
+  headless server / Server Project support.
+- **Windows** ships Full access with Job Object process-tree reaping, provider
+  turns below Full access using each provider's own approvals (with no Octant
+  sandbox claimed), packaged signed installer update handoff, AppContainer
+  confinement for Octant's confined MCP servers and Canvas export workers, and
+  [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
+  Windows shells and non-Codex CLIs below Full access are not boxed in
+  AppContainer — claiming or forcing brittle containerization over arbitrary
+  Windows CLIs is dropped.
 
-- Remote SSH development environments (maintainer decision, 2026-10-31,
-  replacing the 2026-10-29 out-of-scope rule): a Code or Work Project bound to
-  a folder on a registered server is built ([Server Projects](design/server-projects.md)).
-  An agent in a local Project reaches another machine with `ssh` through its
-  shell with the person's own SSH agent and configuration
-  ([Modes](#modes-chat-work-and-code)).
-- A hub-and-spoke topology on a person's own devices (maintainer decision,
-  2026-10-28): one Octant server (running without the desktop app and serving
-  the web app over a private network such as Tailscale) enrolls the person's
-  other computers and phones, introduces them, fails over to a standby, and
-  runs their wake and push services, including a self-hosted wake service
-  ([Hub and spokes](design/hub-and-spokes.md#wake-service)). A person can
-  move a thread from one member to another before a planned shutdown
-  ([moving a thread](design/hub-and-spokes.md#moving-a-thread-to-another-member)),
-  and start and manage a coding session on whichever member they choose from
-  any window, phone or browser connected through the hub, while each member
-  keeps running and authorizing its own work and the hub carries no session
-  traffic (maintainer decision, 2026-11-19; designed, not built;
-  [The hub coordinates](design/hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)). An
-  Octant-operated wake service is not in scope. The hub may open one narrow
-  [public entrance](design/hub-and-spokes.md#public-entrance) through the
-  person's own front for read-only or comment-only visitor links to one
-  thread, signed webhook triggers that start a defined routine on a spoke,
-  and an end-to-end encrypted channel for the person's own paired devices,
-  with failover to the standby (maintainer decision, 2026-11-26, replacing
-  the private-only rule for these routes; partly built and run only on
-  loopback; desktop and phone apps use the device relay, with no WebSocket
-  routes inside a relay or relay through a standby yet). An
-  Octant-run relay or tunnel is not in scope; phone push for the store build
-  stays on the minimal push gateway.
-- Connectors (MCP servers added by hand, imported from other tools on this Mac,
-  signed in to, or chosen from the bundled catalog): user-added packages
-  through the published seams and the credential broker, never a hosted
-  service ([connector rules](design/connectors.md#connectors-and-user-added-mcp-servers)).
-- A Code thread's own Git and pull-request work (push, draft, ready, stacked,
-  and force-with-lease on its own branch, a plain force-push the person asks
-  for, title, body, labels, comments and review replies, close or reopen
-  with approval, and merge, auto-merge, or a stack merge the person allowed), a
-  person's merge from any of their windows, phone, or web client, and
-  host-local routines (Automation Center, Chat routines included), under the
-  rules in [Modes](#modes-chat-work-and-code). Built: a fast-forward push;
-  opening a draft, ready, or stacked pull request and editing its title, body,
-  or draft state; a person's merge of one pull request from a local window; a
-  person's approval or request for changes there; an agent's review, which shows
-  no card outside Strict; an agent's merge or auto-merge with no card while the
-  Project's Agents may merge switch is on, as it is by default, and, with it
-  off, after the person approves that one merge or under a routine's merge
-  choice; the Merge when ready and
-  Auto-fix switches the person turns on there; and a thread's watch on its own
-  pull request, which needs no approval (maintainer request, 2026-11-12).
-  The rest of the allowed
-  actions are not built yet.
-- Short video clips from a video provider the person set up, through video
-  driver plugins on the same seam pattern as image generation and the same
-  card with the price shown, on the person's own provider key with no
-  Octant-operated service ([Video generation](design/video-generation.md);
-  approved 2026-11-22 with Gemini Omni Flash, Runway and fal as first-party
-  drivers; being built).
-- Linked external secret stores, built for the 1Password CLI
-  ([linked secret stores](design/credentials.md#linked-secret-stores)): a pointer in the credential
-  broker, the value fetched at use and never kept.
-- The [guardrail levels](design/approvals.md#guardrail-levels-and-strict) and the
-  [key providers' native features](#providers). Built in Code: Ask first,
-  Accept edits, Auto (with the key CLI providers' own reviewers), Plan and Full
-  access. Built in Work: Auto, Ask first, Accept edits, Plan and Full access.
-  [Octant Shield](design/shield.md#octant-shield-1) is in scope; its Judge is built for every
-  runtime that routes approvals through Octant, and its Watcher for the
-  results Octant hands a model.
-- Recovering after a crash or reboot without the terminal (maintainer
-  decision, 2026-11-12): projection-only damage rebuilds at startup, other
-  refusals open the desktop recovery screen, and a default-off background host
-  and open-at-login item keep the host available
-  ([process topology](#process-topology)), the desktop keeps local crash
-  records (an unwatched host keeps its own at its next start), the next
-  start's notice names them, and the recovery screen saves a support bundle.
-  Code thread and Project terminals, debug sessions, saved Project action runs
-  and the person's Browser page a restart ended are offered back: the first four
-  through their ordinary start, the page through a **Reopen page** control that
-  opens a blank page in the same profile
-  ([Browser sessions](design/browser-profiles.md#browser-sessions);
-  [Decisions and requirements](design/decisions.md#recovering-after-a-crash-without-the-terminal)).
-- Public Canvas links, under
-  [Canvas public links](design/canvas-public-links.md), served by the
-  self-hostable reference app at `apps/share` in this repository. Ogard Labs
-  operates no share-service instance; each user runs one or points Octant at
-  another service they choose.
+**Built product scope.** The current built architecture includes:
 
-Out of scope: a force-push an agent starts on its own initiative,
-cloud scheduling, an Octant-operated hosted service, Apple physical devices,
-and App Store Connect upload, submission and release (maintainer decision,
-2026-10-29: Octant drives the iOS Simulator only, and an agent that needs a
-device or the store uses its own provider tools).
+- **Modes, Projects, and orchestration:** Chat, Work (with No-project scratch
+  folders), and Code (single-repo and multi-repo worktree sets); Work and Code
+  coordinators; managed subagents; thread messaging; host-local routines
+  (timed, file-arrival, event, and webhook in Work/Code; scheduled-only in
+  Chat); Ship `git-branch` delivery; Git and pull-request workflows (push,
+  draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit); and
+  Navigator as the built-in lead bot.
+- **Workspace, Canvas, and media:** Home board with custom widgets, rendered
+  file previews (HTML, Markdown, images) with clickable citations across modes,
+  Canvas documents/designs/prototypes with opt-in self-hosted public links
+  (`apps/share`, no Ogard Labs instance), image generation, and video generation
+  (Gemini Omni Flash, Runway, fal) on the person's own keys.
+- **Tools, Browser, devices, and cloud machines:** Agent Browser (profiles,
+  extensions, flows, captures, uploads/downloads, sign-in handoff), Computer
+  use, disposable Linux desktops (local, E2B, Cua Spaces, Boat.dev), Server
+  Projects over SSH (including Boat.dev cloud machines with wake-on-open),
+  confined LSP language services and DAP debugger (`launch` and `attach`), iOS
+  Simulator (`describe-ui` and tap-by-element) and Android emulator panes, and
+  linked 1Password CLI secret stores.
+- **Remote access and mobile:** One-person linked machines and paired devices
+  over private LAN/Tailscale HTTPS, full paired-browser client (Canvas,
+  downloads, Server Project vitals, session handoff, taint review/clear,
+  tool-call records, Project memory and one-use credential cards, host
+  administration), companion-focused Expo mobile app (threads, diffs, Canvas,
+  approvals, Browser, Simulator, quick terminal sheet, saved actions,
+  No-project scratch threads, direct APNs/FCM push on the person's own
+  credentials), and self-hosted hub public entrance (read-only visitor links,
+  signed webhooks, end-to-end encrypted device relay).
+- **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
+  access, Plan, optional Strict confinement, Secret guard, Octant Shield
+  (Watcher and Judge), automatic startup projection recovery and desktop
+  recovery screen, and opt-in user-owned artifact mirror and replica sync.
 
-The authorization covers design and implementation. Creating an account,
-spending money, submitting to a store, deploying a hosted service,
-or weakening an invariant each still needs a separate explicit action
-by a maintainer. Existing scoped exceptions remain documented in this
-architecture.
+The earlier 2026-11-12 **Scope hold** is retired (maintainer decision,
+2026-12-11). Active planned tracks — including full Bots (registry, home
+Projects, unattended jobs, channel bots), one kind of thread, linked-machine
+simplification, plugin extraction, and maintainer live smokes — live in Linear.
 
-**Scope hold** (maintainer request, 2026-11-12). Bots, the Nightly shared-host
-client, public Canvas links, and Browser upload and download manifests take no
-new scope until [the Full access rule](design/approvals.md#guardrail-levels-and-strict) is built. What
-is built or specified for them stays as it is. The hold on the Windows building
-blocks is lifted (maintainer decision, 2026-11-14): Windows work takes new
-scope again under the sequence and confinement gate below. Work and Code run
-there at Full access only (step 3).
+**Out of scope and retired.** The following are explicitly out of scope and
+require an approved design change to revisit:
 
-Also out of scope, kept on 2026-11-14: physical phones and tablets and
-app-store upload (above). A person-operated provider terminal, excluded on
-2026-11-14, is in scope since 2026-11-21; its rationale sits beside [the
-journal principle](#overview-and-principles).
+- An agent starting a force-push on its own initiative, cloud scheduling, an
+  Octant-operated hosted service, cloud account, relay, push gateway, or
+  telemetry.
+- Apple physical devices and App Store Connect upload, submission, and release
+  (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
+- Multi-member hub delegation, cross-member thread moving, visitor-link comment
+  posting into threads, roster trust migration, boot-without-login Mac daemons,
+  and enterprise org-SSO relays for child CLIs (retired 2026-12-11).
+- Mobile host administration screens (packages, providers/keys, replica rings,
+  Shield routing, listener controls) and remote endpoints for intentionally
+  host-local actions (external editor, Browser profile pages, worktree setup,
+  listener administration, whole-host export) (settled 2026-12-11).
+- AppContainer-boxing arbitrary Windows shells and non-Codex CLIs below Full
+  access (dropped 2026-12-11).
+- Bespoke per-CLI parity for OpenCode, Pi, Mistral Vibe, and generic ACP
+  agents, and the proposed `Subscription sign-in inside the provider's terms`
+  mechanism (settled 2026-12-11).
+- File/event routines in Chat, `readOnlyHint` pre-suggestion, multi-repo
+  submodule commits/rewinds, deferred board stack/host badges, a separate Chat
+  background-task origin marker, and non-driver package admission through the
+  provider-driver path (retired 2026-12-11).
 
-Artifact replicas, when the person turns sync on, go only to a store that
-person owns — a synced folder or an S3-compatible bucket. Octant operates no
-storage and no relay for them. The storage provider can read the files. That
-does not open an Octant cloud account.
-
-Public Canvas links are in scope under the rules in
-[Canvas public links](design/canvas-public-links.md), served by the reference
-share app at `apps/share` in this repository, which each user self-hosts (or
-they point Octant at another service they choose; no service address is set by
-default). Ogard Labs operates no share-service instance: it is not an Octant
-account, a relay, or a sync store, and nothing reaches any service until the
-person turns Public links on, sets an address, and approves a publish. Running
-the service — its host, DNS, TLS, and operator contact — is the user's own
-deployment step, documented in the `apps/share` README.
-
-The connector / OAuth marketplace hold was lifted on 2026-10-20 under the
-[Connectors and user-added MCP servers](design/connectors.md#connectors-and-user-added-mcp-servers) rules: a
-bundled first-party catalog, sign-in through the MCP authorization flow, and
-servers imported from other tools' configuration on this Mac, all as
-user-added packages through the published seams and the credential broker.
+Creating an external account, spending money, submitting to an app store,
+deploying a hosted service, or weakening a hard line always requires a separate
+explicit maintainer action.
 
 ### Windows Strict, phase 1
 
-Windows Strict is partly built. The host admits supported provider postures and refuses launches that would require unproven confinement.
+Windows Strict covers Codex Work and Code turns at Full access (using Codex's
+own elevated sandbox) and Strict Codex catalog reads (using Octant's
+AppContainer launcher), alongside AppContainer confinement for Octant's
+confined MCP servers and Canvas export workers. Arbitrary Windows shells and
+non-Codex CLIs below Full access are not boxed in AppContainer and remain
+refused under Strict by name.
 
 [Windows Strict, phase 1](design/windows-confinement.md#windows-strict-phase-1).
 
 #### Codex's own sandbox on Windows
 
-Windows Strict uses Codex's own sandbox for Codex threads with the documented workspace, identity, and lifecycle constraints.
+Windows Strict uses Codex's own elevated sandbox for Codex threads with the
+documented workspace, identity, and lifecycle constraints.
 
 [Codex's own sandbox on Windows](design/windows-confinement.md#codexs-own-sandbox-on-windows).
 
 ## Development loop
 
-Use the pinned Bun toolchain and the repository's development and verification commands.
+Use the pinned Bun toolchain and the repository's development and verification
+commands.
 
 [Development loop](design/host-lifecycle.md#development-loop).

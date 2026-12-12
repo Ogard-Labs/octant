@@ -58,6 +58,7 @@ import { ProjectFoldersSection } from "./ProjectFoldersSection";
 import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 import { ProjectAutoReviewerSection } from "./ProjectAutoReviewerSection";
+import { KeptGenerationChoice } from "./KeptGenerationChoice";
 import { ProjectPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
 
 const LazyProjectLinearTargetSection = lazy(() =>
@@ -1229,48 +1230,6 @@ function AgentMemoryWritesSetting(props: {
           label="Agents may write Project memory without asking"
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
-      </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
-    </section>
-  );
-}
-
-/**
- * The model a person told a thread of this Project to keep using
- * ("Don't ask again" on the generation card). It is shown only while one is kept,
- * because the card is where a model is chosen; here the person takes the
- * standing permission back.
- */
-function KeptGenerationChoice(props: {
-  readonly disabled: boolean;
-  readonly media: "image" | "video";
-  readonly modelId: string;
-  readonly onAskAgain: () => Promise<boolean> | undefined;
-}) {
-  const { pending, failed, run } = useSettingToggleFeedback();
-  const label = props.media === "image" ? "Image generation" : "Video generation";
-  const output = props.media === "image" ? "images" : "video clips";
-  const unit = props.media === "image" ? "image" : "clip";
-  return (
-    <section aria-label={label} className="project-overview-inspector">
-      <div className="project-overview-inspector__row">
-        <div>
-          <h3>{label}</h3>
-          <p>
-            Agents in this Project generate {output} with {props.modelId} without asking, in
-            routines too. Each {unit} is billed to your {props.media} provider. Plan never
-            generates.
-          </p>
-        </div>
-        <OctantButton
-          disabled={props.disabled || pending}
-          onClick={() => run(() => props.onAskAgain())}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Ask again
-        </OctantButton>
       </div>
       {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>

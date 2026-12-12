@@ -21,18 +21,18 @@
   color-scheme: light dark;
 
   /* ── ground and type ── */
-  --oct-bg: light-dark(#ffffff, #1a1a1a);
-  --oct-surface: light-dark(#fdfdfc, #232323);
-  --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
-  --oct-muted: light-dark(#58585c, #9c9c9f);
-  --oct-meta: light-dark(#6e6e72, #858587);
-  --oct-border: light-dark(#e0e0de, #303030);
+  --oct-bg: light-dark(#ffffff, #121214);
+  --oct-surface: light-dark(#fcfcfb, #1b1b1e);
+  --oct-surface-warm: light-dark(#f0f0ef, #222226);
+  --oct-fg: light-dark(#27272a, #e2e2e6);
+  --oct-muted: light-dark(#52525b, #a6a6ae);
+  --oct-meta: light-dark(#6b6b74, #82828a);
+  --oct-border: light-dark(#e0e0de, #28282d);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
      translucent tint would shift as content passes beneath it */
-  --oct-selection: light-dark(#ebebea, #2c2c2c);
+  --oct-selection: light-dark(#ebebea, #242429);
 
   /* Static Mono fallback for actions. The runtime theme owns the accent. */
   --oct-accent: light-dark(#141414, #f5f5f7);
@@ -134,7 +134,7 @@
      (`--oct-text-title`, 30) in surface.css. Feature CSS reads a token and
      never authors `calc(N * step)`, which would put its size back on a
      fraction and give the scale a second edit point. */
-  --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
+  --oct-text-step: calc(var(--octant-ui-font-size, 13px) / 13);
   --oct-text-2xs: round(calc(11 * var(--oct-text-step)), 1px);
   --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
   --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);

@@ -468,7 +468,7 @@ export function PullRequestsScreen(props: {
           paddingHorizontal: space.md,
           paddingVertical: 9,
           borderRadius: radii.sm,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
         },
         saveActionDisabled: { opacity: 0.45 },
         saveActionText: {

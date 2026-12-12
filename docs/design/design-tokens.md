@@ -24,7 +24,7 @@ fails with that command when a stylesheet edit has left them stale.
 
 **Where it lives.** `@octant/theme` already owns the semantic theme schema and
 the built-in presets, and its stated role is the visual language's portable
-projection (DESIGN.md, [Source of truth and CSS layers](../../DESIGN.md#source-of-truth-and-css-layers)).
+projection (DESIGN.md, [Layers](../../DESIGN.md#layers)).
 Non-colour foundations are the same kind of thing, so they sit beside the colour
 roles in `packages/theme/tokens/` and no new package was made. The generator is
 `scripts/export-design-tokens.ts`, not package code: it reads the renderer's
@@ -151,7 +151,7 @@ them; a value change is a change here, then a re-copy.
 Reach for a role, not a number. The rules below are DESIGN.md's; the section
 that owns each is named.
 
-**Type** ([Scale](../../DESIGN.md#scale)). The interface is 14px by default in the platform
+**Type** ([Type](../../DESIGN.md#type)). The interface is 14px by default in the platform
 face; code and identifiers use `--oct-font-mono`. There are eight roles and the
 export carries each recipe as `--oct-role-<role>-{family,size,weight,tracking,leading}`:
 title, title-hero, page-title, section-label, row-label, row-detail, meta,
@@ -225,7 +225,7 @@ specified** with its `file:line` at the time this page was written.
 
 ### The interface is soft and flat
 
-Source: [Depth and material](../../DESIGN.md#depth-and-material).
+Source: [Depth](../../DESIGN.md#depth).
 
 A surface at rest has a flat fill one step from what it sits on and, where it
 needs an edge, one 1px hairline. It has no bevel, inner highlight, gradient,
@@ -277,7 +277,7 @@ its own colour.
 
 ### Density
 
-Source: [Scale](../../DESIGN.md#scale),
+Source: [Type](../../DESIGN.md#type),
 [Spacing](../../DESIGN.md#spacing).
 
 - The interface is 14px by default, on whole pixels: names and running text are 14px, a row
@@ -298,7 +298,7 @@ Source: [Scale](../../DESIGN.md#scale),
 ### Alignment
 
 Source: [Spacing](../../DESIGN.md#spacing),
-[Page shell](../../DESIGN.md#page-shell), [Settings layout](../../DESIGN.md#settings-layout).
+[Page shell](../../DESIGN.md#page-shell), [Settings page](../../DESIGN.md#settings-page).
 
 - **One gutter per surface.** A page has one inline inset and everything stands
   on it. A grouped card takes a 16px inset for everything inside, including
@@ -324,7 +324,7 @@ Source: [Spacing](../../DESIGN.md#spacing),
 ### Behaviour that makes it feel native
 
 Source: [Motion](../../DESIGN.md#motion),
-[Face](../../DESIGN.md#face),
+[Type](../../DESIGN.md#type),
 [Accessibility](../../DESIGN.md#accessibility).
 
 - **No text selection on chrome.** Words in the chrome do not select when the

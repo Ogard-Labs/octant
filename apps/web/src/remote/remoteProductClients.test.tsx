@@ -55,15 +55,28 @@ describe("remote product clients", () => {
     expect(restore?.origin).toBe(ORIGIN);
   });
 
-  it("offers a paired browser a server Project's preview but no port forward onto the host's loopback", () => {
-    const bridge = createRemoteSessionBridge({
-      fetch: vi.fn(),
-      deviceKeyStore: createDefaultDeviceKeyStore(),
-    });
-    const { serverProjects } = createRemoteProductClients(bridge);
+  it("offers a paired browser a server Project's preview and vitals, with no port forward onto the host's loopback", async () => {
+    const sent: URL[] = [];
+    const bridge = await readyPairedBridge(sent);
+    const { serverProjects, terminalSessions } = createRemoteProductClients(bridge);
     expect(serverProjects?.previewCommand).toBeTypeOf("function");
+    expect(serverProjects?.resources).toBeTypeOf("function");
     expect(serverProjects).not.toHaveProperty("forwardCommand");
     expect(serverProjects).not.toHaveProperty("forwardRead");
+    expect(terminalSessions?.list).toBeTypeOf("function");
+    expect(terminalSessions?.history).toBeTypeOf("function");
+
+    await serverProjects?.resources?.("80000000-0000-4000-8000-000000000099");
+    await terminalSessions?.list("80000000-0000-4000-8000-000000000001" as never).catch(() => {});
+    await terminalSessions?.history("80000000-0000-4000-8000-000000000002").catch(() => {});
+
+    const resources = sent.find((url) => url.pathname === "/api/server-projects/resources");
+    expect(resources?.origin).toBe(ORIGIN);
+    expect(resources?.searchParams.get("projectId")).toBe("80000000-0000-4000-8000-000000000099");
+    expect(sent.find((url) => url.pathname === "/api/terminal-sessions/list")?.origin).toBe(ORIGIN);
+    expect(sent.find((url) => url.pathname === "/api/terminal-sessions/history")?.origin).toBe(
+      ORIGIN,
+    );
   });
 
   describe("the Canvas controls only the host's own person has", () => {

@@ -112,6 +112,132 @@ describe("a paired browser's Project tools", () => {
     );
   });
 
+  it("opens live Server Project vitals on request and hides Vitals for local Projects", async () => {
+    const serverProjectId = "80000000-0000-4000-8000-000000000099";
+    const resources = vi.fn(async () => ({
+      status: "ready" as const,
+      snapshot: {
+        cores: 8,
+        cpuPercent: 41,
+        memory: { usedBytes: 6_000_000_000, totalBytes: 16_000_000_000 },
+        sampledAt: "2026-12-11T12:00:00.000Z" as never,
+      },
+    }));
+    const listEmpty = vi.fn<ProjectTerminalClient["execute"]>(async () => ({
+      kind: "project-shells-running",
+      projectId: serverProjectId as never,
+      shells: [],
+    }));
+    const user = userEvent.setup();
+    render(
+      <RemoteProjectTools
+        mode="work"
+        projectBrowserClient={{} as ProjectBrowserClient}
+        projectClient={projectClient()}
+        projectTerminalClient={{ execute: listEmpty }}
+        serverProjectsClient={{
+          read: async () => ({
+            projects: [
+              {
+                id: serverProjectId as never,
+                serverId: "80000000-0000-4000-8000-000000000088" as never,
+                name: "Remote Docs",
+                folder: "/srv/docs",
+                mode: "work",
+                boundAt: "2026-11-04T00:00:00.000Z" as never,
+                actions: [],
+                actionsVersion: 0 as never,
+              },
+            ],
+          }),
+          resources,
+        }}
+      />,
+    );
+
+    const vitalsButton = await screen.findByRole("button", { name: "Vitals" });
+    // Opening Project tools does not open an SSH poll until the person asks for Vitals.
+    expect(resources).not.toHaveBeenCalled();
+
+    await user.click(vitalsButton);
+    expect(await screen.findByText("CPU · 8 cores")).toBeVisible();
+    expect(screen.getByText("41%")).toBeVisible();
+    expect(resources).toHaveBeenCalledWith(serverProjectId, expect.any(AbortSignal));
+
+    // Closing Vitals hides the panel again.
+    await user.click(vitalsButton);
+    expect(screen.queryByText("CPU · 8 cores")).toBeNull();
+  });
+
+  it("reports a non-Linux server and a host refusal plainly in Project tools Vitals", async () => {
+    const serverProjectId = "80000000-0000-4000-8000-000000000099";
+    const listEmpty = vi.fn<ProjectTerminalClient["execute"]>(async () => ({
+      kind: "project-shells-running",
+      projectId: serverProjectId as never,
+      shells: [],
+    }));
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteProjectTools
+        mode="work"
+        projectBrowserClient={{} as ProjectBrowserClient}
+        projectClient={projectClient()}
+        projectTerminalClient={{ execute: listEmpty }}
+        serverProjectsClient={{
+          read: async () => ({
+            projects: [
+              {
+                id: serverProjectId as never,
+                serverId: "80000000-0000-4000-8000-000000000088" as never,
+                name: "Mac Mini",
+                folder: "/srv/docs",
+                mode: "work",
+                boundAt: "2026-11-04T00:00:00.000Z" as never,
+                actions: [],
+                actionsVersion: 0 as never,
+              },
+            ],
+          }),
+          resources: async () => ({ status: "unsupported" }),
+        }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Vitals" }));
+    expect(
+      await screen.findByText("This server does not report load. Vitals needs a Linux server."),
+    ).toBeVisible();
+    unmount();
+
+    render(
+      <RemoteProjectTools
+        mode="work"
+        projectBrowserClient={{} as ProjectBrowserClient}
+        projectClient={projectClient()}
+        projectTerminalClient={{ execute: listEmpty }}
+        serverProjectsClient={{
+          read: async () => ({
+            projects: [
+              {
+                id: serverProjectId as never,
+                serverId: "80000000-0000-4000-8000-000000000088" as never,
+                name: "Locked Server",
+                folder: "/srv/docs",
+                mode: "work",
+                boundAt: "2026-11-04T00:00:00.000Z" as never,
+                actions: [],
+                actionsVersion: 0 as never,
+              },
+            ],
+          }),
+          resources: async () => ({ status: "refused" }),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Vitals" }));
+    expect(await screen.findByText("This browser may not read this server's load.")).toBeVisible();
+  });
+
   it("wakes a suspended cloud-machine server Project in Project tools and enables Terminal once awake", async () => {
     const serverProjectId = "80000000-0000-4000-8000-000000000097";
     let state: "suspended" | "running" = "suspended";

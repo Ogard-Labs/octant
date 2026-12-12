@@ -2542,9 +2542,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         browserUploadFileLimitBytes: () =>
           browserTransferLimits(persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .maxFileBytes,
-        // A paired device is not at the computer a saved download would land on.
+        // A Full person-paired device saves downloads as a local window does;
+        // restricted, below-Full, and hub-introduced devices remain refused.
         browserDownloadRefusal: (windowId) =>
-          browserToolApprovalService.isPairedDevice(windowId)
+          browserToolApprovalService.isRestrictedDevice(windowId)
             ? "download-needs-this-computer"
             : undefined,
         browserSignIn: {

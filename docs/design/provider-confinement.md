@@ -289,7 +289,7 @@
     only where it can keep other providers' sign-ins unreadable, since one
     provider never reads another's stored sign-in, Strict or not. Checked, and
     kept on Octant's profile below Full access for that reason or the ones
-    [Provider runtimes](provider-runtimes.md#own-sandboxes-checked-and-not-switched)
+    [Provider runtimes](runtime-acp.md#own-sandboxes-checked-and-not-switched)
     records: Gemini CLI, Qwen Code, Copilot CLI, Cursor and Grok Build.
   - **Unchanged.** Server-side approval authority and journaling; Plan's
     read-only enforcement and no shell in Chat; the paired-device and
@@ -409,7 +409,7 @@
   wall; Ask first and Accept edits run `untrusted` and keep asking. Codex
   cannot ask to leave Octant's wall under an external sandbox, so a command
   that needs to fails there (not built yet: carrying that ask; see
-  [Provider runtimes: Codex](provider-runtimes.md#codex)). Under
+  [Provider runtimes: Codex](runtime-codex.md)). Under
   [Providers run in their own sandbox](#sandbox-and-confinement-matrix) (built for
   Codex) a Work or Code thread outside Strict, with no chosen sandbox policy,
   leaves Octant's profile below Full access for Codex's native workspace-write
@@ -435,7 +435,7 @@
   0.169.0, outside Windows, that sandbox runs as a named Codex permissions
   profile carrying other providers' sign-ins as Codex deny rules, since the
   built-in workspace-write policy has no deny field
-  ([Provider runtimes: Codex](provider-runtimes.md#codex)). Inside Octant's profile approving a
+  ([Provider runtimes: Codex](runtime-codex.md)). Inside Octant's profile approving a
   command no longer lifts any sandbox: it runs inside Octant's profile. Under that
   profile a Codex command cannot read `HOME` outside the root and the account
   home, and cannot write the account home's configuration, `.env`, rules,
@@ -452,7 +452,7 @@
   (`allowUnsandboxedCommands` with `dangerouslyDisableSandbox` on `Bash`),
   only after it asks at Guarded and Accept edits or passes the reviewer at
   Reviewed, and never in Plan (maintainer decision, 2026-11-14;
-  [detail](provider-runtimes.md#full-built-in-tool-set)). Today Octant
+  [detail](runtime-claude.md#full-built-in-tool-set)). Today Octant
   sets that sandbox's folders and network and keeps sandboxed commands
   asking; under [Providers run in their own sandbox](#sandbox-and-confinement-matrix)
   (designed, not built) it passes Claude's sandbox no settings at all, and
@@ -599,22 +599,24 @@
   Claude artifacts, on a claude.ai account whose person enabled them
   (maintainer decisions, 2026-10-27 and 2026-10-28;
   [Providers and model endpoints](model-endpoints.md#claude-artifacts)).
-  Two choices, both off by default, from a window on this host or a paired
-  device (maintainer decision, 2026-11-12; not built yet: today only from a
-  window on this host, and the routes below refuse a paired device):
+  Two choices, both off by default, from a window on this host or a Full
+  person-paired device (maintainer decision, 2026-11-12; built on both host
+  routes and paired browser UI, refusing restricted, read-only, hub-introduced,
+  and agent-grant sessions):
   **Enable Claude artifacts** on the account (the server refuses the provider
   command from anyone else) makes the choice available, and each thread then
   chooses artifacts instead of Canvas for itself, journaled on the thread
   (`documentDelivery`, by `change-work-thread-document-delivery` or
   `change-code-thread-document-delivery`; the Work and Code routes refuse
-  `native-artifacts` from a paired device, which may still choose Canvas).
+  `native-artifacts` from restricted, read-only, hub-introduced, and agent-grant
+  sessions, which may still choose Canvas where they may write).
   Canvas stays the default, and every other thread of the account keeps it.
   Only such a thread's session outside Plan, on a host that does not export
   the umbrella, is launched with `CLAUDE_CODE_ARTIFACT=1`, `Artifact` in its
   tool list, and every guard but `DISABLE_TELEMETRY`: the bundled 2.1.211
   reads claude.ai's switch for the tool through its feature-flag service, and
   that service runs only with telemetry on (measured from the binary,
-  [Provider runtimes](provider-runtimes.md#claude-code)). The
+  [Provider runtimes](runtime-claude.md)). The
   exception is the minimum that measurement allows: error reports, the
   self-update, `/bug` and `/feedback`, the survey, auto-memory, built-in
   agents, and marketplace auto-install stay off on that launch too, and a
@@ -748,7 +750,7 @@
   decision, 2026-11-22). In Work and
   Code outside Strict it starts with no sandbox at all, as Windows starts ACP
   agents below Full access; see
-  [Provider runtimes: Google Antigravity](provider-runtimes.md#google-antigravity).
+  [Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity).
   Linux keeps the login in
   a file inside the account directory, which the launch already holds, and
   Seatbelt rules do not apply there.

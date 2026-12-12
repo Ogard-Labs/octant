@@ -11,12 +11,14 @@ This document is the design for bots. It changes no rule by itself:
 the owning specifications (Workspace, DESIGN.md, Architecture, Disposable
 desktops, Browser for agents, Browser profiles) keep authority, and each built
 slice moves its rules into them and into
-[Decisions and requirements](decisions.md).
+[Architecture](../architecture.md#modes-chat-work-and-code).
 
-Scope hold: bots take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12). Navigator's own panel and its face on the
-rail, the first step below, are not held (maintainer request, 2026-12-01).
+**Active planned track (maintainer decision, 2026-12-11).** The earlier
+2026-11-12 scope hold is retired and Bots stay intact as an active planned
+track. Today Navigator is built as the lead bot on the rail and thread dock
+([Workspace: Icon rail and window controls](workspace-presentation.md#icon-rail-and-window-controls)); the
+remaining bot registry, per-bot home Projects, unattended bot jobs, and channel
+bots are planned and tracked in Linear.
 
 ## 1. Requirements
 

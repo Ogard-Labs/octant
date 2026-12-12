@@ -53,4 +53,46 @@ describe("mobile theme resolution", () => {
     expect(lightColors.danger).toBe(getDefaultToken("danger-text", "light"));
     expect(darkColors.success).toBe(getDefaultToken("success-text", "dark"));
   });
+
+  it("keeps accent ink readable on every ground and send labels readable on solid fills", () => {
+    for (const colors of [lightColors, darkColors]) {
+      for (const fill of [
+        colors.canvas,
+        colors.background,
+        colors.surfaceSolid,
+        colors.surfaceElevatedSolid,
+        colors.control,
+      ]) {
+        expect(
+          contrastRatio(colors.accent, fill),
+          `accent ${colors.accent} on ${fill}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrastRatio(colors.sendLabel, colors.send),
+        `sendLabel ${colors.sendLabel} on send ${colors.send}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.accentForeground, colors.accent),
+        `accentForeground ${colors.accentForeground} on accent ${colors.accent}`,
+      ).toBeGreaterThanOrEqual(4.5);
+      for (const fill of [
+        colors.danger,
+        colors.success,
+        colors.warning,
+        colors.merged,
+        colors.paletteBlue,
+        colors.paletteOrange,
+        colors.palettePurple,
+        colors.paletteGreen,
+        colors.paletteTeal,
+        colors.textTertiary,
+      ]) {
+        expect(
+          contrastRatio(colors.statusForeground, fill),
+          `statusForeground ${colors.statusForeground} on ${fill}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });

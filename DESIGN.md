@@ -20,7 +20,7 @@ palette, type scale, radius or control.
 
 | Screen or tool                                                                                                                            | Owner                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace.md#presentation)        |
+| Shell grid, pane bar, content tabs, sidebar, icon rail, right dock, panel tabs, Environment, Browser, Board, Zen, What's new, guided tour | [Workspace: Presentation](docs/design/workspace-presentation.md)        |
 | Turn header, transcript, composer behaviour, model picker, mode picker, context meter, message queue                                      | [Thread view](docs/design/thread-view.md)                               |
 | Welcome screen, Code Home, first run                                                                                                      | [Start screen](docs/design/start-screen.md)                             |
 | Settings sheet, groups and pages, Appearance, Permissions, Usage                                                                          | [Settings](docs/design/settings.md)                                     |
@@ -124,36 +124,37 @@ one decorative thing is the [application ground](docs/design/application-ground.
 
 ## Foundations
 
-Sizes are written at the 13px reference size unless a passage says "at the default"; the default interface size is 14px (maintainer request 2026-11-15: text read weak beside its icons at 13px), so every type token is drawn at 14/13 of its step, rounded to a whole pixel ([Type](#type)). Type and control heights scale
+Sizes are written at the 13px default interface size (maintainer request 2026-12-11: tighten default UI density and restore crisp contrast), so `--oct-text-step` is `1` at the default and every type token scales smoothly and rounds to a whole pixel ([Type](#type)). Type and control heights scale
 with the Appearance interface size; spacing, icons and radii do not.
 
 ### Colour roles and surfaces
 
 The theme roles live in `packages/theme/src/tokens.ts`; the renderer fallback in
-`apps/web/src/styles.css` mirrors them exactly. Text is three greys and never a
-fourth.
+`apps/web/src/styles.css` mirrors them exactly. Dark mode uses a deep obsidian
+ground with crisp silver-white strong ink and an electric Cobalt blue default
+accent; light mode uses clean paper surfaces with crisp dark ink.
 
 | Role                   | CSS variable                 | Dark      | Light     | Use                                                                                                                                                                 |
 | ---------------------- | ---------------------------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application background | `--octant-app-background`    | `#151515` | `#fafaf9` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
-| Sidebar                | `--octant-sidebar(-opaque)`  | `#101010` | `#fafaf9` | Source of the window's ground; sidebar role                                                                                                                         |
-| Workspace              | `--octant-workspace`         | `#1a1a1a` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
-| Floating               | `--octant-floating`          | `#232323` | `#fdfdfc` | Source of the float tone                                                                                                                                            |
-| Control                | `--octant-control`           | `#2b2b2b` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
-| Control hover          | `--octant-control-hover`     | `#333333` | `#e2e2e1` | Pointed-at control                                                                                                                                                  |
-| Control pressed        | `--octant-control-pressed`   | `#3b3b3b` | `#d3d3d2` | Pressed control                                                                                                                                                     |
-| Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
-| Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
-| Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
-| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
-| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
-| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#58585c` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
-| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
-| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
-| Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | A mark on what is chosen (a checked box, a slider); never a button's fill                                                                                           |
-| Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
-| Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
-| Selection              | `--octant-selection`         | `#2c2c2c` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
+| Application background | `--octant-app-background`    | `#0e0e0f` | `#f8f8f7` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
+| Sidebar                | `--octant-sidebar(-opaque)`  | `#0b0b0c` | `#f8f8f7` | Source of the window's ground; sidebar role                                                                                                                         |
+| Workspace              | `--octant-workspace`         | `#121214` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
+| Floating               | `--octant-floating`          | `#1b1b1e` | `#fcfcfb` | Source of the float tone                                                                                                                                            |
+| Control                | `--octant-control`           | `#222226` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
+| Control hover          | `--octant-control-hover`     | `#2b2b30` | `#e4e4e3` | Pointed-at control                                                                                                                                                  |
+| Control pressed        | `--octant-control-pressed`   | `#34343a` | `#d6d6d5` | Pressed control                                                                                                                                                     |
+| Border                 | `--octant-border`            | `#28282d` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
+| Strong border          | `--octant-border-strong`     | `#43434a` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
+| Strong divider         | `--octant-divider-strong`    | `#8a8a92` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
+| Strong text            | `--octant-text-strong`       | `#f5f5f7` | `#0d0d0f` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#e2e2e6` | `#27272a` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
+| Secondary text         | `--octant-text-secondary`    | `#a6a6ae` | `#52525b` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Muted text             | `--octant-text-muted`        | `#82828a` | `#6b6b74` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Accent                 | `--octant-accent`            | `#1f6feb` | `#0169cc` | Checked switches, checked boxes, sliders, active scheme ring, unread marks; primary solid buttons take `--octant-text-strong`                                       |
+| Accent text            | `--octant-accent-text`       | `#58a6ff` | `#0169cc` | Accent as text, held to 4.5:1                                                                                                                                       |
+| Accent foreground      | `--octant-accent-foreground` | `#ffffff` | `#ffffff` | Text and checked switch thumb on the accent fill                                                                                                                    |
+| Selection              | `--octant-selection`         | `#242429` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
 | Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                                                      |
 
 **Pull-request roles.** `--oct-pr-open`, `--oct-pr-merged`, `--oct-pr-closed`,
@@ -1239,7 +1240,7 @@ headers are its top row. No bar, fill or rule runs across the top of the window.
 [notice stack](#toasts-and-notices) floats under that row and is not a bar.
 Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
-[Workspace: Presentation](docs/design/workspace.md#presentation).
+[Workspace: Presentation](docs/design/workspace-presentation.md).
 
 | Token                 | Value                  | What it measures                                                                                                    |
 | --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -1347,7 +1348,7 @@ cluster (`WindowControls`, a
 group named "Window controls") at the window's top-left corner. The shell owns
 it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
-([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). While
+([Workspace](docs/design/workspace-presentation.md#icon-rail-and-window-controls)). While
 the sidebar is hidden, Search and New thread follow Forward in that order,
 because the list whose head offers them is away; mode switching stays in the
 expanded sidebar header and command palette rather than floating in a collapsed
@@ -1422,7 +1423,7 @@ Environment alone, since a draft has no panels
 are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
 and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
-title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
+title gives way (see [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md)).
 A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
 outline for the bottom panel, the right panel for the side one); its pressed face and
 its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
@@ -1470,7 +1471,7 @@ hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
 to a limit, on an ink 12% track; an empty track in the warning ink once
 spent, which is the one amber thing the foot can show. With no reading there is
 no ring
-([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)),
+([Workspace: Account face](docs/design/workspace-presentation.md#icon-rail-and-window-controls)),
 and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
@@ -1542,7 +1543,7 @@ on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the head. A thread row is up to three
 lines, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). The default row (maintainer decision, 2026-12-07;
-which fields and where are in [Workspace: Sidebar](docs/design/workspace.md#sidebar))
+which fields and where are in [Workspace: Sidebar](docs/design/workspace-presentation.md#sidebar))
 is a quiet line, the title, then a quiet line. The sizes of its lines are drawn
 pixels at the 14px default interface size (maintainer decision, 2026-12-02):
 
@@ -1585,7 +1586,7 @@ pixels at the 14px default interface size (maintainer decision, 2026-12-02):
   drawn with its label, the word stands in for a folded provider mark at the
   end of the middle or top line. What is asked and its answers are on the
   row's hover card, so a row keeps its height and nothing moves when a thread
-  changes state ([Workspace](docs/design/workspace.md#sidebar)).
+  changes state ([Workspace](docs/design/workspace-presentation.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
@@ -2463,7 +2464,7 @@ its name the same way. A header on the sheet reads
 macOS hides the
 window buttons, so the desktop reports the change and no room is reserved for
 them. Behaviour of the thread's header controls is
-in [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header).
+in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.md#shell-grid-and-thread-header).
 
 ### One pane bar
 
@@ -2496,8 +2497,8 @@ tabs, which the side panel's one tab bar replaced (2026-12-05).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
 every control the 28px header face with its 16px glyph (Add tool and Hide
 included), centred on the row.
-The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
-[Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
+The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
+[Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
 The side panel's own tabs wear the pane tabs' recipe below (28px, a shared
 196px down to 112px, a faint wash at rest, a brighter one with a hairline edge
@@ -2680,7 +2681,7 @@ Surface (measure 880px, or wide)
   - A thread's header starts the mark 20px in, on the transcript's and the
     composer's own edge at ordinary widths, and ends with the thread's own
     controls 8px before its end (see
-    [Workspace: Shell grid and thread header](docs/design/workspace.md#shell-grid-and-thread-header)).
+    [Workspace: Shell grid and thread header](docs/design/workspace-presentation.md#shell-grid-and-thread-header)).
   - A tile's blocks keep 12px between them, including the blocks a component
     nests inside one block.
 
@@ -3121,7 +3122,7 @@ the pointer `--oct-wash-hover`, no border.
 
 `OctantTabs` is a flat rail with a selected fill; `OctantToggleGroup` is the
 enclosed track. A tray segment is 24px inside 2px of padding, so every tray is
-28px. Pane tabs are in [Workspace: Content tabs](docs/design/workspace.md#content-tabs).
+28px. Pane tabs are in [Workspace: Content tabs](docs/design/workspace-presentation.md#content-tabs).
 Feature CSS may size these but never restore a local track, underline or
 persistent active border. A tray, a chosen segment and a ghost or outline
 button's hover, expanded and pressed states are washes of the theme's own ink
@@ -3201,7 +3202,7 @@ ghost Back (absent on the first step), a default Next (Done last) and a 24px
 Close. It is a non-modal dialog: focus starts on Next, Escape closes, Left and
 Right step, Tab stays in the card, and it fades in over 150ms (none under
 reduced motion). Steps and offering rules are in
-[Workspace: Guided tour](docs/design/workspace.md#guided-tour).
+[Workspace: Guided tour](docs/design/workspace-presentation.md#guided-tour).
 
 ## Enforcement
 

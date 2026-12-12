@@ -53,7 +53,7 @@ describe("theme contracts", () => {
     expect(Schema.decodeUnknownSync(ThemeMode, { onExcessProperty: "error" })(mode)).toBe(mode);
   });
 
-  it.each(["comfortable", "compact"] as const)("decodes the %s density", (density) => {
+  it.each(["comfortable", "compact", "spacious"] as const)("decodes the %s density", (density) => {
     expect(Schema.decodeUnknownSync(ThemeDensity, { onExcessProperty: "error" })(density)).toBe(
       density,
     );

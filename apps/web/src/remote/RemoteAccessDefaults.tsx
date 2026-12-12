@@ -25,6 +25,7 @@ import {
   OWN_TOOLCHAIN_COPY,
 } from "../projects/projectAuthorityCopy";
 import { ProjectPermissionModeSection } from "../projects/ProjectPermissionModeSection";
+import { KeptGenerationChoice } from "../projects/KeptGenerationChoice";
 import { useProjectController } from "../projects/useProjectController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -109,7 +110,7 @@ function ProjectStandingPermissions(props: {
   const [pending, setPending] = useState(false);
   const run = (change: Promise<boolean>) => {
     setPending(true);
-    void change.finally(() => setPending(false));
+    return change.finally(() => setPending(false));
   };
   const project = controller.projects.find((candidate) => candidate.id === projectId);
   if (project === undefined || project.lifecycle !== "active") return null;
@@ -121,7 +122,7 @@ function ProjectStandingPermissions(props: {
         description={AGENT_MEMORY_WRITES_COPY}
         disabled={!props.connected || pending}
         label="Agents may write Project memory without asking"
-        onChange={(enabled) => run(controller.setAgentMemoryWrites(projectId, enabled))}
+        onChange={(enabled) => void run(controller.setAgentMemoryWrites(projectId, enabled))}
       />
       {project.type !== "code" ? null : (
         <>
@@ -130,7 +131,9 @@ function ProjectStandingPermissions(props: {
             description={AGENT_MERGE_COPY}
             disabled={!props.connected || pending}
             label="Agents may merge"
-            onChange={(enabled) => run(controller.setCodeAgentMerge(projectId, toState(enabled)))}
+            onChange={(enabled) =>
+              void run(controller.setCodeAgentMerge(projectId, toState(enabled)))
+            }
           />
           <PermissionSwitch
             checked={codeProjectAgentsMayComment(project)}
@@ -138,7 +141,7 @@ function ProjectStandingPermissions(props: {
             disabled={!props.connected || pending}
             label="Agents may comment on pull requests"
             onChange={(enabled) =>
-              run(controller.setCodeAgentPullRequestComments(projectId, toState(enabled)))
+              void run(controller.setCodeAgentPullRequestComments(projectId, toState(enabled)))
             }
           />
           <PermissionSwitch
@@ -146,11 +149,77 @@ function ProjectStandingPermissions(props: {
             description={OWN_TOOLCHAIN_COPY}
             disabled={!props.connected || pending}
             label="Use the Project's own toolchain"
-            onChange={(enabled) => run(controller.setCodeOwnToolchain(projectId, toState(enabled)))}
+            onChange={(enabled) =>
+              void run(controller.setCodeOwnToolchain(projectId, toState(enabled)))
+            }
           />
         </>
       )}
+      {(["image", "video"] as const).map((media) => {
+        const choice =
+          media === "image" ? project.imageGenerationChoice : project.videoGenerationChoice;
+        return choice === undefined ? null : (
+          <KeptGenerationChoice
+            disabled={!props.connected || pending}
+            key={media}
+            media={media}
+            modelId={String(choice.modelId)}
+            onAskAgain={() => run(controller.askAgainForGeneration(projectId, media))}
+          />
+        );
+      })}
     </>
+  );
+}
+
+/**
+ * Retained image or video generation choices on active Chat Projects, shown in
+ * Chat mode for a Full person-paired browser only while a choice is kept so
+ * the person can take it back with "Ask again".
+ */
+export function RemoteChatGenerationDefaults(props: {
+  readonly projectClient: ProjectClient;
+  readonly connected: boolean;
+}) {
+  const projects = useProjectController({ activeMode: "chat", client: props.projectClient });
+  const [pendingProjectId, setPendingProjectId] = useState<string>();
+  const keptProjects = projects.projects.filter(
+    (project) =>
+      project.type === "chat" &&
+      project.lifecycle === "active" &&
+      (project.imageGenerationChoice !== undefined || project.videoGenerationChoice !== undefined),
+  );
+  if (keptProjects.length === 0) return null;
+  return (
+    <section aria-label="Generation choices" className="remote-shell__device-panel">
+      <h2 className="remote-shell__section-title">Generation choices</h2>
+      {keptProjects.map((project) => (
+        <div className="flex flex-col gap-1" key={String(project.id)}>
+          <span className="text-xs text-muted-foreground">{project.name}</span>
+          {(["image", "video"] as const).map((media) => {
+            const choice =
+              media === "image" ? project.imageGenerationChoice : project.videoGenerationChoice;
+            return choice === undefined ? null : (
+              <KeptGenerationChoice
+                disabled={!props.connected || pendingProjectId === String(project.id)}
+                key={media}
+                media={media}
+                modelId={String(choice.modelId)}
+                onAskAgain={() => {
+                  setPendingProjectId(String(project.id));
+                  return projects
+                    .askAgainForGeneration(project.id, media)
+                    .finally(() => setPendingProjectId(undefined));
+                }}
+              />
+            );
+          })}
+        </div>
+      ))}
+      {projects.errorMessage === undefined ? null : (
+        <OctantAlert tone="warning">{projects.errorMessage}</OctantAlert>
+      )}
+    </section>
   );
 }
 

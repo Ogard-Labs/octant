@@ -2,7 +2,7 @@
 
 This is the current specification for the Settings pages that list bundled
 provider drivers and the model endpoints Octant calls itself.
-[DESIGN.md](../../DESIGN.md#settings-layout) owns the Settings kit these pages
+[DESIGN.md](../../DESIGN.md#settings-page) owns the Settings kit these pages
 are built from and the provider card on Providers & Models;
 [architecture](../architecture.md#providers) owns provider authority and
 credential boundaries. Update this specification with an approved change,
@@ -467,23 +467,26 @@ The switch is the account's `artifactDelivery` field, changed only by the
 `set-claude-artifact-delivery` provider command and journaled as an ordinary
 `provider.instance-configuration-changed@1`. Creating an account or saving
 its configuration never sets it; a saved change to API-key or gateway authentication
-clears it. The provider route refuses the command from anything but this
-host's own window, and remote forwarding never admits provider commands. The
+clears it. The provider route and remote forwarding admit the command only from
+this host's own window or a Full person-paired device (journaled as that
+device), exposed in a paired browser under Computer settings › Providers;
+restricted, read-only, hub-introduced, and agent-grant sessions are refused. The
 command keeps the running runtime, its readiness, and its models, and reports
 the account's `nativeArtifacts` capability again at once; the driver reads
 the setting at every launch (one per turn) and every Artifact call. Each
 thread's own choice, its offer, and its controls are in [Canvas](canvas.md);
 the runtime and its launch in
-[Provider runtimes](provider-runtimes.md#claude-code); the authority and the
+[Provider runtimes](runtime-claude.md); the authority and the
 telemetry exception in
 [Architecture: security and authority](../architecture.md#security-and-authority).
 
-Under [Claude artifacts and Claude Design work as in Claude Code](decisions.md#claude-artifacts-and-claude-design-work-as-in-claude-code)
-(maintainer decision, 2026-11-16; designed, not built) the switch alone
+Under the Claude artifacts and Claude Design rule
+([Claude Code runtime](runtime-claude.md) and [Approval policies](approvals.md#approval-policies);
+maintainer decision, 2026-11-16) the switch alone
 offers the tool in the account's Work and Code threads, with every action so
 Claude Design works; the telemetry warning goes once the telemetry guard
 follows the person's provider telemetry switch outside Strict, and each account
-keeps its own switch ([several Claude accounts](provider-runtimes.md#claude-code)).
+keeps its own switch ([several Claude accounts](runtime-claude.md)).
 
 ### Claude Code Mode
 
@@ -512,7 +515,7 @@ they paired at Full, journaled with that device's actor) and refuses narrower
 paired devices, hub-introduced devices, agent grants, and unproved pairings
 ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
 The command keeps the running runtime, its readiness, and its models; the driver
-reads the setting at each launch ([Provider runtimes: Code Mode](provider-runtimes.md#code-mode)).
+reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.md#code-mode)).
 
 ### Add endpoint
 

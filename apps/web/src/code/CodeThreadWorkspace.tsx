@@ -278,6 +278,7 @@ import {
   type RewindFilesPreview,
   type RewindScope,
 } from "../transcript/RewindDialog";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -474,6 +475,8 @@ export interface CodeThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
+  readonly terminalSessionClient?: TerminalSessionClient;
   /** The session's port for one-use credential cards on a paired host. */
   readonly pairedCredentialRequests?: PairedCredentialRequestsPort | undefined;
   /** Client for saved-command credential runs; absent falls back to `serverUrl` + `windowCapability`. */
@@ -2744,6 +2747,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   <>
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
+                      {...(props.terminalSessionClient === undefined
+                        ? {}
+                        : { client: props.terminalSessionClient })}
                       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                       {...(props.windowCapability === undefined
                         ? {}

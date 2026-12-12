@@ -31,7 +31,7 @@ export interface OfferedAppTool {
  */
 const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_agents:
-    "Delegate part of the task with octant_agents, on another provider or model when that suits it; steer running children with steer, and list targets with capabilities.",
+    "Unless asked to work alone, proactively delegate independent work in parallel for speed or quality when allowed. Prefer octant_agents for separate Code worktrees or another provider or model.",
   octant_android:
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:

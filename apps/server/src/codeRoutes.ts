@@ -1372,6 +1372,20 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          if (
+            operation.kind === "revoke-terminal-browser-grant" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Switching a terminal Browser grant off requires a window on this computer or your own device.",
+              },
+              403,
+              origin,
+            );
+          }
           const operationActRefusal = hubIntroduced
             ? await hubActOperationRefusal(operation)
             : undefined;

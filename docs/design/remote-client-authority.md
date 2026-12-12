@@ -72,7 +72,15 @@
     read-only or interactive) from the host's catalog and the session's
     standing, never declares it (`remoteSurfaceMatrix.ts` in the client
     runtime), says when its picture is stale, and offers only surfaces it can
-    fill. The phone fills the conversation and the Browser today.
+    fill. The paired browser covers full host-owned work and administration
+    (Canvas creation/editing/public links, downloads, Server Project vitals,
+    session handoff, outside-content taint review and clear, tool-call records,
+    Project memory and one-use credential cards, and host administration). The
+    mobile app is a focused first-class companion (threads, diffs, Canvas,
+    approvals, Browser, Simulator, quick terminal sheet, saved Project actions,
+    and No-project scratch threads), while host administration (packages,
+    providers and keys, replica rings, Shield routing, listener controls) lives
+    on desktop and paired browser (maintainer decision, 2026-12-11).
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every
@@ -107,7 +115,8 @@
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
     thread's outside-content mark and Review/Clear dialog across Chat, Work and
-    Code; a thread's Browser captures and prompts, answered with no live pane;
+    Code; a thread's Browser captures, downloads, and prompts, answered with no
+    live pane; Project memory confirmation cards and one-use credential cards;
     expandable structured tool-call records on Chat and Work tool rows (Code
     threads already carry structured tool-activity rows); each Project's
     switches beside its default mode (no default-branch push switch, as in a
@@ -115,23 +124,27 @@
     running terminals to pick up (each with where it was opened), saved Project
     terminal actions (for Code Projects and Work Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review
-    dialog), and the device's Private page (a profile choice there is refused
-    with the host's sentence); a Chat thread's Canvas tools hold both Create
-    Canvas and **Import HTML…**.
-    The phone offers the same Project tools in Views and panes (a
-    **Terminal** that lists the Project's running terminals first when there
-    are any, beside **New terminal**; a terminal keeps running when the sheet
-    closes, opened there or picked up, and has **Stop terminal**; a
-    **Private page** with address, picture, title,
-    Refresh and Close page), **Import HTML…** in Chat, and every Work request
-    a window answers (the Plan block, **Provider approval**, questions,
+    dialog), the device's Private page (a profile choice there is refused with
+    the host's sentence), and **Vitals** for a bound server Project (also
+    offered in Thread tools on any thread in a bound server Project); Work and
+    Code thread start also offers **From session…** to start a thread with a
+    labeled text handoff from a Claude Code or Codex session in the Project's
+    folder; a Chat thread's Canvas tools hold both Create Canvas and **Import
+    HTML…**.
+    The phone offers the companion subset in Views and panes (a **Terminal**
+    that lists the Project's running terminals first when there are any, beside
+    **New terminal**; a terminal keeps running when the sheet closes, opened
+    there or picked up, and has **Stop terminal**; saved Project actions;
+    Canvas; Browser and Simulator; a **Private page** with address, picture,
+    title, Refresh and Close page; **Import HTML…** in Chat; No-project scratch
+    threads; and every Work/Code approval request the host exposes to
+    companions, including the Plan block, **Provider approval**, questions, and
     questionnaires with **Dismiss**), each answered with the version read; a
     tool or plan approval asks for the phone's own confirmation (maintainer
-    request, 2026-11-18). A Code thread's asks stay at a window. On the
-    phone, Read only keeps existing threads openable and disables starting
-    threads. In the Active work read, a device only the hub introduced is
-    not told of Code Projects outside the Act item, and an agent grant's
-    session is refused.
+    request, 2026-11-18). On the phone, Read only keeps existing threads
+    openable and disables starting threads. In the Active work read, a device
+    only the hub introduced is not told of Code Projects outside the Act item,
+    and an agent grant's session is refused.
   - **How a device qualifies.** The approval record journaled with a device's
     registration says who let it on: `user-approved` when the host's person
     approved the pairing at a local window, or when a device that already acts
@@ -338,20 +351,37 @@
     new device's request. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread mode
-    picker, Default modes, starting a Work or Code thread, tool prompts,
-    Project memory confirmation cards, one-use credential cards and saved-command
-    run approvals, a coordinator's proposed workers, Settings › Extensions and Providers
-    (key entry included), Agent access, and Paired devices; the phone offers
-    Project memory confirmation cards, one-use credential cards, saved-command
-    run approvals, and a coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
+    picker, Default modes (including "Ask again" for retained Project image and
+    video generation choices, and Chat mode generation choices when retained),
+    starting a Work or Code thread, tool prompts, Project memory confirmation
+    cards, one-use credential cards and saved-command run approvals, a
+    coordinator's proposed workers, Code thread Terminal with the Browser grant
+    switch, Browser downloads view and direct "Let agents download files"
+    toggle in the thread Browser panel, Computer settings › Extensions,
+    Providers (key entry and Claude artifacts switch included), Permissions
+    (including Browser uploads and downloads and Recurring downloads), Agent
+    access, and Paired devices; the phone offers Project memory confirmation
+    cards, one-use credential cards, saved-command run approvals, and a
+    coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
     Always allow in this Project on a rememberable tool prompt.
-  - **What stays on the host.** The private listener forwards these to no
-    device, a person-paired one included: the listener's own controls
-    and the rest of the desktop bridge, whose routes answer only the bridge
-    secret a window on the host holds and whose native controls (a folder
-    picker, an external editor) exist only there; a window's own shell (its bootstrap, workspace commands and local sessions); linking a secret store,
-    pointing a key at it (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving or removing command credential bindings, which are acts at the machine; pointing a runtime at an executable, which goes through the host's native file picker; choosing a new skill folder or a local plugin folder, which goes through the host's native folder picker; the replica store and its membership; and the whole host's
-    export, bulk data with no bound for a remote caller. Importing cookies from the host's Keychain into a Browser profile and a server Project's port forward, which listens on the host's own loopback, stay with a window too. Not built yet: the list of ports a server serves, which a preview picks from (`/api/server-project-listeners`), is not open to a person-paired device either. Granting a site login permission in the Browser (`/api/browser/credential-use`) is open to such a device for the page it holds; linking or unlocking the store it reads stays at the machine. Removing a provider together with its key is not offered to a device, which removes the provider and then the key.
+  - **What stays on the host (settled 2026-12-11).** The private listener
+    intentionally keeps these controls host-local — they are not open remote
+    gaps: the listener's own administration and the rest of the desktop bridge,
+    whose routes answer only the bridge secret a local window holds and whose
+    native controls (folder/file pickers, external editor) exist only on the
+    host; a window's own shell (its bootstrap, workspace commands and local
+    sessions); Browser profile management pages and Keychain cookie import;
+    worktree setup; linking a secret store, pointing a key at it
+    (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
+    or removing command credential bindings; pointing a runtime at an
+    executable or choosing a local skill/plugin folder through native pickers;
+    a server Project's host-loopback port forward and listener discovery
+    (`/api/server-project-listeners`); and whole-host export (unbounded bulk
+    host data). Granting a site login permission in the Browser
+    (`/api/browser/credential-use`) is open to a person-paired device for the
+    page it holds; linking or unlocking the store it reads stays at the
+    machine. Removing a provider together with its key is done as two actions
+    from a device (remove the provider, then remove the key).
   - **The journal names the device.** A person-paired device's change is
     journaled with the device as its actor (`remote-device`, its id), resolved
     once from the authenticated principal and never from the request; a local
@@ -855,7 +885,8 @@
       hub role and leave the hub before activation, then explicitly rejoin
       affected members with the new key. Turning a hub role back on is not a
       client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. A roster transition protocol remains unbuilt.
+      an unknown pin. Roster trust migration is retired (maintainer decision,
+      2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.
       If its key was replaced on purpose, pair again from that computer."; a

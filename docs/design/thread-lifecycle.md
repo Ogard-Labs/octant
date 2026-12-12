@@ -538,7 +538,7 @@ already running when the mark lands finishes normally.
 
 ## Delivery and cloud-account scope
 
-**Delivery (publishing to a user-owned `git-branch` destination).** Octant
+**Delivery (publishing to a user-owned `git-branch` destination, built).** Octant
 operates no deployment infrastructure and offers no destination of its own: a
 person configures a `git-branch` destination on a Git remote their checkout
 already owns (backed by the switchable bundled `git-branch-delivery` plugin or
@@ -558,18 +558,17 @@ and pushes directly without a shell or silent force-push using a bounded
 credential handle (`git:host-helper` or a brokered secret reference) that never
 leaks into events, logs, or UI. The dock offers Delivery once a destination is
 enabled (`hasActionableDelivery`), and Code Environment lets the person
-configure destinations on demand.
+configure destinations on demand. Additional non-Git delivery targets remain
+absent until wired with their own artifact observer and per-act approval.
 
-**Machines in the person's own cloud account** (maintainer decision,
-2026-11-14; partly built). A delivery target may also be a machine Octant
-creates in the person's own cloud account, through a credential reference the
-credential broker holds. It appears as a
-[Server Project](server-projects.md#machines-in-the-persons-cloud-account)
-and can be suspended and resumed by the person. A cloud machine target plugin
-does the provider work; every act is the person's, server-enforced and
-journaled, and destroying asks once. Built: the seam and the host lifecycle;
-no target plugin ships. Octant operates no hosted machines of its own; an
-Octant-operated hosted service stays out of scope
+**Machines in the person's own cloud account (built).** A cloud machine target
+plugin creates and manages Ubuntu cloud computers in the person's own cloud
+account through a credential reference the credential broker holds, exposing
+them as [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)
+with suspend, resume, wake-on-open, and confirmed destroy. Boat.dev ships as a
+bundled switchable first-party plugin (`octant.boat/cloud-machine`); every act
+is the person's, server-enforced and journaled. Octant operates no hosted
+machines of its own; an Octant-operated hosted service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
 ## Work fork

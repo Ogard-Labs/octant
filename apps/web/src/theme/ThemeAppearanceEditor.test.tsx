@@ -2,8 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CUSTOM_THEME_PRESET_ID,
   DEFAULT_THEME_SETTINGS,
   decodeAppBackground,
+  decodeThemePresetId,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
@@ -38,14 +40,14 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
-  it("saves a chosen accent colour with dark ink on it, and Blue puts the theme's own back", async () => {
+  it("saves a chosen accent colour with dark ink on it, and Cobalt puts the theme's own back", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();
     const { rerender } = render(
       <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
     );
 
-    expect(screen.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Cobalt" })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: "Clay" }));
     expect(applyPatch).toHaveBeenLastCalledWith({
       semanticOverrides: [
@@ -69,7 +71,7 @@ describe("ThemeAppearanceEditor", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: "Clay" })).toHaveAttribute("aria-checked", "true");
-    await user.click(screen.getByRole("radio", { name: "Blue" }));
+    await user.click(screen.getByRole("radio", { name: "Cobalt" }));
     expect(applyPatch).toHaveBeenLastCalledWith({ semanticOverrides: [] });
   });
 
@@ -518,6 +520,52 @@ describe("handing the theme to a project outside Octant", () => {
       ":root { --octant-workspace: #1e1e1e; }",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("not-a-role");
+  });
+
+  it("tunes built-in preset contrast from 0 to 100 and disables the slider under Increased contrast", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const applyPatch = vi.fn(async () => true);
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
+    );
+    const slider = screen.getByRole("slider", { name: "Preset contrast" });
+    expect(slider).toHaveValue("50");
+    expect(slider).toBeEnabled();
+
+    fireEvent.change(slider, { target: { value: "75" } });
+    expect(applyPatch).toHaveBeenLastCalledWith({ presetContrast: 75 });
+
+    const highContrast = { ...DEFAULT_THEME_SETTINGS, increasedContrast: true };
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...controller(), applyPatch, settings: highContrast, draft: highContrast }}
+      />,
+    );
+    expect(screen.getByRole("slider", { name: "Preset contrast" })).toBeDisabled();
+  });
+
+  it("ships readable default dark Custom seeds across Soft, Standard, and Firm contrast", async () => {
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const applyPatch = vi.fn(async () => true);
+    const settings: ThemeSettings = {
+      ...DEFAULT_THEME_SETTINGS,
+      darkPresetId: decodeThemePresetId(CUSTOM_THEME_PRESET_ID),
+    };
+    render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...controller(), applyPatch, settings, draft: settings }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Firm" }));
+    expect(applyPatch).toHaveBeenCalledWith({
+      customThemeDark: expect.objectContaining({
+        accent: "#58a6ff",
+        contrast: "firm",
+      }),
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("strips photo and preset identifiers when switching Start-screen backdrop to Plain", async () => {

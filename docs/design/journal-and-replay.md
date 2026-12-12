@@ -234,7 +234,7 @@ flowchart LR
   sessions started, and ended per end reason, over the same window
   (`debugSessions`, a version 3 packet, absent when there were none), with
   no session, thread, or Project named; the rule is in
-  [Debugger session rules](language-services.md#debugger-session-rules).
+  [Debugger session rules](debugger.md#debugger-session-rules).
 - **Host health over time.** Once a minute the host samples its own process:
   resident and heap memory, event-loop stalls and slow database statements
   since the previous sample (count and worst), the journal database's size

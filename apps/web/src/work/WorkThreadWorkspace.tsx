@@ -258,6 +258,7 @@ import {
 } from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -844,6 +845,10 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  /** Set when this view runs in a paired browser rather than a local desktop window. */
+  readonly pairedDevice?: boolean;
+  /** True when the host says this paired browser acts as the host's own person (Full). */
+  readonly actsAsHostPerson?: boolean;
   readonly title: string;
   readonly threadId: WorkThreadId;
   /**
@@ -882,6 +887,8 @@ export interface WorkThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
+  readonly terminalSessionClient?: TerminalSessionClient;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
   readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
@@ -1393,11 +1400,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [deliveryChanging, setDeliveryChanging] = useState(false);
   const [confirmArtifacts, setConfirmArtifacts] = useState(false);
   // The account must allow Claude artifacts for the thread to choose them; a
-  // thread that already chose them can always go back to Canvas.
+  // thread that already chose them can always go back to Canvas. On a paired
+  // browser, only a Full host-person session may choose hosted artifacts.
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
     props.readOnly !== true &&
+    (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to
@@ -3721,6 +3730,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 <>
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
+                    {...(props.terminalSessionClient === undefined
+                      ? {}
+                      : { client: props.terminalSessionClient })}
                     {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                     {...(props.windowCapability === undefined
                       ? {}

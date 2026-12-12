@@ -38,8 +38,8 @@ every authority check, and the journal stay on this host; only the thread's
 hands are on the server.
 
 A person can also run Claude Code or Codex itself on the server, signed in
-there, with Octant's window on their own computer (designed, not built;
-[Providers running on the server](#providers-running-on-the-server)). And a
+there, with Octant's window on their own computer
+([Providers running on the server](#providers-running-on-the-server)). And a
 person who wants the server to be a full Octant computer adds it as a hub
 member over SSH, without visiting it
 ([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
@@ -628,7 +628,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
 
 Decided 2026-11-19 (maintainer): a person who does not want Octant installed
 on a server can still run Claude Code or Codex there, as the real CLI, with
-Octant's window on their own computer. Designed, not built.
+Octant's window on their own computer. This placement is available in Code Projects.
 
 - **How it runs.** Octant starts the provider's own process on the server
   over the Project's SSH connection, through a long-lived pipe with no
@@ -1173,9 +1173,11 @@ cannot stand in for the person's answer.
   Boat's API does not report an hourly rate per sandbox, `costPerHour` stays
   absent. Once bound as a Code or Work Server Project (typically `/home/user`),
   Octant Harness, Codex, or Claude Code runs directly on the Boat VM over the
-  pinned `octant-key` SSH connection. Live account verification (create, run an
-  agent turn, suspend/resume, destroy) stays separate from the recorded-API
-  unit tests.
+  pinned `octant-key` SSH connection. Boat.dev wake-on-open for suspended cloud
+  machines is built: opening a bound Boat.dev Server Project wakes a suspended
+  sandbox and re-authorizes its `octant-key` over the pinned API flow. Live
+  account verification (create, run an agent turn, suspend/resume, destroy)
+  stays separate from the recorded-API unit tests.
 
 - **Out-of-process confinement for third-party packages (macOS and Linux).** A
   stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
@@ -1194,7 +1196,7 @@ cannot stand in for the person's answer.
   `cloud-machine-target` packages `host-prohibited` until it has an equivalent
   confined launch class.
 
-**Not built yet** (next slice):
+**Planned in Linear:**
 
 - Out-of-process launch confinement for third-party `cloud-machine-target`
   packages on Windows (macOS Seatbelt and Linux Bubblewrap workers are built).

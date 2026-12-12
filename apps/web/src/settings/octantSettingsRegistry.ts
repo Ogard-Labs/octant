@@ -252,6 +252,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "color colour scheme system light dark theme mode preset octant palette",
         },
         {
+          id: settingId("appearance.scheme.contrast"),
+          label: "Contrast",
+          scope: "app",
+          keywords: "preset contrast slider borders controls muted text soft sharp",
+        },
+        {
           id: settingId("appearance.custom"),
           label: "Custom theme",
           scope: "app",

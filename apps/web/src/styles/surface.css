@@ -1945,7 +1945,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    it stay where they are when the first filter goes on. */
 .filter-menu__count {
   min-width: 1ch;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

@@ -462,7 +462,7 @@ thread on its Agents tab with that child selected. If the window's thread list
 does not hold the parent yet, it reads the list once more and, when the parent
 is still missing, says it could not open the thread rather than doing nothing.
 This pending-request projection lists Work and Code children only; Chat's
-[Agents dock](workspace.md#subagents) does not extend that scope.
+[Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope.
 
 The widget holds no authority. An answer goes through the mode's own command
 with the handle the host listed, the same calls the open thread makes; a
@@ -871,7 +871,8 @@ either a read widget created via **Make a widget** in the gallery's **Yours**
 section using Octant's closed reads, sizes and icons, or a read-only pinned
 Canvas block created via **Pin to Home** on displayable blocks of a saved
 Canvas (never running prototype scripts or actions, and drawing an honest
-unavailable or failed state if the Canvas or block cannot be read).
+unavailable or failed state if the Canvas or block cannot be read;
+[Workspace: New thread and Home](workspace.md#new-thread-and-home)).
 
 ## Needs you across surfaces
 
@@ -1065,7 +1066,7 @@ creating a second environment model. Every create composer shows Environment
 only when more than one host is known. With one host there is nothing to
 choose, so no Environment control or label appears. With several, an existing
 Project's fixed host reads as a label instead of a dropdown. Workspace remains on that rear card after the three primary choices;
-nothing about delivery is asked up front (see [Voice](../../DESIGN.md#voice)). The Project
+nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
 control is one menu: saved Projects to search, then New Project from folder
 and New Project from GitHub repository. Choosing GitHub swaps the menu's body
 for the managed-clone flow in place, so there is no second repository control

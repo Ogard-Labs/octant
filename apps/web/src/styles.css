@@ -25,32 +25,32 @@
   color-scheme: dark;
   color: var(--octant-text-primary);
   background: var(--octant-workspace);
-  --octant-focus-ring: #4d9ec8;
-  --octant-focus: #4d9ec8;
-  --octant-selection: #2c2c2c;
-  --octant-border: #303030;
-  --octant-border-subtle: #303030;
-  --octant-border-strong: #4d4d4d;
-  --octant-app-background: #151515;
-  --octant-workspace: #1a1a1a;
-  --octant-surface: #1a1a1a;
-  --octant-surface-canvas: #1a1a1a;
-  --octant-chrome: #151515;
-  --octant-sidebar: #101010;
-  --octant-sidebar-opaque: #101010;
-  --octant-sidebar-translucent: rgb(16 16 16 / 88%);
-  --octant-sidebar-translucent-subtle: rgb(16 16 16 / 62%);
-  --octant-sidebar-translucent-strong: rgb(16 16 16 / 34%);
+  --octant-focus-ring: #388bfd;
+  --octant-focus: #388bfd;
+  --octant-selection: #242429;
+  --octant-border: #28282d;
+  --octant-border-subtle: #28282d;
+  --octant-border-strong: #43434a;
+  --octant-app-background: #0e0e0f;
+  --octant-workspace: #121214;
+  --octant-surface: #121214;
+  --octant-surface-canvas: #121214;
+  --octant-chrome: #0e0e0f;
+  --octant-sidebar: #0b0b0c;
+  --octant-sidebar-opaque: #0b0b0c;
+  --octant-sidebar-translucent: rgb(11 11 12 / 88%);
+  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 62%);
+  --octant-sidebar-translucent-strong: rgb(11 11 12 / 34%);
   --octant-scrim: #000000;
-  --octant-floating: #232323;
-  --octant-control: #2b2b2b;
-  --octant-surface-muted: #2b2b2b;
-  --octant-control-hover: #333333;
-  --octant-surface-hover: #333333;
-  --octant-control-pressed: #3b3b3b;
-  --octant-surface-selected: #2c2c2c;
-  --octant-surface-raised: #232323;
-  --octant-surface-inset: #111111;
+  --octant-floating: #1b1b1e;
+  --octant-control: #222226;
+  --octant-surface-muted: #222226;
+  --octant-control-hover: #2b2b30;
+  --octant-surface-hover: #2b2b30;
+  --octant-control-pressed: #333338;
+  --octant-surface-selected: #242429;
+  --octant-surface-raised: #1b1b1e;
+  --octant-surface-inset: #080809;
   /* Deeper obsidian surface for embedded developer instruments (Terminal,
      Browser stage, Device stage) so tools stand apart from the reading canvas. */
   --octant-instrument-well: #080808;
@@ -81,19 +81,19 @@
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
-  --octant-text-strong: #dcdcde;
-  --octant-text-primary: #b8b8ba;
-  --octant-text-secondary: #9c9c9f;
-  --octant-text-muted: #858587;
-  --octant-text-faint: #666668;
+  --octant-text-strong: #f5f5f7;
+  --octant-text-primary: #e2e2e6;
+  --octant-text-secondary: #a6a6ae;
+  --octant-text-muted: #82828a;
+  --octant-text-faint: #5c5c64;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-primary-foreground: #141414;
-  --octant-accent: #5b9cf5;
-  --octant-accent-foreground: #141414;
-  --octant-accent-text: #5b9cf5;
-  --octant-divider-strong: #8a8a8a;
+  --octant-primary-foreground: #ffffff;
+  --octant-accent: #1f6feb;
+  --octant-accent-foreground: #ffffff;
+  --octant-accent-text: #58a6ff;
+  --octant-divider-strong: #8a8a92;
   --octant-destructive: #e17d96;
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   /* Soft and flat (see DESIGN.md, "Depth and material"). A surface at rest has
@@ -120,7 +120,7 @@
      (a white ring, a lit top line and a drop), so a float on the recipe in
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
-  --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
+  --octant-shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 76%);
   /* Modal dialogs sit above every in-page and floating layer with a deeper
      grounding drop shadow and no lit inner rim. */
   --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
@@ -167,7 +167,7 @@
   /* The same faces the settings default to, so the first paint before
      settings load is not a different font that swaps a moment later. */
   --octant-ui-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --octant-ui-font-size: 14px;
+  --octant-ui-font-size: 13px;
   --octant-ui-font-weight: 400;
   --octant-editor-font-family:
     "Geist Mono Variable", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono",
@@ -190,37 +190,37 @@
 }
 
 html[data-octant-theme-mode="light"] {
-  --octant-app-background: #fafaf9;
-  --octant-chrome: #fafaf9;
-  --octant-sidebar: #fafaf9;
-  --octant-sidebar-opaque: #fafaf9;
+  --octant-app-background: #f8f8f7;
+  --octant-chrome: #f8f8f7;
+  --octant-sidebar: #f8f8f7;
+  --octant-sidebar-opaque: #f8f8f7;
   --octant-workspace: #ffffff;
   --octant-surface: #ffffff;
   --octant-surface-canvas: #ffffff;
-  --octant-floating: #fdfdfc;
-  --octant-surface-raised: #fdfdfc;
+  --octant-floating: #fcfcfb;
+  --octant-surface-raised: #fcfcfb;
   --octant-control: #f0f0ef;
   --octant-surface-muted: #f0f0ef;
-  --octant-control-hover: #e2e2e1;
-  --octant-surface-hover: #e2e2e1;
-  --octant-control-pressed: #d3d3d2;
+  --octant-control-hover: #e4e4e3;
+  --octant-surface-hover: #e4e4e3;
+  --octant-control-pressed: #d6d6d5;
   --octant-border: #e0e0de;
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-strong: #1f1f21;
-  --octant-text-primary: #4a4a4e;
-  --octant-text-secondary: #58585c;
-  --octant-text-muted: #6e6e72;
-  --octant-text-faint: #a0a0a4;
+  --octant-text-strong: #0d0d0f;
+  --octant-text-primary: #27272a;
+  --octant-text-secondary: #52525b;
+  --octant-text-muted: #6b6b74;
+  --octant-text-faint: #9e9ea7;
   --octant-primary-foreground: #ffffff;
-  --octant-focus-ring: #1f6f96;
-  --octant-focus: #1f6f96;
+  --octant-focus-ring: #0169cc;
+  --octant-focus: #0169cc;
   --octant-selection: #ebebea;
   --octant-surface-selected: #ebebea;
-  --octant-accent: #1f5fc7;
+  --octant-accent: #0169cc;
   --octant-accent-foreground: #ffffff;
-  --octant-accent-text: #1f5fc7;
+  --octant-accent-text: #0169cc;
   --octant-success-surface: #bfd8cc;
   --octant-success-text: #0f6144;
   --octant-warning-surface: #fbe9bd;

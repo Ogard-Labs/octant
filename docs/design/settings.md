@@ -1,6 +1,6 @@
 # Settings
 
-How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings layout](../../DESIGN.md#settings-layout); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
+How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings page](../../DESIGN.md#settings-page); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
 
 ## Settings sheet
 
@@ -311,7 +311,7 @@ Settings is a grouped form page. The shared resizable navigation rail
 stays fixed while one centred, bounded 920px reading column scrolls. A 32–64px
 workspace gutter protects the content at narrower widths. The page title,
 section labels, and row labels have distinct roles; sections stand 24px
-apart ([DESIGN.md: Alignment](../../DESIGN.md#alignment)). Navigation groups use quiet sentence-case labels
+apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
 without hairlines between groups. A section is a label and its one-line
 description over one grouped card of hairline-divided rows (see "Page shell"
 for the kit). Discrete editors and install reviews keep their own boundaries
@@ -383,7 +383,10 @@ part that leaves the computer: it runs only on a button press, says it sends a
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers density (Comfortable or Compact), a Custom preset per mode
+Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+for built-in presets that softens or sharpens borders, controls, and muted text
+while holding readable text above WCAG contrast floors (disabled when Increased
+contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
 built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
 set whose text cannot stay readable is refused with the failing role named), and
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
@@ -460,7 +463,7 @@ does not mean telemetry is off for every provider: some have no switch
 Octant can set. Which guards each provider takes, which providers have none,
 what Octant cannot stop and what a person can do themselves are in the table
 in [Provider runtimes](provider-runtimes.md#provider-channel-switches), and the rule
-in [Decisions and requirements](decisions.md#provider-telemetry-and-self-update-are-the-persons-switches).
+in [Approval policies](approvals.md#approval-policies).
 
 Below them, **Let through under Strict** lists, per provider, the host
 environment variables the person adds to that provider's fixed list under
@@ -484,7 +487,7 @@ lands on its first row, or on the add row while the list is empty. The section
 says that a provider terminal also runs the person's shell startup files,
 which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
-and [Decisions and requirements](decisions.md#octant-adds-no-restrictions-of-its-own-unless-strict-is-on).
+and [Approval policies](approvals.md#approval-policies).
 
 Provider catalog and the Octant Harness model endpoints (rows, detail
 sub-pages, and Add endpoint) follow

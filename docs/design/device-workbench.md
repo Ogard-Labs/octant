@@ -903,7 +903,8 @@ upstream streaming tools (`serve-sim`, `serve-avd`) that Octant vendors as
 pinned, integrity-verified npm releases. Electron main runs them under the
 desktop runtime, never a system Node, and each launch receives only an
 allowlisted environment, never provider keys, tokens, broker credentials, or
-other `OCTANT_*` values. They run unconfined under Octant's signed identity.
+other `OCTANT_*` values. The desktop applies the device-scoped sandbox described
+[above](#managed-device-tools) before launching either streaming tool.
 Automatic updates check the npm registry only when the person turns them on in
 Settings › Computer use › Device tool updates (off by default), and never run an upstream installer
 or lifecycle script. OpenCode's managed copy rides the same channel. Packaging,

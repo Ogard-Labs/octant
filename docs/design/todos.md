@@ -317,8 +317,8 @@ A to-do may be started again; each start adds a link.
 
 ## Delivery plan
 
-1. This specification and its entry in
-   [Decisions and requirements](decisions.md).
+1. This specification and its index entry in
+   [Design index](README.md).
 2. Contracts, domain transitions and the list host's server: events,
    projection, routes, version-checked edits, and refusals for agents,
    routines and peer hosts.

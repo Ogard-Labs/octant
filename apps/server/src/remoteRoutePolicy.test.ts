@@ -2172,6 +2172,45 @@ describe("remote route policy", () => {
     ).toMatchObject({ kind: "allow" });
   });
 
+  it("forwards terminal-session handoff and server-project vitals routes for authenticated product dispatch and rejects invalid methods or queries", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, method: "GET" | "POST") =>
+      routePolicy.inspect(
+        request(path, {
+          method,
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST" ? { body: "{}" } : {}),
+        }),
+      );
+
+    for (const path of ["/api/terminal-sessions/list", "/api/terminal-sessions/history"]) {
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "GET")).toMatchObject({ kind: "reject" });
+      expect(inspect(`${path}?projectId=p1`, "POST")).toMatchObject({ kind: "reject" });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
+
+    const resources =
+      "/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001";
+    expect(inspect(resources, "GET")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+    });
+    expect(inspect("/api/server-projects/resources", "POST")).toMatchObject({ kind: "reject" });
+    expect(classifyProductAction(new Request(`${origin}${resources}`, { method: "GET" }))).toBe(
+      undefined,
+    );
+  });
+
   it("admits paired organization device-code sign-in POST routes while keeping desktop sign-in routes host-local", () => {
     const defaultPolicy = createRemoteRoutePolicy({ origin });
     const sameOriginJson = {

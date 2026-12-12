@@ -82,7 +82,7 @@ with writes limited to the agent's install folder under Strict), journaling the
 outcome, actor, timestamp and sandbox state. Until trusted, the
 agent runs in Octant's sandbox at every level with nothing remembered and
 none of Octant's tools
-([Provider runtimes: Any ACP agent](provider-runtimes.md#any-acp-agent)).
+([Provider runtimes: Any ACP agent](runtime-acp.md#any-acp-agent)).
 
 **npm packages.** A person may type an npm package name, with an optional
 version, range, or dist-tag, in Marketplace or as
@@ -222,9 +222,13 @@ that is not yet effective for the thread is refused and never reaches the model.
   builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
   `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
   beyond the runtime, no fork, a read-only package, one private temporary
-  folder, and a fixed minimal environment.
-  Windows has no extension-process confinement yet, so stored executable
-  components remain `host-prohibited` there
+  folder, and a fixed minimal environment. On Windows, supervised stdio
+  plugin MCP servers and Canvas export workers run under AppContainer and
+  kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
+  closed when the launcher is absent; maintainer decision, 2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
+  while outside provider drivers and third-party cloud-machine workers remain
+  `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
@@ -453,7 +457,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   `OPENCODE_DISABLE_PROJECT_CONFIG`; and for every other ACP agent, whose
   rows' entries become readable and whose refusals below end, with Grok's
   own trust list readable again; maintainer decision, 2026-11-14,
-  [detail](provider-runtimes.md#acp-agents-run-as-themselves)). That
+  [detail](runtime-acp.md#acp-agents-run-as-themselves)). That
   code runs under the provider's own sandbox and the thread's level, and
   Octant reports that it loaded. Every other runtime keeps the rule above.
 

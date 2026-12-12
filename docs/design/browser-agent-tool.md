@@ -562,10 +562,6 @@ expires into a refusal (maintainer decision, 2026-11-13).
 
 ### Recurring upload manifests
 
-Scope hold: upload manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
-
 Settings › Data & storage › Recurring uploads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
@@ -669,9 +665,10 @@ window.
   still receives the file in its private temporary folder first, because the
   size cap and the type sniff need the bytes before they reach the workspace;
   a file over the cap is still stopped; a symbolic link on the path is still
-  refused; and the save is still journaled. A turn on a paired device, which
-  is not at the computer the file would land on, and a routine's manifest,
-  which names its own destination, save nothing this way. Below Full access
+  refused; and the save is still journaled. A turn on a restricted, below-Full,
+  or hub-introduced device, and a routine's manifest, which names its own
+  destination, save nothing this way; a Full person-paired device saves as a
+  local window does. Below Full access
   nothing changes: the file is held, and `download-save` asks under Strict and
   saves with no card outside it (maintainer decision, 2026-12-07).
 - **The person's own download.** A download the person starts in the Browser
@@ -745,9 +742,17 @@ window.
   runtime issued and the server resolves the rest, so no route and no paired
   device can name a host path or save a file. A CLI in a thread terminal and
   Plan mode refuse (`download-needs-a-person`, `plan-mode-read-only`), and
-  such a turn holds no download. A paired device's turn saves as a local
-  window's does (maintainer decision, 2026-11-12; not built yet: today it
-  refuses with `download-needs-this-computer`). A routine's or a subagent's turn follows upload: the question goes
+  such a turn holds no download. A Full person-paired device's turn holds and
+  saves downloads as a local window's does (maintainer decision, 2026-11-12),
+  while restricted, below-Full, and hub-introduced devices remain refused with
+  `download-needs-this-computer`. In a Full person-paired browser, the thread's
+  Browser panel shows the direct "Let agents download files" switch (over
+  `/api/shell/settings`) and the thread's journaled download receipts (over
+  `POST /api/browser/downloads`, admitted only for a local window or Full
+  person-paired device that can open the thread), and Computer settings ›
+  Permissions exposes the full Browser uploads and downloads settings and
+  Recurring downloads manifests; restricted, read-only, and hub-introduced
+  sessions see none of these controls and are refused on the routes. A routine's or a subagent's turn follows upload: the question goes
   to a window that can see the thread, and an unanswered question waits in Needs you and saves nothing until it is answered. A batch cannot hold `download-save`.
 - Rationale: an agent's download is a file written by a page into a folder the
   thread's own file tools and a shell can reach, so below Full access it keeps
@@ -1231,10 +1236,6 @@ The page is the person's as much as the agent's. Neither takes it from the
 other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
-
-Scope hold: download manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring downloads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
@@ -1842,7 +1843,7 @@ Several threads of one Project may each drive their own page at the same time.
   page does not hold up another's click. Actions on the same page still run one
   at a time, in the order they were asked.
 - The person sees the pages in the Project browser dock's tab strip
-  ([Workspace](workspace.md#tool-lifecycles)): page title or
+  ([Workspace](workspace-tool-lifecycles.md)): page title or
   host, the owning thread's title, and an "Agent active" mark. The list is a
   server route (`/api/browser/project-agent-pages`) for a window that holds the
   Project; it names a thread's page only when the window also holds that
@@ -2021,7 +2022,7 @@ outside content like every observation.
 the site, the tool as the page named it and the arguments, and its answer
 covers that call once and is never remembered. At Full access, and outside
 Strict (maintainer decision, 2026-12-07), a call runs without asking, unless it is one [the Full access
-rule](decisions.md#the-full-access-rule)'s existing closed list covers: paying,
+rule](approvals.md#guardrail-levels-and-strict)'s existing closed list covers: paying,
 buying, or sending a message as the person. That entry is recognised in what
 the page declared (the tool's name and description and its parameters' names
 and descriptions name paying, buying, an order or a card, or sending, a

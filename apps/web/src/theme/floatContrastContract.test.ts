@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import {
   contrastRatio,
   DEFAULT_DARK_TOKENS,
@@ -607,6 +607,53 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
     };
     for (const [part, ratio] of Object.entries(scores)) {
       expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+});
+
+function collectStylesheets(dir: string): ReadonlyArray<string> {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectStylesheets(full));
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+describe("web accent text contrast", () => {
+  it("routes all CSS color declarations through the readable accent-fg role instead of the fill token", () => {
+    const offenders: string[] = [];
+    for (const file of collectStylesheets(src)) {
+      const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      if (/(?:^|[;{\s])color:\s*[^;]*var\(--oct(?:ant)?-accent(?:\)|,)/m.test(css)) {
+        offenders.push(relative(src, file));
+      }
+    }
+    expect(offenders).toEqual([]);
+
+    for (const [scheme, tokens] of [
+      ["dark", DEFAULT_DARK_TOKENS],
+      ["light", DEFAULT_LIGHT_TOKENS],
+    ] as const) {
+      const accentText = tokens["accent-text"];
+      const workspace = tokens.workspace;
+      const floating = tokens.floating;
+      expect(accentText, `${scheme} accent-text`).toBeDefined();
+      expect(workspace, `${scheme} workspace`).toBeDefined();
+      expect(floating, `${scheme} floating`).toBeDefined();
+      if (accentText === undefined || workspace === undefined || floating === undefined) continue;
+      expect(
+        contrastRatio(accentText, workspace),
+        `${scheme} accent-text on workspace`,
+      ).toBeGreaterThanOrEqual(TEXT);
+      expect(
+        contrastRatio(accentText, floating),
+        `${scheme} accent-text on floating`,
+      ).toBeGreaterThanOrEqual(TEXT);
     }
   });
 });
