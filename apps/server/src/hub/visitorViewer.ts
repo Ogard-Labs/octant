@@ -14,7 +14,6 @@ const SCRIPT = String.raw`
   const main = document.getElementById("thread");
   const status = document.getElementById("status");
   const title = document.getElementById("title");
-  const form = document.getElementById("comment");
   const linkId = location.pathname.split("/")[2] || "";
   const secret = new URLSearchParams(location.hash.slice(1)).get("k");
   const say = (text) => { status.textContent = text; };
@@ -27,22 +26,6 @@ const SCRIPT = String.raw`
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
   });
-  const remember = async (key, value) => {
-    const db = await store();
-    await new Promise((resolve) => {
-      const put = db.transaction("keys", "readwrite").objectStore("keys").put(value, key);
-      put.onsuccess = resolve;
-      put.onerror = resolve;
-    });
-  };
-  const recall = async (key) => {
-    const db = await store();
-    return new Promise((resolve) => {
-      const request = db.transaction("keys").objectStore("keys").get(key);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(undefined);
-    });
-  };
   // The spoke binds the first key that opens the link, so the key this page
   // signs with must be the one the browser keeps. A fresh pair is made first,
   // then one read-write transaction takes the stored pair or stores the fresh
@@ -93,7 +76,7 @@ const SCRIPT = String.raw`
       item.className = "message " + message.role;
       const who = document.createElement("p");
       who.className = "who";
-      who.textContent = message.role === "agent" ? "Agent" : message.role === "visitor" ? "Visitor" : "Owner";
+      who.textContent = message.role === "agent" ? "Agent" : "Owner";
       const text = document.createElement("p");
       text.className = "text";
       text.textContent = message.text;
@@ -110,7 +93,7 @@ const SCRIPT = String.raw`
     403: "This link is open in another browser, or at another address.",
     404: "This link does not exist.",
     401: "This link could not be checked. Make sure this device's clock is set correctly, then reload.",
-    // A member's entrance carries opens and comments but not the live thread.
+    // A member's entrance cannot show the live thread.
     501: "This address cannot show the live thread. Ask the owner for their hub's address.",
   };
   const ended = async (response) => {
@@ -190,9 +173,7 @@ const SCRIPT = String.raw`
         history.replaceState(null, "", location.pathname);
       }
       if (answer.status !== 200) return say(answer.final);
-      await remember("scope:" + linkId, answer.scope);
     }
-    if ((await recall("scope:" + linkId)) === "comment") form.hidden = false;
     let wait = 3000;
     for (;;) {
       const end = await follow().catch(() => undefined);
@@ -201,33 +182,6 @@ const SCRIPT = String.raw`
       wait = Math.min(wait * 2, 60000);
     }
   };
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const field = form.querySelector("textarea");
-    const text = field.value.trim();
-    if (text === "") return;
-    const path = "/v/" + linkId + "/comments";
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { ...(await signed("POST", path)), "content-type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    const note = form.querySelector(".note");
-    // A 429 is either the hub's rate limit or a full inbox the owner has not
-    // read yet; only the first goes away by waiting a minute.
-    const refusal = response.ok
-      ? undefined
-      : await response.json().then((body) => body && body.error, () => undefined);
-    note.textContent = response.ok
-      ? "Sent to the owner. It reaches the thread only if they choose to send it."
-      : refusal === "comments-full"
-        ? "The owner has not read your earlier comments yet. Send this once they have."
-        : response.status === 429
-          ? "Too many comments at once. Wait a minute, then send it again."
-          : "The owner is not taking comments right now.";
-    if (response.ok) field.value = "";
-  });
 
   run().catch(() => say("This browser cannot keep the key this link needs. Private browsing may be the cause."));
 })();
@@ -240,7 +194,7 @@ const STYLE = `
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header, main, form { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+header, main { max-width: 760px; margin: 0 auto; padding: 0 16px; }
 header { padding-top: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 h1 { font-size: 20px; margin: 0 0 4px; overflow-wrap: anywhere; }
 #status { color: var(--muted); margin: 0; font-size: 13px; }
@@ -249,11 +203,6 @@ main { padding-top: 16px; padding-bottom: 24px; display: grid; gap: 12px; }
 .message.person { border-left: 3px solid var(--accent); }
 .who { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-form { padding-bottom: 32px; display: grid; gap: 8px; }
-[hidden] { display: none !important; }
-textarea { width: 100%; min-height: 84px; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-button { justify-self: start; font: inherit; font-weight: 600; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-.note { margin: 0; color: var(--muted); font-size: 13px; }
 footer { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 12px; }
 `;
 
@@ -277,12 +226,6 @@ export function visitorViewer(): HubVisitorViewer {
 <body>
 <header><h1 id="title">Shared thread</h1><p id="status" role="status">Opening…</p></header>
 <main id="thread" aria-live="polite"></main>
-<form id="comment" hidden>
-<label for="comment-text">Comment for the owner</label>
-<textarea id="comment-text" maxlength="4000"></textarea>
-<button type="submit">Send to the owner</button>
-<p class="note" role="status"></p>
-</form>
 <footer>Shared from Octant. You can read this thread; you cannot act on it.</footer>
 </body>
 </html>`;

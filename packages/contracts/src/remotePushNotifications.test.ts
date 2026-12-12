@@ -6,7 +6,6 @@ import {
   decodePushMessageV2,
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
-  decodeRemotePushMoveWaitingDeliveryRecordedV1,
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   decodeRemotePushStatusV1,
@@ -169,15 +168,6 @@ describe("remotePushNotifications", () => {
     expect(() =>
       decodeRemotePushDeliveryRecordedV1({ ...delivery, title: "Approval needed" }),
     ).toThrow();
-
-    expect(
-      decodeRemotePushMoveWaitingDeliveryRecordedV1({
-        hostId,
-        deviceId,
-        outcome: "delivered",
-        recordedAt: "2026-11-09T12:00:00.000Z",
-      }).outcome,
-    ).toBe("delivered");
 
     expect(
       decodeRemotePushDeviceJoinedDeliveryRecordedV1({

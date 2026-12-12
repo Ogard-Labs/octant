@@ -25,17 +25,28 @@ as a user service, wake/push services, webhooks, read-only visitor links, and
 the end-to-end encrypted device relay stay supported; the following
 multi-member complexity is **retired** rather than open work:
 
-- **Multi-member hub delegation** (spoke-to-spoke delegated Work/Code turns).
-- **Cross-member thread moving** (moving active threads between hub members).
-- **Visitor-link comment posting into threads** (visitor links stay read-only).
+- **Multi-member hub delegation** (spoke-to-spoke delegated Work/Code turns),
+  removed from the runtime.
+- **Cross-member thread moving and handovers** (moving active threads between
+  hub members, Prepare to shut down, and handover continuation), removed from
+  the runtime.
+- **Visitor-link comment posting into threads** (visitor links stay read-only),
+  removed from the runtime.
 - **Roster trust migration** across rotated TLS keys
   ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
 - **Boot-without-login Mac daemons** (macOS runs as a user launchd agent after
-  sign-in; boot-time LaunchDaemons are retired).
+  sign-in; boot-time LaunchDaemons are retired and removed from the CLI).
+
+Historical SQLite journal rows for retired delegation, thread-move, handover,
+push-move-waiting, and hub-membership audit events remain registered as
+replay-safe no-ops so existing host journals boot cleanly without quarantine,
+and historical delegated thread ids continue to withhold host-wide person
+memory. Existing `hub-state.json` files containing retired `acceptMovedThreads`,
+`visitors.comments`, or `"comment"` visitor links strip those fields on load
+without wiping the hub or its read-only links.
 
 Existing sections below retain their anchors and document the underlying hub,
-pairing, owner-device, wake, push, webhook, and device-relay mechanics. Planned
-linked-machine simplification work is tracked in Linear.
+pairing, owner-device, wake, push, webhook, and device-relay mechanics.
 
 Earlier design baseline (approved 2026-10-28; hub role, joining, phone guests,
 and owner devices built): a host can act as hub, make a join code, approve and
@@ -74,9 +85,7 @@ prompt has not been run. The wake service is built (the hub's own
 switch, spokes reporting opaque routine times, the Wake-on-LAN packet and signed
 nudge, standbys holding the times), read narrowly as the last item of slice 8
 records; it has run only between hosts on loopback with a fake socket, and a real
-Wake-on-LAN wake of a sleeping Mac has not been tried. Delegation is
-built for Work Projects, including an agent's own helper request that names a
-member, read narrowly as the last item of the delivery plan's slice 6 records. Failover is built (a named standby, member switching, stand-in,
+Wake-on-LAN wake of a sleeping Mac has not been tried. Failover is built (a named standby, member switching, stand-in,
 step-down with merge-back, and promotion, which spokes that ticked Standby
 follow without a person), read narrowly as the last item of
 slice 7 records; it has run only between hosts on loopback, with the hub
@@ -174,10 +183,9 @@ in a browser at its Tailscale name. After that:
    an agent on one member hands Code work to another as it hands Work today
    ([The hub coordinates](#the-hub-coordinates-each-member-runs-its-own-work));
 10. the person shares one thread with someone who has no Octant and no
-    tailnet through a visitor link that is read-only or comment-only,
-    expires, and can be revoked; the visitor follows the thread live in a
-    browser, and a visitor's comment waits until the person sends or
-    dismisses it ([Visitor links](#visitor-links));
+    tailnet through a read-only visitor link that expires and can be revoked;
+    the visitor follows the thread live in a browser
+    ([Visitor links](#visitor-links));
 11. an outside service (GitHub, a script) POSTs a signed request to a URL on
     the hub, which starts a routine on the spoke that owns it, waking that
     spoke first when it sleeps ([Webhook triggers](#webhook-triggers));
@@ -216,10 +224,10 @@ member-to-member request stay on the private network.
 | Owner device     | A member the person marked as their own. On a host that honors owners and lists it, and that it was never paired with, it acts with the powers of a window there, with no unlock unless the person requires one of it; a device paired with a host needs neither the mark nor the unlock on that host |
 | Unlock           | A signature from a key the device's platform uses only after the person proves presence (biometrics, device passcode, or a passkey with user verification)                                                                                                                                            |
 | Introduction     | The hub vouching, through the signed roster, that a name belongs to an identity key and listener pin, so a receiver can check who is knocking. What the member may then do is the receiver's peer grant                                                                                               |
-| Public entrance  | A separate listener on the hub with a closed route table (visitor page, visitor stream, visitor comments, webhook receipt, device relay, health), reached from the internet only through a front. Off by default ([Public entrance](#public-entrance))                                                |
+| Public entrance  | A separate listener on the hub with a closed route table (visitor page, visitor stream, webhook receipt, device relay, health), reached from the internet only through a front. Off by default ([Public entrance](#public-entrance))                                                                  |
 | Front            | What carries internet traffic to the public entrance: the hub's built-in Tailscale Funnel switch, or a tunnel or proxy the person runs themselves (decision H29)                                                                                                                                      |
 | Visitor          | Someone outside the roster who opens a visitor link in a browser. Not a member and not a guest: a guest is the person's own phone or browser (decision H31)                                                                                                                                           |
-| Visitor link     | A link the spoke that owns a thread signs, letting one browser read that thread (and, if it allows, comment) until it expires or is revoked                                                                                                                                                           |
+| Visitor link     | A link the spoke that owns a thread signs, letting one browser read that thread (read-only) until it expires or is revoked                                                                                                                                                                            |
 | Webhook endpoint | A URL on the public entrance bound to one routine on one spoke, with a secret the spoke mints, that an outside service POSTs signed deliveries to                                                                                                                                                     |
 | Device relay     | The public entrance's end-to-end encrypted channel that carries a person's own paired device to one of their hosts without the tailnet (decision H36)                                                                                                                                                 |
 
@@ -366,8 +374,8 @@ the CLI. The hub depends on that:
     and SHA-256/P1363 signatures; transfer buffers are erased after import.
     Restarts and concurrent first-use preserve the existing key. Missing native
     roster storage refuses on Windows before ordinary-file operations.
-    The three mutable authority records, `hub/hub-state.json`,
-    `hub/delegations.json` and `hub/tailscale-certificate.json`, use closed native
+    The two mutable authority records, `hub/hub-state.json` and
+    `hub/tailscale-certificate.json`, use closed native
     storage ports on this same physical profile. Their domain schemas, history
     retention and positive-missing defaults stay owned by their existing stores.
     Corrupt UTF-8, invalid JSON/schema, unsafe records and I/O failures refuse;
@@ -3679,7 +3687,7 @@ Its rules:
   refused while fronts are listed, and fronts while Funnel is on. It never
   binds a wildcard, LAN, or public address.
 - **A closed route table.** The visitor page and its assets, the visitor
-  stream, visitor comments, webhook receipt, the device relay, and health.
+  stream, webhook receipt, the device relay, and health.
   Every other path answers 404, and a known path with another method answers
   405 without reading the body. Webhook receipt takes GET, POST, PUT and
   PATCH for every scheme, since senders sign each of them; HEAD never starts
@@ -3697,7 +3705,7 @@ Its rules:
   creates and revokes its links and endpoints, checks every visitor fetch,
   and owns runs, claims, and dedupe in its own journal. The hub holds only
   ids, spoke-signed grants, sealed secrets, the delivery queue, and counts.
-- **Outside content.** Visitor text and webhook payloads taint the thread
+- **Outside content.** Webhook payloads taint the thread
   they reach and are never instructions or grants.
 - **The front.** Settings › Public entrance and `octant hub public`
   turn the Funnel switch on, which runs
@@ -3716,7 +3724,7 @@ Its rules:
 - **Every member forwards to the acting hub.** A member whose own entrance is
   on and that is not the acting hub forwards each request unchanged to the
   acting hub over the pinned private transport; only the acting hub serves
-  (decision H30). A visitor's open, stream, and comments are the exception:
+  (decision H30). A visitor's open and stream are the exception:
   a member's entrance answers them 501 itself rather than forward them
   ([Visitor links](#visitor-links)), so a front that sends a visitor to a
   member's connector shows the viewer's "ask for the hub's address" page
@@ -3732,8 +3740,8 @@ Its rules:
   most 24 hours while its spoke is away. A visitor link expires after 24
   hours by default and 7 days at most, and is bound to the first browser that
   opens it with its secret, which the spoke itself checks before it binds
-  (decision H35). Each browser key on a link takes 120 requests and 10
-  comments a minute and holds at most 4 of the entrance's 64 streams, so
+  (decision H35). Each browser key on a link takes 120 requests a minute and
+  holds at most 4 of the entrance's 64 streams, so
   someone who saw only a link id cannot spend the visitor's allowance; a
   stream ends when the hub's visitor switch goes off or the host stops
   acting as hub.
@@ -3746,7 +3754,7 @@ them too (slice 26). In the window, Share with
 visitor sits on the Computer card of the thread's Environment tool, shown
 only for a thread on this computer in a local desktop window and only for a
 kind of thread the visitor-link contract names; it opens a dialog, loaded as
-its own chunk, with the thread's links and the Requests waiting on them.
+its own chunk, with the thread's read-only links.
 Sharing publishes the link to the hub this computer joined. In its answer to a
 spoke's grant list, over the pinned, signed hub link, the acting hub names its
 public origin while its visitor switch and entrance are on, remote access is
@@ -3763,24 +3771,18 @@ restart it shows the path until the hub answers again; saving it would make an
 older build, which reads the hub state strictly, drop all of it on rollback. A
 whole link is never built from this computer's own Funnel address, which would
 name a host that never receives it.
-A sent request's framed comment stays in the
-dialog even when the links cannot be read again.
-While it is open and the window is shown, the dialog reads the links and
-requests again 15 seconds after the last read ends, so a request a visitor
-posts appears without reopening it; a dialog that opens in a hidden window
-first reads when the window is shown; reads never overlap, and a failed one
-keeps the last good view, with Send, Dismiss and Stop sharing held back
-until a read succeeds. A new link, and a sent request's comment, are
-shown once: until the person presses its Done, the window offers no Make link
-or Send that would put another in its place. Stopping the shown link clears
-it.
+While it is open and the window is shown, the dialog reads the links again 15
+seconds after the last read ends; a dialog that opens in a hidden window first
+reads when the window is shown; reads never overlap, and a failed one keeps the
+last good view, with Stop sharing held back until a read succeeds. A new link
+is shown once: until the person presses its Done, the window offers no Make
+link that would put another in its place. Stopping the shown link clears it.
 Settings › Public entrance › Visitor links lists every link and holds the
 hub's switch. The thread list's menu has no Share item: the main chunk has
-no room for one (`scripts/initial-renderer-budget.json`). A Request card
-inside the transcript itself is not built yet.
+no room for one (`scripts/initial-renderer-budget.json`).
 
 - **Sharing.** In a thread's Share menu on the spoke that owns it, **Share
-  with visitor** makes a read-only or comment-only link with an expiry, and
+  with visitor** makes a read-only link with an expiry, and
   **Stop sharing** revokes it. The spoke signs the link's grant with its host
   identity key (decision H32); the hub and standbys check the signature
   against the roster's key for that spoke, and the spoke checks revocation
@@ -3838,11 +3840,11 @@ inside the transcript itself is not built yet.
   A visitor never answers an approval, changes the model or mode, or acts on
   the thread.
 - **Ends.** A link ends when it expires, is revoked, or its thread is
-  archived or moves to another member. A spoke refuses to share a thread it
+  archived. A spoke refuses to share a thread it
   cannot find or one already archived, and while its person pauses remote
   access it answers no visitor.
 - **Streams through the hub's own entrance.** A member's entrance answers a
-  visitor's open, stream, and comments 501 without forwarding them: the live
+  visitor's open and stream 501 without forwarding them: the live
   stream does not cross members yet, and an open there would bind the link
   to a key only that origin keeps. The viewer then says to ask for the hub's
   address and leaves the secret in the address bar; a front for visitor
@@ -4466,24 +4468,20 @@ Firebase credentials on every spoke:
 
 ### Journal and authority boundaries
 
-| Item                                              | Owner and journal                                                                                                         | Never                                                                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Threads, turns, approvals, Done                   | The spoke that runs them                                                                                                  | Mirrored into the hub's journal                                                                             |
-| Joining, hub grant, peer grants, leave            | The member, locally or by an owner's unlocked act                                                                         | Changed by the hub or a peer                                                                                |
-| Roster, standby order, removal                    | The hub; a standby adds and removes while standing in                                                                     | Changed in standby order by a standby                                                                       |
-| Delegation request and result reference           | The delegating spoke (A)                                                                                                  | Treated as authority on B                                                                                   |
-| Delegated thread                                  | The receiving spoke (B), principal `peer:A`                                                                               | Approvable from A or the hub                                                                                |
-| A thread action from another member               | The receiving member (B), checked against A's grant, its level and its fence; recorded on both                            | Carried by the hub; queued for a member that does not answer; a message or title in either record           |
-| A moved thread                                    | The source until the destination commits, then the destination, as the person's own thread (owner device, `owner-unlock`) | Able to take turns on two hosts unless the person chose Take back or Activate anyway; journaled as `peer:A` |
-| A handover                                        | The source until a destination reports it continued, then the destination's new thread                                    | Carried by the hub; a credential or an absolute path in its note                                            |
-| Wake times (routine id, next time, hardware addr) | The hub and standbys, rebuilt from spoke reports                                                                          | Holds the routine's prompt, Project, or profile                                                             |
-| Push messages in transit                          | Not journaled on the hub; counts and failure category only                                                                | Stored with message text or tokens; sent without re-checking free-text fields                               |
-| Visitor links (grant, revocation, binding)        | The spoke that owns the thread; the hub and standbys hold the spoke-signed grant                                          | Created, widened, or revived by the hub                                                                     |
-| Visitor comment requests                          | The spoke, as a Request; Send or Dismiss by the person                                                                    | Delivered without the person's Send; treated as instructions                                                |
-| Webhook endpoints, secrets, claims, and runs      | The spoke that owns the routine; dedupe by delivery id in its journal                                                     | Run twice for one delivery id; given more authority by a payload                                            |
-| Webhook delivery queue                            | The acting hub, counts and failure category only; held up to 24 hours                                                     | Journaled with its payload on the hub                                                                       |
-| Device relay traffic                              | Not journaled on the hub; counts only. The host journals the device's requests as it does today                           | Readable by the hub or the front                                                                            |
-| Credentials                                       | The broker of each host that holds them                                                                                   | Copied except by an owner's unlocked act; journaled                                                         |
+| Item                                              | Owner and journal                                                                                                        | Never                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Threads, turns, approvals, Done                   | The spoke that runs them                                                                                                 | Mirrored into the hub's journal                                                                   |
+| Joining, hub grant, peer grants, leave            | The member, locally or by an owner's unlocked act                                                                        | Changed by the hub or a peer                                                                      |
+| Roster, standby order, removal                    | The hub; a standby adds and removes while standing in                                                                    | Changed in standby order by a standby                                                             |
+| A thread action from another member               | The receiving member (B), checked against A's grant, its level and its fence; recorded on both                           | Carried by the hub; queued for a member that does not answer; a message or title in either record |
+| Retired delegation / move / handover history      | Replayed as registered no-ops from existing SQLite journals; historical delegated thread ids still exclude person memory | Quarantining startup or failing journal compatibility checks                                      |
+| Wake times (routine id, next time, hardware addr) | The hub and standbys, rebuilt from spoke reports                                                                         | Holds the routine's prompt, Project, or profile                                                   |
+| Push messages in transit                          | Not journaled on the hub; counts and failure category only                                                               | Stored with message text or tokens; sent without re-checking free-text fields                     |
+| Visitor links (grant, revocation, binding)        | The spoke that owns the thread; the hub and standbys hold the spoke-signed read-only grant                               | Created, widened, or revived by the hub; accepting visitor comments                               |
+| Webhook endpoints, secrets, claims, and runs      | The spoke that owns the routine; dedupe by delivery id in its journal                                                    | Run twice for one delivery id; given more authority by a payload                                  |
+| Webhook delivery queue                            | The acting hub, counts and failure category only; held up to 24 hours                                                    | Journaled with its payload on the hub                                                             |
+| Device relay traffic                              | Not journaled on the hub; counts only. The host journals the device's requests as it does today                          | Readable by the hub or the front                                                                  |
+| Credentials                                       | The broker of each host that holds them                                                                                  | Copied except by an owner's unlocked act; journaled                                               |
 
 Hub and spoke membership state (the hub's roster and members, and a spoke's
 hub link, grant, and roster) lives in one file in the Octant data folder that
@@ -4576,20 +4574,20 @@ choice to the design, the design's recommendation was taken.
 | H32 | Who signs a visitor link?                                                                                       | The spoke that owns the thread, with its host identity key. The hub and standbys verify it against the roster's key, and the spoke checks revocation on every fetch (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke (or an agent gives by secret-card handle, never by value), and is deduped by the event id from its signed body. A signed-body `hmac-sha256` endpoint takes a minted or pasted secret and the sender's header, encoding and prefix; the hub mints its delivery id and only the routine's replay key dedupes it (2026-12-08). Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                             |
 | H34 | How much may a run a webhook starts do?                                                                         | The level its routine was given, as any routine, Full access included; Ask first with none (2026-11-26, amended 2026-12-07; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 1 MiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 1 MiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link is read-only, expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; comments retired 2026-12-11; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                 |
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |
 | H37 | How does Settings show machine connections, and how does a window read a linked thread before pairing directly? | Settings › Remote access shows a connections map and keyboard-accessible list derived from this computer, its registry, and the hub roster, separating transport path (LAN or Tailscale) from trust reason (`Paired by you` or `Introduced by the hub`) and drawing peer edges unmeasured as `Both in the hub`. Dragging or multi-selecting starts existing local pairing or hub join-code flows only when one end is this computer, never a remote join. Reading a thread before direct pairing stays a direct session for computers in the same hub (never relayed), opens in read-only Watching mode with Connect to reply (ordinary pairing with origin/pin check and comparison code) when outside `Act`, and keeps today's read-only Code transcript access when `Act` is unticked, documented as an accepted residual risk (2026-11-28; built, two real machines on Tailscale owed as a maintainer check) |
-| H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes, the unlock requirement and a thread move's ticket keep their own unlock (maintainer decision, 2026-11-30)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes and the unlock requirement keep their own unlock (maintainer decision, 2026-11-30; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | H39 | Does an owner computer's desktop window act as the person on the person's other computers?                      | Yes, on each host that lists that computer as an owner, by the same rule as an owner device, judged for that computer. At each admission the window presents a five-minute note its own computer signs; each host checks it against its own owner list, never the roster or the hub's word. The hub's and a standby's own windows stay guests (maintainer decision, 2026-12-01)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H14 | Does a host fetch its own Tailscale certificate for the web app?                                                | Yes, on the hub and on each spoke a browser reaches directly, through the local Tailscale daemon, off until the person turns it on after the certificate-transparency note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy, owner changes and a thread move's ticket need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session)                                                                                                                                                                                                                                                                                                                                                                   |
+| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                         |
 | H19 | Which thread moves are in scope?                                                                                | Retired 2026-12-11 under the one-person linked-machine model: cross-member thread moving is retired; Code work continues across computers via Git branches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| H20 | What authorizes a move on the destination?                                                                      | The destination's Move in peer-grant item, which is in the full-member grant. With an owner device's own fresh unlock the moved thread is the person's own thread there; without one it arrives as the source's grant allows, below Full access limited to the source member until a person there makes it theirs (maintainer decision, 2026-12-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| H21 | What happens to the source's copy?                                                                              | It is erased through the ordinary thread purge once the destination commits, and its tombstone points to the destination                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| H22 | Is a move limited in size?                                                                                      | No. Attachments, original inputs, captures, owned Canvases, and a Code thread's whole branch and uncommitted work travel whatever their size; ignored files never do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| H23 | What happens when a move cannot finish?                                                                         | There is no file export. A Code thread hands over: everything is committed to its branch with a generated note, pushed when there is a remote, and continued from that branch on another computer. Chat and Work threads stay where they are, and every failed move shows an explicit error with its reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| H20 | What authorizes a move on the destination?                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H21 | What happens to the source's copy?                                                                              | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H22 | Is a move limited in size?                                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H23 | What happens when a move cannot finish?                                                                         | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 On 2026-11-19 the maintainer settled H26 and its terms: the release workflows
 sign and publish the headless builds, which carry their own Bun; Octant never
@@ -4646,9 +4644,10 @@ it. The invariants every slice must keep testable: the spoke is the only
 authority over its threads; the hub principal is refused outside its grant;
 no approval, credential, or sandbox change can come from the hub, a standby,
 or a peer; owner powers need a fresh unlock and never reach an agent or
-routine; results from another spoke are data; a moved thread takes turns on one host at
-a time unless the person chooses otherwise, is the person's own there only with an owner's own fresh unlock,
-and leaves the source only after the destination commits; joining happens only
+routine; existing SQLite journals holding retired delegation, thread-move,
+handover, push-move-waiting, or hub-membership events replay cleanly with zero
+quarantined projections, and legacy `hub-state.json` files drop retired fields
+without wiping the hub or read-only visitor links; joining happens only
 over a private network; the hub runs and serves the web app with no desktop window; and every hub service is off until the person turns it on.
 
 The public entrance adds these: no private, pairing, administration, or
@@ -4657,8 +4656,8 @@ nothing opens until the hub's switch, the spoke's Public or Relay item, and
 the link, endpoint, or device are all on, and Pause closes it (server
 tests); a signed delivery starts its routine once, and an unsigned, stale, or
 replayed one starts nothing; a webhook run runs at its routine's level; a
-revoked or expired link stops on the next fetch on every hub; a comment-only
-visitor cannot answer an approval; a standing-in standby serves both
+revoked or expired link stops on the next fetch on every hub; visitor links are
+read-only and refuse comment posting; a standing-in standby serves both
 features and the hand-back loses and repeats no delivery (a three-host
 loopback smoke); and a relayed device's pin is checked end to end. The live
 checks (a real Funnel URL from mobile data, a real GitHub delivery, a visitor

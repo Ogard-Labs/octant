@@ -32,24 +32,6 @@ describe("native application menu", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("offers Prepare to shut down just above Quit when the desktop can move threads", () => {
-    const onPrepareToShutDown = vi.fn();
-    const template = buildApplicationMenuTemplate({
-      appName: "Octant",
-      onOpenSettings: vi.fn(),
-      onPrepareToShutDown,
-      onQuit: vi.fn(),
-      developerTools: true,
-      onViewCommand: vi.fn(),
-    });
-    const items = Array.isArray(template[0]?.submenu) ? template[0].submenu : [];
-    const labels = items.map((item) => item.label);
-    const prepare = items.find((item) => item.label === "Prepare to shut down…");
-    expect(labels.indexOf("Prepare to shut down…")).toBe(labels.indexOf("Quit Octant") - 1);
-    prepare?.click?.({} as never, {} as never, {} as never);
-    expect(onPrepareToShutDown).toHaveBeenCalledOnce();
-  });
-
   it("marks menu quit as interactive so the active-work confirmation can show", () => {
     const onQuit = vi.fn();
     const template = buildApplicationMenuTemplate({
@@ -239,14 +221,12 @@ describe("Windows and Linux menu", () => {
     }
   });
 
-  it("moves Settings, Prepare to shut down and the guarded Quit into File", () => {
+  it("moves Settings and the guarded Quit into File", () => {
     const onOpenSettings = vi.fn();
-    const onPrepareToShutDown = vi.fn();
     const onQuit = vi.fn();
     const template = buildWindowsLinuxMenuTemplate({
       appName: "Octant",
       onOpenSettings,
-      onPrepareToShutDown,
       onQuit,
       developerTools: false,
       onViewCommand: vi.fn(),
@@ -256,19 +236,16 @@ describe("Windows and Linux menu", () => {
     expect(item("Settings…")?.accelerator).toBe("CommandOrControl+,");
     expect(file.map((entry) => entry.label).filter(Boolean)).toEqual([
       "Settings…",
-      "Prepare to shut down…",
       "Close",
       "Quit Octant",
     ]);
     item("Settings…")?.click?.({} as never, {} as never, {} as never);
-    item("Prepare to shut down…")?.click?.({} as never, {} as never, {} as never);
     item("Quit Octant")?.click?.(
       {} as never,
       {} as never,
       { triggeredByAccelerator: true } as never,
     );
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    expect(onPrepareToShutDown).toHaveBeenCalledOnce();
     expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
   });
 

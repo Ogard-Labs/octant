@@ -391,25 +391,6 @@ export const RemotePushDeliveryRecordedV1 = Schema.Struct({
 export type RemotePushDeliveryRecordedV1 = typeof RemotePushDeliveryRecordedV1.Type;
 
 /**
- * One receipt per held-move notification to one device. It names no thread
- * and no move: the move's wait lives in memory only, so its id would point at
- * nothing once the wait ends.
- */
-export const REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES = {
-  recorded: "remote.push-move-waiting-delivery-recorded@1",
-} as const;
-
-export const RemotePushMoveWaitingDeliveryRecordedV1 = Schema.Struct({
-  hostId: StableHostId,
-  deviceId: DeviceId,
-  outcome: RemotePushDeliveryOutcome,
-  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
-  recordedAt: UtcTimestamp,
-});
-export type RemotePushMoveWaitingDeliveryRecordedV1 =
-  typeof RemotePushMoveWaitingDeliveryRecordedV1.Type;
-
-/**
  * One receipt per new-device notification to one device, keyed by the alert
  * it told of. It names neither the new device nor its address: those live in
  * the alert, never in the journal.
@@ -462,10 +443,6 @@ export const decodeHostPushSenderChangedV1 = Schema.decodeUnknownSync(
 );
 export const decodeRemotePushDeviceJoinedDeliveryRecordedV1 = Schema.decodeUnknownSync(
   RemotePushDeviceJoinedDeliveryRecordedV1,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeRemotePushMoveWaitingDeliveryRecordedV1 = Schema.decodeUnknownSync(
-  RemotePushMoveWaitingDeliveryRecordedV1,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeRemotePushDeliveryRecordedV1 = Schema.decodeUnknownSync(

@@ -10,7 +10,6 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
-  decodeDelegationAcceptingRequest,
   decodeConfirmNewMembersRequest,
   decodeHubAcceptNewHubRequest,
   decodeHubActProjectsRequest,
@@ -38,7 +37,6 @@ import {
   decodeHubPublicStandbyServeRequest,
   decodeHubPublicAddressRequest,
   decodeHubWebhookCreateRequest,
-  decodeHubVisitorCommentRequest,
   decodeHubVisitorLinkRequest,
   decodeHubVisitorShareRequest,
   decodeHubVisitorSwitchRequest,
@@ -52,7 +50,6 @@ import {
   decodeHubStandbyOrderRequest,
   decodeHubWakeHardwareAddressRequest,
   decodeHubWakeSwitchRequest,
-  decodeHubAcceptMovedThreadsRequest,
   decodeOwnerAdditionRequest,
   decodeOwnerAlertRequest,
   decodeOwnerMemberRequest,
@@ -123,8 +120,6 @@ export const HUB_ADMINISTRATION_ROUTES = {
   /** A window sets whether one owner device must unlock for each action on this host. */
   ownersUnlockRequirement: "/api/desktop/hub/owners/unlock-requirement",
   confirmNewMembers: "/api/desktop/hub/confirm-new-members",
-  /** Whether this member takes delegated work from other members: a window turns it on or off. */
-  delegationAccepting: "/api/desktop/hub/delegation-accepting",
   /** Whether a paired phone or web client's merge needs an owner unlock: only a window on this host turns it on or off. */
   pairedMergeUnlock: "/api/desktop/hub/paired-merge-unlock",
   ownerApprovalAnswerUnlock: "/api/desktop/hub/owner-approval-answer-unlock",
@@ -145,8 +140,6 @@ export const HUB_ADMINISTRATION_ROUTES = {
   standInRemove: "/api/desktop/hub/stand-in/members/remove",
   /** The hub's wake service switch: only a window on the hub turns it on or off. */
   wake: "/api/desktop/hub/wake",
-  /** Accept moved threads: only a window on the hub turns it on or off. */
-  acceptMovedThreads: "/api/desktop/hub/accept-moved-threads",
   /** A window on the hub names the Projects here a member's desktop window may act in. */
   actProjects: "/api/desktop/hub/act-projects",
   /** A window on the hub names the Projects here other full members may read threads in, and at what depth. */
@@ -175,11 +168,10 @@ export const HUB_ADMINISTRATION_ROUTES = {
   webhookRemove: "/api/desktop/hub/webhooks/remove",
   /** The secret Stripe minted for one of this spoke's Stripe endpoints, pasted in a window on this host. */
   webhookSecret: "/api/desktop/hub/webhooks/secret",
-  /** The hub's visitor-link switch, and this spoke's links and their comments: only a window on this host reads or changes them. */
+  /** The hub's visitor-link switch, and this spoke's read-only links: only a window on this host reads or changes them. */
   visitorSwitch: "/api/desktop/hub/visitors",
   visitorShare: "/api/desktop/hub/visitors/share",
   visitorStop: "/api/desktop/hub/visitors/stop",
-  visitorComment: "/api/desktop/hub/visitors/comment",
   /** The hub's device relay switch, and which of this host's paired devices may come through it. */
   relaySwitch: "/api/desktop/hub/relay",
   relayDevice: "/api/desktop/hub/relay/devices",
@@ -207,11 +199,6 @@ export interface HubAdministrationRouteOptions {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly hub: HubService;
   readonly spoke: SpokeLinkService;
-  /** This member's switch for taking delegated work; absent where delegation is not composed. */
-  readonly delegationAccepting?: {
-    readonly read: () => boolean;
-    readonly set: (accepting: boolean) => void;
-  };
   readonly pairedMergeUnlock: PairedMergeUnlockService;
   readonly ownerApprovalAnswerUnlock: OwnerApprovalAnswerUnlock;
   readonly failover: FailoverService;
@@ -242,7 +229,7 @@ export interface HubAdministrationRouteOptions {
   >;
   /** The hub's visitor links and this host's own; absent, their routes answer unavailable. */
   readonly visitors?: Pick<HubVisitorService, "status" | "setEnabled">;
-  readonly spokeVisitors?: Pick<SpokeVisitorService, "view" | "share" | "stop" | "decideComment">;
+  readonly spokeVisitors?: Pick<SpokeVisitorService, "view" | "share" | "stop">;
   /** The hub's device relay and this host's own relay list; absent, their routes answer unavailable. */
   readonly relay?: Pick<HubRelayService, "status" | "setEnabled">;
   readonly spokeRelay?: Pick<SpokeRelayService, "view" | "allow">;
@@ -310,15 +297,11 @@ export function createHubAdministrationRouteHandler(
           ...options.hub.status(),
           owners: options.hub.listOwners(),
           ownerCandidates: options.hub.ownerCandidates(),
-          acceptMovedThreads: options.hub.acceptsMovedThreads(),
           acceptThreadActions: options.hub.acceptsThreadActions(),
           actProjects: options.hub.ownActProjects() ?? [],
           readThreads: options.hub.ownReadThreads() ?? null,
         },
         spoke: options.spoke.status(),
-        ...(options.delegationAccepting === undefined
-          ? {}
-          : { delegation: { accepting: options.delegationAccepting.read() } }),
         failover: options.failover.status(),
         wake: { hub: options.wake.status(), spoke: options.spokeWake.status() },
         push: { hub: options.push.status(), spoke: { handing: options.spokePush.granted() } },
@@ -447,12 +430,6 @@ export function createHubAdministrationRouteHandler(
           const value = decodeConfirmNewMembersRequest(parseJson(request, body.text));
           return outcome(options.spoke.setConfirmNewMembers(value.enabled, WINDOW_PRINCIPAL));
         }
-        case HUB_ADMINISTRATION_ROUTES.delegationAccepting: {
-          if (options.delegationAccepting === undefined) return failure("invalid", 404);
-          const value = decodeDelegationAcceptingRequest(parseJson(request, body.text));
-          options.delegationAccepting.set(value.accepting);
-          return outcome({ status: "changed" });
-        }
         case HUB_ADMINISTRATION_ROUTES.confirmMember: {
           const value = decodeOwnerMemberRequest(parseJson(request, body.text));
           return outcome(
@@ -545,10 +522,6 @@ export function createHubAdministrationRouteHandler(
         case HUB_ADMINISTRATION_ROUTES.wake: {
           const value = decodeHubWakeSwitchRequest(parseJson(request, body.text));
           return outcome(await options.wake.setEnabled(value.enabled, WINDOW_PRINCIPAL));
-        }
-        case HUB_ADMINISTRATION_ROUTES.acceptMovedThreads: {
-          const value = decodeHubAcceptMovedThreadsRequest(parseJson(request, body.text));
-          return outcome(options.hub.setAcceptMovedThreads(value.enabled, WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.actProjects: {
           const value = decodeHubActProjectsRequest(parseJson(request, body.text));
@@ -672,11 +645,6 @@ export function createHubAdministrationRouteHandler(
           const value = decodeHubVisitorLinkRequest(parseJson(request, body.text));
           if (options.spokeVisitors === undefined) return failure("unavailable", 503);
           return outcome(await options.spokeVisitors.stop(String(value.linkId)));
-        }
-        case HUB_ADMINISTRATION_ROUTES.visitorComment: {
-          const value = decodeHubVisitorCommentRequest(parseJson(request, body.text));
-          if (options.spokeVisitors === undefined) return failure("unavailable", 503);
-          return outcome(options.spokeVisitors.decideComment(value.commentId, value.action));
         }
         case HUB_ADMINISTRATION_ROUTES.relaySwitch: {
           const value = decodeHubRelaySwitchRequest(parseJson(request, body.text));

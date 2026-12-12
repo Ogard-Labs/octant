@@ -7,8 +7,6 @@ import {
   ChatDeleted,
   ChatTurnId,
   EventActor,
-  HUB_DELEGATION_RECORDED,
-  HubDelegationRecordedPayload,
   THREAD_RETENTION_EVENT_NAMES,
   ThreadRetentionThreadPurged,
   decodeUtcTimestamp,
@@ -21,7 +19,8 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import { PERSON_MEMORY_DISTILL_INSTRUCTIONS } from "@octant/domain/person-memory-policy";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { readReceivedDelegationThreadIds } from "../hub/delegationJournal";
+import { readHistoricalDelegatedThreadIds } from "../wiring/authority";
+import { RetiredEventPayload } from "../persistence/retiredEvents";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -114,7 +113,7 @@ function harness(threads: FakeThread[]) {
     registry: registerPersonMemoryEvents(new EventRegistry())
       .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
       .register("chat.deleted@1", 1, ChatDeleted)
-      .register(HUB_DELEGATION_RECORDED, 1, HubDelegationRecordedPayload),
+      .register("hub-and-spokes.delegation-recorded@1", 1, RetiredEventPayload),
     projections,
     clock: () => START,
   });
@@ -777,7 +776,7 @@ describe("who person memory reaches", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: HUB_DELEGATION_RECORDED,
+          eventName: "hub-and-spokes.delegation-recorded@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor,
@@ -796,7 +795,7 @@ describe("who person memory reaches", () => {
         },
       ],
     });
-    const withheld = readReceivedDelegationThreadIds(h.journal);
+    const withheld = readHistoricalDelegatedThreadIds(h.journal);
     expect(withheld.has(peerThreadId)).toBe(true);
 
     const access = createPersonMemoryAccess({

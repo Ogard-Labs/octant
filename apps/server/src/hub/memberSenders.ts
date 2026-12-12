@@ -1,6 +1,6 @@
 // Generalized member sender check for both hub and spoke roles.
 // A host whose hub role is on judges senders against the roster it signs and
-// its own hub-level switches (`acceptMovedThreads`, `ownReadThreads`), never
+// its own hub-level switches (`ownReadThreads`, `acceptsThreadActions`), never
 // any stale spoke link; a spoke judges senders against its held roster and
 // per-member peer grants (allowing hub, standby-hub, and spoke senders while
 // refusing guests and self).
@@ -18,7 +18,6 @@ import {
   peerAgentsMayDo,
   peerGrantThreadActionLevel,
   type PeerAgentsMayDo,
-  peerGrantAllowsMoveIn,
   peerThreadActionAllowed,
   type EffectiveReadThreadsScope,
   type PeerThreadActionDecision,
@@ -45,7 +44,6 @@ export type AuthenticatedMemberSender =
       readonly selfMemberId: HubMemberId;
       readonly member: RosterMember;
       readonly actingPrincipal: AuditActingPrincipal;
-      readonly moveIn: boolean;
       readonly readThreads: EffectiveReadThreadsScope | undefined;
       /** What this member's agents may do here, as this computer tells them. */
       readonly mayDo: PeerAgentsMayDo;
@@ -95,12 +93,7 @@ export function createHubMemberSenders(options: {
   >;
   readonly hub: Pick<
     HubService,
-    | "status"
-    | "memberKey"
-    | "hubMemberId"
-    | "acceptsMovedThreads"
-    | "ownReadThreads"
-    | "acceptsThreadActions"
+    "status" | "memberKey" | "hubMemberId" | "ownReadThreads" | "acceptsThreadActions"
   >;
   readonly now: () => number;
 }): HubMemberSenders {
@@ -121,7 +114,6 @@ export function createHubMemberSenders(options: {
           selfMemberId: verified.selfMemberId,
           member: verified.member,
           actingPrincipal: verified.principal,
-          moveIn: verified.grant !== undefined && peerGrantAllowsMoveIn(verified.grant),
           readThreads: verified.readThreads,
           mayDo:
             verified.grant === undefined
@@ -157,7 +149,6 @@ export function createHubMemberSenders(options: {
         selfMemberId: decodeMemberId(selfId),
         member,
         actingPrincipal: { kind: "peer", memberId: member.memberId },
-        moveIn: options.hub.acceptsMovedThreads(),
         readThreads: options.hub.ownReadThreads(),
         // The hub keeps no peer grants: its own switch stands for a
         // full-member grant to every member, at Ask first and fenced, with

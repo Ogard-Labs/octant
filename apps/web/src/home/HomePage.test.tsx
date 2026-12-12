@@ -26,7 +26,6 @@ function renderHome(overrides: Partial<HomePageProps> = {}) {
   const onClose = vi.fn();
   render(
     <HomePage
-      continuesHandovers={false}
       counts={{ needYou: 0, working: 0 }}
       customization={RECENT_WORK_ONLY}
       onClose={onClose}
@@ -113,7 +112,6 @@ describe("the Home page", () => {
       outline.unmount();
       const page = render(
         <HomePage
-          continuesHandovers={false}
           counts={{ needYou: 0, working: 0 }}
           customization={RECENT_WORK_ONLY}
           onClose={vi.fn()}
@@ -198,7 +196,6 @@ function renderArranging(
   render(
     <PluginHomeWidgetsContext.Provider value={plugins}>
       <HomePage
-        continuesHandovers={false}
         counts={{ needYou: 0, working: 0 }}
         customization={ARRANGED}
         onClose={vi.fn()}
@@ -310,9 +307,7 @@ describe("arranging Home", () => {
 
     expect(onCustomizationChange).toHaveBeenLastCalledWith({ ...ARRANGED, board: null });
     expect(boardOrder()).toEqual(
-      homeBoardOf({ ...ARRANGED, board: null }, { continuesHandovers: false }).map(
-        (placement) => placement.id,
-      ),
+      homeBoardOf({ ...ARRANGED, board: null }).map((placement) => placement.id),
     );
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
   });

@@ -12,7 +12,6 @@ import {
   type WindowsAuthorityStateNative,
 } from "../../packages/host-runtime/src/windowsAuthorityState";
 import { createHubStateStore } from "../../apps/server/src/hub/hubStateStore";
-import { createDelegationStateStore } from "../../apps/server/src/hub/delegationStateStore";
 import { createTailscaleCertificateSetting } from "../../apps/server/src/hub/tailscaleCertificate";
 
 const [binding, profile, mode] = process.argv.slice(2);
@@ -166,7 +165,6 @@ try {
     if (held.status !== "ready" || held.ownership.kind !== "owner")
       throw Error("Owned writer unavailable.");
     const hub = createHubStateStore(paths.dataDirectory, files.hub);
-    const delegations = createDelegationStateStore(paths.dataDirectory, files.delegations);
     const certificate = createTailscaleCertificateSetting(paths.dataDirectory, files.certificate);
     if (mode === "refuse") {
       let refused = false;
@@ -184,11 +182,6 @@ try {
       check(
         hub.load().ownerUnlockBeforePairedMerge === true,
         "hub revocation authority round-trips through native files",
-      );
-      delegations.save({ received: [], sent: [] });
-      check(
-        delegations.load().received.length === 0,
-        "delegation schema round-trips through native files",
       );
       certificate.save({ enabled: false });
       check(

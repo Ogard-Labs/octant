@@ -66,7 +66,6 @@ import {
   type ConversationOwnership,
 } from "../personMemory/personMemoryRefresh";
 import { createPersonMemoryRouteHandler } from "../personMemory/personMemoryRoutes";
-import { readReceivedDelegationThreadIds } from "../hub/delegationJournal";
 import { createTodoRouteHandler } from "../todos/todoRoutes";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 import { TodoStore } from "../todos/todoStore";
@@ -101,6 +100,32 @@ import { threadsArchivedBy } from "../threadArchiveWatch";
 import type { ServerStart } from "./serverShape";
 import type { FoundationsWiring } from "./foundations";
 import { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import type { Journal } from "../persistence/journal";
+import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
+
+const RETIRED_HUB_DELEGATION_AGGREGATE = "hub-delegation";
+const RETIRED_HUB_DELEGATION_RECORDED = "hub-and-spokes.delegation-recorded@1";
+
+/**
+ * Every thread id this host historically created to carry a peer-delegated
+ * task, rebuilt from the retired delegation journal aggregate so restart
+ * recovery still withholds host-wide person memory from those threads.
+ */
+export function readHistoricalDelegatedThreadIds(
+  journal: Pick<Journal, "replayAggregateType">,
+): ReadonlySet<string> {
+  const threadIds = new Set<string>();
+  for (const envelope of replayAggregateTypesInOrder(journal, [RETIRED_HUB_DELEGATION_AGGREGATE])) {
+    if (envelope.eventName !== RETIRED_HUB_DELEGATION_RECORDED) continue;
+    const payload = envelope.payload;
+    if (typeof payload !== "object" || payload === null) continue;
+    const record = payload as Readonly<Record<string, unknown>>;
+    if (record.change === "received" && typeof record.threadId === "string") {
+      threadIds.add(record.threadId);
+    }
+  }
+  return threadIds;
+}
 
 /**
  * Where a Code thread's running-turn posture is read from. A runtime the host
@@ -343,16 +368,10 @@ export function wireAuthority(deps: AuthorityDependencies) {
     }
     return true;
   };
-  // Peer-delegated Work threads run under the host scope for a peer granted
-  // one Project, so host-wide person memory is withheld from those threads and
-  // any subagent they spawn — live before the first turn starts and rebuilt
-  // from the delegation journal after a restart.
-  const peerDelegatedThreads = new Set<string>(
-    readReceivedDelegationThreadIds(persistence.journal),
-  );
-  const withholdThreadFromPersonMemory = (threadId: string): void => {
-    peerDelegatedThreads.add(threadId);
-  };
+  // Historical peer-delegated Work threads ran under the host scope for a peer
+  // granted one Project, so host-wide person memory stays withheld from those
+  // threads and any subagent they spawn after restart.
+  const peerDelegatedThreads = readHistoricalDelegatedThreadIds(persistence.journal);
   const personMemoryCutOff = createPersonMemoryCutOff({
     connection: persistence.connection,
     ownership: (providerInstanceId) => conversationOwnershipSlot.current?.(providerInstanceId),
@@ -676,7 +695,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
     conversationOwnershipSlot,
     personMemoryAccess,
     personMemoryRoutes,
-    withholdThreadFromPersonMemory,
     octantInstructions,
     octantInstructionsRoutes,
     protectedFilesRoutes,

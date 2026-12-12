@@ -300,7 +300,6 @@ import "./styles/shell.css";
 import "./styles/dock.css";
 import "./styles/panels.css";
 import "./styles/environment.css";
-import { threadMoveClientForBridge } from "./environment/threadMove/threadMoveClient";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
@@ -322,12 +321,7 @@ import {
 } from "./shell/firstPartyPluginsEffective";
 import { isSettingsSectionAvailable, isThreadBoardAvailable } from "./shell/contributionRegistry";
 import { useWhatsNewAfterUpdate } from "./settings/useWhatsNewAfterUpdate";
-import {
-  hubAdministrationOf,
-  pairedComputersOf,
-  type CodeDeepLink,
-  type OctantHostBridge,
-} from "./shell/hostBridge";
+import { pairedComputersOf, type CodeDeepLink, type OctantHostBridge } from "./shell/hostBridge";
 import { windowIdFromHostBridge } from "./host/windowIdFromHostBridge";
 import { openExternalUrl } from "./shell/openExternalUrl";
 import {
@@ -882,11 +876,6 @@ function ProjectActionButtons(props: ProjectActionButtonsProps) {
 const ProjectActionRunDialog = lazy(() =>
   import("./projects/ProjectActionRunDialog").then(({ ProjectActionRunDialog }) => ({
     default: ProjectActionRunDialog,
-  })),
-);
-const PrepareToShutDownHost = lazy(() =>
-  import("./environment/threadMove/PrepareToShutDownHost").then((module) => ({
-    default: module.PrepareToShutDownHost,
   })),
 );
 const ReaderPagesContainer = lazy(() =>
@@ -7878,7 +7867,6 @@ function LaunchedShell(
       setProjectHooks: projectController.setHooks,
       setProjectWorkStatusFile: projectController.setWorkStatusFile,
       setProjectOwnToolchain: projectController.setCodeOwnToolchain,
-      setProjectDelegatedCode: projectController.setCodeDelegatedCode,
       setProjectWorkDeveloperTools: projectController.setWorkDeveloperTools,
       setProjectsListOpen,
       setRailPlaceholder,
@@ -8003,7 +7991,6 @@ function LaunchedShell(
       workTurnClient,
     ],
   );
-  const homeStartHub = hubAdministrationOf(props.hostBridge);
   // Held by identity, so the reader pages bail out of a window render that
   // changed nothing Home reads; Home builds its cards from it only while open.
   // New thread's foot line and Home's status line say the same two numbers,
@@ -8024,9 +8011,6 @@ function LaunchedShell(
     [allProjects],
   );
   const homeSources = useRetainedRecord<HomeSources>({
-    ...(homeStartHub === undefined || props.hostBridge === undefined
-      ? {}
-      : { threadMoveClient: threadMoveClientForBridge(props.hostBridge, homeStartHub) }),
     routineClient: launchedClients.automationClient,
     onOpenRoutine: actions.openRoutine,
     actions,
@@ -8085,7 +8069,6 @@ function LaunchedShell(
 
   const homePinning = useHomePinningPort({
     customization: controller.settings?.homeCards,
-    continuesHandovers: props.hostBridge !== undefined,
     onCustomizationChange: (next) => void actions.updateSettings({ homeCards: next }),
   });
 
@@ -12366,14 +12349,6 @@ function LaunchedShell(
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>
-      <LazyPartBoundary what="host shutdown preparation">
-        <Suspense fallback={null}>
-          <PrepareToShutDownHost
-            hostBridge={props.hostBridge}
-            onOpenHubSettings={() => void controller.openSettings({ section: "remote-access" })}
-          />
-        </Suspense>
-      </LazyPartBoundary>
       <FilesClosePrompt />
       <WindowAskHost
         hostBridge={props.hostBridge}

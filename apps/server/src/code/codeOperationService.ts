@@ -60,10 +60,6 @@ import {
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
 import {
-  DELEGATION_RESULT_MARK_REFUSAL,
-  type DelegationResultAdmission,
-} from "../hub/delegationResultAdmission";
-import {
   HELPER_QUESTION_MARK_REFUSAL,
   hostOnlyDelivery,
   markCarries,
@@ -1963,13 +1959,6 @@ export interface CodeOperationServiceOptions {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
-   * The results of helpers this host's threads started on other members. A
-   * turn claiming to carry them is admitted only for the host, only into the
-   * thread that sent each request, and only while each is still owed. Absent
-   * means such claims are refused.
-   */
-  readonly delegationResults?: DelegationResultAdmission;
-  /**
    * Helpers' waiting questions. A turn that wakes the thread for them is
    * admitted only for the host and only while each still waits; absent means
    * such claims are refused.
@@ -2816,13 +2805,6 @@ export class CodeOperationService {
                     SIDE_TASK_REPORT_MARK_REFUSAL,
                     "refused",
                   );
-                } else if (!this.#claimDelegationResults(command)) {
-                  turnRefusal = this.#failed(
-                    command.operationId,
-                    "unavailable",
-                    DELEGATION_RESULT_MARK_REFUSAL,
-                    "refused",
-                  );
                 } else if (
                   !markHelperQuestionsRead(
                     command.delivery,
@@ -2903,7 +2885,6 @@ export class CodeOperationService {
                     },
                   });
                   resultCursor += 1;
-                  this.#settleDelegationResults(command);
                   // After the start, before the runtime: a turn with no mark
                   // is not the person's words, so a missing mark is the safe side.
                   if (options.typedByPerson === true && command.delivery === undefined) {
@@ -9047,50 +9028,18 @@ export class CodeOperationService {
     });
   }
 
-  /** Settles the claimed results as delivered once their turn is journaled. */
-  #settleDelegationResults(
-    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-  ): void {
-    const mark = command.delivery;
-    if (mark?.kind !== "delegation-result") return;
-    this.#options.delegationResults?.delivered(
-      String(command.threadId),
-      mark.requestIds.map(String),
-    );
-  }
-
   /**
-   * Claims the remote results a delivery turn carries just before it is
-   * journaled: the thread is marked as having read them, so a `wait` that took
-   * one first refuses the turn instead. They are settled as delivered once the
-   * turn is journaled.
-   */
-  #claimDelegationResults(
-    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
-  ): boolean {
-    const mark = command.delivery;
-    if (mark?.kind !== "delegation-result") return true;
-    return (
-      this.#options.delegationResults?.claim(
-        String(command.threadId),
-        mark.requestIds.map(String),
-      ) === true
-    );
-  }
-
-  /**
-   * The remote results a start-provider-turn claims to carry, or the helpers'
-   * questions it wakes the thread for: only the host delivers them, a turn
-   * already carrying the mark answers a retry, an active turn holds the
-   * parent busy, and an item no longer owed to this thread is refused before
-   * anything journals.
+   * Helpers' questions a start-provider-turn wakes the thread for (and any
+   * retired remote-result mark): only the host delivers them, a turn already
+   * carrying the mark answers a retry, an active turn holds the parent busy,
+   * and an item no longer owed to this thread is refused before anything
+   * journals.
    */
   #hostOnlyDelivery(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
     windowId: WindowId,
   ): CodeOperationResult | undefined {
     const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
-      delegationResults: this.#options.delegationResults,
       helperQuestions: this.#options.helperQuestions,
     });
     if (delivery === undefined) return undefined;

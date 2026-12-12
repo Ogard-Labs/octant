@@ -84,7 +84,6 @@ function renderBoard(
 function renderPage(sources: HomeBoardSources, customization: HomeCardCustomization) {
   const page = (next: HomeBoardSources, choices: HomeCardCustomization) => (
     <HomePage
-      continuesHandovers
       counts={COUNTS}
       customization={choices}
       onClose={vi.fn()}
@@ -418,13 +417,7 @@ describe("Home's board", () => {
   );
 
   it("offers no See all on a widget whose whole list it already shows", () => {
-    renderBoard(
-      [
-        { id: "running-services", size: "small" },
-        { id: "handovers", size: "small" },
-      ],
-      boardSources(),
-    );
+    renderBoard([{ id: "running-services", size: "small" }], boardSources());
 
     expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
   });
@@ -805,12 +798,10 @@ describe("Home's board", () => {
 
   it("places only Octant's own widgets on the default board, each at a size it offers", () => {
     const widgets = new Map(octantHomeWidgets().map((widget) => [widget.id, widget]));
-    for (const continuesHandovers of [true, false]) {
-      for (const placement of homeBoardOf(NO_CHOICES, { continuesHandovers })) {
-        const widget = widgets.get(placement.id);
-        expect(widget, placement.id).toBeDefined();
-        expect(widget?.declaration.sizes, placement.id).toContain(placement.size);
-      }
+    for (const placement of homeBoardOf(NO_CHOICES)) {
+      const widget = widgets.get(placement.id);
+      expect(widget, placement.id).toBeDefined();
+      expect(widget?.declaration.sizes, placement.id).toContain(placement.size);
     }
   });
 });

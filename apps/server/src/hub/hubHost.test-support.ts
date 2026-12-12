@@ -29,7 +29,6 @@ import { vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import type {
   AppReleaseRing,
-  HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
   HubThreadActionsGrantChangedPayload,
   HubSignInKind,
@@ -54,12 +53,6 @@ import {
   type RemoteProductDispatch,
 } from "../remote/remoteGateway";
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
-import { DelegatingSpokeService, type DelegatingParentPort } from "./delegatingSpokeService";
-import {
-  createDelegationStateStore,
-  delegationAcceptingSwitch,
-  type DelegationStatePort,
-} from "./delegationStateStore";
 import { FailoverService } from "./failoverService";
 import { createHubLinkRouteHandler } from "./hubLinkRoutes";
 import { HubWebhookService } from "./hubWebhookService";
@@ -97,12 +90,6 @@ import { PairedMergeUnlockService } from "./pairedMergeUnlock";
 import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
-import { createPeerDelegationRouteHandler } from "./peerDelegationRoutes";
-import {
-  PeerDelegationService,
-  type DelegatedThreadRequests,
-  type PeerDelegationHost,
-} from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
 import {
   createPeerThreadActionsJournal,
@@ -132,17 +119,6 @@ import { SpokePushService } from "./spokePushService";
 import { SpokeSignInService, type SignInAccountState } from "./spokeSignInService";
 import { SpokeWakeService, type WakeRoutineView } from "./spokeWakeService";
 import { WakeService } from "./wakeService";
-import { createThreadMoveRouteHandler } from "./threadMoveRoutes";
-import { createThreadMoveSenders } from "./threadMoveSenders";
-import { createThreadMoveTicketClient } from "./threadMoveTicketClient";
-import { ThreadMovesFromWindow, type ThreadMovesFromWindowOptions } from "./threadMovesFromWindow";
-import {
-  ThreadMoveService,
-  type ThreadMoveDestinationHost,
-  type ThreadMoveServiceOptions,
-  type ThreadMoveSourceHost,
-} from "./threadMoveService";
-import { createThreadMoveStateStore } from "./threadMoveStateStore";
 import {
   HUB_ACT_WITHDRAWN_REASON,
   HUB_OWNER_STANDING_ENDED_REASON,
@@ -176,18 +152,6 @@ const tailscaleFacts: RequestTransportFacts = {
   // Every test caller arrives from one tailnet address, which a new-device
   // alert shows for a guest that reaches a spoke.
   privateAddress: "100.101.102.250",
-};
-
-const NO_DELEGATION_HOST: PeerDelegationHost = {
-  projectAuthority: () => undefined,
-  startThread: async () => ({ status: "refused", kind: "project-unavailable" }),
-  readThread: async () => undefined,
-  interrupt: async () => "unavailable",
-};
-
-const NO_PARENT: DelegatingParentPort = {
-  check: () => ({ status: "refused", kind: "parent-unavailable" }),
-  ingest: () => "refused",
 };
 
 /** Maps each host's private address to the loopback port its listener really serves on. */
@@ -253,12 +217,6 @@ export class HubTestNetwork {
 }
 
 export interface HubTestHost {
-  /** This host's thread moves, both halves, over the real member routes. */
-  readonly threadMoves: ThreadMoveService;
-  /** What a window on this host asks of a move, through the same pieces production wires. */
-  readonly threadMovesFromWindow: ThreadMovesFromWindow;
-  /** What the move recorder wrote, in order, by step name. */
-  readonly threadMoveRecords: string[];
   readonly hostId: string;
   readonly origin: string;
   readonly address: string;
@@ -328,13 +286,6 @@ export interface HubTestHost {
   readonly records: HubMembershipChangedPayload[];
   /** Changes to what members' agents may do here, kept apart from membership changes. */
   readonly grantRecords: HubThreadActionsGrantChangedPayload[];
-  /** This host's delegations, sent and received, as the delegation routes keep them. */
-  readonly delegationState: DelegationStatePort;
-  readonly delegationRecords: HubDelegationRecordedPayload[];
-  /** The delegating side of this host: what its agents' remote child runs go through. */
-  readonly delegating: DelegatingSpokeService;
-  /** A new sending service over the same saved state, as after this host restarts. */
-  readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
   /** This host's record of thread actions between members, both directions. */
@@ -345,8 +296,6 @@ export interface HubTestHost {
   };
   readonly journal: Journal;
   readonly connection: ReturnType<typeof openSqlite>;
-  /** This host's switch for taking delegated work, as its window turns it. */
-  readonly setDelegationAccepting: (accepting: boolean) => void;
   /** This host's credential broker: the sign-ins it holds and the provider rows that take one. */
   readonly credentials: TestCredentialBroker;
   /** This host's Code postures, as the owner posture routes read and change them. */
@@ -397,39 +346,6 @@ export async function startHubTestHost(input: {
    * its own state as a real hub does. A test names its loopback entrance here.
    */
   readonly relayAddress?: () => RelayAddress | undefined;
-  /** What a delegation to this host becomes; absent, this host has no Project open for delegated work. */
-  readonly delegationHost?: PeerDelegationHost;
-  /** What a delegated thread here waits on its person for, and the answer to its question. */
-  readonly delegationRequests?: DelegatedThreadRequests;
-  /** The clock the received-delegation service reads, so a test can let its memory lapse. */
-  readonly delegationNow?: () => number;
-  /** This host's active Projects, for the list a member asks for. */
-  readonly delegationProjects?: () => ReadonlyArray<{
-    readonly projectId: ProjectId;
-    readonly name: string;
-  }>;
-  /** Whether a Project here shares a repository with a member's remotes. */
-  readonly delegationSharesRepository?: (
-    projectId: ProjectId,
-    repositoryRemotes: ReadonlyArray<string>,
-  ) => Promise<boolean>;
-  /** The threads this host can send and receive in a move; absent, it holds none. */
-  readonly threadMoveHosts?: {
-    readonly source: ThreadMoveSourceHost;
-    readonly destination: ThreadMoveDestinationHost;
-    /** The Projects a move may name here; absent, none. */
-    readonly projects?: ThreadMoveServiceOptions["projects"];
-    /** Every thread here as Prepare to shut down reads it; absent, none. */
-    readonly listThreads?: ThreadMovesFromWindowOptions["listThreads"];
-    /** The turn a move an agent asked for starts here once it commits; absent, none. */
-    readonly continueMoved?: ThreadMoveServiceOptions["continueMoved"];
-  };
-  /** This host's own rules for a parent thread; absent, it has no parent thread to delegate for. */
-  readonly parent?: DelegatingParentPort;
-  /** Told when a remote helper's result is recorded, or the helper failed. */
-  readonly onDelegationResultOwed?: (parentThreadId: string) => void;
-  /** Wraps the transport this host's delegating side sends through, so a test can lose an answer. */
-  readonly delegatingTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host's hub side sends through, so a test can hold a roster publication in flight. */
   readonly hubTransport?: (transport: HubTransport) => HubTransport;
   /** The authenticated product surface; the tests that prove a member reaches none of it pass a spy. */
@@ -968,7 +884,6 @@ export async function startHubTestHost(input: {
       sign: (payload) => identity.signing.signHostPayload(payload),
     }),
     source: visitorSource,
-    taint: () => true,
     record: (change) => records.push(change),
     now: Date.now,
   });
@@ -1114,76 +1029,6 @@ export async function startHubTestHost(input: {
     state,
     record: (change) => records.push(change),
   });
-  const threadMoveRecords: string[] = [];
-  const recordStep = (name: string) => () => {
-    threadMoveRecords.push(name);
-  };
-  const noThreads = {
-    source: {
-      read: async () => ({ status: "missing" as const }),
-      freeze: () => {},
-      unfreeze: () => {},
-      isFrozen: () => false,
-      measure: async () => ({ status: "unknown" as const }),
-      pack: async () => ({ status: "refused" as const, reason: "refused" as const }),
-      erase: async () => ({ worktreeKept: false }),
-    },
-    destination: {
-      acceptsProject: () => false,
-      arrive: async () => ({ status: "refused" as const, reason: "no-eligible-project" as const }),
-      activate: async () => {},
-      discard: async () => {},
-    },
-  };
-  const moveHosts = input.threadMoveHosts ?? noThreads;
-  const threadMoveState = createThreadMoveStateStore(directory);
-  const threadMoveSenders = createThreadMoveSenders({ spoke, hub, now: Date.now });
-  const threadMoves = new ThreadMoveService({
-    state: threadMoveState,
-    source: moveHosts.source,
-    destination: moveHosts.destination,
-    record: {
-      moveStarted: recordStep("move-started"),
-      movedIn: recordStep("moved-in"),
-      moveCommitted: recordStep("move-committed"),
-      movedOut: recordStep("moved-out"),
-      moveFailed: recordStep("move-failed"),
-      moveContinued: recordStep("move-continued"),
-    },
-    identity: () => identity,
-    target: threadMoveSenders.target,
-    transport,
-    authenticate: threadMoveSenders.authenticate,
-    ownerIsCurrent: threadMoveSenders.ownerIsCurrent,
-    projects: input.threadMoveHosts?.projects ?? (() => []),
-    ...(input.threadMoveHosts?.continueMoved === undefined
-      ? {}
-      : { continueMoved: input.threadMoveHosts.continueMoved }),
-    now: Date.now,
-  });
-  const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });
-  const threadMovesFromWindow = new ThreadMovesFromWindow({
-    moves: threadMoves,
-    // These hosts run no turns, so nothing is ever there to stop.
-    stopWork: async () => ({ status: "stopped" }),
-    state: threadMoveState,
-    tickets: createThreadMoveTicketClient({
-      identity: () => identity,
-      target: threadMoveSenders.target,
-      transport,
-      now: Date.now,
-    }),
-    source: moveHosts.source,
-    members: () => {
-      const status = spoke.status();
-      return status.membership === "member" ? status.roster.roster.members : [];
-    },
-    selfMemberId: () => hub.hubMemberId(),
-    listThreads: input.threadMoveHosts?.listThreads ?? (async () => []),
-    now: Date.now,
-    pollMs: 50,
-  });
-  input.cleanups.push(() => threadMovesFromWindow.close());
   const hubOwnerRoutes = createHubOwnerRouteHandler({
     ...(input.ownerApprovals === undefined ? {} : { approvals: input.ownerApprovals }),
     approvalAnswerNeedsOwnUnlock: () => ownerApprovalAnswerUnlock.required(),
@@ -1193,8 +1038,6 @@ export async function startHubTestHost(input: {
     postures,
     threadWakes,
     credentials: credentialCopy,
-    threadMoves,
-    phoneMoves: threadMovesFromWindow,
     provision: spokeProvision,
     signIn,
     spokeSignIn,
@@ -1202,42 +1045,6 @@ export async function startHubTestHost(input: {
     now: ownerNow,
   });
   const peerCredentialRoutes = createPeerCredentialRouteHandler({ copy: credentialCopy });
-  const delegationState = createDelegationStateStore(directory);
-  const delegationRecords: HubDelegationRecordedPayload[] = [];
-  const peerDelegationRoutes = createPeerDelegationRouteHandler({
-    delegation: new PeerDelegationService({
-      authenticate: (request) => spoke.authenticatePeer(request),
-      currentPeer: (memberId) => spoke.currentPeer(memberId),
-      host: input.delegationHost ?? NO_DELEGATION_HOST,
-      ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
-      ...(input.delegationSharesRepository === undefined
-        ? {}
-        : { sharesRepository: input.delegationSharesRepository }),
-      ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
-      load: () => "busy",
-      state: delegationState,
-      record: (change) => delegationRecords.push(change),
-      now: input.delegationNow ?? Date.now,
-    }),
-  });
-  const startDelegating = () =>
-    new DelegatingSpokeService({
-      state: delegationState,
-      identity: () => identity,
-      target: (memberId) => spoke.memberTarget(memberId),
-      members: () => {
-        const status = spoke.status();
-        return status.membership === "member" ? status.acceptedMemberIds : [];
-      },
-      transport: input.delegatingTransport?.(transport) ?? transport,
-      parent: input.parent ?? NO_PARENT,
-      record: (change) => delegationRecords.push(change),
-      ...(input.onDelegationResultOwed === undefined
-        ? {}
-        : { onResultOwed: input.onDelegationResultOwed }),
-      now: Date.now,
-    });
-  const delegating = startDelegating();
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
@@ -1320,11 +1127,9 @@ export async function startHubTestHost(input: {
   };
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
-    (await peerDelegationRoutes(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
     (await peerCredentialRoutes(request)) ??
-    (await threadMoveRoutes(request)) ??
     hubOwnerRoutes(request);
 
   const serve: Serve = (serveOptions) => {
@@ -1438,9 +1243,6 @@ export async function startHubTestHost(input: {
   }
 
   return {
-    threadMoves,
-    threadMovesFromWindow,
-    threadMoveRecords,
     hostId: String(hostId),
     origin,
     address: input.address,
@@ -1487,17 +1289,11 @@ export async function startHubTestHost(input: {
     state,
     records,
     grantRecords,
-    delegationState,
-    delegationRecords,
-    delegating,
-    restartDelegating: startDelegating,
     remoteThreads,
     peerThreadActions,
     startPersonMemory,
     journal,
     connection,
-    setDelegationAccepting: (accepting: boolean) =>
-      delegationAcceptingSwitch(delegationState).set(accepting),
     credentials,
     postures,
     threadWakes,

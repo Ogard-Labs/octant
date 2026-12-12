@@ -25,7 +25,6 @@ import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
-import { PEER_DELEGATION_ROUTES } from "./peerDelegationRoutes";
 import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";
 import type { HubTransport } from "./pinnedHubTransport";
 
@@ -72,9 +71,9 @@ export type RemoteThreadsActResult =
 export interface RemoteThreadsPort {
   readonly members: () => ReadonlyArray<{ readonly memberId: HubMemberId; readonly name: string }>;
   /**
-   * Whether a member answers a signed request now, asked through the same
-   * Project listing the agents tool's capabilities reads. Any answer, a
-   * refusal included, counts; only a member that cannot be reached is false.
+   * Whether a member answers a signed request now, asked through its peer
+   * grant route. Any answer, a refusal included, counts; only a member that
+   * cannot be reached is false.
    */
   readonly reachable: (memberId: HubMemberId) => Promise<boolean>;
   readonly list: (memberId: HubMemberId) => Promise<RemoteThreadsListResult>;
@@ -207,7 +206,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
   return {
     members: () => options.senders.listFullMembers(),
     reachable: async (memberId) => {
-      const sent = await send(memberId, PEER_DELEGATION_ROUTES.projects, {}, "unreachable");
+      const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
       return sent.status === "ok" || sent.kind !== "unreachable";
     },
     list: async (memberId) => {

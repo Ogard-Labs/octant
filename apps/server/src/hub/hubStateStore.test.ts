@@ -1,8 +1,7 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createDelegationStateStore } from "./delegationStateStore";
 import { createTailscaleCertificateSetting } from "./tailscaleCertificate";
 import { createHubStateStore } from "./hubStateStore";
 
@@ -205,12 +204,74 @@ describe("the stored hub state", () => {
     };
     expect(persisted.link?.grant?.items).toEqual(["roster", "status"]);
   });
+
+  it("loads a legacy hub state containing retired moved-thread and visitor-comment fields without dropping the hub or read-only visitor links", () => {
+    const memberId = "33333333-3333-4333-8333-333333333333";
+    const readLinkId = "R".repeat(22);
+    const commentLinkId = "C".repeat(22);
+    const signedGrant = (linkId: string, scope: string) => ({
+      grant: {
+        v: 1,
+        kind: "visitor-link",
+        linkId,
+        spokeMemberId: memberId,
+        scope,
+        issuedAt: 1_000_000,
+        expiresAt: 2_000_000,
+        revision: 1,
+        secretHash: "A".repeat(43),
+      },
+      signerPublicKey: "B".repeat(88),
+      signature: "C".repeat(86),
+    });
+    const raw = {
+      hub: {
+        enabled: true,
+        acceptMovedThreads: false,
+        members: [],
+        joinTickets: [],
+      },
+      visitorHub: {
+        enabled: true,
+        grants: [signedGrant(readLinkId, "read"), signedGrant(commentLinkId, "comment")],
+      },
+      visitors: {
+        links: [
+          {
+            signed: signedGrant(readLinkId, "read"),
+            mode: "code",
+            threadId: "thread-1",
+          },
+          {
+            signed: signedGrant(commentLinkId, "comment"),
+            mode: "code",
+            threadId: "thread-2",
+          },
+        ],
+        comments: [
+          {
+            commentId: "D".repeat(22),
+            linkId: commentLinkId,
+            text: "Legacy visitor comment",
+            at: 1_500_000,
+          },
+        ],
+      },
+    };
+
+    const loaded = storeHolding(raw).load();
+
+    expect(loaded.hub?.enabled).toBe(true);
+    expect(loaded.hub).not.toHaveProperty("acceptMovedThreads");
+    expect(loaded.visitorHub?.grants.map((entry) => entry.grant.linkId)).toEqual([readLinkId]);
+    expect(loaded.visitors?.links.map((entry) => entry.signed.grant.linkId)).toEqual([readLinkId]);
+    expect(loaded.visitors).not.toHaveProperty("comments");
+  });
 });
 
 describe("private native authority records", () => {
   for (const [name, create, empty] of [
     ["hub", createHubStateStore, {}],
-    ["delegations", createDelegationStateStore, { received: [], sent: [] }],
     ["certificate", createTailscaleCertificateSetting, { enabled: false }],
   ] as const) {
     it(`refuses an unsafe ${name} record instead of resetting authority`, () => {
@@ -269,24 +330,3 @@ it("round-trips native revocations and erases each owned encoded transfer", () =
   expect(store.load()).toEqual(state);
   expect(transfers.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
 });
-
-it.skipIf(process.platform === "win32")(
-  "fails a call on a delegation state file it cannot decode, and leaves the file as it is",
-  () => {
-    const directory = mkdtempSync(join(tmpdir(), "octant-delegations-"));
-    directories.push(directory);
-    mkdirSync(join(directory, "hub"));
-    // A file this build cannot decode, such as one a newer build wrote. It may
-    // name children still running elsewhere and cancels still owed.
-    const unreadable = '{"received":[],"sent":[],"fromANewerBuild":true}';
-    writeFileSync(join(directory, "hub", "delegations.json"), unreadable);
-    const store = createDelegationStateStore(directory);
-
-    expect(() => store.load()).toThrow(/cannot read its delegation state/);
-    expect(() => store.save({ received: [], sent: [] })).toThrow(
-      /cannot read its delegation state/,
-    );
-    expect(readdirSync(join(directory, "hub"))).toEqual(["delegations.json"]);
-    expect(readFileSync(join(directory, "hub", "delegations.json"), "utf8")).toBe(unreadable);
-  },
-);

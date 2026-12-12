@@ -75,7 +75,6 @@ function Harness(props: {
   );
   return (
     <HomePage
-      continuesHandovers={false}
       counts={{ needYou: 0, working: 0 }}
       customization={customization}
       onClose={() => undefined}

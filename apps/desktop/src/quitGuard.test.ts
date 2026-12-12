@@ -106,22 +106,10 @@ describe("desktop quit guard", () => {
     });
   });
 
-  it("offers Move threads first only when another member can take threads, keeping Cancel the default", () => {
-    expect(buildQuitConfirmation(snapshot(1), { offerMove: true })).toMatchObject({
-      buttons: ["Cancel", "Quit and stop work", "Move threads first…"],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    expect(buildQuitConfirmation(snapshot(1), { offerMove: false }).buttons).toEqual([
-      "Cancel",
-      "Quit and stop work",
-    ]);
-  });
-
   describe("asking the window", () => {
-    const copy = buildQuitConfirmation(snapshot(1), { offerMove: true });
+    const copy = buildQuitConfirmation(snapshot(1));
 
-    it.each([0, 1, 2])(
+    it.each([0, 1])(
       "returns the button %i the window reported without a native dialog",
       async (index) => {
         const askNative = vi.fn(async () => 9);

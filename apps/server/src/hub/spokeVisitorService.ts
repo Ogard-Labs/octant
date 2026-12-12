@@ -1,17 +1,13 @@
-// Visitor links on the spoke that owns the thread (decisions H31 and H32). The
-// spoke mints each link, signs its grant with this host's identity key, and
-// hands the hub only that grant: never the thread, the secret, or the
-// conversation. The hub asks here on every visitor request, so a link the
-// person stopped, one that expired, and one whose thread was archived or moved
-// stop at the next fetch on the hub and on any standby alike. A visitor's
-// comment waits as a Request; only the person's Send delivers it, and then as
-// outside content that taints the thread.
+// Read-only visitor links on the spoke that owns the thread. The spoke mints
+// each link, signs its grant with this host's identity key, and hands the hub
+// only that grant: never the thread, the secret, or the conversation. The hub
+// asks here on every visitor request, so a link the person stopped, one that
+// expired, and one whose thread was archived stop at the next fetch on the hub
+// and on any standby alike.
 
 import {
   HubMemberId,
-  VISITOR_COMMENT_MAX_CHARACTERS,
   VISITOR_LINK_DEFAULT_LIFETIME_MS,
-  VISITOR_LINK_MAX_PENDING_COMMENTS,
   VISITOR_PROJECTION_MAX_BYTES,
   VisitorLinkId,
   type HubMembershipChangedPayload,
@@ -25,14 +21,8 @@ import {
 } from "@octant/contracts";
 import { redactForVisitor, visitorLinkSigningPayload } from "@octant/domain";
 import { Schema } from "effect";
-import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { redactHostSecrets } from "../process/secretRedaction";
-import type {
-  HubStatePort,
-  SpokeVisitorComment,
-  SpokeVisitorLink,
-  SpokeVisitorState,
-} from "./hubStateStore";
+import type { HubStatePort, SpokeVisitorLink, SpokeVisitorState } from "./hubStateStore";
 import {
   mintPublicId,
   mintVisitorLinkSecret,
@@ -100,12 +90,6 @@ export interface SpokeVisitorServiceOptions {
     readonly sign: (payload: string) => string;
   };
   readonly source: VisitorThreadSource;
-  /** Journals that the thread now carries outside content; false when it could not. */
-  readonly taint: (input: {
-    readonly mode: VisitorThreadMode;
-    readonly threadId: string;
-    readonly contentReference: string;
-  }) => boolean;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now: () => number;
 }
@@ -127,17 +111,6 @@ export type SpokeVisitorShared =
       readonly kind: "public-not-granted" | "not-a-member" | "unknown-thread" | "full";
     };
 
-export type SpokeVisitorCommentDecision =
-  | {
-      readonly status: "sent";
-      readonly mode: VisitorThreadMode;
-      readonly threadId: string;
-      /** The comment framed as outside content, for the person's next message in the thread. */
-      readonly text: string;
-    }
-  | { readonly status: "dismissed" }
-  | { readonly status: "refused"; readonly kind: "unknown-comment" | "taint-refused" };
-
 export interface SpokeVisitorView {
   readonly links: ReadonlyArray<{
     readonly linkId: string;
@@ -147,12 +120,11 @@ export interface SpokeVisitorView {
     readonly expiresAt: number;
     readonly opened: boolean;
   }>;
-  readonly comments: ReadonlyArray<SpokeVisitorComment>;
   readonly published: boolean;
 }
 
 function empty(): SpokeVisitorState {
-  return { links: [], comments: [] };
+  return { links: [] };
 }
 
 export class SpokeVisitorService {
@@ -190,7 +162,6 @@ export class SpokeVisitorService {
           expiresAt: link.signed.grant.expiresAt,
           opened: link.binding !== undefined,
         })),
-      comments: held.comments,
       published: held.unpublished !== true,
     };
   }
@@ -261,7 +232,6 @@ export class SpokeVisitorService {
       links: held.links.map((entry) =>
         entry === link ? { ...entry, stoppedAt: this.#options.now() } : entry,
       ),
-      comments: held.comments.filter((comment) => comment.linkId !== linkId),
       unpublished: true,
     });
     this.#options.record({ change: "visitor-link-stopped", actingPrincipal: LOCAL_WINDOW });
@@ -310,48 +280,11 @@ export class SpokeVisitorService {
     } else if (link.binding !== request.binding) {
       return { status: "refused", kind: "bound-elsewhere" };
     }
-    if (request.kind === "comment") {
-      const refusal = this.#takeComment(linkId, grant.scope, request.comment ?? "", now, askedBy);
-      if (refusal !== undefined) return { status: "refused", kind: refusal };
-    }
     return {
       status: "ok",
       scope: grant.scope,
       expiresAt: grant.expiresAt,
       projection: projectionOf(thread),
-    };
-  }
-
-  /** The person's Send or Dismiss. Send taints the thread first; a thread it cannot taint gets nothing. */
-  decideComment(commentId: string, action: "send" | "dismiss"): SpokeVisitorCommentDecision {
-    const held = this.#load();
-    const comment = held.comments.find((entry) => entry.commentId === commentId);
-    if (comment === undefined) return { status: "refused", kind: "unknown-comment" };
-    const link = held.links.find((entry) => String(entry.signed.grant.linkId) === comment.linkId);
-    const remaining = held.comments.filter((entry) => entry.commentId !== commentId);
-    if (action === "dismiss" || link === undefined) {
-      this.#save({ ...held, comments: remaining });
-      this.#options.record({ change: "visitor-comment-dismissed", actingPrincipal: LOCAL_WINDOW });
-      return { status: "dismissed" };
-    }
-    const tainted = this.#options.taint({
-      mode: link.mode,
-      threadId: link.threadId,
-      contentReference: `visitor-comment-${comment.linkId}-${commentId}`,
-    });
-    if (!tainted) return { status: "refused", kind: "taint-refused" };
-    this.#save({ ...held, comments: remaining });
-    this.#options.record({ change: "visitor-comment-sent", actingPrincipal: LOCAL_WINDOW });
-    return {
-      status: "sent",
-      mode: link.mode,
-      threadId: link.threadId,
-      text: frameExternalContentForModel({
-        origin: "external-content",
-        sourceLabel: "visitor-comment",
-        body: comment.text,
-        section: "conversation",
-      }).text,
     };
   }
 
@@ -425,42 +358,10 @@ export class SpokeVisitorService {
     return held !== undefined && target?.memberId === held.memberId ? held.origin : undefined;
   }
 
-  #takeComment(
-    linkId: string,
-    scope: VisitorLinkGrant["scope"],
-    text: string,
-    now: number,
-    askedBy: string,
-  ): "comment-not-allowed" | "comments-full" | undefined {
-    if (scope !== "comment" || text.trim() === "") return "comment-not-allowed";
-    const held = this.#load();
-    const waiting = held.comments.filter((comment) => comment.linkId === linkId).length;
-    if (waiting >= VISITOR_LINK_MAX_PENDING_COMMENTS) return "comments-full";
-    this.#save({
-      ...held,
-      comments: [
-        ...held.comments,
-        {
-          // The person passes the id back to `octant hub visitor send`.
-          commentId: mintPublicId(),
-          linkId,
-          text: text.slice(0, VISITOR_COMMENT_MAX_CHARACTERS),
-          at: now,
-        },
-      ],
-    });
-    this.#options.record({
-      change: "visitor-comment-received",
-      actingPrincipal: { kind: "hub", memberId: decodeMemberId(askedBy) },
-    });
-    return undefined;
-  }
-
-  /** Links past their expiry are dropped with their comments; a stopped one keeps answering "revoked" until then. */
+  /** Links past their expiry are dropped; a stopped one keeps answering "revoked" until then. */
   #prune(held: SpokeVisitorState, now: number): SpokeVisitorState {
     const links = held.links.filter((link) => link.signed.grant.expiresAt > now);
-    const live = new Set(links.map((link) => String(link.signed.grant.linkId)));
-    return { ...held, links, comments: held.comments.filter((c) => live.has(c.linkId)) };
+    return { ...held, links };
   }
 
   #load(): SpokeVisitorState {

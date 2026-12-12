@@ -5,10 +5,10 @@ import { readVisitors, VisitorLinkList, type VisitorLink } from "./VisitorLinks"
 
 /**
  * Settings › Public entrance › Visitor links: on the hub, the switch that lets
- * its public entrance serve visitor links; on a member, every link this
- * computer shares and the visitor requests waiting on them. A thread is
- * shared from Share with visitor on its Environment's Computer card. Loaded
- * as its own chunk (hub-and-spokes.md, Visitor links).
+ * its public entrance serve visitor links; on a member, every read-only link
+ * this computer shares. A thread is shared from Share with visitor on its
+ * Environment's Computer card. Loaded as its own chunk (hub-and-spokes.md,
+ * Visitor links).
  */
 
 const MODE_NAMES: Readonly<Record<string, string>> = { chat: "Chat", code: "Code", work: "Work" };
@@ -59,7 +59,7 @@ export default function HubVisitorLinksSection(props: {
 
   return (
     <SettingsSection
-      description="Show a visitor one thread, read only or with comments, through the hub's public entrance."
+      description="Show a visitor one thread, read only, through the hub's public entrance."
       title="Visitor links"
     >
       {!props.hubOn || view.hub === undefined ? null : (
@@ -90,7 +90,6 @@ export default function HubVisitorLinksSection(props: {
           </p>
           <VisitorLinkList
             action={action}
-            now={(props.now ?? Date.now)()}
             onChanged={props.onChanged}
             threadLabel={(link) => threadLabel(link, props.threadTitles ?? NO_TITLES)}
             view={view}

@@ -570,12 +570,6 @@ export function threadsToolOperations(input: {
    */
   readonly worktreeMoveOffered?: boolean;
   /**
-   * Whether this host is in a hub and the turn may ask the person to move its
-   * own thread to another of their computers. The person is asked every time,
-   * at every level, so Plan keeps it.
-   */
-  readonly threadMoveOffered?: boolean;
-  /**
    * Whether the host exposes extended thread lifecycle, queue, search,
    * pending-request, transfer, attachment, and worktree inspection operations.
    */
@@ -647,13 +641,6 @@ export function threadsToolOperations(input: {
     input.profileAllowsRead
   ) {
     operations.push("move-to-worktree");
-  }
-  if (
-    (input.mode === "code" || input.mode === "work") &&
-    input.threadMoveOffered === true &&
-    input.profileAllowsRead
-  ) {
-    operations.push("move");
   }
   return operations.length === 0 ? [] : ["help", ...operations];
 }

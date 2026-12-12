@@ -102,7 +102,6 @@ export function createThreadTitleGenerator(input: {
     fetch: CompatibleFetch,
   ) => ProviderDriver | undefined;
   readonly accountUnavailable: (id: ProviderInstanceId) => string | undefined;
-  readonly isHeld: (thread: TitleThread) => boolean;
   readonly leavesNoTrace: (thread: TitleThread) => boolean;
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
@@ -138,8 +137,7 @@ export function createThreadTitleGenerator(input: {
   ): Promise<string | undefined> {
     const choice = selectedModel();
     const scope = { mode, threadId };
-    if (choice == null || prompt.trim() === "" || input.leavesNoTrace(scope) || input.isHeld(scope))
-      return;
+    if (choice == null || prompt.trim() === "" || input.leavesNoTrace(scope)) return;
     const thread = readThread(mode, threadId);
     if (thread?.lifecycle !== "active") return;
     if (!regenerating) {
@@ -190,8 +188,7 @@ export function createThreadTitleGenerator(input: {
         currentChoice?.source !== choice.source ||
         currentChoice.providerInstanceId !== choice.providerInstanceId ||
         currentChoice.modelId !== choice.modelId ||
-        input.leavesNoTrace(scope) ||
-        input.isHeld(scope)
+        input.leavesNoTrace(scope)
       )
         return undefined;
       return current;

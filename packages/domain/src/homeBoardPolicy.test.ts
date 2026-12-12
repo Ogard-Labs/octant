@@ -50,22 +50,8 @@ describe("Home board", () => {
       { id: "recent-work", size: "small" },
       { id: "new-issues", size: "small" },
       { id: "activity", size: "wide" },
-      { id: "handovers", size: "small" },
     ]);
-  });
-
-  it("offers Handovers on the default board only in a window that can continue a handover", () => {
-    expect(ids(homeBoardOf(neverArranged, desktop)).at(-1)).toBe("handovers");
-    expect(ids(homeBoardOf(neverArranged, browser))).toEqual([
-      "needs-you",
-      "working-now",
-      "usage",
-      "pull-requests",
-      "today",
-      "recent-work",
-      "new-issues",
-      "activity",
-    ]);
+    expect(homeBoardOf(neverArranged, browser)).toEqual(homeBoardOf(neverArranged, desktop));
   });
 
   it("leaves out a default widget the person switched off before the board", () => {

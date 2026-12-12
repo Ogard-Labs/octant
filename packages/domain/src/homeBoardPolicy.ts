@@ -13,24 +13,15 @@ import {
 
 /** What about the window drawing Home decides which of Octant's defaults its board starts with. */
 export interface HomeBoardWindow {
-  /**
-   * Whether this window can continue a handover: the desktop app's own
-   * window, whose host bridge reaches the hub administration that Continue
-   * handover goes through. A browser window, on this computer or paired,
-   * has no such route, so its default board leaves Handovers out.
-   */
-  readonly continuesHandovers: boolean;
+  /** Retained for call-site compatibility; no default widget depends on it. */
+  readonly continuesHandovers?: boolean;
 }
-
-const HANDOVERS: HomeWidgetPlacement = { id: "handovers", size: "small" };
 
 /**
  * Octant's default board in reading order. It packs with no holes at four
  * columns (Wide, Small, Small; Wide, Wide; Small, Small, Wide) and at two.
- * Handovers follows This week in the desktop app because Home is the only
- * place a handover can be continued.
  */
-const DESKTOP_DEFAULT_BOARD: HomeBoardPlacements = [
+const DEFAULT_BOARD: HomeBoardPlacements = [
   { id: "needs-you", size: "wide" },
   { id: "working-now", size: "small" },
   { id: "usage", size: "small" },
@@ -39,15 +30,10 @@ const DESKTOP_DEFAULT_BOARD: HomeBoardPlacements = [
   { id: "recent-work", size: "small" },
   { id: "new-issues", size: "small" },
   { id: "activity", size: "wide" },
-  HANDOVERS,
 ];
 
-const BROWSER_DEFAULT_BOARD: HomeBoardPlacements = DESKTOP_DEFAULT_BOARD.filter(
-  (placement) => placement.id !== HANDOVERS.id,
-);
-
-function defaultHomeBoard(window: HomeBoardWindow): HomeBoardPlacements {
-  return window.continuesHandovers ? DESKTOP_DEFAULT_BOARD : BROWSER_DEFAULT_BOARD;
+function defaultHomeBoard(_window?: HomeBoardWindow): HomeBoardPlacements {
+  return DEFAULT_BOARD;
 }
 
 /** The default widgets a person switched off on the start screen before the board. */
@@ -74,7 +60,7 @@ function switchedOffBeforeTheBoard(customization: HomeCardCustomization): Readon
  */
 export function homeBoardOf(
   customization: HomeCardCustomization,
-  window: HomeBoardWindow,
+  window?: HomeBoardWindow,
 ): HomeBoardPlacements {
   const { board } = customization;
   if (board === null) return defaultHomeBoard(window);
@@ -94,7 +80,7 @@ export function isDefaultHomeBoard(customization: HomeCardCustomization): boolea
   if (board === null) return true;
   if (board !== undefined) return false;
   const switchedOff = switchedOffBeforeTheBoard(customization);
-  return DESKTOP_DEFAULT_BOARD.every((placement) => !switchedOff.has(placement.id));
+  return DEFAULT_BOARD.every((placement) => !switchedOff.has(placement.id));
 }
 
 /**

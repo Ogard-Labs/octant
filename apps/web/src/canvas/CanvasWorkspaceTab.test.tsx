@@ -3900,7 +3900,6 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       });
       const homePinning = useHomePinningPort({
         customization: homeCards,
-        continuesHandovers: false,
         onCustomizationChange: (next) => {
           setHomeCards(next);
           onCustomizationChange(next);

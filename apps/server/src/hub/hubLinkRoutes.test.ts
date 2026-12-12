@@ -9,7 +9,6 @@ import {
   HUB_WAKE_MAX_SPOKES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HubMemberId,
-  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   PairedDeviceAlert,
   decodeHubStandInHandback,
   decodeHubWakeCopy,
@@ -23,8 +22,6 @@ import { createPinnedHubTransport } from "./pinnedHubTransport";
 import { REMOTE_HUB_LINK_ROUTE_IDS, createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { HUB_LINK_ROUTES, HUB_RELAY_TUNNEL_PREFIX } from "./hubLinkRoutes";
 import { PEER_CREDENTIAL_ROUTE } from "./ownerCredentialCopy";
-import { THREAD_MOVE_ROUTES } from "./threadMoveService";
-import { PEER_DELEGATION_ROUTES } from "./peerDelegationRoutes";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -449,35 +446,6 @@ describe("the largest wake copy and hand-back the schemas allow", () => {
   }, 60_000);
 });
 
-describe("the answer a member takes for a delegated helper's question", () => {
-  it("fits the longest answer a sender takes, however its characters encode, under the route's limit", () => {
-    const policy = createRemoteRoutePolicy({ origin: "https://100.101.102.103:8443" });
-    const decision = policy.inspect(
-      new Request(`https://100.101.102.103:8443${PEER_DELEGATION_ROUTES.answer}`, {
-        method: "POST",
-        headers: {
-          host: LISTENER_HOST,
-          [HUB_LINK_HEADER]: "v1.x",
-          "content-type": "application/json",
-        },
-        body: "{}",
-      }),
-    );
-    if (decision.kind !== "allow") throw new Error(JSON.stringify(decision));
-    const limit = decision.route?.maxBodyBytes ?? 0;
-    // A control character is six bytes once escaped, the most any one
-    // character takes; a quote or backslash two, a CJK character three.
-    for (const character of ["\u0001", '"', "調"]) {
-      const body = JSON.stringify({
-        requestId: randomUUID(),
-        questionId: randomUUID(),
-        answer: character.repeat(MAX_QUESTIONNAIRE_ANSWER_LENGTH),
-      });
-      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(limit);
-    }
-  });
-});
-
 describe("the hub-link routes the private listener serves", () => {
   it("registers every route on the pre-auth surface with its own method and no query", () => {
     const policy = createRemoteRoutePolicy({ origin: "https://100.101.102.103:8443" });
@@ -523,19 +491,7 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.relayTunnel, "GET", `${HUB_RELAY_TUNNEL_PREFIX}${"a".repeat(64)}`],
       [REMOTE_HUB_LINK_ROUTE_IDS.provisionOffer, "POST", HUB_LINK_ROUTES.provisionOffer],
       [REMOTE_HUB_LINK_ROUTE_IDS.provisionMirror, "POST", HUB_LINK_ROUTES.provisionMirror],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegate, "POST", PEER_DELEGATION_ROUTES.create],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegationStatus, "POST", PEER_DELEGATION_ROUTES.status],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegationCancel, "POST", PEER_DELEGATION_ROUTES.cancel],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegationRead, "POST", PEER_DELEGATION_ROUTES.read],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp, "POST", PEER_DELEGATION_ROUTES.followUp],
-      [REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer, "POST", PEER_DELEGATION_ROUTES.answer],
       [REMOTE_HUB_LINK_ROUTE_IDS.credentialTransfer, "POST", PEER_CREDENTIAL_ROUTE],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer, "POST", THREAD_MOVE_ROUTES.offer],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk, "POST", THREAD_MOVE_ROUTES.chunk],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveFinish, "POST", THREAD_MOVE_ROUTES.finish],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveCommit, "POST", THREAD_MOVE_ROUTES.commit],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveStatus, "POST", THREAD_MOVE_ROUTES.status],
-      [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveDiscard, "POST", THREAD_MOVE_ROUTES.discard],
     ] as const) {
       const decision = policy.inspect(
         new Request(`https://100.101.102.103:8443${path}`, {
@@ -561,14 +517,14 @@ describe("the hub-link routes the private listener serves", () => {
       }),
     );
     expect(wrongMethod.kind).toBe("reject");
-    const delegationWithQuery = policy.inspect(
-      new Request(`https://100.101.102.103:8443${PEER_DELEGATION_ROUTES.create}?x=1`, {
+    const peerWithQuery = policy.inspect(
+      new Request(`https://100.101.102.103:8443${PEER_CREDENTIAL_ROUTE}?x=1`, {
         method: "POST",
         headers: { host: LISTENER_HOST, "content-type": "application/json" },
         body: "{}",
       }),
     );
-    expect(delegationWithQuery.kind).toBe("reject");
+    expect(peerWithQuery.kind).toBe("reject");
   });
 
   it("refuses the whole administration prefix to anything that arrives over the listener", () => {

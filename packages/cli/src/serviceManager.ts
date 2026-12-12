@@ -949,24 +949,18 @@ function spawnDetachedWindowsHost(spec: WindowsHostSpawnSpec): { readonly runnin
   return { running: () => running };
 }
 
-const LAUNCH_DAEMON_PATH = `/Library/LaunchDaemons/${LAUNCHD_LABEL}.plist`;
-
 export interface HubBootServiceOptions extends UserServiceManagerOptions {
   /** The account the server runs as; the hub always serves as the person, never as root. */
   readonly userName: string;
-  /** Where to look for an installed launch daemon; tests point it away from the real system. */
-  readonly launchDaemonProbePath?: string;
 }
 
 /**
- * What it takes to make the server start with no one logged in. The CLI never
- * runs the administrator step on its own: it prints `administratorCommand`, or
- * runs it only when the person asked for that.
+ * What it takes to make the server start with no one logged in on Linux. The
+ * CLI never runs the administrator step on its own: it prints
+ * `administratorCommand`, or runs it only when the person asked for that.
  */
 export interface HubBootServicePlan {
-  readonly kind: "launch-daemon" | "lingering-user-unit";
-  /** The service description a launch daemon is installed from; absent for a user unit. */
-  readonly descriptor?: string;
+  readonly kind: "lingering-user-unit";
   /** The one command that needs administrator approval, as an argument list. */
   readonly administratorCommand: readonly string[];
   /** Whether the ordinary user service must be installed and enabled after the administrator step. */
@@ -987,64 +981,6 @@ export function createHubBootService(options: HubBootServiceOptions): HubBootSer
   const platform = options.platform ?? process.platform;
   const runner = options.runner ?? nodeServiceCommandRunner;
   assertSafeUserName(options.userName);
-  if (platform === "darwin") {
-    const home = options.home ?? homedir();
-    const invocation = resolveServiceInvocation(options);
-    return {
-      kind: "launch-daemon",
-      installPlan: () => {
-        assertSafeDescriptorValue(home);
-        const descriptor = launchDaemonDescriptor(
-          // A daemon starts with no HOME of its own, and the server derives its
-          // folders from it.
-          { ...invocation, environment: { HOME: home, ...invocation.environment } },
-          options.userName,
-        );
-        const encoded = Buffer.from(descriptor, "utf8").toString("base64");
-        return {
-          kind: "launch-daemon",
-          descriptor,
-          administratorCommand: [
-            "/usr/bin/sudo",
-            "/bin/sh",
-            "-c",
-            [
-              `tmp="$(/usr/bin/mktemp ${LAUNCH_DAEMON_PATH}.XXXXXX)"`,
-              `trap '/bin/rm -f "$tmp"' EXIT`,
-              `printf %s ${shellQuote(encoded)} | /usr/bin/base64 -D > "$tmp"`,
-              `/usr/sbin/chown root:wheel "$tmp"`,
-              `/bin/chmod 644 "$tmp"`,
-              `/bin/mv -f "$tmp" ${LAUNCH_DAEMON_PATH}`,
-              // The login agent or an earlier daemon may run the same label;
-              // both must stop before the replacement daemon bootstraps.
-              `(/bin/launchctl bootout gui/${options.uid}/${LAUNCHD_LABEL} 2>/dev/null || true)`,
-              `(/bin/launchctl bootout system/${LAUNCHD_LABEL} 2>/dev/null || true)`,
-              `/bin/launchctl bootstrap system ${LAUNCH_DAEMON_PATH}`,
-            ].join(" && "),
-          ],
-          userServiceFollowUp: "none",
-        };
-      },
-      removalPlan: () => ({
-        kind: "launch-daemon",
-        administratorCommand: [
-          "/usr/bin/sudo",
-          "/bin/sh",
-          "-c",
-          `(/bin/launchctl bootout system/${LAUNCHD_LABEL} 2>/dev/null || true) && /bin/rm -f ${LAUNCH_DAEMON_PATH}`,
-        ],
-        userServiceFollowUp: "install-and-enable",
-      }),
-      installed: () =>
-        lstat(options.launchDaemonProbePath ?? LAUNCH_DAEMON_PATH).then(
-          () => true,
-          (error: unknown) => {
-            if (isMissing(error)) return false;
-            throw error;
-          },
-        ),
-    };
-  }
   if (platform === "linux") {
     return {
       kind: "lingering-user-unit",
@@ -1082,35 +1018,8 @@ export function createHubBootService(options: HubBootServiceOptions): HubBootSer
   );
 }
 
-/** The launch daemon: the login agent's program, run as the person's account from boot. */
-function launchDaemonDescriptor(invocation: ServiceInvocation, userName: string): string {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-    '<plist version="1.0"><dict>',
-    `<key>Label</key><string>${LAUNCHD_LABEL}</string>`,
-    `<key>UserName</key><string>${escapeXml(userName)}</string>`,
-    "<key>ProgramArguments</key><array>",
-    `<string>${escapeXml(invocation.command)}</string>${invocation.args
-      .map((argument) => `<string>${escapeXml(argument)}</string>`)
-      .join("")}`,
-    "</array>",
-    `<key>EnvironmentVariables</key><dict>${Object.entries(invocation.environment)
-      .map(([key, value]) => `<key>${escapeXml(key)}</key><string>${escapeXml(value)}</string>`)
-      .join("")}</dict>`,
-    "<key>KeepAlive</key><true/>",
-    "<key>ThrottleInterval</key><integer>30</integer>",
-    "<key>RunAtLoad</key><true/>",
-    "</dict></plist>\n",
-  ].join("");
-}
-
 function assertSafeUserName(userName: string): void {
   if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(userName)) {
     throw new ServiceManagerError("unsafe-descriptor", "The service account name is unsafe.");
   }
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }

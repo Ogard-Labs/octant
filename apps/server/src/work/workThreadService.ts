@@ -54,7 +54,6 @@ import {
   type WorkThreadNavigationRuntime,
 } from "@octant/contracts";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import {
   clipTranscriptSearchSnippet,
@@ -182,8 +181,6 @@ const SERVER_THREAD_STAYS_IN_FOLDER =
   "A thread in a Project on a server works in that Project's folder there, so it cannot move to another folder or Project.";
 
 export interface WorkThreadServiceDependencies {
-  /** Whether a move holds a thread; a held thread takes no command. */
-  readonly moveHold?: (threadId: string) => boolean;
   readonly persistence: {
     readonly status: () => {
       readonly state: string;
@@ -380,7 +377,6 @@ export class WorkThreadService {
   readonly #observeRuntime?: WorkThreadServiceDependencies["observeRuntime"];
   readonly #projectDueReminder?: WorkThreadServiceDependencies["projectDueReminder"];
   readonly #issueContext?: GithubIssueContextPort;
-  readonly #moveHold: ((threadId: string) => boolean) | undefined;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #recordExternalContentIngestion: RecordExternalContentIngestion | undefined;
@@ -397,7 +393,6 @@ export class WorkThreadService {
   readonly #coordinatorThreadIds: WorkThreadServiceDependencies["coordinatorThreadIds"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
-    this.#moveHold = dependencies.moveHold;
     this.#readLatestFinishedReceipt = dependencies.readLatestFinishedReceipt;
     this.#putAwayWhenDone = dependencies.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = dependencies.unfinishedWork;
@@ -1083,15 +1078,6 @@ export class WorkThreadService {
     const actor = executionContext?.actor ?? localPerson();
     try {
       const command = decodeWorkThreadCommand(input);
-      // A creation names a thread that does not exist yet, except the move's own
-      // arrival, which opens the planned thread it already holds.
-      if (
-        "threadId" in command &&
-        command.kind !== "create-work-thread" &&
-        this.#moveHold?.(String(command.threadId)) === true
-      ) {
-        throw this.#failure("unavailable", THREAD_MOVING_REFUSAL);
-      }
       if (command.kind === "update-work-settings") {
         const current = this.#currentSettings();
         if (current.version !== command.expectedVersion) {

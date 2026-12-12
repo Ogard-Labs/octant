@@ -9,7 +9,6 @@ import {
 import type { TurnAcceptance } from "../hostDrain";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
@@ -32,10 +31,6 @@ import {
   SIDE_TASK_REPORT_MARK_REFUSAL,
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
-import {
-  DELEGATION_RESULT_MARK_REFUSAL,
-  type DelegationResultAdmission,
-} from "../hub/delegationResultAdmission";
 import {
   HELPER_QUESTION_MARK_REFUSAL,
   hostOnlyDelivery,
@@ -416,8 +411,6 @@ export interface ServerWorkTurns {
 }
 
 export interface WorkTurnServiceDependencies {
-  /** Whether a move holds a thread; a held thread starts no turn. */
-  readonly moveHold?: (threadId: string) => boolean;
   /**
    * The host's schedule for a thread's wake-ups, read at each session start;
    * absent, or answering undefined, offers the runtime no wake-up tool.
@@ -868,13 +861,6 @@ export interface WorkTurnServiceDependencies {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
-   * The results of helpers this host's threads started on other members. A
-   * turn that claims to carry them is admitted only for the host, only into
-   * the thread that sent each request, and only while each is still owed.
-   * Absent means such claims are refused.
-   */
-  readonly delegationResults?: DelegationResultAdmission;
-  /**
    * Helpers' waiting questions. A turn that wakes the thread for them is
    * admitted only for the host and only while each still waits; absent means
    * such claims are refused.
@@ -993,7 +979,6 @@ export class WorkTurnService {
   readonly #toolStepSettings: NonNullable<WorkTurnServiceDependencies["toolStepSettings"]>;
   readonly #agentRuns: WorkTurnServiceDependencies["agentRuns"];
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
-  readonly #delegationResults: WorkTurnServiceDependencies["delegationResults"];
   readonly #helperQuestions: WorkTurnServiceDependencies["helperQuestions"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #inflight = new Map<string, Promise<void>>();
@@ -1002,13 +987,11 @@ export class WorkTurnService {
   readonly #liveToolSteps = new Map<string, ThreadToolSteps>();
   readonly #liveReasoningMs = new Map<string, number>();
 
-  readonly #moveHold: ((threadId: string) => boolean) | undefined;
   readonly #wakeupsForThread: WorkTurnServiceDependencies["wakeupsForThread"];
   readonly #platform: NodeJS.Platform | undefined;
 
   constructor(dependencies: WorkTurnServiceDependencies) {
     this.#platform = dependencies.platform;
-    this.#moveHold = dependencies.moveHold;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
     this.#contextHarness = dependencies.contextHarness;
@@ -1095,7 +1078,6 @@ export class WorkTurnService {
       }));
     this.#agentRuns = dependencies.agentRuns;
     this.#sideTaskReports = dependencies.sideTaskReports;
-    this.#delegationResults = dependencies.delegationResults;
     this.#helperQuestions = dependencies.helperQuestions;
   }
 
@@ -1389,7 +1371,6 @@ export class WorkTurnService {
     authenticatedWindowId: WindowId,
   ): WorkTurnLookupResult | undefined {
     const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
-      delegationResults: this.#delegationResults,
       helperQuestions: this.#helperQuestions,
     });
     if (delivery === undefined) return undefined;
@@ -1415,26 +1396,6 @@ export class WorkTurnService {
     )
       throw this.#failure("stale", "The Work parent already has an active turn.");
     return undefined;
-  }
-
-  /**
-   * Claims the remote results a delivery turn carries just before it is
-   * journaled: the thread is marked as having read them, so a `wait` that took
-   * one first refuses the turn instead.
-   */
-  #claimDelegationResults(command: StartWorkThreadTurnCommand): boolean {
-    const mark = command.delivery;
-    if (mark?.kind !== "delegation-result") return true;
-    return (
-      this.#delegationResults?.claim(String(command.threadId), mark.requestIds.map(String)) === true
-    );
-  }
-
-  /** Settles the claimed results as delivered once their turn is journaled. */
-  #settleDelegationResults(command: StartWorkThreadTurnCommand): void {
-    const mark = command.delivery;
-    if (mark?.kind !== "delegation-result") return;
-    this.#delegationResults?.delivered(String(command.threadId), mark.requestIds.map(String));
   }
 
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
@@ -1910,9 +1871,6 @@ export class WorkTurnService {
       externalData === undefined ? undefined : workExternalInputReceipt(externalData);
     if (options?.admissionCurrent?.() === false) {
       throw this.#failure("unauthorized", "Work turn admission is no longer current.");
-    }
-    if (this.#moveHold?.(String(command.threadId)) === true) {
-      throw this.#failure("stale", THREAD_MOVING_REFUSAL);
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     // The level this turn runs at, fixed at admission: a routine run's own
@@ -2929,13 +2887,6 @@ export class WorkTurnService {
       const afterPreparationRemote = this.#hostOnlyDelivery(command, authenticatedWindowId);
       if (afterPreparationRemote !== undefined) return afterPreparationRemote;
 
-      // A move may have frozen the thread while its context was prepared; the
-      // turn is refused here, before anything is accepted, so no message
-      // lands outside the conversation the move carries.
-      if (this.#moveHold?.(String(command.threadId)) === true) {
-        throw this.#failure("stale", THREAD_MOVING_REFUSAL);
-      }
-
       // Context and attachment reads can outlive the host's queue admission.
       if (!connectorHistoryCurrent())
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
@@ -2986,8 +2937,6 @@ export class WorkTurnService {
       try {
         if (!this.#markSideTaskReports(command))
           throw this.#failure("unavailable", SIDE_TASK_REPORT_MARK_REFUSAL);
-        if (!this.#claimDelegationResults(command))
-          throw this.#failure("unavailable", DELEGATION_RESULT_MARK_REFUSAL);
         if (
           !markHelperQuestionsRead(
             command.delivery,
@@ -3059,7 +3008,6 @@ export class WorkTurnService {
         }
         throw this.#mapFailure(error);
       }
-      this.#settleDelegationResults(command);
       this.#consumeIssueContextFramed?.(String(command.threadId));
       // Admitted: the note is this turn's. A refused admission keeps it.
       if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));
@@ -3262,10 +3210,6 @@ export class WorkTurnService {
     }
     const journaled = this.#projection.rewind(String(command.rewindId));
     if (journaled !== undefined) return this.#rewindResult(command, journaled.removedRequestIds);
-    // A rewind changes the conversation a move is carrying.
-    if (this.#moveHold?.(String(command.threadId)) === true) {
-      throw this.#failure("stale", THREAD_MOVING_REFUSAL);
-    }
     if (this.#startingTurns.has(String(command.threadId)) || this.isTurnActive(command.threadId)) {
       throw this.#failure("stale", WORK_REWIND_WHILE_TURN_RUNS);
     }

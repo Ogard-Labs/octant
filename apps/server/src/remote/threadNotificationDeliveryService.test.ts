@@ -130,14 +130,6 @@ function host(overrides: Partial<ThreadNotificationDeliveryOptions> = {}) {
         )
         .all() as ReadonlyArray<{ readonly payload_json: string }>
     ).map((row) => JSON.parse(row.payload_json) as Record<string, unknown>);
-  const moveReceipts = () =>
-    (
-      connection
-        .prepare(
-          "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-move-waiting-delivery-recorded@1' ORDER BY global_sequence",
-        )
-        .all() as ReadonlyArray<{ readonly payload_json: string }>
-    ).map((row) => JSON.parse(row.payload_json) as Record<string, unknown>);
   const joinedReceipts = () =>
     (
       connection
@@ -154,7 +146,6 @@ function host(overrides: Partial<ThreadNotificationDeliveryOptions> = {}) {
     registrations,
     register,
     receipts,
-    moveReceipts,
     joinedReceipts,
     service,
     transport: options.transport === transport ? transport : undefined,
@@ -525,38 +516,8 @@ describe("ordinary-thread notifications", () => {
   });
 });
 
-describe("held-move and new-device notifications", () => {
-  const waitId = "66666666-6666-4666-8666-666666666666";
-  const wait = {
-    waitId,
-    destinationName: "Office iMac",
-    confirmsMoves: (deviceId: string) => deviceId === phone,
-  };
+describe("new-device notifications", () => {
   const alertId = "77777777-7777-4777-8777-777777777777";
-
-  it("tells each owner phone once that a move waits, naming only the destination", async () => {
-    const { register, service, transport, moveReceipts, receipts } = host();
-    register(phone, { ...allKinds, threadTitles: true });
-    register(tablet);
-    service.notifyMoveWaiting(wait);
-    service.notifyMoveWaiting(wait);
-    await vi.waitFor(() => expect(moveReceipts()).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    expect(transport?.sent.map((send) => send.destination.deviceId)).toEqual([phone]);
-    expect(transport?.sent[0]?.message).toMatchObject({
-      type: "alert",
-      alert: {
-        version: 2,
-        kind: "move-waiting",
-        hostId,
-        title: "A move is waiting for your phone",
-        body: "To Office iMac",
-        urgency: "high",
-      },
-    });
-    expect(receipts()).toEqual([]);
-  });
 
   it("tells every standing phone once when a new device joins, without privateAddress or alertId in the push payload", async () => {
     const { register, service, transport, joinedReceipts, receipts } = host();

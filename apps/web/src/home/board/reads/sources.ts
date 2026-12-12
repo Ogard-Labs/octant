@@ -27,7 +27,6 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
-import type { ThreadMoveClient } from "../../../environment/threadMove/threadMoveClient";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
@@ -270,13 +269,6 @@ export interface ComputersReadSource {
   readonly pollMs?: number;
 }
 
-export interface HandoversReadSource {
-  /** The move routes; absent outside a local desktop window, where the tile says so. */
-  readonly client: ThreadMoveClient | undefined;
-  /** Opens the Code thread a continued handover became. */
-  readonly onOpenThread: (threadId: string) => void;
-}
-
 export interface FailingChecksReadSource {
   readonly availability: HomeReadAvailability;
   readonly viewerLogin: string;
@@ -351,7 +343,6 @@ export interface HomeBoardSources {
   readonly computers: ComputersReadSource;
   /** Absent where this window has no automations client. */
   readonly automations: AutomationsReadSource | undefined;
-  readonly handovers: HandoversReadSource;
   readonly failingChecks: FailingChecksReadSource;
   readonly repositories: RepositoriesReadSource;
   readonly branchesToPush: BranchesToPushReadSource;

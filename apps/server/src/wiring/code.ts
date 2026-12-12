@@ -25,7 +25,6 @@ import {
 } from "@octant/contracts";
 import { CodeProjectPullRequestStackRebaseService } from "../code/codeProjectPullRequestStackRebase";
 import { StackRebaseGitPort } from "../code/stackRebaseGitPort";
-import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { LineAttribution } from "../code/lineAttribution";
 import {
@@ -975,8 +974,6 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
   > & {
     /** The model call behind Suggest name in the Code composer. */
     readonly worktreeBranchSuggestion: CodeWorktreeBranchSuggestionPort;
-    /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
-    readonly threadMoveHolds: ThreadMoveHolds;
     /** The member's Act item, which bounds the Code Projects a hub-introduced device reads. */
     readonly hubActScopeSlot: HubActScopeSlot;
     /** Notified after a managed worktree checkout is removed or reclaimed so its caches go too. */
@@ -1638,7 +1635,6 @@ export function wireCode(deps: CodeDependencies) {
           coordinatorsPerProject: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .coordinatorsPerProject,
-          moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "code", threadId }),
           liveTurns,
           runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           runningTerminalCounts: () => codeOperationRuntime?.runningTerminalCounts?.() ?? new Map(),

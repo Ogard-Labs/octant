@@ -90,9 +90,8 @@ async function fixture(
     },
   };
   const bootService =
-    platform === "win32"
-      ? undefined
-      : createHubBootService({
+    platform === "linux"
+      ? createHubBootService({
           paths: resolveHostRuntimePaths({
             env: { OCTANT_DATA_DIR: join(root, "data") },
             platform,
@@ -106,8 +105,8 @@ async function fixture(
           executable: "/opt/octant/bin/octant",
           platform,
           runner: probeRunner,
-          launchDaemonProbePath: probe,
-        });
+        })
+      : undefined;
   const sent: LocalControlRequest[] = [];
   const out: string[] = [];
   const err: string[] = [];
@@ -166,7 +165,7 @@ async function fixture(
 const ok = (body: unknown): LocalControlResponse => ({ status: 200, body });
 
 describe("octant hub enable", () => {
-  it("turns the role on and prints the one administrator command without running it or touching the system", async () => {
+  it("turns the role on on macOS without suggesting a system LaunchDaemon", async () => {
     const host = await fixture(() => ok({ status: "enabled", roster: {} }));
     const before = await readdir(host.root, { recursive: true });
 
@@ -176,22 +175,18 @@ describe("octant hub enable", () => {
     expect(host.administrator).not.toHaveBeenCalled();
     expect(host.installLogin).not.toHaveBeenCalled();
     expect(await readdir(host.root, { recursive: true })).toEqual(before);
-    expect(host.text()).toContain("sudo /bin/sh -c");
-    expect(host.text()).toContain("/Library/LaunchDaemons/app.octant.server.plist");
-    expect(host.text()).toContain("octant hub enable --install-service");
-    expect(host.text()).toContain("sudo pmset -a autorestart 1");
+    expect(host.text()).toContain("The hub role is on.");
+    expect(host.text()).not.toContain("/Library/LaunchDaemons");
   });
 
-  it("runs the administrator command only when the person passed the flag", async () => {
+  it("enables the per-user login service on macOS when the person passed --install-service", async () => {
     const host = await fixture(() => ok({ status: "enabled", roster: {} }));
 
     expect(await host.run({ action: "enable", installService: true })).toBe(0);
 
-    expect(host.administrator).toHaveBeenCalledTimes(1);
-    const [program, args = []] = host.administrator.mock.calls[0] ?? [];
-    expect(program).toBe("/usr/bin/sudo");
-    expect(args.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
-    expect(host.installLogin).not.toHaveBeenCalled();
+    expect(host.administrator).not.toHaveBeenCalled();
+    expect(host.installLogin).toHaveBeenCalledTimes(1);
+    expect(host.enableLogin).toHaveBeenCalledTimes(1);
   });
 
   it("asks systemd to linger for the account on Linux and installs the user unit after the flag", async () => {
@@ -214,13 +209,15 @@ describe("octant hub enable", () => {
     expect(host.enableLogin).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a failed administrator step with the command to run by hand and exits non-zero", async () => {
-    const host = await fixture(() => ok({ status: "enabled", roster: {} }));
+  it("reports a failed administrator step on Linux with the command to run by hand and exits non-zero", async () => {
+    const host = await fixture(() => ok({ status: "enabled", roster: {} }), {
+      platform: "linux",
+    });
     host.administrator.mockRejectedValueOnce(new Error("exit 1"));
 
     expect(await host.run({ action: "enable", installService: true })).toBe(1);
 
-    expect(host.errors()).toContain("sudo /bin/sh -c");
+    expect(host.errors()).toContain("sudo /usr/bin/loginctl enable-linger henrik");
     expect(host.out.join("")).not.toContain("starts at boot, with no one logged in");
   });
 
@@ -272,29 +269,17 @@ describe("octant hub enable", () => {
 });
 
 describe("octant hub disable", () => {
-  it("restores the ordinary login service after removing the launch daemon when the person passed the flag", async () => {
-    const host = await fixture(() => ok({ status: "disabled" }), { daemonInstalled: true });
-
-    expect(await host.run({ action: "disable", removeService: true })).toBe(0);
-
-    const [program, args = []] = host.administrator.mock.calls[0] ?? [];
-    expect(program).toBe("/usr/bin/sudo");
-    expect(args[2]).toContain("launchctl bootout system/app.octant.server");
-    expect(args[2]).toContain("rm -f /Library/LaunchDaemons/app.octant.server.plist");
-    expect(host.installLogin).toHaveBeenCalledTimes(1);
-    expect(host.enableLogin).toHaveBeenCalledTimes(1);
-    expect(host.text()).toContain("back to the ordinary login service");
-  });
-
-  it("prints the removal command and changes nothing when the person did not pass the flag", async () => {
-    const host = await fixture(() => ok({ status: "disabled" }), { daemonInstalled: true });
+  it("prints the removal command on Linux and changes nothing when the person did not pass the flag", async () => {
+    const host = await fixture(() => ok({ status: "disabled" }), {
+      platform: "linux",
+      daemonInstalled: true,
+    });
 
     expect(await host.run({ action: "disable", removeService: false })).toBe(0);
 
     expect(host.administrator).not.toHaveBeenCalled();
     expect(host.installLogin).not.toHaveBeenCalled();
     expect(host.text()).toContain("octant hub disable --remove-service");
-    expect(host.text()).toContain("octant server enable");
   });
 
   it("says nothing about services when no boot service is installed", async () => {
@@ -322,53 +307,20 @@ describe("octant hub disable", () => {
 });
 
 describe("octant hub boot service files", () => {
-  it("describes a launch daemon that runs the server as the person with KeepAlive and RunAtLoad", async () => {
-    const host = await fixture(() => ok({}));
-    const boot = createHubBootService({
-      paths: resolveHostRuntimePaths({
-        env: { OCTANT_DATA_DIR: join(host.root, "data") },
-        platform: "darwin",
-        home: join(host.root, "home"),
-        temporaryDirectory: "/tmp",
-        uid: 501,
-      }),
-      uid: 501,
-      home: "/Users/henrik",
-      userName: "henrik",
-      executable: "/opt/octant/bin/octant",
-      platform: "darwin",
-    });
-
-    const plan = boot.installPlan();
-
-    expect(plan.descriptor).toContain("<key>UserName</key><string>henrik</string>");
-    expect(plan.descriptor).toContain("<key>KeepAlive</key><true/>");
-    expect(plan.descriptor).toContain("<key>RunAtLoad</key><true/>");
-    expect(plan.descriptor).toContain(
-      "<array><string>/opt/octant/bin/octant</string><string>server</string><string>run</string></array>",
-    );
-    expect(plan.descriptor).toContain("<key>HOME</key><string>/Users/henrik</string>");
-    // The command carries the same descriptor the person can inspect above it.
-    const script = plan.administratorCommand[3] ?? "";
-    const encoded = /printf %s '([^']+)'/.exec(script)?.[1] ?? "";
-    expect(Buffer.from(encoded, "base64").toString("utf8")).toBe(plan.descriptor);
-    expect(script).toContain("chown root:wheel");
-  });
-
   it("refuses an account name that could break out of the command", () => {
     expect(() =>
       createHubBootService({
         paths: resolveHostRuntimePaths({
           env: { OCTANT_DATA_DIR: "/tmp/octant-unused" },
-          platform: "darwin",
-          home: "/Users/x",
+          platform: "linux",
+          home: "/home/x",
           temporaryDirectory: "/tmp",
-          uid: 501,
+          uid: 1000,
         }),
-        uid: 501,
+        uid: 1000,
         userName: "x; rm -rf /",
         executable: "/opt/octant/bin/octant",
-        platform: "darwin",
+        platform: "linux",
       }),
     ).toThrow(/unsafe/);
   });
@@ -1795,10 +1747,9 @@ describe("octant hub webhook", () => {
 });
 
 describe("octant hub visitor", () => {
-  it("reads share, list, stop, send, dismiss and the hub's switch", () => {
+  it("reads share, list, stop and the hub's switch, and refuses retired comment flags", () => {
     expect(
       resolveHubCliCommand(["visitor", "share", "code", "thread-1"], {
-        comment: true,
         hours: "48",
       }),
     ).toEqual({
@@ -1806,9 +1757,12 @@ describe("octant hub visitor", () => {
       mode: "share",
       threadMode: "code",
       threadId: "thread-1",
-      scope: "comment",
+      scope: "read",
       hours: 48,
     });
+    expect(
+      resolveHubCliCommand(["visitor", "share", "code", "thread-1"], { comment: true }),
+    ).toBeUndefined();
     expect(resolveHubCliCommand(["visitor", "share", "chat", "t"], {})).toEqual({
       action: "visitor",
       mode: "share",
@@ -1833,11 +1787,10 @@ describe("octant hub visitor", () => {
       mode: "stop",
       id: "AAAAAAAAAAAAAAAAAAAAAA",
     });
-    expect(resolveHubCliCommand(["visitor", "send", "BBBBBBBBBBBBBBBBBBBBBB"], {})).toEqual({
-      action: "visitor",
-      mode: "send",
-      id: "BBBBBBBBBBBBBBBBBBBBBB",
-    });
+    expect(resolveHubCliCommand(["visitor", "send", "BBBBBBBBBBBBBBBBBBBBBB"], {})).toBeUndefined();
+    expect(
+      resolveHubCliCommand(["visitor", "dismiss", "BBBBBBBBBBBBBBBBBBBBBB"], {}),
+    ).toBeUndefined();
     expect(
       resolveHubCliCommand(["visitor", "share", "code", "t"], { hours: "200" }),
     ).toBeUndefined();
@@ -1894,30 +1847,6 @@ describe("octant hub visitor", () => {
     });
     expect(shared.out.join("")).toContain(`Link  ${url}`);
     expect(shared.out.join("")).not.toContain("put it in front");
-  });
-
-  it("prints a visitor's comment without the escape sequences it carries", async () => {
-    const listed = await fixture(() =>
-      ok({
-        visitors: {
-          spoke: {
-            links: [],
-            comments: [
-              {
-                commentId: "c1",
-                linkId: "AAAAAAAAAAAAAAAAAAAAAA",
-                text: "hi\u001b[2J\u001b]0;owned\u0007\nnext \u202eevil",
-                at: 1,
-              },
-            ],
-          },
-        },
-      }),
-    );
-    expect(await listed.run({ action: "visitor", mode: "list" })).toBe(0);
-    const printed = listed.out.join("");
-    expect(printed).not.toMatch(/[\u001b\u0007\u202e]/);
-    expect(printed.trimEnd().split("\n")).toHaveLength(1);
   });
 });
 

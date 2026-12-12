@@ -19,7 +19,6 @@ import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
-import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
@@ -309,7 +308,6 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
-    | "delegationResultAdmission"
     | "helperQuestions"
     | "threadUnfinishedWork"
     | "threadUnfinishedWorkHost"
@@ -422,8 +420,6 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "resolveThreadStrict"
     | "threadWakeups"
   > & {
-    /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
-    readonly threadMoveHolds: ThreadMoveHolds;
     /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
@@ -521,7 +517,6 @@ export function wireWork(deps: WorkDependencies) {
     routineProposalService,
     sideTasks,
     sideTaskReportAdmission,
-    delegationResultAdmission,
     helperQuestions,
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
@@ -750,7 +745,6 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
-      moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "work", threadId }),
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
@@ -1331,7 +1325,6 @@ export function wireWork(deps: WorkDependencies) {
           current: () => input.current() && scope.current(),
         });
       },
-      moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "work", threadId }),
       conversationInputTransfer,
       liveTurns,
       octantInstructionBlocks: ({ thread }) =>
@@ -1374,7 +1367,6 @@ export function wireWork(deps: WorkDependencies) {
       usageStore: workTurnUsageStore,
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
-      delegationResults: delegationResultAdmission,
       helperQuestions,
       contextHarness,
       resolveSelectedExtensions,
@@ -4060,9 +4052,6 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      // A message cancels a move the thread's agent asked for that waits for its turn.
-      onPersonWrote: (scope) =>
-        deps.threadMoveHolds.personWrote({ mode: scope.mode, threadId: String(scope.threadId) }),
       onMessageSent: closeSecretCards,
     });
     // A wake-up is read and cancelled where its thread can be opened: a

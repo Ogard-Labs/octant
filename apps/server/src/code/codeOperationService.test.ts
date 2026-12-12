@@ -4077,18 +4077,20 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
-  it("refuses a window's turn that claims a remote result", async () => {
-    const owed = vi.fn(() => true);
-    const fixture = providerTurnFixture({
-      delegationResults: { owed, claim: () => true, delivered: () => undefined },
-    });
+  it("refuses a turn that claims a retired remote result", async () => {
+    const fixture = providerTurnFixture();
     await expect(
       fixture.service.execute(ids.window, {
         ...startProviderTurn,
         delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
       }),
     ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
-    expect(owed).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
@@ -4131,67 +4133,6 @@ describe("CodeOperationService", () => {
       kind: "provider-turn-state",
       delivery: { kind: "helper-question" },
     });
-  });
-
-  it("refuses a mark naming another thread's request", async () => {
-    const ownRequest = "d6a1b000-0000-4000-8000-0000000000d1";
-    const otherThreadsRequest = "d6a1b000-0000-4000-8000-0000000000d2";
-    const claim = vi.fn(() => true);
-    const settled = vi.fn();
-    const fixture = providerTurnFixture({
-      recordEvents: true,
-      delegationResults: {
-        owed: (parentThreadId, requestIds) =>
-          parentThreadId === String(ids.thread) &&
-          requestIds.every((requestId) => requestId === ownRequest),
-        claim,
-        delivered: settled,
-      },
-    });
-    const deliver = (operationId: string, requestIds: ReadonlyArray<string>) =>
-      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        ...startProviderTurn,
-        operationId: decodeCodeOperationId(operationId),
-        delivery: { kind: "delegation-result", requestIds },
-      });
-
-    await expect(
-      deliver("74747474-7474-4474-8474-7474747474d1", [otherThreadsRequest]),
-    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
-    expect(claim).not.toHaveBeenCalled();
-    expect(settled).not.toHaveBeenCalled();
-    expect(fixture.turns.start).not.toHaveBeenCalled();
-
-    await expect(
-      deliver("74747474-7474-4474-8474-7474747474d2", [ownRequest]),
-    ).resolves.toMatchObject({
-      kind: "provider-turn-state",
-      delivery: { kind: "delegation-result", requestIds: [ownRequest] },
-    });
-    expect(claim).toHaveBeenCalledTimes(1);
-    // Settled as delivered only once the turn was journaled.
-    expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
-  });
-
-  it("holds a remote result, without reopening the thread, while the person has marked it Done", async () => {
-    const onSideTaskReportAdmitted = vi.fn();
-    const claim = vi.fn(() => true);
-    const fixture = providerTurnFixture({
-      thread: { ...thread(), completedAt: "2026-07-21T10:00:00.000Z" } as CodeThread,
-      onSideTaskReportAdmitted,
-      delegationResults: { owed: () => true, claim, delivered: () => undefined },
-    });
-
-    const result = await fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-      ...startProviderTurn,
-      delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
-    });
-
-    // Not `invalid`: the delivery waits for the person to reopen the thread.
-    expect(result).toMatchObject({ kind: "operation-failed", failure: { category: "waiting" } });
-    expect(claim).not.toHaveBeenCalled();
-    expect(onSideTaskReportAdmitted).not.toHaveBeenCalled();
-    expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
   function sideTaskReportFixture(
@@ -5039,7 +4980,6 @@ function providerTurnFixture(
       | "agentRuns"
       | "onSideTaskReportAdmitted"
       | "sideTaskReports"
-      | "delegationResults"
       | "helperQuestions"
       | "consumeIssueContextFramed"
       | "carryAgentMessages"

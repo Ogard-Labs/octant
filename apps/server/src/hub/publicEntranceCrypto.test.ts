@@ -38,7 +38,7 @@ function signedLink(key = hostKey()) {
     kind: "visitor-link",
     linkId: "AAAAAAAAAAAAAAAAAAAAAA" as VisitorLinkId,
     spokeMemberId: SPOKE,
-    scope: "comment",
+    scope: "read",
     issuedAt: NOW - 1_000,
     expiresAt: NOW + 3_600_000,
     revision: 1,

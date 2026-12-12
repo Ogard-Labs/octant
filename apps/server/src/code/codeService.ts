@@ -20,7 +20,6 @@ import {
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
@@ -1161,8 +1160,6 @@ export interface CodeServiceOptions {
     signal: AbortSignal,
   ) => Promise<void | import("../machineChangeFeed").MachineChangeWaitOutcome>;
   readonly issueContext?: GithubIssueContextPort;
-  /** Whether a move holds a thread; a held thread takes no command. */
-  readonly moveHold?: (threadId: string) => boolean;
   readonly linearIssueContext?: LinearIssueContextPort;
   readonly terminalSessions?: TerminalSessionImportPort;
   /**
@@ -1551,7 +1548,6 @@ export class CodeService {
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CodeServiceOptions["turnAwaiting"];
   readonly #issueContext?: GithubIssueContextPort;
-  readonly #moveHold?: (threadId: string) => boolean;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #resolveThreadExtraFolders: CodeServiceOptions["resolveThreadExtraFolders"];
@@ -1643,9 +1639,6 @@ export class CodeService {
     this.#openFollowUps = options.openFollowUps;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
-    }
-    if (options.moveHold !== undefined) {
-      this.#moveHold = options.moveHold;
     }
     this.#terminalSessions = options.terminalSessions;
     if (options.linearIssueContext !== undefined) {
@@ -2804,15 +2797,6 @@ export class CodeService {
         command = decodeCodeCommand(input);
       } catch {
         throw this.#failure("invalid", "Code command is invalid.");
-      }
-      // A creation names a thread that does not exist yet, except the move's own
-      // arrival, which opens the planned thread it already holds.
-      if (
-        "threadId" in command &&
-        command.kind !== "create-managed-code-thread" &&
-        this.#moveHold?.(String(command.threadId)) === true
-      ) {
-        throw this.#failure("conflict", THREAD_MOVING_REFUSAL);
       }
       // A fork is a managed creation whose start the host resolves itself, so
       // it runs every gate that creation runs, plus laying the files down.

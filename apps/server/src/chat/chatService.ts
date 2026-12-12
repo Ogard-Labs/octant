@@ -7,7 +7,6 @@ import {
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
@@ -1054,12 +1053,6 @@ export interface ChatServiceOptions {
    */
   readonly issueContext?: GithubIssueContextPort;
   readonly linearIssueContext?: LinearIssueContextPort;
-  /**
-   * Whether a thread is held by a move: frozen on the computer it is leaving,
-   * or arriving on this one and not yet committed. A held thread takes no
-   * command, so at most one copy of it can change at a time.
-   */
-  readonly moveHold?: (threadId: string) => boolean;
   readonly gatherMultiModelRuntimeFacts?: (input: {
     readonly pool: MultiModelPool;
     readonly mode: OctantMode;
@@ -1438,7 +1431,6 @@ export class ChatService {
   >();
   readonly #resolveThreadMentionContext?: ChatServiceOptions["resolveThreadMentionContext"];
   readonly #issueContext?: GithubIssueContextPort;
-  readonly #moveHold?: (threadId: string) => boolean;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #reviewedModelManifest?: ReviewedModelManifest;
   readonly #agentRuns?: ChatServiceOptions["agentRuns"];
@@ -1545,9 +1537,6 @@ export class ChatService {
     }
     if (options.linearIssueContext !== undefined) {
       this.#linearIssueContext = options.linearIssueContext;
-    }
-    if (options.moveHold !== undefined) {
-      this.#moveHold = options.moveHold;
     }
     this.#turnRunner = new ChatTurnRunner({
       capacityScheduler: options.capacityScheduler,
@@ -2221,12 +2210,6 @@ export class ChatService {
   ): Promise<ChatCommandResult | ThreadWorkCommandResult> {
     try {
       this.#assertChatEnabled();
-      // Checked before either dispatch path, so a work item or follow-up on a
-      // thread a move holds is refused too; the source would purge it unmoved.
-      const named = threadIdNamedBy(input);
-      if (named !== undefined && this.#moveHold?.(named) === true) {
-        throw new ChatServiceError({ category: "unavailable", message: THREAD_MOVING_REFUSAL });
-      }
       if (this.#isThreadWorkCommand(input)) {
         return await this.#threadWork.execute(input);
       }

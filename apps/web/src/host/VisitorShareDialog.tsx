@@ -11,14 +11,14 @@ import { readVisitors, VISITOR_REFUSALS, VisitorLinkList, type VisitorsView } fr
 
 /**
  * Share with visitor, from the Computer card of a thread's Environment on the
- * computer that owns the thread: make a read-only or comment-only link with an expiry, see the link
- * once, stop sharing it, and answer the visitor's requests. The spoke signs
- * and checks every link; this dialog only asks it through the loopback hub
- * administration. Loaded as its own chunk (hub-and-spokes.md, Visitor links).
+ * computer that owns the thread: make a read-only link with an expiry, see the
+ * link once, and stop sharing it. The spoke signs and checks every link; this
+ * dialog only asks it through the loopback hub administration. Loaded as its
+ * own chunk (hub-and-spokes.md, Visitor links).
  */
 
 const HOUR_MS = 60 * 60 * 1000;
-/** How often the open dialog reads again, so a visitor's new request appears. */
+/** How often the open dialog reads again while shown. */
 const REREAD_MS = 15_000;
 const EXPIRY_CHOICES: ReadonlyArray<{
   readonly id: string;
@@ -30,10 +30,7 @@ const EXPIRY_CHOICES: ReadonlyArray<{
   { id: "week", label: "7 days", ms: VISITOR_LINK_MAX_LIFETIME_MS },
 ];
 
-/**
- * The last good read stays beside a later failure: the list holds a sent
- * request's framed comment, which the host cannot hand out again.
- */
+/** The last good read stays beside a later failure so the open dialog does not flicker. */
 interface Loaded {
   readonly view?: VisitorsView;
   readonly error?: string | undefined;
@@ -49,7 +46,6 @@ export default function VisitorShareDialog(props: {
 }) {
   const action = useHubEntranceAction(props.request);
   const [loaded, setLoaded] = useState<Loaded>({});
-  const [scope, setScope] = useState<"read" | "comment">("read");
   const [expiry, setExpiry] = useState("day");
   const [shared, setShared] = useState<{
     readonly linkId: string;
@@ -62,7 +58,6 @@ export default function VisitorShareDialog(props: {
     if (shared !== undefined) sharedPanel.current?.focus();
   }, [shared]);
   const titleId = useId();
-  const scopeId = useId();
   const expiryId = useId();
   const keepId = useId();
   const makeButton = useRef<HTMLButtonElement>(null);
@@ -79,12 +74,9 @@ export default function VisitorShareDialog(props: {
         failed("This computer is not set up for visitor links. Join a hub and tick Public first.");
         return;
       }
-      // Only this thread's links, and only the requests waiting on them.
+      // Only this thread's links.
       const links = view.links.filter((link) => link.mode === mode && link.threadId === threadId);
-      const ids = new Set(links.map((link) => link.linkId));
-      setLoaded({
-        view: { ...view, links, comments: view.comments.filter((c) => ids.has(c.linkId)) },
-      });
+      setLoaded({ view: { ...view, links } });
     } catch {
       failed("Octant could not read this computer's visitor links.");
     }
@@ -133,7 +125,7 @@ export default function VisitorShareDialog(props: {
       {
         mode,
         threadId,
-        scope,
+        scope: "read",
         ...(lifetimeMs === undefined ? {} : { lifetimeMs }),
       },
       "shared",
@@ -164,22 +156,8 @@ export default function VisitorShareDialog(props: {
         <h1 id={titleId}>Share with visitor</h1>
       </div>
       <p>
-        {`Give someone outside your computers a link to “${props.title}”. They see its messages and state, never tool output, files or approvals.`}
+        {`Give someone outside your computers a read-only link to “${props.title}”. They see its messages and state, never tool output, files or approvals.`}
       </p>
-      <OctantField>
-        <OctantFieldLabel htmlFor={scopeId}>Visitor may</OctantFieldLabel>
-        <OctantSelectField
-          id={scopeId}
-          onValueChange={(value) => {
-            if (value === "read" || value === "comment") setScope(value);
-          }}
-          options={[
-            { id: "read", label: "Read only" },
-            { id: "comment", label: "Read and send requests" },
-          ]}
-          value={scope}
-        />
-      </OctantField>
       <OctantField>
         <OctantFieldLabel htmlFor={expiryId}>Link ends after</OctantFieldLabel>
         <OctantSelectField
@@ -274,7 +252,6 @@ export default function VisitorShareDialog(props: {
       {loaded.view === undefined ? null : (
         <VisitorLinkList
           action={action}
-          now={(props.now ?? Date.now)()}
           onChanged={refresh}
           // The kept rows may have ended or changed since the last good read.
           stale={loaded.error !== undefined}

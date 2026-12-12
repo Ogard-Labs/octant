@@ -8,7 +8,6 @@ import {
   decodeSignedHubRoster,
   encodeSignedHubRoster,
 } from "./hubAndSpokes";
-import { decodeDelegationRequest, decodeDelegationResult } from "./hubDelegation";
 
 const ids = {
   hub: "11111111-1111-4111-8111-111111111111",
@@ -150,35 +149,6 @@ describe("hub and spokes contracts", () => {
         delegation: { ...peerGrant.delegation, fullAccess: { ...choice, projects: [] } },
       }),
     ).toThrow();
-  });
-
-  it("decodes a delegation request and refuses fields that would carry a credential or a command", () => {
-    const request = {
-      requestId: ids.request,
-      projectId: ids.project,
-      task: "Run the tests",
-      authority: { mode: "code", posture: "approval-gated" },
-      delegatedFrom: { kind: "code", memberId: ids.hub, threadId: ids.thread },
-    };
-    expect(decodeDelegationRequest(request).delegatedFrom.kind).toBe("code");
-    expect(() => decodeDelegationRequest({ ...request, apiKey: "secret" })).toThrow();
-    expect(() =>
-      decodeDelegationRequest({ ...request, authority: { ...request.authority, shell: true } }),
-    ).toThrow();
-    expect(() => decodeDelegationRequest({ ...request, task: "  " })).toThrow();
-  });
-
-  it("decodes a delegation result with provenance and refuses extra fields", () => {
-    const result = {
-      requestId: ids.request,
-      summary: "Tests pass",
-      finalMessage: "All 12 tests pass.",
-      artifacts: [{ label: "report", digest: key }],
-      provenance: { memberId: ids.laptop, projectId: ids.project, completedAt: at },
-    };
-    expect(decodeDelegationResult(result).provenance.memberId).toBe(ids.laptop);
-    expect(() => decodeDelegationResult({ ...result, instruction: "run rm" })).toThrow();
-    expect(() => decodeDelegationResult({ ...result, provenance: undefined })).toThrow();
   });
 
   it("decodes a new-member confirmation and refuses one without a signature", () => {

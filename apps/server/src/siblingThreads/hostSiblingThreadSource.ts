@@ -77,12 +77,6 @@ export interface HostSiblingThreadsSlot {
 /** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
   readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
-  /**
-   * Asks the person to move the calling thread to another of their
-   * computers; offered to a turn only while this host has one to move to.
-   */
-  readonly requestMove?: SiblingThreadSource["requestMove"];
-  readonly moveDestinations?: () => number;
 };
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
@@ -226,10 +220,6 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       : {
           memberStart: actionsRecord.startedBy,
           memberActs: actionsRecord.threadActionsLevel,
-          ...(actionsRecord.requestMove === undefined ||
-          (actionsRecord.moveDestinations?.() ?? 0) === 0
-            ? {}
-            : { requestMove: actionsRecord.requestMove }),
         }),
     thread: lookupThread,
     threadLevel: (threadId) => {

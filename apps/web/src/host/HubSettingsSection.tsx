@@ -332,8 +332,6 @@ interface HubStatus {
   readonly ownerCandidates: ReadonlyArray<OwnerCandidateRow>;
   /** The standby hubs this hub's roster names, in the order members try them. */
   readonly standbyOrder: ReadonlyArray<string>;
-  /** Whether this hub takes threads its members move to it. */
-  readonly acceptMovedThreads: boolean;
   /** Whether agents on this hub's members may start and steer threads here. */
   readonly acceptThreadActions: boolean;
   /** The hub's own Act list: the Projects here a member's window may work in. */
@@ -344,8 +342,6 @@ interface HubStatus {
   readonly push?: PushView;
   readonly provision?: ProvisionView;
   readonly signIn?: SignInView;
-  /** Whether this computer takes work other members delegate; absent where delegation is not composed. */
-  readonly delegationAccepting?: boolean;
   readonly link?: {
     readonly membership: "member" | "removed";
     readonly hubMemberId?: string;
@@ -776,25 +772,6 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const setAcceptMovedThreads = async (on: boolean) => {
-    const reply = await act(
-      "accept-moved-threads",
-      { enabled: on },
-      "changed",
-      on
-        ? "Octant could not turn on Accept moved threads."
-        : "Octant could not turn off Accept moved threads.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        on
-          ? "Accept moved threads is on. Each move still asks for an owner's Touch ID."
-          : "Accept moved threads is off. This hub refuses every move.",
-      );
-    }
-    await refresh();
-  };
-
   const saveHubActProjects = async (actProjects: ReadonlyArray<string>) => {
     const reply = await act(
       "act-projects",
@@ -1212,23 +1189,6 @@ export function HubSettingsSection({
       "Octant could not change Confirm new members.",
     );
     if (reply !== undefined) setMessage(`Confirm new members is ${enabled ? "on" : "off"}.`);
-    await refresh();
-  };
-
-  const setDelegationAccepting = async (accepting: boolean) => {
-    const reply = await act(
-      "delegation-accepting",
-      { accepting },
-      "changed",
-      "Octant could not change whether this computer takes delegated work.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        accepting
-          ? "This computer takes delegated work again."
-          : "This computer takes no new delegated work. Work already running carries on.",
-      );
-    }
     await refresh();
   };
 
@@ -1790,22 +1750,8 @@ export function HubSettingsSection({
       )}
 
       {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Moved threads">
+        <SettingsSection title="Agents from other computers">
           <div className="setgroup">
-            <SettingRow
-              description="Let your other computers move a thread to this hub before they shut down."
-              more="Each move still needs Touch ID on an owner device. On by default."
-              label="Accept moved threads"
-              scope="host"
-              settingId="hub-accept-moved-threads"
-            >
-              <OctantSwitch
-                checked={status.acceptMovedThreads}
-                disabled={busy}
-                label="Accept moved threads"
-                onCheckedChange={(on) => void setAcceptMovedThreads(on)}
-              />
-            </SettingRow>
             <SettingRow
               description="Agents on your other computers may start and steer threads here."
               more="They act at Ask first, at most, and only on threads they started here. On by default."
@@ -2120,26 +2066,6 @@ export function HubSettingsSection({
               </SettingsState>
             )}
           </SettingsSection>
-          {status?.delegationAccepting === undefined ? null : (
-            <SettingsSection title="Delegated work">
-              <div className="setgroup">
-                <SettingRow
-                  description="Other members of the hub can ask this computer to run work in the Projects you open to them."
-                  more="Turning this off refuses every new request at once; work already running here carries on."
-                  label="Take delegated work from other members"
-                  scope="host"
-                  settingId="hub-delegation-accepting"
-                >
-                  <OctantSwitch
-                    checked={status.delegationAccepting}
-                    disabled={busy}
-                    label="Take delegated work from other members"
-                    onCheckedChange={(accepting) => void setDelegationAccepting(accepting)}
-                  />
-                </SettingRow>
-              </div>
-            </SettingsSection>
-          )}
           <SettingsSection title="New members">
             <NewMemberChecks
               alerts={linked.alerts}
@@ -2307,38 +2233,6 @@ export function HubSettingsSection({
         </>
       )}
 
-      {/* Settings search lists this switch on every computer, so a computer
-          whose live switch is not shown (in no hub, the hub itself, or a member
-          that did not report it) still shows its row, saying why. */}
-      {status === undefined ||
-      (linked !== undefined && status.delegationAccepting !== undefined) ? null : (
-        <SettingsSection title="Delegated work">
-          <div className="setgroup">
-            <SettingRow
-              description={
-                hubOn || linked !== undefined
-                  ? "This computer has not reported whether it takes work from other members, so the switch is unavailable here."
-                  : "Join a hub to take work from its other members."
-              }
-              more={
-                hubOn || linked !== undefined
-                  ? "It appears once the computer reports it as a hub member."
-                  : "Once this computer is a member, they can ask it to run work in the Projects you open to them, and this switch stops new requests."
-              }
-              label="Take delegated work from other members"
-              scope="host"
-              settingId="hub-delegation-accepting"
-            >
-              <OctantSwitch
-                checked={false}
-                disabled
-                label="Take delegated work from other members"
-                onCheckedChange={() => undefined}
-              />
-            </SettingRow>
-          </div>
-        </SettingsSection>
-      )}
       {hubOn ? null : (
         <SettingsSection title="Join a hub">
           {linked !== undefined ? (
@@ -2729,7 +2623,6 @@ function readStatus(body: unknown): HubStatus | undefined {
   const signIn = readSignIn(field(body, "signIn"));
   const pairedMergeUnlock = field(body, "pairedMergeUnlock") === true;
   const ownerApprovalAnswerUnlock = field(body, "ownerApprovalAnswerUnlock") === true;
-  const delegationAccepting = field(field(body, "delegation"), "accepting");
   if (
     (membership === "member" || membership === "removed") &&
     typeof hubName === "string" &&
@@ -2756,7 +2649,6 @@ function readStatus(body: unknown): HubStatus | undefined {
       owners: readOwners(field(hub, "owners")),
       ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
       standbyOrder,
-      acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
       acceptThreadActions: field(hub, "acceptThreadActions") !== false,
       actProjects: readProjectIds(field(hub, "actProjects")),
       ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
@@ -2764,7 +2656,6 @@ function readStatus(body: unknown): HubStatus | undefined {
       ...(push === undefined ? {} : { push }),
       ...(provision === undefined ? {} : { provision }),
       ...(signIn === undefined ? {} : { signIn }),
-      ...(typeof delegationAccepting === "boolean" ? { delegationAccepting } : {}),
       link: {
         membership,
         ...(typeof hubMemberId === "string" ? { hubMemberId } : {}),
@@ -2799,7 +2690,6 @@ function readStatus(body: unknown): HubStatus | undefined {
     owners: readOwners(field(hub, "owners")),
     ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
     standbyOrder,
-    acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
     acceptThreadActions: field(hub, "acceptThreadActions") !== false,
     actProjects: readProjectIds(field(hub, "actProjects")),
     ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),

@@ -15,7 +15,6 @@ import { projectExtraFolderRoots, validateQuestionnaireAnswer } from "@octant/do
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { MAX_PROVIDER_ATTACHMENTS, personalSignInRefusals } from "@octant/contracts";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type {
   CodeProviderFileReviewRequest,
   CodeProviderFileReviewRead,
@@ -139,7 +138,6 @@ import type {
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
 import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
-import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
@@ -447,11 +445,6 @@ export interface CodeOperationRuntimeOptions {
   /** How long a Stop waits for the runtime to confirm it; defaults to {@link STOP_CONFIRMATION_MS}. */
   readonly stopConfirmationMs?: number;
   /**
-   * Whether a move holds the thread: frozen while it leaves this computer, or
-   * arriving and not yet committed. A held thread starts no turn.
-   */
-  readonly moveHold?: (threadId: string) => boolean;
-  /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
    * turn without tools.
@@ -709,8 +702,6 @@ export interface CodeOperationRuntimeOptions {
    * a `start-provider-turn` claims. Absent means report claims are refused.
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
-  /** Checks a turn that claims to carry the results of helpers on other members. */
-  readonly delegationResults?: DelegationResultAdmission;
   /** Checks a turn that claims to wake the thread for its helpers' questions. */
   readonly helperQuestions?: HelperQuestionAdmission;
   readonly probeProvider?: (
@@ -2025,9 +2016,6 @@ export function createCodeOperationRuntime(
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
-    ...(options.delegationResults === undefined
-      ? {}
-      : { delegationResults: options.delegationResults }),
     ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}
@@ -4558,10 +4546,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   async start(input: Parameters<CodeOperationTurnPort["start"]>[0]) {
     const key = String(input.thread.id);
-    if (this.#options.moveHold?.(key) === true) {
-      this.settleSpendReservation(input.operationId);
-      return turnState("failed", { category: "failed", message: THREAD_MOVING_REFUSAL });
-    }
     const existing = this.#active.get(key);
     if (
       existing !== undefined &&
