@@ -779,7 +779,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .project-nav__quiet-head > .sidebar-section {
   padding: 0;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-section-head);
 }
 
 .project-nav__quiet-head .code-project-views__filter {
