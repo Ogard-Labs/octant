@@ -302,6 +302,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/terminal-sessions/list", "POST"],
+      ["/api/terminal-sessions/history", "POST"],
+      ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
     ] as const;
 
     for (const [path, method] of routes) {
@@ -365,6 +368,9 @@ describe("authenticated product route dispatch", () => {
       ["/api/agent-runs/parent-summary", "GET"],
       ["/api/agent-runs/cancel", "POST"],
       ["/api/agent-runs/observed/stop", "POST"],
+      ["/api/terminal-sessions/list", "POST"],
+      ["/api/terminal-sessions/history", "POST"],
+      ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
     ] as const) {
       expect((await product({ ...handoff(path, method), principal: introduced }))?.status).toBe(
         403,
@@ -409,6 +415,9 @@ describe("authenticated product route dispatch", () => {
         ["/api/agent-runs/parent-summary", "GET"],
         ["/api/agent-runs/cancel", "POST"],
         ["/api/agent-runs/observed/stop", "POST"],
+        ["/api/terminal-sessions/list", "POST"],
+        ["/api/terminal-sessions/history", "POST"],
+        ["/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001", "GET"],
       ] as const) {
         expect((await product({ ...handoff(path, method), principal: device }))?.status).toBe(403);
       }

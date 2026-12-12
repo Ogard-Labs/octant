@@ -16,6 +16,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Play } from "../ui/icons";
+import { RemoteServerProjectVitals } from "./RemoteThreadTools";
 
 const LazyProjectActionRunDialog = lazy(async () => ({
   default: (await import("../projects/ProjectActionRunDialog")).ProjectActionRunDialog,
@@ -26,7 +27,9 @@ export interface RemoteProjectToolsProps {
   readonly projectClient: ProjectClient;
   readonly projectTerminalClient: ProjectTerminalClient;
   readonly projectBrowserClient: ProjectBrowserClient;
-  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand">;
+  readonly serverProjectsClient?: Pick<ServerProjectsClient, "read" | "cloudMachinesCommand"> &
+    Partial<Pick<ServerProjectsClient, "resources">>;
+  readonly serverResources?: ServerProjectsClient["resources"];
   /** Read-only paired sessions never see or trigger Project tools or saved actions. */
   readonly readOnly?: boolean;
 }
@@ -60,6 +63,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
       .map((project) => ({
         id: project.id,
         label: project.name,
+        isServer: false,
         actions:
           project.type === "code" || project.developerTools?.enabled === true
             ? (project.actions ?? [])
@@ -72,6 +76,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
             .map((project) => ({
               id: project.projectId,
               label: `${project.name} (Server)`,
+              isServer: true,
               actions:
                 project.mode === "code" || project.developerToolsEnabled === true
                   ? (project.actions ?? [])
@@ -81,11 +86,13 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
           ? serverProjects.workProjects.map((project) => ({
               id: project.projectId,
               label: `${project.name} (Server)`,
+              isServer: true,
               actions: project.developerToolsEnabled === true ? (project.actions ?? []) : [],
             }))
           : serverProjects.projects.map((project) => ({
               id: project.projectId,
               label: `${project.name} (Server)`,
+              isServer: true,
               actions: project.actions ?? [],
             }));
     return [...local, ...onServer];
@@ -97,8 +104,11 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     serverProjects.workProjects,
   ]);
   const [chosen, setChosen] = useState<ProjectId>();
+  const [vitalsOpen, setVitalsOpen] = useState(false);
   const selected = choices.find((project) => project.id === chosen) ?? choices[0];
   const projectId = selected?.id;
+  const selectedServerProjectId = selected?.isServer === true ? selected.id : undefined;
+  const serverResources = props.serverResources ?? props.serverProjectsClient?.resources;
   const savedActions = selected?.actions ?? [];
   const [activeAction, setActiveAction] = useState<{
     readonly projectId: ProjectId;
@@ -106,6 +116,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   }>();
   useEffect(() => {
     setActiveAction(undefined);
+    setVitalsOpen(false);
   }, [projectId]);
   const actionTarget = useMemo(
     () =>
@@ -158,6 +169,28 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
           {quickTools}
         </ServerCodeProjectsContext.Provider>
       )}
+      {selectedServerProjectId !== undefined && serverResources !== undefined ? (
+        <div className="flex flex-col gap-2">
+          <div>
+            <OctantButton
+              aria-expanded={vitalsOpen}
+              aria-pressed={vitalsOpen}
+              onClick={() => setVitalsOpen((open) => !open)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Vitals
+            </OctantButton>
+          </div>
+          {vitalsOpen ? (
+            <RemoteServerProjectVitals
+              projectId={selectedServerProjectId}
+              resources={serverResources}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {projectId === undefined || savedActions.length === 0 ? null : (
         <div aria-label="Saved actions" className="flex flex-wrap gap-1" role="group">
           {savedActions.map((action) => (

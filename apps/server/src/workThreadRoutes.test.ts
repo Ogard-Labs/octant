@@ -554,7 +554,13 @@ describe("Work thread routes", () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
-    const fromDevice = (withSession: boolean) => {
+    const fromDevice = (
+      withSession: boolean,
+      options?: {
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly accessLevel?: "approve-and-steer" | "read-only";
+      },
+    ) => {
       const remote = request("/api/work/threads/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -586,19 +592,29 @@ describe("Work thread routes", () => {
           protocolVersion: 1,
           capabilityDigest: "b".repeat(64),
           sessionId: "73000000-0000-4000-8000-000000000031" as never,
+          ...(options?.admittedBy === undefined ? {} : { admittedBy: options.admittedBy }),
+          ...(options?.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
         }),
         scopeId: remoteDeviceId as never,
       });
       return remote;
     };
 
-    const refused = await route(fromDevice(true));
-    expect(refused?.status).toBe(403);
-    expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    for (const denied of [
+      fromDevice(true),
+      fromDevice(true, { admittedBy: "hub-roster" }),
+      fromDevice(true, { admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      fromDevice(true, { admittedBy: "host-person", accessLevel: "read-only" }),
+    ]) {
+      const refused = await route(denied);
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    }
     expect(execute).not.toHaveBeenCalled();
 
+    expect((await route(fromDevice(true, { admittedBy: "host-person" })))?.status).toBe(200);
     expect((await route(fromDevice(false)))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it("answers Work message search for the authenticated window and refuses any other query key, method, or a missing capability", async () => {

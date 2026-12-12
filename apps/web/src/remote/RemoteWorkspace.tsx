@@ -30,11 +30,18 @@ import {
   RemoteCodeSimulator,
   RemoteCodeTerminal,
   RemotePortForwardsPanel,
+  RemoteServerProjectVitals,
   RemoteThreadBrowser,
   RemoteThreadToolPanel,
   type RemoteThreadPortForwards,
   type RemoteThreadTool,
 } from "./RemoteThreadTools";
+import {
+  ServerCodeProjectsContext,
+  serverCodeProjectFor,
+  useServerCodeProjects,
+  useServerCodeProjectsSource,
+} from "../projects/serverProjectEntries";
 import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 import { useAppleProjects } from "../apple/useAppleProjects";
 import { useDeviceApprovals } from "./deviceApprovals";
@@ -42,10 +49,6 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
-import {
-  ServerCodeProjectsContext,
-  useServerCodeProjectsSource,
-} from "../projects/serverProjectEntries";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -141,22 +144,43 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
   // The host's own person's Canvas controls ride on the Canvas client only for
   // a session that acts as that person; every surface below reads this one.
   const clients = useMemo(() => {
-    const { browserAutomation, externalContentHostPerson, ...rest } = rawProps.clients;
+    const {
+      browserAutomation,
+      externalContentHostPerson,
+      serverProjects,
+      terminalSessions,
+      ...rest
+    } = rawProps.clients;
     const person = rawProps.actsAsHostPerson === true;
+    const writablePerson = person && rawProps.readOnly !== true;
     const baseCanvas = canvasClientFor(rawProps.clients, person);
     const canvas = person
       ? { ...baseCanvas, importHtml: baseCanvas.importHtml ?? rawProps.clients.canvasImportHtml }
       : baseCanvas;
-    const externalContentAllowed = person && rawProps.readOnly !== true;
-    const externalContent = externalContentClientFor(rawProps.clients, externalContentAllowed);
+    const externalContent = externalContentClientFor(rawProps.clients, writablePerson);
+    const readOnlyServerProjects =
+      serverProjects === undefined
+        ? undefined
+        : (() => {
+            const { cloudMachinesCommand: _wake, resources: _resources, ...rest } = serverProjects;
+            return rest;
+          })();
     return {
       ...rest,
       canvas,
-      // Captures and Browser prompts are the host's own person's to read and
-      // answer; the host refuses the routes to anyone else.
+      // Captures, Browser prompts, server Projects, and terminal-session handoffs
+      // are the host's own person's to read and act on; the host refuses the
+      // routes to anyone else. Read-only host-person sessions keep catalog read
+      // access for suspended cloud-machine notices without wake or SSH vitals.
       ...(person && browserAutomation !== undefined ? { browserAutomation } : {}),
+      ...(writablePerson && serverProjects !== undefined
+        ? { serverProjects }
+        : person && readOnlyServerProjects !== undefined
+          ? { serverProjects: readOnlyServerProjects }
+          : {}),
+      ...(writablePerson && terminalSessions !== undefined ? { terminalSessions } : {}),
       ...(externalContent === undefined ? {} : { externalContent }),
-      ...(externalContentAllowed && externalContentHostPerson !== undefined
+      ...(writablePerson && externalContentHostPerson !== undefined
         ? { externalContentHostPerson }
         : {}),
     };
@@ -286,12 +310,22 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
     ],
   );
   const serverProjectsClient = useMemo(() => {
-    if (props.actsAsHostPerson !== true || props.clients.serverProjects === undefined) {
+    if (
+      props.actsAsHostPerson !== true ||
+      props.mode === "chat" ||
+      props.clients.serverProjects === undefined
+    ) {
       return undefined;
     }
     if (props.connected && props.readOnly !== true) return props.clients.serverProjects;
     return { read: props.clients.serverProjects.read };
-  }, [props.actsAsHostPerson, props.clients.serverProjects, props.connected, props.readOnly]);
+  }, [
+    props.actsAsHostPerson,
+    props.clients.serverProjects,
+    props.connected,
+    props.mode,
+    props.readOnly,
+  ]);
   const serverCodeProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
   const [canvas, setCanvas] = useState<{
     readonly card: CanvasThreadReferenceCard;
@@ -401,6 +435,9 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
           projectBrowserClient={props.clients.projectBrowser}
           projectClient={props.clients.project}
           projectTerminalClient={props.clients.projectTerminal}
+          {...(props.clients.serverProjects?.resources === undefined
+            ? {}
+            : { serverResources: props.clients.serverProjects.resources })}
         />
       ) : null}
       <OctantDialogPresence>
@@ -595,6 +632,17 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
     (thread) => thread.lifecycle === "active",
   );
   const activeThread = threads.find((thread) => String(thread.id) === String(activeThreadId));
+  const serverProjects = useServerCodeProjects();
+  const activeServerProject =
+    activeThread === undefined
+      ? undefined
+      : serverCodeProjectFor(serverProjects.workProjects, activeThread.projectId);
+  const serverResources =
+    props.actsAsHostPerson && props.readOnly !== true && activeServerProject !== undefined
+      ? props.clients.serverProjects?.resources
+      : undefined;
+  const terminalSessionClient =
+    props.actsAsHostPerson && props.readOnly !== true ? props.clients.terminalSessions : undefined;
   const status =
     workNavigation.status === "unavailable"
       ? "disconnected"
@@ -630,7 +678,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
           : "No Work threads on this computer yet. Start one from that computer; it will appear here."
       }
       start={
-        props.actsAsHostPerson ? (
+        props.actsAsHostPerson && props.readOnly !== true ? (
           <RemoteWorkThreadStart
             connected={props.connected}
             onCreated={(thread) => {
@@ -641,6 +689,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
             }}
             projectClient={props.clients.project}
             providerGroups={props.providerGroups}
+            {...(terminalSessionClient === undefined ? {} : { terminalSessionClient })}
             workThreadClient={props.clients.workThread}
           />
         ) : undefined
@@ -662,6 +711,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
             desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
             onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
             projectId={activeThread.projectId}
+            {...(serverResources === undefined ? {} : { serverResources })}
             shellSettingsPort={
               props.actsAsHostPerson
                 ? (props.worktreePort ?? props.clients.threadSecrets)
@@ -699,6 +749,7 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
                 pairedThreadSecrets={
                   props.actsAsHostPerson ? props.clients.threadSecrets : undefined
                 }
+                {...(terminalSessionClient === undefined ? {} : { terminalSessionClient })}
                 {...(props.actsAsHostPerson && props.readOnly !== true
                   ? { memoryProposalClient: props.clients.project }
                   : {})}
@@ -717,36 +768,54 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
 }
 
 /**
- * A Work thread in a paired browser with its Browser beside it, for the
- * host's own person: the same tool row and panel as a Code thread's.
+ * A Work thread in a paired browser with its Browser and (for a server Project)
+ * Vitals beside it, for the host's own person: the same tool row and panel as
+ * a Code thread's.
  */
 function RemoteWorkThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
   readonly desktopClient?: RemoteProductClients["desktop"];
   readonly onDesktopOpen?: () => void;
+  readonly serverResources?: NonNullable<
+    NonNullable<RemoteProductClients["serverProjects"]>["resources"]
+  >;
   readonly projectId: ProjectId;
   readonly shellSettingsPort?: RemoteShellSettingsPort | undefined;
   readonly threadId: string;
   readonly children: ReactNode;
 }) {
-  const [browserOpen, setBrowserOpen] = useState(false);
-  if (props.browserClient === undefined && props.desktopClient === undefined) {
-    return <>{props.children}</>;
-  }
+  const [tool, setTool] = useState<"browser" | "vitals">();
+  const hasBrowser = props.browserClient !== undefined;
+  const hasVitals = props.serverResources !== undefined;
+  const hasDesktop = props.desktopClient !== undefined;
+  if (!hasBrowser && !hasVitals && !hasDesktop) return <>{props.children}</>;
+  const activeTool =
+    (tool === "browser" && hasBrowser) || (tool === "vitals" && hasVitals) ? tool : undefined;
   return (
     <>
       <div aria-label="Thread tools" className="remote-thread-tools" role="toolbar">
-        {props.browserClient === undefined ? null : (
+        {hasBrowser ? (
           <OctantButton
-            aria-pressed={browserOpen}
-            onClick={() => setBrowserOpen(!browserOpen)}
+            aria-pressed={activeTool === "browser"}
+            onClick={() => setTool(activeTool === "browser" ? undefined : "browser")}
             size="sm"
             type="button"
             variant="outline"
           >
             Browser
           </OctantButton>
-        )}
+        ) : null}
+        {hasVitals ? (
+          <OctantButton
+            aria-pressed={activeTool === "vitals"}
+            onClick={() => setTool(activeTool === "vitals" ? undefined : "vitals")}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Vitals
+          </OctantButton>
+        ) : null}
         {props.desktopClient === undefined ? null : (
           <RemoteThreadDesktop
             client={props.desktopClient}
@@ -757,10 +826,10 @@ function RemoteWorkThreadWithTools(props: {
           />
         )}
       </div>
-      <div className="remote-code-thread" data-tool={browserOpen ? "open" : "closed"}>
+      <div className="remote-code-thread" data-tool={activeTool === undefined ? "closed" : "open"}>
         {props.children}
-        {browserOpen && props.browserClient !== undefined ? (
-          <RemoteThreadToolPanel onClose={() => setBrowserOpen(false)} title="Browser">
+        {activeTool === "browser" && props.browserClient !== undefined ? (
+          <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
             <RemoteThreadBrowser
               client={props.browserClient}
               key={props.threadId}
@@ -770,6 +839,15 @@ function RemoteWorkThreadWithTools(props: {
                 ? {}
                 : { shellSettingsPort: props.shellSettingsPort })}
               threadId={props.threadId}
+            />
+          </RemoteThreadToolPanel>
+        ) : null}
+        {activeTool === "vitals" && props.serverResources !== undefined ? (
+          <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Vitals">
+            <RemoteServerProjectVitals
+              labelled={false}
+              projectId={props.projectId}
+              resources={props.serverResources}
             />
           </RemoteThreadToolPanel>
         ) : null}
@@ -793,6 +871,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
+    readonly serverProjects?: RemoteProductClients["serverProjects"];
+    readonly terminalSessions?: RemoteProductClients["terminalSessions"];
     readonly threadSecrets?: RemoteProductClients["threadSecrets"];
     readonly credentialRequests?: RemoteProductClients["credentialRequests"];
     readonly commandCredentials?: RemoteProductClients["commandCredentials"];
@@ -949,11 +1029,23 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   // The Browser's page is the person's to drive, as at a window; its
   // captures, downloads, and prompts are the person's on the host.
   const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
+  const serverProjects = useServerCodeProjects();
+  const activeServerProject =
+    activeThread === undefined
+      ? undefined
+      : serverCodeProjectFor(serverProjects.projects, activeThread.projectId);
+  const serverResources =
+    props.actsAsHostPerson && !threadReadOnly && activeServerProject !== undefined
+      ? props.clients.serverProjects?.resources
+      : undefined;
+  const terminalSessionClient =
+    props.actsAsHostPerson && !threadReadOnly ? props.clients.terminalSessions : undefined;
   const shellSettingsPort = props.actsAsHostPerson
     ? (props.worktreePort ?? props.clients.threadSecrets)
     : undefined;
   const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
+  const activeTool = tool === "vitals" && serverResources === undefined ? undefined : tool;
   const [attributionTurn, setAttributionTurn] = useState<{
     readonly threadId: CodeThreadId;
     readonly operationId: CodeOperationId;
@@ -1057,6 +1149,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             }}
             projectClient={props.clients.project}
             providerGroups={props.providerGroups}
+            {...(terminalSessionClient === undefined ? {} : { terminalSessionClient })}
           />
         )
       }
@@ -1130,6 +1223,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                     appleProject !== undefined && appleClient !== undefined,
                   ],
                   ["browser", "Browser", browserClient !== undefined],
+                  ["vitals", "Vitals", serverResources !== undefined],
                   ["terminal", "Terminal", canOpenTerminal],
                   [
                     "ports",
@@ -1140,9 +1234,9 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               ).map(([id, label, offered]) =>
                 offered ? (
                   <OctantButton
-                    aria-pressed={tool === id}
+                    aria-pressed={activeTool === id}
                     key={id}
-                    onClick={() => chooseTool(tool === id ? undefined : id)}
+                    onClick={() => chooseTool(activeTool === id ? undefined : id)}
                     size="sm"
                     type="button"
                     variant="outline"
@@ -1153,7 +1247,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
               )}
             </div>
           )}
-          <div className="remote-code-thread" data-tool={tool === undefined ? "closed" : "open"}>
+          <div
+            className="remote-code-thread"
+            data-tool={activeTool === undefined ? "closed" : "open"}
+          >
             <CodeThreadWorkspace
               {...(attributionTurn !== undefined &&
               String(attributionTurn.threadId) === String(activeThreadId)
@@ -1183,6 +1280,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 : { extensionClient: props.extensionClient })}
               pairedDevice
               pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
+              {...(terminalSessionClient === undefined ? {} : { terminalSessionClient })}
               pairedCredentialRequests={
                 props.actsAsHostPerson && !threadReadOnly
                   ? props.clients.credentialRequests
@@ -1269,7 +1367,9 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 />
               </RemoteThreadToolPanel>
             ) : null}
-            {tool === "browser" && browserClient !== undefined && activeThread !== undefined ? (
+            {activeTool === "browser" &&
+            browserClient !== undefined &&
+            activeThread !== undefined ? (
               <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
                 <RemoteThreadBrowser
                   client={browserClient}
@@ -1278,6 +1378,17 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                   projectId={activeThread.projectId}
                   {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
                   threadId={String(activeThread.id)}
+                />
+              </RemoteThreadToolPanel>
+            ) : null}
+            {activeTool === "vitals" &&
+            serverResources !== undefined &&
+            activeThread !== undefined ? (
+              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Vitals">
+                <RemoteServerProjectVitals
+                  labelled={false}
+                  projectId={activeThread.projectId}
+                  resources={serverResources}
                 />
               </RemoteThreadToolPanel>
             ) : null}

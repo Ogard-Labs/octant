@@ -225,7 +225,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CodeThreadWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/RemoteProjectTools|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CodeThreadWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
     { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },

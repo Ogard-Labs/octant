@@ -96,6 +96,10 @@ import {
   type ReplicaMembershipClient,
 } from "@octant/client-runtime/replica-membership-client";
 import {
+  createTerminalSessionClient,
+  type TerminalSessionClient,
+} from "@octant/client-runtime/terminal-session-client";
+import {
   createReplicaSyncStatusClient,
   type ReplicaSyncStatusClient,
 } from "@octant/client-runtime/replica-sync-status-client";
@@ -339,8 +343,14 @@ export interface RemoteProductClients {
   readonly projectTerminal: ProjectTerminalClient;
   /** The device's own Private page for a Project; a profile page stays at a window. */
   readonly projectBrowser: ProjectBrowserClient;
-  /** Server Projects catalog, setup checks, relayed previews, and cloud machines. */
+  /** Server Projects catalog, setup checks, relayed previews, vitals, and cloud machines. */
   readonly serverProjects?: ServerProjectsClient;
+  /**
+   * Claude Code and Codex sessions in a Project's folder on the host, and the
+   * imported history of a thread started from one. The host admits only a
+   * device its own person paired at Full.
+   */
+  readonly terminalSessions?: TerminalSessionClient;
   /**
    * The session's port for a thread's secret cards, read and answered for a
    * session the host takes as its person; the host refuses every other
@@ -595,5 +605,6 @@ export function createRemoteProductClients(
     // Listing what a server serves is a window-on-this-computer read the remote
     // gateway refuses, so a paired browser is not offered it.
     serverProjects: withoutServerListeners(serverProjects),
+    terminalSessions: createTerminalSessionClient(port),
   };
 }

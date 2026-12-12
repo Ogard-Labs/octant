@@ -1,6 +1,8 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ProjectCommand } from "@octant/contracts/projects";
 import {
   decodeFolderBrowseResult,
@@ -8,10 +10,11 @@ import {
 } from "@octant/contracts/folder-browse";
 import type { CodeCommand } from "@octant/contracts/code";
 import { decodeProjectSummary } from "@octant/contracts/projects";
+import { decodeWorkThread } from "@octant/contracts/work-threads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RemoteCodeThreadStart } from "./RemoteThreadStart";
+import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 
 // Each group stands for one provider with one selectable model.
 vi.mock("../providers/firstSelectableProviderSelection", () => ({
@@ -516,5 +519,208 @@ describe("starting a Code thread from a browser the host's own person paired", (
 
     const fallback = await runStart(undefined);
     expect(JSON.stringify(fallback)).toContain('"branchIntent":"henrik/fix-login-timeout"');
+  });
+
+  it("starts a Code thread from a host terminal session handoff when authorized and hides the trigger otherwise", async () => {
+    const sent: Array<CodeCommand> = [];
+    const execute = vi.fn(async (command: CodeCommand) => {
+      if (command.kind === "prepare-code-project-checkout") {
+        return {
+          kind: "checkout-prepared",
+          bindingRevisionId: "80000000-0000-4000-8000-000000000002",
+          checkout: {
+            id: "80000000-0000-4000-8000-000000000003",
+            repositoryId: `repo_${"a".repeat(64)}`,
+            head: { kind: "branch", name: "main" },
+          },
+        };
+      }
+      if (command.kind === "get-worktree-remote-facts") {
+        return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
+      }
+      sent.push(command);
+      if (command.kind === "create-code-thread") {
+        return { kind: "thread-created", thread: command.thread };
+      }
+      return undefined;
+    });
+    const controller = {
+      bootstrap: { settings },
+      execute,
+      lastExecuteError: { current: undefined },
+      startThreadTurn: vi.fn(async () => true),
+    } as unknown as Parameters<typeof RemoteCodeThreadStart>[0]["controller"];
+    const projectClient = {
+      bootstrap: async () => ({
+        active: [project],
+        archived: [],
+        availability: [
+          { projectId: project.id, status: "available", observedAt: "2026-11-12T10:00:00.000Z" },
+        ],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    const list = vi.fn<TerminalSessionClient["list"]>(async () => [
+      {
+        provider: "claude",
+        sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
+        title: "Refactor auth guard",
+        updatedAt: "2026-12-11T10:00:00.000Z" as never,
+        workingDirectory: "/repositories/notes",
+      },
+    ]);
+    const terminalSessionClient: TerminalSessionClient = {
+      list,
+      history: vi.fn(async () => undefined),
+    };
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeThreadStart
+        actsAsHostPerson
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={providerGroups}
+        terminalSessionClient={terminalSessionClient}
+      />,
+    );
+
+    const trigger = await screen.findByRole("button", { name: "Start from a terminal session" });
+    // Opening the start form never scans ~/.claude or ~/.codex before the person asks.
+    expect(list).not.toHaveBeenCalled();
+
+    await user.click(trigger);
+    await waitFor(() => expect(list).toHaveBeenCalledWith(project.id));
+    await user.click(await screen.findByRole("button", { name: /Refactor auth guard/ }));
+
+    expect(screen.getByText("Claude Code: Refactor auth guard")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+      "Continue where this session left off.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Start thread" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      kind: "create-code-thread",
+      terminalSession: {
+        provider: "claude",
+        sessionId: "0b4c1f2e-1111-4111-8111-111111111111",
+        continuation: "text-handoff",
+      },
+    });
+    unmount();
+
+    // Without a host-person session client, no session handoff trigger is shown.
+    render(
+      <RemoteCodeThreadStart
+        actsAsHostPerson={false}
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={providerGroups}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("button", { name: "Start from a terminal session" })).toBeNull();
+  });
+
+  it("starts a Work thread from a host terminal session handoff when authorized", async () => {
+    const workProject = decodeProjectSummary({
+      id: "80000000-0000-4000-8000-000000000021",
+      type: "work",
+      name: "Docs",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: "2026-10-27T10:00:00.000Z",
+      updatedAt: "2026-10-27T10:00:00.000Z",
+      binding: { canonicalRoot: "/workspace/docs" },
+      bindingRevisionId: "80000000-0000-4000-8000-000000000022",
+    });
+    const projectClient = {
+      bootstrap: async () => ({
+        active: [workProject],
+        archived: [],
+        availability: [
+          {
+            projectId: workProject.id,
+            status: "available",
+            observedAt: "2026-11-12T10:00:00.000Z",
+          },
+        ],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
+      if (command.kind !== "create-work-thread") throw new Error("unexpected command");
+      return {
+        kind: "thread-created",
+        thread: decodeWorkThread({
+          id: command.threadId,
+          projectId: command.projectId,
+          title: command.title,
+          lifecycle: "active",
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          version: 1,
+          createdAt: "2026-12-11T10:00:00.000Z",
+          updatedAt: "2026-12-11T10:00:00.000Z",
+        }),
+      };
+    });
+    const list = vi.fn<TerminalSessionClient["list"]>(async () => [
+      {
+        provider: "codex",
+        sessionId: "1b4c1f2e-2222-4222-8222-222222222222" as never,
+        title: "Draft Q4 release notes",
+        updatedAt: "2026-12-11T10:00:00.000Z" as never,
+      },
+    ]);
+    const onCreated = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <RemoteWorkThreadStart
+        connected
+        onCreated={onCreated}
+        projectClient={projectClient}
+        providerGroups={providerGroups}
+        terminalSessionClient={{ list, history: vi.fn(async () => undefined) }}
+        workThreadClient={{
+          bootstrap: async () => ({ threads: [], settings: undefined }) as never,
+          execute,
+        }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
+    await waitFor(() => expect(list).toHaveBeenCalledWith(workProject.id));
+    await user.click(await screen.findByRole("button", { name: /Draft Q4 release notes/ }));
+    expect(screen.getByText("Codex: Draft Q4 release notes")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "New thread" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "create-work-thread",
+        projectId: workProject.id,
+        title: "Draft Q4 release notes",
+        terminalSession: {
+          provider: "codex",
+          sessionId: "1b4c1f2e-2222-4222-8222-222222222222",
+          continuation: "text-handoff",
+        },
+      }),
+    );
+    expect(onCreated).toHaveBeenCalledTimes(1);
   });
 });

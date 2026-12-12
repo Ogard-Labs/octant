@@ -115,9 +115,13 @@
     running terminals to pick up (each with where it was opened), saved Project
     terminal actions (for Code Projects and Work Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review
-    dialog), and the device's Private page (a profile choice there is refused
-    with the host's sentence); a Chat thread's Canvas tools hold both Create
-    Canvas and **Import HTML…**.
+    dialog), the device's Private page (a profile choice there is refused with
+    the host's sentence), and **Vitals** for a bound server Project (also
+    offered in Thread tools on any thread in a bound server Project); Work and
+    Code thread start also offers **From session…** to start a thread with a
+    labeled text handoff from a Claude Code or Codex session in the Project's
+    folder; a Chat thread's Canvas tools hold both Create Canvas and **Import
+    HTML…**.
     The phone offers the same Project tools in Views and panes (a
     **Terminal** that lists the Project's running terminals first when there
     are any, beside **New terminal**; a terminal keeps running when the sheet

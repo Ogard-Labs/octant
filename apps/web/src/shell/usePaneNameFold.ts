@@ -9,6 +9,9 @@ import {
 /** The gap between the Project's mark and its name (`--oct-space-2`). */
 const MARK_GAP = 8;
 
+/** The gap beside the breadcrumb slash inside `.workspace-pane__grip` (`--oct-space-2`). */
+const CRUMB_GAP = 8;
+
 /**
  * Whether the Project's name has dropped to its mark. It is the third step of
  * a narrow header: the free run gives way, the Project actions fold, and only
@@ -33,8 +36,19 @@ export function usePaneNameFold(lead: RefObject<HTMLElement | null>, shape: stri
         return;
       }
       if (!foldedNow.current) {
-        // A hidden name measures nothing, so its width is kept from when it showed.
-        nameWidth.current = name.getBoundingClientRect().width + MARK_GAP;
+        // Folding hides both the Project's name (plus its gap from the mark)
+        // and the breadcrumb slash (plus its flex gap in `.workspace-pane__grip`).
+        // Omitting the slash or using a truncated box width underestimated the
+        // room needed to unfold at 760px (13px scale), causing a 60 Hz fold loop.
+        const rectWidth = name.getBoundingClientRect().width;
+        const measuredName =
+          name instanceof HTMLElement && name.clientWidth > 0 && name.scrollWidth > name.clientWidth
+            ? Math.max(rectWidth, name.scrollWidth)
+            : rectWidth;
+        const crumb = element.querySelector(".workspace-pane__crumb");
+        const crumbRectWidth = crumb === null ? 0 : crumb.getBoundingClientRect().width;
+        const crumbWidth = crumbRectWidth > 0 ? crumbRectWidth + CRUMB_GAP : 0;
+        nameWidth.current = measuredName + MARK_GAP + crumbWidth;
         // An action still inline folds first: its own measurement runs on the
         // same signal, and the name waits for the room that frees.
         if (headerIsSqueezed(element) && element.querySelector("[data-action-id]") === null)

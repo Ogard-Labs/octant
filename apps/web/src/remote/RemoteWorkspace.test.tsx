@@ -1391,6 +1391,342 @@ describe("RemoteWorkspace", () => {
     expect(typeof personCanvas.importHtml).toBe("function");
   });
 
+  it("shows Server Project vitals in Thread tools for an authorized host-person session and hides them for restricted or read-only sessions", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const resources = vi.fn(async () => ({
+      status: "ready" as const,
+      snapshot: {
+        cores: 16,
+        cpuPercent: 62,
+        memory: { usedBytes: 8_000_000_000, totalBytes: 32_000_000_000 },
+        sampledAt: now as never,
+      },
+    }));
+    const readServerProjects = vi.fn(async () => ({
+      projects: [
+        {
+          id: coordinator.projectId,
+          serverId: "80000000-0000-4000-8000-000000000088" as never,
+          name: "Build Box",
+          folder: "/srv/build",
+          boundAt: now as never,
+          actions: [],
+          actionsVersion: 0 as never,
+        },
+      ],
+    }));
+    const projectClient = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    const projectTerminal: ProjectTerminalClient = {
+      execute: vi.fn(async () => ({
+        kind: "project-shells-running" as const,
+        projectId: coordinator.projectId,
+        shells: [],
+      })),
+    };
+    const serverClients: RemoteProductClients = {
+      ...clients,
+      project: projectClient,
+      projectTerminal,
+      serverProjects: {
+        read: readServerProjects,
+        resources,
+        command: vi.fn(),
+      },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={serverClients} connected mode="code" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Thread tools" });
+    const vitalsButton = await within(toolbar).findByRole("button", { name: "Vitals" });
+    expect(resources).not.toHaveBeenCalled();
+
+    await user.click(vitalsButton);
+    const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
+    expect(await within(vitalsPanel).findByText("CPU · 16 cores")).toBeVisible();
+    expect(within(vitalsPanel).getByText("62%")).toBeVisible();
+    expect(resources).toHaveBeenCalledWith(String(coordinator.projectId), expect.any(AbortSignal));
+    unmount();
+
+    // Restricted sessions never read server Projects or expose Vitals; read-only
+    // host-person sessions may read catalog status for suspended notices but
+    // never expose Vitals or open SSH resource polls.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: false, readOnly: true },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      readServerProjects.mockClear();
+      resources.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={serverClients}
+          connected
+          mode="code"
+          readOnly={props.readOnly}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+      expect(within(tools).queryByRole("button", { name: "Vitals" })).toBeNull();
+      if (!props.actsAsHostPerson) expect(readServerProjects).not.toHaveBeenCalled();
+      expect(resources).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("shows Server Project vitals in Work Thread tools only for an authorized host-person session", async () => {
+    const workThread = hostCreatedThread();
+    const resources = vi.fn(async () => ({
+      status: "ready" as const,
+      snapshot: {
+        cores: 8,
+        cpuPercent: 27,
+        memory: { usedBytes: 3_000_000_000, totalBytes: 16_000_000_000 },
+        sampledAt: now as never,
+      },
+    }));
+    const readServerProjects = vi.fn(async () => ({
+      projects: [
+        {
+          id: workThread.projectId,
+          serverId: "80000000-0000-4000-8000-000000000088" as never,
+          name: "Work Box",
+          folder: "/srv/work",
+          mode: "work" as const,
+          workBindingRevisionId: "80000000-0000-4000-8000-000000000089" as never,
+          boundAt: now as never,
+          actions: [],
+          actionsVersion: 0 as never,
+        },
+      ],
+    }));
+    const baseWork = workClients({
+      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [workThread] }),
+      navigation: async () => ({ threads: [workThread], runtime: [] }),
+    });
+    const workServerClients: RemoteProductClients = {
+      ...baseWork,
+      canvas: {
+        ...unused<RemoteProductClients["canvas"]>("canvas"),
+        threadReferenceCards: async () => ({ cards: [] }) as never,
+      },
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      projectTerminal: {
+        execute: vi.fn(async () => ({
+          kind: "project-shells-running" as const,
+          projectId: workThread.projectId,
+          shells: [],
+        })),
+      },
+      workThread: {
+        ...baseWork.workThread,
+        readFollowUp: vi.fn(async () => ({ threadId: workThread.id, followUpVersion: 0 })),
+      } as unknown as WorkThreadClient,
+      workTurn: {
+        list: vi.fn(async () => ({ turns: [] })),
+        window: vi.fn(async () => ({ turns: [], hasEarlier: false })),
+        subscribe: vi.fn(async function* (_id: unknown, signal: AbortSignal) {
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+      } as unknown as WorkTurnClient,
+      workMutation: {
+        list: vi.fn(async () => ({ mutations: [] })),
+      } as unknown as WorkMutationClient,
+      workRequest: {
+        list: vi.fn(async () => ({ requests: [] })),
+      } as unknown as WorkRequestClient,
+      serverProjects: {
+        read: readServerProjects,
+        resources,
+        command: vi.fn(),
+      },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={workServerClients} connected mode="work" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Host brief" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Thread tools" });
+    await user.click(await within(toolbar).findByRole("button", { name: "Vitals" }));
+    const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
+    expect(await within(vitalsPanel).findByText("CPU · 8 cores")).toBeVisible();
+    expect(within(vitalsPanel).getByText("27%")).toBeVisible();
+    expect(resources).toHaveBeenCalledWith(String(workThread.projectId), expect.any(AbortSignal));
+    unmount();
+
+    readServerProjects.mockClear();
+    resources.mockClear();
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson={false}
+        clients={workServerClients}
+        connected
+        mode="work"
+        readOnly
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Host brief" }));
+    expect(screen.queryByRole("button", { name: "Vitals" })).toBeNull();
+    expect(readServerProjects).not.toHaveBeenCalled();
+    expect(resources).not.toHaveBeenCalled();
+  });
+
+  it("exposes session handoff start and imported history only for authorized host-person paired sessions", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const localProject = {
+      id: coordinator.projectId,
+      type: "code" as const,
+      name: "Octant",
+      lifecycle: "active" as const,
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      binding: { canonicalRoot: "/repositories/octant" },
+      bindingRevisionId: "32000000-0000-4000-8000-000000000009",
+      codeAccessPersistence: "current-session" as const,
+    };
+    const list = vi.fn(async () => [
+      {
+        provider: "claude" as const,
+        sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
+        title: "Handoff from terminal",
+        updatedAt: now as never,
+      },
+    ]);
+    const history = vi.fn(async () => ({
+      provider: "claude" as const,
+      sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
+      title: "Handoff from terminal",
+      updatedAt: now as never,
+      importedAt: now as never,
+      entries: [{ role: "user" as const, text: "Inspect paired browser controls" }],
+      truncated: false,
+    }));
+    const operationId = "71000000-0000-4000-8000-000000000401";
+    const promptId = "72000000-0000-4000-8000-000000000401";
+    const handoffCode = {
+      ...clients.code,
+      conversation: vi.fn(async () => ({
+        version: 3,
+        threadId: coordinator.id,
+        turns: [
+          {
+            operationId,
+            providerInstanceId: coordinator.providerInstanceId,
+            modelId: coordinator.modelId,
+            sessionId: "73000000-0000-4000-8000-000000000401",
+            prompt: { contentId: promptId, digest: "a".repeat(64), byteLength: 37 },
+            assistant: [],
+            status: "completed",
+            startedAt: now,
+            updatedAt: now,
+          },
+        ],
+        nextCursor: 0,
+        hasMore: false,
+      })),
+      operationContents: vi.fn(async () => ({
+        threadId: coordinator.id,
+        items: [
+          {
+            operationId,
+            contentId: promptId,
+            text: "Continue where this session left off.",
+          },
+        ],
+      })),
+    } as unknown as CodeClient;
+    const handoffClients: RemoteProductClients = {
+      ...clients,
+      code: handoffCode,
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [localProject],
+          archived: [],
+          availability: [{ projectId: localProject.id, status: "available", observedAt: now }],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      projectTerminal: {
+        execute: vi.fn(async () => ({
+          kind: "project-shells-running" as const,
+          projectId: coordinator.projectId,
+          shells: [],
+        })),
+      },
+      terminalSessions: { list, history },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={handoffClients} connected mode="code" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
+    await waitFor(() => expect(list).toHaveBeenCalledWith(localProject.id));
+    await user.click(await screen.findByRole("button", { name: /Handoff from terminal/ }));
+    expect(screen.getByText("Claude Code: Handoff from terminal")).toBeVisible();
+
+    await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    await waitFor(() =>
+      expect(history).toHaveBeenCalledWith(String(coordinator.id), expect.anything()),
+    );
+    expect(
+      await screen.findByText("Started from a Claude Code session: Handoff from terminal"),
+    ).toBeVisible();
+    unmount();
+
+    // Restricted and read-only sessions hide the trigger and never call terminal-session routes.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: false, readOnly: true },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      list.mockClear();
+      history.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={handoffClients}
+          connected
+          mode="code"
+          readOnly={props.readOnly}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      expect(screen.queryByRole("button", { name: "Start from a terminal session" })).toBeNull();
+      expect(list).not.toHaveBeenCalled();
+      expect(history).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
   it("wakes a suspended cloud-machine server Project when a host-person-paired browser opens its Code thread, and never auto-wakes in read-only mode", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const remoteCheckout = {

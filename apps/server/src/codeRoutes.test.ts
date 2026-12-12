@@ -1099,7 +1099,13 @@ describe("Code routes", () => {
         thread: { ...thread, executionPolicy: "approval-gated" },
         ...(terminalSession === undefined ? {} : { terminalSession }),
       });
-    const fromDevice = (body: string) => {
+    const fromDevice = (
+      body: string,
+      options?: {
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly accessLevel?: "approve-and-steer" | "read-only";
+      },
+    ) => {
       const remote = request("/api/code/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1114,21 +1120,33 @@ describe("Code routes", () => {
           protocolVersion: 1,
           capabilityDigest: "b".repeat(64),
           sessionId: "00000000-0000-4000-8000-000000000951" as never,
+          ...(options?.admittedBy === undefined ? {} : { admittedBy: options.admittedBy }),
+          ...(options?.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
         }),
         scopeId: remoteDeviceId as never,
       });
       return remote;
     };
 
-    const refused = await route(
-      fromDevice(create({ provider: "claude", sessionId: "0b4c1f2e-1111-4111-8111-111111111111" })),
-    );
-    expect(refused?.status).toBe(403);
-    expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    const withSession = create({
+      provider: "claude",
+      sessionId: "0b4c1f2e-1111-4111-8111-111111111111",
+    });
+    for (const denied of [
+      fromDevice(withSession),
+      fromDevice(withSession, { admittedBy: "hub-roster" }),
+      fromDevice(withSession, { admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      fromDevice(withSession, { admittedBy: "host-person", accessLevel: "read-only" }),
+    ]) {
+      const refused = await route(denied);
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    }
     expect(execute).not.toHaveBeenCalled();
 
+    expect((await route(fromDevice(withSession, { admittedBy: "host-person" })))?.status).toBe(200);
     expect((await route(fromDevice(create())))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it("lets a hub-introduced device start a Code thread only in a Project the member's Act item names, and refuses the next once Act is unticked", async () => {

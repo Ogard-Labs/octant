@@ -1,5 +1,6 @@
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
+import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import {
   decodeBrowserThreadId,
   decodeCodeOperationId,
@@ -59,6 +60,9 @@ const DockReviewTool = lazy(() =>
 const BrowserWorkspace = lazy(() =>
   import("../browser/BrowserWorkspace").then((module) => ({ default: module.BrowserWorkspace })),
 );
+const VitalsPanel = lazy(() =>
+  import("../dockModules/VitalsModule").then((module) => ({ default: module.VitalsPanel })),
+);
 const CodeTerminalPane = lazy(() =>
   import("../code/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
 );
@@ -72,6 +76,7 @@ export type RemoteThreadTool =
   | "pull-request"
   | "simulator"
   | "browser"
+  | "vitals"
   | "terminal"
   | "ports";
 
@@ -684,6 +689,32 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         }}
         result={terminal}
         scope={{ checkoutId: view.checkout.id, threadId: view.thread.id }}
+      />
+    </Suspense>
+  );
+}
+
+/**
+ * Live load on the Linux server a bound server Project runs on, read over the
+ * host's SSH connection through `/api/server-projects/resources`. Mounted only
+ * for a session that acts as the host's person; the host refuses every other
+ * device session before opening SSH.
+ */
+export function RemoteServerProjectVitals(props: {
+  readonly projectId: ProjectId;
+  readonly resources: NonNullable<ServerProjectsClient["resources"]>;
+  readonly labelled?: boolean;
+}) {
+  const { projectId, resources } = props;
+  return (
+    <Suspense fallback={<OctantEmpty state="loading" title="Reading this server" />}>
+      <VitalsPanel
+        {...(props.labelled === undefined ? {} : { labelled: props.labelled })}
+        read={(signal) => resources(String(projectId), signal)}
+        refusedMessage="This browser may not read this server's load."
+        targetKey={`server-project:${String(projectId)}`}
+        unavailableMessage="This server did not report its load. Trying again."
+        waitingTitle="Reading this server"
       />
     </Suspense>
   );
