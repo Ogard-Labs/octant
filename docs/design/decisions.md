@@ -1199,7 +1199,8 @@ Status: Partly built. Since: 2026-11-16. Detail: [Architecture: Security and aut
 
 A child run starts only when the thread's agent delegates through `octant_agents`, the one child-run tool, and every child uses the same host admission, routing, workspace and lifecycle services.
 
-- Subagent creation is one setting; the parent-child hierarchy is the only subagent surface. Delegation is refused while subagents are off or the session is paused, and Plan refuses it.
+- Every harness offering `octant_agents` guides the lead to delegate independent work proactively when that helps, respect a request to work alone, keep working and verify the combined result (maintainer request, 2026-12-12). The lead chooses the split. Managed Code edits use separate worktrees. The parent-child hierarchy is the only subagent surface.
+- Managed starts are refused while subagents are off or the session is paused. A Plan parent can start only read-only helpers and cannot delegate after reading outside content.
 - While the parent's session is paused, no child starts by itself, whether it waits on siblings, for room or for a request slot; resuming the session releases them, and a person's Resume of a held child is refused until then.
 - Outside Strict reading outside content adds no ask ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)). Under Strict below Full access a marked thread asks once per thread; at Auto the person answers, not the reviewer, and a routine run refuses (maintainer decisions, 2026-11-13 and 2026-11-15).
 - Under Strict a reply `wait` hands back marks the parent only when the child was marked; outside Strict, and for a delivered reply, it always marks (maintainer request, 2026-11-22).

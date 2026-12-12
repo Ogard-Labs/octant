@@ -51,17 +51,9 @@ describe("native harness instructions", () => {
   });
 
   it("does not promise helper agents in a Chat thread that was not offered the tool", () => {
-    expect(nativeHarnessInstructions("chat").at(-1)?.text).not.toMatch(/child|helper agent/i);
+    expect(chatText()).not.toMatch(/octant_agents|child|helper agent/i);
     expect(guide("octant_canvas")).not.toContain("octant_agents");
     expect(guide()).toBeUndefined();
-  });
-
-  it("tells a lead to run helpers with the octant_agents operations, not a tool it is never offered", () => {
-    const text = chatText();
-    expect(text).toContain("octant_agents");
-    for (const operation of ["delegate", "wait"]) expect(text).toContain(`operation ${operation}`);
-    // `start` and `collect` were the retired harness tool's words for these.
-    expect(text).not.toMatch(/\bcollect\b|\bstart a child\b/);
   });
 
   it("tells every lead what Octant is in the same words in every mode, ahead of the mode's rules", () => {
