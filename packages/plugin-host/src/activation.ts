@@ -30,6 +30,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "mcp-prompt",
     "mcp-resource",
     "canvas-export-target",
+    "media-tool",
     ...rendererKinds,
     ...providerDriverKind,
   ]),
@@ -41,6 +42,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "mcp-resource",
     "app",
     "canvas-export-target",
+    "media-tool",
     ...rendererKinds,
     ...providerDriverKind,
     ...desktopProviderKind,
@@ -65,6 +67,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "pull-request-guide-writer",
     "ship-target",
     "canvas-export-target",
+    "media-tool",
     ...rendererKinds,
     ...providerDriverKind,
     ...desktopProviderKind,
@@ -132,6 +135,9 @@ export function isExtensionComponentHostAdmitted(
   }
   if (component.kind === "canvas-export-target" || component.kind === "cloud-machine-target") {
     return isOutsideDriverHostConfined(platform, options);
+  }
+  if (component.kind === "media-tool") {
+    return platform === "darwin" || platform === "linux";
   }
   return true;
 }

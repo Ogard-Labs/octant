@@ -151,6 +151,7 @@ export function createGistExportTarget(
     }),
 
     describeDestination() {
+      if (dependencies.isEffective?.() === false) return undefined;
       const availability = dependencies.availability();
       if (availability.kind !== "ready") return undefined;
       // No path: the gist has no URL until it exists. The account and the
@@ -164,6 +165,9 @@ export function createGistExportTarget(
     },
 
     async exportDocument(output, confirmed) {
+      if (dependencies.isEffective?.() === false) {
+        return refused("not-connected", "GitHub is not connected.");
+      }
       const availability = dependencies.availability();
       if (availability.kind === "not-connected") {
         return refused("not-connected", "GitHub is not connected.");
@@ -186,6 +190,9 @@ export function createGistExportTarget(
         description: output.title,
         visibility,
       });
+      if (dependencies.isEffective?.() === false) {
+        return refused("not-connected", "GitHub is not connected.");
+      }
       if (outcome.kind === "unauthorized") {
         return refused("refused", "GitHub refused the credential. Reconnect GitHub and try again.");
       }

@@ -6,6 +6,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import type {
+  MediaImageDescriptionHostPort,
   MediaImageDescriptionOutcome,
   MediaToolHostPort,
 } from "@octant/plugin-api/media-tools";
@@ -60,7 +61,7 @@ function buildLookHostPort(
     readonly mode: OctantMode;
     readonly isAvailable: () => boolean;
   },
-): MediaToolHostPort {
+): MediaToolHostPort & { readonly imageDescription: MediaImageDescriptionHostPort } {
   return {
     turn: {
       mode: options.mode,
@@ -194,14 +195,7 @@ export async function readImageInsideFolder(
   });
 }
 
-/**
- * The `look` set for one thread's turn, or nothing: it is offered only while
- * the thread's model cannot read images and Sees images has a model that can
- * describe one for this Project. A described image is the person's own or a
- * file inside the thread's folder, neither of which marks the thread, so the
- * result is not outside content; Octant Shield's Watcher still reads it.
- */
-export function lookToolForThread(input: {
+export interface ThreadImageDescriptionHostPortInput {
   readonly describer: Pick<ImageDescriber, "available" | "describe">;
   /** The thread whose spend a describe counts against. */
   readonly threadId: string;
@@ -211,12 +205,21 @@ export function lookToolForThread(input: {
   readonly projectId?: ProjectId | undefined;
   readonly threadModel: string;
   readonly readsImages: boolean;
+  /** When true (built-in `octant_look`), only reports available when the thread model cannot read images. */
+  readonly requireTextOnlyModel?: boolean;
   readonly attachment?: LookToolOptions["attachment"];
   readonly folder?: string | undefined;
   readonly fullAccess?: LookToolOptions["fullAccess"];
-  readonly recordExternalContentIngestion?: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
-  readonly uuid: () => string;
-}): AppManagedToolSet | undefined {
+}
+
+/**
+ * Host-owned `MediaImageDescriptionHostPort` for one thread turn, enforcing
+ * confined folder reads, secret guard, attachment ownership, spend ceilings,
+ * and Sees images routing.
+ */
+export function createThreadImageDescriptionHostPort(
+  input: ThreadImageDescriptionHostPortInput,
+): MediaImageDescriptionHostPort {
   const mode: OctantMode =
     input.threadType === "chat-thread"
       ? "chat"
@@ -232,29 +235,63 @@ export function lookToolForThread(input: {
             typeof input.fullAccess === "function" ? input.fullAccess() : input.fullAccess === true;
           return requested && !turnHoldsSandboxPolicy(subjectId);
         };
-  const tools = LOOK_MEDIA_TOOL_PLUGIN.createTools(
-    buildLookHostPort({
+  const port = buildLookHostPort({
+    mode,
+    isAvailable: () =>
+      (input.requireTextOnlyModel === true ? !input.readsImages : true) &&
+      input.describer.available({
+        projectId: input.projectId,
+        threadModel: input.threadModel,
+      }).kind === "available",
+    describe: ({ image, question, signal }) =>
+      input.describer.describe({
+        scope: { threadId: input.threadId, threadType: input.threadType },
+        projectId: input.projectId,
+        threadModel: input.threadModel,
+        image,
+        question,
+        signal,
+      }),
+    ...(input.attachment === undefined ? {} : { attachment: input.attachment }),
+    ...(input.folder === undefined ? {} : { folder: input.folder }),
+    ...(fullAccess === undefined ? {} : { fullAccess }),
+  });
+  return port.imageDescription;
+}
+
+/**
+ * The `look` set for one thread's turn, or nothing: it is offered only while
+ * the thread's model cannot read images and Sees images has a model that can
+ * describe one for this Project. A described image is the person's own or a
+ * file inside the thread's folder, neither of which marks the thread, so the
+ * result is not outside content; Octant Shield's Watcher still reads it.
+ */
+export function lookToolForThread(
+  input: Omit<ThreadImageDescriptionHostPortInput, "requireTextOnlyModel"> & {
+    readonly recordExternalContentIngestion?: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
+    readonly uuid: () => string;
+  },
+): AppManagedToolSet | undefined {
+  const mode: OctantMode =
+    input.threadType === "chat-thread"
+      ? "chat"
+      : input.threadType === "work-thread"
+        ? "work"
+        : "code";
+  const imageDescription = createThreadImageDescriptionHostPort({
+    ...input,
+    requireTextOnlyModel: true,
+  });
+  const tools = LOOK_MEDIA_TOOL_PLUGIN.createTools({
+    turn: {
       mode,
-      isAvailable: () =>
-        !input.readsImages &&
-        input.describer.available({
-          projectId: input.projectId,
-          threadModel: input.threadModel,
-        }).kind === "available",
-      describe: ({ image, question, signal }) =>
-        input.describer.describe({
-          scope: { threadId: input.threadId, threadType: input.threadType },
-          projectId: input.projectId,
-          threadModel: input.threadModel,
-          image,
-          question,
-          signal,
-        }),
-      ...(input.attachment === undefined ? {} : { attachment: input.attachment }),
-      ...(input.folder === undefined ? {} : { folder: input.folder }),
-      ...(fullAccess === undefined ? {} : { fullAccess }),
-    }),
-  );
+      hasFolder: input.folder !== undefined,
+      unattended: false,
+      inPlan: () => false,
+      allowed: () => true,
+    },
+    imageDescription,
+  });
   if (tools === undefined) return undefined;
   return adaptMediaToolSet({
     tools,

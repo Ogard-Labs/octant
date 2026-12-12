@@ -5,9 +5,11 @@ import {
   type CodeBoardStatus,
   type CodeBoardView,
   type CodeCheckoutIdentity,
+  type CodeRuntimeWork,
   type CodeThread,
   type CodeThreadId,
   type CodeThreadOperationalMetadata,
+  type CodeThreadOperationalMetadataView,
   type ProjectId,
   type ThreadBoardFinishedMark,
 } from "@octant/contracts";
@@ -15,10 +17,8 @@ import {
   compareThreadBoardActivityDescending,
   deriveThreadBoardStatus,
 } from "@octant/domain/thread-board-policy";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
 import type { ThreadBoardPullRequestSnapshot } from "./threadBoardPullRequestJoin";
-import { CodeThreadMetadataService } from "./codeThreadMetadataService";
 import { mapConcurrentOrdered } from "./boundedReads";
 
 /**
@@ -96,8 +96,24 @@ export interface CodeBoardRuntimeSource {
  * question the person has not answered; it files the thread Waiting instead of
  * In progress until the answer is taken.
  */
+export interface CodeBoardRuntimeWorkRecord {
+  readonly work: CodeRuntimeWork;
+  readonly firstSequence: number;
+}
+
+export interface CodeBoardMetadataInput {
+  readonly thread: CodeThread;
+  readonly projectProjectionPresent: boolean;
+}
+
+export interface CodeBoardMetadataSource {
+  project(
+    threads: readonly CodeBoardMetadataInput[],
+  ): CodeThreadOperationalMetadataView | Promise<CodeThreadOperationalMetadataView>;
+}
+
 export function boardRuntimeActivityFromWorks(
-  works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+  works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
   live: { readonly turnParkedOnPerson?: boolean } = {},
 ): CodeBoardRuntimeActivity {
   // The latest turn is the one that started last, read from the durable
@@ -105,7 +121,7 @@ export function boardRuntimeActivityFromWorks(
   // this: two turns can share a millisecond, and a record keeps the time it
   // last moved rather than the time it began, so an older turn that a restart
   // rewrote would otherwise outrank the turn that ran after it.
-  let latestTurn: ProjectedCodeRuntimeWork | undefined;
+  let latestTurn: CodeBoardRuntimeWorkRecord | undefined;
   for (const entry of works) {
     if (entry.work.kind !== "provider-turn") continue;
     if (latestTurn === undefined || entry.firstSequence > latestTurn.firstSequence) {
@@ -192,7 +208,7 @@ export interface CodeBoardOutsideContentSource {
 
 export interface CodeThreadBoardServiceDependencies {
   readonly threads: CodeBoardThreadSource;
-  readonly metadata: CodeThreadMetadataService;
+  readonly metadata: CodeBoardMetadataSource;
   readonly runtime: CodeBoardRuntimeSource;
   readonly pullRequests: CodeBoardPullRequestSource;
   readonly planProgress?: CodeBoardPlanProgressSource;
@@ -206,15 +222,15 @@ export interface CodeThreadBoardServiceDependencies {
 
 /**
  * Resolves the shared, runtime-derived Code Thread Board read model. It composes
- * the journal-rebuildable {@link CodeThreadMetadataService} projection with the
- * live operation runtime and the domain status derivation to produce one ordered
- * card per non-archived Code thread that matches the active query. The server
- * stays authoritative for status, delivery satisfaction, and Project membership;
+ * a journal-rebuildable thread-metadata projection port with the live operation
+ * runtime and the domain status derivation to produce one ordered card per
+ * non-archived Code thread that matches the active query. The server stays
+ * authoritative for status, delivery satisfaction, and Project membership;
  * grouping is a pure client projection over this ordered result.
  */
 export class CodeThreadBoardService {
   readonly #threads: CodeBoardThreadSource;
-  readonly #metadata: CodeThreadMetadataService;
+  readonly #metadata: CodeBoardMetadataSource;
   readonly #runtime: CodeBoardRuntimeSource;
   readonly #pullRequests: CodeBoardPullRequestSource;
   readonly #planProgress: CodeBoardPlanProgressSource;

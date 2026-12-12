@@ -6,9 +6,23 @@ import type {
 } from "@octant/contracts";
 import { decodeGithubAuthenticationSnapshot, decodeGithubProfileList } from "@octant/contracts";
 import { classifyGithubAuthentication, classifyGithubProfiles } from "@octant/domain";
-import type { GhAuthenticationPort } from "./ghAuthenticationPort";
+import type {
+  GhAuthenticationExecution,
+  GhAuthenticationObservation,
+  GhProfilesObservation,
+} from "./ghAuthenticationPort";
 import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GhOperationProbePort, GhOperationProbeResults } from "./ghRepositoryCataloguePort";
+
+/** Narrow port for observing and updating host `gh` authentication state. */
+export interface GithubAuthenticationReadPort {
+  observe(signal: AbortSignal): Promise<GhAuthenticationObservation>;
+  execute(
+    command: GithubAuthenticationCommand,
+    signal: AbortSignal,
+  ): Promise<GhAuthenticationExecution>;
+  observeProfiles?(signal: AbortSignal): Promise<GhProfilesObservation>;
+}
 
 export type GithubProfileResolution =
   | { readonly status: "ready"; readonly target: ResolvedGithubProfileTarget }
@@ -25,14 +39,14 @@ export type GithubProfileResolution =
 const DEFAULT_PROBE_TTL_MS = 30_000;
 
 export class GithubCapabilityService {
-  readonly #port: GhAuthenticationPort;
+  readonly #port: GithubAuthenticationReadPort;
   readonly #probes: GhOperationProbePort | undefined;
   readonly #now: () => number;
   readonly #probeTtlMs: number;
   readonly #onAuthenticationChanged: ((snapshot: GithubAuthenticationSnapshot) => void) | undefined;
   #cachedProbes: { readonly results: GhOperationProbeResults; readonly at: number } | undefined;
   constructor(
-    port: GhAuthenticationPort,
+    port: GithubAuthenticationReadPort,
     options: {
       readonly probes?: GhOperationProbePort;
       readonly now?: () => number;

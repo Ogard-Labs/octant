@@ -4,6 +4,7 @@ import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 const GITHUB_INTEGRATION_COMPONENT_ID = "github-integration";
 const LINEAR_INTEGRATION_COMPONENT_ID = "linear-integration";
+const THREAD_BOARD_COMPONENT_ID = "board";
 
 const emptyGithubReadToolSet: AppManagedToolSet = {
   definitions: [],
@@ -60,6 +61,18 @@ export function isLinearIntegrationEffective(
   snapshot: Pick<ExtensionSnapshot, "packages">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, LINEAR_INTEGRATION_COMPONENT_ID, {
+    missingRow: "effective",
+  });
+}
+
+/**
+ * Bundled Thread Board is enabled by default. Switching it off hides board
+ * views and openers while preserving thread projections and data underneath.
+ */
+export function isThreadBoardPluginEffective(
+  snapshot: Pick<ExtensionSnapshot, "packages">,
+): boolean {
+  return isFirstPartyIntegrationEffective(snapshot, THREAD_BOARD_COMPONENT_ID, {
     missingRow: "effective",
   });
 }

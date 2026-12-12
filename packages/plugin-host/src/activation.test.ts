@@ -88,6 +88,12 @@ describe("effective extension activation", () => {
     ["chat", "cloud-machine-target", ["network"], false],
     ["work", "cloud-machine-target", ["network"], false],
     ["code", "cloud-machine-target", ["network"], false],
+    // Third-party media tools declare no raw capabilities and compose over MediaToolHostPort.
+    ["chat", "media-tool", [], true],
+    ["work", "media-tool", [], true],
+    ["code", "media-tool", [], true],
+    ["chat", "media-tool", ["filesystem"], false],
+    ["work", "media-tool", ["shell"], false],
   ] as const)(
     "maps %s %s mode safety from component kind and capabilities",
     (mode, kind, declaredCapabilities, expected) => {
@@ -109,6 +115,9 @@ describe("effective extension activation", () => {
     ["darwin", "cloud-machine-target", true],
     ["linux", "cloud-machine-target", true],
     ["win32", "cloud-machine-target", false],
+    ["darwin", "media-tool", true],
+    ["linux", "media-tool", true],
+    ["win32", "media-tool", false],
     ["darwin", "provider-driver", true],
     ["linux", "provider-driver", true],
     ["win32", "provider-driver", false],

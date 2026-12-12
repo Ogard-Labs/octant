@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
+  GITHUB_CLONE_AGGREGATE_TYPE,
+  GITHUB_CLONE_REQUESTED,
+  GITHUB_CLONE_TRANSITIONED,
   GithubCloneProgress,
   decodeGithubCloneCommandResponse,
   decodeGithubCloneOperationList,
+  type BindingReceiptId,
   type CanonicalProjectBinding,
   type GithubAuthenticationSnapshot,
   type GithubCloneBatchItem,
@@ -34,19 +38,6 @@ import {
   type ManagedDestinationObservation,
 } from "@octant/domain";
 import { Schema } from "effect";
-import {
-  BindingReceiptError,
-  type BindingReceipt,
-  type BindingReceiptStorePort,
-} from "../bindingReceiptStore";
-import {
-  GITHUB_CLONE_AGGREGATE_TYPE,
-  GITHUB_CLONE_REQUESTED,
-  GITHUB_CLONE_TRANSITIONED,
-  type GithubCloneProjection,
-} from "../persistence/githubCloneProjection";
-import type { Journal } from "../persistence/journal";
-import type { ProjectRootPort } from "../projectRootPort";
 import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GithubProfileResolution } from "./githubCapabilityService";
 import type { ManagedCloneResult, ManagedGitResult } from "./managedCloneProcessPort";
@@ -55,6 +46,59 @@ import type {
   ManagedInventoryRefusalCode,
   ManagedRepositoryInventory,
 } from "./managedRepositoryInventory";
+
+/** Narrow port for appending managed-clone events to the host event journal. */
+export interface ManagedCloneJournalPort {
+  append(input: never): unknown;
+}
+
+/** Narrow port for reading the rebuildable managed-clone projection. */
+export interface ManagedCloneProjectionPort {
+  getByRequestId(requestId: string): GithubCloneOperation | undefined;
+  list(): ReadonlyArray<GithubCloneOperation>;
+  findActiveConflict(input: {
+    readonly host?: string;
+    readonly nodeId: string;
+    readonly digest: string;
+    readonly destinationPath: string;
+  }): GithubCloneOperation | undefined;
+}
+
+/** Narrow port for validating host Code Project folder roots. */
+export interface ManagedCloneRootValidatorPort {
+  validate(projectType: "code", path: string): Promise<CanonicalProjectBinding>;
+}
+
+/** Narrow port for issuing and consuming host folder-binding receipts. */
+export interface ManagedCloneBindingReceiptPort {
+  issue(input: {
+    readonly windowId: WindowId;
+    readonly projectType: "code";
+    readonly canonicalBinding: CanonicalProjectBinding;
+    readonly now: number;
+  }): {
+    readonly receiptId: BindingReceiptId;
+    readonly projectType: "work" | "code";
+    readonly expiresAt: number;
+  };
+  consume(input: {
+    readonly receiptId: string;
+    readonly authenticatedWindowId: WindowId;
+    readonly projectType: "code";
+    readonly now: number;
+  }): CanonicalProjectBinding;
+}
+
+type BindingReceipt = ReturnType<ManagedCloneBindingReceiptPort["issue"]>;
+
+function isUnavailableBindingReceiptError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.name === "BindingReceiptError" &&
+    "category" in error &&
+    (error as { readonly category?: unknown }).category === "unavailable"
+  );
+}
 
 const decodeProgress = Schema.decodeUnknownSync(GithubCloneProgress);
 
@@ -104,8 +148,8 @@ export interface ManagedCloneProcessLike {
 }
 
 export interface ManagedCloneServiceOptions {
-  readonly journal: Pick<Journal, "append">;
-  readonly projection: GithubCloneProjection;
+  readonly journal: ManagedCloneJournalPort;
+  readonly projection: ManagedCloneProjectionPort;
   readonly inventory: ManagedRepositoryInventory;
   readonly process: ManagedCloneProcessLike;
   readonly observation: ManagedCloneObservationPort;
@@ -116,12 +160,14 @@ export interface ManagedCloneServiceOptions {
     ref: GithubProfileRef,
     signal: AbortSignal,
   ) => Promise<GithubProfileResolution>;
-  readonly projectRootPort: Pick<ProjectRootPort, "validate">;
-  readonly bindingReceiptStore: BindingReceiptStorePort;
+  readonly projectRootPort: ManagedCloneRootValidatorPort;
+  readonly bindingReceiptStore: ManagedCloneBindingReceiptPort;
   readonly actor: EventActor;
   readonly uuid?: () => string;
   readonly clock?: () => string;
   readonly now?: () => number;
+  /** Whether the bundled GitHub plugin is switched on; absent means on. */
+  readonly isEffective?: () => boolean;
 }
 
 interface ActiveRun {
@@ -164,19 +210,20 @@ interface AuthorizeResolvers {
  * non-destructive, and stale catalogue data never authorizes an effect.
  */
 export class ManagedCloneService {
-  readonly #journal: Pick<Journal, "append">;
-  readonly #projection: GithubCloneProjection;
+  readonly #journal: ManagedCloneJournalPort;
+  readonly #projection: ManagedCloneProjectionPort;
   readonly #inventory: ManagedRepositoryInventory;
   readonly #process: ManagedCloneProcessLike;
   readonly #observation: ManagedCloneObservationPort;
   readonly #snapshot: ManagedCloneServiceOptions["snapshot"];
   readonly #resolveProfile: ManagedCloneServiceOptions["resolveProfile"];
-  readonly #projectRootPort: Pick<ProjectRootPort, "validate">;
-  readonly #bindingReceiptStore: BindingReceiptStorePort;
+  readonly #projectRootPort: ManagedCloneRootValidatorPort;
+  readonly #bindingReceiptStore: ManagedCloneBindingReceiptPort;
   readonly #actor: EventActor;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #now: () => number;
+  readonly #isEffective: (() => boolean) | undefined;
   readonly #activeRuns = new Map<string, ActiveRun>();
   readonly #progress = new Map<string, typeof GithubCloneProgress.Type>();
 
@@ -194,6 +241,7 @@ export class ManagedCloneService {
     this.#uuid = options.uuid ?? randomUUID;
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#now = options.now ?? Date.now;
+    this.#isEffective = options.isEffective;
   }
 
   async execute(
@@ -201,6 +249,9 @@ export class ManagedCloneService {
     context: { readonly windowId: WindowId; readonly actor?: EventActor },
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse> {
+    if (this.#isEffective?.() === false) {
+      return this.#refuse("unavailable");
+    }
     const actor = context.actor ?? this.#actor;
     try {
       switch (command.kind) {
@@ -731,10 +782,9 @@ export class ManagedCloneService {
       return {
         kind: "refused",
         reason: "invalid",
-        remediation:
-          error instanceof BindingReceiptError && error.category === "unavailable"
-            ? "The destination folder selection expired. Choose the folder again."
-            : "The destination folder selection is no longer valid. Choose the folder again.",
+        remediation: isUnavailableBindingReceiptError(error)
+          ? "The destination folder selection expired. Choose the folder again."
+          : "The destination folder selection is no longer valid. Choose the folder again.",
       };
     }
     try {

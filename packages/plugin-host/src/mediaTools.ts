@@ -1396,8 +1396,11 @@ export function createContributedMediaTool(input: {
   readonly plugin: MediaToolPluginDefinition;
   readonly facts: MediaToolActivationFacts;
   readonly port: MediaToolHostPort;
+  /** Optional live check for whether this plugin registration is still effective. */
+  readonly isEffective?: () => boolean;
 }): MediaToolSet | undefined {
   if (offerMediaToolPlugin(input.facts).status !== "offered") return undefined;
+  if (input.isEffective?.() === false) return undefined;
   if (input.plugin.kind !== MEDIA_TOOL_CONTRIBUTION_KIND) return undefined;
   if (!input.plugin.modes.includes(input.port.turn.mode)) return undefined;
   const inner = input.plugin.createTools(input.port);
@@ -1448,11 +1451,13 @@ export function createContributedMediaTool(input: {
     execute: async (call) => {
       const targetName = routed.get(call.name);
       const isAborted = () => call.signal?.aborted === true;
-      if (targetName === undefined || closed || isAborted() || !input.port.turn.allowed()) {
+      const isLive = () =>
+        !closed && !isAborted() && input.port.turn.allowed() && input.isEffective?.() !== false;
+      if (targetName === undefined || !isLive()) {
         return CONTRIBUTED_REFUSED;
       }
       const outcome = await inner.execute({ ...call, name: targetName });
-      if (closed || isAborted() || !input.port.turn.allowed()) {
+      if (!isLive()) {
         return CONTRIBUTED_REFUSED;
       }
       // Rebuild the result without `hostRefused` so a plugin cannot forge a host refusal.
@@ -1470,6 +1475,7 @@ export interface ContributedMediaToolRegistration {
   readonly componentId: string;
   readonly plugin: MediaToolPluginDefinition;
   readonly facts: MediaToolActivationFacts;
+  readonly isEffective?: () => boolean;
 }
 
 /**

@@ -38,6 +38,7 @@ export default defineConfig([
       dbMaintenance: "src/maintenanceCli.ts",
       canvasExportWorker: "src/canvas/canvasExportWorker.mjs",
       cloudMachineWorker: "src/cloudMachines/cloudMachineWorker.mjs",
+      mediaToolWorker: "src/mediaTools/mediaToolWorker.mjs",
     },
     // Ship Octant's bundled variable WOFF2 faces beside the built server so
     // standalone HTML/PNG/PDF exports embed Fraunces, Plus Jakarta Sans, and

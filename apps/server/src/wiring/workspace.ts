@@ -158,6 +158,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
+      isEffective: githubIntegrationIsEffective,
     });
     yield* Effect.promise(() => managedCloneService.recover());
     const githubCloneRoutes = createGithubCloneRouteHandler({

@@ -132,10 +132,17 @@ import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
-import { createThreadImageAgentTools } from "../image/imageAgentTools";
-import { createThreadVideoAgentTools } from "../video/videoAgentTools";
-import type { NarrationForTurn } from "../speech/narrationTool";
-import type { TranscriptionForTurn } from "../speech/transcriptionTool";
+import {
+  createThreadImageAgentTools,
+  createThreadImageGenerationHostPort,
+} from "../image/imageAgentTools";
+import {
+  createThreadVideoAgentTools,
+  createThreadVideoGenerationHostPort,
+} from "../video/videoAgentTools";
+import type { NarrationForTurn, NarrationPortForTurn } from "../speech/narrationTool";
+import type { TranscriptionForTurn, TranscriptionPortForTurn } from "../speech/transcriptionTool";
+import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
 import { INHERITED_MARK_REFUSAL } from "../context/inheritedExternalContentMark";
 import {
@@ -207,7 +214,7 @@ import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJour
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { lookToolForThread } from "../image/lookTool";
+import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { createThreadsTools, type CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
@@ -490,7 +497,10 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
+  readonly narrationPortForTurn: NarrationPortForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
+  readonly transcriptionPortForTurn: TranscriptionPortForTurn;
+  readonly contributedMediaTools: ContributedMediaToolsResolver;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     HarnessStateWiring,
@@ -1095,27 +1105,37 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? ("ask" as const)
             : ("allow" as const);
       };
+      const codeInPlan = () =>
+        (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan" || level() === "plan";
+      const codeToolConstraints = () =>
+        readThread()?.toolConstraints ?? thread.toolConstraints ?? [];
+      const transcriptionInput = {
+        windowId,
+        threadKind: "code-thread" as const,
+        scopeId: decodeImageGenerationScopeId(String(thread.id)),
+        inPlan: () => thread.executionPolicy === "plan" || level() === "plan",
+        root: currentRoot,
+        allowed: speechTurnAllowed,
+      };
+      const narrationInput = {
+        windowId,
+        threadKind: "code-thread" as const,
+        scopeId: decodeImageGenerationScopeId(String(thread.id)),
+        posture: savePosture,
+        root: currentRoot,
+        allowed: speechTurnAllowed,
+      };
       const transcription = !speechAttended
         ? undefined
         : deps.transcriptionForTurn({
-            windowId,
-            threadKind: "code-thread",
-            scopeId: decodeImageGenerationScopeId(String(thread.id)),
-            toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-            inPlan: () => thread.executionPolicy === "plan" || level() === "plan",
-            root: currentRoot,
-            allowed: speechTurnAllowed,
+            ...transcriptionInput,
+            toolConstraints: codeToolConstraints,
           });
       const narration = !speechAttended
         ? undefined
         : deps.narrationForTurn({
-            windowId,
-            threadKind: "code-thread",
-            scopeId: decodeImageGenerationScopeId(String(thread.id)),
-            toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-            posture: savePosture,
-            root: currentRoot,
-            allowed: speechTurnAllowed,
+            ...narrationInput,
+            toolConstraints: codeToolConstraints,
           });
       const codeImageSources = {
         latestAttachments: () =>
@@ -1135,17 +1155,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         const current = level();
         return current === "plan" ? "refuse" : current === "approval-gated" ? "ask" : "allow";
       };
-      const images = createThreadImageAgentTools({
+      const codeImagePortInput = {
         windowId,
         unattended: isRoutineHostScope(windowId),
-        threadKind: "code-thread",
+        threadKind: "code-thread" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         offers: imageGenerationOffers,
         kept: keptImageChoices,
         fullAccess: () => level() === "full-access",
         strict: () => resolveThreadStrict(String(thread.id)),
         jobs: imageJobService,
-        admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
+        admitsOutsideImageDriver: (
+          instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
+        ) => imageJobService.admitsOutsideDriver(instance),
         imageSources: codeImageSources,
         listInstances: () => persistence.readProviderInstances(),
         readImageGenerationCustomSources: () =>
@@ -1179,20 +1201,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
             ? "Plan mode cannot generate images. Leave Plan mode to generate one."
             : undefined,
-      });
-      // Video follows the image rules: the same kept choice per Project, the
-      // same Full access rule and the same save at the turn's level.
-      const videos = createThreadVideoAgentTools({
+      };
+      const images = createThreadImageAgentTools(codeImagePortInput);
+      const codeVideoPortInput = {
         windowId,
         unattended: isRoutineHostScope(windowId),
-        threadKind: "code-thread",
+        threadKind: "code-thread" as const,
         scopeId: decodeImageGenerationScopeId(String(thread.id)),
         offers: videoOffers,
         kept: keptVideoChoices,
         fullAccess: () => level() === "full-access",
         strict: () => resolveThreadStrict(String(thread.id)),
         jobs: videoJobService,
-        recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         defaultProfileInstanceId: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings()).videoGeneration
             .defaultProfileInstanceId,
@@ -1211,8 +1231,75 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
             ? "Plan mode cannot make video clips. Leave Plan mode to make one."
             : undefined,
+      };
+      // Video follows the image rules: the same kept choice per Project, the
+      // same Full access rule and the same save at the turn's level.
+      const videos = createThreadVideoAgentTools({
+        ...codeVideoPortInput,
+        recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       });
-      return combineAppManagedToolSets(images, videos, narration, transcription);
+      const contributedImageGeneration = createThreadImageGenerationHostPort(codeImagePortInput);
+      const contributedVideoGeneration = createThreadVideoGenerationHostPort(codeVideoPortInput);
+      const contributedImageDescription =
+        imageDescriber === undefined
+          ? undefined
+          : createThreadImageDescriptionHostPort({
+              describer: imageDescriber,
+              threadId: String(thread.id),
+              threadType: "code-thread",
+              projectId: thread.projectId,
+              threadModel: modelLabelOf(
+                { persistence, providerRuntimeRegistry },
+                thread.providerInstanceId,
+                thread.modelId,
+              ),
+              readsImages: supportsConversationInput(
+                providerRuntimeRegistry.observedState(thread.providerInstanceId),
+                String(thread.modelId),
+                "image/png",
+              ),
+              attachment: async (attachmentId) => {
+                const reference = codeBoardEventStore.turnAttachmentOfThread(
+                  thread.id,
+                  attachmentId,
+                );
+                if (reference === undefined || codeAttachments === undefined) return undefined;
+                const bytes = await codeAttachments.read(thread.id, reference);
+                return { name: reference.displayName, mediaType: reference.mediaType, bytes };
+              },
+              folder: checkoutRoot,
+              fullAccess: () => readThread()?.executionPolicy === "full-access",
+            });
+      const contributedMedia = deps.contributedMediaTools({
+        projectId: thread.projectId,
+        threadId: String(thread.id),
+        toolConstraints: codeToolConstraints,
+        port: {
+          turn: {
+            mode: "code",
+            hasFolder: checkoutRoot !== undefined,
+            unattended: isRoutineHostScope(windowId),
+            inPlan: codeInPlan,
+            allowed: speechTurnAllowed,
+          },
+          ...(!speechAttended
+            ? {}
+            : {
+                transcription: deps.transcriptionPortForTurn(transcriptionInput),
+                narration: deps.narrationPortForTurn(narrationInput),
+              }),
+          ...(contributedImageDescription === undefined
+            ? {}
+            : { imageDescription: contributedImageDescription }),
+          ...(contributedImageGeneration === undefined
+            ? {}
+            : { imageGeneration: contributedImageGeneration }),
+          ...(contributedVideoGeneration === undefined
+            ? {}
+            : { videoGeneration: contributedVideoGeneration }),
+        },
+      });
+      return combineAppManagedToolSets(images, videos, narration, transcription, contributedMedia);
     });
     // Sees images: a thread whose model cannot read images may ask for one
     // to be described, from its own attachments or its own folder.
