@@ -9,16 +9,20 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createNodeExtensionProcessPort } from "../apps/server/src/extensions/nodeExtensionProcessPort";
 import {
   makeProcessConfinementLive,
   type ProcessConfinementPrepareInput,
 } from "../apps/server/src/process/seatbeltProfile";
+import { WindowsConfinementLeaseStore } from "../apps/server/src/process/windowsConfinementRecovery";
 
 if (process.platform !== "win32")
   throw new Error("Confinement acceptance requires native Windows.");
@@ -435,6 +439,272 @@ try {
       /passes through a junction or link/u.test(linkedExe.stderr),
     { exeJunction: exeJunction.stdout, linkedExe },
   );
+
+  // Outside provider drivers and third-party cloud-machine workers run on the
+  // server's own Bun runtime through createNodeExtensionProcessPort with
+  // AppContainer + Job Object (--active-process-limit 1), zero network,
+  // read-only package, private writable temp, stripped env, and lease teardown.
+  const bunRuntime = realpathSync.native(process.execPath);
+  const extLeaseDir = join(root, "ext-leases");
+  const driverPkg = join(root, "ext-driver-pkg");
+  const driverTmp = join(root, "ext-driver-tmp");
+  const cloudPkg = join(root, "ext-cloud-pkg");
+  const cloudTmp = join(root, "ext-cloud-tmp");
+  const cloudHostDir = join(root, "ext-cloud-host");
+  for (const folder of [extLeaseDir, driverPkg, driverTmp, cloudPkg, cloudTmp, cloudHostDir]) {
+    mkdirSync(folder, { recursive: true });
+  }
+  writeFileSync(join(driverPkg, "own.txt"), "driver-pkg-ok");
+  writeFileSync(join(cloudPkg, "own.txt"), "cloud-pkg-ok");
+
+  let extLoopbackHits = 0;
+  const extListener = createServer((socket) => {
+    extLoopbackHits += 1;
+    socket.end();
+  });
+  await new Promise<void>((resolveListen) => extListener.listen(0, "127.0.0.1", resolveListen));
+  const extAddr = extListener.address();
+  const extLoopbackPort = typeof extAddr === "object" && extAddr !== null ? extAddr.port : 0;
+
+  const makeWorkerProbeSource = (packageDir: string, expectedMarker: string) =>
+    [
+      'import { spawnSync } from "node:child_process";',
+      'import { readFileSync, writeFileSync } from "node:fs";',
+      'import { createConnection } from "node:net";',
+      'import { join } from "node:path";',
+      `const pkg = ${JSON.stringify(packageDir)};`,
+      `const outsideFile = ${JSON.stringify(join(outside, "secret.txt"))};`,
+      `const homeSecret = ${JSON.stringify(homeFile)};`,
+      `const port = ${String(extLoopbackPort)};`,
+      "const res = {",
+      "  packageRead: false,",
+      "  tempWrite: false,",
+      "  packageWriteBlocked: false,",
+      "  outsideReadBlocked: false,",
+      "  homeReadBlocked: false,",
+      "  childBlocked: false,",
+      "  loopbackBlocked: false,",
+      "  envClean: process.env.OPENAI_API_KEY === undefined && process.env.OCTANT_BRIDGE_SECRET === undefined,",
+      "};",
+      `try { res.packageRead = readFileSync(join(pkg, "own.txt"), "utf8") === ${JSON.stringify(expectedMarker)}; } catch {}`,
+      'try { writeFileSync(join(process.env.HOME ?? "", "scratch.txt"), "ok"); res.tempWrite = true; } catch {}',
+      'try { writeFileSync(join(pkg, "tamper.txt"), "no"); } catch { res.packageWriteBlocked = true; }',
+      'try { readFileSync(outsideFile, "utf8"); } catch { res.outsideReadBlocked = true; }',
+      'try { readFileSync(homeSecret, "utf8"); } catch { res.homeReadBlocked = true; }',
+      'const child = spawnSync(process.execPath, ["-e", "process.exit(0)"], { stdio: "ignore", windowsHide: true });',
+      "res.childBlocked = child.error !== undefined || child.status !== 0;",
+      "await new Promise((done) => {",
+      "  const s = createConnection({ host: '127.0.0.1', port });",
+      "  const t = setTimeout(() => { s.destroy(); res.loopbackBlocked = true; done(); }, 3000);",
+      "  s.once('connect', () => { clearTimeout(t); s.destroy(); done(); });",
+      "  s.once('error', () => { clearTimeout(t); res.loopbackBlocked = true; done(); });",
+      "});",
+      "process.stdout.write(`${JSON.stringify(res)}\\n`);",
+      "setInterval(() => undefined, 1000);",
+    ].join("\n");
+
+  const driverEntry = join(driverPkg, "driver.mjs");
+  writeFileSync(driverEntry, makeWorkerProbeSource(driverPkg, "driver-pkg-ok"));
+  const cloudEntry = join(cloudPkg, "target.mjs");
+  writeFileSync(cloudEntry, makeWorkerProbeSource(cloudPkg, "cloud-pkg-ok"));
+  const cloudBootstrap = join(cloudHostDir, "cloud-bootstrap.mjs");
+  writeFileSync(
+    cloudBootstrap,
+    'import { pathToFileURL } from "node:url"; await import(pathToFileURL(process.argv[2]).href);\n',
+  );
+
+  const readProbeLine = (stream: NodeJS.ReadableStream, stderr?: NodeJS.ReadableStream) =>
+    new Promise<Record<string, unknown>>((resolveLine, rejectLine) => {
+      let buf = "";
+      let errBuf = "";
+      const onErr = (chunk: Buffer | string) => {
+        if (errBuf.length < 4096) errBuf += chunk.toString();
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        rejectLine(new Error(`Timed out waiting for probe line (stderr: ${errBuf.trim()})`));
+      }, 30_000);
+      const onData = (chunk: Buffer | string) => {
+        buf += chunk.toString();
+        const nl = buf.indexOf("\n");
+        if (nl < 0) return;
+        cleanup();
+        try {
+          resolveLine(JSON.parse(buf.slice(0, nl).trim()) as Record<string, unknown>);
+        } catch (error) {
+          rejectLine(error);
+        }
+      };
+      const onEnd = () => {
+        cleanup();
+        rejectLine(new Error(`Closed before probe line (stderr: ${errBuf.trim()})`));
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        stream.off("data", onData);
+        stream.off("end", onEnd);
+        stderr?.off("data", onErr);
+      };
+      stderr?.on("data", onErr);
+      stream.on("data", onData);
+      stream.once("end", onEnd);
+      if ("readableEnded" in stream && stream.readableEnded === true) onEnd();
+    });
+
+  const extLeaseStore = new WindowsConfinementLeaseStore({ leaseDirectory: extLeaseDir });
+  const extPort = createNodeExtensionProcessPort({
+    platform: "win32",
+    shutdownTimeoutMs: 15_000,
+    windowsConfinement: { launcherPath, homeDirectory: home, leaseStore: extLeaseStore },
+    environment: {
+      ...process.env,
+      OPENAI_API_KEY: "sk-smoke-must-not-leak",
+      OCTANT_BRIDGE_SECRET: "bridge-smoke-must-not-leak",
+    },
+  });
+
+  // Fail-closed check: missing Windows confinement launcher refuses both classes before spawn.
+  const noLauncherPort = createNodeExtensionProcessPort({
+    platform: "win32",
+    homeDirectory: home,
+  });
+  let driverNoLauncherRefused = false;
+  try {
+    await noLauncherPort.start({
+      extensionId: "61000000-0000-4000-8000-000000000001",
+      packageId: "61000000-0000-4000-8000-000000000002",
+      componentId: "driver",
+      version: "1.0.0",
+      digest: `sha256:${"d".repeat(64)}`,
+      command: bunRuntime,
+      args: [driverEntry],
+      cwd: driverPkg,
+      env: {},
+      maxOutputBytes: 8_192,
+      readiness: "spawn",
+      signal: new AbortController().signal,
+      sandbox: {
+        kind: "outside-driver",
+        runtime: "bun",
+        instanceId: "smoke-driver-refused",
+        packageRoot: driverPkg,
+        temporaryDirectory: driverTmp,
+      },
+    });
+  } catch {
+    driverNoLauncherRefused = true;
+  }
+  let cloudNoLauncherRefused = false;
+  try {
+    await noLauncherPort.start({
+      extensionId: "62000000-0000-4000-8000-000000000001",
+      packageId: "62000000-0000-4000-8000-000000000002",
+      componentId: "cloud-machine",
+      version: "1.0.0",
+      digest: `sha256:${"e".repeat(64)}`,
+      command: bunRuntime,
+      args: [cloudBootstrap, cloudEntry],
+      cwd: cloudPkg,
+      env: {},
+      maxOutputBytes: 8_192,
+      readiness: "spawn",
+      signal: new AbortController().signal,
+      sandbox: {
+        kind: "cloud-machine",
+        runtime: "bun",
+        instanceId: "smoke-cloud-refused",
+        packageRoot: cloudPkg,
+        temporaryDirectory: cloudTmp,
+        workerEntryPoint: cloudBootstrap,
+      },
+    });
+  } catch {
+    cloudNoLauncherRefused = true;
+  }
+  check(
+    "refuses Windows outside driver and cloud-machine worker when octant-windows-confine.exe is absent",
+    driverNoLauncherRefused && cloudNoLauncherRefused,
+    { driverNoLauncherRefused, cloudNoLauncherRefused },
+  );
+
+  try {
+    const driverHandle = await extPort.start({
+      extensionId: "61000000-0000-4000-8000-000000000001",
+      packageId: "61000000-0000-4000-8000-000000000002",
+      componentId: "driver",
+      version: "1.0.0",
+      digest: `sha256:${"d".repeat(64)}`,
+      command: bunRuntime,
+      args: [driverEntry],
+      cwd: driverPkg,
+      env: { SECRET_CALLER: "drop-me" },
+      maxOutputBytes: 8_192,
+      readiness: "spawn",
+      signal: new AbortController().signal,
+      sandbox: {
+        kind: "outside-driver",
+        runtime: "bun",
+        instanceId: "smoke-driver",
+        packageRoot: driverPkg,
+        temporaryDirectory: driverTmp,
+      },
+    });
+    let driverObserved: Record<string, unknown> = {};
+    try {
+      if (driverHandle.stdout === undefined) throw new Error("Expected driver stdout.");
+      driverObserved = await readProbeLine(driverHandle.stdout, driverHandle.stderr);
+    } finally {
+      await driverHandle.stop();
+    }
+    check(
+      "confines an outside provider driver on Bun under AppContainer + Job Object with clean lease teardown",
+      Object.values(driverObserved).length === 8 &&
+        Object.values(driverObserved).every((value) => value === true) &&
+        extLoopbackHits === 0 &&
+        readdirSync(extLeaseDir).length === 0,
+      { driverObserved, extLoopbackHits, leases: readdirSync(extLeaseDir) },
+    );
+
+    const cloudHandle = await extPort.start({
+      extensionId: "62000000-0000-4000-8000-000000000001",
+      packageId: "62000000-0000-4000-8000-000000000002",
+      componentId: "cloud-machine",
+      version: "1.0.0",
+      digest: `sha256:${"e".repeat(64)}`,
+      command: bunRuntime,
+      args: [cloudBootstrap, cloudEntry],
+      cwd: cloudPkg,
+      env: { SECRET_CALLER: "drop-me" },
+      maxOutputBytes: 8_192,
+      readiness: "spawn",
+      signal: new AbortController().signal,
+      sandbox: {
+        kind: "cloud-machine",
+        runtime: "bun",
+        instanceId: "smoke-cloud",
+        packageRoot: cloudPkg,
+        temporaryDirectory: cloudTmp,
+        workerEntryPoint: cloudBootstrap,
+      },
+    });
+    let cloudObserved: Record<string, unknown> = {};
+    try {
+      if (cloudHandle.stdout === undefined) throw new Error("Expected cloud worker stdout.");
+      cloudObserved = await readProbeLine(cloudHandle.stdout, cloudHandle.stderr);
+    } finally {
+      await cloudHandle.stop();
+    }
+    check(
+      "confines a cloud-machine worker on Bun under AppContainer + Job Object with staged bootstrap and clean lease teardown",
+      Object.values(cloudObserved).length === 8 &&
+        Object.values(cloudObserved).every((value) => value === true) &&
+        extLoopbackHits === 0 &&
+        readdirSync(extLeaseDir).length === 0,
+      { cloudObserved, extLoopbackHits, leases: readdirSync(extLeaseDir) },
+    );
+  } finally {
+    extListener.close();
+  }
 } finally {
   rmSync(homeFile, { force: true });
   rmSync(root, { recursive: true, force: true });

@@ -681,21 +681,37 @@ retry with the same name is not blocked. Refusals travel as typed results
 (HTTP 200) like every other extension command, so the dialog shows the host's
 own sentence.
 On a host without a broker the add is refused when it carries a secret, with
-the Octant app named as the way to do it. **Found on this computer** ("Found
-on this Mac" on a macOS host). The same Settings section lists what Claude Code and
-Codex already know on the host's computer, read-only: the MCP servers in Claude
-Code's `~/.claude.json` (the person's own and the ones kept for a Project
-folder Octant knows), a Project's `.mcp.json`, and Codex's `[mcp_servers.*]`
-in `~/.codex/config.toml`; and the plugins each has installed (Claude Code's
-cache and claude.ai-synced folders under `~/.claude/plugins`, Codex's
-`~/.codex/plugins/cache`). Listing changes nothing: no server or plugin is
-imported, trusted or enabled until the person clicks that one item, and
-Octant never writes to the other tools' files itself (the one way it changes an
-account's own tools is below). The listing names each item
+the Octant app named as the way to do it. One sign-in in Octant reaches every
+agent that can carry Octant's tools, and no token is written into those agents'
+own files. **Found on this computer** ("Found
+on this Mac" on a macOS host). The same Settings section lists MCP servers
+other agent tools on the host already know, read-only, from the documented
+files those tools write: Claude Code (`~/.claude.json`, a Project's `.mcp.json`),
+Codex (`~/.codex/config.toml` `[mcp_servers.*]`), OpenCode
+(`~/.config/opencode/opencode.json(c)`, `mcp.servers` or OpenCode 1's `mcp.<name>`),
+Grok Build (`~/.grok/config.toml` `[mcp_servers.<name>]`), Gemini CLI
+(`~/.gemini/settings.json` `mcpServers`, `httpUrl` for Streamable HTTP; `url` is
+SSE and is left out), Google Antigravity (`~/.gemini/config/mcp_config.json`,
+`serverUrl` or `url`), Kiro CLI (`~/.kiro/settings/mcp.json`), Mistral Vibe
+(`~/.vibe/config.toml` `[[mcp_servers]]`), GitHub Copilot
+(`~/.copilot/mcp-config.json`), Devin (`~/.config/devin/mcp_config.json`),
+Qwen Code (`~/.qwen/settings.json`, same `httpUrl`/`url` split as Gemini CLI),
+Kilo (`~/.config/kilo/kilo.json(c)`, OpenCode-shaped `mcp`), Kimi Code
+(`~/.kimi-code/mcp.json`), Cline (`~/.cline/data/settings/cline_mcp_settings.json`,
+`type: streamableHttp`; an omitted type on a URL is SSE and is left out), and
+Pi (`~/.pi/agent/mcp.json`). Project copies of those files are read for
+Projects Octant knows. A server several tools already know, with the same
+command or address and the same environment and headers, is one row that names
+every source. Distinct connections that share a name stay separate. Plugins still come only from Claude Code
+(`~/.claude/plugins`) and Codex (`~/.codex/plugins/cache`). Listing changes
+nothing: no server or plugin is imported, trusted or enabled until the person
+clicks that one item, and Octant never writes to the other tools' files itself
+(the one way it changes an account's own tools is below). A configuration
+larger than 256KiB is left unread. The listing names each item
 by an opaque id and shows a command line or address, never a path or a
-value. Adding a found server is the same act as Add MCP server: `${VAR}`
-and the tools' token variables are filled from the host environment only in
-a value the broker can hold (an environment value or a header), and that
+value. Adding a found server is the same act as Add MCP server: `${VAR}`,
+`{env:VAR}`, and the tools' token variables are filled from the host environment
+only in a value the broker can hold (an environment value or a header), and that
 value is marked secret so it goes to the broker. A variable in the command,
 an argument or the address is never expanded, so no host value reaches the
 listing or the saved package; the row names it (`unsupportedPlaceholders`).
@@ -1122,7 +1138,9 @@ environment and remain separate acceptance evidence. Source:
 [Paper MCP documentation](https://paper.design/docs/mcp).
 
 **Sign-in to a hosted server.** A user-added server reached over Streamable
-HTTP shows Sign in under its component in Settings. The host decides which
+HTTP shows Sign in under its component in Settings. One sign-in in Octant
+reaches every agent that can carry Octant's tools; no token is written into
+those agents' own files. The host decides which
 components those are: the installed package's source reads `plugin-package`
 like any other, so the host recognizes its own package by the source
 reference its store of generated folders holds, and Settings asks the host's

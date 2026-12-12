@@ -33,7 +33,8 @@ Windows ships Full access with Job Object process-tree reaping, provider turns
 below Full access using each provider's own approvals with no Octant sandbox
 claimed ([Windows below Full access](windows-confinement.md#windows-below-full-access)),
 packaged signed installer update handoff, AppContainer confinement for Octant's
-confined MCP servers and Canvas export workers plus Strict Codex catalog reads,
+confined MCP servers, outside provider drivers, Canvas export workers, and
+third-party `cloud-machine-target` workers plus Strict Codex catalog reads,
 and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
 using Codex's own elevated sandbox for supported Codex Work and Code threads at
 Full access. Local Windows Git operations also use bounded parallel checkout

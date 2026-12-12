@@ -60,9 +60,12 @@ export async function runCanvasExportWorker(
   if (Buffer.byteLength(serializedRequest) > CANVAS_EXPORT_WORKER_REQUEST_BYTES) return failed;
   const runtime = options.runtime;
   const supervisor = options.supervisor;
-  const platformSupported =
-    isOutsideDriverHostConfined(options.platform) ||
-    (options.platform === "win32" && options.windowsConfinementAvailable === true);
+  const platformSupported = isOutsideDriverHostConfined(
+    options.platform,
+    options.windowsConfinementAvailable === undefined
+      ? undefined
+      : { windowsConfinementAvailable: options.windowsConfinementAvailable },
+  );
   if (!platformSupported || supervisor === undefined || runtime === undefined || !input.current())
     return failed;
   const entry = await options.store.verifiedModuleEntry(
