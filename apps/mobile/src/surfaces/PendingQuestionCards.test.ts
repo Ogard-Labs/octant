@@ -143,7 +143,12 @@ function hostListing(
   return { transport, sent, reads };
 }
 
-async function render(transport: MobileRemoteTransport, mode: "chat" | "code", threadId: string) {
+async function render(
+  transport: MobileRemoteTransport,
+  mode: "chat" | "code",
+  threadId: string,
+  harnessQuestionIds: ReadonlyArray<string> = [],
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -157,6 +162,7 @@ async function render(transport: MobileRemoteTransport, mode: "chat" | "code", t
           transport,
           mode,
           threadId,
+          harnessQuestionIds,
           refreshIntervalMs: 60_000,
         }),
       }),
@@ -250,6 +256,18 @@ describe("a Chat question on the phone", () => {
 });
 
 describe("a Code question on the phone", () => {
+  it("hides only the Code question already shown by the file-capable harness", async () => {
+    const mirror = {
+      ...codeQuestion,
+      text: "Which layout?",
+      answer: { ...codeQuestion.answer, requestId: "mirrored-id" },
+    };
+    const { transport } = hostListing([mirror, codeQuestion]);
+    const container = await render(transport, "code", codeThreadId, ["mirrored-id"]);
+    expect(container.textContent).not.toContain("Which layout?");
+    expect(container.textContent).toContain("Which branch?");
+  });
+
   it("stages the chosen words as evidence and answers the provider's input request", async () => {
     vi.mocked(executeMobileCodeOperation).mockImplementation(
       async (_transport, command) =>

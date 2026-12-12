@@ -15,6 +15,7 @@ export interface QuestionnaireDraftIdentity {
 }
 
 interface QuestionnaireDraft {
+  readonly files: ReadonlyArray<import("./QuestionFiles").QuestionFileDraft>;
   readonly answers: QuestionnaireResponse["answers"];
   readonly comment: string;
 }
@@ -101,13 +102,18 @@ export function useQuestionnaireDraft(
 ) {
   const drafts = useContext(QuestionnaireDraftsContext);
   const definition = JSON.stringify([prompt, questionnaire]);
-  const [local, setLocal] = useState<QuestionnaireDraft>(() => ({
-    answers: questionnaire.questions.map((question) => ({
-      questionId: question.id,
-      selectedOptionIds: [],
-    })),
-    comment: "",
-  }));
+  const initial = useMemo<QuestionnaireDraft>(
+    () => ({
+      answers: questionnaire.questions.map((question) => ({
+        questionId: question.id,
+        selectedOptionIds: [],
+      })),
+      comment: "",
+      files: [],
+    }),
+    [questionnaire],
+  );
+  const [local, setLocal] = useState(initial);
   const stored = useSyncExternalStore(
     drafts?.subscribe ?? noSubscribe,
     () => (identity === undefined ? undefined : drafts?.read(identity)),
@@ -133,6 +139,7 @@ export function useQuestionnaireDraft(
     } else setLocal(update);
   };
   const clear = () => {
+    setLocal(initial);
     if (identity !== undefined && drafts?.read(identity)?.definition === definition)
       drafts.write(identity, undefined);
   };

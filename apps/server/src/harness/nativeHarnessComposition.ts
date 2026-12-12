@@ -750,6 +750,9 @@ export function createNativeHarnessComposition(
               lead: scope.lead,
               prompt: input.prompt,
               ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
+              ...(scope.mode === "chat"
+                ? {}
+                : { readsImages: () => options.readsImages?.(scope.lead) === true }),
               options: input.options,
               signal: input.signal,
             }),

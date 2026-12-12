@@ -2212,12 +2212,26 @@ export const ProviderToolImage = Schema.Struct({
 });
 export type ProviderToolImage = typeof ProviderToolImage.Type;
 
+export const MAX_HARNESS_QUESTION_FILES = 4;
+// Four base64 images, their metadata and the answer must fit an 8 MiB paired-device request.
+export const MAX_HARNESS_QUESTION_IMAGE_BYTES = 1_500_000;
+export const MAX_HARNESS_QUESTION_TEXT_BYTES = 32 * 1024;
+
 export const ProviderToolAnswer = Schema.Struct({
   sessionId: ProviderSessionId,
   requestId: BoundedProviderRequestId,
   resultJson: BoundedProviderJson,
   isError: Schema.Boolean,
   images: Schema.optional(Schema.Array(ProviderToolImage).check(Schema.isMaxLength(4))),
+  /** The native lead's transient text files, separate from the journaled tool result. */
+  questionFiles: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        attachmentId: Schema.String.check(Schema.isGUID()),
+        text: Schema.String.check(Schema.isMaxLength(MAX_HARNESS_QUESTION_TEXT_BYTES)),
+      }),
+    ).check(Schema.isMaxLength(MAX_HARNESS_QUESTION_FILES)),
+  ),
 });
 export type ProviderToolAnswer = typeof ProviderToolAnswer.Type;
 

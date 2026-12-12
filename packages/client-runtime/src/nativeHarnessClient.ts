@@ -1,4 +1,6 @@
 import {
+  type HarnessQuestionFile,
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   type ActivateNativeHarnessFollowUp,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -98,7 +100,11 @@ export interface NativeHarnessClient {
   answerQuestion(
     threadId: string,
     input:
-      | { readonly questionId: string; readonly answer: string }
+      | {
+          readonly questionId: string;
+          readonly answer: string;
+          readonly attachments?: readonly HarnessQuestionFile[];
+        }
       /** A subagent's secret question: the answer goes to it in memory and is never journaled. */
       | { readonly questionId: string; readonly secretAnswer: string },
     signal?: AbortSignal,
@@ -152,10 +158,17 @@ export function createNativeHarnessClient(
   options: NativeHarnessClientOptions,
 ): NativeHarnessClient {
   const fetch = bindFetchPort(options.fetch);
-  const headers = { "x-octant-window-capability": options.windowCapability };
+  const headers = (path: string) => ({
+    "x-octant-window-capability": options.windowCapability,
+    ...(path.startsWith(SESSIONS_PATH) ? { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE } : {}),
+  });
   const url = (path: string) => new URL(path, options.baseUrl).toString();
   const get = (path: string, signal?: AbortSignal) =>
-    send(fetch, url(path), { method: "GET", headers, ...(signal === undefined ? {} : { signal }) });
+    send(fetch, url(path), {
+      method: "GET",
+      headers: headers(path),
+      ...(signal === undefined ? {} : { signal }),
+    });
   const write = (
     method: "PUT" | "POST" | "DELETE",
     path: string,
@@ -164,7 +177,7 @@ export function createNativeHarnessClient(
   ) =>
     send(fetch, url(path), {
       method,
-      headers: { ...headers, "content-type": "application/json" },
+      headers: { ...headers(path), "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(signal === undefined ? {} : { signal }),
     });

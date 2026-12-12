@@ -17,6 +17,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNo
 import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { useChatController } from "../chat/useChatController";
+import { ThreadAsksContext } from "../transcript/threadAsks";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
 import { useCodeController } from "../code/useCodeController";
 import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
@@ -85,6 +86,8 @@ import {
   type ReplyDetailThread,
 } from "../transcript/replyDetail";
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
+
+const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -367,6 +370,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       surface = (
         <RemoteWorkSurface
           clients={props.clients}
+          confirmsOwnActions={props.confirmsOwnActions ?? props.actsAsHostPerson === true}
           {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
           initialThread={props.initialThread}
           {...(props.initialThreadRequest === undefined
@@ -612,6 +616,26 @@ function RemoteChatSurface(
   );
 }
 
+function pairedQuestions(
+  props: RemoteSurfaceProps | RemoteCodeSurfaceProps,
+  threadId: string,
+  updatedAt: string,
+) {
+  const client = props.clients.harnessQuestions;
+  if (
+    client === undefined ||
+    !props.connected ||
+    props.readOnly ||
+    !(props.confirmsOwnActions ?? props.actsAsHostPerson)
+  )
+    return null;
+  return (
+    <Suspense fallback={null}>
+      <RemoteHarnessQuestions client={client} threadId={threadId} updatedAt={updatedAt} />
+    </Suspense>
+  );
+}
+
 function RemoteWorkSurface(props: RemoteSurfaceProps) {
   const [desktopOpenedThreadId, setDesktopOpenedThreadId] = useState<string | undefined>(undefined);
   const [activeThreadId, setActiveThreadId] = useState<WorkThread["id"] | undefined>(() => {
@@ -663,6 +687,11 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
   return (
     <RemoteThreadPane
       mode="work"
+      asks={
+        activeThread
+          ? pairedQuestions(props, String(activeThread.id), activeThread.updatedAt)
+          : null
+      }
       readOnly={props.readOnly === true}
       threads={threads}
       activeThreadId={activeThreadId}
@@ -873,6 +902,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly serverProjects?: RemoteProductClients["serverProjects"];
     readonly terminalSessions?: RemoteProductClients["terminalSessions"];
+    readonly harnessQuestions?: RemoteProductClients["harnessQuestions"];
     readonly threadSecrets?: RemoteProductClients["threadSecrets"];
     readonly credentialRequests?: RemoteProductClients["credentialRequests"];
     readonly commandCredentials?: RemoteProductClients["commandCredentials"];
@@ -1109,6 +1139,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   return (
     <RemoteThreadPane
       mode="code"
+      asks={
+        activeThread && !threadReadOnly
+          ? pairedQuestions(props, String(activeThread.id), activeThread.updatedAt)
+          : null
+      }
       readOnly={props.readOnly === true}
       threads={threads}
       activeThreadId={activeThreadId}
@@ -1493,6 +1528,7 @@ interface RemoteThreadPaneProps<T extends RemoteThread> {
   readonly readOnly: boolean;
   readonly errorMessage?: string | undefined;
   readonly emptyMessage?: string;
+  readonly asks?: React.ReactNode;
   readonly action?: React.ReactNode;
   /** What starts a thread in a Project, shown under the heading. */
   readonly start?: React.ReactNode;
@@ -1556,7 +1592,7 @@ function RemoteThreadPane<T extends RemoteThread>(props: RemoteThreadPaneProps<T
         )}
       </nav>
       <div className="remote-workspace__thread-view">
-        {props.children ?? null}
+        <ThreadAsksContext value={props.asks ?? null}>{props.children}</ThreadAsksContext>
         {props.children === null || props.children === undefined ? (
           <OctantEmpty
             message={

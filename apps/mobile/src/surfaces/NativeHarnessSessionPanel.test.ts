@@ -15,6 +15,17 @@ import { NativeHarnessSessionPanel } from "./NativeHarnessSessionPanel";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
+vi.mock("expo-file-system", () => ({ File: vi.fn(), Paths: {} }));
+vi.mock("../inbox/thread/pickAttachment", () => ({
+  pickAttachment: vi.fn(),
+  discardPickedCopy: vi.fn(),
+  pasteClipboardImage: async () => ({
+    status: "pasted",
+    bytes: new Uint8Array([1, 2, 3]),
+    mediaType: "image/png",
+    displayName: "sketch.png",
+  }),
+}));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -278,6 +289,124 @@ describe("phone harness approvals", () => {
         },
       ],
     });
+
+  it("keeps files on their written answers through refusal and sends text alone only on request", async () => {
+    const view = questionnaireView();
+    const requestId = "00000000-0000-4000-8000-000000000093";
+    const capable = decodeNativeHarnessSessionView({
+      ...view,
+      questions: [{ ...view.questions[0], attachmentKinds: ["image", "text"] }],
+    });
+    const sent: unknown[] = [];
+    const phone: MobileRemoteTransport = {
+      ...transport,
+      authenticatedFetch: async ({ body }) => {
+        sent.push(JSON.parse(String(body)));
+        return Response.json({
+          kind: "question-refused",
+          questionId: requestId,
+          reason: "invalid-answer",
+          message: "The model cannot read this image.",
+        });
+      },
+    };
+    const card = await renderPanel(capable, phone, confirming(), false, "code");
+    await pressChoice(card, "Other…");
+    const field = card.querySelector("textarea");
+    if (field === null) throw new Error("Expected a custom answer.");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        field,
+        "Use the sketch",
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await pressChoice(card, "Paste image");
+    await act(async () => vi.dynamicImportSettled());
+    expect(card.textContent).toContain("sketch.png");
+    await pressChoice(card, "Next");
+    expect(card.textContent).not.toContain("sketch.png");
+    await act(async () =>
+      card.querySelector<HTMLElement>('[role="radio"][aria-label="Yes"]')?.click(),
+    );
+    await pressChoice(card, "Send answers");
+    const response = {
+      questionId: requestId,
+      answer: JSON.stringify({
+        version: 1,
+        answers: [
+          { questionId: "q0", selectedOptionIds: [], customAnswer: "Use the sketch" },
+          { questionId: "q1", selectedOptionIds: ["o0"] },
+        ],
+      }),
+    };
+    expect(sent).toEqual([
+      {
+        ...response,
+        attachments: [
+          {
+            threadId,
+            requestId,
+            questionId: "q0",
+            displayName: "sketch.png",
+            mediaType: "image/png",
+            data: "AQID",
+          },
+        ],
+      },
+    ]);
+    expect(card.textContent).toContain("The model cannot read this image.");
+    act(() => roots.pop()?.unmount());
+    // A capability change cannot silently drop the file or reroute its bytes.
+    const again = await renderPanel(view, phone, confirming(), false, "code");
+    expect(again.textContent).toContain("sketch.png");
+    expect(again.querySelector("textarea")?.value).toBe("Use the sketch");
+    expect(again.textContent).not.toContain("Paste image");
+    await pressChoice(again, "Next");
+    await pressChoice(again, "Send answers");
+    expect(sent).toHaveLength(1);
+    await pressChoice(again, "Send text only");
+    expect(sent[1]).toEqual(response);
+    await pressChoice(again, "Back");
+    await act(async () =>
+      again.querySelector<HTMLElement>('[aria-label="Remove sketch.png from Layout"]')?.click(),
+    );
+    expect(again.textContent).not.toContain("sketch.png");
+  });
+
+  it("shows the host's accepted filenames under the corresponding answer", async () => {
+    const view = questionnaireView();
+    const settled = decodeNativeHarnessSessionView({
+      ...view,
+      questions: [
+        {
+          ...view.questions[0],
+          status: "answered",
+          attachmentKinds: ["image", "text"],
+          settledAt: "2026-09-05T12:07:00.000Z",
+          answer: JSON.stringify({
+            version: 1,
+            answers: [
+              { questionId: "q0", selectedOptionIds: [], customAnswer: "See sketch" },
+              { questionId: "q1", selectedOptionIds: ["o0"] },
+            ],
+          }),
+          answerAttachments: [
+            {
+              attachmentId: "00000000-0000-4000-8000-000000000094",
+              questionId: "q0",
+              mediaType: "image/png",
+              displayName: "received.png",
+              byteLength: 42,
+            },
+          ],
+        },
+      ],
+    });
+    const container = await renderPanel(settled, transport, confirming(), false, "work");
+    expect(container.textContent).toContain("Layout · received.png");
+    expect(container.querySelector('[data-testid="mobile-native-harness-question"]')).toBeNull();
+  });
 
   it("answers a questionnaire with the JSON response the host checks", async () => {
     const sent: Array<{ readonly path: string; readonly body: unknown }> = [];

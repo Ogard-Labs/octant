@@ -118,3 +118,16 @@
   preferences, never permission. [Workspace: inline questionnaires](workspace.md#inline-questionnaires)
   owns presentation and submitted summaries; provider-native question adapters
   retain their existing callback contracts.
+- **Files on written answers.** Clients that can display files request
+  `application/vnd.octant.question-files+json` on Harness session reads.
+  The host omits the optional `attachmentKinds` and `answerAttachments`
+  fields for older clients. The session question POST accepts up to four
+  inline attachments in addition to the existing encoded answer. Each
+  names the answering thread, pending request, individual question, file
+  name and media type, and carries base64 data. The host validates the
+  whole set before settling the live waiter. It rejects a stale or foreign
+  request, an answer without custom text for that question, invalid bytes,
+  an unsupported format and an image the lead cannot read. A successful
+  answer returns host-issued file IDs and receipts grouped by question.
+  Replaying a request cannot deliver a second copy. Only the session's
+  question route takes the larger 8 MiB request envelope.

@@ -1040,6 +1040,9 @@ export class CodeTurnRunner {
                       resultJson: answer.resultJson,
                       isError: answer.isError,
                       ...(execution.images === undefined ? {} : { images: execution.images }),
+                      ...(execution.questionFiles === undefined
+                        ? {}
+                        : { questionFiles: execution.questionFiles }),
                     });
                     // Only the digest reaches the journal; the app itself is
                     // kept beside the call, under the records setting.

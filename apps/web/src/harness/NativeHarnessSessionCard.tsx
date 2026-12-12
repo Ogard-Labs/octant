@@ -5,7 +5,11 @@ import {
 } from "../transcript/LazyProviderQuestionCard";
 import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { NativeHarnessRouteDecision, NativeHarnessSessionView } from "@octant/contracts";
+import type {
+  HarnessQuestionFile,
+  NativeHarnessRouteDecision,
+  NativeHarnessSessionView,
+} from "@octant/contracts";
 import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
@@ -156,7 +160,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   );
 
   const answerQuestion = useCallback(
-    async (answer: string) => {
+    async (answer: string, attachments?: ReadonlyArray<HarnessQuestionFile>) => {
       if (pendingQuestion === undefined || busy) return false;
       setBusy(true);
       try {
@@ -165,11 +169,17 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           // A subagent's secret question takes its answer as `secretAnswer`, never kept.
           pendingQuestion.secret === true
             ? { questionId: String(pendingQuestion.id), secretAnswer: answer }
-            : { questionId: String(pendingQuestion.id), answer },
+            : {
+                questionId: String(pendingQuestion.id),
+                answer,
+                ...(attachments === undefined ? {} : { attachments }),
+              },
         );
         if (result.kind === "question-refused") setError(result.message);
-        setDraftAnswer("");
+        if (result.kind === "question-answered") setDraftAnswer("");
         await load();
+        if (result.kind === "question-answered" && attachments?.length)
+          return { acceptedFiles: result.question.answerAttachments ?? [] };
         return result.kind === "question-answered";
       } finally {
         setBusy(false);
@@ -274,6 +284,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
               prompt={question.prompt}
               questionnaire={question.questionnaire}
               answer={question.answer}
+              files={question.answerAttachments}
             />
           ),
         )}
@@ -290,6 +301,13 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           key={String(pendingQuestion.id)}
           draftIdentity={{ scope: draftScope, requestId: String(pendingQuestion.id) }}
           prompt={pendingQuestion.prompt}
+          fileTarget={
+            view.session.mode === "chat" ||
+            pendingQuestion.source !== undefined ||
+            pendingQuestion.attachmentKinds === undefined
+              ? undefined
+              : { threadId: props.threadId, kinds: pendingQuestion.attachmentKinds }
+          }
           questionnaire={pendingQuestion.questionnaire}
           onAnswer={answerQuestion}
         />

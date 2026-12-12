@@ -1,7 +1,18 @@
-import { useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Image, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
-import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
+import {
+  MAX_HARNESS_QUESTION_FILES,
+  type HarnessQuestionFile,
+  type Questionnaire,
+  type QuestionnaireResponse,
+} from "@octant/contracts";
+import {
+  acceptsQuestionFile,
+  pickQuestionFile,
+  type QuestionFileContext,
+  type QuestionFileSource,
+} from "../approvals/questionFile";
 import { radii, useTheme, withAlpha } from "../../design-system";
 import {
   chooseQuestionnaireOption,
@@ -35,7 +46,11 @@ export type QuestionCardAsk =
 
 /** The answer the card hands its surface to send: a full response, or plain words. */
 export type QuestionCardAnswer =
-  | { readonly kind: "questionnaire"; readonly response: QuestionnaireResponse }
+  | {
+      readonly kind: "questionnaire";
+      readonly response: QuestionnaireResponse;
+      readonly attachments?: ReadonlyArray<HarnessQuestionFile>;
+    }
   | { readonly kind: "plain"; readonly words: string };
 
 /** A questionnaire response is sent as its JSON text wherever the host takes text. */
@@ -49,6 +64,7 @@ export interface QuestionnaireCardProps {
   /** What the agent needs, as the host titles the ask. */
   readonly title: string;
   readonly ask: QuestionCardAsk;
+  readonly fileContext?: QuestionFileContext | undefined;
   /** Who asked, when it is not the thread's own agent (a subagent, say). */
   readonly source?: string | undefined;
   readonly watchingOnly: boolean;
@@ -91,7 +107,7 @@ function useHeldDraft(key: string, questionnaire: Questionnaire) {
     forgetQuestionnaireDraft(key);
     setState({ bound, draft: emptyQuestionnaireDraft(questionnaire) });
   };
-  return { draft, update, reset };
+  return { bound, draft, update, reset };
 }
 
 /** Whether a question has an answer in the draft: a choice or written words. */
@@ -111,8 +127,10 @@ function answered(draft: QuestionnaireDraft, question: Questionnaire["questions"
 export function QuestionnaireCard(props: QuestionnaireCardProps) {
   const { colors } = useTheme();
   const questionnaire = questionnaireOf(props.ask);
-  const { draft, update, reset } = useHeldDraft(props.draftKey, questionnaire);
-  const [busy, setBusy] = useState(false);
+  const { bound, draft, update, reset } = useHeldDraft(props.draftKey, questionnaire);
+  const [sending, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const busy = sending || picking;
   const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
   const [chosenLayout, chooseLayout] = useQuestionnaireLayout();
@@ -148,6 +166,59 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
       : response === undefined
         ? undefined
         : { kind: "questionnaire", response };
+
+  const files = draft.files ?? [];
+  const context = props.ask.kind === "questionnaire" ? props.fileContext : undefined;
+  const fileProblem = files.some(
+    ({ file }) =>
+      context === undefined ||
+      file.threadId !== context.threadId ||
+      file.requestId !== context.requestId ||
+      !acceptsQuestionFile(context, file.mediaType),
+  )
+    ? MOBILE_COPY.questionFileUnavailable
+    : files.some(
+          ({ file }) =>
+            !draft.answers.some(
+              (item) => item.questionId === file.questionId && item.written.trim() !== "",
+            ),
+        )
+      ? MOBILE_COPY.questionFileNeedsWords
+      : undefined;
+  const canSend = !busy && answer !== undefined && fileProblem === undefined;
+  const [fileNote, setFileNote] = useState<{ questionId: string; message: string }>();
+  // A picker can outlive its card or return after the host replaced the question.
+  const active = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    active.current = props.watchingOnly ? undefined : bound;
+    return () => {
+      active.current = undefined;
+    };
+  }, [bound, props.watchingOnly]);
+  const pick = async (questionId: string, source: QuestionFileSource) => {
+    if (busyRef.current || active.current !== bound || context === undefined) return;
+    if (files.length >= MAX_HARNESS_QUESTION_FILES) {
+      setFileNote({
+        questionId,
+        message: MOBILE_COPY.questionFileLimit(MAX_HARNESS_QUESTION_FILES),
+      });
+      return;
+    }
+    busyRef.current = true;
+    setPicking(true);
+    setFileNote(undefined);
+    try {
+      const result = await pickQuestionFile(context, questionId, source);
+      if (active.current !== bound || result === undefined) return;
+      if (typeof result === "string") setFileNote({ questionId, message: result });
+      else update((current) => ({ ...current, files: [...files, result] }));
+    } catch {
+      if (active.current === bound) setFileNote({ questionId, message: MOBILE_COPY.attachFailed });
+    } finally {
+      busyRef.current = false;
+      setPicking(false);
+    }
+  };
 
   const act = async (send: () => Promise<string | undefined>, sent: () => void) => {
     if (props.watchingOnly || busyRef.current) return;
@@ -233,8 +304,13 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
         const name = question.header ?? question.prompt;
         // With no options a question is answered in words alone, so its field
         // is simply there; otherwise it waits behind Other….
+        const attached = files.filter(({ file }) => file.questionId === question.id);
+        const canAttach = context !== undefined && context.kinds.length > 0;
         const fieldOpen =
-          question.options.length === 0 || opened.has(question.id) || (entry?.written ?? "") !== "";
+          attached.length > 0 ||
+          question.options.length === 0 ||
+          opened.has(question.id) ||
+          (entry?.written ?? "") !== "";
         return (
           <View
             key={question.id}
@@ -312,7 +388,9 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                     editable={!busy}
                     maxLength={2_000}
                     multiline
-                    onBlur={() => open(question.id, false)}
+                    onBlur={() => {
+                      if (!canAttach) open(question.id, false);
+                    }}
                     onChangeText={(text) =>
                       update((current) => writeQuestionnaireAnswer(current, question, text))
                     }
@@ -340,6 +418,96 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                 </Pressable>
               )}
             </View>
+            {props.ask.kind !== "questionnaire" ||
+            props.watchingOnly ||
+            question.allowCustom === false ||
+            !fieldOpen ? null : (
+              <>
+                {attached.map((item, index) => (
+                  <View style={styles.fieldRow} key={index}>
+                    {item.excerpt === undefined ? (
+                      <Image
+                        accessibilityLabel={MOBILE_COPY.attachmentPreview(item.file.displayName)}
+                        source={{ uri: `data:${item.file.mediaType};base64,${item.file.data}` }}
+                        style={styles.thumbnail}
+                      />
+                    ) : null}
+                    <View style={styles.optionText}>
+                      <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+                        {item.file.displayName}
+                      </Text>
+                      {item.excerpt === undefined ? null : (
+                        <Text
+                          numberOfLines={3}
+                          style={[mobileTypography.meta, { color: colors.textSecondary }]}
+                        >
+                          {item.excerpt}
+                        </Text>
+                      )}
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={MOBILE_COPY.questionFileRemove(
+                        item.file.displayName,
+                        name,
+                      )}
+                      disabled={busy}
+                      onPress={() => {
+                        setFileNote(undefined);
+                        update((current) => ({
+                          ...current,
+                          files: files.filter((entry) => entry !== item),
+                        }));
+                      }}
+                      style={styles.option}
+                    >
+                      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+                        Remove
+                      </Text>
+                    </Pressable>
+                  </View>
+                ))}
+                {canAttach ? (
+                  <View style={styles.fileActions}>
+                    {(["file", "library", "paste"] as const).map((source) => {
+                      if (source !== "file" && !context.kinds.includes("image")) return null;
+                      const label =
+                        source === "file"
+                          ? MOBILE_COPY.attachFromFiles
+                          : source === "library"
+                            ? MOBILE_COPY.attachFromLibrary
+                            : MOBILE_COPY.attachFromClipboard;
+                      return (
+                        <Pressable
+                          accessibilityLabel={MOBILE_COPY.questionFileAction(label, name)}
+                          accessibilityRole="button"
+                          disabled={busy}
+                          key={source}
+                          onPress={() => void pick(question.id, source)}
+                          style={styles.option}
+                        >
+                          <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+                    {MOBILE_COPY.questionTextOnly}
+                  </Text>
+                )}
+                {fileNote?.questionId !== question.id ? null : (
+                  <Text
+                    accessibilityRole="alert"
+                    style={[mobileTypography.caption, { color: colors.textSecondary }]}
+                  >
+                    {fileNote.message}
+                  </Text>
+                )}
+              </>
+            )}
           </View>
         );
       })}
@@ -416,23 +584,27 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               <Pressable
                 accessibilityLabel={sendLabel}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: busy || answer === undefined, busy }}
-                disabled={busy || answer === undefined}
+                accessibilityState={{ disabled: !canSend, busy }}
+                disabled={!canSend}
                 onPress={() => {
-                  if (answer === undefined) return;
-                  void act(() => props.onSend(answer), reset);
+                  if (!canSend || answer === undefined) return;
+                  const reply =
+                    answer.kind === "questionnaire" && files.length > 0
+                      ? { ...answer, attachments: files.map(({ file }) => file) }
+                      : answer;
+                  void act(() => props.onSend(reply), reset);
                 }}
                 style={[
                   styles.primary,
                   {
                     backgroundColor: colors.proceedFill,
-                    opacity: busy || answer === undefined ? 0.5 : 1,
+                    opacity: canSend ? 1 : 0.5,
                   },
                 ]}
                 testID="mobile-questionnaire-submit"
               >
                 <Text style={[mobileTypography.rowLabel, { color: colors.proceedLabel }]}>
-                  {busy ? MOBILE_COPY.workQuestionSending : sendLabel}
+                  {sending ? MOBILE_COPY.workQuestionSending : sendLabel}
                 </Text>
               </Pressable>
             ) : (
@@ -450,6 +622,26 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               </Pressable>
             )}
           </View>
+          {fileProblem === undefined ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[mobileTypography.caption, { color: colors.textSecondary }]}
+            >
+              {fileProblem}
+            </Text>
+          )}
+          {!onLastStep || files.length === 0 || answer === undefined ? null : (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void act(() => props.onSend(answer), reset)}
+              style={styles.quiet}
+            >
+              <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
+                {MOBILE_COPY.questionSendTextOnly}
+              </Text>
+            </Pressable>
+          )}
           {props.onDismiss === undefined ? null : (
             <Pressable
               accessibilityRole="button"
@@ -596,6 +788,8 @@ const styles = StyleSheet.create({
     gap: mobileSpacing.sm,
     paddingLeft: mobileSpacing.sm,
   },
+  thumbnail: { width: 56, height: 56, borderRadius: radii.sm },
+  fileActions: { flexDirection: "row", flexWrap: "wrap" },
   optionText: { flex: 1, gap: 2 },
   optionTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   label: { flexShrink: 1 },

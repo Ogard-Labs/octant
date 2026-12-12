@@ -774,7 +774,17 @@ the model at another size.
   while the turn runs and journaled with the record when it ends. `NativeHarnessQuestionStore` blocks an `ask-user` call until an
   answer arrives from any surface (`POST /api/native-harness/sessions/:thread/questions`,
   or the Code thread's own inline question path), or until the turn is
-  interrupted. `NativeHarnessApprovalStore` likewise
+  interrupted. A Work or Code lead can receive up to four files with
+  [written answers](workspace.md#inline-questionnaires). UTF-8 text is
+  limited to 32 KiB per file. Image-capable leads can also receive PNG,
+  JPEG, GIF or WebP up to 1,500,000 bytes each. The host checks type and
+  scope, strips image metadata and redacts text. The waiting tool receives
+  text by receipt ID and images in the order indicated by the receipts.
+  The journal keeps names, types, sizes, IDs and the written answer. The
+  file contents stay out of the journal and restored transcript. If the
+  endpoint cannot fit the combined request, a progress notice reports the
+  omission and the lead sees the written answer with an omission note.
+  `NativeHarnessApprovalStore` likewise
   blocks a tool call that needs a person until a decision arrives
   (`POST /api/native-harness/sessions/:thread/approvals`) or the turn is
   interrupted. Neither expires: both wait until answered (maintainer request,

@@ -970,8 +970,8 @@ export function wireHarness(deps: HarnessDependencies) {
       }),
     recoveryBlockers: ({ threadId }) => recoveryBlockers(threadId),
     followUps: followUpActions,
-    answerQuestion: ({ threadId, questionId, answer, secret, actor }) =>
-      nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret),
+    answerQuestion: ({ threadId, questionId, answer, secret, actor, attachments }) =>
+      nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret, attachments),
     decideApproval: ({ threadId, approvalId, decision, answer }) =>
       nativeHarnessApprovals.decide(threadId, approvalId, decision, answer),
     steer: ({ threadId, command, actor }) => {

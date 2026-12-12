@@ -171,6 +171,7 @@ export interface PendingQuestionCardsProps {
   readonly transport: MobileRemoteTransport;
   readonly mode: "chat" | "code";
   readonly threadId: string;
+  readonly harnessQuestionIds?: ReadonlyArray<string>;
   readonly watchingOnly?: boolean;
   readonly refreshIntervalMs?: number;
 }
@@ -202,6 +203,11 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
   return (
     <>
       {questions.map((request) => {
+        if (
+          request.mode === "code" &&
+          props.harnessQuestionIds?.includes(String(request.answer.requestId))
+        )
+          return null;
         const key = draftKeyOf(props.transport, request);
         return (
           <AskSlot key={key}>

@@ -44,7 +44,13 @@ import {
 } from "./nativeHarnessRouting";
 import { HarnessRetryNotice } from "./harnessRetry";
 import { ProjectId } from "./projects";
-import { ProviderInstanceId, ProviderModelId, type ProviderToolDefinition } from "./providers";
+import {
+  MAX_HARNESS_QUESTION_FILES,
+  MAX_HARNESS_QUESTION_IMAGE_BYTES,
+  ProviderInstanceId,
+  ProviderModelId,
+  type ProviderToolDefinition,
+} from "./providers";
 import { ShieldDecision } from "./shield";
 import { ThreadPlanStepId } from "./threadPlan";
 import { SessionMetrics, TurnMetrics, TurnUsage } from "./turnMetrics";
@@ -1165,9 +1171,49 @@ export const NativeHarnessInteractionSource = Schema.Struct({
 });
 export type NativeHarnessInteractionSource = typeof NativeHarnessInteractionSource.Type;
 
+/** Older clients strictly decode questions, so the host advertises files only on opt-in reads. */
+export const HARNESS_QUESTION_FILES_MEDIA_TYPE = "application/vnd.octant.question-files+json";
+
+const questionFileDetails = {
+  questionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
+  mediaType: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+};
+
+/** One inline upload. requestId identifies the outer ask, questionId the written answer. */
+export const HarnessQuestionFile = Schema.Struct({
+  ...questionFileDetails,
+  threadId: GuidString,
+  requestId: GuidString,
+  data: Schema.String.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(Math.ceil(MAX_HARNESS_QUESTION_IMAGE_BYTES / 3) * 4),
+  ),
+});
+export type HarnessQuestionFile = typeof HarnessQuestionFile.Type;
+
+/** Only these host-issued details survive the call. They cannot be submitted as file handles. */
+export const HarnessQuestionFileReceipt = Schema.Struct({
+  ...questionFileDetails,
+  attachmentId: GuidString,
+  byteLength: PositiveInt,
+});
+export type HarnessQuestionFileReceipt = typeof HarnessQuestionFileReceipt.Type;
+export const HarnessQuestionFileReceipts = Schema.Array(HarnessQuestionFileReceipt).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_HARNESS_QUESTION_FILES),
+);
+
 /** A question the lead or one of its children asked the person. */
 export const NativeHarnessQuestion = Schema.Struct({
   id: NativeHarnessQuestionId,
+  attachmentKinds: Schema.optional(
+    Schema.Array(Schema.Literals(["text", "image"])).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2),
+    ),
+  ),
+  answerAttachments: Schema.optional(HarnessQuestionFileReceipts),
   questionnaire: Schema.optional(Questionnaire),
   source: Schema.optional(NativeHarnessInteractionSource),
   prompt: Schema.Trimmed.pipe(
@@ -1197,6 +1243,12 @@ export const NativeHarnessQuestion = Schema.Struct({
         (question) =>
           (question.status === "answered" && question.secret !== true) ===
             (question.answer !== undefined) &&
+          (question.attachmentKinds === undefined ||
+            (question.questionnaire !== undefined &&
+              question.secret !== true &&
+              question.source === undefined)) &&
+          (question.answerAttachments === undefined ||
+            (question.status === "answered" && question.attachmentKinds !== undefined)) &&
           (question.status === "pending") === (question.settledAt === undefined),
       ),
     ),
@@ -1455,6 +1507,12 @@ export type NativeHarnessSteeringTaken = typeof NativeHarnessSteeringTaken.Type;
 
 export const AnswerNativeHarnessQuestion = Schema.Struct({
   questionId: NativeHarnessQuestionId,
+  attachments: Schema.optional(
+    Schema.Array(HarnessQuestionFile).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_HARNESS_QUESTION_FILES),
+    ),
+  ),
   /** The answer to every question but a secret one. */
   answer: Schema.optional(QuestionnaireAnswerText),
   /**

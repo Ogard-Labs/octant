@@ -9,7 +9,21 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
+import {
+  MAX_HARNESS_QUESTION_IMAGE_BYTES,
+  type HarnessQuestionFile,
+  type Questionnaire,
+  type QuestionnaireResponse,
+} from "@octant/contracts";
+import { collectPastedImages } from "../chat/composerImagePaste";
+import {
+  fileRefusal,
+  prepareQuestionFiles,
+  QUESTION_IMAGES,
+  QuestionFiles,
+  stageQuestionFiles,
+  type QuestionFileTarget,
+} from "./QuestionFiles";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import {
@@ -34,6 +48,7 @@ export { QuestionnaireSummary, type QuestionnaireAnswerRule };
 
 export interface QuestionnaireCardProps {
   readonly draftIdentity?: QuestionnaireDraftIdentity | undefined;
+  readonly fileTarget?: QuestionFileTarget | undefined;
   readonly prompt: string;
   readonly questionnaire: Questionnaire;
   /**
@@ -42,7 +57,8 @@ export interface QuestionnaireCardProps {
    */
   readonly onAnswer: (
     answer: string,
-  ) => void | boolean | QuestionnaireRefusal | Promise<void | boolean | QuestionnaireRefusal>;
+    attachments?: ReadonlyArray<HarnessQuestionFile>,
+  ) => QuestionnaireResult | Promise<QuestionnaireResult>;
   readonly onDismiss?: (() => void) | undefined;
   /** The send button's words; a Canvas names the thread the answer goes to. */
   readonly submitLabel?: string | undefined;
@@ -55,6 +71,16 @@ export interface QuestionnaireCardProps {
    */
   readonly page?: boolean | undefined;
 }
+
+type QuestionnaireResult =
+  | void
+  | boolean
+  | QuestionnaireRefusal
+  | {
+      readonly acceptedFiles: ReadonlyArray<
+        Pick<HarnessQuestionFile, "questionId" | "displayName">
+      >;
+    };
 
 export interface QuestionnaireRefusal {
   readonly refused: string;
@@ -137,14 +163,19 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
 function QuestionnaireEditor(props: QuestionnaireCardProps) {
   const id = useId();
   const draft = useQuestionnaireDraft(props.draftIdentity, props.prompt, props.questionnaire);
-  const { answers, comment } = draft;
+  const { answers, comment, files } = draft;
+  const target =
+    props.page === true || props.draftIdentity === undefined ? undefined : props.fileTarget;
   const setAnswers = (
     update: (current: ReadonlyArray<DraftAnswer>) => ReadonlyArray<DraftAnswer>,
   ) => draft.setDraft((current) => ({ ...current, answers: update(current.answers) }));
   const setComment = (comment: string) => draft.setDraft((current) => ({ ...current, comment }));
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<string>();
+  const [sent, setSent] = useState<{
+    answer: string;
+    files: ReadonlyArray<Pick<HarnessQuestionFile, "questionId" | "displayName">>;
+  }>();
   const submitting = useRef(false);
   const questions = props.questionnaire.questions;
   const switchable = props.page !== true && questions.length > 1;
@@ -257,19 +288,56 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
     setLayout(next);
   };
 
-  const send = async () => {
+  const blocked = files.find(
+    (entry) =>
+      fileRefusal(entry.file, target) !== undefined ||
+      !answers.find((answer) => answer.questionId === entry.questionId)?.customAnswer?.trim(),
+  );
+  const addFiles = (questionId: string, additions: ReadonlyArray<File>) => {
+    if (target === undefined || submitting.current) return;
+    const staged = stageQuestionFiles(questionId, additions, target, files.length);
+    if (typeof staged === "string") {
+      setNotice(staged);
+      return;
+    }
+    setNotice(undefined);
+    draft.setDraft((current) => ({ ...current, files: [...current.files, ...staged] }));
+  };
+
+  const send = async (textOnly = false) => {
+    if (!textOnly && blocked !== undefined) return;
     if (!valid || submitting.current || sent !== undefined) return;
     submitting.current = true;
     setBusy(true);
     setNotice(undefined);
     try {
-      const result = await props.onAnswer(encoded);
+      let attachments: ReadonlyArray<HarnessQuestionFile> = [];
+      if (!textOnly && files.length > 0) {
+        if (target === undefined || props.draftIdentity === undefined) return;
+        const prepared = await prepareQuestionFiles(
+          files,
+          target.threadId,
+          props.draftIdentity.requestId,
+        );
+        if (typeof prepared === "string") {
+          setNotice(prepared);
+          return;
+        }
+        attachments = prepared;
+      }
+      const result =
+        attachments.length === 0
+          ? await props.onAnswer(encoded)
+          : await props.onAnswer(encoded, attachments);
       if (result === false)
         setNotice("The answers were not accepted. Review the thread status and try again.");
-      else if (typeof result === "object") setNotice(result.refused);
+      else if (typeof result === "object" && "refused" in result) setNotice(result.refused);
       else {
         draft.clear();
-        setSent(encoded);
+        setSent({
+          answer: encoded,
+          files: typeof result === "object" ? result.acceptedFiles : [],
+        });
       }
     } catch {
       setNotice(
@@ -286,7 +354,8 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       <QuestionnaireSummary
         prompt={props.prompt}
         questionnaire={props.questionnaire}
-        answer={sent}
+        answer={sent.answer}
+        files={sent.files}
         validateAnswer={props.validateAnswer}
       />
     );
@@ -425,6 +494,22 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
               <fieldset
                 className="questionnaire__question"
                 data-question-index={index}
+                onPaste={(event) => {
+                  if (props.page === true) return;
+                  const pasted = collectPastedImages(event.clipboardData, {
+                    allowedMediaTypes: QUESTION_IMAGES,
+                    maxBytes: MAX_HARNESS_QUESTION_IMAGE_BYTES,
+                  });
+                  if (pasted.files.length === 0 && pasted.rejected.length === 0) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (target === undefined || question.allowCustom === false)
+                    setNotice(
+                      "This question accepts text only. Describe the image in your answer.",
+                    );
+                  else if (pasted.rejected[0] !== undefined) setNotice(pasted.rejected[0].reason);
+                  else addFiles(question.id, pasted.files);
+                }}
                 disabled={busy}
                 key={question.id}
               >
@@ -522,7 +607,11 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                     label="Your own answer"
                     mark={single ? "radio" : "check"}
                     marked={writing}
-                    open={opened.has(question.id) || written !== ""}
+                    open={
+                      opened.has(question.id) ||
+                      written !== "" ||
+                      files.some((entry) => entry.questionId === question.id)
+                    }
                     onOpen={(open) => setOpened(toggled(opened, question.id, open))}
                     opener="Other…"
                     rows={1}
@@ -535,6 +624,30 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                         ...(text === "" ? {} : { customAnswer: text }),
                       })
                     }
+                  />
+                )}
+                {!target &&
+                props.page !== true &&
+                question.allowCustom !== false &&
+                (opened.has(question.id) || written.length > 0) ? (
+                  <p className="questionnaire__hint">This question accepts text only.</p>
+                ) : null}
+                {question.allowCustom === false ||
+                (!target?.kinds.length && files.length === 0) ? null : (
+                  <QuestionFiles
+                    busy={busy}
+                    drafts={files}
+                    onAdd={(additions) => addFiles(question.id, additions)}
+                    onRemove={(id) => {
+                      setNotice(undefined);
+                      draft.setDraft((current) => ({
+                        ...current,
+                        files: current.files.filter((entry) => entry.id !== id),
+                      }));
+                    }}
+                    prompt={question.prompt}
+                    questionId={question.id}
+                    target={target}
                   />
                 )}
               </fieldset>
@@ -580,8 +693,18 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
               Back
             </AskAnswer>
           ) : null}
+          {onLastStep && files.length > 0 ? (
+            <AskAnswer disabled={!valid || busy} onClick={() => void send(true)} tone="quiet">
+              Send text only
+            </AskAnswer>
+          ) : null}
           {onLastStep ? (
-            <AskAnswer disabled={!valid || busy} key="send" tone="proceed" type="submit">
+            <AskAnswer
+              disabled={!valid || busy || blocked !== undefined}
+              key="send"
+              tone="proceed"
+              type="submit"
+            >
               {busy ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
             </AskAnswer>
           ) : (
@@ -591,7 +714,13 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
           )}
         </div>
       </div>
-      {notice === undefined ? null : <AskCardError>{notice}</AskCardError>}
+      {notice !== undefined ? (
+        <AskCardError>{notice}</AskCardError>
+      ) : blocked === undefined ? null : (
+        <AskCardError>
+          {fileRefusal(blocked.file, target) ?? `Write an answer for ${blocked.name} or remove it.`}
+        </AskCardError>
+      )}
     </form>
   );
 }

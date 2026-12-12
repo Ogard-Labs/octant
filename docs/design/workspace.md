@@ -2571,6 +2571,20 @@ one card answered once, in every app: the desktop and remote browser thread,
 and the phone (maintainer decision, 2026-11-28; the per-provider mapping is in
 [Provider question sets](provider-runtimes.md#provider-question-sets)).
 
+In Work and Code the Octant Harness lead can invite files with a written
+answer. Desktop, a Full paired browser and a Full paired phone show the
+available kinds beside each answer. The same controls work for **Other…**.
+A screenshot or file stays with its question when moving through the set,
+reopening it or retrying a refusal. Files live in the form's in-memory draft,
+separate from the composer. Reloading a window or quitting the app clears
+that draft. Only the supplied files go with **Send answers**. **Send text
+only** explicitly omits them.
+
+The submitted summary shows the files Octant accepted for each question.
+Chat, other providers' forms, child and secret questions, approvals and
+Canvas choices keep their existing transports. A client without file
+support can still submit text. See [question contracts](host-protocol.md#question-and-questionnaire-contracts).
+
 A pending question or approval, the `ask-user` card or a provider's own,
 stands in the stack of cards that ask directly above the composer in Chat,
 Work and Code, outside the transcript, so a long reply never carries it out of

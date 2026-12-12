@@ -1,7 +1,7 @@
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { NativeHarnessSessionView } from "@octant/contracts";
+import type { HarnessQuestionFile, NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -57,7 +57,7 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
   useEffect(() => setNotice(undefined), [threadId, question?.id]);
 
   const answer = useCallback(
-    async (text: string) => {
+    async (text: string, attachments?: ReadonlyArray<HarnessQuestionFile>) => {
       // Legacy question cards can still submit twice before the host refreshes.
       if (question === undefined || answering.current) return false;
       answering.current = true;
@@ -65,15 +65,21 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
         const result = await client.answerQuestion(threadId, {
           questionId: String(question.id),
           answer: text,
+          ...(attachments === undefined ? {} : { attachments }),
         });
         setNotice(result.kind === "question-refused" ? result.message : undefined);
+        if (result.kind === "question-answered" && attachments?.length)
+          return { acceptedFiles: result.question.answerAttachments ?? [] };
         return result.kind === "question-answered";
       } catch {
         setNotice("The answer was not delivered. Try again.");
         return false;
       } finally {
-        await reload();
-        answering.current = false;
+        try {
+          await reload();
+        } finally {
+          answering.current = false;
+        }
       }
     },
     [question, client, threadId, reload],
@@ -85,6 +91,11 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
       <ProviderQuestionCard
         key={String(question.id)}
         draftIdentity={{ scope: draftScope, requestId: String(question.id) }}
+        fileTarget={
+          question.secret === true || question.attachmentKinds === undefined
+            ? undefined
+            : { threadId, kinds: question.attachmentKinds }
+        }
         questionnaire={question.questionnaire}
         onAnswer={answer}
         options={question.options.map((label) => ({ label }))}
@@ -127,6 +138,7 @@ export function ThreadHarnessAnsweredQuestions(props: {
             prompt={entry.prompt}
             questionnaire={entry.questionnaire}
             answer={entry.answer}
+            files={entry.answerAttachments}
           />
         ),
       )}

@@ -293,6 +293,156 @@ describe("one harness session on every surface", () => {
     return { store, journal };
   }
 
+  it("accepts only scoped files on written lead answers and replays receipts without their contents", async () => {
+    const { store, journal } = journaledSession();
+    let next = 0;
+    const uuid = () => `dddddddd-dddd-4ddd-8ddd-${(++next).toString(16).padStart(12, "0")}`;
+    const clock = () => "2026-10-06T12:00:00.000Z";
+    const questions = new NativeHarnessQuestionStore({ sessions: store, uuid, clock });
+    const handler = createNativeHarnessSessionRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      store,
+      followUps: {} as never,
+      authorizeThread: () => true,
+      answerQuestion: ({ threadId, questionId, answer, actor, secret, attachments }) =>
+        questions.answer(threadId, questionId, answer, actor, secret, attachments),
+    });
+    const input = {
+      threadId,
+      mode: "code" as const,
+      lead: decodeNativeHarnessSlotCandidate({
+        hostId: "00000000-0000-4000-8000-0000000000aa",
+        providerInstanceId: "00000000-0000-4000-8000-000000000001",
+        modelId: "frontier-large",
+      }),
+      prompt: "How should this look?",
+      options: [],
+      questionnaire: {
+        questions: ["layout", "color"].map((id) => ({
+          id,
+          prompt: id,
+          selection: "single" as const,
+          options: [{ id: "default", label: "Default" }],
+        })),
+      },
+    };
+    let readsImages = true;
+    const asked = questions.ask({ ...input, readsImages: () => readsImages });
+    const question = store.read(threadId)?.questions[0];
+    expect(question?.attachmentKinds).toEqual(["text", "image"]);
+    const sessionRead = async (accept: string) => {
+      const request = new Request(`http://127.0.0.1/api/native-harness/sessions/${threadId}`, {
+        headers: { accept },
+      });
+      bindPrincipalRouteContext(request, {
+        principal: { kind: "local-window" } as never,
+        scopeId: windowId,
+      });
+      const response = await handler(request);
+      return (await response?.text()) ?? "";
+    };
+    const fileType = "application/vnd.octant.question-files+json";
+    expect(await sessionRead("application/json")).not.toContain("attachmentKinds");
+    expect(await sessionRead(fileType)).toContain("attachmentKinds");
+    const questionId = String(question?.id);
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [
+        { questionId: "layout", selectedOptionIds: [], customAnswer: "See the sketch" },
+        { questionId: "color", selectedOptionIds: ["default"] },
+      ],
+    });
+    const send = async (attachments: unknown[], paired = true) => {
+      const request = new Request(
+        `http://127.0.0.1/api/native-harness/sessions/${threadId}/questions`,
+        { method: "POST", body: JSON.stringify({ questionId, answer, attachments }) },
+      );
+      bindPrincipalRouteContext(request, {
+        principal: {
+          kind: "remote-device",
+          deviceId: "55000000-0000-4000-8000-0000000000d1",
+          ...(paired ? { admittedBy: "host-person" } : {}),
+        } as never,
+        scopeId: windowId,
+      });
+      return (await handler(request))?.status;
+    };
+    const text = "private layout notes";
+    const file = {
+      threadId,
+      requestId: questionId,
+      questionId: "layout",
+      displayName: "notes.md",
+      mediaType: "text/markdown",
+      data: Buffer.from(text).toString("base64"),
+    };
+    const image = {
+      ...file,
+      displayName: "sketch.png",
+      mediaType: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    };
+    expect(await send([file], false)).toBe(403);
+    expect(await send([{ ...file, attachmentId: uuid() }])).toBe(400);
+    expect(await send(Array(5).fill(file))).toBe(400);
+    for (const invalid of [
+      { ...file, threadId: sessionId },
+      { ...file, requestId: sessionId },
+      { ...file, questionId: "color" },
+      { ...file, questionId: "missing" },
+      { ...file, displayName: "../notes.md" },
+      { ...file, data: "////" },
+      { ...file, data: "not base64" },
+      { ...file, data: Buffer.alloc(32_769, 65).toString("base64") },
+      { ...image, data: file.data },
+    ]) {
+      expect(await send([file, invalid])).toBe(409);
+    }
+    readsImages = false;
+    expect(await send([image])).toBe(409);
+    expect(store.read(threadId)?.questions[0]?.status).toBe("pending");
+    readsImages = true;
+    expect(await send([file, image])).toBe(200);
+    expect(await sessionRead("application/json")).not.toContain("answerAttachments");
+    expect(await sessionRead(fileType)).toContain("answerAttachments");
+    expect(await send([file])).toBe(409);
+    await expect(asked).resolves.toMatchObject({
+      status: "answered",
+      answer,
+      files: {
+        texts: [{ attachmentId: expect.any(String), text }],
+        images: [{ mimeType: image.mediaType, data: image.data }],
+      },
+    });
+    const replayed = new NativeHarnessSessionStore({
+      journal,
+      uuid,
+      clock,
+      actor: Schema.decodeUnknownSync(EventActor)({
+        kind: "local-user",
+        actorId: "77777777-7777-4777-8777-777777777777",
+      }),
+    }).read(threadId)?.questions[0];
+    expect(replayed?.answerAttachments).toMatchObject([
+      { questionId: "layout", displayName: "notes.md", attachmentId: expect.any(String) },
+      { questionId: "layout", displayName: "sketch.png", attachmentId: expect.any(String) },
+    ]);
+    const events = JSON.stringify(
+      journal.replay({ afterSequence: 0 as never, limit: 100 } as never),
+    );
+    for (const value of [text, file.data, image.data]) expect(events).not.toContain(value);
+
+    const plain = questions.ask(input);
+    const plainId = String(store.read(threadId)?.questions.at(-1)?.id);
+    expect(
+      questions.answer(threadId, plainId, answer, undefined, undefined, [
+        { ...file, requestId: plainId },
+      ]),
+    ).toBe("invalid-answer");
+    expect(questions.answer(threadId, plainId, answer)).toBe("answered");
+    await expect(plain).resolves.toMatchObject({ status: "answered", answer });
+  });
+
   it("journals an approval and a question a paired device settles with the device as actor, and a local window's as the local person", async () => {
     const deviceId = "55000000-0000-4000-8000-0000000000d1";
     const lead = decodeNativeHarnessSlotCandidate({

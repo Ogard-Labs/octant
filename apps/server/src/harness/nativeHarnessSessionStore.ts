@@ -584,6 +584,7 @@ export class NativeHarnessSessionStore {
     outcome: {
       readonly status: Exclude<NativeHarnessQuestionStatus, "pending">;
       readonly answer?: string;
+      readonly answerAttachments?: NativeHarnessQuestion["answerAttachments"];
     },
     /** Who answered, when a person did; an expiry or a cancellation names nobody. */
     actor?: typeof EventActor.Type,
@@ -605,7 +606,7 @@ export class NativeHarnessSessionStore {
       status: outcome.status,
       // A secret question's answer is never journaled, whoever passes it here.
       ...(outcome.status === "answered" && outcome.answer !== undefined && current.secret !== true
-        ? { answer: outcome.answer }
+        ? { answer: outcome.answer, answerAttachments: outcome.answerAttachments }
         : {}),
       settledAt,
     });
@@ -618,6 +619,9 @@ export class NativeHarnessSessionStore {
         questionId,
         status: outcome.status,
         ...(settled.answer === undefined ? {} : { answer: settled.answer }),
+        ...(settled.answerAttachments === undefined
+          ? {}
+          : { answerAttachments: settled.answerAttachments }),
         settledAt,
       },
       actor,
@@ -863,6 +867,12 @@ export class NativeHarnessSessionStore {
           ...current,
           status: body.status as NativeHarnessQuestionStatus,
           ...(body.answer === undefined ? {} : { answer: body.answer as string }),
+          ...(body.answerAttachments === undefined
+            ? {}
+            : {
+                answerAttachments:
+                  body.answerAttachments as NativeHarnessQuestion["answerAttachments"],
+              }),
           settledAt: body.settledAt as never,
         };
       }

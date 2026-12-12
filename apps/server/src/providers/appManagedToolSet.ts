@@ -1,4 +1,5 @@
 import type {
+  ProviderToolAnswer,
   ProviderToolDefinition,
   ProviderTurnInput,
   ProviderToolImage,
@@ -51,6 +52,7 @@ export interface AppManagedToolSet {
     readonly result: unknown;
     readonly isError?: boolean;
     readonly images?: ReadonlyArray<ProviderToolImage>;
+    readonly questionFiles?: ProviderToolAnswer["questionFiles"];
     /**
      * Set when the result brought outside content into the thread, with what
      * Octant Shield's Watcher found in it; the tool row carries the mark.

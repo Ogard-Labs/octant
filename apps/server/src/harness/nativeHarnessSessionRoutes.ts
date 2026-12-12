@@ -2,6 +2,9 @@ import { principalActsAsHostPerson, principalIsHubIntroduced } from "../clientPr
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import {
   type EventActor,
+  type HarnessQuestionFile,
+  type NativeHarnessQuestion,
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeAnswerNativeHarnessQuestion,
   MAX_SECRET_ANSWER_LENGTH,
   decodeDecideNativeHarnessApproval,
@@ -107,6 +110,7 @@ export interface NativeHarnessSessionRouteDependencies {
     readonly threadId: string;
     readonly questionId: string;
     readonly answer: string;
+    readonly attachments?: readonly HarnessQuestionFile[];
     /** A secret question's answer, held in memory only; see `NativeHarnessQuestion.secret`. */
     readonly secret?: true;
     /** Who answered, from the authenticated request. */
@@ -219,7 +223,17 @@ export function createNativeHarnessSessionRouteHandler(
       person.kind === "remote-device" ? (rawView?.approvals ?? []).filter(eligibleChild) : [];
     const questions =
       person.kind === "remote-device" ? (rawView?.questions ?? []).filter(eligibleChild) : [];
-    const view = rawView;
+    const acceptsFiles = request.headers.get("accept") === HARNESS_QUESTION_FILES_MEDIA_TYPE;
+    const visibleQuestion = (question: NativeHarnessQuestion): NativeHarnessQuestion => {
+      if (acceptsFiles) return question;
+      // An older client refuses unknown fields inside a question, even when reading a session.
+      const { attachmentKinds: _kinds, answerAttachments: _receipts, ...plain } = question;
+      return plain;
+    };
+    const visibleSession = (session: NativeHarnessSessionView | undefined) =>
+      session === undefined || acceptsFiles || !session.questions?.length
+        ? (session ?? null)
+        : { ...session, questions: session.questions.map(visibleQuestion) };
     // A device only the hub introduced answers a Code or Work thread's request
     // only in a Project the member's Act item names, read at this answer; a
     // thread the host does not hold names no Project. Chat is not held to the
@@ -251,7 +265,7 @@ export function createNativeHarnessSessionRouteHandler(
             : { kind: "child-requests", approvals, questions };
         return json({ view: childView }, 200, origin);
       }
-      return view === undefined ? json({ view: null }, 200, origin) : json({ view }, 200, origin);
+      return json({ view: visibleSession(rawView) }, 200, origin);
     }
     if (request.method !== "POST") return failure("Method not allowed.", 405, origin);
     let body: unknown;
@@ -426,7 +440,7 @@ export function createNativeHarnessSessionRouteHandler(
       const outcome = dependencies.steer?.({ threadId, command, actor }) ?? "no-session";
       if (typeof outcome === "object") {
         return json(
-          { view: dependencies.store.read(threadId) ?? null, taken: outcome.taken },
+          { view: visibleSession(dependencies.store.read(threadId)), taken: outcome.taken },
           200,
           origin,
         );
@@ -439,7 +453,7 @@ export function createNativeHarnessSessionRouteHandler(
           origin,
         );
       }
-      return json({ view: dependencies.store.read(threadId) ?? null }, 200, origin);
+      return json({ view: visibleSession(dependencies.store.read(threadId)) }, 200, origin);
     }
 
     if (action === "questions") {
@@ -455,6 +469,8 @@ export function createNativeHarnessSessionRouteHandler(
           400,
           origin,
         );
+      if (answer.attachments !== undefined && answer.secretAnswer !== undefined)
+        return failure("Secret answers cannot include attachments.", 400, origin);
       // A secret is the person's own to give: a window on this host or a
       // device they paired answers one, never another device or an agent.
       if (answer.secretAnswer !== undefined && person.kind === "remote-device")
@@ -491,6 +507,7 @@ export function createNativeHarnessSessionRouteHandler(
         threadId,
         questionId: String(answer.questionId),
         answer: answer.secretAnswer ?? answer.answer ?? "",
+        ...(answer.attachments === undefined ? {} : { attachments: answer.attachments }),
         ...(answer.secretAnswer === undefined ? {} : { secret: true }),
         actor,
       });
@@ -502,7 +519,10 @@ export function createNativeHarnessSessionRouteHandler(
         (settled.secret === true) !== (answer.secretAnswer !== undefined);
       const result: NativeHarnessQuestionAnswerResult =
         outcome === "answered" && settled !== undefined
-          ? { kind: "question-answered", question: settled }
+          ? {
+              kind: "question-answered",
+              question: answer.attachments ? settled : visibleQuestion(settled),
+            }
           : {
               kind: "question-refused",
               questionId: answer.questionId,
@@ -518,7 +538,9 @@ export function createNativeHarnessSessionRouteHandler(
                     ? "That question asks for a secret. Answer it in its thread."
                     : "That question does not ask for a secret."
                   : outcome === "invalid-answer"
-                    ? "The questionnaire answer is incomplete or contains invalid choices."
+                    ? answer.attachments !== undefined
+                      ? "Check the written answers and their files. Remove unsupported or oversized files and try again."
+                      : "The questionnaire answer is incomplete or contains invalid choices."
                     : outcome === "already-settled"
                       ? "That question was already answered."
                       : "No pending question has that id on this thread.",

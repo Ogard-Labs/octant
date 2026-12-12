@@ -2085,6 +2085,30 @@ describe("remote route policy", () => {
     expect(product).toHaveBeenCalledTimes(2);
   });
 
+  it("admits a full set of inline question files only on a session's question route", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    const inspect = (action: string, bytes: number) =>
+      remote.inspect(
+        request(`/api/native-harness/sessions/thread/${action}`, {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "content-length": String(bytes),
+          },
+        }),
+      );
+    expect(inspect("questions", 8_100_000)).toMatchObject({ kind: "allow" });
+    expect(inspect("questions", 8_388_609)).toMatchObject({
+      kind: "reject",
+      response: { status: 413 },
+    });
+    for (const action of ["approvals", "commands", "steering", "commands/questions"]) {
+      expect(inspect(action, 16_385)).toMatchObject({ kind: "reject", response: { status: 413 } });
+    }
+  });
+
   it("carries a connector app's largest call from a paired device as far as the route reads it", () => {
     const policy = createRemoteRoutePolicy({ origin });
     for (const path of ["/api/extensions/app-tool-calls", "/api/extensions/app-requests"]) {

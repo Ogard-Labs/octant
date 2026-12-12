@@ -940,6 +940,19 @@ const DEFAULT_SERVER_PROXY_ROUTES: readonly RemoteRouteDefinition[] = [
 
 const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
   {
+    // Only the existing per-thread question endpoint takes inline files. The
+    // session's approvals, commands and steering keep their 16 KiB budget.
+    id: "native-harness-question-answer",
+    match: { kind: "prefix", path: "/api/native-harness/sessions/", childAction: "questions" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 8 * 1_024 * 1_024,
+    uploadsAttachment: true,
+  },
+  {
     id: "remote-auth-device",
     match: { kind: "exact", path: "/api/remote/auth/device" },
     surface: "authenticated-product",
@@ -2244,7 +2257,7 @@ type RemoteHttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 type RemoteRouteSurface = "pre-auth" | "authenticated-product" | "server-proxy";
 type RemoteRouteMatch =
   | { readonly kind: "exact"; readonly path: string }
-  | { readonly kind: "prefix"; readonly path: string };
+  | { readonly kind: "prefix"; readonly path: string; readonly childAction?: string };
 
 export interface RemoteRouteDefinition {
   readonly id: string;
@@ -2939,7 +2952,11 @@ function parseRemoteOrigin(value: string): URL {
 }
 
 function matches(match: RemoteRouteMatch, pathname: string): boolean {
-  return match.kind === "exact" ? pathname === match.path : pathMatchesPrefix(pathname, match.path);
+  if (match.kind === "exact") return pathname === match.path;
+  if (!pathMatchesPrefix(pathname, match.path)) return false;
+  if (match.childAction === undefined) return true;
+  const [id, action, extra] = pathname.slice(match.path.length).split("/");
+  return Boolean(id) && action === match.childAction && extra === undefined;
 }
 
 function pathMatchesPrefix(pathname: string, prefix: string): boolean {
