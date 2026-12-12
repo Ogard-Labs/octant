@@ -1184,6 +1184,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: var(--octant-pane-fill);
 }
 
+/* The tile owns the Browser ground so it extends through the entire pane.
+   A standalone Browser stays transparent on the workspace sheet. */
+.dock-tile[data-dock-tile="browser"] {
+  background: var(--workspace-tool-surface);
+}
+
 /* The line is drawn above the tool, on the tile's top and left edges: the
    edge it shares with the tile above or beside it is that tile's bottom or
    right, which draws nothing, so two tiles never show two lines. A border, so

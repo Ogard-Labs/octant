@@ -2852,6 +2852,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
       .chat-welcome,
       .work-composer-adapter,
       .code-composer-adapter,
+      .browser-workspace,
       .code-delivery-pane,
       .code-diff-pane
     ) {
