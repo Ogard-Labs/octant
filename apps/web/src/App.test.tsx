@@ -8413,9 +8413,10 @@ describe("App", () => {
     const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
     expect(searchToggle).toBeVisible();
     expect(searchToggle).toHaveClass("window-no-drag");
-    const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
-    expect(newThread).toHaveClass("window-no-drag");
-    expect(newThread).toHaveClass("shell-icon-button");
+    const start = within(sidebar).getByRole("group", { name: "Start a thread" });
+    expect(start).toHaveClass("octant-split-button");
+    expect(within(start).getByRole("button", { name: "New thread" })).toBeVisible();
+    expect(within(start).getByRole("button", { name: "New thread options" })).toBeVisible();
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
