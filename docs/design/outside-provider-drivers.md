@@ -823,7 +823,7 @@ implementation; each takes the fail-closed option.
   provider that sends no key unless its address is on loopback. The key goes
   to the credential broker through the existing per-instance key routes. The
   driver reference is fixed when it is added; the rest changes under
-  [Reconfiguring](#reconfiguring).
+  [Reconfiguring](#admission-rules).
 - **Reconfiguring.** `change-outside-harness-endpoint-configuration` carries
   the instance, its expected version, and the whole configuration the person
   now wants: address, key placement, and listed model IDs under the rules for

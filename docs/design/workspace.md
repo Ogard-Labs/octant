@@ -1849,7 +1849,7 @@ tab.
 Under the tab bar each tool on screen is a flat pane that shares its edges
 with its neighbour and with the stage: no gap, no corner of its own and no
 shadow, one 1px line between two panes
-([DESIGN.md](../../DESIGN.md#depth-and-material) owns the material). A pane
+([DESIGN.md](../../DESIGN.md#depth) owns the material). A pane
 has one bar, 32px, that holds the tool's own controls and names nothing, since
 its tab names it (navigation as words, actions as icons, status as text; when
 they do not fit, each view switch folds into one control naming the current
@@ -2467,7 +2467,7 @@ clicks, the wheel, and keys go to the desktop while it has focus, printable
 characters cross as typed text, and `Mod+Escape` moves focus out without
 sending anything. Closing the tab leaves the desktop running. The host owns
 authority, frames, and attribution under the slice 5 rules there.
-Dock visibility and responsive presentation follow [Right dock and bottom panel](#right-dock-and-bottom-panel) and [DESIGN.md: Breakpoints](../../DESIGN.md#breakpoints).
+Dock visibility and responsive presentation follow [Right dock and bottom panel](#right-dock-and-bottom-panel) and [DESIGN.md: Page shell](../../DESIGN.md#page-shell).
 
 ### Routines
 

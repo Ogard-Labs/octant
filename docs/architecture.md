@@ -190,6 +190,8 @@ The desktop owns native windows and the local host lifecycle. The host journals 
 - [Browser and Computer tool admission](design/computer-use.md#browser-and-computer-tool-admission)
 - [Canvas tool discovery](design/canvas.md#canvas-tool-discovery)
 - [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence)
+- [Disposable desktops](design/disposable-desktops.md)
+- [Agent tools](design/agent-tools.md)
 
 ### Local work resource limits
 
@@ -255,6 +257,8 @@ The host enforces each thread's immutable kind. Chat has no folder or shell. Wor
 - [Interrupted and usage-limited turns](design/provider-sessions.md#interrupted-and-usage-limited-turns)
 - [Agent task display](design/thread-view.md#agent-task-display)
 - [Web search](design/web-search-backends.md#web-search)
+- [Bots](design/bots.md)
+- [Threads from several Projects in one window](design/mixed-project-panes.md)
 
 ### Project memory
 
@@ -345,6 +349,8 @@ Providers reach the host through the Provider SDK. The host preserves native wor
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
 - [Work fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
+- [Outside provider drivers](design/outside-provider-drivers.md)
+- [Providers and model endpoints](design/model-endpoints.md)
 
 ### Provider cloud jobs
 
@@ -441,6 +447,8 @@ The host checks authority before effects. The guardrail level and Strict govern 
 - [Feed signing, publication, and fleet updates](design/release-engineering.md#feed-signing-publication-and-fleet-updates)
 - [Secret guard](design/secret-guard.md#secret-guard)
 - [Octant Shield](design/shield.md#octant-shield-1)
+- [Agent access from other machines](design/agent-access.md)
+- [Hub and spokes](design/hub-and-spokes.md)
 
 ### Credential brokers and stores
 
@@ -485,6 +493,7 @@ Shield's Watcher and Judge operate within the selected level. A verdict applies 
 | `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                   | contracts, domain, host-runtime                                   |
 | `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
 | `apps/mobile`             | Expo iOS/Android remote-control client                                                                                                                                              | client-runtime, contracts, domain                                 |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -503,7 +512,7 @@ The first stable release is Apple Silicon macOS. The maintainer owns release, si
 This section is the one statement of what the first release includes and
 defers, and it owns the architectural rules behind it.
 
-**Where the release stands (2026-11-05).** The first release is the Apple
+**Where the release stands (2026-12-11).** The first release is the Apple
 Silicon technical preview with the provider-neutral plugin/skill marketplace.
 It needs macOS 15 Sequoia or later: the app bundle declares 15.0 because the
 bundled Simulator accessibility and camera tools need it, while the core
@@ -535,13 +544,16 @@ the Apple Silicon build, and Linux is not part of it.
 Cross-platform desktop (macOS, Linux, Windows) remains authorized: the Linux
 desktop shell, then the Linux AppImage with its signed feed, then Windows.
 Work and Code run on Windows at Full access with the sandbox off (step 3 of
-the [Windows sequence](design/windows-platform.md#windows-sequence) below; maintainer request,
+the [Windows sequence](design/windows-platform.md#windows-sequence); maintainer request,
 2026-11-15), and below Full access with the provider's own approvals and no
 Octant sandbox claimed, under
-[Windows below Full access](design/windows-confinement.md#windows-below-full-access) below (partly built);
-Strict at every level, and Full access with the sandbox kept, stay refused
-there until the Windows confinement launcher has run a real provider on a
-person's Windows machine. Finding and removing worktrees on this computer is
+[Windows below Full access](design/windows-confinement.md#windows-below-full-access).
+Strict Codex catalog reads use Octant's AppContainer launcher, and supported
+Codex Work and Code threads at Full access run under Codex's own elevated
+sandbox ([Windows Strict, phase 1](design/windows-confinement.md#windows-strict-phase-1),
+partly built). Other Strict launches and launches that require a kept Octant
+sandbox remain refused until the Windows confinement launcher has run a real
+provider on a person's Windows machine. Finding and removing worktrees on this computer is
 authorized on Windows hosts too (maintainer request, 2026-11-11): it runs
 host-side Git and file operations a person confirms, starts no agent, and so
 does not lift that confinement gate. Everything on the work board is in scope for the first
@@ -577,7 +589,7 @@ documents its authority, privacy, and release boundaries):
   and start and manage a coding session on whichever member they choose from
   any window, phone or browser connected through the hub, while each member
   keeps running and authorizing its own work and the hub carries no session
-  traffic (maintainer decision, 2026-11-19; designed, not built;
+  traffic (maintainer decision, 2026-11-19; partly built;
   [The hub coordinates](design/hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)). An
   Octant-operated wake service is not in scope. The hub may open one narrow
   [public entrance](design/hub-and-spokes.md#public-entrance) through the
@@ -617,7 +629,7 @@ documents its authority, privacy, and release boundaries):
   card with the price shown, on the person's own provider key with no
   Octant-operated service ([Video generation](design/video-generation.md);
   approved 2026-11-22 with Gemini Omni Flash, Runway and fal as first-party
-  drivers; being built).
+  drivers; built).
 - Linked external secret stores, built for the 1Password CLI
   ([linked secret stores](design/credentials.md#linked-secret-stores)): a pointer in the credential
   broker, the value fetched at use and never kept.
@@ -643,9 +655,13 @@ documents its authority, privacy, and release boundaries):
   [Decisions and requirements](design/decisions.md#recovering-after-a-crash-without-the-terminal)).
 - Public Canvas links, under
   [Canvas public links](design/canvas-public-links.md), served by the
-  self-hostable reference app at `apps/share` in this repository. Ogard Labs
-  operates no share-service instance; each user runs one or points Octant at
-  another service they choose.
+  self-hostable reference app at `apps/share` in this repository (or another
+  service the person chooses; no service address is set by default). Ogard Labs
+  operates no share-service instance: it is not an Octant account, a relay, or
+  a sync store, and nothing reaches any service until the person turns Public
+  links on, sets an address, and approves a publish. Running the service — its
+  host, DNS, TLS, and operator contact — is the user's own deployment step,
+  documented in the `apps/share` README.
 
 Out of scope: a force-push an agent starts on its own initiative,
 cloud scheduling, an Octant-operated hosted service, Apple physical devices,
@@ -662,10 +678,11 @@ architecture.
 **Scope hold** (maintainer request, 2026-11-12). Bots, the Nightly shared-host
 client, public Canvas links, and Browser upload and download manifests take no
 new scope until [the Full access rule](design/approvals.md#guardrail-levels-and-strict) is built. What
-is built or specified for them stays as it is. The hold on the Windows building
-blocks is lifted (maintainer decision, 2026-11-14): Windows work takes new
-scope again under the sequence and confinement gate below. Work and Code run
-there at Full access only (step 3).
+is built or specified for them stays as it is. Navigator's own panel and its
+face on the rail, the first step of Bots, are not held (maintainer request,
+2026-12-01). Windows work is not held (maintainer decision, 2026-11-14): it
+takes new scope under the [Windows sequence](design/windows-platform.md#windows-sequence)
+and confinement gates above.
 
 Also out of scope, kept on 2026-11-14: physical phones and tablets and
 app-store upload (above). A person-operated provider terminal, excluded on
@@ -676,16 +693,6 @@ Artifact replicas, when the person turns sync on, go only to a store that
 person owns — a synced folder or an S3-compatible bucket. Octant operates no
 storage and no relay for them. The storage provider can read the files. That
 does not open an Octant cloud account.
-
-Public Canvas links are in scope under the rules in
-[Canvas public links](design/canvas-public-links.md), served by the reference
-share app at `apps/share` in this repository, which each user self-hosts (or
-they point Octant at another service they choose; no service address is set by
-default). Ogard Labs operates no share-service instance: it is not an Octant
-account, a relay, or a sync store, and nothing reaches any service until the
-person turns Public links on, sets an address, and approves a publish. Running
-the service — its host, DNS, TLS, and operator contact — is the user's own
-deployment step, documented in the `apps/share` README.
 
 The connector / OAuth marketplace hold was lifted on 2026-10-20 under the
 [Connectors and user-added MCP servers](design/connectors.md#connectors-and-user-added-mcp-servers) rules: a

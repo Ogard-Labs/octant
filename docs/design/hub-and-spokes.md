@@ -224,7 +224,7 @@ member-to-member request stay on the private network.
   certificate works only for the desktop and phone apps, which check its pin.
 - **Push.** The host seals redacted notifications per phone and hands them to a
   transport that never sends until the push gateway lands
-  ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path)).
+  ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub)).
 - **Routines.** Definitions, revalidation, and the scheduler live in the host
   that owns the Project. Nothing wakes a sleeping computer.
 
@@ -2042,8 +2042,9 @@ mark is built, as a `project.code-delegated-code-changed@1` event the
 host's person sets from the Project overview and a device the hub
 introduced is refused; the receiving Code thread, the listing route, a
 Code parent sending Code work, Stop reaching the remote child, and the
-refusal to move a delegated Code thread while it is limited are built; the three-host smoke
-for a Code delegation and a real-provider run are not yet exercised). A
+refusal to move a delegated Code thread while it is limited are built. The
+three-host smoke exercises the handoff with a simulated child. A run through
+the receiving Code runtime and a real-provider run remain to be verified). A
 delegated Code thread runs on the first turned-on provider in the person's
 provider order, at the first model in that provider's catalog order the
 Project's provider policy allows (whitelist and EU/ZDR tags alike), as the
@@ -2360,7 +2361,7 @@ it lands only in a Project that item names: any other answers
 thread (hard line: a remote client never exceeds what the person allowed).
 A limited
 Work thread opens at Ask first, and a Code thread approval-gated, or Plan
-under a Plan grant; it carries [the fence](#the-fence) exactly as a thread
+under a Plan grant; it carries [the fence](#messaging-between-members) exactly as a thread
 the source's agents started there, so only the source's agents act on it.
 Its cards say which computer it works for and at what level, and **Make it
 mine**, from a person on the destination (a window there or a device paired
@@ -2468,7 +2469,7 @@ waits live in memory only, so a restart ends them and the person asks again.
 
 **Telling the phone a move waits.** When a move starts waiting, the source
 tells its owner phones through the phone notification path it already uses for
-a waiting approval ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path),
+a waiting approval ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub),
 and the [push sender on the hub](#push-sender-on-the-hub) when the spoke ticked
 Push); nothing else is contacted. It sends one notification per wait, never
 one per thread: a Prepare to shut down batch for one destination is one
@@ -4071,7 +4072,7 @@ between hosts on loopback; what is not built is listed below.
 - **Phone push is separate.** The relay carries a device's own connection,
   not notifications. The store build of the phone app still gets push through
   the minimal Octant push gateway
-  ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path)),
+  ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub)),
   because Apple and Google deliver only with the credential of the account
   that signs the app; a phone app the person built uses the hub as its own
   gateway ([decision H7](#decisions)).

@@ -451,10 +451,9 @@ them in.
   reads nothing. Settings › Sync
   turns those controls off and says why. Publishing continues; it only
   writes, and reads back a slot it writes only when that slot is taken.
-  Stop and Resume ride the host-only membership commands route
-  (`stop-restore`, `resume-restore`); the restore's state, read count, and
-  total are in the sync status, which a paired device reads without the
-  controls.
+  Stop and Resume use the membership commands route (`stop-restore`,
+  `resume-restore`). The read-only sync status includes the restore's state,
+  read count and total.
 - **Comments.** The Canvas comment service tells artifact sync about each
   comment change a person makes on this host. Only a Canvas the replica
   carries - one this host published or imported - has its comments
@@ -510,8 +509,8 @@ them in.
   another computer revises it, and a head already in its own history is not
   one; a single version from elsewhere that revises it is `ahead`. The
   host-wide library lists, for a local window or a paired device (maintainer
-  decision, 2026-11-12; server policy admits a person-paired device and refuses
-  hub-introduced devices; paired UI follow-up remains), each synced artifact
+  decision, 2026-11-12; the paired browser offers the library to the host's
+  person and the host refuses hub-introduced devices), each synced artifact
   this host holds no Canvas for, under the Project name it was filed under
   and the name of the computer that wrote the version shown, with its
   standing; a deleted one shows the version its tombstone named and the
@@ -522,8 +521,8 @@ them in.
   also matches the computer's name), and a Project filter or the Shared tab
   matches none, since they have no Project or share here.
 - **Binding.** `SyncedArtifactService` serves the `POST /api/artifacts/synced`
-  route to a local window or a paired device (not built yet: today it is
-  host-only and a paired device is refused before the command is decoded).
+  route to a local window or a device acting as the host's person. The paired
+  browser sends the open command from its Artifact library.
   Opening a synced artifact binds it to a thread the
   person chooses among those `decideReplicaArtifactBinding` finds
   compatible from the thread's durable state: same mode, active thread,
@@ -726,7 +725,10 @@ Tests beside the implementation in `apps/server/src/replica/`:
   authority; store selection, membership commands, and binding are the
   person's, from a local window or a Full host-person paired device (maintainer
   decision, 2026-11-12; restricted, read-only, and hub-introduced devices are
-  refused with `403` and read only the status view under `project.overview.read`); store credentials and device keys live in their own
+  refused with `403` and read only the status view under `project.overview.read`).
+  A Full host-person paired browser can set up the store and manage membership
+  in Settings › Sync and bind a synced artifact from its library.
+  Store credentials and device keys live in their own
   credential-store namespaces and never leave the host; and with sync off, no
   store chosen, or Plan mode, no store call is made.
 

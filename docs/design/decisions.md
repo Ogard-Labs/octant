@@ -15,8 +15,10 @@ How to read an entry:
   requirements. A bullet decided on its own carries one dated clause
   ("maintainer decision, 2026-11-22"); earlier wording is in git history, not
   here.
-- **Not built yet** lists what is not built, each with its reason. A Partly
-  built entry always has it.
+- **Not built yet** lists what is not built, each with its reason. Items blocked
+  by an external provider, SDK, or protocol wall start with
+  `Upstream limit (<vendor>): ` to separate them from Octant engineering work. A
+  Partly built entry always has it.
 - **Status** is one of Built (in the product today), Partly built (the items
   under Not built yet are not built), or Designed, not built (decided, with no
   code reaching it yet). A built feature whose live or maintainer check is
@@ -32,6 +34,8 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 
 ## Summary
 
+The table counts decisions. A decision can cover several features, and one missing feature can affect more than one decision.
+
 | Area                                                                                  | Decisions | Built   | Partly built | Designed, not built |
 | ------------------------------------------------------------------------------------- | --------- | ------- | ------------ | ------------------- |
 | [Principles and hard lines](#principles-and-hard-lines)                               | 7         | 5       | 2            | 0                   |
@@ -42,13 +46,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
 | [Canvas authority](#canvas-authority)                                                 | 2         | 2       | 0            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
-| [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 14      | 5            | 0                   |
-| [Agents and delegation](#agents-and-delegation)                                       | 7         | 5       | 2            | 0                   |
+| [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 13      | 6            | 0                   |
+| [Agents and delegation](#agents-and-delegation)                                       | 7         | 6       | 1            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
-| [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
+| [Providers](#providers)                                                               | 12        | 8       | 4            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
 | [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
 | [Extensions](#extensions)                                                             | 10        | 7       | 3            | 0                   |
@@ -56,7 +60,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 9       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
-| [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
+| [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 3       | 5            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
 | [Design system](#design-system)                                                       | 12        | 12      | 0            | 0                   |
 | [Workspace](#workspace)                                                               | 25        | 21      | 4            | 0                   |
@@ -67,13 +71,13 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 2            | 0                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
-| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
+| [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 7       | 2            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 3       | 1            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **339**   | **243** | **94**       | **2**               |
+| **All areas**                                                                         | **339**   | **242** | **95**       | **2**               |
 
 ## Principles and hard lines
 
@@ -189,7 +193,7 @@ One setting says how much a thread's tool calls are guarded: Ask first, Accept e
 
 Not built yet:
 
-- Strict on Windows below Full access or with a provider other than Codex: it needs Octant's sandbox, which Windows does not have yet ([Windows Strict, phase 1](#windows-strict-phase-1)).
+- Strict turns on Windows below Full access or with a provider other than Codex. The only supported Strict turns are [Codex Work and Code at Full access](#windows-strict-phase-1).
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Security and authority, Guardrail levels](approvals.md#guardrail-levels-and-strict).
 
@@ -207,7 +211,7 @@ Below Full access, secret files stay out of every agent's reach by an operating-
 
 Not built yet:
 
-- The list as an operating-system rule on Windows: Windows has no confined launch yet.
+- Windows enforcement beyond the supported Codex paths. Strict Codex catalog reads use the AppContainer, and Codex's elevated sandbox denies the protected paths to commands in a supported Strict thread. Other provider turns outside Strict have no Octant OS-level guard.
 - Provider and signed-package live checks of Linux mediation: they remain explicit maintainer acceptance.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Secret guard](secret-guard.md#secret-guard).
@@ -300,7 +304,7 @@ The person registers their own servers with an action profile (Read-only, Operat
 
 Not built yet:
 
-- A command record with exit status for OpenCode, ACP agents and Pi: they do not name their commands, so Shield's decision is their record.
+- Upstream limit (OpenCode, ACP, Pi): a command record with exit status is unavailable because those runtimes do not emit structured command names or exit codes, so Shield's decision is their record.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Octant Shield](shield.md#octant-shield-1) and [Modes](thread-lifecycle.md#modes-chat-work-and-code).
 
@@ -397,7 +401,7 @@ A key provider plans in Plan as it does on its own, and its plan becomes the rep
 
 Not built yet:
 
-- A continuation for Codex: its proposed plan is reply text with no card to approve.
+- Upstream limit (Codex): plan continuation has no approval card because Codex exposes no exit-plan tool or approval gate, so its proposed plan stays reply text.
 - A provider-proposed thread plan: no provider has a path to the person's thread plan ([Provider runtimes: Native plan capture](provider-runtimes.md#native-plan-capture)).
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Plan mode as level changes](provider-runtimes.md#plan-mode-as-level-changes) and [Native plan capture](provider-runtimes.md#native-plan-capture).
@@ -443,7 +447,7 @@ Not built yet:
 - A notice when a launch withholds Octant's tools: the provider contract has no runtime event for it.
 - A level change in place on the person's own configuration, and warm server reuse between turns: OpenCode starts a new server for every turn.
 
-Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: OpenCode](provider-runtimes.md#opencode), [OpenCode 2 on the person's own configuration](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) and [Octant's tools outside Strict](provider-runtimes.md#octants-tools-outside-strict).
+Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: OpenCode 2 on the person's own configuration](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) and [Octant's tools outside Strict](provider-runtimes.md#octants-tools-outside-strict).
 
 ### OpenCode's task subagents run outside Plan
 
@@ -505,7 +509,7 @@ A person who moves from a provider's own CLI to Octant keeps every workflow that
 - Octant's own agents work unattended at their thread's level; turn budgets and stall and loop stops apply only under Strict, which otherwise only notice (maintainer decisions, 2026-11-25).
 - `octant agent --full-access` and a home-folder extra folder are refused from anything but the host's own window, and under Strict.
 - Opt-in Blocked tools apply with or without Strict, changed only by the host's own person. Each Strict launch journals what Strict kept.
-- Octant's own agent tools show no card outside Strict at any level but Plan, as at Full access: pull-request and tracker writes, Project, environment and theme changes, routine proposals, memory, the Browser, Computer, desktop transfers and an agent's extension of a desktop on this computer, images, clips, narration, transcripts, and booting, recording or rotating a device. Commands, builds and device input follow the level; the Full access rule's closed list still asks; a request with reference images keeps its card. A helper and an automation run read the Strict of the thread they work for. The comment, issue and memory switches read on when never set, so under Strict too an unset Project writes those without asking; under Strict an unlinked or new issue still asks below Full access (maintainer decisions, 2026-12-07 and 2026-12-08; [Approvals](approvals.md#guardrail-levels-and-strict)).
+- Outside Strict, Octant's own agent tools show no card at any level but Plan (as at Full access): PR/tracker writes, Project/environment/theme changes, routine proposals, memory, Browser, Computer, desktop transfers and local desktop extension, media generation, and booting/recording/rotating a device. Commands, builds and device input follow the level; the Full access closed list and requests with reference images still ask. Helpers and routines inherit their thread's Strict setting. Unset comment, issue and memory switches default on (under Strict an unlinked or new issue still asks below Full access; maintainer decisions, 2026-12-07 and 2026-12-08; [Approvals](approvals.md#guardrail-levels-and-strict)).
 - Kept at every Strict value: read-only Plan, Chat with no folder or shell, outside folders asking below Full access, refused secret questions, Run as itself off keeping web tools off, and signing in only as the account chosen in Octant.
 
 Not built yet:
@@ -552,7 +556,7 @@ Adding a Project, or an extra folder to a thread or Project, is the person's tru
 
 Not built yet:
 
-- Grok Build, Mistral Vibe, GitHub Copilot, Devin and Kimi Code keep their own folder-trust lists: Octant does not set them at launch.
+- Upstream limit (Grok Build, Mistral Vibe, GitHub Copilot, Devin, Kimi Code): those CLIs keep private folder-trust lists with no non-mutating per-launch override, so Octant does not set them at launch.
 
 Status: Partly built. Since: 2026-11-18. Detail: [Architecture: Security and authority](approvals.md#approval-policies), [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts) and [Provider runtimes: Codex](provider-runtimes.md#codex).
 
@@ -643,7 +647,7 @@ Desktop is one product on macOS, Linux and Windows. Platform differences are fai
 
 - The sequence is the Linux shell, then the Linux AppImage with its signed feed, then Windows. Windows packaging and CI may proceed now (maintainer decision, 2026-11-06), but no Windows feed is trusted before the Linux signed feed has run on a real image.
 - The simulator and the Apple workbench stay macOS-only. Window Glass is the platform's own material where one exists: Liquid Glass or vibrancy on macOS, Mica on Windows 11 22H2 and later, and an opaque framed window on Linux ([Visual character](#visual-character-voice-and-colour)).
-- Windows follows the steps in [the Windows sequence](windows-platform.md#windows-sequence) (maintainer decision, 2026-11-14): a dormant confinement launcher, Work and Code ([Windows below Full access](#windows-below-full-access); maintainer request, 2026-11-15), the CLI, and a per-user signed installer that fails closed (maintainer request, 2026-11-15).
+- Windows follows the steps in [the Windows sequence](windows-platform.md#windows-sequence) (maintainer decision, 2026-11-14): a confinement launcher for Strict Codex catalog reads, Work and Code ([Windows below Full access](#windows-below-full-access); maintainer request, 2026-11-15), the CLI, and a per-user signed installer that fails closed (maintainer request, 2026-11-15).
 - The release workflow signs through Azure using the release environment’s GitHub OIDC identity without a subscription ID. Windows must report `Henrik Øgård` as the verified publisher of the installer (maintainer decision, 2026-11-29).
 - Each native building block admits no Windows startup, migration or thread by itself.
 
@@ -651,7 +655,7 @@ Not built yet:
 
 - The packaged app reading the Windows feed and running the installer hand-off: waiting on the Linux signed feed on a real image.
 - Ordinary Windows startup admission: it needs native packaged startup, attachment and stop evidence.
-- Strict on Windows: the confinement launcher is dormant.
+- Windows Strict outside [the supported Codex Work and Code path at Full access](#windows-strict-phase-1).
 - The first signed release with Azure federation, and the CLI on a machine without an administrator token: maintainer checks still owed.
 
 Status: Partly built. Since: 2026-10-16. Detail: [Architecture: Current Release Boundary](../architecture.md#current-release-boundary).
@@ -872,7 +876,7 @@ Octant's own `web-search` searches an ordered list of backends the person sets u
 
 Not built yet:
 
-- Switching off a generic ACP agent's own search: the protocol gives Octant no switch for it.
+- Upstream limit (ACP): switching off a generic ACP agent's built-in search is unavailable because the ACP protocol exposes no switch for it.
 
 Status: Partly built. Since: 2026-11-14. Detail: [Web search backends and data policy](web-search-backends.md).
 
@@ -1060,12 +1064,12 @@ An agent reaches a remote machine with `ssh` through the thread's shell, in Work
 - Shell egress follows [Network limits](network-egress.md#provider-runtime-network), which ship off.
 - A Project may bind a folder on a registered server, in its own catalog. The connection refuses an unknown host key, forwards nothing, and fails closed with no local fallback.
 - On a server no remembered approval covers a command, Octant claims no sandbox, and Octant's file tools refuse the secret guard's list at every level. Shield treats a server thread as having read outside content.
-- A provider runtime placed on the server runs there on the server login's sign-in and the provider's sandbox; Strict refuses it (maintainer decisions, 2026-11-19 and 2026-11-20).
+- In a Code Project on a server, Claude Code and Codex run over SSH using the server login's sign-in and the provider's own execution policy. Strict refuses server placement. OpenCode, Pi and ACP agents cannot run there (maintainer decisions, 2026-11-19 and 2026-11-20). See [Providers running on the server](server-projects.md#providers-running-on-the-server).
 - The server dev-server panel is read only by a window on this computer (maintainer decision, 2026-11-20).
 
 Not built yet:
 
-- Running Claude Code or Codex itself on the server as the real CLI signed in there, with OpenCode, Pi and ACP agents still refused (maintainer decision, 2026-11-19): designed, not built ([Server Projects: Providers running on the server](server-projects.md#providers-running-on-the-server)).
+- The remote CLI choice in Work Projects, which use the Octant Harness, and Claude Code on a host that cannot probe the account's model list.
 - Stopping a child a recorded server program leaves behind: the sweep stops only the recorded program.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Server Projects](server-projects.md); [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#work-code-and-chat-authority).
@@ -1082,7 +1086,11 @@ A repository is identified by a digest of its Git common directory, not a path. 
 - Archiving removes a managed worktree only when clean, delivered (including squash/rebase-merged linked pull requests verified by PR `headSha` commit ancestry rather than timestamps), matching the configured `ignoredFiles` policy, and idle; the branch always stays. Restorable cleanup is opt-in (inactivity, settled, merged, unchanged, ignored-files policy, and manual "Run cleanup now", configurable globally or per Project with explicit `null` disablement under Settings › Worktrees) and never deletes uncommitted edits, untracked files, branches, or checkpoints (maintainer decisions, 2026-11-25 and 2026-11-29).
 - Removing other tools' worktrees is done by a local window or a person-paired device, never a hub-introduced device (maintainer decision, 2026-11-12).
 
-Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](code-worktrees.md#repository-identity); [Start screen](start-screen.md); [Workspace](workspace.md).
+Not built yet:
+
+- Restore worktree from another computer's desktop app. The button is present, but the desktop connection refuses the restore request for the cleaned-up checkout.
+
+Status: Partly built. Detail: [Architecture: Modes: Chat, Work, and Code](code-worktrees.md#repository-identity); [Start screen](start-screen.md); [Workspace](workspace.md).
 
 ### Forks, checkpoints and restore
 
@@ -1231,7 +1239,7 @@ A child approval permits only that request, and a child result implies no delive
 - A helper on another hub member reports back like a local one: `octant_agents` `status` and `wait` read it for the thread that sent it, and its recorded result, or a fixed notice when it failed, starts one host delivery turn in that thread, carrying a `delegation-result` mark that only the host may claim. A result `wait` already handed back starts none (maintainer decision, 2026-12-07).
 - A helper's waiting question or approval shows as the same card in the parent thread and in the helper's own thread; an answer in either place settles both, and the parent thread is where the person is asked first. The parent's agent is told at once by `status` and every `wait`, never blocked on it; each answer sets aside room for every waiting helper's request id, here or on another member, before words, other replies or an earlier output, and shows no approval text or secret prompt (maintainer decision, 2026-12-07). Owner: [Agent runs](agent-runs.md).
 - A helper's question reaches its parent's agent: steered once into the running turn the host found, or one host wake turn when the parent is idle, and once more when the turn that saw it ends with it unanswered; never for an approval, never twice in any mode, labelled as the host's relay. A wake keeps a snooze and waits, with no timer, while the parent is marked Done or archived. The parent is marked once per question until its mark is cleared, only when its words are shown. The agent may answer its own helper's question that is not a secret with `octant_agents` `answer`, with no ask outside Strict, under a follow-up's gates (refused, not asked, where those would refuse or ask); a question set takes only its JSON answer; it never answers an approval or a secret question (maintainer decision, 2026-12-08; [Agent runs](agent-runs.md#delegation-and-managed-child-runs)).
-- A parent's agent may cancel its own helper on another hub member, send it a follow-up, and answer its question that is not a secret, through `octant_agents` as for a local helper. A follow-up to a finished remote helper starts one turn there and reports back as a new result, never on a thread its person closed. An answer meets a follow-up's gates on both members (refused where a follow-up would ask), only in the delegated turn while it is the thread's newest, and is recorded as the sending agent (`peer-agent`). A follow-up meets every gate a new delegation meets, judged then, and never runs above the parent's level; a resent start or follow-up reuses its id, and a repeated cancel changes nothing. An answer takes 16,384 characters, a question set only its JSON shape. It never answers a remote approval or secret question; another thread's request is not found (maintainer decision, 2026-12-07; [Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+- Through `octant_agents`, a parent's agent may cancel its remote helper on another hub member, send a follow-up, or answer its non-secret question (up to 16,384 chars; JSON shape for question sets). Follow-ups recheck full delegation gates, never exceed the parent's level or run on a closed thread, and report back as a new result; resent starts/follow-ups reuse ids and repeated cancels are no-ops. Answers pass follow-up gates on both members (refused where a follow-up would ask), apply only to the newest delegated turn, are recorded as `peer-agent`, and never answer approvals, secret questions, or another thread's request (maintainer decision, 2026-12-07; [Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 - A steered result marks the parent first; a Code turn under the provider's own reviewer is never steered (maintainer request, 2026-11-15).
 - Merging a run into the checkout is explicit, approval-gated and journaled, and refused when anything reviewed changed.
 
@@ -1249,16 +1257,12 @@ Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads
 - Under Strict a turn's reads, waits and asks are capped by settings; outside Strict none is capped (maintainer decision, 2026-11-19).
 - A message wakes an idle recipient only when a person at a local window turned its wake switch on, or as [Coordinator threads](#coordinator-threads) say, through ordinary admission within bounded rounds (maintainer requests, 2026-11-07 and 2026-11-13).
 - Plan leaves messaging out. A non-empty profile allowlist must name `octant_threads.send` to send, so merging tools widens no allowlist.
-- Every running Work or Code turn outside Plan, routine runs, message wakes and launched threads included, gets the thread actions on its own Project's threads of its mode, and on another Project's Work and Code threads where that Project's switch is on, but none for a paired device below Full access, whose grant is its ceiling (hard line: a remote client never exceeds what the person allowed); Work gets each action it has a command for, the rest refuse (maintainer decisions, 2026-12-07; approved 2026-12-08). Plan refuses, Strict asks, otherwise only a `launch` above the caller's level asks (hard line: the journal records every lowered guardrail). One `launch` takes 1 to 20 threads; into another Code Project it takes a worktree and an output schema, a routine's run may make it (maintainer decisions, 2026-12-08); a half-named model pairs with a ready provider; a pair that cannot run is refused first ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+- Running Work and Code turns outside Plan (routines, wakes and launched threads included) get thread actions on same-mode threads in their own Project and on Work/Code threads in other Projects whose switch is on, never for a paired device below Full access (hard line: remote client ceiling); unsupported Work actions refuse (maintainer decisions, 2026-12-07 and 2026-12-08). Plan refuses, Strict asks, and otherwise only a `launch` above the caller's level asks (hard line: lowered guardrails are journaled). One `launch` starts 1–20 threads (a routine may make it, with worktree and output schema for Code), pairing a half-named model with a ready provider and refusing unrunnable pairs up front ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
 - A helper of a Work or Code turn outside Plan gets `octant_threads` at its own level, acting as its parent thread and reading with its parent turn's scope, hub members only when that turn reads them, under provider rules checked against its own model; Strict is the parent's, and a helper nobody attends is refused where a card would be needed (maintainer decision, 2026-12-08) ([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
-- An agent's thread on one member reads, starts, messages, steers and stops Work and Code threads on another member under its key-bound `readThreads` and `threadActions` grant, sent as a signed member request with no hub, relay or queue; the full-member grant holds both in every Project at Ask first, and the hub's **Agents from other computers** switch is on by default (maintainer decisions, 2026-12-07; amended 2026-12-08). A thread runs at most at the lower of the caller's level and the grant's, any level, the hub's on a spoke included; a higher launch or target is refused (hard line: a remote client never exceeds what the person allowed), and lowering the grant lowers every thread that member started. Below Full access an agent changes only threads its computer's agents started there, journaled on both computers; a member that does not answer fails at once ([Hub and spokes](hub-and-spokes.md#messaging-between-members)).
-- Work-to-Work messaging and wakes have not run against a real provider.
+- An agent's thread on one hub member reads, starts, messages, steers and stops Work/Code threads on another under key-bound `readThreads` and `threadActions` grants via direct signed requests (no hub, relay or queue; full-member grants cover all Projects at Ask first, and **Agents from other computers** defaults on; maintainer decisions, 2026-12-07 and 2026-12-08). Threads cap at the lower of caller and grant levels (higher launches/targets refuse; lowering the grant lowers its started threads). Below Full access, agents change only threads their computer's agents started there, journaled on both hosts; unreachable members fail immediately ([Hub and spokes](hub-and-spokes.md#messaging-between-members)).
+- Work-to-Work messaging and wakes still need a real-provider check. Cross-computer thread actions have loopback coverage and still need a run between two real computers.
 
-Not built yet:
-
-- Cross-computer thread actions between two real computers: built and tested over loopback members, not yet run between two computers; a maintainer gate.
-
-Status: Partly built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
+Status: Built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Work, and Code](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
 
 ### Mentions and Side Chat
 
@@ -1291,6 +1295,7 @@ A person may make a Code thread a coordinator: a long-lived thread that starts w
 
 Not built yet:
 
+- Reviewing a proposed worker in another computer's desktop thread. The paired browser and phone have the controls, but the desktop connection refuses both the proposal read and the approval or decline.
 - Work coordinators: a Work thread can message a sibling and be woken by one (maintainer decision, 2026-11-13), but the coordinator role, `start` and state notices are Code's.
 
 Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinator-threads.md); [Workspace: Coordinators](workspace.md#coordinators).
@@ -1436,8 +1441,8 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 - An agent may read its Project's routines, pause or archive its thread's own, and resume, edit, delete (archive) or run now any routine of its Project and mode, with no card outside Strict, so an edit can pause and a delete archive any of them. Under Strict pause and archive wait for the person's card at every level and the others ask below Full access. Plan and host-started turns are refused. An agent sets and edits a webhook routine's conditions, folding, maximum age and replay key; an edit of those keeps the checkpoint with no re-arm, and a changed endpoint still needs one. (maintainer decision, 2026-12-07)
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
-- File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. A person sets an event trigger at a local window or a host-person-paired device (maintainer decision, 2026-11-13); an agent creates and edits only a source its provider marks agent-settable (today the GitHub opened-item source), named by source and filters and checked by the provider's own bind, with no GitHub wiring in the host (maintainer decision, 2026-12-09), and with no card except in Plan, which refuses, and under Strict, which asks (maintainer decision, 2026-12-07). An event's data and a run's prompt hold up to 120,000 characters, and a pending event's data is journaled once; a webhook task's placeholders fill with framed values of the delivery, and only they reach the run when the task names one (maintainer decision, 2026-12-07; [Routines](routines.md#routines-and-the-automation-center)).
-- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke check each delivery on its raw bytes, the spoke dedupes by delivery id for seven days and by the routine's replay key, an address takes GET, POST, PUT and PATCH (maintainer decision, 2026-12-08), the payload is framed outside content, and a routine on that source runs at the level it was given, as any routine does ([Routine authority level](#routine-authority-level)). A routine's endpoint is withheld from an agent below the routine's level and from a device below Full for a Full access routine; the secret never leaves the host's window (maintainer decision, 2026-12-08). The routine's detail opens the endpoint's latest 50 deliveries (maintainer decision, 2026-12-07; [Routines](routines.md#routines-and-the-automation-center)).
+- File and integration-event triggers pass input as framed external data, never grants; held changes require explicit Review/Re-arm. A person sets event triggers at a local window or host-person-paired device (2026-11-13); an agent creates/edits only sources its provider marks agent-settable (today GitHub opened-item, validated by the provider's bind with no host GitHub wiring; maintainer decision, 2026-12-09), without a card except Plan (refuses) and Strict (asks; 2026-12-07). Event data and run prompts cap at 120,000 chars, pending event data journals once, and webhook placeholders expand with framed delivery values (only named placeholders reach the run; [Routines](routines.md#routines-and-the-automation-center)).
+- A `webhook` trigger runs as a Webhook source on the integration-event trigger through the person's hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke keeps the endpoint secret (never leaving the host's window), both hub and spoke verify raw delivery bytes, and the spoke dedupes by delivery id (7 days) and replay key. Endpoints accept GET, POST, PUT and PATCH, frame payloads as outside content, run at the routine's level ([Routine authority level](#routine-authority-level)), hide endpoints from lower-level agents and below-Full devices on Full routines, and show the latest 50 deliveries (2026-12-07 and 2026-12-08; [Routines](routines.md#routines-and-the-automation-center)).
 - GitHub newly opened issues or pull requests are an integration-event source: a repository the connected account can read, narrowed by labels the item must all carry, text in the title and an optional list of who opened it, all ignoring case. Each item first seen matching starts one run, open or closed; its number, title, author, labels and body reach the run as framed untrusted data cut to the event data bound. A switch, off by default, holds the routine's own pull requests from `automation/` branches for review. No level cap applies. It reads github.com only. (maintainer decisions, 2026-12-07 and 2026-12-08; [Routines: Integration events](routines.md#routines-and-the-automation-center))
 - An event trigger's allowance of automatic starts and its limit on waiting events are optional, at least 1 with no maximum. A source that reads back to its previous look's window (the GitHub opened-item source) starts with neither, keeps only the seen ids still in its window and holds waiting events in the waiting list alone; any other source keeps 32 waiting events, and the editor gives it 8 starts per arm. New events during a run are still held for review on every source. (maintainer decisions, 2026-12-07 and 2026-12-08; [Routines](routines.md#routines-and-the-automation-center))
 - Native watcher, filesystem and live provider acceptance evidence is owed; controlled fixtures prove the rest.
@@ -1479,7 +1484,9 @@ A routine on any trigger may send each run as a new turn in one continuing threa
 - In a thread in Plan a run is a Plan turn, as a message the person queued there would be; the routine's level never overrides Plan (maintainer decision, 2026-12-08).
 - An agent's in-thread routine from a turn whose level cannot be read waits on the card, so none is created active with no level. An update that moves an in-thread routine to another Project or mode must name a thread the host checked there.
 
-Not built yet: file and event routines in Chat, since Chat has none.
+Not built yet:
+
+- File and event routines in Chat, since Chat has none yet.
 
 Status: Partly built. Since: 2026-12-08. Detail: [Routines: Routines in a thread](routines.md#routines-and-the-automation-center).
 
@@ -1510,7 +1517,7 @@ A turn stopped by an explicit provider usage-limit signal carries a provider-neu
 
 Not built yet:
 
-- Force stop on per-session-process providers other than Claude Code: Codex and OpenCode declare `forceStop: "unsupported"`.
+- Upstream limit (Codex, OpenCode): force stop on a single turn is unavailable because their shared single-process architecture declares `forceStop: "unsupported"`.
 
 Status: Partly built. Detail: [Architecture: Modes: Chat, Work, and Code](provider-sessions.md#interrupted-and-usage-limited-turns).
 
@@ -1541,7 +1548,7 @@ The agent's plan panel and tool-call groups are projections of journaled state, 
 
 Not built yet:
 
-- Records for Codex, ACP, OpenCode and Pi's own tools: those runtimes report no input or output.
+- Upstream limit (Codex, ACP, OpenCode, Pi): tool-call records for those runtimes' built-in tools are unavailable because they report no structured inputs or outputs.
 - The paired-device screen for reading records: a follow-up; the server policy is in place.
 
 Status: Partly built. Detail: [Architecture: Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work) and [Architecture: Agent task display](thread-view.md#agent-task-display).
@@ -1700,6 +1707,7 @@ Unsent drafts stay on the client that typed them. Messages sent while a turn run
 
 Not built yet:
 
+- Removing a stashed draft and its attachments after its source thread is purged on another computer. The desktop connection refuses the retention read, so the local stash keeps them.
 - Start and stay on the Chat and Work start composers: built for Code first.
 
 Status: Partly built. Detail: [Architecture: Persistence](thread-data.md#drafts-and-accepted-messages).
@@ -1750,7 +1758,11 @@ Providers are multi-instance. A thread stays on its instance until the person mo
 - **Move to account** is the only path for a same-provider account change, and only the person takes it, never while a turn runs or the model pool is on (maintainer decision, 2026-11-17). **On usage limit, hand off to** is a per-thread opt-in only the person sets.
 - The model picker, the add-account wizard and the rail's usage ring are owned by [Thread view](thread-view.md#model-picker), [Additional CLI accounts](model-endpoints.md#additional-cli-accounts) and [Workspace](workspace.md) (maintainer requests, 2026-11-14 to 2026-11-25). The picker's provider rail names each account and its state in words, never by a dot alone, dims a provider that cannot run a turn now and never hides one; its frame is one fixed size (380px by 392px) with the rail and the list scrolling inside it (maintainer request, 2026-12-09), and each model setting is one row and menu (maintainer request, 2026-12-07).
 
-Status: Built. Since: 2026-11-14. Detail: [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts).
+Not built yet:
+
+- Fallback in a Chat model pool saved from the composer. The pool permits a replacement only if its cost does not increase. The host supplies no comparable cost ranks, so the turn waits when its requested model is unavailable.
+
+Status: Partly built. Since: 2026-11-14. Detail: [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts).
 
 ### Provider credentials and sign-in
 
@@ -1891,7 +1903,7 @@ Every runner feeds provider events to one pure policy that times turns and journ
 - Unpriced usage refuses a money ceiling as unknown spend, and billed image generation reserves its cost first. (maintainer decision, 2026-11-21)
 - Cost is fixed when usage is journaled, so history is never re-priced.
 
-Status: Built. Detail: [Architecture: Stop reasons](provider-usage.md#spend-ceilings-and-accounting) and [Architecture: Context and usage accounting](provider-usage.md#spend-ceilings-and-accounting).
+Status: Built. Detail: [Architecture: Stop reasons](provider-usage.md#spend-ceilings-and-accounting), [Architecture: Context and usage accounting](provider-usage.md#spend-ceilings-and-accounting) and [Model benchmarks](model-benchmarks.md).
 
 ### Local usage history
 
@@ -2014,7 +2026,7 @@ Direct-endpoint requests follow one retry policy, and models are chosen by routi
 
 Not built yet:
 
-- Codex's own retries (maintainer decision, 2026-12-07): its app-server (0.174.0) announces one only as an `error` notification with `willRetry`, with no attempt, limit or wait, so Codex shows no retry line.
+- Upstream limit (Codex): its app-server (0.174.0) emits retries only as an `error` notification with `willRetry` and no attempt, limit or wait fields, so Codex shows no retry line (maintainer decision, 2026-12-07).
 
 Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Native harness](native-harness.md#native-harness) and [Model endpoints: Model roles](model-endpoints.md#model-roles).
 
@@ -2340,7 +2352,7 @@ Below Full access, outside Strict, a provider runs as on its own: in its own san
 
 Not built yet:
 
-- Octant configuring the native sandbox of Gemini CLI, Qwen Code, GitHub Copilot, Cursor and Grok Build: their checked releases cannot hide other providers' sign-ins; Copilot and Cursor wait for checks of their ACP releases, Grok Build for a check of why it launches with `GROK_SANDBOX=off`.
+- Upstream limit (Gemini CLI, Qwen Code, GitHub Copilot, Cursor, Grok Build): checked releases cannot hide other providers' sign-ins or lack released ACP sandbox hooks (Copilot and Cursor wait on ACP release checks; Grok Build waits on why it launches with `GROK_SANDBOX=off`).
 
 Status: Partly built. Since: 2026-11-15. Detail: [Architecture: Security and authority, Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix); [Provider runtimes](provider-runtimes.md#opencode-and-pi-without-octants-sandbox).
 
@@ -2386,7 +2398,7 @@ Whether a provider sends its own telemetry and whether it updates itself are two
 
 Not built yet:
 
-- A telemetry off-switch for Gemini CLI: it has settings only, no per-launch switch exists, and Octant does not write the person's provider configuration.
+- Upstream limit (Gemini CLI): a telemetry off-switch is unavailable because Gemini CLI has no per-launch switch without mutating the person's configuration.
 - Overrides for the interactive `codex` in a provider terminal: not wired.
 
 Status: Partly built. Since: 2026-11-21. Detail: [Architecture: Security and authority](approvals.md#approval-policies), [Settings: Provider channels](settings.md#provider-channels) and [Provider runtimes: Provider channel switches](provider-runtimes.md#provider-channel-switches).
@@ -2431,7 +2443,11 @@ Status: Built. Detail: [Architecture: Security and authority, Sandbox](provider-
 
 Octant would not mint, store or inject a provider setup or OAuth token; subscription sign-in would stay wholly in the provider's own flow, launched from a provider-owned config directory.
 
-- The rule is proposed, not accepted: it needs the provider's commercial terms or an explicit exception. Until then the architecture describes the build as it ships.
+- The rule is proposed, not accepted; until then the architecture describes the build as it ships.
+
+Not built yet:
+
+- Upstream limit (provider commercial terms): blocked on upstream provider commercial terms or an explicit exception before the rule can be accepted and built.
 
 Status: Designed, not built. Detail: [Architecture: Security and authority, Proposed, not accepted](provider-registry.md#proposed-claude-sign-in).
 
@@ -2586,7 +2602,7 @@ Status: Built. Detail: [Architecture: Security and authority, Side Chat reads](t
 
 Child runs receive equal-or-narrower authority than the parent, clamped server-side.
 
-- `octant_agents` `delegate` may start one helper at any guardrail level up to its parent's: Plan, Ask first, Accept edits, Auto or Full access. A higher one is refused before anything starts, a Plan helper gets no shell, Git or network, and under an Auto parent the helper keeps the parent's reviewer: Auto there is the parent's own grant and follows it down, and Accept edits starts wherever the parent is at Auto, neither recording a reviewer. Only Auto under Full access records one, the person's Auto reviewer, Shield on a helper's session, ranking it at Auto at every later check; it, and a Retry, Resume or follow-up of it, is refused with `reviewer-unavailable` where that reviewer cannot review the helper on its own runtime. A sandboxed Full access parent gives its helpers Accept edits at most, Strict holds a Work parent's helpers at Ask first, and a remote helper takes no level (maintainer decisions, 2026-12-07 and 2026-12-08). Owner: [Agent runs](agent-runs.md#child-run-authority).
+- `octant_agents` `delegate` starts a helper at any level up to its parent's (Plan, Ask first, Accept edits, Auto, Full access); higher levels refuse up front and Plan helpers get no shell, Git or network. Under an Auto parent, Auto and Accept edits helpers inherit the parent's reviewer without recording a separate one. Only Auto under Full access records the person's Auto reviewer (Shield on the helper), refusing start, Retry, Resume or follow-up with `reviewer-unavailable` if that runtime cannot be reviewed. Sandboxed Full parents cap helpers at Accept edits, Strict caps Work helpers at Ask first, and remote helpers take no level (maintainer decisions, 2026-12-07 and 2026-12-08; [Agent runs](agent-runs.md#child-run-authority)).
 - Code children require a verified isolated worktree receipt. A transport that cannot carry app-managed tools fails the start rather than dropping the tool.
 - A child inherits its parent's Octant tools by default, each rebuilt for its own run, workspace and level and checked on every call against the parent's live grant. It never gets a tool its parent was not offered or its parent's window or identity, keeps every approval the lead would need, gets none that asks where nobody can answer, and stops what it started when its run ends or loses its grant. Tools that act for the thread itself are not inherited (maintainer decision, 2026-11-17). Detail: [Agent tools: Child runs](agent-tools.md#child-runs).
 - Under Strict a source turn sends at most three thread messages, a count Settings › Limits changes; outside Strict there is no limit ([Octant's own limits become settings](#octants-own-limits-become-settings)).
@@ -2683,7 +2699,7 @@ Each thread surface names one action that reads it and a separate action that ac
 
 Not built yet:
 
-- Terminal, Canvas and file preview views on the phone: it fills the conversation, the Browser and, in a Code thread, the Simulator (`threadSurfacePresentation.ts`), so it does not offer the others.
+- Terminal, Canvas and file preview as views that replace the conversation on the phone. The phone already offers a Project terminal sheet and native file preview. Its conversation switcher offers Browser and, in Code, Simulator.
 
 Status: Partly built. Detail: [Architecture: Security and authority, Remote clients](remote-client-authority.md#remote-client-authority-and-pairing).
 
@@ -2900,7 +2916,11 @@ An agent in a Code or Work thread can ask the person for a secret in a private c
 - Outside Strict, native Browser 1Password fill collapses item selection, top-frame form review, and grant+fill into one reviewed **Fill login** action (falling back to **Allow without filling** when no password form is visible yet); Strict keeps separate review, allow, form review, fill, and submit steps (maintainer decision, 2026-12-09).
 - 1Password browse exposes OTP fields with `?attribute=otp` (fetching live codes rather than the `otpauth://` seed, refusing arbitrary query parameters) and every `?attribute=otp` answer (including remembered) forces fresh-each-use with no file on disk; interactive coordinator/worker turns and attended Code/Work children outside Plan may request thread secrets with child secrets strictly isolated to the child run id (maintainer request, 2026-12-09).
 
-Status: Built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
+Not built yet:
+
+- Listing and answering the card in the desktop app when viewing another computer's Code thread. The paired browser and phone have this path, but the desktop connection refuses the card request.
+
+Status: Partly built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
 
 ### Account usage reads
 
@@ -2913,6 +2933,7 @@ Plan limits that a provider reports only from an account endpoint are read with 
 
 Not built yet:
 
+- Fresh readings from directly paired computers in the desktop Limits view. Its connection refuses the plan-limit read, so those accounts cannot contribute a fresh segment.
 - The hub's merged view of its spokes' readings, and the history totals the Usage item covers: the spoke's read is built, the hub side is not.
 
 Status: Partly built. Detail: [Architecture: Security and authority](provider-registry.md#provider-sign-in-and-account-usage) and [Settings: Models, providers, and skills](settings.md#models-providers-and-skills).
@@ -2936,7 +2957,7 @@ Each artifact replica entry is signed by a per-host device signing key, and memb
 
 Not built yet:
 
-- The paired-device interface for store setup, joining, revoking and leaving: a follow-up; server policy already admits the device.
+- The phone has no controls for store setup, joining, revoking or leaving. A browser paired as the host's person has them in Settings › Sync.
 
 Status: Partly built. Detail: [Architecture: Security and authority](artifact-replica-sync.md#replica-membership-and-endpoints) and [Artifact replica sync](artifact-replica-sync.md).
 
@@ -3022,8 +3043,8 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - A transcript row that shows only on hover (a message's time and Copy, an older reply's actions) stands in the 20px between rows instead of adding to it, so a message sits near its reply (maintainer request, 2026-11-30).
 - The interface is soft and flat: only what floats casts a shadow, and pointing, focusing and pressing answer in the same frame. In the desktop app no text sits on a fill that only a blur makes readable, so a float there is 96% with no blur in every window state, macOS full screen included; an SVG backdrop frost for strong glass was not drawn in the packaged app on macOS 27, where about a third of the text behind a 66% float came through (2026-11-29). Over the application ground, running text keeps its own surface ([Application ground](application-ground.md)).
 - Window transparency uses the platform's own material behind a simple Transparency scope (`Off`, `Sidebar`, `Window`) and Opacity slider (`45%`–`90%`), never a CSS blur ([DESIGN.md: Translucency](../../DESIGN.md#translucency), maintainer request 2026-12-07). `Sidebar` lets the desktop show only behind the icon rail and sidebar while keeping the workspace sheet solid; `Window` extends translucency to the whole window. On macOS 26+ it uses Liquid Glass (`NSGlassEffectView`) through Octant's signed AppKit module (falling back to sidebar vibrancy on older macOS); Windows 11 22H2+ draws Mica; older Windows and Linux stay opaque. Reduce transparency, increased contrast and thermal pressure keep the window opaque.
-- The window is one ground with one sheet on it, and no bar or rule runs across its top (maintainer decision, 2026-12-02). The rail and the list stand on the ground with nothing round them and one hairline after the rail, from its first face's top to its last face's foot (2026-12-03; full height until 2026-12-09, from y 34 until 2026-12-10); while the sidebar shows, the stage (thread, dock) is one rounded sheet inside the window's edges, and its columns' headers are its top row, on the line where a packaged Mac window draws its buttons (measured; maintainer decision, 2026-12-03). Under Glass the ground is the coat and nearly all of the window's one veil, so the list stays nearly as legible as in one panel with the stage, and the sheet lays the veil's last small step (2026-12-03); reduced transparency and increased contrast keep the opaque tones, increased contrast its strong line ([DESIGN.md: Window frame](../../DESIGN.md#window-frame), [Translucency](../../DESIGN.md#translucency)).
-- The shell has two header heights: 32px for every header on the sheet (a pane's title row, a tile bar, a tool's own row, the bottom panel's toolbar) and 44px for one off it, and the window row is 34px, the sheet's 2px inset and one header. A pane bar has no fill, header rules share one y, each column's leading divider runs from the sheet's top to its bottom, and a tile bar that would hold only a More menu whose entries are also on the tool's own context menu is not drawn. A header's end controls never cross its pane's edge: the title gives way to a floor of about six characters, a mark or chip the handle would cut is not drawn, then the Project actions' menu drops its word and stays as a 28px icon button. Every header control is a 28px ghost icon button with a 16px glyph (2026-12-08, the glyph one size down on 2026-12-09; [Workspace: Shell grid and thread header](workspace.md#shell-grid-and-thread-header), [DESIGN.md: Heights](../../DESIGN.md#heights)).
+- The window is one ground holding one sheet, with no bar or rule across its top (maintainer decision, 2026-12-02). The rail and list sit directly on the ground with one hairline after the rail spanning its faces (2026-12-10); while the sidebar is open, the stage is one rounded sheet whose column headers align on the macOS traffic-light row (2026-12-03). Under Glass, the ground carries the coat and most of the window veil so the list matches the stage in legibility, with the sheet adding the final veil step; reduced transparency and increased contrast keep opaque tones and strong borders ([DESIGN.md: Window frame](../../DESIGN.md#window-frame), [Translucency](../../DESIGN.md#translucency)).
+- The shell uses two header heights—32px on the sheet (pane title, tile bar, tool bar, bottom panel) and 44px off it—plus a 34px window row, with unfilled pane bars, aligned header rules, full-height column dividers, and no redundant More-only tile bars. Header end controls never overflow a pane: titles shrink to a ~6-character floor, clipped chips hide, and Project actions collapse to a 28px icon button. Header controls are 28px ghost icon buttons with 16px glyphs (maintainer decisions, 2026-12-08 and 2026-12-09; [Workspace: Shell grid and thread header](workspace.md#shell-grid-and-thread-header), [DESIGN.md: Heights](../../DESIGN.md#heights)).
 - The bottom panel's and the side panel's toggles draw 16px outlines, the bottom panel and the right panel, in both states; the pressed face and the control's name say whether the panel is shown. The bottom outline is the family's 20px drawing fitted to 16, replacing the two rows drawn from 2026-12-09. A Canvas's Open to the side draws the same right panel at 16, so no control draws 20 (maintainer decisions, 2026-12-09 and 2026-12-10). The Environment button and tab draw a toolbox; the tower stays the computer ([DESIGN.md: Icons](../../DESIGN.md#icons)).
 - Hide or Show sidebar, Back and Forward are one cluster the window places at the top-left in both sidebar states. Row 1 of the sidebar head pairs the mode switch on the left with primary actions on the right, Row 2 holds full-width search, and Row 3 holds borderless project-view pills and filter controls; default Activity thread rows use a crisp two-line layout (title + state/time, then project + branch/carries + provider) with borderless selection wash. While the sidebar is hidden, Search and New thread follow Forward without a mode switcher, and the workspace runs flush to the top edge (`--octant-panel-gap-top: 0px`) on the same seamless ground as the rail parted only by the vertical rail hairline (maintainer request, 2026-12-11). Detail: [Workspace: Icon rail and window controls](workspace.md#icon-rail-and-window-controls).
 - A floating surface (menu, popover, select, dialog, the Settings sheet, palette, toast) wears the in-page card's one hairline outline, stronger under increased contrast, and its shadow is only the drop: no white ring and no lit top line, with Glass on or off (maintainer request, 2026-12-09: menus and popovers "still had glass" beside the cards). The activity picture-in-picture and a composer notice wear the same outline over their own drop, Zen's panes and bars wear it at the ink's 20%, and no surface draws a lit inner line, under Glass or not ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
@@ -3032,7 +3053,7 @@ Octant looks like a calm, colourful workbench. Colour is the default and grey is
 - Three large surfaces move on a short, damped spring written in CSS `linear()`, with no motion library: a dialog and Settings' sheet settling into place, and the sidebar sliding open or shut. Nothing else takes it, small controls stay in the 100 to 200ms band, and the system's Reduce motion and Octant's own setting each turn it off (maintainer decision, 2026-11-28, to continue with motion).
 - A placeholder holds its box until its content paints, and a later read keeps what is drawn until the fresh answer lands. There is one scrollbar and one picker-row recipe, declared once.
 - A sentence says what the person waits for, what happened or what to do next, never the mechanism, held by a contract test (maintainer request, 2026-11-25). Copy says "this Mac" only when the host reports macOS.
-- The phone app is drawn with the platform's own parts (maintainer decision, 2026-11-24): the system tab bar, icons only (named in the bar on an iPad, floating glass on iOS 26+, shrinking as a list or a thread scrolls, and Material 3 navigation bar with explicit light/dark glyph tints on Android); on iOS 26+ navigation bars without a fill of their own so the system's scroll edge effect shows (the hard edge under a place's name), a screen's actions past the first in one system menu, and a 44-point Liquid Glass close button on sheets; a native stack per place with predictive back on Android; the system sheet, menu, alert/dialog, segmented control and filter chips on both iOS and Android (`Theme.Material3.DayNight.NoActionBar`, edge-to-edge drawing, `@expo/ui/community/menu` and `@expo/ui/jetpack-compose`); and every text style following the system text size. A picture ground and glass panels are Appearance choices behind content only.
+- The phone app uses native platform primitives (maintainer decision, 2026-11-24): icon-only system tab bar (labelled on iPad, scrolling floating glass on iOS 26+, Material 3 nav bar with explicit light/dark tints on Android), unfilled iOS 26+ nav bars with scroll-edge effects, overflow actions in one system menu, 44pt Liquid Glass sheet close buttons, native stacks per place with Android predictive back, system sheets/menus/alerts/segmented controls/filter chips on both OSes, and dynamic system text sizing. Picture grounds and glass panels stay behind content ([mobile design system](../../apps/mobile/design-system/README.md)).
 - Android is Material. Its corners are one scale of its own, larger than the desktop's as a touch control is (a mark 4, a control or row 10, a container 16, a person's message or what floats 22, a sheet 30; maintainer request, 2026-11-30), and it keeps the hues of the phone's thread counters and the transcript recipe.
 - Code in a reply and in the Review diff is drawn in syntax colours with Shiki's grammars on its JavaScript regex engine (approved dependency, 2026-11-26), the Project terminal draws the shell's screen with Octant's own emulator and native text, composers support hardware Return-to-send / Shift-Return newline, explicit clipboard image paste, and `@` file mentions through existing forwarded routes, and thread/files previews open through native iOS Quick Look (`QLPreviewController`), Android's system viewer (`FileProvider` + `ACTION_VIEW`), and a full-screen native image viewer ([mobile maturity](mobile-maturity.md)). Built on iOS and Android; physical-device passes stay on the maintainer's live device checks.
 - The phone app’s text is in the system font on iOS and DM Sans on Android, bundled at the scale's four weights (maintainer decision, 2026-11-30); controls Android draws itself keep the system's font.
@@ -3072,7 +3093,7 @@ There is one runtime theme authority and one owned control layer. Feature code p
 - Radio groups, listboxes, and comboboxes share one keyboard and roving-tabindex model through `OctantRadioGroup`, `OctantListbox`, and `OctantCombobox`, held by `ui:check`.
 - A visual check in CI fails a pull request that changes a key screen; the `design change` label passes it, and a person commits the new pictures; CI never pushes (maintainer request, 2026-11-18).
 
-Status: Built. Detail: [DESIGN.md: Source of truth and CSS layers](../../DESIGN.md#source-of-truth-and-css-layers), [Enforcement](../../DESIGN.md#enforcement), [Spacing](../../DESIGN.md#spacing), [Menus](../../DESIGN.md#menus), [Components](../../DESIGN.md#components), [Lists and rows](../../DESIGN.md#lists-and-rows) and [Component gallery](../../DESIGN.md#component-gallery).
+Status: Built. Detail: [DESIGN.md: Layers](../../DESIGN.md#layers), [Enforcement](../../DESIGN.md#enforcement), [Spacing](../../DESIGN.md#spacing), [Menus](../../DESIGN.md#menus), [Components](../../DESIGN.md#components), [Lists and rows](../../DESIGN.md#lists-and-rows) and [Component gallery](../../DESIGN.md#components).
 
 ### Portable design tokens
 
@@ -3095,7 +3116,7 @@ Every list, board, reader and preference page is one `Surface`. Settings groups 
 - A Settings row says what it does in one sentence, with the rest behind its More; a cost, data leaving this computer or an effect that cannot be undone stays in the sentence, and a value control names its default once the value differs (maintainer decisions, 2026-11-25).
 - A page shows its own outline while it loads, and background refresh keeps loaded controls and drafts in place.
 
-Status: Built. Detail: [DESIGN.md: Page shell](../../DESIGN.md#page-shell), [Settings layout](../../DESIGN.md#settings-layout), [Empty, loading, and whole-window states](../../DESIGN.md#empty-loading-and-whole-window-states), [Settings: Settings sheet](settings.md#settings-sheet), [Groups and pages](settings.md#groups-and-pages) and [Settings stability](settings.md#settings-stability).
+Status: Built. Detail: [DESIGN.md: Page shell](../../DESIGN.md#page-shell), [Settings page](../../DESIGN.md#settings-page), [Empty, loading, and whole-window states](../../DESIGN.md#empty-loading-and-whole-window-states), [Settings: Settings sheet](settings.md#settings-sheet), [Groups and pages](settings.md#groups-and-pages) and [Settings stability](settings.md#settings-stability).
 
 ### User profile
 
@@ -3159,7 +3180,7 @@ A new window, its background and its drafts behave predictably.
 - A new-task composer keeps its identity while its Project changes; a refused binding keeps the prior authorized Project and the draft. A failed first turn returns its text to the composer with the reason.
 - Closing a file tab, the Files tool, its thread or the window checks for unsaved Code Files edits, even when Files is hidden; Save must succeed to continue.
 
-Status: Built. Detail: [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel), [File editing](workspace.md#file-editing), [Application ground](application-ground.md), [Custom grounds](custom-grounds.md), [DESIGN.md: Home with the drawn ground](../../DESIGN.md#home-with-the-drawn-ground), [Thread view: Transcript](thread-view.md#transcript) and [Thread view: Draft continuity and composer notices](thread-view.md#draft-continuity-and-composer-notices).
+Status: Built. Detail: [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel), [File editing](workspace.md#file-editing), [Application ground](application-ground.md), [DESIGN.md: Home with the drawn ground](../../DESIGN.md#home-with-the-drawn-ground), [Thread view: Transcript](thread-view.md#transcript) and [Thread view: Draft continuity and composer notices](thread-view.md#draft-continuity-and-composer-notices).
 
 ### Usage reading and provider marks
 
@@ -3317,9 +3338,9 @@ The dock is contextual: it follows the active pane's thread and Project, and nev
 
 - Each thread keeps its own open tools; a tool with no valid subject shows an unavailable state.
 - A start screen has no side panel, no bottom panel and no controls for them, and a request made there is dropped (maintainer request, 2026-11-18). A draft's Environment is the one exception: its button, at the end of the draft's header, and its card say where the thread will start and are drawn by the draft, not the side panel (maintainer decision, 2026-12-05).
-- Environment floats over the focused thread's top-right corner, 308px wide, never a tab beside tools; its button ends the thread's header. Five plain groups read in work order (Where, Changes with file and ahead counts from one status read, thread-only Pull requests with All pull requests and review settings in its `…` menu, Running with Local servers, Computer use and Agents, and Context) with quiet dividers and no inner cards or folds (maintainer decision, 2026-12-06). No title row: Pin and Close end the Where caption row; 28px rows end on one content edge; a menu row ends in a 12px chevron, a tool row has none; Open in is a row whose label opens the last-chosen application and whose chevron lists the rest (2026-12-10); floating, the thread's column gives way by the pane's width, never under 360px: a pane under about 710px gives none and the card lies over it, and a pinned card docks only from 709px (2026-12-08; floor 2026-12-09; [Environment tool](workspace.md#environment-tool)).
+- Environment floats at the focused thread's top-right (never a tool tab), triggered at the header's end, with five divider-separated groups in work order—Where (ending with Pin/Close), Changes, thread-only Pull requests (with `…` menu), Running (Local servers, Computer use, Agents), and Context—and no inner cards, folds or title row (maintainer decision, 2026-12-06). Its Open in row opens the last-chosen app and lists the rest via chevron (2026-12-10); floating, the thread column yields down to a 360px floor, and pinning docks only at >=709px (2026-12-08 and 2026-12-09; [Environment tool](workspace.md#environment-tool)).
 - Environment's button never shows a side panel the person hid: pressed while the panel is hidden, it opens the card alone, though the panel holds tools, and closing the card leaves the panel hidden. The panel comes back on its own toggle, a tool's button or something that opens a tool (maintainer report, 2026-12-09; [Tool lifecycles](workspace.md#tool-lifecycles)).
-- Tools beside a thread are tabs in one side panel: the Browser is one tab whose pages are a row under its address bar, shown with two or more pages, and closing it closes every page with no question (maintainer decision, 2026-12-10); each Terminal session and opened pull request (`#N`, leaving Review for local diff review; maintainer decision, 2026-12-06) gets its own tab, with `+` and the empty panel's launcher listing every tool (letters for six; B adds a Browser page). A tab moves to the bottom panel and back, and the panel splits in two side by side, never with two pages of the Browser together (maintainer decision, 2026-12-05). Environment stays at the header's end; the bottom-panel (left) and side-panel (`Mod+Shift+B`, right) toggles sit there when hidden and move to the open side panel bar's trailing edge (maintainer decision, 2026-12-06); Project actions stand in the header. A pull request opened as a tab works with or without a thread in view.
+- Tools beside a thread live as tabs in one side panel: Browser is one tab with a multi-page row under its address bar (closing it closes all pages; 2026-12-10), while each Terminal and opened PR (`#N`, leaving Review for local diffs; 2026-12-06) gets its own tab, with `+` and the empty launcher listing all tools. Tabs move between side and bottom panels and split side by side (never two Browser pages together; 2026-12-05). Panel toggles sit at the header's end when hidden and move to the open side-panel bar's trailing edge (2026-12-06); Project actions stay in the header, and PR tabs work with or without a thread in view.
 - The side panel's bar ends with Maximize panel, before the panel toggles, while a tool is open: it covers the thread column, the bottom panel and Environment's card, keeps the sidebar, and is never stored. Restore, Show bottom panel, Hide side panel, another thread or a reader, the last tool closing, and a narrow window each end it; the narrow sheet has no button, and there is no shortcut (maintainer decision, 2026-12-10; [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel)).
 - Each Browser page keeps the page it opened or was given, and only the thread's shared page, the one the agent's Browser tool uses, is shown in at most one page. A page names itself to the dock as soon as the host opens it, and the dock waits for pages still opening, so the host's announcement of that page opens no second page (maintainer decision, 2026-12-04). Detail: [Workspace: Right dock and bottom panel](workspace.md#right-dock-and-bottom-panel).
 - A native Browser page leaves the window only while a menu, popover or dialog actually overlaps it, a drag holds the pointer or a backdrop covers the window, and while it is away the pane shows the page's last picture, a display-only capture from the window's own host (maintainer decision, 2026-12-05).
@@ -3374,7 +3395,7 @@ Agents may propose routines and delegate work, but only the thread's agent start
 
 Not built yet:
 
-- Stop for a provider-started subagent on Codex and ACP agents: those drivers have no `stopChildAgent` and report it unsupported; Claude and OpenCode have it.
+- Upstream limit (Codex, ACP): stopping a provider-started subagent is unavailable because Codex app-server and the ACP protocol expose no `stopChildAgent` RPC; Claude Code and OpenCode support it.
 
 Status: Partly built. Detail: [Workspace: Routines](workspace.md#routines), [Subagents](workspace.md#subagents) and [Environment tool](workspace.md#environment-tool).
 
@@ -3392,7 +3413,7 @@ Work and Code have server-authoritative boards. Chat has none, and an agent cann
 - A sidebar row's third line reads as counted marks, the first pull request, its stack's size, and one issue chip with the thread's issue and how many other issues it wrote to ("OCT-7 +2"; one chip since 2026-12-07), all from the navigation entry with no forge or tracker call (maintainer decision, 2026-11-26).
 - A row's details card names at most five issues with the rest counted, as facts: those the thread is linked to first, marked Linked, then the others it wrote to, one line for an issue that is both, from the navigation entry with no forge or tracker call (maintainer decision, 2026-11-26).
 - A person's journaled unlink wins over all linking evidence (maintainer decision, 2026-11-24). A routine and an agent grant may not unlink; a device may as [Paired devices act as the person](#paired-devices-act-as-the-person) allows (maintainer decision, 2026-11-25).
-- Stacks are derived from the cached snapshot and never ask the forge (maintainer decision, 2026-11-25).
+- Stacks are derived from the cached snapshot and never ask the forge (maintainer decision, 2026-11-25). The phone's pull request detail shows the layers and offers Merge stack on the bottom layer.
 - A Project's pull requests live on its repository's GitHub host; a signed-out host quiets its own Projects alone, and a recognised host with no usable `gh` profile is connected and signed out, its view naming `gh auth login --hostname HOST`. Links open on that host, and none points at github.com before the host is known. A fork's remotes on one GitHub host keep the Project on that host. A Project whose remote names a host that does not connect asks no forge at all and is named in no sign-in line (maintainer decision, 2026-12-07). Detail: [Pull requests: Forge host](pull-requests.md#git-and-pull-requests).
 - Line notes are window-local and sent to a linked Code thread as one ordinary follow-up; nothing is posted to GitHub (maintainer decision, 2026-11-21). Notes on a pull request whose author is not the signed-in `gh` login, or is unreadable, mark the thread as having read outside content.
 - Every pull request row, chip, hover card, tile, inline mention and page header shares one `OctantContextMenu` right-click (and `…`) menu: Open in side panel (`#N` tab), Open as a tab (standalone `code-pr` tab), Open in Browser (disabled only in Chat), Open in system browser, Copy link, and Unlink from thread when linked in view (maintainer decision, 2026-12-06).
@@ -3403,7 +3424,7 @@ Not built yet:
 
 - Pull request and issue references from the OpenCode, ACP and Pi adapters: only the Claude and Codex adapters report them.
 - The host in the details card: deferred.
-- Stacks on the phone, on board cards and in the Project's list in Environment: deferred.
+- Stacks on board cards and in the Project's list in Environment: deferred.
 
 Status: Partly built. Detail: [Workspace: Boards and integrations](workspace.md#boards-and-integrations), [Pull requests and issues](workspace.md#pull-requests-and-issues) and [Sidebar](workspace.md#sidebar).
 
@@ -3952,7 +3973,10 @@ On macOS a site signs in with a passkey on any Browser page, whoever drives the 
 - Octant's Keychain group serves every Browser page with Touch ID once a signed Stable build's provisioning profile authorizes it; only Browser sessions get the account choice, so Octant's own window cancels a discoverable sign-in.
 - Where the profile grants Apple's browser passkey entitlement, a Stable window's top page uses the system passkey sheet through a top-frame bridge the main process admits; other frames and Nightly-shown pages keep Octant's group. The admission rules mirror the browser's and the WebAuthn standard's own and add no Octant limit.
 - macOS only; Windows leaves passkeys to the system. Clearing a profile may leave its passkeys in the Keychain.
-- Not built: turning it on in a release, which waits for the maintainer's provisioning profile, Apple's entitlement and live checks; removing a profile's passkeys.
+
+Not built yet:
+
+- Turning passkeys on in a release (waits for the maintainer's provisioning profile, Apple's entitlement and live checks) and removing a profile's passkeys.
 
 Status: Partly built. Since: 2026-12-09. Detail: [Browser profiles: Passkeys](browser-profiles.md#passkeys) and [Release engineering: Stable artifacts and signed feeds](release-engineering.md#stable-artifacts-and-signed-feeds).
 
@@ -3978,7 +4002,7 @@ A key provider's artifact publishing is off for every account until the person e
 
 Not built yet:
 
-- Changing the switch from a paired device: today only the host's own window changes it.
+- The phone has no account switch for hosted artifacts. A browser paired as the host's person can change the switch. See [Hosted artifact publishing](#hosted-artifact-publishing).
 
 Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code](provider-runtimes.md#claude-code) and [Model endpoints: provider artifacts](model-endpoints.md#claude-artifacts).
 
@@ -3986,12 +4010,12 @@ Status: Partly built. Since: 2026-10-28. Detail: [Provider runtimes: Claude Code
 
 Claude Code's experimental Code Mode is available as an account-level opt-in in Octant on Claude Code 2.1.330 or later, without spoofing `CLAUDE_CODE_ENTRYPOINT` or lifting Octant's telemetry guards (maintainer request, 2026-12-09).
 
-- An account's `codeMode` switch (`set-claude-code-mode`, off by default, changeable by the host's own person at a local window or Full-paired device, refused for gateway accounts) passes `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on eligible Work/Code launches outside Plan and Strict (including Full access with a kept sandbox, where `REPL` runs outside the kept command sandbox; maintainer decision, 2026-12-10) and suppresses ineligible local/SSH launches with `=0`. Every launch registers a dedicated `REPL` `PreToolUse` matcher (`onFailure: "block"` on 2.1.317+); outside Strict, `REPL` follows Claude's own rules with redacted code previews on asks and Full-access native `ask`-rule grants, in-place Plan waits for next turn, and `2.1.339+` resumes with ordinary tools (`< 2.1.339` refuses `stale-resume`); a resume Claude Code itself refuses (`code_mode_refusal`) fails as `stale-resume`.
+- The per-account `codeMode` switch (`set-claude-code-mode`, off by default; local window or Full-paired device only; refused for gateway accounts) sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag `settings.env` on eligible Work/Code launches outside Plan/Strict (including kept-sandbox Full access, where `REPL` runs outside the kept sandbox; 2026-12-10) and `=0` on ineligible local/SSH launches. Every launch registers a `REPL` `PreToolUse` matcher (`onFailure: "block"` on 2.1.317+); outside Strict, `REPL` follows Claude's rules with redacted previews, in-place Plan takes effect next turn, and `2.1.339+` resumes with ordinary tools (older builds or `code_mode_refusal` fail as `stale-resume`).
 - Octant adds no separate terminal mode for it; a provider terminal opens Claude Code's own interface with the thread's launch environment (maintainer decision, 2026-11-21).
 
 Not built yet:
 
-- Surfacing `REPL` JavaScript blocks, Code Mode activation status, and inner `toolu_cc_*` parent correlation in the thread view: the Agent SDK does not yet expose them on its message stream or init payload.
+- Upstream limit (Claude Agent SDK): surfacing `REPL` JavaScript blocks, Code Mode activation status, and inner `toolu_cc_*` parent correlation in the thread view is unavailable because `@anthropic-ai/claude-agent-sdk` does not expose them on its message stream or init payload.
 
 Status: Partly built. Since: 2026-11-14. Detail: [Provider runtimes: Code Mode](provider-runtimes.md#code-mode) and [Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode).
 
@@ -4177,17 +4201,13 @@ Status: Built. Detail: [Device workbench: Open URL](device-workbench.md#open-url
 
 ### Managed device tools and the Android emulator
 
-The streaming tools behind the device panes are vendored, pinned and integrity-verified, and run unconfined under Octant's signed identity with an allowlisted environment. The Android emulator is a separate dock destination and tool.
+The device panes use vendored, pinned, integrity-verified streaming tools. The desktop runs them with an allowlisted environment in a device-scoped sandbox, Seatbelt on macOS or Bubblewrap on Linux. If it cannot prepare the sandbox, the pane keeps its native fallback. The Android emulator is a separate dock destination and tool.
 
 - Updates are off by default and activate only while idle, after a smoke launch; a failed release keeps the previous one.
 - The tools receive no provider keys, tokens or broker credentials. Octant installs only a checkout-relative APK and never stops the shared debug-bridge server.
 - Emulators cold boot by default; snapshot boot is a setting (maintainer request, 2026-11-12). Shutdown is approval-gated.
 
-Not built yet:
-
-- A confinement profile for the managed tools: not written yet, so they run unconfined.
-
-Status: Partly built. Detail: [Device workbench: managed device tools](device-workbench.md#managed-device-tools), [Android](device-workbench.md#android) and [boot](device-workbench.md#boot-from-the-android-pane).
+Status: Built. Detail: [Device workbench: managed device tools](device-workbench.md#managed-device-tools), [Android](device-workbench.md#android) and [boot](device-workbench.md#boot-from-the-android-pane).
 
 ### The phone is a remote client
 
@@ -4254,7 +4274,7 @@ Android gets internal builds of the same remote client by link. Public store pre
 
 Not built yet:
 
-- The Android build and device pass: waiting on the maintainer.
+- Delivery of the signed internal Android APK and its device pass still require the maintainer. The internal build workflow and EAS profile exist.
 - Store listing and submission: separate maintainer actions.
 
 Status: Partly built. Since: 2026-10-26. Detail: [Mobile maturity: Android](mobile-maturity.md#phase-b-android-internal-builds-of-the-same-client) and [public stores](mobile-maturity.md#phase-e-public-store-distribution).
@@ -4339,10 +4359,14 @@ A person's hub may open one narrow public entrance, through a front the person c
 - Phone push goes directly from any host (or a hub for spokes that grant Push) to Apple and Google with the person's own credentials ([Phone push notifications](#phone-push-notifications)).
 - The paired-device relay is built on the server. The hub admits only a key the host listed and signed for its challenge, the host serves the tunnel as its own listener, lets a relayed request reach only the routes a paired device uses with its session and refuses the rest, including any target that resolves elsewhere (`relayed-admin-refused`), at most 32 tunnels on the hub and on each host, open relays end when the switch, the hub role, a pause, or that device's permission goes, and a revoked device leaves the hub's list at once; the host's person allows each device from the CLI or Settings › Public entrance, where the hub's window also holds the switch.
 - The apps have a per-host relay choice, off by default. The desktop and phone relay only when it is on, the device holds the relay address, and the direct connection failed before sending anything; the device learns the address only at home, from the authenticated `GET /api/remote/relay-address` that each host answers from what the hub named over the signed hub link and that the relay refuses; the desktop window signs only the exact relay admission text, and the phone's own pinned TLS runs inside the relay.
-- Not built yet: WebSocket routes inside a relay, and a relay through a standby. See [paired-device relay](hub-and-spokes.md#public-entrance).
 - Visitor text and webhook payloads are outside content and never instructions or grants.
-- Built: visitor links for Code, Chat and Work threads from `octant hub visitor`: the spoke signs each grant and decides every fetch, the hub keeps only grants the roster's key signed and checks the browser's proof, the link binds to the first browser, and the viewer page renders the redacted messages as text. The window offers Share with visitor on the Computer card of a thread's Environment tool, with the thread's Requests and Send and Dismiss in that dialog and in Settings. The window and the command give the whole link once the hub a spoke joined has named its public origin over the signed hub link, and the path until then. Not built yet: a Request card inside the transcript, step titles in the projection, and Send posting into the thread (it taints the thread and hands the person the framed comment).
+- Built: visitor links for Code, Chat and Work threads from `octant hub visitor`: the spoke signs each grant and decides every fetch, the hub keeps only grants the roster's key signed and checks the browser's proof, the link binds to the first browser, and the viewer page renders the redacted messages as text. The window offers Share with visitor on the Computer card of a thread's Environment tool, with the thread's Requests and Send and Dismiss in that dialog and in Settings. The window and the command give the whole link once the hub a spoke joined has named its public origin over the signed hub link, and the path until then.
 - Built: the separate loopback listener and its closed route table, the switch and the Funnel front in Settings and `octant hub public`, Pause and the end of the hub role closing it, a member forwarding to the hub, and a front on another machine: the entrance binds the hub's Tailscale address with its Tailscale certificate and serves only the Tailscale front addresses listed with `octant hub public fronts`. A real Funnel URL reached from mobile data is a maintainer check.
+
+Not built yet:
+
+- WebSocket routes inside a relay, and a relay through a standby ([paired-device relay](hub-and-spokes.md#public-entrance)).
+- Visitor links: a Request card inside the transcript, step titles in the projection, and Send posting into the thread (tainting the thread and handing the person the framed comment).
 
 Status: Partly built. Since: 2026-11-26. Detail: [Hub and spokes: public entrance](hub-and-spokes.md#public-entrance), [failover](hub-and-spokes.md#the-public-entrance-during-failover) and [decisions](hub-and-spokes.md#decisions).
 
@@ -4354,13 +4378,14 @@ Credentials and work move between spokes only by explicit, narrowed, journaled a
 - Delegated work is clamped to the smaller of the peer grant and the receiving spoke's own Project authority.
 - After a thread has read outside content, handing work to another computer follows the same-computer helper rule: Full access does not refuse it, below Full access it needs the person's one `delegation` standing answer, and Plan refuses it (maintainer decision, 2026-11-13).
 - A member takes delegated Code work into every active Code Project (maintainer decisions, 2026-11-19 and 2026-12-08). A Project its person marked keeps the delivery target they confirmed; any other delivers the delegated branch, made from its default remote and base branch. The receiving thread is outside content from its first turn and moves only under a Full access grant.
-- A helper on another member runs at the level the agent names, else the parent's, at most the parent's own and the sender's grant there; a named level above either is refused, never run lower, the grant's read from what the member says its agents may do there, and every refusal from the member reaches the agent in one sentence; Strict on the receiving Project keeps it at asking first. The agent may name a provider, model and reasoning level, sent as the provider's kind and run on the first enabled provider of that kind in the member's own order whose catalog holds the model and whose Project policy allows it, a grant that names its provider profiles keeping it on the Project's default provider (maintainer decision, 2026-12-09), and a Code helper may name no Project, which goes to the member's one Code Project bound to the same repository (maintainer decision, 2026-12-07; [Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+- A helper on another member runs at the agent's named level (else the parent's), capped at both parent and sender grant levels; higher named levels refuse in one sentence rather than downgrading, and Strict on the receiving Project holds it at Ask first. Named provider, model and reasoning level resolve by provider kind against the member's enabled order, catalog and Project policy (a profile-scoped grant stays on the Project default; maintainer decision, 2026-12-09). A Code helper with no Project named targets the member's sole Code Project bound to the same repository (maintainer decision, 2026-12-07; [Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
 - Provisioning offers land as proposals, auto-apply is off by default, and a routine always asks. The wake service and push sender are each off until turned on.
+- Code delegation has three-host coverage using a simulated child. A full run through the receiving Code runtime and a real-provider run remain verification steps.
 - Agents on one member act on another member's threads only under its `threadActions` grant, at most at the grant's level and, below Full access, only on threads they started there; they are not delegation and hand over no task (maintainer decisions, 2026-12-07 and 2026-12-08; [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
 
 Not built yet:
 
-- The three-host loopback smoke for a Code delegation: not yet exercised. A real-provider run is a maintainer gate.
+- The hub has no view of copied sign-ins and no **Remove everywhere** action. Each host keeps its own copy until it is removed there.
 
 Status: Partly built. Since: 2026-10-28. Detail: [Hub and spokes: shared sign-ins](hub-and-spokes.md#shared-sign-ins), [delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation) and [wake service](hub-and-spokes.md#wake-service).
 

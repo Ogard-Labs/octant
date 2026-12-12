@@ -38,8 +38,8 @@ every authority check, and the journal stay on this host; only the thread's
 hands are on the server.
 
 A person can also run Claude Code or Codex itself on the server, signed in
-there, with Octant's window on their own computer (designed, not built;
-[Providers running on the server](#providers-running-on-the-server)). And a
+there, with Octant's window on their own computer
+([Providers running on the server](#providers-running-on-the-server)). And a
 person who wants the server to be a full Octant computer adds it as a hub
 member over SSH, without visiting it
 ([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
@@ -628,7 +628,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
 
 Decided 2026-11-19 (maintainer): a person who does not want Octant installed
 on a server can still run Claude Code or Codex there, as the real CLI, with
-Octant's window on their own computer. Designed, not built.
+Octant's window on their own computer. This placement is available in Code Projects.
 
 - **How it runs.** Octant starts the provider's own process on the server
   over the Project's SSH connection, through a long-lived pipe with no

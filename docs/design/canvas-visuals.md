@@ -1,7 +1,7 @@
 # Canvas visuals
 
 This is the current specification for how a Canvas draws data, mockups, and
-designs. [DESIGN.md](../../DESIGN.md#data-visualisation) owns the shared visual
+designs. [DESIGN.md](../../DESIGN.md#colour-roles-and-surfaces) owns the shared visual
 language these blocks speak (palette roles, type, surfaces, focus), and
 [Workspace](workspace.md#tool-lifecycles) owns where a Canvas opens and how it
 behaves in a thread. Update this specification with an approved change,
