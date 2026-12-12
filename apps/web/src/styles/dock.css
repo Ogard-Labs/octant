@@ -204,6 +204,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: 0 1 auto;
 }
 
+.dock-tool-strip .dock-tool-strip__tab:has([role="tab"][aria-selected="true"]) {
+  flex-shrink: 0.25;
+}
+
 .dock-tool-strip .dock-tool-strip__tab > .content-tab__select {
   flex: 0 1 auto;
 }
@@ -224,7 +228,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    Browser beside a Terminal to be told apart by hovering; a long name gives
    way to an ellipsis instead, and the dock now opens wide enough for names. */
 .dock-tool-strip .dock-tool-strip__tab > .dock-tool-strip__select {
-  max-width: 10rem;
+  max-width: 14rem;
 }
 
 .dock-tool-strip__select > svg {
@@ -975,7 +979,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .side-panel-bar__tabs {
   height: auto;
   flex: 0 1 auto;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   padding: 0;
   background: transparent;
   box-shadow: none;

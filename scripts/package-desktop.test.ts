@@ -569,6 +569,7 @@ describe("desktop packaging boundary", () => {
       "apps/server/dist/server.mjs",
       "apps/server/dist/canvasExportWorker.mjs",
       "apps/server/dist/cloudMachineWorker.mjs",
+      "apps/server/dist/mediaToolWorker.mjs",
       "apps/server/dist/dbMaintenance.mjs",
       "apps/web/dist/index.html",
       "apps/web/dist/canvas-preview/canvas-preview.html",

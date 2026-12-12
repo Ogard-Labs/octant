@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
 import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import {
@@ -25,8 +26,14 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 export function wireRuntimeNetwork(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "journal" | "readProject" | "readProjects" | "readCodeThread" | "dataDirectory"
+    | "journal"
+    | "readProject"
+    | "readProjects"
+    | "readCodeThread"
+    | "readCodeThreads"
+    | "dataDirectory"
   >;
+  readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">;
   readonly toolEgressRules: Pick<ToolEgressRules, "projectRules" | "joinRecheck">;
   /** Octant Shield, for an unlisted host a runtime at Auto asks for. */
   readonly reviewer?: RuntimeNetworkReviewer;
@@ -66,7 +73,8 @@ export function wireRuntimeNetwork(input: {
     safeNetworks: safeNetworkStore,
     projectRules: (projectId) => toolEgressRules.projectRules(projectId),
     joinRecheck: (proxy) => toolEgressRules.joinRecheck(proxy),
-    resolveProject: (root) => resolveRuntimeProject(persistence, root),
+    resolveProject: (root) =>
+      resolveRuntimeProject(persistence, root, input.externalLinkedWorktrees),
     ...(input.reviewer === undefined ? {} : { reviewer: input.reviewer }),
     ...(input.threadTainted === undefined ? {} : { threadTainted: input.threadTainted }),
     enforced: platform === "darwin" || platform === "linux",
@@ -88,8 +96,11 @@ export function wireRuntimeNetwork(input: {
  * probe's home) gets the account default and no Project rules.
  */
 export function resolveRuntimeProject(
-  persistence: Pick<PersistenceService, "readProjects" | "readCodeThread">,
+  persistence: Pick<PersistenceService, "readProjects" | "readCodeThread"> & {
+    readonly readCodeThreads?: PersistenceService["readCodeThreads"];
+  },
   root: string,
+  externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">,
 ): string | undefined {
   let folder = root;
   try {
@@ -109,15 +120,54 @@ export function resolveRuntimeProject(
     }
   }
   let best: { readonly id: string; readonly length: number } | undefined;
+  const activeCodeProjects = new Map<
+    string,
+    { readonly canonicalRoot: string; readonly bindingRevisionId: string }
+  >();
   for (const project of persistence.readProjects()) {
     if (project.type === "chat" || project.lifecycle !== "active") continue;
     const bound = project.binding.canonicalRoot;
+    if (project.type === "code") {
+      const revision = project.bindingHistory?.at(-1)?.revisionId;
+      if (revision !== undefined) {
+        activeCodeProjects.set(String(project.id), {
+          canonicalRoot: bound,
+          bindingRevisionId: String(revision),
+        });
+      }
+    }
     if (folder !== bound && !folder.startsWith(bound.endsWith(sep) ? bound : `${bound}${sep}`)) {
       continue;
     }
     // The innermost bound folder wins when one Project's folder holds another's.
     if (best === undefined || bound.length > best.length) {
       best = { id: String(project.id), length: bound.length };
+    }
+  }
+  if (externalLinkedWorktrees !== undefined && persistence.readCodeThreads !== undefined) {
+    for (const thread of persistence.readCodeThreads()) {
+      if (thread.lifecycle === "archived") continue;
+      const project = activeCodeProjects.get(String(thread.projectId));
+      if (project === undefined || String(thread.bindingRevisionId) !== project.bindingRevisionId) {
+        continue;
+      }
+      const binding = externalLinkedWorktrees.loadSync(thread.checkoutId);
+      if (
+        binding === undefined ||
+        String(binding.projectId) !== String(thread.projectId) ||
+        String(binding.bindingRevisionId) !== project.bindingRevisionId ||
+        String(binding.repositoryId) !== String(thread.repositoryId) ||
+        binding.canonicalRepositoryPath !== project.canonicalRoot
+      ) {
+        continue;
+      }
+      const bound = binding.canonicalWorktreePath;
+      if (folder !== bound && !folder.startsWith(bound.endsWith(sep) ? bound : `${bound}${sep}`)) {
+        continue;
+      }
+      if (best === undefined || bound.length > best.length) {
+        best = { id: String(thread.projectId), length: bound.length };
+      }
     }
   }
   return best?.id;

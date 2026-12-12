@@ -300,7 +300,6 @@ import "./styles/shell.css";
 import "./styles/dock.css";
 import "./styles/panels.css";
 import "./styles/environment.css";
-import { threadMoveClientForBridge } from "./environment/threadMove/threadMoveClient";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
@@ -322,12 +321,7 @@ import {
 } from "./shell/firstPartyPluginsEffective";
 import { isSettingsSectionAvailable, isThreadBoardAvailable } from "./shell/contributionRegistry";
 import { useWhatsNewAfterUpdate } from "./settings/useWhatsNewAfterUpdate";
-import {
-  hubAdministrationOf,
-  pairedComputersOf,
-  type CodeDeepLink,
-  type OctantHostBridge,
-} from "./shell/hostBridge";
+import { pairedComputersOf, type CodeDeepLink, type OctantHostBridge } from "./shell/hostBridge";
 import { windowIdFromHostBridge } from "./host/windowIdFromHostBridge";
 import { openExternalUrl } from "./shell/openExternalUrl";
 import {
@@ -663,6 +657,7 @@ import {
 import { useDockReferences } from "./app/dockReferences";
 import { useDockToolCapabilities } from "./shell/useDockToolCapabilities";
 import type { DockToolCapabilities } from "./shell/dockToolAvailability";
+import { restoreBrowserCard } from "./threadActivity/browserCardActivity";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
@@ -882,11 +877,6 @@ function ProjectActionButtons(props: ProjectActionButtonsProps) {
 const ProjectActionRunDialog = lazy(() =>
   import("./projects/ProjectActionRunDialog").then(({ ProjectActionRunDialog }) => ({
     default: ProjectActionRunDialog,
-  })),
-);
-const PrepareToShutDownHost = lazy(() =>
-  import("./environment/threadMove/PrepareToShutDownHost").then((module) => ({
-    default: module.PrepareToShutDownHost,
   })),
 );
 const ReaderPagesContainer = lazy(() =>
@@ -5094,15 +5084,21 @@ function LaunchedShell(
   const panelHeld = panelHeldBack && !isNarrow;
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
-  // session: only a tab with no context of its own counts as that view.
+  // session. The thread's own shared tab (`id === "browser"`) counts even after
+  // a profile switch binds its replacement context id.
   const sharedBrowserInDock =
     dockOpen &&
     !panelHeld &&
-    dockShownTabs.some((tab) => tab.surface === "browser" && tab.browserContextId === undefined);
+    dockShownTabs.some(
+      (tab) =>
+        tab.surface === "browser" && (tab.id === "browser" || tab.browserContextId === undefined),
+    );
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
     activeBottomSurface?.id === "browser" &&
-    activeBottomTab?.browserContextId === undefined;
+    (activeBottomTab === undefined ||
+      activeBottomTab.id === "browser" ||
+      activeBottomTab.browserContextId === undefined);
   const bottomPanelHeight = previewBottomPanelHeight ?? bottomPanelPresentation.height;
   const providerController = useProviderController({
     ...(props.providerClient === undefined ? {} : { client: props.providerClient }),
@@ -6746,6 +6742,56 @@ function LaunchedShell(
     setActivePaneDockVisible(true);
     changeDockTiles((state) => openUtilityTabState(state, surface));
   }
+  /**
+   * Hides the Browser from the side panel without closing its tab or ending
+   * its session, and immediately restores the thread's live Browser PiP card.
+   */
+  function minimizeBrowserToPictureInPicture() {
+    if (dockThread !== undefined) {
+      restoreBrowserCard(dockThread.threadId);
+    }
+    const otherTab = displayedDockState.tabs.find(
+      (tab) => tab.surface !== "browser" && tab.surface !== "environment",
+    );
+    if (otherTab === undefined) {
+      // Keep the floating Environment card open when it is beside the panel.
+      if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
+        setPanelAskedIn(undefined);
+        setPanelHeldBack(true);
+      } else {
+        closeDock();
+      }
+      return;
+    }
+    if (displayedDockState.split !== undefined) {
+      const split = displayedDockState.split;
+      const nonBrowserSide =
+        displayedDockState.tabs.find(
+          (tab) =>
+            (tab.id === split.start || tab.id === split.end) &&
+            tab.surface !== "browser" &&
+            tab.surface !== "environment",
+        ) ?? otherTab;
+      showDockTabAlone(nonBrowserSide.id);
+      return;
+    }
+    selectDockTab(otherTab.id);
+  }
+  /**
+   * Hides the Browser from the bottom panel without closing its tab or ending
+   * its session, and immediately restores the thread's live Browser PiP card.
+   */
+  function minimizeBottomBrowserToPictureInPicture() {
+    if (dockThread !== undefined) {
+      restoreBrowserCard(dockThread.threadId);
+    }
+    const otherTab = bottomPanelTabs.find((tab) => tab.id !== "browser");
+    if (otherTab !== undefined) {
+      openBottomTool(otherTab.id);
+      return;
+    }
+    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
+  }
   function runDockToolMenu(surface: RightUtilityDockSurfaceId, value: string) {
     if (value === "to-side") {
       moveBottomToolToSide(surface);
@@ -7878,7 +7924,6 @@ function LaunchedShell(
       setProjectHooks: projectController.setHooks,
       setProjectWorkStatusFile: projectController.setWorkStatusFile,
       setProjectOwnToolchain: projectController.setCodeOwnToolchain,
-      setProjectDelegatedCode: projectController.setCodeDelegatedCode,
       setProjectWorkDeveloperTools: projectController.setWorkDeveloperTools,
       setProjectsListOpen,
       setRailPlaceholder,
@@ -7910,6 +7955,8 @@ function LaunchedShell(
       showPanelFromRest,
       runDockToolMenu,
       moveBottomToolToSide,
+      minimizeBrowserToPictureInPicture,
+      minimizeBottomBrowserToPictureInPicture,
       touchMemoryRevision: projectController.touchMemoryRevision,
       threadRestRow,
       tryWorkRestCommand,
@@ -8003,7 +8050,6 @@ function LaunchedShell(
       workTurnClient,
     ],
   );
-  const homeStartHub = hubAdministrationOf(props.hostBridge);
   // Held by identity, so the reader pages bail out of a window render that
   // changed nothing Home reads; Home builds its cards from it only while open.
   // New thread's foot line and Home's status line say the same two numbers,
@@ -8024,9 +8070,6 @@ function LaunchedShell(
     [allProjects],
   );
   const homeSources = useRetainedRecord<HomeSources>({
-    ...(homeStartHub === undefined || props.hostBridge === undefined
-      ? {}
-      : { threadMoveClient: threadMoveClientForBridge(props.hostBridge, homeStartHub) }),
     routineClient: launchedClients.automationClient,
     onOpenRoutine: actions.openRoutine,
     actions,
@@ -8085,7 +8128,6 @@ function LaunchedShell(
 
   const homePinning = useHomePinningPort({
     customization: controller.settings?.homeCards,
-    continuesHandovers: props.hostBridge !== undefined,
     onCustomizationChange: (next) => void actions.updateSettings({ homeCards: next }),
   });
 
@@ -11544,7 +11586,11 @@ function LaunchedShell(
   );
   const codeDiffLayout = codeController.bootstrap?.settings.defaultDiffLayout;
   const browserToolThreadId =
-    dockThreadId === undefined || !(sharedBrowserInDock || sharedBrowserInBottomPanel)
+    dockThreadId === undefined ||
+    !(
+      (dockPresentedOpen && sharedBrowserInDock) ||
+      (bottomPanelPresentedOpen && sharedBrowserInBottomPanel)
+    )
       ? undefined
       : String(dockThreadId);
 
@@ -12366,14 +12412,6 @@ function LaunchedShell(
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>
-      <LazyPartBoundary what="host shutdown preparation">
-        <Suspense fallback={null}>
-          <PrepareToShutDownHost
-            hostBridge={props.hostBridge}
-            onOpenHubSettings={() => void controller.openSettings({ section: "remote-access" })}
-          />
-        </Suspense>
-      </LazyPartBoundary>
       <FilesClosePrompt />
       <WindowAskHost
         hostBridge={props.hostBridge}

@@ -1,4 +1,5 @@
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
@@ -19,7 +20,6 @@ import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
-import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
@@ -210,14 +210,21 @@ import {
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
-import { createThreadImageAgentTools } from "../image/imageAgentTools";
-import { createThreadVideoAgentTools } from "../video/videoAgentTools";
-import type { NarrationForTurn } from "../speech/narrationTool";
-import type { TranscriptionForTurn } from "../speech/transcriptionTool";
+import {
+  createThreadImageAgentTools,
+  createThreadImageGenerationHostPort,
+} from "../image/imageAgentTools";
+import {
+  createThreadVideoAgentTools,
+  createThreadVideoGenerationHostPort,
+} from "../video/videoAgentTools";
+import type { NarrationForTurn, NarrationPortForTurn } from "../speech/narrationTool";
+import type { TranscriptionForTurn, TranscriptionPortForTurn } from "../speech/transcriptionTool";
+import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { lookToolForThread } from "../image/lookTool";
+import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
 import { prepareProjectTerminalProtections } from "../code/projectTerminalProtections";
 import { terminalShellFor } from "../code/terminalShell";
 import type { ProviderRuntimeNetworkPort } from "../network/providerRuntimeNetwork";
@@ -270,7 +277,10 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
+  readonly narrationPortForTurn: NarrationPortForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
+  readonly transcriptionPortForTurn: TranscriptionPortForTurn;
+  readonly contributedMediaTools: ContributedMediaToolsResolver;
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
@@ -306,10 +316,10 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
-    | "delegationResultAdmission"
     | "helperQuestions"
     | "threadUnfinishedWork"
     | "threadUnfinishedWorkHost"
@@ -413,6 +423,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "conversationInputTransfer"
     | "browserAuthority"
     | "codeBoardEventStore"
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
@@ -422,8 +434,6 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "resolveThreadStrict"
     | "threadWakeups"
   > & {
-    /** Threads a move holds: frozen here while leaving, or arriving and not yet committed. */
-    readonly threadMoveHolds: ThreadMoveHolds;
     /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
@@ -472,6 +482,7 @@ export function wireWork(deps: WorkDependencies) {
     guardChatAttachmentPurge,
     codeAttachments,
     codeBoardEventStore,
+    codeRepository,
     codeService,
     codeSessionAuthority,
     codeWorkingDirectoryProbePath,
@@ -482,6 +493,7 @@ export function wireWork(deps: WorkDependencies) {
     consumeCreateFromIssueFramed,
     contextHarness,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     followUpCreation,
     restartContinuation,
     githubIssueContextService,
@@ -493,6 +505,7 @@ export function wireWork(deps: WorkDependencies) {
     linearIssueContextService,
     liveTurns,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     terminalSessionImports,
     nativeHarnessComposition,
     serverAttachmentCleanup,
@@ -521,7 +534,6 @@ export function wireWork(deps: WorkDependencies) {
     routineProposalService,
     sideTasks,
     sideTaskReportAdmission,
-    delegationResultAdmission,
     helperQuestions,
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
@@ -750,7 +762,6 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
-      moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "work", threadId }),
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
@@ -1331,7 +1342,6 @@ export function wireWork(deps: WorkDependencies) {
           current: () => input.current() && scope.current(),
         });
       },
-      moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "work", threadId }),
       conversationInputTransfer,
       liveTurns,
       octantInstructionBlocks: ({ thread }) =>
@@ -1374,7 +1384,6 @@ export function wireWork(deps: WorkDependencies) {
       usageStore: workTurnUsageStore,
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
-      delegationResults: delegationResultAdmission,
       helperQuestions,
       contextHarness,
       resolveSelectedExtensions,
@@ -1726,6 +1735,7 @@ export function wireWork(deps: WorkDependencies) {
         const threadsTools = !browserSupported
           ? undefined
           : workThreadsToolsFor({
+              operationId: String(input.turnId),
               windowId: input.windowId,
               thread: input.thread,
               readPosture: () => runningLevel().posture,
@@ -1736,7 +1746,11 @@ export function wireWork(deps: WorkDependencies) {
                 modelId: input.thread.modelId,
               },
               askApproval: askOnWorkThread(input.thread),
-              hubReads: workPersonTurn,
+              hubReads:
+                workPersonTurn ||
+                (input.routineRun === undefined &&
+                  !isRestrictedDeviceScope(input.windowId) &&
+                  workCoordinatorService.isCoordinator(String(input.thread.id))),
             });
         const routineTools = !browserSupported ? undefined : routineToolsForWorkTurn(input);
         const agentsTools = !browserSupported
@@ -1827,33 +1841,34 @@ export function wireWork(deps: WorkDependencies) {
           input.routineRun === undefined &&
           !isRoutineHostScope(input.windowId) &&
           !isRestrictedDeviceScope(input.windowId);
+        const workInPlan = () =>
+          composedPolicy === "plan" ||
+          runningWorkTurns.get(String(input.thread.id))?.access === "plan" ||
+          workThreadProjection.read(input.thread.id)?.access === "plan";
+        const workNarrationPosture = () =>
+          composedPolicy === "plan" || workThreadProjection.read(input.thread.id)?.access === "plan"
+            ? ("refuse" as const)
+            : runningLevel().imageSave;
+        const transcriptionInput = {
+          windowId: input.windowId,
+          threadKind: "work-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
+          inPlan: workInPlan,
+          root: currentRoot,
+          allowed: speechTurnAllowed,
+        };
+        const narrationInput = {
+          windowId: input.windowId,
+          threadKind: "work-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
+          posture: workNarrationPosture,
+          root: currentRoot,
+          allowed: speechTurnAllowed,
+        };
         const transcription = !speechAttended
           ? undefined
-          : deps.transcriptionForTurn({
-              windowId: input.windowId,
-              threadKind: "work-thread",
-              scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
-              inPlan: () =>
-                composedPolicy === "plan" ||
-                runningWorkTurns.get(String(input.thread.id))?.access === "plan" ||
-                workThreadProjection.read(input.thread.id)?.access === "plan",
-              root: currentRoot,
-              allowed: speechTurnAllowed,
-            });
-        const narration = !speechAttended
-          ? undefined
-          : deps.narrationForTurn({
-              windowId: input.windowId,
-              threadKind: "work-thread",
-              scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
-              posture: () =>
-                composedPolicy === "plan" ||
-                workThreadProjection.read(input.thread.id)?.access === "plan"
-                  ? "refuse"
-                  : runningLevel().imageSave,
-              root: currentRoot,
-              allowed: speechTurnAllowed,
-            });
+          : deps.transcriptionForTurn(transcriptionInput);
+        const narration = !speechAttended ? undefined : deps.narrationForTurn(narrationInput);
         const workImageSources = {
           latestAttachments: () =>
             attachedImageSources(
@@ -1868,93 +1883,92 @@ export function wireWork(deps: WorkDependencies) {
             root: currentRoot,
           }),
         };
+        const workImagePortInput = {
+          windowId: input.windowId,
+          unattended: isRoutineHostScope(input.windowId),
+          threadKind: "work-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
+          offers: imageGenerationOffers,
+          kept: keptImageChoices,
+          // The level the running turn has; with no turn running, none.
+          fullAccess: () => runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+          strict: () => resolveThreadStrict(String(input.thread.id)),
+          jobs: imageJobService,
+          admitsOutsideImageDriver: (
+            instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
+          ) => imageJobService.admitsOutsideDriver(instance),
+          imageSources: workImageSources,
+          listInstances: () => persistence.readProviderInstances(),
+          readImageGenerationCustomSources: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
+              .customSources,
+          defaultProfileInstanceId: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
+              .defaultProfileInstanceId,
+          readsImages: () =>
+            providerRuntimeRegistry
+              .observedState(input.thread.providerInstanceId)
+              ?.models.find((candidate) => String(candidate.id) === String(input.thread.modelId))
+              ?.inputModalities.includes("image") === true,
+          // A file edit at the turn's level: Plan refuses, Ask first and
+          // Auto ask the person, Accept edits and Full access write at once.
+          save: {
+            posture: () => runningLevel().imageSave,
+            write: (relativePath: string, bytes: Uint8Array) =>
+              saveGeneratedImageUnder({ root: input.projectRoot, relativePath, bytes }),
+          },
+          // Icon sets are resized by macOS's own image tool, so a host
+          // without it is not offered them.
+          ...hostIconSetsUnder(input.projectRoot, persistence.dataDirectory),
+          // Plan changes nothing on the host or outside it, and a
+          // generation calls a paid provider and stores the image.
+          refusal: () => runningLevel().imageRefusal,
+        };
         // A routine can generate an image only where its Project keeps a choice.
         const imageTools = !browserSupported
           ? undefined
-          : createThreadImageAgentTools({
-              windowId: input.windowId,
-              unattended: isRoutineHostScope(input.windowId),
-              threadKind: "work-thread",
-              scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
-              offers: imageGenerationOffers,
-              kept: keptImageChoices,
-              // The level the running turn has; with no turn running, none.
-              fullAccess: () =>
-                runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
-              strict: () => resolveThreadStrict(String(input.thread.id)),
-              jobs: imageJobService,
-              admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
-              imageSources: workImageSources,
-              listInstances: () => persistence.readProviderInstances(),
-              readImageGenerationCustomSources: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .imageGeneration.customSources,
-              defaultProfileInstanceId: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .imageGeneration.defaultProfileInstanceId,
-              readsImages: () =>
-                providerRuntimeRegistry
-                  .observedState(input.thread.providerInstanceId)
-                  ?.models.find(
-                    (candidate) => String(candidate.id) === String(input.thread.modelId),
-                  )
-                  ?.inputModalities.includes("image") === true,
-              // A file edit at the turn's level: Plan refuses, Ask first and
-              // Auto ask the person, Accept edits and Full access write at once.
-              save: {
-                posture: () => runningLevel().imageSave,
-                write: (relativePath, bytes) =>
-                  saveGeneratedImageUnder({ root: input.projectRoot, relativePath, bytes }),
-              },
-              // Icon sets are resized by macOS's own image tool, so a host
-              // without it is not offered them.
-              ...hostIconSetsUnder(input.projectRoot, persistence.dataDirectory),
-              // Plan changes nothing on the host or outside it, and a
-              // generation calls a paid provider and stores the image.
-              refusal: () => runningLevel().imageRefusal,
-            });
+          : createThreadImageAgentTools(workImagePortInput);
+        const workVideoPortInput = {
+          windowId: input.windowId,
+          unattended: isRoutineHostScope(input.windowId),
+          threadKind: "work-thread" as const,
+          scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
+          offers: videoOffers,
+          kept: keptVideoChoices,
+          fullAccess: () => runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+          strict: () => resolveThreadStrict(String(input.thread.id)),
+          jobs: videoJobService,
+          defaultProfileInstanceId: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings()).videoGeneration
+              .defaultProfileInstanceId,
+          imageSources: workImageSources,
+          imageJobs: imageJobService,
+          save: {
+            posture: () => runningLevel().imageSave,
+            write: (relativePath: string, bytes: Uint8Array) =>
+              writeConfinedNewFileUnder({ root: input.projectRoot, relativePath, bytes }),
+          },
+          refusal: () =>
+            runningLevel().imageRefusal === undefined
+              ? undefined
+              : "Plan mode cannot make video clips. Leave Plan mode to make one.",
+        };
         // Video follows the image rules: the same kept choice per Project, the
         // same Full access rule, the same save at the turn's level, and Plan
         // refuses, since a clip calls a paid provider and stores the clip.
         const videoTools = !browserSupported
           ? undefined
           : createThreadVideoAgentTools({
-              windowId: input.windowId,
-              unattended: isRoutineHostScope(input.windowId),
-              threadKind: "work-thread",
-              scopeId: decodeImageGenerationScopeId(String(input.thread.id)),
-              offers: videoOffers,
-              kept: keptVideoChoices,
-              fullAccess: () =>
-                runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
-              strict: () => resolveThreadStrict(String(input.thread.id)),
-              jobs: videoJobService,
-              recordExternalContentIngestion: (input) =>
-                externalContentIngestionStore.record(input),
-              defaultProfileInstanceId: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .videoGeneration.defaultProfileInstanceId,
-              imageSources: workImageSources,
-              imageJobs: imageJobService,
-              save: {
-                posture: () => runningLevel().imageSave,
-                write: (relativePath, bytes) =>
-                  writeConfinedNewFileUnder({ root: input.projectRoot, relativePath, bytes }),
-              },
-              refusal: () =>
-                runningLevel().imageRefusal === undefined
-                  ? undefined
-                  : "Plan mode cannot make video clips. Leave Plan mode to make one.",
+              ...workVideoPortInput,
+              recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
             });
-        // Sees images: a thread whose model cannot read images may ask for one
-        // to be described, from its own attachments or its own folder.
-        const lookTools =
+        const workImageDescriptionInput =
           !browserSupported || imageDescriber === undefined
             ? undefined
-            : lookToolForThread({
+            : {
                 describer: imageDescriber,
                 threadId: String(input.thread.id),
-                threadType: "work-thread",
+                threadType: "work-thread" as const,
                 projectId: input.thread.projectId,
                 threadModel: modelLabelOf(
                   { persistence, providerRuntimeRegistry },
@@ -1967,7 +1981,7 @@ export function wireWork(deps: WorkDependencies) {
                   String(input.thread.modelId),
                   "image/png",
                 ),
-                attachment: async (attachmentId) => {
+                attachment: async (attachmentId: string) => {
                   const reference = workTurnProjection
                     .listForThread(input.thread.id)
                     .flatMap((turn) => turn.attachments ?? [])
@@ -1979,10 +1993,58 @@ export function wireWork(deps: WorkDependencies) {
                 folder: input.projectRoot,
                 fullAccess: () =>
                   runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              };
+        // Sees images: a thread whose model cannot read images may ask for one
+        // to be described, from its own attachments or its own folder.
+        const lookTools =
+          workImageDescriptionInput === undefined
+            ? undefined
+            : lookToolForThread({
+                ...workImageDescriptionInput,
                 recordExternalContentIngestion: (mark) =>
                   externalContentIngestionStore.record(mark),
                 uuid: randomUUID,
               });
+        const contributedMedia = !browserSupported
+          ? undefined
+          : (() => {
+              const contributedImageGeneration =
+                createThreadImageGenerationHostPort(workImagePortInput);
+              const contributedVideoGeneration =
+                createThreadVideoGenerationHostPort(workVideoPortInput);
+              const contributedImageDescription =
+                workImageDescriptionInput === undefined
+                  ? undefined
+                  : createThreadImageDescriptionHostPort(workImageDescriptionInput);
+              return deps.contributedMediaTools({
+                projectId: input.thread.projectId,
+                threadId: String(input.thread.id),
+                port: {
+                  turn: {
+                    mode: "work",
+                    hasFolder: true,
+                    unattended: isRoutineHostScope(input.windowId),
+                    inPlan: workInPlan,
+                    allowed: speechTurnAllowed,
+                  },
+                  ...(!speechAttended
+                    ? {}
+                    : {
+                        transcription: deps.transcriptionPortForTurn(transcriptionInput),
+                        narration: deps.narrationPortForTurn(narrationInput),
+                      }),
+                  ...(contributedImageDescription === undefined
+                    ? {}
+                    : { imageDescription: contributedImageDescription }),
+                  ...(contributedImageGeneration === undefined
+                    ? {}
+                    : { imageGeneration: contributedImageGeneration }),
+                  ...(contributedVideoGeneration === undefined
+                    ? {}
+                    : { videoGeneration: contributedVideoGeneration }),
+                },
+              });
+            })();
         const computerOwner = decodeComputerUseOwner({
           windowId: input.windowId,
           threadId: input.thread.id,
@@ -2257,7 +2319,8 @@ export function wireWork(deps: WorkDependencies) {
           videoTools === undefined &&
           narration === undefined &&
           transcription === undefined &&
-          lookTools === undefined
+          lookTools === undefined &&
+          contributedMedia === undefined
         )
           return undefined;
         return combineAppManagedToolSets(
@@ -2275,6 +2338,7 @@ export function wireWork(deps: WorkDependencies) {
           narration,
           transcription,
           lookTools,
+          contributedMedia,
           pastThreads,
           projectMemoryTools,
           reportFinishedTools,
@@ -2452,9 +2516,10 @@ export function wireWork(deps: WorkDependencies) {
                 extraRoots,
               };
             }
-            // A Code Project may bind a non-Git folder. Mention
-            // confinement follows the authorized checkout directory rather
-            // than requiring a Git observation.
+            // A Code Project may bind a non-Git folder. Mention confinement
+            // still routes through the shared fail-closed checkout-root
+            // resolver so a missing external linked worktree never falls back
+            // to the Project's own folder.
             const project = persistence.readProject(view.thread.projectId);
             const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
             if (
@@ -2464,20 +2529,19 @@ export function wireWork(deps: WorkDependencies) {
             ) {
               return { kind: "unauthorized" };
             }
-            let rootPath: string;
-            if (view.checkout.kind !== "managed-worktree") {
-              rootPath = project.binding.canonicalRoot;
-            } else {
-              const receipt = await managedWorktreeReceipts.load(view.checkout.ownershipReceiptId);
-              if (
-                receipt === undefined ||
-                receipt.state !== "ready" ||
-                receipt.canonicalWorktreePath === undefined
-              ) {
-                return { kind: "unavailable" };
-              }
-              rootPath = receipt.canonicalWorktreePath;
+            const resolved = await resolveCodeCheckoutRoot({
+              thread: view.thread,
+              checkout: view.checkout,
+              project,
+              loadManagedReceipt: (id) => managedWorktreeReceipts.load(id),
+              loadManagedSetForThread: (id) => managedWorktreeSetReceipts.loadSetForThread(id),
+              loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id),
+              observeRepository: (root, signal) => codeRepository.observe(root, signal),
+            });
+            if (resolved === undefined) {
+              return { kind: "unavailable" };
             }
+            const rootPath = resolved.rootPath;
             const metadata = await lstat(rootPath, { bigint: true });
             if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
               return { kind: "unavailable" };
@@ -3226,6 +3290,7 @@ export function wireWork(deps: WorkDependencies) {
       const askApproval = caller.askApproval ?? (async () => "unavailable" as const);
       return createThreadsTools({
         mode: "work",
+        ...(caller.operationId === undefined ? {} : { operationId: caller.operationId }),
         windowId,
         ...(caller.helper === true ? { helper: true } : {}),
         service: siblingThreadsService,
@@ -3897,6 +3962,7 @@ export function wireWork(deps: WorkDependencies) {
       onError: (message, error) => console.error(`[work-wake] ${message}`, error),
     });
     const workCoordinatorService = new WorkCoordinatorService({
+      linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       journal: persistence.journal,
       projection: workCoordinatorProjection,
       readProject: (projectId) => persistence.readProject(projectId),
@@ -3950,11 +4016,12 @@ export function wireWork(deps: WorkDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       now: () => Date.now(),
-      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state }) =>
+      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state, linked }) =>
         workMessageWake.wakeForWorkerNotice({
           coordinatorThreadId: String(coordinatorThreadId),
           workerThreadId: String(workerThreadId),
           state,
+          ...(linked === true ? { linked } : {}),
         }),
     });
     const workCoordinatorSweepTimer = setInterval(() => {
@@ -4060,9 +4127,6 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      // A message cancels a move the thread's agent asked for that waits for its turn.
-      onPersonWrote: (scope) =>
-        deps.threadMoveHolds.personWrote({ mode: scope.mode, threadId: String(scope.threadId) }),
       onMessageSent: closeSecretCards,
     });
     // A wake-up is read and cancelled where its thread can be opened: a

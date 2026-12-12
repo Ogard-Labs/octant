@@ -49,7 +49,6 @@ describe("hub member senders", () => {
         status: () => ({ enabled: false, alerts: [] }),
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
-        acceptsMovedThreads: () => false,
         acceptsThreadActions: () => true,
         ownReadThreads: () => undefined,
       },
@@ -103,7 +102,6 @@ describe("hub member senders", () => {
       selfMemberId: selfId,
       member: laptop,
       actingPrincipal: { kind: "peer", memberId: laptopId },
-      moveIn: false,
       readThreads: { projects: [projectId], depth: "status-and-text" },
       // Read threads alone lets its agents start and steer nothing here.
       mayDo: {},
@@ -122,7 +120,6 @@ describe("hub member senders", () => {
         status: () => ({ enabled: true, alerts: [] }),
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
-        acceptsMovedThreads: () => false,
         acceptsThreadActions: () => true,
         ownReadThreads: () => ({ projects: [projectId], depth: "status" }),
       },

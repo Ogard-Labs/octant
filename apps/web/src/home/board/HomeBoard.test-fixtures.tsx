@@ -140,7 +140,6 @@ export function boardSources(overrides: Partial<HomeBoardSources> = {}): HomeBoa
       onOpenAll: vi.fn(),
     },
     automations: undefined,
-    handovers: { client: undefined, onOpenThread: vi.fn() },
     failingChecks: {
       availability: { status: "available" },
       viewerLogin: "ada",

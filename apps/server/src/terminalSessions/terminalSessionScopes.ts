@@ -1,13 +1,27 @@
 import type { CodeCheckoutIdentity, CodeThread, CodeThreadId, Project } from "@octant/contracts";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
 import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
+import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
 
-/** A source folder comes from the Project and its current owned checkout, never a client path. */
+/** A source folder comes from the Project and its current verified checkouts, never a client path. */
 export async function eligibleTerminalSessionFolders(input: {
   readonly project: Project | undefined;
   readonly projectFolder: string;
   readonly threads: ReadonlyArray<CodeThread>;
   readonly readCheckout: (threadId: CodeThreadId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
+  readonly loadManagedSetForThread?: (
+    threadId: string,
+  ) => Promise<LoadedManagedWorktreeSet | undefined>;
+  readonly loadExternalLinkedWorktree?: (
+    checkoutId: string,
+  ) => Promise<ExternalLinkedWorktreeBinding | undefined>;
+  readonly observeRepository?: (
+    repositoryRoot: string,
+    signal: AbortSignal,
+  ) => Promise<RepositoryIdentityObservation>;
 }): Promise<ReadonlyArray<string>> {
   const project = input.project;
   if (
@@ -18,7 +32,7 @@ export async function eligibleTerminalSessionFolders(input: {
     return [];
   const revision = project.bindingHistory.at(-1)?.revisionId;
   if (revision === undefined) return [];
-  const folders: string[] = [];
+  const folders = new Set<string>();
   for (const thread of input.threads
     .filter(
       (item) =>
@@ -26,18 +40,35 @@ export async function eligibleTerminalSessionFolders(input: {
     )
     .slice(0, 64)) {
     const checkout = input.readCheckout(thread.id);
-    if (checkout?.kind !== "managed-worktree" || checkout.availability !== "available") continue;
-    const receipt = await input.loadReceipt(String(checkout.ownershipReceiptId));
+    if (checkout === undefined || checkout.availability !== "available") continue;
+    const resolved = await resolveCodeCheckoutRoot({
+      thread: {
+        id: thread.id,
+        projectId: thread.projectId,
+        bindingRevisionId: thread.bindingRevisionId,
+        repositoryId: thread.repositoryId,
+        checkoutId: checkout.id,
+      },
+      checkout,
+      project,
+      loadManagedReceipt: input.loadReceipt,
+      ...(input.loadManagedSetForThread === undefined
+        ? {}
+        : { loadManagedSetForThread: input.loadManagedSetForThread }),
+      ...(input.loadExternalLinkedWorktree === undefined
+        ? {}
+        : { loadExternalLinkedWorktree: input.loadExternalLinkedWorktree }),
+      ...(input.observeRepository === undefined
+        ? {}
+        : { observeRepository: input.observeRepository }),
+    });
     if (
-      receipt?.state === "ready" &&
-      receipt.receiptId === String(checkout.ownershipReceiptId) &&
-      receipt.threadId === String(thread.id) &&
-      receipt.checkoutId === String(checkout.id) &&
-      receipt.repositoryId === String(checkout.repositoryId) &&
-      receipt.repositoryId === String(thread.repositoryId) &&
-      receipt.canonicalRepositoryPath === input.projectFolder
-    )
-      folders.push(receipt.canonicalWorktreePath);
+      resolved !== undefined &&
+      (resolved.kind === "managed-worktree" || resolved.kind === "external-linked-worktree") &&
+      resolved.rootPath !== input.projectFolder
+    ) {
+      folders.add(resolved.rootPath);
+    }
   }
-  return folders;
+  return [...folders];
 }

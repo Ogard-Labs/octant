@@ -32,6 +32,8 @@ import {
   Bug,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   Code,
   Flag,
@@ -776,11 +778,70 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
       ? projectViewState?.views.find((view) => view.id === projectViewEditor.viewId)
       : undefined;
 
+  const projectViewsAvailable =
+    props.projectViewsEnabled === true &&
+    projectViewState !== undefined &&
+    listedActiveProjects.length > 0;
+  const hasCustomProjectViews = projectViewsAvailable && projectViewState.views.length > 0;
+  const showingProjectsSection =
+    !(nestThreads && activityView) &&
+    (viewGrouping === "project" || listedActiveProjects.length === 0);
+  const projectsSectionVisible =
+    !showFilteredThreadsEmpty &&
+    showingProjectsSection &&
+    !(ordinary.length === 0 && hideEmptyProjects);
+  const collapsibleProjectIds = projectRows.map((project) => project.id);
+  const allProjectsCollapsed =
+    collapsibleProjectIds.length > 0 &&
+    collapsibleProjectIds.every((id) => collapsedProjects.has(id));
+  function toggleAllProjects() {
+    setCollapsedProjects((current) => {
+      const next = new Set(current);
+      if (allProjectsCollapsed) {
+        for (const id of collapsibleProjectIds) next.delete(id);
+      } else {
+        for (const id of collapsibleProjectIds) next.add(id);
+      }
+      return next;
+    });
+  }
+  const projectViewFilterMenu = projectViewsAvailable ? (
+    <ProjectViewFilterMenu
+      coordinatorFilter={props.coordinatorFilter}
+      environmentOptions={props.projectViewEnvironmentOptions ?? [{ id: "local", name: "Local" }]}
+      filters={currentFilters ?? normalizeProjectViewFilters(undefined)}
+      onChange={persistProjectViewFilters}
+      onCreateView={() => setProjectViewEditor({ mode: "create" })}
+      {...(canCustomizeRows
+        ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
+        : {})}
+      presentation={props.projectViewSwitcherPresentation ?? "dropdown"}
+      {...(props.onProjectViewSwitcherPresentationChange === undefined
+        ? {}
+        : { onPresentationChange: props.onProjectViewSwitcherPresentationChange })}
+      {...(showListSwitch ? { arrangement, onArrangementChange: showArrangement } : {})}
+      rangeOpen={filterRangeOpen}
+      onRangeOpenChange={setFilterRangeOpen}
+    />
+  ) : null;
+
   function renderProjectGroup(
     label: string,
     projects: ReadonlyArray<ProjectSummary>,
     options: { readonly allowAdd?: boolean } = {},
   ): React.ReactNode {
+    const inlineFilterMenu =
+      options.allowAdd === true &&
+      projectViewsAvailable &&
+      !hasCustomProjectViews &&
+      projectsSectionVisible
+        ? projectViewFilterMenu
+        : undefined;
+    const canToggleAll =
+      options.allowAdd === true &&
+      props.onSelectThread !== undefined &&
+      threadsByProject !== undefined &&
+      collapsibleProjectIds.length > 0;
     return (
       <ProjectGroup
         key={label}
@@ -818,7 +879,13 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         {...(options.allowAdd === true && props.addProjectLabel !== undefined
           ? { addProjectLabel: props.addProjectLabel }
           : {})}
-        {...(options.allowAdd === true ? { onSortChange: setProjectSort } : {})}
+        {...(canToggleAll
+          ? { allCollapsed: allProjectsCollapsed, onToggleAllProjects: toggleAllProjects }
+          : {})}
+        {...(inlineFilterMenu === undefined ? {} : { filterMenu: inlineFilterMenu })}
+        {...(options.allowAdd === true && !projectViewsAvailable
+          ? { onSortChange: setProjectSort }
+          : {})}
         {...(options.allowAdd === true && props.otherModeProjectsHint !== undefined
           ? { otherModeProjectsHint: props.otherModeProjectsHint }
           : {})}
@@ -990,66 +1057,74 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     );
   }
 
-  const listTools =
-    (props.projectViewsEnabled === true &&
-      projectViewState !== undefined &&
-      listedActiveProjects.length > 0) ||
-    showListSwitch ? (
-      <div className="project-nav__toolbar">
-        {props.projectViewsEnabled === true &&
-        projectViewState !== undefined &&
-        listedActiveProjects.length > 0 ? (
-          <CodeProjectViewSwitcher
-            coordinatorFilter={props.coordinatorFilter}
-            onCreate={() => setProjectViewEditor({ mode: "create" })}
-            onDelete={(viewId) =>
-              persistProjectViewState(deleteCodeProjectView(projectViewState, viewId))
+  const listTools = hasCustomProjectViews ? (
+    <div className="project-nav__toolbar">
+      <CodeProjectViewSwitcher
+        coordinatorFilter={props.coordinatorFilter}
+        onCreate={() => setProjectViewEditor({ mode: "create" })}
+        onDelete={(viewId) =>
+          persistProjectViewState(deleteCodeProjectView(projectViewState, viewId))
+        }
+        onEdit={(viewId) => setProjectViewEditor({ mode: "edit", viewId })}
+        onSelect={(viewId) =>
+          persistProjectViewState(selectCodeProjectView(projectViewState, viewId))
+        }
+        filters={currentFilters ?? normalizeProjectViewFilters(undefined)}
+        onFiltersChange={persistProjectViewFilters}
+        {...(canCustomizeRows
+          ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
+          : {})}
+        environmentOptions={props.projectViewEnvironmentOptions ?? [{ id: "local", name: "Local" }]}
+        presentation={props.projectViewSwitcherPresentation ?? "dropdown"}
+        {...(props.onProjectViewSwitcherPresentationChange === undefined
+          ? {}
+          : { onPresentationChange: props.onProjectViewSwitcherPresentationChange })}
+        projectCountFor={(viewId) =>
+          visibleCodeProjects(
+            listedActiveProjects.map((project) => ({ ...project, id: String(project.id) })),
+            { ...projectViewState, activeViewId: viewId },
+          ).length
+        }
+        state={projectViewState}
+        {...(showListSwitch ? { arrangement, onArrangementChange: showArrangement } : {})}
+        rangeOpen={filterRangeOpen}
+        onRangeOpenChange={setFilterRangeOpen}
+      />
+    </div>
+  ) : projectViewsAvailable && !projectsSectionVisible ? (
+    <div className="project-nav__toolbar project-nav__quiet-head">
+      <span className="oct-nav-group sidebar-section">Projects</span>
+      <div className="project-section__header-actions project-nav__quiet-head-actions">
+        {projectViewFilterMenu}
+        {props.onAddProject === undefined ? null : (
+          <OctantButton
+            aria-label={
+              props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"
             }
-            onEdit={(viewId) => setProjectViewEditor({ mode: "edit", viewId })}
-            onSelect={(viewId) =>
-              persistProjectViewState(selectCodeProjectView(projectViewState, viewId))
-            }
-            filters={currentFilters ?? normalizeProjectViewFilters(undefined)}
-            onFiltersChange={persistProjectViewFilters}
-            {...(canCustomizeRows
-              ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
-              : {})}
-            environmentOptions={
-              props.projectViewEnvironmentOptions ?? [{ id: "local", name: "Local" }]
-            }
-            presentation={props.projectViewSwitcherPresentation ?? "dropdown"}
-            {...(props.onProjectViewSwitcherPresentationChange === undefined
-              ? {}
-              : { onPresentationChange: props.onProjectViewSwitcherPresentationChange })}
-            projectCountFor={(viewId) =>
-              visibleCodeProjects(
-                listedActiveProjects.map((project) => ({ ...project, id: String(project.id) })),
-                { ...projectViewState, activeViewId: viewId },
-              ).length
-            }
-            state={projectViewState}
-            {...(showListSwitch ? { arrangement, onArrangementChange: showArrangement } : {})}
-            rangeOpen={filterRangeOpen}
-            onRangeOpenChange={setFilterRangeOpen}
-          />
-        ) : null}
-        {showListSwitch &&
-        !(
-          props.projectViewsEnabled === true &&
-          projectViewState !== undefined &&
-          listedActiveProjects.length > 0
-        ) ? (
-          <ThreadListViewMenu
-            coordinatorFilter={props.coordinatorFilter}
-            arrangement={arrangement}
-            onChange={showArrangement}
-            {...(canCustomizeRows
-              ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
-              : {})}
-          />
-        ) : null}
+            className="project-section__add"
+            onClick={props.onAddProject}
+            size="icon-sm"
+            title={props.addProjectLabel === "chat-project" ? "New Chat Project" : "Add folder"}
+            type="button"
+            variant="ghost"
+          >
+            <Plus aria-hidden="true" size={16} />
+          </OctantButton>
+        )}
       </div>
-    ) : undefined;
+    </div>
+  ) : showListSwitch && !projectViewsAvailable ? (
+    <div className="project-nav__toolbar">
+      <ThreadListViewMenu
+        coordinatorFilter={props.coordinatorFilter}
+        arrangement={arrangement}
+        onChange={showArrangement}
+        {...(canCustomizeRows
+          ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
+          : {})}
+      />
+    </div>
+  ) : null;
   return (
     <SidebarRowLayoutContext.Provider value={resolvedRowLayouts.projects}>
       <SidebarRowPropertiesContext.Provider value={rowProperties.projects}>
@@ -1181,7 +1256,14 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                         variant="bare"
                       >
                         <Folder aria-hidden="true" size={16} />
-                        <span className="project-row__copy">{unfiledLabel}</span>
+                        <span className="project-row__copy">
+                          <span>{unfiledLabel}</span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="project-row__chevron"
+                          size={12}
+                        />
                       </OctantButton>
                       {unfiledExpanded ? null : (
                         <ProjectStatusRollup projectName={unfiledLabel} threads={unfiled} />
@@ -1315,6 +1397,9 @@ function ProjectGroup(props: {
   readonly onOpenContextHealth?: (projectId: ProjectId, opener: HTMLElement) => void;
   readonly hideWhenEmpty?: boolean;
   readonly label: string;
+  readonly allCollapsed?: boolean;
+  readonly onToggleAllProjects?: () => void;
+  readonly filterMenu?: ReactNode;
   readonly onAddProject?: () => void;
   readonly addProjectLabel?: "chat-project" | "folder";
   readonly onArchive: (projectId: ProjectId) => void;
@@ -1360,9 +1445,46 @@ function ProjectGroup(props: {
     >
       <div className="project-section__header sidebar-section">
         <h2>{props.label}</h2>
-        {props.onAddProject === undefined &&
+        {props.onToggleAllProjects === undefined &&
+        props.filterMenu === undefined &&
+        props.onAddProject === undefined &&
         (props.onSortChange === undefined || props.sort === undefined) ? null : (
           <div className="project-section__header-actions">
+            {props.onToggleAllProjects === undefined ? null : (
+              <OctantButton
+                aria-label={
+                  props.allCollapsed === true ? "Expand all projects" : "Collapse all projects"
+                }
+                className="project-section__action"
+                onClick={props.onToggleAllProjects}
+                size="icon-sm"
+                title={
+                  props.allCollapsed === true ? "Expand all projects" : "Collapse all projects"
+                }
+                type="button"
+                variant="ghost"
+              >
+                {props.allCollapsed === true ? (
+                  <ChevronsUpDown aria-hidden="true" size={16} />
+                ) : (
+                  <ChevronsDownUp aria-hidden="true" size={16} />
+                )}
+              </OctantButton>
+            )}
+            {props.filterMenu}
+            {props.onSortChange === undefined || props.sort === undefined ? null : (
+              <OctantMenu
+                items={PROJECT_SORT_ITEMS}
+                onValueChange={(value) => {
+                  if (value === "manual" || value === "updated" || value === "name") {
+                    props.onSortChange?.(value);
+                  }
+                }}
+                trigger={<Ellipsis aria-hidden="true" size={16} />}
+                triggerLabel="Project organization"
+                value={props.sort}
+              />
+            )}
             {props.onAddProject === undefined ? null : (
               <OctantButton
                 aria-label={
@@ -1377,19 +1499,6 @@ function ProjectGroup(props: {
               >
                 <Plus aria-hidden="true" size={16} />
               </OctantButton>
-            )}
-            {props.onSortChange === undefined || props.sort === undefined ? null : (
-              <OctantMenu
-                items={PROJECT_SORT_ITEMS}
-                onValueChange={(value) => {
-                  if (value === "manual" || value === "updated" || value === "name") {
-                    props.onSortChange?.(value);
-                  }
-                }}
-                trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerLabel="Project organization"
-                value={props.sort}
-              />
             )}
           </div>
         )}
@@ -1478,7 +1587,7 @@ function ProjectGroup(props: {
                 <ProjectIcon
                   fallback={<ProjectTile project={project} />}
                   projectId={String(project.id)}
-                  size={20}
+                  size={16}
                 />
                 <span className="project-row__copy">
                   <span>
@@ -1491,6 +1600,9 @@ function ProjectGroup(props: {
                   </span>
                   {unavailable ? <small>Relink required</small> : null}
                 </span>
+                {showNested ? (
+                  <ChevronRight aria-hidden="true" className="project-row__chevron" size={12} />
+                ) : null}
               </OctantButton>
               {hiddenWorkers !== undefined && (
                 <CoordinatorWorkerCounts
@@ -2313,6 +2425,7 @@ function CodeProjectViewSwitcher(props: {
         environmentOptions={props.environmentOptions}
         filters={props.filters}
         onChange={props.onFiltersChange}
+        onCreateView={props.onCreate}
         presentation={props.presentation}
         {...(props.onPresentationChange === undefined
           ? {}
@@ -2388,6 +2501,7 @@ function ProjectViewFilterMenu(props: {
   readonly environmentOptions: ReadonlyArray<ProjectViewEnvironment>;
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
+  readonly onCreateView?: () => void;
   readonly presentation: ProjectViewSwitcherPresentation;
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
@@ -2457,6 +2571,7 @@ function ProjectViewFilterMenu(props: {
                 filters={props.filters}
                 kit={PROJECT_VIEW_FILTER_KIT}
                 onChange={props.onChange}
+                {...(props.onCreateView === undefined ? {} : { onCreateView: props.onCreateView })}
                 onRangeOpen={() => setRangeOpen(true)}
                 presentation={props.presentation}
                 {...(props.onCustomizeRows === undefined

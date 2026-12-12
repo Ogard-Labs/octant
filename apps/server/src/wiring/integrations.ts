@@ -1,6 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
-import { MovedThreadHistory } from "../hub/movedThreadHistory";
+import { HistoricalMovedThreadHistory } from "../hub/historicalMovedThreads";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -101,15 +101,21 @@ import { threadOfActiveSession } from "../code/codeOperationRuntime";
 
 export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &
-  Pick<AgentRunsWiring, "externalContentIngestionStore" | "managedWorktreeReceipts"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<
+    AgentRunsWiring,
+    "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
+  > &
+  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees" | "workThreadProjection"> &
   Pick<HarnessStateWiring, "shieldHolder">;
 
 export function wireIntegrations(deps: IntegrationsDependencies) {
   const {
     codeActiveTurns,
+    codeRepository,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     options,
     persistence,
     shieldHolder,
@@ -154,12 +160,20 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // One reading for every cache this host keeps, so the usage dashboard can
     // report them together and a failing external cache paces itself.
     const cacheStats = new CacheStatsProjection();
+    const githubExtensionSnapshot = {
+      read: (): Pick<ExtensionSnapshot, "packages"> => ({ packages: [] }),
+    };
+    const githubIntegrationIsEffective = () =>
+      isGithubIntegrationEffective(githubExtensionSnapshot.read());
+    const linearIntegrationIsEffective = () =>
+      isLinearIntegrationEffective(githubExtensionSnapshot.read());
     const githubCatalogueService = new GithubCatalogueService({
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
       hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
+      isEffective: githubIntegrationIsEffective,
     });
     // Harness tool egress rules, proposals, and launch records. Recovery runs
     // here, before any route admits a turn: a launch the last run never
@@ -284,6 +298,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribeToolEgressRules));
     const { projectExists, providerRuntimeNetwork, safeNetworkStore } = wireRuntimeNetwork({
       persistence,
+      externalLinkedWorktrees,
       toolEgressRules,
       reviewer: createShieldRuntimeNetworkReviewer({
         shield: () => shieldHolder.port,
@@ -394,14 +409,8 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       catalogue: githubCatalogueService,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       ingestion: externalContentIngestionStore,
+      isEffective: githubIntegrationIsEffective,
     });
-    const githubExtensionSnapshot = {
-      read: (): Pick<ExtensionSnapshot, "packages"> => ({ packages: [] }),
-    };
-    const githubIntegrationIsEffective = () =>
-      isGithubIntegrationEffective(githubExtensionSnapshot.read());
-    const linearIntegrationIsEffective = () =>
-      isLinearIntegrationEffective(githubExtensionSnapshot.read());
     const githubIssueContextService = new GithubIssueContextService({
       catalogue: githubCatalogueService,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
@@ -618,14 +627,19 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
           threads: persistence.readCodeThreads(),
           readCheckout: (threadId) => persistence.readCodeThreadView(threadId)?.checkout,
           loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+          loadManagedSetForThread: (threadId) =>
+            managedWorktreeSetReceipts.loadSetForThread(threadId),
+          loadExternalLinkedWorktree: (checkoutId) => externalLinkedWorktrees.load(checkoutId),
+          observeRepository: (repositoryRoot, signal) =>
+            codeRepository.observe(repositoryRoot, signal),
         }),
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     });
-    // A Work or Code thread moved here from another of the person's computers
-    // keeps its earlier conversation; its first turn here carries it.
-    const movedThreadHistory = new MovedThreadHistory({
+    // Replay-only delivery for moved conversations or handover notes journaled
+    // before thread moves were retired and still waiting on their first turn.
+    const historicalMovedThreadHistory = new HistoricalMovedThreadHistory({
       journal: persistence.journal,
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
@@ -639,18 +653,19 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         ? {}
         : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     });
-    // A thread starts from at most one outside source: an issue, or a
-    // terminal session. Its first admitted turn carries it.
+    // A thread starts from at most one outside source: an issue, a terminal
+    // session, or a pending historical moved-thread handoff. Its first
+    // admitted turn carries it.
     const peekCreateFromIssueFramed = (threadId: string) =>
       githubIssueContextService.peekFramedForFirstTurn(threadId) ??
       linearIssueContextService.peekFramedForFirstTurn(threadId) ??
       terminalSessionImports.peekFramedForFirstTurn(threadId) ??
-      movedThreadHistory.peekFramedForFirstTurn(threadId);
+      historicalMovedThreadHistory.peekFramedForFirstTurn(threadId);
     const consumeCreateFromIssueFramed = (threadId: string) => {
       githubIssueContextService.consumeFramedForFirstTurn(threadId);
       linearIssueContextService.consumeFramedForFirstTurn(threadId);
       terminalSessionImports.consumeFramedForFirstTurn(threadId);
-      movedThreadHistory.consumeFramedForFirstTurn(threadId);
+      historicalMovedThreadHistory.consumeFramedForFirstTurn(threadId);
     };
     const integrationRoutes = createIntegrationRouteHandler({
       windowAuthorityStore,
@@ -706,7 +721,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       pullRequestMergeSource: mergeSource.current,
       siblingThreadsService,
       terminalSessionImports,
-      movedThreadHistory,
       terminalSessionRoutes,
       threadOutsideContentMarks,
       toolEgressRules,

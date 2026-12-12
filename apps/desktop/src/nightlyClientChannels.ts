@@ -103,10 +103,6 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   quitShortcutSecondPress: "local",
   viewMenuCommand: "local",
   viewMenuShortcuts: "local",
-  // Prepare to shut down moves threads through Octant's hub administration.
-  prepareToShutDown: "octant-only",
-  shutdownMovesOffered: "octant-only",
-  shutdownProgress: "octant-only",
   requestQuit: "octant-only",
   filesCloseRequest: "local",
   filesCloseReply: "local",
@@ -168,7 +164,6 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   hubAdministrationRequest: "octant-only",
   agentAccessRequest: "octant-only",
   providerDeviceSignIn: "octant-only",
-  threadMoveOpenThere: "octant-only",
   ownerUnlockMake: "octant-only",
   ownerUnlockSign: "octant-only",
   ownerUnlockForget: "octant-only",

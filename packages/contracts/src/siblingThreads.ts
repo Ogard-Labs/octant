@@ -55,7 +55,6 @@ export const ThreadsToolOperation = Schema.Literals([
   "worktree-status",
   "worktree-list",
   "move-to-worktree",
-  "move",
 ]);
 export type ThreadsToolOperation = typeof ThreadsToolOperation.Type;
 
@@ -199,6 +198,21 @@ const MayDoProjects = Schema.Union([
  * is absent when off. Project ids are that computer's.
  */
 export const SiblingThreadMemberMayDo = Schema.Struct({
+  /** Only Projects where a coordinator can both start a worker and read its reply. */
+  workerProjects: Schema.optional(
+    Schema.Struct({
+      platform: Schema.Literals(["darwin", "linux", "win32", "other"]),
+      load: Schema.Literals(["light", "busy", "heavy"]),
+      projects: Schema.Array(
+        Schema.Struct({
+          projectId: ProjectId,
+          name: SiblingThreadTitle,
+          mode: Schema.Literals(["work", "code"]),
+        }),
+      ).check(Schema.isMaxLength(256)),
+      truncated: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
   readThreads: Schema.optional(
     Schema.Struct({
       projects: MayDoProjects,

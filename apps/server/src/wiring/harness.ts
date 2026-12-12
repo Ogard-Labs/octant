@@ -27,7 +27,6 @@ import {
   createThreadTitleGenerator,
   threadTitleSubscriptionCredentials,
 } from "../automaticModels/threadTitle";
-import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import {
   codeLastMessageAt,
   codePersonMessages,
@@ -236,6 +235,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkRequestStateWiring, "runningWorkTurnAccess" | "runningWorkTurnSandbox"> &
   Pick<
     FoundationsWiring,
+    | "externalLinkedWorktrees"
     | "hostDrain"
     | "resolveThreadStrict"
     | "codeBoardEventStore"
@@ -249,7 +249,6 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkspaceWiring, "projectService"> & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
-    readonly threadMoveHolds: ThreadMoveHolds;
   };
 
 export function wireHarness(deps: HarnessDependencies) {
@@ -276,6 +275,7 @@ export function wireHarness(deps: HarnessDependencies) {
     contributeChildTools,
     extensionApiService,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     goalService,
     nativeHarnessApprovals,
     providerRuntimeRegistry,
@@ -1102,7 +1102,6 @@ export function wireHarness(deps: HarnessDependencies) {
         fetch,
       }),
     accountUnavailable: automaticModelAccountUnavailable,
-    isHeld: (thread) => deps.threadMoveHolds.isHeld(thread),
     leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
     spendCeiling,
     scratchRoot: harnessWorkDirectory,
@@ -1540,7 +1539,7 @@ export function wireHarness(deps: HarnessDependencies) {
         cloudCliEnvironment,
         googleCliCredentials: googleCliCommands.prepare,
         fullAccessServerAccess: async (cwd) => {
-          const projectId = resolveRuntimeProject(persistence, cwd);
+          const projectId = resolveRuntimeProject(persistence, cwd, externalLinkedWorktrees);
           const opened = await openRuntimeServerAccess(
             () => shieldServerStore.serversFor(projectId),
             {

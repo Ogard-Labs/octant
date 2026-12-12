@@ -44,7 +44,6 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { DelegatedCodeSetting } from "./DelegatedCodeSetting";
 import { ProjectIcon, useProjectIconDetails, useProjectIconSource } from "./ProjectIcon";
 import { FolderPicker } from "./FolderPicker";
 import { ProjectMemorySection } from "./ProjectMemorySection";
@@ -210,11 +209,6 @@ export interface ProjectOverviewProps {
     change:
       | { readonly keepLinkedIssuesCurrent: boolean }
       | { readonly agentsMayUpdateIssues: boolean },
-  ) => Promise<boolean>;
-  /** Marks the Project as taking delegated Code work from hub members; the host accepts it only from its own person. */
-  readonly onDelegatedCodeChange?: (
-    projectId: ProjectId,
-    delegatedCode: import("@octant/contracts/projects").CodeProjectDelegatedCode | undefined,
   ) => Promise<boolean>;
   /** Absent when the host cannot accept the change; the switch is then not shown. */
   readonly onWorkDeveloperToolsChange?: (
@@ -1035,17 +1029,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 onChange={(change) => props.onCodeIssueUpdatesChange?.(props.project.id, change)}
               />
             ) : null}
-            {props.project.type === "code" && props.onDelegatedCodeChange !== undefined ? (
-              <DelegatedCodeSetting
-                key={`${String(props.project.id)}-delegated-code`}
-                delegatedCode={props.project.delegatedCode}
-                disabled={archived || connectionStale}
-                onChange={(delegatedCode) =>
-                  props.onDelegatedCodeChange?.(props.project.id, delegatedCode) ??
-                  Promise.resolve(false)
-                }
-              />
-            ) : null}
             {(props.project.type === "code" || props.project.type === "work") &&
             props.onDesktopRecipeChange !== undefined ? (
               <ProjectOverviewInspector
@@ -1175,6 +1158,9 @@ function WorkStatusFileSetting(props: {
  * each change. Full access never asks and Plan never writes, so the text says
  * the switch covers the levels between.
  */
+const CROSS_PROJECT_THREADS_RULE =
+  "Let agents in other Projects on this computer read the threads here, start threads, and message, stop and organize them, subject to this Project's provider access rule. On by default, except in a Project with a provider rule.";
+
 function CrossProjectThreadReadsSetting(props: {
   readonly disabled: boolean;
   readonly enabled: boolean;
@@ -1187,11 +1173,12 @@ function CrossProjectThreadReadsSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Agents from other Projects</h3>
-          <p id={descriptionId}>
-            Let agents in other Projects on this computer read the threads here, start threads, and
-            message, stop and organize them, subject to this Project's provider access rule. On by
-            default, except in a Project with a provider rule.
+          <p title={CROSS_PROJECT_THREADS_RULE}>
+            Let agents in other Projects on this computer read, message, and manage threads here.
           </p>
+          <span className="sr-only" id={descriptionId}>
+            {CROSS_PROJECT_THREADS_RULE}
+          </span>
         </div>
         <OctantSwitch
           checked={props.enabled}
@@ -1220,8 +1207,13 @@ function AgentMemoryWritesSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Agent memory writes</h3>
-          {/* The limits stay on screen: they are what make the switch safe. */}
-          <p id={descriptionId}>{AGENT_MEMORY_WRITES_COPY}</p>
+          <p title={AGENT_MEMORY_WRITES_COPY}>
+            Write Project memory without asking below Full access; entries are marked as
+            agent-written.
+          </p>
+          <span className="sr-only" id={descriptionId}>
+            {AGENT_MEMORY_WRITES_COPY}
+          </span>
         </div>
         <OctantSwitch
           checked={props.enabled}
@@ -1238,9 +1230,8 @@ function AgentMemoryWritesSetting(props: {
 
 /**
  * A Code Project's choice to run language services from its own copy of a
- * toolchain. The description says what that costs, because the Project's copy
- * is a program the repository supplies and each checkout then asks before it
- * runs.
+ * toolchain. The concise subtitle names the per-checkout prompt while the full
+ * rule stays attached via title and aria-describedby.
  */
 function OwnToolchainSetting(props: {
   readonly disabled: boolean;
@@ -1256,7 +1247,13 @@ function OwnToolchainSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Language services toolchain</h3>
-          <p id={descriptionId}>{OWN_TOOLCHAIN_COPY}</p>
+          <p title={OWN_TOOLCHAIN_COPY}>
+            Use this Project&apos;s installed TypeScript for diagnostics and navigation; asks per
+            checkout.
+          </p>
+          <span className="sr-only" id={descriptionId}>
+            {OWN_TOOLCHAIN_COPY}
+          </span>
         </div>
         <OctantSwitch
           checked={props.enabled}
@@ -1293,8 +1290,7 @@ function LinkedIssueSettings(props: {
         <div>
           <h3>Keep linked issues up to date</h3>
           <p id={keepId}>
-            Octant moves each thread's linked GitHub and Linear issues to In Progress, In Review and
-            Done as the thread goes.
+            Move linked GitHub and Linear issues to In Progress, In Review, and Done automatically.
           </p>
         </div>
         <OctantSwitch
@@ -1309,8 +1305,7 @@ function LinkedIssueSettings(props: {
         <div>
           <h3>Agents may update linked issues</h3>
           <p id={agentsId}>
-            Below Full access, an agent moves or comments on its thread's linked issues without
-            asking.
+            Allow agents below Full access to move or comment on linked issues without asking.
           </p>
         </div>
         <OctantSwitch

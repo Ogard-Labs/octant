@@ -40,7 +40,6 @@ export function useHomePinning(): HomePinningPort | undefined {
  */
 export function useHomePinningPort(options: {
   readonly customization: HomeCardCustomization | undefined;
-  readonly continuesHandovers: boolean;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
 }): HomePinningPort {
   const [local, setLocal] = useState<HomeCardCustomization | undefined>(options.customization);
@@ -53,7 +52,6 @@ export function useHomePinningPort(options: {
   latestRef.current = local;
   const onChangeRef = useRef(options.onCustomizationChange);
   onChangeRef.current = options.onCustomizationChange;
-  const continuesHandovers = options.continuesHandovers;
 
   return useMemo<HomePinningPort>(
     () => ({
@@ -63,7 +61,7 @@ export function useHomePinningPort(options: {
         const base = latestRef.current ?? EMPTY_HOME_CUSTOMIZATION;
         const result = saveCustomHomeWidget(
           base,
-          { continuesHandovers },
+          {},
           {
             id: `custom:${globalThis.crypto.randomUUID()}`,
             kind: "canvas-block",
@@ -82,6 +80,6 @@ export function useHomePinningPort(options: {
         return { status: "pinned", placed: result.placed, updated: result.updated };
       },
     }),
-    [continuesHandovers, local],
+    [local],
   );
 }

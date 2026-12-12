@@ -11,8 +11,6 @@ import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
-  MAX_DELEGATION_ANSWER_BODY_BYTES,
-  MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
   MAX_BROWSER_RECORDING_BYTES,
@@ -273,23 +271,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   publicRelayDevices: "hub-link-public-relay-devices",
   relayTunnel: "hub-link-relay-tunnel",
   owner: "hub-link-owner",
-  delegate: "hub-link-delegate",
-  delegationStatus: "hub-link-delegation-status",
-  delegationCancel: "hub-link-delegation-cancel",
-  delegationRead: "hub-link-delegation-read",
-  delegationFollowUp: "hub-link-delegation-follow-up",
-  delegationAnswer: "hub-link-delegation-answer",
-  delegationProjects: "hub-link-delegation-projects",
   credentialTransfer: "hub-link-credential-transfer",
-  threadMoveOffer: "hub-link-thread-move-offer",
-  threadMoveChunk: "hub-link-thread-move-chunk",
-  threadMoveFinish: "hub-link-thread-move-finish",
-  threadMoveCommit: "hub-link-thread-move-commit",
-  threadMoveStatus: "hub-link-thread-move-status",
-  threadMoveDiscard: "hub-link-thread-move-discard",
-  threadMoveProjects: "hub-link-thread-move-projects",
-  handoverNotice: "hub-link-handover-notice",
-  handoverContinued: "hub-link-handover-continued",
   peerThreadsList: "hub-link-peer-threads-list",
   peerThreadsRead: "hub-link-peer-threads-read",
   peerThreadsState: "hub-link-peer-threads-state",
@@ -297,64 +279,6 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsGrant: "hub-link-peer-threads-grant",
   personMemory: "hub-link-peer-person-memory",
 } as const;
-
-/**
- * A thread move's member routes and the body each may carry. Only a chunk
- * carries part bytes (512 KiB base64 in JSON); the offer carries the manifest
- * and an agent's continuation of up to 120,000 characters, each of which JSON
- * may write as a six-byte escape.
- */
-const THREAD_MOVE_PEER_ROUTES: ReadonlyArray<{
-  readonly id: (typeof REMOTE_HUB_LINK_ROUTE_IDS)[keyof typeof REMOTE_HUB_LINK_ROUTE_IDS];
-  readonly path: string;
-  readonly maxBodyBytes: number;
-}> = [
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer,
-    path: "/api/hub/peer/thread-moves",
-    maxBodyBytes: 1_048_576,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk,
-    path: "/api/hub/peer/thread-moves/chunk",
-    maxBodyBytes: 1_048_576,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveFinish,
-    path: "/api/hub/peer/thread-moves/finish",
-    maxBodyBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveCommit,
-    path: "/api/hub/peer/thread-moves/commit",
-    maxBodyBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveStatus,
-    path: "/api/hub/peer/thread-moves/status",
-    maxBodyBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveDiscard,
-    path: "/api/hub/peer/thread-moves/discard",
-    maxBodyBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveProjects,
-    path: "/api/hub/peer/thread-moves/projects",
-    maxBodyBytes: 64 * 1024,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.handoverNotice,
-    path: "/api/hub/peer/handovers",
-    maxBodyBytes: 16 * 1024,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.handoverContinued,
-    path: "/api/hub/peer/handovers/continued",
-    maxBodyBytes: 4_096,
-  },
-];
 
 const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   {
@@ -851,94 +775,6 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,
   },
-  // A member's delegation of work to this spoke: start a remote child run,
-  // read its state, cancel it. Signed like the routes above, with the sender's
-  // public key beside the signature, and held to the peer grant this spoke gave
-  // that member.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegate,
-    match: { kind: "exact", path: "/api/hub/peer/delegations" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 65_536,
-    maxResponseBytes: 4_096,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationStatus,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/status" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 131_072,
-  },
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationCancel,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/cancel" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 4_096,
-  },
-  // The status above plus the request the thread waits on, for a sender that reads it.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationRead,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/read" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 131_072,
-  },
-  // The sender's follow-up to a thread it started here: a message of at most
-  // 4,096 characters, which JSON can escape to 24 KiB, plus the ids.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/follow-up" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  // Its answer to that thread's question: at most 16,384 characters, held to
-  // the bound a sender checks, so no answer it takes meets a 413 here.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/answer" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: MAX_DELEGATION_ANSWER_BODY_BYTES,
-    maxResponseBytes: 4_096,
-  },
-  // The Projects a member may delegate to here, by name: read-only, signed by
-  // the sender, and filtered by the grant this host gave it.
-  {
-    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationProjects,
-    match: { kind: "exact", path: "/api/hub/peer/delegations/projects" },
-    surface: "pre-auth",
-    methods: ["POST"],
-    allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-    allowedContentTypes: ["application/json"],
-    maxBodyBytes: 4_096,
-    maxResponseBytes: 131_072,
-  },
   // The sending host's half of a sign-in copy an owner device started: the key
   // arrives only against a one-time ticket the owner made on this host.
   {
@@ -952,22 +788,6 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 16_384,
     maxResponseBytes: 4_096,
   },
-  // A thread move another member sends. The offer is accepted only against a
-  // one-time ticket an owner made on this host with a fresh unlock, and each
-  // later request names a move that sender owns.
-  ...THREAD_MOVE_PEER_ROUTES.map(
-    (route): RemoteRouteDefinition => ({
-      id: route.id,
-      match: { kind: "exact", path: route.path },
-      surface: "pre-auth",
-      methods: ["POST"],
-      allowQuery: false,
-      allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
-      allowedContentTypes: ["application/json"],
-      maxBodyBytes: route.maxBodyBytes,
-      maxResponseBytes: 16_384,
-    }),
-  ),
   // Cross-computer thread status, transcript, and state reads from another hub
   // member, signed with the asking member's identity key and gated by the
   // receiving host's `readThreads` grant.

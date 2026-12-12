@@ -306,12 +306,12 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 48px, so its 36px faces have 6px either side and stay
-     visually tight alongside the thread sidebar (maintainer redesign, 2026-12-11).
-     A face holds a crisp 20px glyph inside an 8px-radius face. */
-  --oct-rail-w: 48px;
+  /* The icon rail is 46px, so its 32px faces sit symmetrically with 7px
+     either side alongside the thread sidebar. Each face holds a 20px glyph
+     inside an 8px-radius corner. */
+  --oct-rail-w: 46px;
   --oct-rail-tab-h: 30px;
-  --oct-rail-face-h: 36px;
+  --oct-rail-face-h: 32px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */

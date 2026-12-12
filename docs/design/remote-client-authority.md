@@ -422,8 +422,8 @@
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
-  A hub acting on its spoke, or a spoke
-  delegating to another spoke, is such a remote principal on the receiving
+  A hub acting on its spoke, or a linked member acting on a peer's threads
+  under its peer grant, is such a remote principal on the receiving
   host, held to the hub or peer grant that host's person chose there; it can
   never approve, read credentials, or loosen confinement on it
   ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
@@ -1178,12 +1178,12 @@
   routes inside a relay or relay through a standby yet): its
   [public entrance](hub-and-spokes.md#public-entrance) is a separate
   listener, bound to loopback or to the hub's Tailscale address for one named
-  front, with a closed route table (visitor page, stream and comments,
+  front, with a closed route table (visitor page and stream,
   webhook receipt, device relay, health) that never reaches the private
   listener, pairing, administration, or a member-to-member route. A device
   relayed through it runs its ordinary pinned TLS to the host inside, so the
   hub and the front see only ciphertext, and pairing stays on the private
-  network. Visitor text and webhook payloads are outside content, a run a
+  network. Webhook payloads are outside content, a run a
   webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
 

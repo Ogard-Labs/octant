@@ -2,6 +2,23 @@
    surface language; this sheet keeps the list/detail split, the run rows,
    and the detail pane. */
 
+/* Match Inbox, Projects, and Automations on a left-aligned destination reading
+   measure; open to full width when the split detail pane is visible. */
+.agents-center {
+  --oct-surface-measure: 1240px;
+}
+
+.agents-center > :is(.surface__head, .surface__body) > .surface__inner {
+  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
+  margin-inline: var(--oct-surface-gutter) auto;
+}
+
+.agents-center:has(.agents-center__body[data-detail-open="true"])
+  > :is(.surface__head, .surface__body)
+  > .surface__inner {
+  width: calc(100% - var(--oct-surface-gutter) * 2);
+}
+
 .agents-center__notice {
   display: flex;
   align-items: center;

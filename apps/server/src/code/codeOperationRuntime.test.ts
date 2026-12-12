@@ -10,6 +10,7 @@ import {
   HubMemberId,
   ProductFeedbackUpdated,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
+  decodeCodeCheckoutHead,
   decodeProject,
 } from "@octant/contracts";
 import { providerApprovalCall } from "../providers/providerApprovalCall";
@@ -1967,42 +1968,6 @@ describe("CodeOperationRuntime", () => {
     // The host's wake reached the turn, and no person asked for it.
     expect(onProviderTurnRequested).toHaveBeenCalledTimes(1);
     expect(onPersonTurnRequested).not.toHaveBeenCalled();
-    fixture.close();
-  });
-
-  it("leaves the parent's Done mark and snooze alone when the host delivers a remote helper's result", async () => {
-    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    const connection = providerConnection(queue);
-    const onProviderTurnRequested = vi.fn();
-    const claimed: string[] = [];
-    const fixture = runtimeFixture({
-      provider: providerDriver(connection),
-      approvalValidator: false,
-      onProviderTurnRequested,
-      delegationResults: {
-        owed: () => true,
-        claim: (_threadId, requestIds) => {
-          claimed.push(...requestIds);
-          return true;
-        },
-        delivered: () => undefined,
-      },
-    });
-    const requestId = "77777777-7777-4777-8777-777777777771";
-
-    await fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
-      kind: "start-provider-turn",
-      operationId: operationId(14),
-      threadId,
-      checkoutId,
-      sessionId,
-      prompt: fixture.prompt,
-      delivery: { kind: "delegation-result", requestIds: [requestId] },
-    } as never);
-
-    // The turn was admitted, and the host's delivery is not the person asking.
-    expect(claimed).toEqual([requestId]);
-    expect(onProviderTurnRequested).not.toHaveBeenCalled();
     fixture.close();
   });
 
@@ -9096,6 +9061,524 @@ describe("CodeOperationRuntime", () => {
         expect(page.unavailable).toMatch(/stopped reading/u);
       } finally {
         imported.fixture.close();
+      }
+    });
+
+    it("lists outside sessions from a Project's linked worktrees with worktreeBranch and deduplicates deterministically", async () => {
+      const mainRoot = "/private/repo-main";
+      const wtAlpha = "/private/repo-wt-alpha";
+      const wtBeta = "/private/repo-wt-beta";
+      const byRoot = new Map<
+        string,
+        ReadonlyArray<{
+          readonly nativeSessionId: string;
+          readonly lastModified: number;
+          readonly title?: string;
+        }>
+      >([
+        [
+          mainRoot,
+          [
+            { nativeSessionId: "shared-with-main", lastModified: 100, title: "Main wins" },
+            { nativeSessionId: "main-only", lastModified: 250, title: "Main task" },
+          ],
+        ],
+        [
+          wtAlpha,
+          [
+            { nativeSessionId: "shared-with-main", lastModified: 999, title: "Linked loses" },
+            { nativeSessionId: "shared-linked", lastModified: 400, title: "Alpha tie-break" },
+            { nativeSessionId: "alpha-only", lastModified: 300, title: "Alpha task" },
+          ],
+        ],
+        [
+          wtBeta,
+          [
+            { nativeSessionId: "shared-linked", lastModified: 400, title: "Beta tie-break" },
+            { nativeSessionId: "beta-only", lastModified: 500, title: "Beta task" },
+          ],
+        ],
+      ]);
+      const list = vi.fn(
+        (request: {
+          readonly projectRoot: string;
+          readonly before?: { readonly lastModified: number; readonly nativeSessionId: string };
+        }) => {
+          const all = [...(byRoot.get(request.projectRoot) ?? [])].sort(
+            (a, b) =>
+              b.lastModified - a.lastModified ||
+              (a.nativeSessionId < b.nativeSessionId
+                ? -1
+                : a.nativeSessionId > b.nativeSessionId
+                  ? 1
+                  : 0),
+          );
+          const after = all.filter(
+            (s) =>
+              request.before === undefined ||
+              s.lastModified < request.before.lastModified ||
+              (s.lastModified === request.before.lastModified &&
+                s.nativeSessionId > request.before.nativeSessionId),
+          );
+          return Effect.succeed({ sessions: after.slice(0, 50), more: after.length > 50 });
+        },
+      );
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const fixture = runtimeFixture({
+        checkoutRoot: mainRoot,
+        provider: {
+          ...providerDriver(providerConnection(queue)),
+          nativeSessions: {
+            list,
+            adopt: () =>
+              Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "resumed" }),
+          },
+        },
+        discoverExternalLinkedWorktrees: async () => ({
+          status: "available",
+          repositoryId: thread().repositoryId,
+          repositoryRoot: mainRoot,
+          worktrees: [
+            {
+              canonicalPath: wtAlpha,
+              worktreeBranch: "feat/alpha",
+              head: decodeCodeCheckoutHead({
+                kind: "branch",
+                name: "feat/alpha",
+                oid: "b".repeat(40),
+              }),
+              repositoryId: thread().repositoryId,
+            },
+            {
+              canonicalPath: wtBeta,
+              worktreeBranch: "feat/beta",
+              head: decodeCodeCheckoutHead({
+                kind: "branch",
+                name: "feat/beta",
+                oid: "c".repeat(40),
+              }),
+              repositoryId: thread().repositoryId,
+            },
+          ],
+        }),
+      });
+      try {
+        const listed = await fixture.runtime.nativeSessions!.list(windowId, threadId);
+        expect(listed.more).toBe(false);
+        expect(listed.sessions).toEqual([
+          {
+            nativeSessionId: "beta-only",
+            lastModified: 500,
+            title: "Beta task",
+            worktreeBranch: "feat/beta",
+          },
+          {
+            nativeSessionId: "shared-linked",
+            lastModified: 400,
+            title: "Alpha tie-break",
+            worktreeBranch: "feat/alpha",
+          },
+          {
+            nativeSessionId: "alpha-only",
+            lastModified: 300,
+            title: "Alpha task",
+            worktreeBranch: "feat/alpha",
+          },
+          {
+            nativeSessionId: "main-only",
+            lastModified: 250,
+            title: "Main task",
+          },
+          {
+            nativeSessionId: "shared-with-main",
+            lastModified: 100,
+            title: "Main wins",
+          },
+        ]);
+      } finally {
+        fixture.close();
+      }
+    });
+
+    it("pages merged Project and linked-worktree sessions newest first past the first 50", async () => {
+      const mainRoot = "/private/repo-main";
+      const wtA = "/private/repo-wt-a";
+      const wtB = "/private/repo-wt-b";
+      // 135 interleaved sessions across 3 roots (45 each), including timestamp ties.
+      const total = 135;
+      const byRoot = new Map<
+        string,
+        Array<{ readonly nativeSessionId: string; readonly lastModified: number }>
+      >([
+        [mainRoot, []],
+        [wtA, []],
+        [wtB, []],
+      ]);
+      const rootsList = [mainRoot, wtA, wtB] as const;
+      const expectedIds: string[] = [];
+      for (let i = 0; i < total; i += 1) {
+        const id = `merged-${String(i).padStart(3, "0")}`;
+        // Every 3 items share the same lastModified to exercise id tie-breaking across roots.
+        const lastModified = 10_000 - Math.floor(i / 3);
+        const bucket = rootsList[i % 3]!;
+        byRoot.get(bucket)!.push({ nativeSessionId: id, lastModified });
+        expectedIds.push(id);
+      }
+      const list = vi.fn(
+        (request: {
+          readonly projectRoot: string;
+          readonly before?: { readonly lastModified: number; readonly nativeSessionId: string };
+        }) => {
+          const all = byRoot.get(request.projectRoot) ?? [];
+          const after = all.filter(
+            (s) =>
+              request.before === undefined ||
+              s.lastModified < request.before.lastModified ||
+              (s.lastModified === request.before.lastModified &&
+                s.nativeSessionId > request.before.nativeSessionId),
+          );
+          return Effect.succeed({ sessions: after.slice(0, 50), more: after.length > 50 });
+        },
+      );
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const fixture = runtimeFixture({
+        checkoutRoot: mainRoot,
+        provider: {
+          ...providerDriver(providerConnection(queue)),
+          nativeSessions: {
+            list,
+            adopt: () =>
+              Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "resumed" }),
+          },
+        },
+        discoverExternalLinkedWorktrees: async () => ({
+          status: "available",
+          repositoryId: thread().repositoryId,
+          repositoryRoot: mainRoot,
+          worktrees: [
+            {
+              canonicalPath: wtA,
+              worktreeBranch: "feat/a",
+              head: decodeCodeCheckoutHead({ kind: "branch", name: "feat/a", oid: "b".repeat(40) }),
+              repositoryId: thread().repositoryId,
+            },
+            {
+              canonicalPath: wtB,
+              worktreeBranch: "feat/b",
+              head: decodeCodeCheckoutHead({ kind: "branch", name: "feat/b", oid: "c".repeat(40) }),
+              repositoryId: thread().repositoryId,
+            },
+          ],
+        }),
+      });
+      try {
+        const collected: string[] = [];
+        let before:
+          | {
+              readonly lastModified: number;
+              readonly nativeSessionId: ReturnType<typeof decodeCodeNativeSessionId>;
+            }
+          | undefined;
+        let pages = 0;
+        for (;;) {
+          pages += 1;
+          const page = await fixture.runtime.nativeSessions!.list(windowId, threadId, before);
+          expect(page.unavailable).toBeUndefined();
+          for (const s of page.sessions) {
+            collected.push(String(s.nativeSessionId));
+          }
+          if (!page.more) break;
+          const last = page.sessions.at(-1)!;
+          before = { lastModified: last.lastModified, nativeSessionId: last.nativeSessionId };
+        }
+        expect(pages).toBe(3);
+        expect(collected).toEqual(expectedIds);
+        expect(new Set(collected).size).toBe(total);
+      } finally {
+        fixture.close();
+      }
+    });
+
+    it("imports a session that ran in a linked worktree onto a new thread bound to that worktree without accepting a client path", async () => {
+      const mainRoot = "/private/repo-main";
+      const linkedRoot = "/private/repo-wt-linked";
+      const linkedSession = decodeCodeNativeSessionId("linked-wt-session-1");
+      const linkedCheckoutId = decodeCodeCheckoutId("95200000-0000-4000-8000-000000000001");
+      const linkedCheckout = decodeCodeCheckoutIdentity({
+        id: linkedCheckoutId,
+        repositoryId: thread().repositoryId,
+        kind: "existing-worktree",
+        availability: "available",
+        head: { kind: "branch", name: "feat/linked", oid: "d".repeat(40) },
+        observedAt: now,
+      });
+      const held = new Set<string>();
+      const adoptCalls: Array<{ readonly projectRoot: string; readonly nativeSessionId: string }> =
+        [];
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const created: CodeThread[] = [];
+      let addThread: (next: CodeThread) => void = () => undefined;
+      const startProjectThread = vi.fn(async () => {
+        throw new Error("Project-main starter must not run for a linked-worktree session");
+      });
+      const startLinkedWorktreeImportThread = vi.fn(
+        async (
+          _window: WindowId,
+          request: {
+            readonly projectId: CodeThread["projectId"];
+            readonly title: string;
+            readonly model: {
+              readonly providerInstanceId: CodeThread["providerInstanceId"];
+              readonly modelId: CodeThread["modelId"];
+            };
+            readonly linkedWorktreePath: string;
+          },
+        ) => {
+          const next = decodeCodeThread({
+            ...thread(),
+            id: "95300000-0000-4000-8000-000000000001",
+            checkoutId: linkedCheckoutId,
+            title: request.title,
+            ...request.model,
+          });
+          created.push(next);
+          addThread(next);
+          return { status: "started" as const, thread: next };
+        },
+      );
+      const recordExternalContentIngestion = vi.fn(() => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }));
+      const fixture = runtimeFixture({
+        checkoutRoot: mainRoot,
+        movedCheckout: linkedCheckout,
+        resolveCheckoutRoot: async (_w, t) => ({
+          checkoutRoot: String(t.checkoutId) === String(linkedCheckoutId) ? linkedRoot : mainRoot,
+          shell: "/bin/zsh",
+          credentialReferences: [],
+          environment: {},
+        }),
+        provider: {
+          ...providerDriver(providerConnection(queue)),
+          nativeSessions: {
+            list: (request) => {
+              if (request.projectRoot === linkedRoot && !held.has(linkedSession)) {
+                return Effect.succeed({
+                  sessions: [
+                    {
+                      nativeSessionId: linkedSession,
+                      lastModified: 1_000,
+                      title: "Linked CLI work",
+                    },
+                  ],
+                  more: false,
+                });
+              }
+              return Effect.succeed({ sessions: [], more: false });
+            },
+            adopt: (request) => {
+              adoptCalls.push({
+                projectRoot: request.projectRoot,
+                nativeSessionId: request.nativeSessionId,
+              });
+              held.add(request.nativeSessionId);
+              return Effect.succeed<ProviderResumeCursor>({
+                driverKind: "claude",
+                value: `resumed-${request.nativeSessionId}`,
+              });
+            },
+          },
+        },
+        discoverExternalLinkedWorktrees: async () => ({
+          status: "available",
+          repositoryId: thread().repositoryId,
+          repositoryRoot: mainRoot,
+          worktrees: [
+            {
+              canonicalPath: linkedRoot,
+              worktreeBranch: "feat/linked",
+              head: decodeCodeCheckoutHead({
+                kind: "branch",
+                name: "feat/linked",
+                oid: "d".repeat(40),
+              }),
+              repositoryId: thread().repositoryId,
+            },
+          ],
+        }),
+        startProjectThread,
+        startLinkedWorktreeImportThread,
+        recordExternalContentIngestion,
+      });
+      addThread = (next) => fixture.setOtherThread(next);
+      try {
+        const result = await fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          linkedSession,
+        );
+        expect(result).toEqual({
+          kind: "code-native-session-imported",
+          threadId: created[0]?.id,
+          nativeSessionId: linkedSession,
+        });
+        expect(startProjectThread).not.toHaveBeenCalled();
+        expect(startLinkedWorktreeImportThread).toHaveBeenCalledWith(
+          windowId,
+          {
+            projectId: thread().projectId,
+            title: "Linked CLI work",
+            model: { providerInstanceId: thread().providerInstanceId, modelId: thread().modelId },
+            linkedWorktreePath: linkedRoot,
+          },
+          undefined,
+        );
+        expect(adoptCalls).toEqual([{ projectRoot: linkedRoot, nativeSessionId: linkedSession }]);
+        expect(recordExternalContentIngestion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            threadId: String(created[0]?.id),
+            provenance: { origin: "external-content", sourceLabel: "adopted-provider-session" },
+          }),
+        );
+      } finally {
+        fixture.close();
+      }
+    });
+
+    it("fails closed instead of falling back to the Project folder when an imported linked worktree is missing", async () => {
+      const mainRoot = "/private/repo-main";
+      const linkedSession = decodeCodeNativeSessionId("linked-missing-1");
+      const linkedCheckoutId = decodeCodeCheckoutId("95400000-0000-4000-8000-000000000001");
+      const linkedCheckout = decodeCodeCheckoutIdentity({
+        id: linkedCheckoutId,
+        repositoryId: thread().repositoryId,
+        kind: "existing-worktree",
+        availability: "available",
+        head: { kind: "branch", name: "feat/gone", oid: "e".repeat(40) },
+        observedAt: now,
+      });
+      const archived: string[] = [];
+      let addThread: (next: CodeThread) => void = () => undefined;
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const fixture = runtimeFixture({
+        checkoutRoot: mainRoot,
+        movedCheckout: linkedCheckout,
+        // Linked checkout fails closed (`undefined`) as soon as it is resolved.
+        resolveCheckoutRoot: async (_w, t) =>
+          String(t.checkoutId) === String(linkedCheckoutId)
+            ? undefined
+            : {
+                checkoutRoot: mainRoot,
+                shell: "/bin/zsh",
+                credentialReferences: [],
+                environment: {},
+              },
+        provider: {
+          ...providerDriver(providerConnection(queue)),
+          nativeSessions: {
+            list: (request) =>
+              request.projectRoot === "/private/repo-wt-gone"
+                ? Effect.succeed({
+                    sessions: [{ nativeSessionId: linkedSession, lastModified: 100 }],
+                    more: false,
+                  })
+                : Effect.succeed({ sessions: [], more: false }),
+            adopt: () =>
+              Effect.succeed<ProviderResumeCursor>({ driverKind: "claude", value: "never" }),
+          },
+        },
+        discoverExternalLinkedWorktrees: async () => ({
+          status: "available",
+          repositoryId: thread().repositoryId,
+          repositoryRoot: mainRoot,
+          worktrees: [
+            {
+              canonicalPath: "/private/repo-wt-gone",
+              worktreeBranch: "feat/gone",
+              head: decodeCodeCheckoutHead({
+                kind: "branch",
+                name: "feat/gone",
+                oid: "e".repeat(40),
+              }),
+              repositoryId: thread().repositoryId,
+            },
+          ],
+        }),
+        startProjectThread: vi.fn(async () => ({
+          status: "refused" as const,
+          message: "must not use project main",
+        })),
+        startLinkedWorktreeImportThread: async (_w, request) => {
+          const next = decodeCodeThread({
+            ...thread(),
+            id: "95400000-0000-4000-8000-000000000002",
+            checkoutId: linkedCheckoutId,
+            title: request.title,
+            ...request.model,
+          });
+          addThread(next);
+          return { status: "started" as const, thread: next };
+        },
+        archiveThread: async (_w, next) => {
+          archived.push(String(next.id));
+        },
+      });
+      addThread = (next) => fixture.setOtherThread(next);
+      try {
+        const result = await fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          linkedSession,
+        );
+        expect(result).toEqual({
+          kind: "code-native-session-refused",
+          message: "This thread's folder is unavailable.",
+        });
+        expect(archived).toEqual(["95400000-0000-4000-8000-000000000002"]);
+      } finally {
+        fixture.close();
+      }
+    });
+
+    it("refuses importing from a thread already bound to an external linked worktree", async () => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const discover = vi.fn(async () => ({ status: "unavailable" as const }));
+      const fixture = runtimeFixture({
+        provider: {
+          ...providerDriver(providerConnection(queue)),
+          nativeSessions: {
+            list: () =>
+              Effect.succeed({
+                sessions: [{ nativeSessionId: "s-1", lastModified: 100 }],
+                more: false,
+              }),
+            adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "claude", value: "x" }),
+          },
+        },
+        isMainProjectCheckout: () => false,
+        discoverExternalLinkedWorktrees: discover,
+        startProjectThread: vi.fn(async () => ({
+          status: "refused" as const,
+          message: "should not run",
+        })),
+      });
+      try {
+        // Listing on an external linked-worktree thread never fans out to other worktrees.
+        await fixture.runtime.nativeSessions!.list(windowId, threadId);
+        expect(discover).not.toHaveBeenCalled();
+        expect(
+          await fixture.runtime.nativeSessions!.import(
+            windowId,
+            threadId,
+            decodeCodeNativeSessionId("s-1"),
+          ),
+        ).toEqual({
+          kind: "code-native-session-refused",
+          message: "Import sessions from a thread on the Project's own folder.",
+        });
+      } finally {
+        fixture.close();
       }
     });
   });
@@ -16262,6 +16745,16 @@ function runtimeFixture(options: {
   readProviderInstance?: Parameters<typeof createCodeOperationRuntime>[0]["readProviderInstance"];
   threads?: Parameters<typeof createCodeOperationRuntime>[0]["threads"];
   startProjectThread?: Parameters<typeof createCodeOperationRuntime>[0]["startProjectThread"];
+  startLinkedWorktreeImportThread?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["startLinkedWorktreeImportThread"];
+  discoverExternalLinkedWorktrees?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["discoverExternalLinkedWorktrees"];
+  externalLinkedWorktrees?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["externalLinkedWorktrees"];
+  isMainProjectCheckout?: Parameters<typeof createCodeOperationRuntime>[0]["isMainProjectCheckout"];
   archiveThread?: Parameters<typeof createCodeOperationRuntime>[0]["archiveThread"];
   /** A second checkout the thread can be moved onto. */
   movedCheckout?: ReturnType<typeof decodeCodeCheckoutIdentity>;
@@ -16394,7 +16887,6 @@ function runtimeFixture(options: {
   throwRuntimeWorkReporter?: boolean;
   onProviderTurnRequested?: (threadId: CodeThreadId) => void;
   onPersonTurnRequested?: (threadId: CodeThreadId) => void;
-  delegationResults?: Parameters<typeof createCodeOperationRuntime>[0]["delegationResults"];
   helperQuestions?: Parameters<typeof createCodeOperationRuntime>[0]["helperQuestions"];
   onSideTaskReportAdmitted?: Parameters<
     typeof createCodeOperationRuntime
@@ -16775,6 +17267,18 @@ function runtimeFixture(options: {
     ...(options.startProjectThread === undefined
       ? {}
       : { startProjectThread: options.startProjectThread }),
+    ...(options.startLinkedWorktreeImportThread === undefined
+      ? {}
+      : { startLinkedWorktreeImportThread: options.startLinkedWorktreeImportThread }),
+    ...(options.discoverExternalLinkedWorktrees === undefined
+      ? {}
+      : { discoverExternalLinkedWorktrees: options.discoverExternalLinkedWorktrees }),
+    ...(options.externalLinkedWorktrees === undefined
+      ? {}
+      : { externalLinkedWorktrees: options.externalLinkedWorktrees }),
+    ...(options.isMainProjectCheckout === undefined
+      ? {}
+      : { isMainProjectCheckout: options.isMainProjectCheckout }),
     ...(options.archiveThread === undefined ? {} : { archiveThread: options.archiveThread }),
     ...(options.readThreadMove === undefined ? {} : { readThreadMove: options.readThreadMove }),
     ...(options.continueImportedThread === undefined
@@ -16945,9 +17449,6 @@ function runtimeFixture(options: {
     ...(options.onProviderTurnRequested === undefined
       ? {}
       : { onProviderTurnRequested: options.onProviderTurnRequested }),
-    ...(options.delegationResults === undefined
-      ? {}
-      : { delegationResults: options.delegationResults }),
     ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}

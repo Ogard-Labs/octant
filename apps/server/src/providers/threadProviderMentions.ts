@@ -23,6 +23,7 @@ import {
 } from "@octant/contracts";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
@@ -103,6 +104,17 @@ export interface ThreadProviderMentionsSources {
   readonly isServerProject: (projectId: ProjectId) => boolean;
   readonly resolveManagedWorktreePath: (
     receiptId: WorktreeReceiptId,
+  ) => Promise<string | undefined>;
+  /**
+   * Shared fail-closed checkout-root resolver used by the host for every Code
+   * checkout kind (Project main folder, external linked worktree, managed
+   * worktree, or plain folder). When present, takes precedence over the legacy
+   * `resolveManagedWorktreePath` fallback.
+   */
+  readonly resolveCheckoutRoot?: (
+    thread: CodeThread,
+    checkout: CodeCheckoutIdentity,
+    project: Extract<Project, { readonly type: "code" }>,
   ) => Promise<string | undefined>;
   readonly resolveWorkingDirectory?: (
     root: string,
@@ -204,10 +216,27 @@ export async function readThreadProviderMentions(
     ) {
       return { status: "ok", mentions: accountOnly(instanceId) };
     }
-    const checkoutRoot =
-      checkout.kind === "managed-worktree"
-        ? await sources.resolveManagedWorktreePath(checkout.ownershipReceiptId)
-        : project.binding.canonicalRoot;
+    let checkoutRoot: string | undefined;
+    if (sources.resolveCheckoutRoot !== undefined) {
+      checkoutRoot = await sources.resolveCheckoutRoot(thread, checkout, project);
+    } else if (checkout.kind === "managed-worktree") {
+      checkoutRoot = await sources.resolveManagedWorktreePath(checkout.ownershipReceiptId);
+    } else if (
+      checkout.kind === "existing-worktree" &&
+      thread.repositoryId !== undefined &&
+      checkout.repositoryId !== undefined &&
+      !isProjectMainExistingWorktree({
+        projectId: String(thread.projectId),
+        bindingRevisionId: String(thread.bindingRevisionId),
+        repositoryId: String(thread.repositoryId),
+        checkoutId: String(checkout.id),
+        canonicalRoot: project.binding.canonicalRoot,
+      })
+    ) {
+      checkoutRoot = undefined;
+    } else {
+      checkoutRoot = project.binding.canonicalRoot;
+    }
     if (checkoutRoot !== undefined) {
       if (thread.workingFolderId !== undefined) {
         const selectedRoot = approvedWorkingFolderRoot(

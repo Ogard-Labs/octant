@@ -84,6 +84,7 @@ import type {
   CodeWorktreeRefsPort,
   CodeWorktreeSourcePreviewPort,
 } from "../code/codeService";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
   createManagedWorktreeNodePorts,
   listBranchNames,
@@ -846,6 +847,8 @@ export type ProvidersDependencies = Pick<
   Pick<WorkspaceWiring, "spendCeilingService"> &
   Pick<
     FoundationsWiring,
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workThreadProjection"
@@ -869,9 +872,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     capacityScheduler,
     agentRunProcessSupervisor,
     agentRunSessionStore,
+    codeRepository,
     computerUseProcess,
     extensionToolApprovalService,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     githubExtensionSnapshot,
     isRestrictedDeviceScope,
     managedWorktreeReceipts,
@@ -971,7 +976,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const serverAccess: ProviderServerAccessPort = {
       open: (root, openOptions) => {
         if (process.platform === "win32") return Promise.resolve(undefined);
-        const projectId = resolveRuntimeProject(persistence, root);
+        const projectId = resolveRuntimeProject(persistence, root, externalLinkedWorktrees);
         return openRuntimeServerAccess(() => serverRegistry.serversFor?.(projectId) ?? [], {
           personAgentSocket: () => resolvePersonSshAgent().socket,
           keys: serverSshKeys,
@@ -1055,9 +1060,18 @@ export function wireProviders(deps: ProvidersDependencies) {
         import.meta.url,
       ),
     );
+    const mediaToolWorkerEntryPoint = fileURLToPath(
+      new URL(
+        import.meta.url.endsWith(".ts")
+          ? "../mediaTools/mediaToolWorker.mjs"
+          : "./mediaToolWorker.mjs",
+        import.meta.url,
+      ),
+    );
     const extensionPackageStore = new ExtensionPackageStore({
       canvasExportWorkerEntryPoint,
       cloudMachineWorkerEntryPoint,
+      mediaToolWorkerEntryPoint,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
       ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
@@ -2248,6 +2262,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         ? new OutsideDriverProcesses({
             supervisor: extensionSupervisor,
             platform: process.platform,
+            ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
             runtime: outsideDriverRuntime,
             temporaryRoot: tmpdir(),
             quarantine: journaledOutsideDriverHold({
@@ -2261,6 +2276,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           };
     const outsideDriverAdmission = new OutsideDriverAdmission({
       platform: process.platform,
+      ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
       packages: () => extensionLifecycleService.snapshot().packages,
       isCompatible: (packageState) =>
         isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
@@ -2832,6 +2848,21 @@ export function wireProviders(deps: ProvidersDependencies) {
               readStrict: (threadId) => deps.resolveThreadStrict(threadId),
               isServerProject: (projectId) =>
                 serverProjectStore.project(String(projectId)) !== undefined,
+              resolveCheckoutRoot: async (thread, checkout, project) =>
+                (
+                  await resolveCodeCheckoutRoot({
+                    project,
+                    thread,
+                    checkout,
+                    loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+                    loadManagedSetForThread: (threadId) =>
+                      managedWorktreeSetReceipts.loadSetForThread(threadId),
+                    loadExternalLinkedWorktree: (checkoutId) =>
+                      externalLinkedWorktrees.load(checkoutId),
+                    observeRepository: (repositoryRoot, signal) =>
+                      codeRepository.observe(repositoryRoot, signal),
+                  })
+                )?.rootPath,
               resolveManagedWorktreePath: async (receiptId) => {
                 const receipt = await managedWorktreeReceipts.load(receiptId);
                 return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;
@@ -3208,6 +3239,15 @@ export function wireProviders(deps: ProvidersDependencies) {
           extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
         runtime: outsideDriverRuntime,
         workerEntryPoint: cloudMachineWorkerEntryPoint,
+        platform: process.platform,
+        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
+      },
+      mediaToolWorkerOptions: {
+        store: extensionPackageStore,
+        supervisor:
+          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
+        runtime: outsideDriverRuntime,
+        workerEntryPoint: mediaToolWorkerEntryPoint,
         platform: process.platform,
       },
       extensionRoutes,

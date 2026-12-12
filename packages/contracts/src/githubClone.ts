@@ -157,6 +157,10 @@ export const GithubCloneOperation = Schema.Struct({
 });
 export type GithubCloneOperation = typeof GithubCloneOperation.Type;
 
+export const GITHUB_CLONE_AGGREGATE_TYPE = "github-clone";
+export const GITHUB_CLONE_REQUESTED = "github.clone-requested@1";
+export const GITHUB_CLONE_TRANSITIONED = "github.clone-transitioned@1";
+
 export const GithubCloneRequested = Schema.Struct({
   operation: GithubCloneOperation,
 });

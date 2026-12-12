@@ -14,9 +14,8 @@ import { bundledHomeWidgets, type HomeWidget } from "./homeWidgetContributions";
  * a person turns, which a widget is not. Only Home's page imports this module,
  * so the widgets load with the page that shows them.
  *
- * The order is the default board's, then the gallery's. Handovers starts
- * Small, so it can join the desktop app's board after This week; New issues
- * reads the issue reads with each issue's creation date.
+ * The order is the default board's, then the gallery's. New issues reads the
+ * issue reads with each issue's creation date.
  */
 const OCTANT_HOME_WIDGETS = {
   manifestVersion: 1,
@@ -59,7 +58,6 @@ const OCTANT_HOME_WIDGETS = {
       piece: "figures",
       figures: ["prs-merged", "issues-closed", "releases-published", "runs"],
     }),
-    widget("handovers", "Handovers", "handover", ["small", "wide", "large"], "handovers"),
     // The card's id before the board, kept so a stored choice still names it.
     widget(
       "running-services",

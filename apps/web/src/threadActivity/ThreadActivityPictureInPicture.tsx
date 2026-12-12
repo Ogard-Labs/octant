@@ -1,4 +1,10 @@
-import { reportBrowserActivity } from "./browserCardActivity";
+import {
+  dismissBrowserCard,
+  reportBrowserActivity,
+  useBrowserCardDismissed,
+  useBrowserCardRestoreRevision,
+  useLiveBrowserCardDismissed,
+} from "./browserCardActivity";
 import { useBrowserThreadSnapshot } from "./useBrowserThreadSnapshot";
 import { ThreadActivityPreviewContext } from "./ThreadActivityEnvironment";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -6,26 +12,36 @@ import type { ComputerUseClient } from "@octant/client-runtime/computer-use-clie
 import type { BrowserThreadId } from "@octant/contracts/browser-automation";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
-import { Eye, EyeOff, MonitorUp, Stop } from "../ui/icons";
+import { Eye, EyeOff, Globe, Minus, MonitorUp, PanelRight, Stop, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
+import type { OctantHostBridge } from "../shell/hostBridge";
 import { IconButton } from "../shell/IconButton";
+import { PageFavicon } from "../shell/PageFavicon";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import { OctantButton } from "../ui/base/OctantButton";
 import { computerUseApproveLabel } from "../computerUse/computerUseApprovalCopy";
 
+/** How often the desktop app's own picture of the page is refreshed while the Browser PiP shows. */
+const DESKTOP_PREVIEW_INTERVAL_MS = 3_000;
+/** Refusals in a row after which the Browser PiP stops asking its window for a native picture. */
+const PREVIEW_REFUSALS_BEFORE_STOP = 3;
+
 export interface ThreadActivityPictureInPictureProps {
   /**
-   * Whether this thread's Browser is already on screen (a pane, a tile of the
-   * dock, or the bottom panel). A card of a page the person can see would be a
-   * copy of it, so the dock shows none while this is true.
+   * Whether this thread's Browser is already on screen (a pane, the side panel,
+   * or the bottom panel). A picture-in-picture card of a page the person can
+   * already see would repeat it, so none is rendered and no pictures are polled
+   * while this is true.
    */
   readonly browserVisible?: boolean;
   readonly browserClient?: BrowserAutomationClient;
   readonly children: ReactNode;
   readonly computerUseClient?: ComputerUseClient;
   readonly enabled?: boolean;
+  /** Desktop host bridge for display-only native page previews when available. */
+  readonly hostBridge?: Pick<OctantHostBridge, "captureBrowserSurfacePreview">;
   readonly onComputerUseSessionChange?: (
     threadId: string,
     sessionId: string,
@@ -37,32 +53,50 @@ export interface ThreadActivityPictureInPictureProps {
    * a dismissal across remounts.
    */
   readonly onOpenBrowser?: (activity: { readonly sessionIds: ReadonlyArray<string> }) => void;
-  /** Brings this thread's Browser forward when the agent hands the page over to sign in. */
+  /** Restores or opens this thread's Browser in the side panel on demand or sign-in hand-off. */
   readonly onShowBrowser?: () => void;
   readonly pollIntervalMs?: number;
+  readonly previewIntervalMs?: number;
   readonly threadId: BrowserThreadId;
 }
 
 /**
  * Companion for a thread-owned Browser or Computer Use session.
  * It never creates or rebinds authority: every action goes back through the
- * existing exact-thread clients, while Browser activity can ask the shell to
- * reveal the already-authoritative Browser surface.
+ * existing exact-thread clients, while Browser actions route through the
+ * shell's reveal callbacks.
  *
- * Browser activity is read here without a picture and told to the dock, whose
- * card shows the page while the Browser is out of sight. Computer Use keeps its
- * card here, since an approval cannot wait for the person to go looking for it.
+ * When a thread has a live Browser session and its Browser tab is out of sight,
+ * a compact floating picture-in-picture card shows a live preview with open,
+ * collapse, and dismiss controls. Computer Use keeps its approval and live
+ * status card in the same floating stack without overlapping Browser previews.
  */
 export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPictureProps) {
   const [computerSession, setComputerSession] = useState<ComputerUseSessionView>();
   const [collapsed, setCollapsed] = useState(false);
+  const [browserCollapsed, setBrowserCollapsed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [desktopPicture, setDesktopPicture] = useState<{
+    readonly picture: string | undefined;
+    readonly answered: boolean;
+  }>({ picture: undefined, answered: false });
   const activityGeneration = useRef(0);
+  const threadKey = String(props.threadId);
+  const browserInSight = props.browserVisible === true;
+  const liveBrowserDismissed = useLiveBrowserCardDismissed(threadKey);
+  const browserRestoreRevision = useBrowserCardRestoreRevision(threadKey);
+
+  const wantsBrowserPicture =
+    !browserInSight &&
+    !browserCollapsed &&
+    !liveBrowserDismissed &&
+    desktopPicture.picture === undefined;
+
   const browserSnapshot = useBrowserThreadSnapshot({
     client: props.browserClient,
     enabled: props.enabled !== false,
     liveOnly: true,
-    picture: false,
+    picture: wantsBrowserPicture,
     ...(props.pollIntervalMs === undefined ? {} : { pollIntervalMs: props.pollIntervalMs }),
     threadId: props.threadId,
   });
@@ -70,7 +104,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   const browserPreviewKey =
     browserSnapshot?.context === undefined
       ? undefined
-      : `${String(props.threadId)}:${String(browserSnapshot.context.contextId)}`;
+      : `${threadKey}:${String(browserSnapshot.context.contextId)}`;
   // The agent handed the page to the person to sign in: bring the Browser
   // forward once for that hand-off, wherever the person is in the thread. A
   // take-over is the person's own click in the Browser, so it needs no pull.
@@ -83,11 +117,11 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
       broughtForward.current = undefined;
       return;
     }
-    const handOff = browserPreviewKey ?? String(props.threadId);
+    const handOff = browserPreviewKey ?? threadKey;
     if (broughtForward.current === handOff || showBrowser === undefined) return;
     broughtForward.current = handOff;
     showBrowser();
-  }, [browserPreviewKey, props.threadId, showBrowser, waitingForPerson]);
+  }, [browserPreviewKey, showBrowser, threadKey, waitingForPerson]);
   const pollIntervalMs =
     props.pollIntervalMs ??
     (computerSession !== undefined && isComputerUseActivity(computerSession) ? 1_000 : 5_000);
@@ -105,8 +139,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         const next = sessions
           .filter(
             (candidate) =>
-              String(candidate.threadId) === String(props.threadId) &&
-              isComputerUseActivity(candidate),
+              String(candidate.threadId) === threadKey && isComputerUseActivity(candidate),
           )
           .sort((left, right) => right.sequence - left.sequence)[0];
         setComputerSession((current) => (samePollingData(current, next) ? current : next));
@@ -116,7 +149,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         setComputerSession(undefined);
       }
     },
-    [props.computerUseClient, props.threadId],
+    [props.computerUseClient, threadKey],
   );
 
   useEffect(() => {
@@ -148,7 +181,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   const currentComputerSession =
     props.enabled !== false &&
     computerSession !== undefined &&
-    String(computerSession.threadId) === String(props.threadId)
+    String(computerSession.threadId) === threadKey
       ? computerSession
       : undefined;
 
@@ -169,11 +202,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     props.onOpenBrowser?.({ sessionIds: browserSessionIds });
   }, [browserSessionIds, browserSessionKey, props.onOpenBrowser]);
 
-  // The dock's card for this session, and the window's dock toggle, read this
-  // instead of asking the host again.
   const browserSessionContext = browserSessionIds[0];
-  const threadKey = String(props.threadId);
-  const browserInSight = props.browserVisible === true;
   useEffect(
     () =>
       reportBrowserActivity(threadKey, {
@@ -183,14 +212,115 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     [browserInSight, browserSessionContext, threadKey],
   );
 
+  const browserDismissed = useBrowserCardDismissed(threadKey, browserSessionContext);
+  const hasLiveBrowser =
+    props.enabled !== false &&
+    currentBrowserSnapshot !== undefined &&
+    browserSessionContext !== undefined;
+  const showBrowserPreview = hasLiveBrowser && !browserInSight && !browserDismissed;
+
+  const previousBrowserKey = useRef(
+    browserSessionContext === undefined ? undefined : `${threadKey}:${browserSessionContext}`,
+  );
+  const previousRestoreRevision = useRef(browserRestoreRevision);
+  useEffect(() => {
+    const nextKey =
+      browserSessionContext === undefined ? undefined : `${threadKey}:${browserSessionContext}`;
+    if (nextKey !== previousBrowserKey.current) {
+      previousBrowserKey.current = nextKey;
+      setBrowserCollapsed(false);
+    }
+    if (browserRestoreRevision !== previousRestoreRevision.current) {
+      previousRestoreRevision.current = browserRestoreRevision;
+      setBrowserCollapsed(false);
+    }
+  }, [browserRestoreRevision, browserSessionContext, threadKey]);
+
+  const capture = props.hostBridge?.captureBrowserSurfacePreview;
+  const previewIntervalMs = props.previewIntervalMs ?? DESKTOP_PREVIEW_INTERVAL_MS;
+  useEffect(() => {
+    setDesktopPicture({ picture: undefined, answered: false });
+    if (
+      !showBrowserPreview ||
+      browserCollapsed ||
+      capture === undefined ||
+      browserSessionContext === undefined
+    ) {
+      return;
+    }
+    const request = { contextId: browserSessionContext, threadId: threadKey };
+    let stopped = false;
+    let inFlight = false;
+    let refusals = 0;
+    let missedCaptures = 0;
+    const stop = () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    const take = () => {
+      if (stopped || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      capture(request).then(
+        (picture) => {
+          inFlight = false;
+          refusals = 0;
+          if (stopped) return;
+          if (picture !== undefined && picture.length > 0) {
+            missedCaptures = 0;
+            setDesktopPicture({ picture, answered: true });
+            return;
+          }
+          missedCaptures += 1;
+          setDesktopPicture((last) => ({
+            // After repeated empty native captures, clear the stale frame so
+            // server screenshot polling resumes instead of freezing on it.
+            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+            answered: true,
+          }));
+        },
+        () => {
+          inFlight = false;
+          if (stopped) return;
+          refusals += 1;
+          missedCaptures += 1;
+          if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) {
+            stop();
+            // Native capture stopped answering; clear the stale native frame so
+            // server screenshot polling resumes instead of freezing the preview.
+            setDesktopPicture({ picture: undefined, answered: true });
+            return;
+          }
+          setDesktopPicture((last) => ({
+            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+            answered: true,
+          }));
+        },
+      );
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") take();
+    };
+    const timer = window.setInterval(take, previewIntervalMs);
+    document.addEventListener("visibilitychange", onVisibility);
+    take();
+    return stop;
+  }, [
+    browserCollapsed,
+    browserSessionContext,
+    capture,
+    previewIntervalMs,
+    showBrowserPreview,
+    threadKey,
+  ]);
+
   const representedComputerUseSessionId = currentComputerSession?.sessionId;
   useEffect(() => {
     if (representedComputerUseSessionId === undefined) return;
-    const threadId = String(props.threadId);
     const sessionId = String(representedComputerUseSessionId);
-    props.onComputerUseSessionChange?.(threadId, sessionId, true);
-    return () => props.onComputerUseSessionChange?.(threadId, sessionId, false);
-  }, [props.onComputerUseSessionChange, props.threadId, representedComputerUseSessionId]);
+    props.onComputerUseSessionChange?.(threadKey, sessionId, true);
+    return () => props.onComputerUseSessionChange?.(threadKey, sessionId, false);
+  }, [props.onComputerUseSessionChange, representedComputerUseSessionId, threadKey]);
 
   const previousComputerSessionId = useRef(currentComputerSession?.sessionId);
   useEffect(() => {
@@ -199,6 +329,11 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
       setCollapsed(false);
     }
   }, [currentComputerSession?.sessionId]);
+
+  function dismissBrowserPreview() {
+    if (browserSessionContext === undefined) return;
+    dismissBrowserCard(threadKey, browserSessionContext);
+  }
 
   async function decideComputerUse(decision: "approved" | "denied", rememberForProject?: boolean) {
     const pending = currentComputerSession?.pendingApproval;
@@ -252,7 +387,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   const hasComputerUse = currentComputerSession !== undefined;
 
   const computerUsePreview = !hasComputerUse ? null : collapsed ? (
-    <>
+    <div className="thread-activity-pip-group">
       <OctantButton
         aria-label="Show Computer Use activity preview"
         className="thread-activity-pip-trigger window-no-drag"
@@ -311,7 +446,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
           Stop Computer Use
         </OctantButton>
       </div>
-    </>
+    </div>
   ) : (
     <aside
       aria-label="Thread activity preview"
@@ -366,6 +501,21 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
       </section>
     </aside>
   );
+
+  const browserPreview =
+    !showBrowserPreview || currentBrowserSnapshot === undefined ? null : (
+      <BrowserPictureInPictureCard
+        collapsed={browserCollapsed}
+        desktopPicture={desktopPicture.picture}
+        desktopAnswered={capture === undefined || desktopPicture.answered}
+        onCollapse={() => setBrowserCollapsed(true)}
+        onDismiss={dismissBrowserPreview}
+        onExpand={() => setBrowserCollapsed(false)}
+        {...(props.onShowBrowser === undefined ? {} : { onOpen: props.onShowBrowser })}
+        snapshot={currentBrowserSnapshot}
+      />
+    );
+
   const presentation = useMemo(
     () => ({
       available: hasComputerUse,
@@ -378,9 +528,165 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     <ThreadActivityPreviewContext.Provider value={presentation}>
       <div className="thread-activity-frame">
         <div className="thread-activity-frame__content">{props.children}</div>
-        {computerUsePreview}
+        {hasComputerUse || showBrowserPreview ? (
+          <div className="thread-activity-pip-stack">
+            {computerUsePreview}
+            {browserPreview}
+          </div>
+        ) : null}
       </div>
     </ThreadActivityPreviewContext.Provider>
+  );
+}
+
+function BrowserPictureInPictureCard(props: {
+  readonly collapsed: boolean;
+  readonly desktopAnswered: boolean;
+  readonly desktopPicture: string | undefined;
+  readonly onCollapse: () => void;
+  readonly onDismiss: () => void;
+  readonly onExpand: () => void;
+  readonly onOpen?: () => void;
+  readonly snapshot: BrowserAutomationSnapshot;
+}) {
+  const activeListedContext = props.snapshot.contexts?.find((entry) =>
+    isActiveBrowserContextState(entry.context.state),
+  );
+  const observation = props.snapshot.observation ?? activeListedContext?.observation;
+  const host = browserHostOf(observation?.url);
+  const rawTitle = observation?.title?.trim();
+  const title = rawTitle !== undefined && rawTitle !== "" ? rawTitle : (host ?? "Browser");
+  const profile = profileNameOf(
+    props.snapshot.context?.policy.profile ?? activeListedContext?.context.policy.profile,
+  );
+  const pages = props.snapshot.contexts?.length ?? 1;
+  const agentDriving = isBrowserAgentDriving(props.snapshot);
+  const detail = [
+    host !== undefined && host !== title ? host : undefined,
+    profile,
+    pages > 1 ? `${pages} pages` : undefined,
+    props.snapshot.waitingForPerson === "take-over" ? "Taking over" : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+
+  if (props.collapsed) {
+    return (
+      <div
+        aria-label="Browser preview"
+        className="thread-activity-pip thread-activity-pip--browser-pill"
+        data-activity-kind="browser"
+        data-collapsed="true"
+        role="group"
+      >
+        <div
+          className="thread-activity-pip__card thread-activity-pip__browser-pill"
+          data-kind="browser"
+        >
+          <OctantButton
+            aria-label={`Expand Browser preview: ${title}`}
+            className="thread-activity-pip__pill-expand"
+            onClick={props.onExpand}
+            type="button"
+            variant="bare"
+          >
+            <span
+              aria-hidden="true"
+              className="thread-activity-pip__pulse"
+              data-live={agentDriving ? "true" : undefined}
+            />
+            <PageFavicon src={observation?.faviconDataUrl} />
+            <span className="thread-activity-pip__pill-label">{title}</span>
+            <Eye aria-hidden="true" className="thread-activity-pip__pill-icon" size={16} />
+          </OctantButton>
+          <span className="thread-activity-pip__header-actions">
+            {props.onOpen === undefined ? null : (
+              <IconButton icon={PanelRight} label="Open in side panel" onClick={props.onOpen} />
+            )}
+            <IconButton icon={X} label="Dismiss Browser preview" onClick={props.onDismiss} />
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const serverPicture = observation?.stale === false ? observation.screenshotDataUrl : undefined;
+  const picture = props.desktopPicture ?? serverPicture;
+  const waitingForPicture = !props.desktopAnswered || observation === undefined;
+  const openLabel = `${title === "Browser" ? "Open Browser in side panel" : `Open Browser in side panel: ${title}`}${
+    profile === undefined ? "" : `, ${profile} profile`
+  }`;
+
+  const visual =
+    picture !== undefined ? (
+      <img alt="" className="thread-activity-pip__browser-image" draggable={false} src={picture} />
+    ) : waitingForPicture ? (
+      <span className="thread-activity-pip__browser-placeholder">
+        <span aria-hidden="true" className="skeleton thread-activity-pip__browser-skeleton" />
+        <span className="thread-activity-pip__browser-placeholder-copy">
+          <Globe aria-hidden="true" size={16} />
+          <span>Loading preview</span>
+        </span>
+      </span>
+    ) : (
+      <span className="thread-activity-pip__browser-placeholder">
+        <span className="thread-activity-pip__browser-placeholder-copy">
+          <PageFavicon src={observation.faviconDataUrl} />
+          <span>{host ?? title}</span>
+          <span className="thread-activity-pip__browser-placeholder-note">Live session active</span>
+        </span>
+      </span>
+    );
+
+  return (
+    <div
+      aria-label="Browser preview"
+      className="thread-activity-pip thread-activity-pip--browser"
+      data-activity-kind="browser"
+      role="group"
+    >
+      <section
+        className="thread-activity-pip__card thread-activity-pip__browser-card"
+        data-kind="browser"
+      >
+        <header className="thread-activity-pip__browser-header">
+          <span className="thread-activity-pip__identity">
+            <span
+              aria-hidden="true"
+              className="thread-activity-pip__pulse"
+              data-live={agentDriving ? "true" : undefined}
+            />
+            <PageFavicon src={observation?.faviconDataUrl} />
+            <span className="thread-activity-pip__browser-heading">
+              <strong>{title}</strong>
+              {detail === "" ? null : (
+                <span className="thread-activity-pip__browser-meta">{detail}</span>
+              )}
+            </span>
+          </span>
+          <span className="thread-activity-pip__header-actions">
+            {props.onOpen === undefined ? null : (
+              <IconButton icon={PanelRight} label="Open in side panel" onClick={props.onOpen} />
+            )}
+            <IconButton icon={Minus} label="Collapse Browser preview" onClick={props.onCollapse} />
+            <IconButton icon={X} label="Dismiss Browser preview" onClick={props.onDismiss} />
+          </span>
+        </header>
+        {props.onOpen === undefined ? (
+          <div className="thread-activity-pip__browser-stage">{visual}</div>
+        ) : (
+          <OctantButton
+            aria-label={openLabel}
+            className="thread-activity-pip__browser-open"
+            onClick={props.onOpen}
+            type="button"
+            variant="bare"
+          >
+            {visual}
+          </OctantButton>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -472,6 +778,37 @@ function computerUseState(state: ComputerUseSessionView["state"]): string {
     : state === "stopping"
       ? "Computer Use stopping"
       : "Computer Use running";
+}
+
+function isActiveBrowserContextState(state: string | undefined): boolean {
+  return state === "creating" || state === "active" || state === "stopping" || state === "failed";
+}
+
+function isBrowserAgentDriving(snapshot: BrowserAutomationSnapshot): boolean {
+  if (snapshot.waitingForPerson !== undefined) return false;
+  const driving = (state: string | undefined) => state === "creating" || state === "active";
+  if (snapshot.contexts !== undefined && snapshot.contexts.length > 0) {
+    return snapshot.contexts.some((entry) => driving(entry.context.state));
+  }
+  return driving(snapshot.context?.state);
+}
+
+function browserHostOf(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  try {
+    const host = new URL(url).host;
+    return host === "" ? undefined : host;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The name of the stored profile a page lives in; a Private page has none worth naming. */
+function profileNameOf(
+  profile: NonNullable<BrowserAutomationSnapshot["context"]>["policy"]["profile"],
+): string | undefined {
+  if (profile === undefined || profile.kind === "private") return undefined;
+  return profile.kind === "personal" ? "Personal" : "Project";
 }
 
 function isAbortError(error: unknown): boolean {

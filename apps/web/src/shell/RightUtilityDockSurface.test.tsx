@@ -90,6 +90,7 @@ function SidePanel(props: {
   readonly onChoose?: (surface: RightUtilityDockSurfaceId) => void;
   readonly onClose?: () => void;
   readonly onCloseTabCalled?: (id: string) => void;
+  readonly onMinimizeBrowser?: () => void;
   readonly onState?: (
     set: (change: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void,
   ) => void;
@@ -146,6 +147,9 @@ function SidePanel(props: {
           ...(props.bottom === undefined
             ? {}
             : { bottomSurfaces: props.bottom.surfaces, onMoveToBottom: props.bottom.onMove }),
+          ...(props.onMinimizeBrowser === undefined
+            ? {}
+            : { onMinimizeBrowser: props.onMinimizeBrowser }),
           add: { tools: addableTools(), onChoose: props.onChoose ?? vi.fn() },
         }}
         pageTitle={props.pageTitle ?? ((id) => (id === "browser" ? "Octant docs" : undefined))}
@@ -456,6 +460,26 @@ describe("the side panel", () => {
     expect(tabNames()).toEqual(["Terminal", "Review"]);
   });
 
+  it("offers Minimize to picture-in-picture only on the Browser tab and invokes it without closing Browser pages", async () => {
+    const user = userEvent.setup();
+    const closed: string[] = [];
+    const onMinimizeBrowser = vi.fn();
+    render(
+      <SidePanel
+        initial={selectUtilityTabState(fourTabs(), "browser")}
+        onCloseTabCalled={(id) => closed.push(id)}
+        onMinimizeBrowser={onMinimizeBrowser}
+      />,
+    );
+    expect(await menuOf(user, "Terminal")).not.toContain("Minimize to picture-in-picture");
+    expect(await menuOf(user, "Browser")).toContain("Minimize to picture-in-picture");
+
+    await chooseFromMenu(user, "Browser", "Minimize to picture-in-picture");
+    expect(onMinimizeBrowser).toHaveBeenCalledOnce();
+    expect(closed).toEqual([]);
+    expect(tabNames()).toEqual(["Browser", "Terminal", "Review"]);
+  });
+
   it("closes a page from the page row without closing the Browser", async () => {
     const user = userEvent.setup();
     render(<SidePanel initial={selectUtilityTabState(fourTabs(), "browser")} />);
@@ -732,6 +756,17 @@ describe("the side panel's stylesheet", () => {
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
+    // Side-panel tool tabs override sizing to flex naturally to their short
+    // labels so active tools like Terminal do not truncate prematurely.
+    const sidePanelTab = ".side-panel-bar__tabs .content-tab";
+    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/flex:\s*0\s+1\s+auto/);
+    expect(ruleBody(sharedStylesheet, sidePanelTab)).toMatch(/max-width:\s*200px/);
+    expect(
+      ruleBody(
+        sharedStylesheet,
+        '.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"])',
+      ),
+    ).toMatch(/flex-shrink:\s*0\.2/);
     // The long selector wraps onto two lines in the formatted sheet.
     expect(
       sharedStylesheet.match(

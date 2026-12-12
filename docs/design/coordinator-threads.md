@@ -99,12 +99,13 @@ unanswered request until the person answers it.
   Project allows multiple coordinators (up to Settings › Limits › Coordinators
   per Project) with Code worktree/checkout and model-role options. A Work
   Project allows one designated coordinator thread at a time (person-designated
-  or cleared on the Project overview), coordinating sibling Work threads only
-  inside that Work Project's confined folder(s) — never converting thread kinds
-  (`Work` ↔ `Code`) and never acquiring Code Git/worktree or pull-request
-  authority. A Work coordinator below Full access always creates pending worker
-  proposals that have no side effects until a person approves them (with
-  idempotent creation identity); at Full access it follows the same
+  or cleared on the Project overview). Local Work workers stay inside that
+  Project's confined folders. [Linked workers](#workers-on-linked-computers)
+  stay in their destination Work Project. Both keep their Work thread kind
+  and gain no Code worktree or pull-request authority. Below Full access,
+  starting a local Work worker creates a proposal with an idempotent creation
+  identity. A person must approve it before work starts. At Full access the
+  coordinator follows the same
   server-enforced start setting (`start-without-asking` vs
   `propose-for-approval`), access ceiling, open-worker and hourly bounds,
   outside-content taint cap, Strict read-only coordinator turn gate, roster
@@ -182,6 +183,9 @@ target, review, and Done, which the person already knows how to check.
 ## Starting workers
 
 A coordinator starts a worker with the `start` operation of `octant_threads`.
+The default is a local worker. A [linked worker](#workers-on-linked-computers)
+requires an explicit destination or set of candidates. The local model and
+checkout choices below apply to local workers.
 
 - **Offered to coordinators only.** `start` is offered only to a thread that is
   currently a coordinator, and the host decides the role again on every call,
@@ -259,6 +263,49 @@ A coordinator starts a worker with the `start` operation of `octant_threads`.
   host could not create or journal the worker). A refusal creates nothing. A
   refusal about models lists each model's reason and the role card, so the
   next call can be right.
+
+### Workers on linked computers
+
+The person can direct an existing coordinator from any of their clients
+authorized to send the turn. The coordinator host owns placement, the record
+of the assignment and wake decisions. The destination owns the worker, its
+files, transcript, questions and approvals. Personal device pairing alone
+gives no host permission to start work elsewhere.
+
+- **Discovery.** `octant_threads list` reports eligible Projects in
+  `members[].mayDo.workerProjects` under the destination's
+  [thread grants](hub-and-spokes.md#messaging-between-members). A Code
+  coordinator starts Code workers and a Work coordinator starts Work workers.
+  A restricted device, helper, Plan turn or thread held to another member
+  cannot start linked workers.
+- **Placement.** A single `start` takes the usual title, prompt and optional
+  level, plus either `member` and `projectId` or an ordered `targets` array of
+  one to 256 such pairs. Among the named, responding, compatible targets the
+  host prefers the fewest active assignments from this coordinator, then
+  lighter load, then input order. Each start sends the assignment to one
+  computer. Start independent tasks before waiting so their turns overlap.
+  There is no fallback to local execution or an unlisted computer.
+- **Authority.** Role, starting policy, worker level, profile, Strict, open
+  worker and hourly limits apply before dispatch. A proposed or Strict start
+  asks on the caller thread with the selected computer, Project, ceiling and
+  complete assignment. A Work coordinator below Full access always asks.
+  The host rechecks the caller before sending. The destination rechecks
+  authorization and applies its own launch and access rules. It uses its
+  default model and its Project's folders or, for Code, a fresh managed
+  worktree. Local model routing, folder choices and uncommitted edits never
+  cross the link.
+- **Tracking.** Before sending, the coordinator records a pending assignment.
+  Replay returns the recorded reference or warns if the start was unconfirmed.
+  A missing answer never triggers a retry. A created thread whose first turn
+  failed is reported separately. The host restores the roster from its own
+  journal, including each `thread@project@member` reference. Active turns and
+  turns waiting for a person count toward the open limit. While idle, the
+  coordinator host checks unfinished work at a paced interval. A transient
+  outage preserves the last known state. Settlement or a question can wake
+  the coordinator under its normal wake and round limits. A follow-up send
+  resumes observation. Read replies with `read` and use `wait`, `send`, steering
+  or interruption under the destination's ordinary thread grants. Stopping
+  coordination leaves the destination threads intact.
 
 ### Choosing the worker's model
 
@@ -885,10 +932,10 @@ a worker whose model cannot read one
 
 ## Not in this design
 
-- A coordinator cannot stop, steer mid-turn, complete, settle, archive, or
-  delete a worker; it has `send`, and the person has the ordinary controls.
-- Coordinators across a hub's members, and phone or CLI surfaces for the role
-  or the start setting.
+- The coordinator role itself grants no authority to stop, steer, complete,
+  settle, archive or delete a worker. The ordinary thread action rules apply.
+- Moving the coordinator between computers or designating the role and
+  changing its start setting from a phone or CLI.
 - A Canvas that collects a person's choice and returns it to the thread; inline
   questionnaires through `ask-user` cover choices in the thread.
 

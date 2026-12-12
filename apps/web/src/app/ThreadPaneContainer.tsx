@@ -187,7 +187,6 @@ export interface ThreadPaneContainerProps {
     | "setProjectWorkStatusFile"
     | "setProjectOwnToolchain"
     | "setCodeIssueUpdates"
-    | "setProjectDelegatedCode"
     | "setProjectWorkDeveloperTools"
     | "setUsageOpen"
     | "setWorkComposerSelection"
@@ -488,7 +487,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setProjectWorkStatusFile,
     setProjectOwnToolchain,
     setCodeIssueUpdates,
-    setProjectDelegatedCode,
     setProjectWorkDeveloperTools,
     setUsageOpen,
     setWorkComposerSelection,
@@ -1105,7 +1103,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       setProjectOwnToolchain(projectId, enabled ? "enabled" : "disabled")
                     }
                     onCodeIssueUpdatesChange={setCodeIssueUpdates}
-                    onDelegatedCodeChange={setProjectDelegatedCode}
                     onWorkDeveloperToolsChange={setProjectWorkDeveloperTools}
                     onSplitPane={(paneId, orientation, placement) =>
                       void splitPane(paneId, orientation, placement)

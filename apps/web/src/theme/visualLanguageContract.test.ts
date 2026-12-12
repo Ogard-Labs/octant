@@ -429,11 +429,11 @@ describe("the public-block visual language", () => {
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
     const divider = inFrame(".shell-frame > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*calc\(var\(--oct-window-row-h\) \+ var\(--oct-space-1\)\);/);
+    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\);/);
     expect(divider).toMatch(/right:\s*0/);
     expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\);/);
     expect(divider).toMatch(/width:\s*1px/);
-    expect(divider).toMatch(/background:\s*var\(--oct-border-faint\)/);
+    expect(divider).toMatch(/background:\s*var\(--oct-hairline\)/);
     expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
     const sidebar = inFrame(".shell-frame > .sidebar");
     expect(sidebar).toMatch(/border-right:\s*0/);
@@ -2556,7 +2556,6 @@ describe("shared recipes against the global stylesheets", () => {
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
       ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
       ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
-      ["environment/threadMove/ThreadMoveFrozenBar.tsx", "thread-move-frozen__surface octant-card"],
       ["ui/shadcn/card.tsx", 'default: "octant-card"'],
     ] as const) {
       expect(readFileSync(join(webRoot, file), "utf8"), file).toContain(mark);

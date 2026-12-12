@@ -138,8 +138,6 @@ interface HarnessOptions {
   readonly memberStart?: SiblingThreadSource["memberStart"];
   readonly memberActs?: SiblingThreadSource["memberActs"];
   readonly threadLevel?: SiblingThreadSource["threadLevel"];
-  /** An agent's request to move its own thread to another computer. */
-  readonly requestMove?: SiblingThreadSource["requestMove"];
   /** The caller is a helper standing for its parent thread. */
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
@@ -206,7 +204,6 @@ function harness(options: HarnessOptions = {}) {
     ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
     ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
     ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
-    ...(options.requestMove === undefined ? {} : { requestMove: options.requestMove }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -1192,6 +1189,64 @@ describe("starting workers through the threads tool", () => {
     expect(started).toEqual([{ operation: "start", title: "Fix it", prompt: "Go." }]);
   });
 
+  it("only accepts linked targets on an authorized coordinator turn and never falls back to a local start", async () => {
+    const starts: Parameters<CoordinatorToolPort["start"]>[0][] = [];
+    const options: HarnessOptions = {
+      remote: {
+        members: () => [],
+        reachable: async () => false,
+        grant: async () => ({ status: "refused", kind: "unreachable" }),
+        list: async () => ({ status: "refused", kind: "unreachable" }),
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "refused", kind: "unavailable" }),
+        act: async () => ({ status: "refused", kind: "unreachable" }),
+      },
+      coordinator: {
+        levelOf: () => "approval-gated",
+        start: async (input) => {
+          starts.push(input);
+          return { result: { status: "started" }, isError: false };
+        },
+      },
+    };
+    const target = { member: randomUUID(), projectId: projectB };
+    const call = { operation: "start", title: "Run tests", prompt: "Check the build." };
+    const h = harness(options);
+    expect((await h.call({ ...call, ...target })).isError).toBe(false);
+    expect(starts[0]?.linked?.targets).toEqual([target]);
+    expect(starts[0]?.fields).toEqual(call);
+    const targets = [target, { member: randomUUID(), projectId: projectA }];
+    expect((await h.call({ ...call, targets })).isError).toBe(false);
+    expect(starts[1]?.linked?.targets).toEqual(targets);
+    for (const invalid of [
+      { targets: [] },
+      { member: target.member },
+      { ...target, targets },
+      { targets: [{ member: "not-a-computer", projectId: projectA }] },
+    ]) {
+      expect((await h.call({ ...call, ...invalid })).isError).toBe(true);
+    }
+    for (const restricted of [
+      { deviceRestricted: true },
+      { helper: true },
+      { memberStart: () => ({ memberId: target.member, fenced: true }) },
+      {
+        coordinator: {
+          ...options.coordinator,
+          levelOf: () => "plan" as const,
+          start: async () => {
+            throw new Error("Plan started work");
+          },
+        },
+      },
+    ]) {
+      expect(
+        (await harness({ ...options, ...restricted }).call({ ...call, ...target })).isError,
+      ).toBe(true);
+    }
+    expect(starts).toHaveLength(2);
+  });
+
   it("replays a provider tool call as the same assignment and distinguishes subsequent calls and turns", async () => {
     const fixture = harness({
       coordinator: {
@@ -1374,76 +1429,6 @@ describe("moving the caller's own thread into a worktree through the threads too
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
     expect(request).not.toHaveBeenCalled();
-  });
-});
-
-describe("asking to move the caller's own thread to another computer", () => {
-  const operationsOf = (tools: {
-    readonly definitions: ReadonlyArray<{ inputSchema: unknown }>;
-  }): ReadonlyArray<string> => {
-    const schema = tools.definitions[0]?.inputSchema as
-      | { readonly properties: { readonly operation: { readonly enum: ReadonlyArray<string> } } }
-      | undefined;
-    return schema?.properties.operation.enum ?? [];
-  };
-  const office = "d0000000-0000-4000-8000-0000000000aa";
-
-  it("hands the request to the person as a card and moves nothing itself", async () => {
-    expect(operationsOf(harness().tools)).not.toContain("move");
-    const requestMove = vi.fn(async () => ({ status: "proposed" as const }));
-    // A helper stands for its parent thread, whose own turn alone asks to move it.
-    const helper = harness({ requestMove, helper: true });
-    expect(operationsOf(helper.tools)).not.toContain("move");
-    expect((await helper.call({ operation: "move" })).isError).toBe(true);
-    // A turn a device paired below Full started takes no thread action.
-    const phone = harness({ requestMove, deviceRestricted: true });
-    expect(operationsOf(phone.tools)).not.toContain("move");
-    expect((await phone.call({ operation: "move", member: office })).isError).toBe(true);
-    expect(requestMove).not.toHaveBeenCalled();
-    const h = harness({ requestMove });
-    expect(operationsOf(h.tools)).toContain("move");
-
-    const answer = await h.call({
-      operation: "move",
-      member: office,
-      projectId: String(projectA),
-      continuation: "  Run the migration tests there.  ",
-    });
-
-    expect(answer.isError).toBe(false);
-    expect(answer.result).toMatchObject({ status: "proposed" });
-    expect(JSON.stringify(answer.result)).toContain("Nothing moves until they accept it");
-    expect(requestMove).toHaveBeenCalledWith({
-      thread: { mode: "code", threadId: String(ids.caller) },
-      memberId: office,
-      projectId: String(projectA),
-      continuation: "Run the migration tests there.",
-    });
-  });
-
-  it("says why a thread limited to another computer's grant stays here", async () => {
-    const h = harness({
-      requestMove: async () => ({ status: "refused", reason: "limited" }),
-    });
-    const answer = await h.call({ operation: "move" });
-    expect(answer.isError).toBe(true);
-    expect(JSON.stringify(answer.result)).toContain("under that computer's grant here");
-  });
-
-  it("refuses input that is not a member id, a Project id, or a continuation within 120,000 characters", async () => {
-    const requestMove = vi.fn(async () => ({ status: "proposed" as const }));
-    const h = harness({ requestMove });
-    for (const input of [
-      { operation: "move", member: "Office iMac" },
-      { operation: "move", projectId: "Reports" },
-      { operation: "move", continuation: "x".repeat(120_001) },
-      { operation: "move", branch: "octant/split" },
-    ]) {
-      const answer = await h.call(input);
-      expect(answer.isError).toBe(true);
-      expect(JSON.stringify(answer.result)).toContain("The tool input is invalid.");
-    }
-    expect(requestMove).not.toHaveBeenCalled();
   });
 });
 

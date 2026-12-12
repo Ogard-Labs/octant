@@ -78,6 +78,11 @@ export interface PeerThreadsStateSummary {
 
 /** Host-side facts this service reads on every request. */
 export interface PeerThreadsHostPort {
+  readonly workerProjects?: () => {
+    readonly platform: "darwin" | "linux" | "win32" | "other";
+    readonly load: "light" | "busy" | "heavy";
+    readonly projects: ReadonlyArray<{ readonly projectId: ProjectId; readonly name: string }>;
+  };
   readonly readProject: (projectId: ProjectId) => PeerThreadsProjectFacts | undefined;
   /** The open rows in Projects `admits` lets through; it is asked once per Project. */
   readonly listOpenThreads: (
@@ -328,11 +333,22 @@ export class PeerThreadsService {
     return { status: "state", response };
   }
 
-  /**
-   * What the asking member's agents may do here: its own grant's Read threads,
-   * Start and steer threads with its level, and helpers' provider profiles.
-   * It names nothing about any thread and nothing of any other member's grant.
-   */
+  /** Discovering a worker Project and launching there require the same live grants. */
+  #workerMode(
+    sender: Extract<AuthenticatedMemberSender, { status: "member" }>,
+    projectId: ProjectId,
+  ) {
+    if (
+      !readThreadsScopeAllowsProject(sender.readThreads, projectId, "status-and-text") ||
+      !this.#projectAdmitted(projectId)
+    )
+      return undefined;
+    const decision = sender.threadActions({ projectId, callerLevel: "full-access" });
+    if (decision.status !== "allowed" || decision.ceiling === "plan") return undefined;
+    const mode = this.#options.host.readProject(projectId)?.type;
+    return mode === "work" || mode === "code" ? mode : undefined;
+  }
+
   grant(signed: MemberSignedRequest): PeerThreadsGrantOutcome {
     const sender = this.#authenticateAndRateLimit(signed);
     if (sender.status === "refused") return sender;
@@ -340,6 +356,17 @@ export class PeerThreadsService {
     // the asking computer lists the member without it.
     let response: PeerThreadsGrantResponse;
     try {
+      const offered =
+        this.#options.actions === undefined ||
+        sender.mayDo.threadActions === undefined ||
+        sender.readThreads?.depth !== "status-and-text"
+          ? undefined
+          : this.#options.host.workerProjects?.();
+      const projects =
+        offered?.projects.flatMap(({ projectId, name }) => {
+          const mode = this.#workerMode(sender, projectId);
+          return mode === undefined ? [] : [{ projectId, name: boundedTitle(name), mode }];
+        }) ?? [];
       response = decodePeerThreadsGrantResponse({
         ...(sender.readThreads === undefined
           ? {}
@@ -350,6 +377,16 @@ export class PeerThreadsService {
               },
             }),
         ...sender.mayDo,
+        ...(offered === undefined || projects.length === 0
+          ? {}
+          : {
+              workerProjects: {
+                platform: offered.platform,
+                load: offered.load,
+                projects: projects.slice(0, 256),
+                ...(projects.length > 256 ? { truncated: true } : {}),
+              },
+            }),
       });
     } catch {
       return { status: "refused", kind: "unavailable" };
@@ -394,6 +431,15 @@ export class PeerThreadsService {
     ) {
       return refuse();
     }
+    if (
+      request.workerMode !== undefined &&
+      (!launch ||
+        request.workerMode !== this.#workerMode(sender, request.projectId) ||
+        !this.#options.host
+          .workerProjects?.()
+          .projects.some((project) => project.projectId === request.projectId))
+    )
+      return refuse();
     const target =
       request.threadId === undefined
         ? undefined

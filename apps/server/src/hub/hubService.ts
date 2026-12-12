@@ -437,12 +437,6 @@ export class HubService {
     return String(hubMemberId(this.#options.identity()));
   }
 
-  /** Whether this hub takes threads its members move to it. On unless a window turned it off. */
-  acceptsMovedThreads(): boolean {
-    const hub = this.#options.state.load().hub;
-    return hub?.enabled === true && hub.acceptMovedThreads !== false;
-  }
-
   /**
    * Whether agents on the hub's members may start and steer threads here. On
    * unless a window on the hub turned it off.
@@ -468,25 +462,6 @@ export class HubService {
       hub: enabled ? rest : { ...rest, acceptThreadActions: false },
     });
     this.#options.record({ change: "accept-thread-actions-changed", actingPrincipal: principal });
-    return { status: "changed", enabled };
-  }
-
-  /** Only a window on the hub turns Accept moved threads on or off. */
-  setAcceptMovedThreads(
-    enabled: boolean,
-    principal: AuditActingPrincipal,
-  ):
-    | { readonly status: "changed"; readonly enabled: boolean }
-    | { readonly status: "refused"; readonly kind: "hub-role-off" } {
-    const state = this.#options.state.load();
-    const hub = state.hub;
-    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
-    const { acceptMovedThreads: _previous, ...rest } = hub;
-    this.#options.state.save({
-      ...state,
-      hub: enabled ? rest : { ...rest, acceptMovedThreads: false },
-    });
-    this.#options.record({ change: "accept-moved-threads-changed", actingPrincipal: principal });
     return { status: "changed", enabled };
   }
 

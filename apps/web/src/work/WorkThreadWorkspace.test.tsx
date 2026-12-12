@@ -952,8 +952,9 @@ describe("WorkThreadWorkspace", () => {
     );
     await screen.findByLabelText("Bound provider and model");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(await screen.findByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    const high = within(effort).getByRole("button", { name: "High" });
+    await user.click(high);
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -964,10 +965,9 @@ describe("WorkThreadWorkspace", () => {
         }),
       ),
     );
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    expect(high).toHaveAttribute("aria-pressed", "true");
     // Default asks for no level, so the saved value is cleared.
-    await user.click(screen.getByRole("button", { name: "Effort: High" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Default" }));
+    await user.click(within(effort).getByRole("button", { name: "Default" }));
     await waitFor(() =>
       expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ modelOptionValues: {} })),
     );

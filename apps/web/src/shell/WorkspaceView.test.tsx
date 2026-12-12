@@ -31,6 +31,7 @@ import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
+  restoreBrowserCard,
 } from "../threadActivity/browserCardActivity";
 import {
   codeClient,
@@ -649,7 +650,8 @@ describe("WorkspaceView Code tab registration", () => {
     ).toBeVisible();
   });
 
-  it("offers the exact thread's live Browser session to the shell and the dock, and draws nothing over the conversation", async () => {
+  it("renders a live Browser picture-in-picture preview while hidden and opens the Browser tab on request", async () => {
+    const user = userEvent.setup();
     const base = propsFor(codeTab("code-overview", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
@@ -689,8 +691,9 @@ describe("WorkspaceView Code tab registration", () => {
         "30000000-0000-4000-8000-000000000001",
       ),
     );
-    expect(screen.queryByRole("button", { name: /Open Browser/ })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    expect(preview).toBeVisible();
+    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
     await waitFor(() =>
       expect(onRevealBrowserActivity).toHaveBeenCalledWith({
         paneId: ids.pane,
@@ -701,6 +704,12 @@ describe("WorkspaceView Code tab registration", () => {
     expect(onRevealBrowserActivity).toHaveBeenCalledOnce();
     expect(onOpenSurface).not.toHaveBeenCalled();
     expect(onOpenThreadBrowser).not.toHaveBeenCalled();
+
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    expect(onOpenThreadBrowser).toHaveBeenCalledWith({
+      paneId: ids.pane,
+      threadId: String(codeIds.thread),
+    });
 
     unmount();
     render(
@@ -713,6 +722,66 @@ describe("WorkspaceView Code tab registration", () => {
     );
     await waitFor(() => expect(onRevealBrowserActivity).toHaveBeenCalledTimes(2));
     expect(onOpenSurface).not.toHaveBeenCalled();
+  });
+
+  it("reveals the live Browser preview immediately when an open Browser tab is minimized after prior dismissal", async () => {
+    const user = userEvent.setup();
+    const base = propsFor(codeTab("code-overview", "Browser owner"));
+    const inspectThread = vi.fn(async () => ({
+      status: "running",
+      threadId: codeIds.thread,
+      context: {
+        contextId: "30000000-0000-4000-8000-000000000003",
+        threadId: codeIds.thread,
+        policy: {},
+        state: "active",
+      },
+      observation: {
+        title: "Docs page",
+        url: "https://docs.example.com",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        stale: false,
+      },
+      evidence: [],
+    }));
+    const browserClient = { inspectThread } as never;
+
+    const { rerender } = render(
+      <WorkspaceView
+        {...base}
+        browserAutomationClient={browserClient}
+        onOpenThreadBrowser={vi.fn()}
+        onRevealBrowserActivity={vi.fn()}
+      />,
+    );
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await user.click(within(preview).getByRole("button", { name: "Dismiss Browser preview" }));
+    expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+
+    // Open in the side panel, then minimize back to PiP (clears prior dismissal).
+    rerender(
+      <WorkspaceView
+        {...base}
+        browserAutomationClient={browserClient}
+        browserToolThreadId={String(codeIds.thread)}
+        onOpenThreadBrowser={vi.fn()}
+        onRevealBrowserActivity={vi.fn()}
+      />,
+    );
+    act(() => restoreBrowserCard(String(codeIds.thread)));
+    rerender(
+      <WorkspaceView
+        {...base}
+        browserAutomationClient={browserClient}
+        onOpenThreadBrowser={vi.fn()}
+        onRevealBrowserActivity={vi.fn()}
+      />,
+    );
+
+    const restored = await screen.findByRole("group", { name: "Browser preview" });
+    expect(restored).toBeVisible();
+    expect(within(restored).getByText("Docs page")).toBeVisible();
   });
 
   it("offers no Browser card while the dock or bottom panel shows this thread's Browser", async () => {
@@ -1577,6 +1646,113 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
     expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
+  });
+
+  it("forwards the Browser reveal callback from a Chat thread's live Browser preview", async () => {
+    const user = userEvent.setup();
+    const now = "2026-07-28T16:00:00.000Z";
+    const providerId = "20000000-0000-4000-8000-000000000001";
+    const thread = {
+      id: ids.thread,
+      title: "Release plan",
+      lifecycle: "active" as const,
+      providerInstanceId: providerId,
+      modelId: "model-a",
+      researchEnabled: false,
+      researchRouting: "automatic" as const,
+      personalityInstructions: "Be concise.",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const view = decodeChatThreadView({
+      thread,
+      turns: [],
+      lastSequence: 0,
+      contents: [],
+      attachments: [],
+      citations: [],
+      workItems: [],
+      workListVersion: 0,
+      followUpVersion: 0,
+    });
+    const chatClient = {
+      bootstrap: vi.fn(async () =>
+        decodeChatBootstrap({
+          settings: {
+            defaultProviderInstanceId: providerId,
+            defaultModelId: "model-a",
+            defaultResearchEnabled: false,
+            defaultResearchRouting: "automatic",
+            defaultPersonalityInstructions: "Be concise.",
+            version: 1,
+            updatedAt: now,
+          },
+          threads: [thread],
+        }),
+      ),
+      execute: vi.fn(),
+      search: vi.fn(async () => []),
+      subscribe: vi.fn(async function* () {}),
+      thread: vi.fn(async () => view),
+      threadWindow: vi.fn(async () => ({
+        version: 1 as const,
+        view,
+        hasEarlier: false,
+        hasLater: false,
+        supersededTurnCount: 0,
+      })),
+      upload: vi.fn(),
+      discard: vi.fn(),
+    } as never;
+    const inspectThread = vi.fn(async () => ({
+      status: "running",
+      threadId: ids.thread,
+      context: {
+        contextId: "30000000-0000-4000-8000-000000000009",
+        threadId: ids.thread,
+        policy: {
+          profileMode: "isolated",
+          allowedOrigins: ["https://chat.example.com"],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: 1,
+          sessionTimeoutMs: 300_000,
+        },
+        state: "active",
+      },
+      observation: {
+        title: "Chat docs",
+        url: "https://chat.example.com",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        stale: false,
+      },
+      evidence: [],
+    }));
+    const onOpenThreadBrowser = vi.fn();
+    const tab = {
+      id: ids.tab,
+      kind: "chat-thread",
+      mode: "chat",
+      threadId: ids.thread,
+      title: "Release plan",
+    } as WorkspaceTab;
+    render(
+      <WorkspaceView
+        {...propsFor(tab)}
+        browserAutomationClient={{ inspectThread } as never}
+        chatClient={chatClient}
+        chatReadCursorStore={createChatReadCursorStore()}
+        mode="chat"
+        onOpenThreadBrowser={onOpenThreadBrowser}
+      />,
+    );
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    expect(onOpenThreadBrowser).toHaveBeenCalledWith({
+      paneId: ids.pane,
+      threadId: String(ids.thread),
+    });
   });
 
   it("asks the Chat pane for the page that holds a search hit it has not loaded and spends the hit once shown", async () => {
@@ -2954,6 +3130,68 @@ describe("WorkspaceView Work thread tab", () => {
     resolveTranscript({ threadId: ids.thread, turns: [], liveCursor: 0 });
     await waitFor(() => expect(browserAutomationClient.inspectThread).toHaveBeenCalledOnce());
     expect(bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("renders a live Browser picture-in-picture card on a Work thread only while its Browser tab is hidden", async () => {
+    const thread = {
+      id: ids.thread,
+      projectId: ids.project,
+      title: "Research brief",
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000901",
+      modelId: "gpt-4",
+      version: 1,
+      createdAt: "2026-07-26T20:00:00.000Z",
+      updatedAt: "2026-07-26T20:00:00.000Z",
+    } as never;
+    const inspectThread = vi.fn(async () => ({
+      status: "running",
+      threadId: ids.thread,
+      context: {
+        contextId: "30000000-0000-4000-8000-000000000010",
+        threadId: ids.thread,
+        policy: {},
+        state: "active",
+      },
+      observation: {
+        title: "Work docs",
+        url: "https://work.example.com",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        stale: false,
+      },
+      evidence: [],
+    }));
+    const workProps = {
+      ...propsFor({
+        id: ids.tab as never,
+        kind: "work-thread",
+        mode: "work",
+        threadId: ids.thread as never,
+        title: "Research brief",
+      }),
+      browserAutomationClient: { inspectThread } as never,
+      mode: "work" as const,
+      workThreadClient: { bootstrap: vi.fn(async () => ({ threads: [thread] })) } as never,
+      workThreads: [thread],
+      workTurnClient: {
+        transcript: vi.fn(async () => ({ threadId: ids.thread, turns: [], liveCursor: 0 })),
+      } as never,
+    };
+
+    const { rerender } = render(<WorkspaceView {...workProps} />);
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    expect(preview).toBeVisible();
+    expect(within(preview).getByText("Work docs")).toBeVisible();
+
+    rerender(<WorkspaceView {...workProps} browserToolThreadId={String(ids.thread)} />);
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull(),
+    );
+    expect(inspectThread).toHaveBeenLastCalledWith(
+      { threadId: ids.thread, freshPicture: false },
+      expect.any(AbortSignal),
+    );
   });
 });
 

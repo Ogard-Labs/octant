@@ -824,8 +824,10 @@ async function runHubFlow(context: CliContext, command: HubCliCommand): Promise<
     let loginService: UserServiceManager | undefined;
     // A boot or login service records the command that writes it as the host
     // to run, so only `octant`, which owns its host, ever plans one.
-    if (context.mayStartHost && (process.platform === "darwin" || process.platform === "linux")) {
+    if (context.mayStartHost && process.platform === "linux") {
       bootService = createHubBootService({ ...serviceOptions, userName: userInfo().username });
+      loginService = createUserServiceManager(serviceOptions);
+    } else if (context.mayStartHost && process.platform === "darwin") {
       loginService = createUserServiceManager(serviceOptions);
     }
     return await withLocalControlSession(context, (session) =>
@@ -1095,8 +1097,8 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "hub webhook rotate|remove|secret <endpoint-id>" },
   { octant: "hub visitor on|off|list" },
-  { octant: "hub visitor share code|chat|work <thread-id> [--comment] [--hours <1-168>]" },
-  { octant: "hub visitor stop <link-id> | send|dismiss <comment-id>" },
+  { octant: "hub visitor share code|chat|work <thread-id> [--hours <1-168>]" },
+  { octant: "hub visitor stop <link-id>" },
   { octant: "hub relay on|off|list | allow|forget <device-id>" },
   { octant: "hub provision on|off" },
   { octant: "hub offer update-channel stable|preview|candidate [--mirror <signed-feed.json>]" },

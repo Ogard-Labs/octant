@@ -275,7 +275,6 @@ import {
   ProjectTerminalEnded,
   ProjectTerminalStarted,
   ProductFeedbackDiscarded,
-  HUB_DELEGATION_RECORDED,
   HUB_MEMBERSHIP_CHANGED,
   HUB_THREADS_READ,
   HUB_THREAD_ACTION,
@@ -284,13 +283,12 @@ import {
   HubThreadActionsGrantChangedPayload,
   THREAD_MEMBER_ACTION_SENT,
   ThreadMemberActionSentPayload,
-  HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
+  PersistedHubMembershipChangedPayload,
   HubThreadsReadPayload,
   HOST_PUSH_SENDER_EVENT_NAMES,
   HostPushSenderChangedV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
-  REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_REGISTRATION_EVENT_NAMES,
   REMOTE_PORT_FORWARD_CLOSED,
@@ -299,7 +297,6 @@ import {
   REMOTE_SERVER_GRANT_CLOSED,
   REMOTE_SERVER_GRANT_OPENED,
   RemotePushDeliveryRecordedV1,
-  RemotePushMoveWaitingDeliveryRecordedV1,
   RemotePushDeviceJoinedDeliveryRecordedV1,
   RemotePushRegistrationClearedV1,
   RemotePushRegistrationRecordedV1,
@@ -514,7 +511,11 @@ import {
   PersistedWorkspaceLayoutReplaced,
 } from "./shellPersistenceSchema";
 import { ShellProjection } from "./shellProjection";
-import { RETIRED_EVENT_NAMES, RetiredEventPayload } from "./retiredEvents";
+import {
+  RETIRED_EVENT_NAMES,
+  RETIRED_EXTRA_EVENT_VERSIONS,
+  RetiredEventPayload,
+} from "./retiredEvents";
 import { ZenProjection } from "./zenProjection";
 import { CodeUsageProjection, UsageProjection } from "./usageProjection";
 import { ValidationEvidenceProjection } from "../validation/validationEvidenceProjection";
@@ -596,8 +597,7 @@ import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
 import { registerFollowUpSuggestionEvents } from "../followUps/threadFollowUpSuggestionStore";
 import { registerTerminalSessionEvents } from "../terminalSessions/terminalSessionImports";
-import { registerThreadMoveEvents } from "../hub/threadMoveJournal";
-import { registerMovedHistoryEvents } from "../hub/movedThreadHistory";
+import { registerComputerLinkEvents } from "../environment/computerLinkJournal";
 import { registerNativeHarnessEvents } from "../harness/nativeHarnessEvents";
 import { registerTurnMetricsEvents } from "../metrics/turnMetricsStore";
 import { registerToolEffectEvents } from "../toolEffects/toolEffectLedger";
@@ -1080,11 +1080,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(REMOTE_PUSH_REGISTRATION_EVENT_NAMES.cleared, 1, RemotePushRegistrationClearedV1)
     .register(REMOTE_PUSH_DELIVERY_EVENT_NAMES.recorded, 1, RemotePushDeliveryRecordedV1)
     .register(
-      REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES.recorded,
-      1,
-      RemotePushMoveWaitingDeliveryRecordedV1,
-    )
-    .register(
       REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES.recorded,
       1,
       RemotePushDeviceJoinedDeliveryRecordedV1,
@@ -1107,12 +1102,13 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(BROWSER_PROFILE_EVENT_NAMES.cookiesImported, 1, BrowserCookiesImported)
     .register(TERMINAL_BROWSER_GRANT_EVENT_NAMES.issued, 1, TerminalBrowserGrantIssued)
     .register(TERMINAL_BROWSER_GRANT_EVENT_NAMES.revoked, 1, TerminalBrowserGrantRevoked)
-    .register(HUB_MEMBERSHIP_CHANGED, 1, HubMembershipChangedPayload)
+    .register(HUB_MEMBERSHIP_CHANGED, 1, HubMembershipChangedPayload, {
+      persistedSchema: PersistedHubMembershipChangedPayload,
+    })
     .register(LEGACY_OWNER_BROWSER_AUDIT_EVENT, 1, LegacyOwnerBrowserAuditRecord)
     .register(PAIRED_BROWSER_HOLD_STARTED_EVENT, 1, PairedBrowserHoldStartedPayload)
     .register(PAIRED_BROWSER_HOLD_ENDED_EVENT, 1, PairedBrowserHoldEndedPayload)
     .register(OWNER_APPROVAL_AUDIT_EVENT, 1, OwnerApprovalAuditRecord)
-    .register(HUB_DELEGATION_RECORDED, 1, HubDelegationRecordedPayload)
     .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
     .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
     .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
@@ -1182,6 +1178,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   for (const eventName of RETIRED_EVENT_NAMES) {
     events.register(eventName, 1, RetiredEventPayload);
   }
+  for (const { eventName, eventVersion } of RETIRED_EXTRA_EVENT_VERSIONS) {
+    events.register(eventName, eventVersion, RetiredEventPayload);
+  }
   registerAutomationEvents(events);
   registerCanvasShareEvents(events);
   registerCanvasExportEvents(events);
@@ -1208,8 +1207,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerToolEffectEvents(events);
   registerFollowUpSuggestionEvents(events);
   registerTerminalSessionEvents(events);
-  registerThreadMoveEvents(events);
-  registerMovedHistoryEvents(events);
+  registerComputerLinkEvents(events);
   registerSideTaskEvents(events);
   registerSideTaskReportEvents(events);
   registerFinishedReceiptEvents(events);

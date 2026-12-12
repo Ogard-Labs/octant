@@ -83,6 +83,7 @@ import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
+import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
@@ -2030,6 +2031,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       <ExtensionToolApprovalCard
                         actsAsHostPerson={standing.actsAsHostPerson}
                         threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
+                      <ThreadMoveRequestCards
+                        key={`link:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        thread={{ mode: selected.mode, threadId: selected.threadId }}
                         transport={transport}
                         watchingOnly={watchingOnly}
                       />

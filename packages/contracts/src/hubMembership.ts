@@ -61,7 +61,6 @@ export const HubMembershipChange = Schema.Literals([
   "hub-promoted",
   "new-hub-accepted",
   "wake-switch-changed",
-  "accept-moved-threads-changed",
   "hub-act-changed",
   "hub-read-threads-changed",
   "peer-read-threads-changed",
@@ -92,9 +91,6 @@ export const HubMembershipChange = Schema.Literals([
   "visitor-link-stopped",
   "visitor-link-bound",
   "visitor-grants-received",
-  "visitor-comment-received",
-  "visitor-comment-sent",
-  "visitor-comment-dismissed",
   "relay-switch-changed",
   "relay-device-changed",
   "relay-devices-received",
@@ -130,6 +126,14 @@ export const HubMembershipChange = Schema.Literals([
   "credential-copy-refused",
 ]);
 export type HubMembershipChange = typeof HubMembershipChange.Type;
+
+/** Historical membership audit changes kept for journal replay only. */
+const RetiredHubMembershipChange = Schema.Literals([
+  "accept-moved-threads-changed",
+  "visitor-comment-received",
+  "visitor-comment-sent",
+  "visitor-comment-dismissed",
+]);
 
 /**
  * Why a wake nudge came to nothing. The journal keeps this word and never a
@@ -210,6 +214,16 @@ export const decodeHubMembershipChangedPayload = Schema.decodeUnknownSync(
 );
 
 /**
+ * Replay-only membership audit schema accepting historical change kinds retired
+ * in the one-person linked-machine simplification while live writes use
+ * {@link HubMembershipChangedPayload}.
+ */
+export const PersistedHubMembershipChangedPayload = Schema.Struct({
+  ...HubMembershipChangedPayload.fields,
+  change: Schema.Union([HubMembershipChange, RetiredHubMembershipChange]),
+});
+
+/**
  * A joining member's request to the hub, sent after the person approved its
  * pairing on the hub. The ticket proof ties it to that approval; the identity
  * key signs the request, which proves the member holds it.
@@ -278,8 +292,6 @@ export const HubSpokeStatus = Schema.Struct({
   rosterSequence: PositiveInt,
   /** How busy the spoke is, changed only once a new level has held. Absent from a spoke before load levels. */
   load: Schema.optional(Schema.Literals(["light", "busy", "heavy"])),
-  /** False once the spoke's person stopped accepting delegated work. */
-  acceptingDelegatedWork: Schema.optional(Schema.Boolean),
 });
 export type HubSpokeStatus = typeof HubSpokeStatus.Type;
 

@@ -80,7 +80,6 @@ function setup(
 ) {
   let now = 1_800_000_000_000;
   const records: HubMembershipChangedPayload[] = [];
-  const tainted: string[] = [];
   const sent: unknown[] = [];
   const key = signer();
   const service = new SpokeVisitorService({
@@ -110,10 +109,6 @@ function setup(
           ],
         },
     },
-    taint: (input) => {
-      tainted.push(input.contentReference);
-      return true;
-    },
     record: (change) => records.push(change),
     now: () => now,
   });
@@ -121,7 +116,6 @@ function setup(
     service,
     key,
     records,
-    tainted,
     sent,
     advance: (ms: number) => {
       now += ms;
@@ -129,8 +123,8 @@ function setup(
   };
 }
 
-async function shared(context: ReturnType<typeof setup>, scope: "read" | "comment" = "comment") {
-  const result = await context.service.share({ mode: "code", threadId: "thread-1", scope });
+async function shared(context: ReturnType<typeof setup>) {
+  const result = await context.service.share({ mode: "code", threadId: "thread-1", scope: "read" });
   if (result.status !== "shared") throw new Error(result.kind);
   return result;
 }
@@ -335,7 +329,7 @@ describe("sharing a thread with a visitor", () => {
     expect((await shared(context)).url.startsWith(`${FRONT}/v/`)).toBe(true);
     // A rolled-back build refuses the whole hub state over one unknown field.
     expect(JSON.stringify(state.load())).not.toContain(FRONT);
-    expect(Object.keys(state.load().visitors ?? {}).sort()).toEqual(["comments", "links"]);
+    expect(Object.keys(state.load().visitors ?? {}).sort()).toEqual(["links"]);
   });
 
   it("refuses to share while the Public item is unticked", async () => {
@@ -503,83 +497,7 @@ describe("sharing a Work thread", () => {
   });
 });
 
-describe("visitor comments", () => {
-  it("a comment-only visitor cannot answer an approval: a comment only waits as a Request", async () => {
-    const context = setup({
-      thread: () => ({
-        status: "found",
-        title: "t",
-        archived: false,
-        state: "owner-deciding",
-        messages: [],
-      }),
-    });
-    const link = await shared(context);
-    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB);
-    const answer = context.service.fetch(
-      fetchOf(link.linkId, "comment", BROWSER, { comment: "approve" }),
-      HUB,
-    );
-    expect(answer.status).toBe("ok");
-    expect(answer.status === "ok" ? answer.projection?.state : undefined).toBe("owner-deciding");
-    expect(context.service.view().comments).toEqual([
-      expect.objectContaining({ linkId: link.linkId, text: "approve" }),
-    ]);
-    expect(context.tainted).toEqual([]);
-  });
-
-  it("never gives a comment an id the CLI would read as a flag", async () => {
-    const context = setup();
-    const link = await shared(context);
-    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB);
-    randomness.dashFirst = 1;
-    context.service.fetch(fetchOf(link.linkId, "comment", BROWSER, { comment: "hello" }), HUB);
-    randomness.dashFirst = 0;
-    const [comment] = context.service.view().comments;
-    expect(comment?.commentId.startsWith("-")).toBe(false);
-  });
-
-  it("a read-only link takes no comment", async () => {
-    const context = setup();
-    const link = await shared(context, "read");
-    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB);
-    expect(
-      context.service.fetch(fetchOf(link.linkId, "comment", BROWSER, { comment: "hello" }), HUB),
-    ).toEqual({ status: "refused", kind: "comment-not-allowed" });
-  });
-
-  it("only the person's Send delivers a comment, framed as outside content", async () => {
-    const context = setup();
-    const link = await shared(context);
-    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB);
-    context.service.fetch(fetchOf(link.linkId, "comment", BROWSER, { comment: "Nice work" }), HUB);
-    const [comment] = context.service.view().comments;
-    const sent = context.service.decideComment(comment?.commentId ?? "", "send");
-    expect(sent.status).toBe("sent");
-    expect(sent.status === "sent" ? sent.text : "").toContain('origin="external-content"');
-    expect(sent.status === "sent" ? sent.text : "").toContain("Nice work");
-    expect(context.tainted).toHaveLength(1);
-    expect(context.service.decideComment(comment?.commentId ?? "", "send")).toEqual({
-      status: "refused",
-      kind: "unknown-comment",
-    });
-  });
-
-  it("holds at most twenty waiting comments per link", async () => {
-    const context = setup();
-    const link = await shared(context);
-    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB);
-    for (let index = 0; index < 20; index += 1) {
-      context.service.fetch(
-        fetchOf(link.linkId, "comment", BROWSER, { comment: `c${index}` }),
-        HUB,
-      );
-    }
-    expect(
-      context.service.fetch(fetchOf(link.linkId, "comment", BROWSER, { comment: "one more" }), HUB),
-    ).toEqual({ status: "refused", kind: "comments-full" });
-  });
-
+describe("visitor access limits", () => {
   it("answers no visitor while its person has paused remote access", async () => {
     let paused = false;
     const context = setup({ paused: () => paused });
@@ -679,7 +597,7 @@ describe("visitor comments", () => {
   it("hands its live links to a promoted hub it switched to, though the old hub took them", async () => {
     let hub = HUB;
     const context = setup({ hubMemberId: () => hub });
-    await shared(context, "read");
+    await shared(context);
     await context.service.look();
     expect(context.sent).toHaveLength(1);
 

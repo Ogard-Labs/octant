@@ -1,4 +1,4 @@
-import type { ThreadMoveRequestId } from "@octant/contracts";
+import type { ComputerLinkRequestId } from "@octant/contracts/thread-move-requests";
 import { describe, expect, it, vi } from "vitest";
 import {
   createMobileThreadMoveRequestClient,
@@ -6,7 +6,7 @@ import {
 } from "./threadMoveRequestClient";
 
 const thread = { mode: "work", threadId: "00000000-0000-4000-8000-000000000021" } as const;
-const requestId = "00000000-0000-4000-8000-000000000031" as ThreadMoveRequestId;
+const requestId = "00000000-0000-4000-8000-000000000031" as ComputerLinkRequestId;
 
 function client(respond: () => Promise<Response>) {
   const fetch = vi.fn((_url: string, _init: RequestInit) => respond());
@@ -20,20 +20,17 @@ function client(respond: () => Promise<Response>) {
   };
 }
 
-describe("a thread's move cards on its own host", () => {
-  it("reads the agent's request with its text and the limited arrival, for that thread alone", async () => {
+describe("a thread's computer-link card on its own host", () => {
+  it("reads the agent's computer-link request for that thread alone", async () => {
     const answer = {
       status: "read",
-      requests: [
-        {
-          requestId,
-          thread,
-          memberName: "Office iMac",
-          continuation: "Run the migration tests there.",
-          requestedAt: "2026-11-25T10:00:00.000Z",
-        },
-      ],
-      limited: { memberName: "Laptop", level: "ask-first" },
+      link: {
+        requestId,
+        name: "Office iMac",
+        reason: "Run tests on the office computer.",
+        joined: [],
+        requestedAt: "2026-11-25T10:00:00.000Z",
+      },
     };
     const { fetch, moves } = client(async () => Response.json(answer));
     expect(await moves.read(thread)).toEqual(answer);
@@ -45,15 +42,17 @@ describe("a thread's move cards on its own host", () => {
 
   it("answers a card and reads the host's refusal as an outcome", async () => {
     const { fetch, moves } = client(async () =>
-      Response.json({ status: "refused", reason: "no-suggestion" }),
+      Response.json({ status: "refused", reason: "no-such-request" }),
     );
-    expect(await moves.answer({ kind: "accept", thread, requestId })).toEqual({
+    expect(
+      await moves.answer({ kind: "link-answer", thread, requestId, answer: "declined" }),
+    ).toEqual({
       status: "refused",
-      reason: "no-suggestion",
+      reason: "no-such-request",
     });
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ kind: "accept", thread, requestId }),
+      body: JSON.stringify({ kind: "link-answer", thread, requestId, answer: "declined" }),
     });
   });
 
@@ -64,7 +63,7 @@ describe("a thread's move cards on its own host", () => {
     expect(
       await client(async () => {
         throw new Error("offline");
-      }).moves.answer({ kind: "adopt", thread }),
+      }).moves.answer({ kind: "link-answer", thread, requestId, answer: "declined" }),
     ).toBe("unavailable");
   });
 
@@ -75,12 +74,14 @@ describe("a thread's move cards on its own host", () => {
       authenticatedFetch: async (request) => {
         sent.push(request);
         return Response.json(
-          request.method === "GET" ? { status: "read", requests: [] } : { status: "adopted" },
+          request.method === "GET" ? { status: "read" } : { status: "answered" },
         );
       },
     });
-    expect(await moves.read(thread)).toEqual({ status: "read", requests: [] });
-    expect(await moves.answer({ kind: "adopt", thread })).toEqual({ status: "adopted" });
+    expect(await moves.read(thread)).toEqual({ status: "read" });
+    expect(
+      await moves.answer({ kind: "link-answer", thread, requestId, answer: "declined" }),
+    ).toEqual({ status: "answered" });
     expect(sent).toEqual([
       {
         method: "GET",
@@ -90,7 +91,7 @@ describe("a thread's move cards on its own host", () => {
       {
         method: "POST",
         path: "/api/thread-move-requests/commands",
-        body: JSON.stringify({ kind: "adopt", thread }),
+        body: JSON.stringify({ kind: "link-answer", thread, requestId, answer: "declined" }),
         contentType: "application/json",
       },
     ]);

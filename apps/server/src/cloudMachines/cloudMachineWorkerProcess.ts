@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,6 +39,13 @@ export interface CloudMachineWorkerProcessOptions {
   readonly runtime: OutsideDriverRuntime | undefined;
   readonly workerEntryPoint: string;
   readonly platform: NodeJS.Platform;
+  /**
+   * Required on Windows (`win32`): third-party `cloud-machine-target` workers
+   * never launch unconfined there, so `win32` fails closed unless the packaged
+   * AppContainer + Job Object launcher (`octant-windows-confine.exe`) is
+   * available.
+   */
+  readonly windowsConfinementAvailable?: boolean;
   readonly createDeadlineMs?: number;
   readonly actDeadlineMs?: number;
 }
@@ -49,8 +57,9 @@ export type CloudMachineWorkerOutcome =
 
 /**
  * Runs one finite confined cloud-machine act in an out-of-process worker
- * (macOS Seatbelt or Linux Bubblewrap + process-deny seccomp) with no direct
- * network, exec, or fork. Provider calls pass through the host's
+ * (macOS Seatbelt, Linux Bubblewrap + Landlock + process-deny seccomp, or
+ * Windows AppContainer + kill-on-close Job Object) with no direct network,
+ * exec, or fork. Provider calls pass through the host's
  * `CloudMachineHttpsPort`, which enforces declared hosts and attaches
  * credential values on the host side so secrets never reach the worker
  * process.
@@ -79,12 +88,13 @@ export async function runCloudMachineWorker(
   if (Buffer.byteLength(serializedRequest) > CLOUD_MACHINE_WORKER_REQUEST_BYTES) return failed;
   const runtime = options.runtime;
   const supervisor = options.supervisor;
-  if (
-    !isOutsideDriverHostConfined(options.platform) ||
-    supervisor === undefined ||
-    runtime === undefined ||
-    !input.current()
-  ) {
+  const platformSupported = isOutsideDriverHostConfined(
+    options.platform,
+    options.windowsConfinementAvailable === undefined
+      ? undefined
+      : { windowsConfinementAvailable: options.windowsConfinementAvailable },
+  );
+  if (!platformSupported || supervisor === undefined || runtime === undefined || !input.current()) {
     return failed;
   }
   const entry = await options.store.verifiedModuleEntry(
@@ -93,9 +103,13 @@ export async function runCloudMachineWorker(
     "cloud-machine-target",
   );
   if (entry === undefined || !input.current()) return failed;
-  const temporaryDirectory = await mkdtemp(
-    join(await realpath(tmpdir()), "octant-cloud-machine-worker-"),
-  );
+  const temporaryBase =
+    process.platform === "win32" ? realpathSync.native(tmpdir()) : await realpath(tmpdir());
+  const rawTemporaryDirectory = await mkdtemp(join(temporaryBase, "octant-cloud-machine-worker-"));
+  const temporaryDirectory =
+    process.platform === "win32"
+      ? realpathSync.native(rawTemporaryDirectory)
+      : rawTemporaryDirectory;
   const controller = new AbortController();
   let stop: (() => Promise<void>) | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -268,6 +282,10 @@ export async function runCloudMachineWorker(
     if (authorityPoll !== undefined) clearInterval(authorityPoll);
     await stop?.();
     await Promise.allSettled(requests);
-    await rm(temporaryDirectory, { recursive: true, force: true });
+    await rm(temporaryDirectory, {
+      recursive: true,
+      force: true,
+      ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+    });
   }
 }

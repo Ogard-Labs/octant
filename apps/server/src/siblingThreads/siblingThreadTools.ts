@@ -1,3 +1,4 @@
+import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
 import { deterministicUuid } from "../deterministicUuid";
 import {
   AggregateVersion,
@@ -14,8 +15,6 @@ import {
   EventId,
   EventName,
   HubMemberId as HubMemberIdSchema,
-  MAX_MOVE_CONTINUATION_CHARACTERS,
-  ProjectId as ProjectIdSchema,
   SIBLING_THREAD_EVENT_NAMES,
   SIBLING_THREAD_OBSERVATION_AGGREGATE,
   SIBLING_THREADS_TOOL_NAME,
@@ -235,16 +234,6 @@ export interface SiblingThreadSource {
   readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
   /** A Work or Code thread's level now, where the source can read it. */
   readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
-  /**
-   * Records the calling turn's request to move its own thread to another of
-   * the person's computers and shows its card. Present only on a host in a hub.
-   */
-  readonly requestMove?: (input: {
-    readonly thread: { readonly mode: "work" | "code"; readonly threadId: string };
-    readonly memberId?: string;
-    readonly projectId?: string;
-    readonly continuation?: string;
-  }) => Promise<ThreadMoveRequestAnswer>;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -252,14 +241,6 @@ export interface SiblingThreadSource {
     },
   ): Promise<ReadonlyArray<ThreadMentionTranscriptEntry> | undefined>;
 }
-
-/** What a request to move the calling thread came to. */
-export type ThreadMoveRequestAnswer =
-  | { readonly status: "proposed" }
-  | {
-      readonly status: "refused";
-      readonly reason: "archived" | "limited" | "moving" | "no-running-turn" | "no-such-computer";
-    };
 
 /** Thread actions on another member's computer, and this computer's record of them. */
 export interface SiblingRemoteActions {
@@ -1018,17 +999,6 @@ export class SiblingThreadsService {
   }
 }
 
-const MOVE_REFUSALS: Readonly<
-  Record<Extract<ThreadMoveRequestAnswer, { status: "refused" }>["reason"], string>
-> = {
-  archived: "This thread is archived, so it cannot move.",
-  limited:
-    "This thread works for another computer under that computer's grant here, so it stays here.",
-  moving: "This thread is already moving or waiting to move.",
-  "no-running-turn": "Only this thread's own running turn can ask to move it.",
-  "no-such-computer": "That computer is not one this thread can move to. Use a member from list.",
-};
-
 const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   help: "help returns this text.",
   list: `list names up to ${String(MAX_SIBLING_THREAD_LIST_ROWS)} open threads (pass member for another computer), newest first, with reference, title, and state. Call it first.`,
@@ -1065,7 +1035,6 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "worktree-status reports this thread's worktree state: attached, path, branch, project root, and startFromOrigin default. Plan-safe.",
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
-  move: `move asks the person to move this thread to another of their computers, with an optional member (a computer from list's members), projectId (that computer's Project), and continuation (what is left to do, at most ${String(MAX_MOVE_CONTINUATION_CHARACTERS)} characters). It answers proposed and shows a card here; nothing moves until the person accepts it. After the move the thread there starts a turn with continuation. A message the person writes after accepting cancels a move still waiting for this turn to end.`,
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
@@ -1074,7 +1043,11 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
 
 function helpLineFor(operation: ThreadsToolOperation, mode: "code" | "work" | "chat"): string {
-  if (operation === "start" && mode === "work") return WORK_START_HELP_LINE;
+  if (operation === "start")
+    return [
+      mode === "work" ? WORK_START_HELP_LINE : HELP_LINES.start,
+      "Linked start takes title, prompt, optional level and either member + projectId or targets from list (members[].mayDo.workerProjects). Uses the destination model. Read replies by reference.",
+    ].join(" ");
   return HELP_LINES[operation];
 }
 
@@ -1116,9 +1089,8 @@ export function threadsToolDefinition(
         ? ["search them and page through their transcripts"]
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
-    ...(offers.has("start") ? ["start worker threads as this Project's coordinator"] : []),
+    ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
-    ...(offers.has("move") ? ["ask to move this thread to another of the person's computers"] : []),
   ];
   const last = purposes.at(-1) ?? "";
   const purpose =
@@ -1193,6 +1165,31 @@ export function threadsToolDefinition(
             }
           : {}),
         ...(offers.has("start")
+          ? {
+              member: {
+                type: "string",
+                format: "uuid",
+                description: "Computer id from list. For start, also give projectId.",
+              },
+              projectId: { type: "string", format: "uuid" },
+              targets: {
+                type: "array",
+                minItems: 1,
+                maxItems: 256,
+                description: "Place this worker on one of these linked Projects.",
+                items: {
+                  type: "object",
+                  properties: {
+                    member: { type: "string", format: "uuid" },
+                    projectId: { type: "string", format: "uuid" },
+                  },
+                  required: ["member", "projectId"],
+                  additionalProperties: false,
+                },
+              },
+            }
+          : {}),
+        ...(offers.has("start")
           ? mode === "work"
             ? {
                 title: {
@@ -1243,14 +1240,12 @@ export function threadsToolDefinition(
                 task: {
                   type: "string",
                   enum: ["small-fix", "feature", "ui", "tests", "docs", "review"],
-                  description:
-                    "For start: the kind of work; required when the turn has a role card.",
+                  description: "Local start with a role card requires task.",
                 },
                 size: {
                   type: "string",
                   enum: ["quick", "normal", "hard"],
-                  description:
-                    "For start: how hard the work is (Quick edit, Builder, Hard problems); required with a role card.",
+                  description: "Local start with a role card requires size.",
                 },
                 retries: {
                   type: "string",
@@ -1320,18 +1315,6 @@ export function threadsToolDefinition(
                 : {}),
             }
           : {}),
-        ...(offers.has("move")
-          ? {
-              member: {
-                type: "string",
-                format: "uuid",
-                description:
-                  "For list and launch: another hub computer's member id from list's members. For move: the computer to suggest.",
-              },
-              projectId: { type: "string", maxLength: 128 },
-              continuation: { type: "string", maxLength: MAX_MOVE_CONTINUATION_CHARACTERS },
-            }
-          : {}),
         ...(lifecycleExtended
           ? {
               query: { type: "string", maxLength: 256 },
@@ -1399,6 +1382,7 @@ const PLAN_REFUSAL_MOVE = "Plan mode is read-only; this thread cannot move into 
 export interface CoordinatorToolPort {
   levelOf(threadId: string): ProviderExecutionPolicy | undefined;
   start(input: {
+    readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
     readonly callerThreadId: string;
     readonly windowId: WindowId;
@@ -1568,8 +1552,6 @@ export function createThreadsTools(input: {
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
-      threadMoveOffered:
-        !restricted && input.helper !== true && input.source.requestMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
       ...(workReads === undefined ? {} : { searchOffered: true }),
       ...(input.hostConversation === true ? { hostConversation: true } : {}),
@@ -2268,6 +2250,34 @@ export function createThreadsTools(input: {
         ) {
           return policy(NOT_COORDINATOR);
         }
+        const { member, projectId, targets, ...worker } = fields;
+        let linked: LinkedPlacement | undefined;
+        if (member !== undefined || projectId !== undefined || targets !== undefined) {
+          const level = coordinatorLevel();
+          const current = () =>
+            !restricted &&
+            input.helper !== true &&
+            input.source.widerView === true &&
+            input.source.remote !== undefined &&
+            heldTo(input.source, callerThreadId) === undefined &&
+            level !== undefined &&
+            level !== "plan" &&
+            coordinatorLevel() === level &&
+            allows(SIBLING_THREADS_TOOL_NAME) &&
+            allows(THREADS_TOOL_START_ALLOWLIST_ENTRY);
+          if (!current()) return policy("This turn cannot start workers on another computer.");
+          if (targets !== undefined && (member !== undefined || projectId !== undefined))
+            return policy("Use either member and projectId, or targets.");
+          const candidates = targets === undefined ? [{ member, projectId }] : targets;
+          if (!Schema.is(WorkerTargets)(candidates))
+            return policy("Name each linked computer and its Project from list.");
+          linked = {
+            targets: candidates,
+            current,
+            ...(input.askApproval === undefined ? {} : { askApproval: input.askApproval }),
+            ...(signal === undefined ? {} : { signal }),
+          };
+        }
         return await input.coordinator.start({
           ...(input.operationId === undefined
             ? {}
@@ -2283,53 +2293,11 @@ export function createThreadsTools(input: {
               }),
           callerThreadId: String(callerThreadId),
           windowId: input.windowId,
-          fields,
+          fields: worker,
+          ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),
         });
-      }
-      if (operation === "move") {
-        // A turn a device held below the person's grant started takes no
-        // thread action, and asking to move the thread is one (hard line: a
-        // remote client never exceeds what the person allowed). A helper
-        // stands for its parent, so only the thread's own turn asks.
-        const requestMove =
-          restricted || input.helper === true ? undefined : input.source.requestMove;
-        if (requestMove === undefined || input.mode === "chat") {
-          return policy("This thread cannot move to another computer from here.");
-        }
-        const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
-        if (profile !== undefined) return policy(profile);
-        const { member, projectId, continuation } = fields;
-        const allowed = new Set(["operation", "member", "projectId", "continuation"]);
-        if (
-          Object.keys(fields).some((key) => !allowed.has(key)) ||
-          (member !== undefined && !Schema.is(HubMemberIdSchema)(member)) ||
-          (projectId !== undefined && !Schema.is(ProjectIdSchema)(projectId)) ||
-          (continuation !== undefined &&
-            (typeof continuation !== "string" ||
-              continuation.length > MAX_MOVE_CONTINUATION_CHARACTERS))
-        ) {
-          return policy("The tool input is invalid.");
-        }
-        const text = typeof continuation === "string" ? continuation.trim() : "";
-        const answer = await requestMove({
-          thread: { mode: input.mode, threadId: String(callerThreadId) },
-          ...(typeof member === "string" ? { memberId: member } : {}),
-          ...(typeof projectId === "string" ? { projectId } : {}),
-          ...(text === "" ? {} : { continuation: text }),
-        });
-        if (answer.status === "proposed") {
-          return {
-            result: {
-              status: "proposed",
-              message:
-                "The person sees a card asking to move this thread. Nothing moves until they accept it; finish this turn normally. If they accept, the move happens after this turn ends.",
-            },
-            isError: false,
-          };
-        }
-        return policy(MOVE_REFUSALS[answer.reason]);
       }
       if (operation === "move-to-worktree") {
         const move = input.worktreeMove;

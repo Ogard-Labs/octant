@@ -1,4 +1,9 @@
 import { projectConversationId } from "./projectConversationBinding";
+import { isExternalLinkedWorktreeCheckout } from "./codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
+import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore";
+import { sameHostPath } from "./hostPaths";
+import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
@@ -20,7 +25,6 @@ import {
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
-import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
@@ -1072,6 +1076,20 @@ export interface CodeServiceOptions {
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
   readonly managedThreadCreation?: ManagedCodeThreadCreationPort;
   /**
+   * Read-only host store for user-created linked Git worktrees bound solely by
+   * importing an outside CLI session that ran there. Kept completely separate
+   * from managed-worktree receipts and cleanup/reclaim services.
+   */
+  readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync" | "record">;
+  /**
+   * Discovers present, unlocked, non-prunable, non-managed linked Git worktrees
+   * for a Code Project's repository via `git worktree list --porcelain -z`.
+   */
+  readonly discoverExternalLinkedWorktrees?: (
+    input: { readonly projectRoot: string; readonly expectedRepositoryId?: string },
+    signal: AbortSignal,
+  ) => Promise<ExternalLinkedWorktreeDiscoveryResult>;
+  /**
    * Reads a worktree imported from Octant, so a thread on one gets a worktree
    * of this host's own before its first turn here. Without it every thread is
    * taken as this host's own.
@@ -1161,8 +1179,6 @@ export interface CodeServiceOptions {
     signal: AbortSignal,
   ) => Promise<void | import("../machineChangeFeed").MachineChangeWaitOutcome>;
   readonly issueContext?: GithubIssueContextPort;
-  /** Whether a move holds a thread; a held thread takes no command. */
-  readonly moveHold?: (threadId: string) => boolean;
   readonly linearIssueContext?: LinearIssueContextPort;
   readonly terminalSessions?: TerminalSessionImportPort;
   /**
@@ -1517,6 +1533,8 @@ export class CodeService {
   readonly #suggestingWindows = new Set<string>();
   readonly #worktreeCleanup: CodeServiceOptions["worktreeCleanup"];
   readonly #managedThreadCreation: ManagedCodeThreadCreationPort | undefined;
+  readonly #externalLinkedWorktrees: CodeServiceOptions["externalLinkedWorktrees"];
+  readonly #discoverExternalLinkedWorktrees: CodeServiceOptions["discoverExternalLinkedWorktrees"];
   readonly #importedWorktrees: ImportedCodeWorktreePort | undefined;
   readonly #importedThreads: ImportedCodeThreadProvenance | undefined;
   readonly #forkPoints: CodeForkPointPort | undefined;
@@ -1551,7 +1569,6 @@ export class CodeService {
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CodeServiceOptions["turnAwaiting"];
   readonly #issueContext?: GithubIssueContextPort;
-  readonly #moveHold?: (threadId: string) => boolean;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #resolveThreadExtraFolders: CodeServiceOptions["resolveThreadExtraFolders"];
@@ -1612,6 +1629,8 @@ export class CodeService {
     this.#worktreeBranchNames = options.worktreeBranchNames;
     this.#worktreeCleanup = options.worktreeCleanup;
     this.#managedThreadCreation = options.managedThreadCreation;
+    this.#externalLinkedWorktrees = options.externalLinkedWorktrees;
+    this.#discoverExternalLinkedWorktrees = options.discoverExternalLinkedWorktrees;
     this.#importedWorktrees = options.importedWorktrees;
     this.#importedThreads = options.importedThreads;
     this.#forkPoints = options.forkPoints;
@@ -1643,9 +1662,6 @@ export class CodeService {
     this.#openFollowUps = options.openFollowUps;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
-    }
-    if (options.moveHold !== undefined) {
-      this.#moveHold = options.moveHold;
     }
     this.#terminalSessions = options.terminalSessions;
     if (options.linearIssueContext !== undefined) {
@@ -1784,6 +1800,19 @@ export class CodeService {
     return prepared;
   }
 
+  #isExternalLinkedWorktree(
+    thread: Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId">,
+    checkout: CodeCheckoutIdentity | undefined,
+  ): boolean {
+    if (this.#externalLinkedWorktrees === undefined) return false;
+    return isExternalLinkedWorktreeCheckout({
+      thread,
+      checkout,
+      project: this.#persistence.readProject?.(thread.projectId),
+      loadExternalLinkedWorktreeSync: (id) => this.#externalLinkedWorktrees?.loadSync(id),
+    });
+  }
+
   /**
    * Looks now at one thread's unreachable folder, before a routine is paused
    * or refused for it: bootstrap looks again only when a window loads the
@@ -1796,6 +1825,37 @@ export class CodeService {
     const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
     if (persisted?.kind !== "existing-worktree" || persisted.availability !== "unavailable") return;
     if (!(await this.#access.canAccessProject(scopeId, thread.projectId))) return;
+    if (this.#isExternalLinkedWorktree(thread, persisted)) {
+      if (this.#roots === undefined) return;
+      let resolved;
+      try {
+        resolved = await this.#roots.resolve(
+          scopeId,
+          thread,
+          persisted,
+          CODE_CHECKOUT_RECOVERY_PROBE_PATH,
+        );
+      } catch {
+        resolved = undefined;
+      }
+      if (resolved !== undefined) {
+        const recovered = decodeCodeCheckoutIdentity({
+          ...persisted,
+          availability: "available",
+          observedAt: this.#clock(),
+        });
+        if (!repeatsJournaledCheckout(persisted, recovered)) {
+          this.#append(
+            "code-checkout",
+            recovered.id,
+            this.#persistence.readCodeCheckoutAggregateVersion(recovered.id),
+            "code.checkout-observed@1",
+            { kind: "checkout-observed", checkout: recovered },
+          );
+        }
+      }
+      return;
+    }
     await this.#observeOwnCheckout(scopeId, thread);
   }
 
@@ -1812,7 +1872,8 @@ export class CodeService {
     for (const thread of threads) {
       const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
       if (persisted === undefined) continue;
-      if (persisted.kind === "managed-worktree") {
+      const externalLinked = this.#isExternalLinkedWorktree(thread, persisted);
+      if (persisted.kind === "managed-worktree" || externalLinked) {
         const checkoutId = String(persisted.id);
         if (attemptedManagedCheckoutIds.has(checkoutId)) continue;
         attemptedManagedCheckoutIds.add(checkoutId);
@@ -1844,20 +1905,29 @@ export class CodeService {
       if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) continue;
       try {
         let recovered: CodeCheckoutIdentity | undefined;
-        if (persisted.kind === "managed-worktree") {
-          recovered =
-            (await this.#roots.resolve(
-              authenticatedWindowId,
-              thread,
-              persisted,
-              CODE_CHECKOUT_RECOVERY_PROBE_PATH,
-            )) === undefined
-              ? undefined
-              : decodeCodeCheckoutIdentity({
-                  ...persisted,
-                  availability: "available",
-                  observedAt: this.#clock(),
-                });
+        if (persisted.kind === "managed-worktree" || externalLinked) {
+          const resolved = await this.#roots.resolve(
+            authenticatedWindowId,
+            thread,
+            persisted,
+            CODE_CHECKOUT_RECOVERY_PROBE_PATH,
+          );
+          if (resolved !== undefined) {
+            recovered = decodeCodeCheckoutIdentity({
+              ...persisted,
+              availability: "available",
+              observedAt: this.#clock(),
+            });
+          } else if (externalLinked) {
+            // An imported linked worktree whose folder is missing, moved, or
+            // detached from the repository fails closed as unavailable rather
+            // than spinning in Waiting or falling back to the Project folder.
+            recovered = decodeCodeCheckoutIdentity({
+              ...persisted,
+              availability: "unavailable",
+              observedAt: this.#clock(),
+            });
+          }
         } else {
           const projectId = String(thread.projectId);
           if (!observedExistingCheckouts.has(projectId)) {
@@ -2743,6 +2813,155 @@ export class CodeService {
   }
 
   /**
+   * Narrow host-only creation path for importing an outside CLI session that
+   * ran in a user-created linked Git worktree of the Code Project's repository.
+   * Never exposed as a general thread-creation command: non-imported Code
+   * threads still cannot start in an existing linked worktree.
+   *
+   * Writes NO `ManagedWorktreeReceipt`; records only a read-only binding in
+   * `ExternalLinkedWorktreeStore` so cleanup, archive reclamation, Restore,
+   * and thread purge never touch the user's worktree.
+   */
+  async startImportedLinkedWorktreeThread(
+    authenticatedWindowId: WindowId,
+    input: {
+      readonly projectId: ProjectId;
+      readonly title: string;
+      readonly model: NonNullable<CodeSettings["defaultModel"]>;
+      readonly linkedWorktreePath: string;
+    },
+    actor?: EventActor,
+  ): Promise<CodeThread> {
+    if (
+      isRoutineHostScope(authenticatedWindowId) ||
+      !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
+    ) {
+      throw this.#failure("unauthorized", "This window cannot start a thread in that Project.");
+    }
+    if (
+      this.#externalLinkedWorktrees === undefined ||
+      this.#discoverExternalLinkedWorktrees === undefined
+    ) {
+      throw this.#failure(
+        "unavailable",
+        "This host cannot bind imported linked-worktree sessions.",
+      );
+    }
+    const project = this.#persistence.readProject?.(input.projectId);
+    const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+    if (
+      project?.type !== "code" ||
+      project.lifecycle !== "active" ||
+      revision === undefined ||
+      revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
+    ) {
+      throw this.#failure("unavailable", "The Code Project is unavailable.");
+    }
+    if (
+      this.#isProviderModelAllowed?.({
+        projectId: project.id,
+        providerInstanceId: input.model.providerInstanceId,
+        modelId: input.model.modelId,
+      }) === false
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "This provider or model is not allowed by this Code Project's provider policy.",
+      );
+    }
+    const discovered = await this.#discoverExternalLinkedWorktrees(
+      { projectRoot: project.binding.canonicalRoot },
+      new AbortController().signal,
+    );
+    if (discovered.status !== "available") {
+      throw this.#failure("unavailable", "The Code Project's linked worktrees are unavailable.");
+    }
+    const matched = discovered.worktrees.find((entry) =>
+      sameHostPath(entry.canonicalPath, input.linkedWorktreePath),
+    );
+    if (matched === undefined) {
+      throw this.#failure(
+        "unavailable",
+        "This session's linked worktree is no longer available in this repository.",
+      );
+    }
+    const timestamp = this.#clock();
+    const checkoutId = deriveExistingWorktreeCheckoutId({
+      projectId: project.id,
+      bindingRevisionId: revision.revisionId,
+      repositoryId: matched.repositoryId,
+      canonicalRoot: matched.canonicalPath,
+    });
+    const checkout = decodeCodeCheckoutIdentity({
+      id: checkoutId,
+      repositoryId: matched.repositoryId,
+      kind: "existing-worktree",
+      availability: "available",
+      head: matched.head,
+      observedAt: timestamp,
+    });
+    await this.#externalLinkedWorktrees.record({
+      checkoutId,
+      projectId: project.id,
+      bindingRevisionId: revision.revisionId,
+      repositoryId: matched.repositoryId,
+      canonicalRepositoryPath: project.binding.canonicalRoot,
+      canonicalWorktreePath: matched.canonicalPath,
+      createdAt: timestamp,
+    });
+    const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
+    const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
+    const head = matched.head;
+    const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
+    const threadId = decodeCodeThread({
+      id: this.#uuid(),
+      projectId: project.id,
+      title: input.title,
+      ...input.model,
+      bindingRevisionId: revision.revisionId,
+      repositoryId: matched.repositoryId,
+      checkoutId,
+      lifecycle: "active",
+      executionPolicy: posture.executionPolicy,
+      ...(posture.autoApprove ? { autoApprove: true } : {}),
+      permissionPersistence: settings.defaultPermissionPersistence,
+      deliveryTarget: {
+        branchIntent: head.kind === "detached" ? "HEAD" : base,
+        proposedBaseBranch: base,
+        remoteName: "origin",
+        proposedBaseRepository: `local/${project.name}`,
+        outcomeKind: "local-implementation",
+        confirmedAt: timestamp,
+      },
+      version: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+    const stamped = this.#withGuardrailStamp(this.#withDefaultFullAccessSandbox(threadId));
+    this.#assertThreadIdFree(stamped.id);
+    this.#inUnit(() => {
+      if (!repeatsJournaledCheckout(this.#persistence.readCodeCheckout(checkout.id), checkout)) {
+        this.#append(
+          "code-checkout",
+          checkout.id,
+          this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
+          "code.checkout-observed@1",
+          { kind: "checkout-observed", checkout },
+        );
+      }
+      this.#append(
+        "code-thread",
+        stamped.id,
+        0,
+        "code.thread-created@1",
+        { kind: "thread-created", thread: stamped },
+        actor,
+      );
+    });
+    return this.#sessionAuthority.effectiveThread(authenticatedWindowId, stamped);
+  }
+
+  /**
    * The same thread on a new worktree of its Project, named and based as
    * Code's own launch names and bases one. `execute` decodes it as it decodes
    * every command.
@@ -2804,15 +3023,6 @@ export class CodeService {
         command = decodeCodeCommand(input);
       } catch {
         throw this.#failure("invalid", "Code command is invalid.");
-      }
-      // A creation names a thread that does not exist yet, except the move's own
-      // arrival, which opens the planned thread it already holds.
-      if (
-        "threadId" in command &&
-        command.kind !== "create-managed-code-thread" &&
-        this.#moveHold?.(String(command.threadId)) === true
-      ) {
-        throw this.#failure("conflict", THREAD_MOVING_REFUSAL);
       }
       // A fork is a managed creation whose start the host resolves itself, so
       // it runs every gate that creation runs, plus laying the files down.
@@ -4158,7 +4368,7 @@ export class CodeService {
         // the way back out, and one must always exist: explicit, journaled,
         // and never inferred from a filesystem root that happens to match.
         const bound = this.#persistence.readCodeCheckout(current.checkoutId);
-        if (bound?.kind === "managed-worktree") {
+        if (bound?.kind === "managed-worktree" || this.#isExternalLinkedWorktree(current, bound)) {
           return this.#rebindRefused(current.id, "managed-worktree");
         }
         const prepared = await this.#observeOwnCheckout(authenticatedWindowId, current);
@@ -6333,6 +6543,9 @@ export class CodeService {
     if (held === undefined || held.availability !== "available" || held.kind === "remote-root") {
       throw this.#failure("unavailable", "Code thread checkout is unavailable.");
     }
+    if (this.#isExternalLinkedWorktree(current, held)) {
+      throw this.#failure("invalid", CODE_MOVE_REFUSALS["checkout-would-not-stay-valid"]);
+    }
     let prepared;
     try {
       prepared = await this.#checkouts.observe(authenticatedWindowId, destination.id);
@@ -6721,7 +6934,9 @@ export class CodeService {
     if (checkout === undefined || checkout.availability !== "available") {
       return refused("unavailable");
     }
-    if (checkout.kind === "managed-worktree") return refused("already-own-worktree");
+    if (checkout.kind === "managed-worktree" || this.#isExternalLinkedWorktree(current, checkout)) {
+      return refused("already-own-worktree");
+    }
     if (checkout.kind === "remote-root") return refused("server-project");
     if (checkout.kind === "plain-folder") return refused("not-a-repository");
     if (current.executionPolicy === "plan") return refused("plan");
@@ -6923,6 +7138,11 @@ export class CodeService {
     // A managed worktree says by its receipt that it came from Octant; a
     // checkout both apps reach (the Project's own folder) has no receipt, so
     // the import's record says which of its threads came from Octant.
+    // An imported outside session bound to a user-created linked Git worktree
+    // is never managed by Octant and never moved onto a new managed worktree.
+    if (this.#isExternalLinkedWorktree(current, checkout)) {
+      return { status: "own" };
+    }
     const imported =
       checkout === undefined
         ? false

@@ -73,6 +73,7 @@ export function ProjectViewFilterMenuItems(props: {
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
+  readonly onCreateView?: () => void;
   readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
@@ -191,12 +192,17 @@ export function ProjectViewFilterMenuItems(props: {
               />
             )}
           </OctantMenuGroup>
-          {props.onCustomizeRows === undefined ? null : (
+          {props.onCreateView === undefined && props.onCustomizeRows === undefined ? null : (
             <>
               <OctantMenuSeparator />
-              <OctantMenuActionItem onClick={props.onCustomizeRows}>
-                Customize thread rows…
-              </OctantMenuActionItem>
+              {props.onCreateView === undefined ? null : (
+                <OctantMenuActionItem onClick={props.onCreateView}>New view</OctantMenuActionItem>
+              )}
+              {props.onCustomizeRows === undefined ? null : (
+                <OctantMenuActionItem onClick={props.onCustomizeRows}>
+                  Customize thread rows…
+                </OctantMenuActionItem>
+              )}
             </>
           )}
           <OctantMenuSeparator />

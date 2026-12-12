@@ -1,4 +1,5 @@
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
   createComputerUseToolService,
   type ComputerUseThreadAsk,
@@ -166,12 +167,18 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
     | "contributeChildTools"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "threadStandingAnswers"
   > &
   Pick<UsageWiring, "validationEventStore"> &
   Pick<
     FoundationsWiring,
-    "browserAuthority" | "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict"
+    | "browserAuthority"
+    | "codeRepository"
+    | "externalLinkedWorktrees"
+    | "providerRuntimeRegistry"
+    | "workThreadProjection"
+    | "resolveThreadStrict"
   > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
@@ -185,10 +192,13 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     browserAuthority,
     childResources,
     childToolHost,
+    codeRepository,
     contributeChildTools,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     machineChangeFeed,
     managedWorktreeReceipts,
+    managedWorktreeSetReceipts,
     onWindowRevoked,
     options,
     persistence,
@@ -401,25 +411,19 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       }
       const thread = persistence.readCodeThread(decodeCodeThreadId(owner.threadId));
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
-      if (
-        thread === undefined ||
-        project?.type !== "code" ||
-        project.lifecycle !== "active" ||
-        String(thread.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
-      ) {
-        return undefined;
-      }
+      if (thread === undefined) return undefined;
       const checkout = persistence.readCodeCheckout(thread.checkoutId);
       if (checkout === undefined || checkout.availability !== "available") return undefined;
-      if (checkout.kind !== "managed-worktree") return project.binding.canonicalRoot;
-      const receipt = await managedWorktreeReceipts.load(String(checkout.ownershipReceiptId));
-      return receipt !== undefined &&
-        receipt.state === "ready" &&
-        String(receipt.threadId) === String(thread.id) &&
-        String(receipt.checkoutId) === String(checkout.id) &&
-        receipt.canonicalRepositoryPath === project.binding.canonicalRoot
-        ? receipt.canonicalWorktreePath
-        : undefined;
+      const resolved = await resolveCodeCheckoutRoot({
+        thread,
+        checkout,
+        project,
+        loadManagedReceipt: (id) => managedWorktreeReceipts.load(id),
+        loadManagedSetForThread: (id) => managedWorktreeSetReceipts.loadSetForThread(id),
+        loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id),
+        observeRepository: (root, signal) => codeRepository.observe(root, signal),
+      });
+      return resolved?.rootPath;
     },
     confirmTransfer: async () => "declined",
     systemActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },

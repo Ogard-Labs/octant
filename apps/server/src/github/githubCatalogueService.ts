@@ -17,7 +17,6 @@ import {
   extendCacheBackoff,
   type CacheBackoff,
 } from "@octant/domain/cache-backoff-policy";
-import { CacheStatsProjection, type CacheStatsRecorder } from "../cacheStatsProjection";
 import type { ResolvedGithubProfileTarget } from "./ghProfileEnvironment";
 import type { GithubProfileResolution } from "./githubCapabilityService";
 import type {
@@ -144,6 +143,34 @@ interface CacheEntry {
   readonly fetchedAt: number;
 }
 
+/** Typed port for recording GitHub catalogue cache statistics and failure pacing. */
+export interface GithubCatalogueCacheStatsPort {
+  recordHit(cache: "github-catalogue"): void;
+  recordMiss(cache: "github-catalogue"): void;
+  recordRefreshSucceeded(cache: "github-catalogue"): void;
+  recordRefreshFailed(cache: "github-catalogue"): void;
+  clearBackoff(cache: "github-catalogue"): void;
+  holdsUnattendedRefresh(cache: "github-catalogue"): boolean;
+}
+
+function createLocalCatalogueBackoffPort(now: () => number): GithubCatalogueCacheStatsPort {
+  let backoff: CacheBackoff | undefined;
+  return {
+    recordHit: () => undefined,
+    recordMiss: () => undefined,
+    recordRefreshSucceeded: () => {
+      backoff = undefined;
+    },
+    recordRefreshFailed: () => {
+      backoff = extendCacheBackoff(backoff, now());
+    },
+    clearBackoff: () => {
+      backoff = undefined;
+    },
+    holdsUnattendedRefresh: () => cacheBackoffHolds(backoff, now()),
+  };
+}
+
 /**
  * Server-owned catalogue reads: per-operation capability gating, bounded
  * host-local caching with honest freshness labels, and the recents list.
@@ -161,9 +188,10 @@ export class GithubCatalogueService {
     | undefined;
   readonly #now: () => number;
   readonly #cacheTtlMs: number;
+  readonly #isEffective: (() => boolean) | undefined;
   readonly #cache = new Map<string, CacheEntry>();
   readonly #knownRows = new Map<string, GithubRepositoryRow>();
-  readonly #cacheStats: CacheStatsRecorder;
+  readonly #cacheStats: GithubCatalogueCacheStatsPort;
   #recents: GithubRepositoryRow[] = [];
   readonly #profileRecents = new Map<string, GithubRepositoryRow[]>();
   #cachedAccountKey: string | undefined;
@@ -184,7 +212,9 @@ export class GithubCatalogueService {
     ) => Promise<ResolvedGithubProfileTarget | undefined>;
     readonly now?: () => number;
     readonly cacheTtlMs?: number;
-    readonly cacheStats?: CacheStatsRecorder;
+    readonly cacheStats?: GithubCatalogueCacheStatsPort;
+    /** Whether the bundled GitHub plugin is switched on; absent means on. */
+    readonly isEffective?: () => boolean;
   }) {
     this.#port = options.port;
     this.#snapshot = options.snapshot;
@@ -192,9 +222,18 @@ export class GithubCatalogueService {
     this.#hostProfile = options.hostProfile;
     this.#now = options.now ?? Date.now;
     this.#cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
-    // Pacing is part of how this service treats a failing GitHub, so it holds a
-    // reading of its own when the host did not give it a shared one.
-    this.#cacheStats = options.cacheStats ?? new CacheStatsProjection({ now: this.#now });
+    this.#isEffective = options.isEffective;
+    // Pacing is part of how this service treats a failing GitHub, so it keeps
+    // local domain backoff when the host did not inject a shared stats port.
+    this.#cacheStats = options.cacheStats ?? createLocalCatalogueBackoffPort(this.#now);
+  }
+
+  #isDisabled(): boolean {
+    return this.#isEffective?.() === false;
+  }
+
+  #disabledResponse(capability: GithubCapabilityKind): GithubCatalogueReadResponse {
+    return { kind: "unavailable", capability, reason: "unavailable" };
   }
 
   async read(
@@ -202,6 +241,9 @@ export class GithubCatalogueService {
     signal: AbortSignal,
     options: GithubCatalogueReadOptions = {},
   ): Promise<GithubCatalogueReadResponse> {
+    const requestCapability: GithubCapabilityKind =
+      request.kind === "recent-repositories" ? "repository-catalogue" : capabilityFor(request.kind);
+    if (this.#isDisabled()) return this.#disabledResponse(requestCapability);
     if (request.kind === "recent-repositories") {
       if (request.profile !== undefined) {
         const key = profileKey(request.profile);
@@ -214,6 +256,7 @@ export class GithubCatalogueService {
           };
         }
         const resolution = await this.#resolveProfile(request.profile, signal);
+        if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
         if (resolution.status === "refused") {
           this.#profileRecents.delete(key);
           return {
@@ -229,6 +272,7 @@ export class GithubCatalogueService {
         );
       }
       await this.#observeSnapshot(signal);
+      if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
       return this.#decodeOrUnavailable(
         { kind: "recent-repositories", rows: this.#recents },
         "repository-catalogue",
@@ -244,6 +288,7 @@ export class GithubCatalogueService {
         return { kind: "unavailable", capability, reason: "unavailable" };
       }
       const resolution = await this.#resolveProfile(request.profile, signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       if (resolution.status === "refused") {
         this.#profileRecents.delete(profileKey(request.profile));
         return {
@@ -269,6 +314,7 @@ export class GithubCatalogueService {
       // read goes to that host's own active profile or does not run at all.
       const host = options.host.toLowerCase();
       const profile = await this.#hostProfile?.(host, signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       if (profile === undefined) {
         return {
           kind: "unavailable",
@@ -280,6 +326,7 @@ export class GithubCatalogueService {
       resolvedProfile = profile;
     } else {
       const snapshot = await this.#observeSnapshot(signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       const gate = decideGithubCatalogueRead({ capability, snapshot });
       if (gate.decision === "deny") {
         return {
@@ -339,6 +386,7 @@ export class GithubCatalogueService {
     }
     this.#cacheStats.recordMiss("github-catalogue");
     const result = await this.#fetch(request, signal, resolvedProfile);
+    if (this.#isDisabled()) return this.#disabledResponse(capability);
     if (result.kind === "ok") {
       this.#heldFailures.delete(hostKey);
       if (isPrimaryHost) {
@@ -392,6 +440,7 @@ export class GithubCatalogueService {
     command: GithubRecentRepositoryCommand,
     signal: AbortSignal,
   ): Promise<GithubCatalogueReadResponse> {
+    if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
     if (command.profile !== undefined) {
       const key = profileKey(command.profile);
       if (this.#resolveProfile === undefined) {
@@ -403,6 +452,7 @@ export class GithubCatalogueService {
         };
       }
       const resolution = await this.#resolveProfile(command.profile, signal);
+      if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
       if (resolution.status === "refused") {
         this.#profileRecents.delete(key);
         return {
@@ -434,6 +484,7 @@ export class GithubCatalogueService {
       );
     }
     await this.#observeSnapshot(signal);
+    if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
     const row = this.#knownRows.get(command.nodeId);
     if (row === undefined) {
       return {
@@ -484,6 +535,7 @@ export class GithubCatalogueService {
   > {
     if (request.kind === "repositories") {
       const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
+      if (this.#isDisabled()) return { kind: "unavailable" };
       const result = await this.#port.listRepositories(
         {
           pageSize: request.pageSize,
@@ -493,6 +545,7 @@ export class GithubCatalogueService {
         },
         signal,
       );
+      if (this.#isDisabled()) return { kind: "unavailable" };
       if (result.kind !== "ok") return result;
       const rows = result.value.rows.map((row) =>
         this.#annotateRow(row, snapshot, resolvedProfile),
@@ -535,6 +588,7 @@ export class GithubCatalogueService {
     }
     if (request.kind === "repository") {
       const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
+      if (this.#isDisabled()) return { kind: "unavailable" };
       const result = await this.#port.readRepository(
         {
           owner: request.owner,
@@ -543,6 +597,7 @@ export class GithubCatalogueService {
         },
         signal,
       );
+      if (this.#isDisabled()) return { kind: "unavailable" };
       if (result.kind !== "ok") return result;
       const row = this.#annotateRow(result.value, snapshot, resolvedProfile);
       this.#rememberRow(row, resolvedProfile);

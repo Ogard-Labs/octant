@@ -67,6 +67,8 @@ export interface DockPanelControls {
   readonly bottomSurfaces?: ReadonlyArray<RightUtilityDockSurfaceId>;
   /** Moves a tool to the bottom panel, as choosing it there does. */
   readonly onMoveToBottom?: (surface: RightUtilityDockSurfaceId) => void;
+  /** Minimizes the Browser from the side panel into the thread's live picture-in-picture card. */
+  readonly onMinimizeBrowser?: () => void;
   /** The + at the end of the tab bar. */
   readonly add: SidePanelAddMenuProps;
 }
@@ -235,6 +237,9 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     ) {
       items.push({ value: "to-bottom", label: "Move to bottom panel" });
     }
+    if (surface === "browser" && panel.onMinimizeBrowser !== undefined) {
+      items.push({ value: "minimize", label: "Minimize to picture-in-picture" });
+    }
     if (index > 0) items.push({ value: "left", label: "Move tab left" });
     if (index < barTabs.length - 1) items.push({ value: "right", label: "Move tab right" });
     items.push({ value: "close", label: `Close ${labelOf(tab)}` });
@@ -247,6 +252,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     if (value === "beside") panel.onShowBeside(tabId);
     else if (value === "alone") panel.onShowAlone(tabId);
     else if (value === "to-bottom") panel.onMoveToBottom?.(surfaceOf(tab));
+    else if (value === "minimize") panel.onMinimizeBrowser?.();
     else if (value === "close") closeEntry(tabId);
     else if (value === "left") {
       const neighbour = barTabs[index - 1];

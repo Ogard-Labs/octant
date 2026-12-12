@@ -29,7 +29,6 @@ const secret = "desktop-secret";
 async function setup(
   listenerStatus?: Parameters<typeof startHubTestHost>[0]["listenerStatus"],
   network = new HubTestNetwork(),
-  delegationAccepting?: { read: () => boolean; set: (accepting: boolean) => void },
   visitorServices: Pick<
     Parameters<typeof createHubAdministrationRouteHandler>[0],
     "visitors" | "spokeVisitors"
@@ -50,7 +49,6 @@ async function setup(
     windowAuthorityStore: authority,
     hub: host.hub,
     spoke: host.spoke,
-    ...(delegationAccepting === undefined ? {} : { delegationAccepting }),
     ...visitorServices,
     ...(peerGrantChanged === undefined ? {} : { peerGrantChanged }),
     pairedMergeUnlock: host.pairedMergeUnlock,
@@ -113,53 +111,12 @@ describe("hub administration over the loopback channel", () => {
     expect(await handle(post("/api/desktop/private-listener/enable"))).toBeUndefined();
   });
 
-  it("lets a window stop and resume taking delegated work, and reads the switch in the status", async () => {
-    let accepting = true;
-    const { handle } = await setup(undefined, new HubTestNetwork(), {
-      read: () => accepting,
-      set: (value) => {
-        accepting = value;
-      },
-    });
-    const status = async () =>
-      (await (
-        await handle(
-          new Request(`http://127.0.0.1${HUB_ADMINISTRATION_ROUTES.status}`, {
-            headers: {
-              "x-octant-desktop-secret": secret,
-              "x-octant-window-capability": capability,
-            },
-          }),
-        )
-      )?.json()) as { delegation?: { accepting: boolean } };
-
-    expect((await status()).delegation).toEqual({ accepting: true });
-    const off = await handle(
-      post(HUB_ADMINISTRATION_ROUTES.delegationAccepting, { accepting: false }),
-    );
-    expect(off?.status).toBe(200);
-    expect(accepting).toBe(false);
-    expect((await status()).delegation).toEqual({ accepting: false });
-    // The window channel's secret is what admits it; without it nothing changes.
-    const unsigned = await handle(
-      post(
-        HUB_ADMINISTRATION_ROUTES.delegationAccepting,
-        { accepting: true },
-        {
-          "x-octant-desktop-secret": "wrong",
-        },
-      ),
-    );
-    expect(unsigned?.status).not.toBe(200);
-    expect(accepting).toBe(false);
-  });
-
   it("answers a window the visitor view alone", async () => {
-    const view = { links: [], comments: [], published: true };
+    const view = { links: [], published: true };
     const counts = { enabled: false, grants: 0, streams: 0 };
-    const { handle } = await setup(undefined, new HubTestNetwork(), undefined, {
+    const { handle } = await setup(undefined, new HubTestNetwork(), {
       visitors: { status: () => counts, setEnabled: vi.fn() },
-      spokeVisitors: { view: () => view, share: vi.fn(), stop: vi.fn(), decideComment: vi.fn() },
+      spokeVisitors: { view: () => view, share: vi.fn(), stop: vi.fn() },
     });
     const read = (headers: Record<string, string> = {}) =>
       handle(
@@ -479,7 +436,7 @@ describe("hub administration over the loopback channel", () => {
   it("holds a member's threads to its grant after each change the person makes to it, and only after a change", async () => {
     const network = new HubTestNetwork();
     const held: string[] = [];
-    const { host, handle } = await setup(undefined, network, undefined, {}, async (memberId) => {
+    const { host, handle } = await setup(undefined, network, {}, async (memberId) => {
       held.push(memberId);
     });
     const hub = await startHubTestHost({

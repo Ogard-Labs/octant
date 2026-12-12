@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HubAdministrationOperation } from "../shell/hostBridge";
@@ -7,7 +7,6 @@ import VisitorShareDialog from "./VisitorShareDialog";
 const NOW = Date.parse("2026-11-27T10:00:00.000Z");
 const LINK = "L".repeat(22);
 const OTHER_LINK = "M".repeat(22);
-const COMMENT = "C".repeat(22);
 
 type Answer = { readonly status: number; readonly body: unknown };
 type Answers = Partial<
@@ -30,7 +29,7 @@ const shared = {
       linkId: LINK,
       mode: "code",
       threadId: "thread-1",
-      scope: "comment",
+      scope: "read",
       expiresAt: NOW + 3_600_000,
       opened: true,
     },
@@ -41,14 +40,6 @@ const shared = {
       scope: "read",
       expiresAt: NOW + 3_600_000,
       opened: false,
-    },
-  ],
-  comments: [
-    {
-      commentId: COMMENT,
-      linkId: LINK,
-      text: "Could you try the\nother branch?",
-      at: NOW - 120_000,
     },
   ],
   published: true,
@@ -76,10 +67,10 @@ function renderDialog(answers: Answers) {
 }
 
 describe("VisitorShareDialog", () => {
-  it("makes a link for this thread with the chosen scope and expiry, and shows it once", async () => {
+  it("makes a read-only link for this thread with the chosen expiry, and shows it once", async () => {
     const user = userEvent.setup();
     const { calls } = renderDialog({
-      "visitor-list": statusWith({ links: [], comments: [], published: true }),
+      "visitor-list": statusWith({ links: [], published: true }),
       "visitor-share": {
         status: 200,
         body: {
@@ -92,8 +83,7 @@ describe("VisitorShareDialog", () => {
       },
     });
     expect(await screen.findByText("Nothing is shared with a visitor.")).toBeInTheDocument();
-    await user.click(screen.getByRole("combobox", { name: "Visitor may" }));
-    await user.click(await screen.findByRole("option", { name: "Read and send requests" }));
+    expect(screen.queryByRole("combobox", { name: "Visitor may" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Link ends after" }));
     await user.click(await screen.findByRole("option", { name: "1 hour" }));
     await user.click(screen.getByRole("button", { name: "Make link" }));
@@ -102,7 +92,7 @@ describe("VisitorShareDialog", () => {
     expect(within(link).getByText(`/v/${LINK}#secret-part`)).toBeInTheDocument();
     expect(calls).toContainEqual({
       operation: "visitor-share",
-      body: { mode: "code", threadId: "thread-1", scope: "comment", lifetimeMs: 3_600_000 },
+      body: { mode: "code", threadId: "thread-1", scope: "read", lifetimeMs: 3_600_000 },
     });
   });
 
@@ -123,7 +113,7 @@ describe("VisitorShareDialog", () => {
       // The hub named no public address, so the host answers the path alone.
       "visitor-list": {
         status: 200,
-        body: { visitors: { spoke: { links: [], comments: [], published: true } } },
+        body: { visitors: { spoke: { links: [], published: true } } },
       },
       "visitor-share": madeLink,
     });
@@ -143,7 +133,7 @@ describe("VisitorShareDialog", () => {
     const user = userEvent.setup();
     const url = `https://octant.example.com/v/${LINK}#k=secret-part`;
     renderDialog({
-      "visitor-list": statusWith({ links: [], comments: [], published: true }),
+      "visitor-list": statusWith({ links: [], published: true }),
       "visitor-share": { status: 200, body: { ...madeLink.body, url } },
     });
     await screen.findByText("Nothing is shared with a visitor.");
@@ -158,77 +148,33 @@ describe("VisitorShareDialog", () => {
     expect(await screen.findByText("Link copied.")).toBeInTheDocument();
   });
 
-  it("keeps a sent request's comment copyable when the links cannot be read again", async () => {
-    const user = userEvent.setup();
-    let reads = 0;
-    renderDialog({
-      "visitor-list": () => {
-        reads += 1;
-        return reads === 1 ? statusWith(shared) : { status: 503, body: {} };
-      },
-      "visitor-comment": {
-        status: 200,
-        body: {
-          status: "sent",
-          mode: "code",
-          threadId: "thread-1",
-          text: "A visitor wrote: hello",
-        },
-      },
-    });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(
-      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
-    );
-    expect(
-      await screen.findByText(/This computer is not set up for visitor links/),
-    ).toBeInTheDocument();
-    const prepared = screen.getByRole("group", { name: "Prepared comment for thread" });
-    await user.click(within(prepared).getByRole("button", { name: "Copy for thread" }));
-    expect(await navigator.clipboard.readText()).toBe("A visitor wrote: hello");
-  });
-
   it("holds back row actions while the links cannot be read again, until a read succeeds", async () => {
     const user = userEvent.setup();
-    const second = { commentId: "D".repeat(22), linkId: LINK, text: "And this?", at: NOW };
-    const both = statusWith({ ...shared, comments: [...shared.comments, second] });
-    let answer: Answer = both;
+    let answer: Answer = statusWith(shared);
     renderDialog({
       "visitor-list": () => answer,
-      "visitor-comment": () => {
+      "visitor-stop": () => {
         answer = { status: 503, body: {} };
-        return { status: 200, body: { status: "sent", text: "A visitor wrote: hello" } };
+        return { status: 200, body: { status: "stopped" } };
       },
     });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(
-      within(requests).getByRole("button", { name: /^Prepare comment .*Could you try/ }),
-    );
+    const links = await screen.findByRole("list", { name: "Visitor links" });
+    await user.click(within(links).getByRole("button", { name: /^Stop sharing/ }));
     await screen.findByText(/This computer is not set up for visitor links/);
-    const prepared = screen.getByRole("group", { name: "Prepared comment for thread" });
-    await user.click(within(prepared).getByRole("button", { name: "Copy for thread" }));
-    expect(await navigator.clipboard.readText()).toBe("A visitor wrote: hello");
-    await user.click(within(prepared).getByRole("button", { name: "Done" }));
 
-    const actions = [
-      screen.getByRole("button", { name: /^Prepare comment .*And this/ }),
-      screen.getByRole("button", { name: /^Dismiss .*And this/ }),
-      screen.getByRole("button", { name: /^Stop sharing/ }),
-    ];
-    for (const button of actions) {
-      expect(button).toBeDisabled();
-      expect(button).toHaveAccessibleDescription(/may be out of date/);
-    }
+    const stopButton = screen.getByRole("button", { name: /^Stop sharing/ });
+    expect(stopButton).toBeDisabled();
+    expect(stopButton).toHaveAccessibleDescription(/may be out of date/);
 
-    answer = both;
+    answer = statusWith(shared);
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => {
-      for (const button of actions) expect(button).toBeEnabled();
+      expect(stopButton).toBeEnabled();
     });
     expect(screen.queryByText(/may be out of date/)).not.toBeInTheDocument();
   });
 
-  it("lists only this thread's links and requests, and stops sharing one", async () => {
+  it("lists only this thread's links, and stops sharing one", async () => {
     const user = userEvent.setup();
     const { calls } = renderDialog({
       "visitor-list": statusWith(shared),
@@ -244,77 +190,10 @@ describe("VisitorShareDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("hands the person a visitor's request to paste only after Prepare comment, framed as the host framed it", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderDialog({
-      "visitor-list": statusWith(shared),
-      "visitor-comment": {
-        status: 200,
-        body: {
-          status: "sent",
-          mode: "code",
-          threadId: "thread-1",
-          text: "A visitor wrote:\nCould you try the\nother branch?",
-        },
-      },
-    });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    expect(within(requests).getByText(/Could you try the/)).toBeInTheDocument();
-    await user.click(
-      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
-    );
-    expect(calls).toContainEqual({
-      operation: "visitor-comment",
-      body: { commentId: COMMENT, action: "send" },
-    });
-    const prepared = await screen.findByRole("group", { name: "Prepared comment for thread" });
-    expect(within(prepared).getByText(/A visitor wrote:/)).toBeInTheDocument();
-  });
-
-  it("dismisses a visitor's request only after the person confirms, without preparing it", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderDialog({
-      "visitor-list": statusWith(shared),
-      "visitor-comment": { status: 200, body: { status: "dismissed" } },
-    });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(
-      within(requests).getByRole("button", { name: /^Dismiss the visitor's request/ }),
-    );
-    expect(calls.some((call) => call.operation === "visitor-comment")).toBe(false);
-    await user.click(await screen.findByRole("button", { name: "Dismiss request" }));
-    expect(calls).toContainEqual({
-      operation: "visitor-comment",
-      body: { commentId: COMMENT, action: "dismiss" },
-    });
-    expect(await screen.findByText("Dismissed. The visitor is not told.")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: "Prepared comment for thread" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("says a prepared request was dismissed because its link no longer exists", async () => {
-    const user = userEvent.setup();
-    renderDialog({
-      "visitor-list": statusWith(shared),
-      "visitor-comment": { status: 200, body: { status: "dismissed" } },
-    });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(
-      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
-    );
-    expect(
-      await screen.findByText(
-        "Nothing was prepared: the request's link no longer exists, so Octant dismissed it.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Octant could not prepare that comment.")).not.toBeInTheDocument();
-  });
-
   it("keeps a new link until Done, and makes no other link over it", async () => {
     const user = userEvent.setup();
     renderDialog({
-      "visitor-list": statusWith({ links: [], comments: [], published: true }),
+      "visitor-list": statusWith({ links: [], published: true }),
       "visitor-share": madeLink,
     });
     await screen.findByText("Nothing is shared with a visitor.");
@@ -329,28 +208,6 @@ describe("VisitorShareDialog", () => {
     expect(make).toHaveFocus();
   });
 
-  it("keeps a prepared request's comment until Done, and prepares no other over it", async () => {
-    const user = userEvent.setup();
-    const second = { commentId: "D".repeat(22), linkId: LINK, text: "And this?", at: NOW };
-    renderDialog({
-      "visitor-list": statusWith({ ...shared, comments: [...shared.comments, second] }),
-      "visitor-comment": {
-        status: 200,
-        body: { status: "sent", text: "A visitor wrote: hello" },
-      },
-    });
-    const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    const prepare = within(requests).getByRole("button", { name: /^Prepare comment .*And this/ });
-    await user.click(
-      within(requests).getByRole("button", { name: /^Prepare comment .*Could you try/ }),
-    );
-    const prepared = await screen.findByRole("group", { name: "Prepared comment for thread" });
-    expect(prepare).toBeDisabled();
-    expect(prepare).toHaveAccessibleDescription(/press Done/);
-    await user.click(within(prepared).getByRole("button", { name: "Done" }));
-    expect(prepare).toBeEnabled();
-  });
-
   it("moves focus to a new link, and forgets it once that link is stopped", async () => {
     const user = userEvent.setup();
     let reads = 0;
@@ -359,8 +216,8 @@ describe("VisitorShareDialog", () => {
         reads += 1;
         return statusWith(
           reads === 1
-            ? { links: [], comments: [], published: true }
-            : { ...shared, links: shared.links.slice(0, 1), comments: [] },
+            ? { links: [], published: true }
+            : { ...shared, links: shared.links.slice(0, 1) },
         );
       },
       "visitor-share": {
@@ -388,7 +245,7 @@ describe("VisitorShareDialog", () => {
   it("says why the host refused to share, and offers nothing to make where visitor links are not set up", async () => {
     const user = userEvent.setup();
     renderDialog({
-      "visitor-list": statusWith({ links: [], comments: [], published: true }),
+      "visitor-list": statusWith({ links: [], published: true }),
       "visitor-share": { status: 409, body: { status: "refused", kind: "public-not-granted" } },
     });
     await screen.findByText("Nothing is shared with a visitor.");
@@ -416,39 +273,7 @@ describe("VisitorShareDialog while it stays open", () => {
   });
 
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  const nothing = statusWith({ links: [], comments: [], published: true });
-
-  it("shows a request a visitor posts, and keeps it when a later read fails", async () => {
-    vi.useFakeTimers();
-    let answer: Answer = nothing;
-    renderDialog({ "visitor-list": () => answer });
-    await pass(0);
-    expect(screen.queryByRole("list", { name: "Visitor requests" })).not.toBeInTheDocument();
-
-    answer = statusWith(shared);
-    await pass(15_000);
-    expect(screen.getByRole("list", { name: "Visitor requests" })).toBeInTheDocument();
-
-    answer = { status: 503, body: {} };
-    await pass(15_000);
-    expect(screen.getByRole("list", { name: "Visitor requests" })).toBeInTheDocument();
-    expect(screen.getByText(/This computer is not set up for visitor links/)).toBeInTheDocument();
-  });
-
-  it("does not dismiss from a confirmation left open while the links cannot be read", async () => {
-    vi.useFakeTimers();
-    let answer: Answer = statusWith(shared);
-    const { calls } = renderDialog({ "visitor-list": () => answer });
-    await pass(0);
-    fireEvent.click(screen.getByRole("button", { name: /^Dismiss the visitor's request/ }));
-
-    answer = { status: 503, body: {} };
-    await pass(15_000);
-    const confirm = screen.getByRole("button", { name: "Dismiss request" });
-    expect(confirm).toBeDisabled();
-    fireEvent.click(confirm);
-    expect(calls.some((call) => call.operation === "visitor-comment")).toBe(false);
-  });
+  const nothing = statusWith({ links: [], published: true });
 
   it("reads only the visitor links each time, never the whole hub status", async () => {
     vi.useFakeTimers();

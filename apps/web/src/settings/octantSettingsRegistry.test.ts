@@ -34,20 +34,13 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds the switch that stops this computer taking delegated work by its label", () => {
-    expect(
-      searchSettings(
-        listAvailableSections(octantSettingsRegistry, capabilities),
-        capabilities,
-        "Take delegated work from other members",
-      ),
-    ).toContainEqual(
-      expect.objectContaining({
-        kind: "setting",
-        sectionId: "remote-access",
-        settingId: "hub-delegation-accepting",
-      }),
+  it("does not list retired hub delegation or moved-thread switches in Settings search", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    const ids = sections.flatMap((section) =>
+      section.settings.map((setting) => String(setting.id)),
     );
+    expect(ids).not.toContain("hub-delegation-accepting");
+    expect(ids).not.toContain("hub-accept-moved-threads");
   });
 
   it.each([

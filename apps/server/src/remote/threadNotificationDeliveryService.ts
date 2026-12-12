@@ -27,10 +27,8 @@ import { Option, Schema } from "effect";
 import {
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
-  decodeRemotePushMoveWaitingDeliveryRecordedV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
-  REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES,
   type OctantMode,
   type RemotePushDeliveryOutcome,
   type RemotePushNotificationKind,
@@ -96,20 +94,6 @@ export interface DeviceJoinedFact {
   readonly joined: "hub" | "host";
   /** A device that paired with this host is not told about itself. */
   readonly newDeviceId?: string;
-}
-
-/** A move a window holds here until an owner phone confirms it. */
-export interface MoveWaitingFact {
-  /** The wait's own id: one notification per wait, never one per thread it holds. */
-  readonly waitId: string;
-  readonly destinationName: string;
-  /**
-   * Whether a paired device belongs to an owner on this host's current owner
-   * list, which alone can confirm a move held here. A phone paired only for
-   * threads hears nothing about moves. Asked per device at send time, so an
-   * owner removed while earlier sends yielded is not told.
-   */
-  readonly confirmsMoves: (deviceId: string) => boolean;
 }
 
 interface DeliveryResult {
@@ -385,16 +369,6 @@ export class ThreadNotificationDeliveryService {
   }
 
   /**
-   * A window held a move here for an owner phone. Called once per wait, a
-   * batch included; a second call for the same wait sends nothing more.
-   */
-  notifyMoveWaiting(wait: MoveWaitingFact): void {
-    this.#queue = this.#queue
-      .then(() => this.#notifyMoveWaiting(wait))
-      .catch(() => this.#report("A held-move notification stopped on an unexpected error."));
-  }
-
-  /**
    * A new device joined this host's hub or paired with it: every phone paired
    * here hears of it, unless it turned new devices off (maintainer decision,
    * 2026-11-19). A second call for the same alert sends nothing more.
@@ -434,42 +408,6 @@ export class ThreadNotificationDeliveryService {
             hostId: destination.hostId,
             deviceId: destination.deviceId,
             alertId: fact.alertId,
-            ...result,
-            recordedAt,
-          }),
-        }),
-      });
-    }
-  }
-
-  async #notifyMoveWaiting(wait: MoveWaitingFact): Promise<void> {
-    if (this.#transport.providerDelivery() !== "available") return;
-    for (const listed of this.#registrations.listDestinations()) {
-      const destination = this.#current(listed);
-      if (destination === undefined) continue;
-      if (!wait.confirmsMoves(destination.deviceId)) continue;
-      // Confirming a move is the person approving it, so the phone's Approval
-      // needed setting governs it.
-      if (!destination.preferences.approvalNeeded) continue;
-      await this.#deliver({
-        destination,
-        receiptId: receiptAggregateId(destination, `move-waiting:${wait.waitId}`),
-        collapseOn: `move-waiting:${wait.waitId}`,
-        buildMessage: ({ collapseId, sequence, occurredAt, heldSecrets }) =>
-          buildPushAlert({
-            source: "move-waiting",
-            hostId: destination.hostId as StableHostId,
-            destinationName: wait.destinationName,
-            collapseId,
-            sequence,
-            occurredAt,
-            heldSecrets,
-          }),
-        receipt: (result, recordedAt) => ({
-          eventName: REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES.recorded,
-          payload: decodeRemotePushMoveWaitingDeliveryRecordedV1({
-            hostId: destination.hostId,
-            deviceId: destination.deviceId,
             ...result,
             recordedAt,
           }),

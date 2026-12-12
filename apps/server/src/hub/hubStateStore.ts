@@ -298,8 +298,6 @@ export const HubSideState = Schema.Struct({
   owners: Schema.optional(Schema.Array(HostOwnerRecord)),
   /** New spokes or standbys added to this hub, which the hub's windows and connected devices can read and settle. */
   alerts: Schema.optional(Schema.Array(NewMemberAlert)),
-  /** Accept moved threads, which is on unless a window on the hub turned it off. */
-  acceptMovedThreads: Schema.optional(Schema.Literal(false)),
   /** Other computers' agents may start and steer threads here, unless a window on the hub turned it off. */
   acceptThreadActions: Schema.optional(Schema.Literal(false)),
   /**
@@ -624,21 +622,8 @@ export const SpokeVisitorLink = Schema.Struct({
 });
 export type SpokeVisitorLink = typeof SpokeVisitorLink.Type;
 
-/** A visitor's comment waiting for the person's Send or Dismiss. */
-export const SpokeVisitorComment = Schema.Struct({
-  commentId: Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/))),
-  linkId: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
-  text: Schema.String.pipe(
-    Schema.check(Schema.isMinLength(1)),
-    Schema.check(Schema.isMaxLength(4_000)),
-  ),
-  at: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
-});
-export type SpokeVisitorComment = typeof SpokeVisitorComment.Type;
-
 export const SpokeVisitorState = Schema.Struct({
   links: Schema.Array(SpokeVisitorLink).pipe(Schema.check(Schema.isMaxLength(256))),
-  comments: Schema.Array(SpokeVisitorComment).pipe(Schema.check(Schema.isMaxLength(5_120))),
   /** The hub has not taken the current grant list yet; the next look sends it again. */
   unpublished: Schema.optional(Schema.Literal(true)),
 });
@@ -687,7 +672,7 @@ export const HubState = Schema.Struct({
   webhooks: Schema.optional(SpokeWebhookState),
   /** The acting hub's visitor-link switch and grants (decision H32). */
   visitorHub: Schema.optional(HubVisitorHubState),
-  /** This spoke's own visitor links and the comments waiting on them. */
+  /** This spoke's own read-only visitor links. */
   visitors: Schema.optional(SpokeVisitorState),
   /** The acting hub's device relay switch and listed keys (decision H36). */
   relayHub: Schema.optional(HubRelayHubState),
@@ -778,9 +763,61 @@ function withoutUnknownPeerGrantItems(raw: unknown): unknown {
   };
 }
 
+/**
+ * Drop fields and visitor grants retired by the simplified linked-machine model:
+ * `hub.acceptMovedThreads`, `visitors.comments`, and any stored visitor link or
+ * hub visitor grant whose scope is not `"read"` (historical `"comment"` links).
+ * Without this, an existing `hub-state.json` would fail strict decode and wipe
+ * the host's hub link on startup.
+ */
+function withoutRetiredFields(raw: unknown): unknown {
+  if (!isObject(raw)) return raw;
+  const hub = raw.hub;
+  const visitors = raw.visitors;
+  const visitorHub = raw.visitorHub;
+  const isReadScopeGrant = (entry: unknown): boolean => {
+    if (!isObject(entry) || !isObject(entry.grant)) return true;
+    return typeof entry.grant.scope !== "string" || entry.grant.scope === "read";
+  };
+  return {
+    ...raw,
+    ...(isObject(hub) && "acceptMovedThreads" in hub
+      ? {
+          hub: (({ acceptMovedThreads: _retired, ...kept }) => kept)(hub),
+        }
+      : {}),
+    ...(isObject(visitors)
+      ? {
+          visitors: {
+            ...(("comments" in visitors
+              ? (({ comments: _retired, ...kept }) => kept)(visitors)
+              : visitors) as Readonly<Record<string, unknown>>),
+            ...(Array.isArray(visitors.links)
+              ? {
+                  links: visitors.links.filter(
+                    (entry: unknown) => !isObject(entry) || isReadScopeGrant(entry.signed),
+                  ),
+                }
+              : {}),
+          },
+        }
+      : {}),
+    ...(isObject(visitorHub) && Array.isArray(visitorHub.grants)
+      ? {
+          visitorHub: {
+            ...visitorHub,
+            grants: visitorHub.grants.filter(isReadScopeGrant),
+          },
+        }
+      : {}),
+  };
+}
+
 function decodeStoredHubState(raw: unknown): HubState {
   return decodeState(
-    withoutUnknownPeerGrantItems(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw))),
+    withoutRetiredFields(
+      withoutUnknownPeerGrantItems(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw))),
+    ),
   );
 }
 

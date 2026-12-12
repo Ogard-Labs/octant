@@ -157,6 +157,31 @@ describe("Code live task routes", () => {
     expect((await handle(importing(authorized, { lastModified: -1 })))?.status).toBe(400);
   });
 
+  it("refuses any client-supplied worktree or folder path on session import", async () => {
+    const { handle, importSession } = setup();
+    for (const extraField of [
+      { worktreePath: "/tmp/wt" },
+      { linkedWorktreePath: "/tmp/wt" },
+      { projectRoot: "/tmp/wt" },
+      { folder: "/tmp/wt" },
+    ]) {
+      const response = await handle(
+        new Request("http://localhost/api/code-native-sessions/import", {
+          method: "POST",
+          headers: { ...authorized, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "import-code-native-session",
+            threadId,
+            nativeSessionId: "outside-session-1",
+            ...extraField,
+          }),
+        }),
+      );
+      expect(response?.status).toBe(400);
+    }
+    expect(importSession).not.toHaveBeenCalled();
+  });
+
   it("lists the page of sessions older than the one named, and refuses a half-named bound", async () => {
     const { handle, list } = setup();
     const base = `http://localhost/api/code-native-sessions?threadId=${String(threadId)}`;

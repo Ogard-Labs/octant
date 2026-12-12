@@ -72,7 +72,6 @@ import type { ComputerUseWiring } from "./computerUse";
 
 import type { HarnessStateWiring } from "./harnessState";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
-import type { ThreadMoveStatePort } from "../hub/threadMoveStateStore";
 export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     AuthorityWiring,
@@ -101,10 +100,7 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     "providerRuntimeRegistry" | "workThreadProjection" | "resolveProjectStrict"
   > &
   Pick<ComputerUseWiring, "desktopRecipeKeys" | "offeredDesktopProviders"> &
-  Pick<HarnessStateWiring, "serverProjectStore"> & {
-    /** The moves this host keeps, whose departures open a moved thread's tombstone. */
-    readonly threadMoveState: ThreadMoveStatePort;
-  };
+  Pick<HarnessStateWiring, "serverProjectStore">;
 
 export function wireWorkspace(deps: WorkspaceDependencies) {
   const {
@@ -158,6 +154,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
+      isEffective: githubIntegrationIsEffective,
     });
     yield* Effect.promise(() => managedCloneService.recover());
     const githubCloneRoutes = createGithubCloneRouteHandler({
@@ -224,10 +221,6 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       },
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
-      departedThread: (thread) =>
-        (deps.threadMoveState.load().departures ?? []).some(
-          (entry) => entry.thread.mode === thread.mode && entry.thread.threadId === thread.threadId,
-        ),
     });
     onWindowRevoked((windowId) => shellService.revokeWindow(windowId));
     const allowedRendererHttpOrigin = options.allowedRendererHttpOrigin;

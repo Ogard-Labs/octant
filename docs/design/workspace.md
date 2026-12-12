@@ -382,11 +382,10 @@ folder's top level labelled with the folder's name. Rules for what an extra fold
 in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
 row of one line: the title, then the New activity, Follow-up and Pinned tags,
 then the status as a small dot and a word in
-a column of its own (the board's marks: the dot is hollow for ready, filled in
-the page's ink for in progress, filled in the secondary ink for waiting and
-done, red for interrupted; the word always says it. Waiting is a status, not a
-warning: it took the amber warning ink here until 2026-12-07, while the board
-drew it plain),
+a column of its own (semantic tokens under Colour: `--oct-success` for ready,
+`--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
+`--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
+falling back to neutral ink in Mono; the word always says it),
 then the age in its short form (`2m`, `1d`); the date and time are Last
 activity in Details. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
@@ -1822,6 +1821,21 @@ under rules.
 Workspace tool lifecycles—Code Review hunk selection, Browser, Terminals,
 Tests, Debugger, Environment, Routines, and Subagents—live in
 [Workspace tool lifecycles](workspace-tool-lifecycles.md).
+
+**Browser picture-in-picture and minimize.** While a thread owns a live Browser
+session and its shared Browser tab is not on screen (the side panel or bottom
+panel is closed, held back, or showing another tool, and no workspace pane shows
+that thread's Browser), the thread displays a floating Browser
+picture-in-picture card stacked with any Computer Use activity overlay at the
+trailing top corner. Opening the card restores that thread's existing Browser
+tab in the side panel without creating or rebinding authority; collapsing folds
+it to a compact pill and stops screenshot polling; dismissing hides the card for
+that session without ending the Browser session. From an open Browser tab's
+menu in the side panel or bottom panel, **Minimize to picture-in-picture** hides
+the Browser without closing its session (switching to another open tool tab when
+one exists, or hiding the panel when Browser is the only tool) and clears any
+prior dismissal or collapse so the live picture-in-picture card appears
+immediately ([Browser for agents: Results](browser-agent-tool.md#results)).
 
 ## Active work
 

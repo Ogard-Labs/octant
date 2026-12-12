@@ -1179,27 +1179,26 @@ cannot stand in for the person's answer.
   account verification (create, run an agent turn, suspend/resume, destroy)
   stays separate from the recorded-API unit tests.
 
-- **Out-of-process confinement for third-party packages (macOS and Linux).** A
+- **Out-of-process confinement for third-party packages (macOS, Linux, and Windows).** A
   stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
   declaring `cloudMachineTarget: { targetId, hosts }` and one non-executable
-  ESM entry module) never loads into the server process. On macOS (Seatbelt)
-  and Linux (Bubblewrap + Landlock + process-deny seccomp), each act runs in
-  one finite worker under the deny-default profile (`networkEgress: "none"`,
-  `allowProcessExec: false`, `allowProcessFork: false`, read-only package
-  folder, private scratch folder, clean environment with no secrets or broker
-  coordinates). Its `CloudMachineHttpsPort` travels over bounded JSON-lines
-  stdio (`cloud-machine-worker/1`) to the host's `CloudMachineHttpsPort`, which
-  enforces the manifest's declared hosts and attaches the single-act credential
-  handle on the host side. Disabling, untrusting, or uninstalling the plugin
-  kills any running worker immediately, and worker crashes/timeouts throw so
-  creation is recorded `creation-uncertain`. Windows keeps stored third-party
-  `cloud-machine-target` packages `host-prohibited` until it has an equivalent
-  confined launch class.
-
-**Planned in Linear:**
-
-- Out-of-process launch confinement for third-party `cloud-machine-target`
-  packages on Windows (macOS Seatbelt and Linux Bubblewrap workers are built).
+  ESM entry module) never loads into the server process. On macOS (Seatbelt),
+  Linux (Bubblewrap + Landlock + process-deny seccomp), and Windows
+  (AppContainer + kill-on-close Job Object via `octant-windows-confine.exe`
+  with `--active-process-limit 1` and durable pre-ACL lease cleanup), each act
+  runs in one finite worker under the deny-default profile
+  (`networkEgress: "none"`, `allowProcessExec: false`,
+  `allowProcessFork: false`, read-only package folder, private scratch folder
+  with the host bootstrap staged there, clean environment with no secrets or
+  broker coordinates). Its `CloudMachineHttpsPort` travels over bounded
+  JSON-lines stdio (`cloud-machine-worker/1`) to the host's
+  `CloudMachineHttpsPort`, which enforces the manifest's declared hosts and
+  attaches the single-act credential handle on the host side. Disabling,
+  untrusting, or uninstalling the plugin kills any running worker immediately,
+  and worker crashes/timeouts throw so creation is recorded
+  `creation-uncertain`. On Windows, third-party `cloud-machine-target` packages
+  are admitted only when `octant-windows-confine.exe` is available and remain
+  `host-prohibited` fail-closed when the launcher is absent.
 
 ## Person-operated dev-server previews
 

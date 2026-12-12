@@ -5,25 +5,13 @@ export interface QuitConfirmationCopy {
   readonly title: "Quit Octant?";
   readonly message: string;
   readonly detail: string;
-  readonly buttons:
-    | readonly ["Cancel", "Quit and stop work"]
-    | readonly ["Cancel", "Quit and stop work", "Move threads first…"];
+  readonly buttons: readonly ["Cancel", "Quit and stop work"];
   readonly defaultId: 0;
   readonly cancelId: 0;
 }
 
-/** The button that opens Prepare to shut down instead of quitting, when it is offered. */
-export const MOVE_THREADS_FIRST_RESPONSE = 2;
-
-/**
- * The quit confirmation. `offerMove` adds Move threads first… when this host
- * is in a hub with another member; Cancel stays the default and Quit and stop
- * work is unchanged.
- */
-export function buildQuitConfirmation(
-  snapshot: LocalHostSnapshot,
-  options: { readonly offerMove?: boolean } = {},
-): QuitConfirmationCopy {
+/** The quit confirmation; Cancel stays the default. */
+export function buildQuitConfirmation(snapshot: LocalHostSnapshot): QuitConfirmationCopy {
   const sessionsConfirmed = snapshot.activityUnconfirmed !== true && snapshot.activeAgentCount > 0;
   const message = !sessionsConfirmed
     ? "Active Octant work may be interrupted."
@@ -36,10 +24,7 @@ export function buildQuitConfirmation(
     detail: sessionsConfirmed
       ? "Quitting closes these sessions and stops any running work on this local host."
       : "Fully quitting stops the desktop-owned local host and its running work.",
-    buttons:
-      options.offerMove === true
-        ? ["Cancel", "Quit and stop work", "Move threads first…"]
-        : ["Cancel", "Quit and stop work"],
+    buttons: ["Cancel", "Quit and stop work"],
     defaultId: 0,
     cancelId: 0,
   };

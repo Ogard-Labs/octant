@@ -60,7 +60,8 @@ export type ExtensionProcessSandbox =
   | ExtensionBubblewrapSandbox
   | OutsideDriverProcessSandbox
   | CanvasExportProcessSandbox
-  | CloudMachineProcessSandbox;
+  | CloudMachineProcessSandbox
+  | MediaToolProcessSandbox;
 
 /** A host-owned protocol worker under the same deny-default isolation as outside drivers. */
 export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
@@ -87,9 +88,15 @@ export interface ExtensionWindowsAppContainerSandbox {
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
 }
 
-/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap, provider HTTPS via host IPC. */
+/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap/AppContainer, provider HTTPS via host IPC. */
 export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
   readonly kind: "cloud-machine";
+  readonly workerEntryPoint: string;
+}
+
+/** A host-owned media tool worker: deny-default offline Seatbelt/Bubblewrap, host media capabilities via IPC. */
+export interface MediaToolProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
+  readonly kind: "media-tool";
   readonly workerEntryPoint: string;
 }
 
@@ -627,7 +634,9 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
     }
     const allowsWindowsPaths =
       input.sandbox?.kind === "windows-appcontainer" ||
-      (input.sandbox?.kind === "canvas-export" &&
+      ((input.sandbox?.kind === "outside-driver" ||
+        input.sandbox?.kind === "canvas-export" ||
+        input.sandbox?.kind === "cloud-machine") &&
         /^[A-Za-z]:[\\/]/u.test(input.sandbox.packageRoot));
     const isAbsoluteLaunchPath = (path: string) =>
       allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
@@ -833,7 +842,8 @@ function sandboxScopeKey(sandbox: ExtensionProcessSandbox | undefined): string {
   if (
     sandbox.kind === "outside-driver" ||
     sandbox.kind === "canvas-export" ||
-    sandbox.kind === "cloud-machine"
+    sandbox.kind === "cloud-machine" ||
+    sandbox.kind === "media-tool"
   )
     return `${sandbox.kind}\u0000${sandbox.instanceId}`;
   const { scope } = sandbox;

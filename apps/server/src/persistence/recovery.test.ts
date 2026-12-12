@@ -1,8 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import { EventRegistry } from "./eventRegistry";
 import { Journal } from "./journal";
@@ -17,7 +14,6 @@ import {
 } from "./recovery";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 
-const directories: Array<string> = [];
 const now = "2026-07-13T10:00:00.000Z";
 const ids = {
   aggregate: "00000000-0000-4000-8000-000000000701",
@@ -28,9 +24,9 @@ const ids = {
 } as const;
 
 function openConnection(): SqliteConnection {
-  const directory = mkdtempSync(join(tmpdir(), "octant-recovery-"));
-  directories.push(directory);
-  const connection = openSqlite(join(directory, "events.sqlite3"));
+  // Use an in-memory database so applying the full migration set does not
+  // trigger ~100 synchronous disk fsyncs per test under loaded CI shards.
+  const connection = openSqlite(":memory:");
   applyMigrations(connection, MIGRATIONS, () => now);
   return connection;
 }
@@ -74,12 +70,6 @@ function appendTwo(journal: Journal): void {
     ],
   });
 }
-
-afterEach(() => {
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
 
 describe("database recovery", () => {
   it("reports migration level, journal head, aggregate count, checkpoints, lag, and quarantine count", () => {

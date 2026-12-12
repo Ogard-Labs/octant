@@ -1,17 +1,29 @@
 /* The Projects page. Its own sheet, loaded with the page, so the window's
    first paint does not carry it (scripts/initial-renderer-budget.json). */
 
+/* Left-aligned editorial reading measure matching Inbox, Agents, and
+   Automations, capped cleanly so the three-column Projects table fills its
+   frame without leaving an empty right band at 1280px or stretching across
+   ultrawide monitors. */
+.projects-directory {
+  --oct-surface-measure: 980px;
+}
+
+@media (min-width: 1200px) {
+  .projects-directory {
+    --oct-surface-measure: 1080px;
+  }
+}
+
+.projects-directory > :is(.surface__head, .surface__body) > .surface__inner {
+  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
+  margin-inline: var(--oct-surface-gutter) auto;
+}
+
 /* The Projects page is the page table (surface-table.css): the Project (its
-   mark, name and folder), its mode, and how many threads it holds. Until
-   December 2026 it was a list of full-width rows whose name and count stood
-   a window's width apart, with the mode repeated under every name and the
-   folder nowhere (maintainer request). The name column stops at 32rem and the
-   room after the count stays empty: taking all the room, it still stood a
-   name and its count 1,700px apart in a wide window (maintainer, 2026-12-07).
-   The page keeps its siblings' width, so its header and right edge are
-   theirs. */
+   mark, name and folder), its mode, and how many threads it holds. */
 .projects-table {
-  --surface-table-columns: minmax(0, 32rem) 6rem 5rem;
+  --surface-table-columns: minmax(0, 1fr) 8rem 6rem;
 
   container-type: inline-size;
 }

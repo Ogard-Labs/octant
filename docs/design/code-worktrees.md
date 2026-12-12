@@ -33,8 +33,15 @@ only when their parent/mount is present and unmounted drives refused with
 `location-unavailable`, and existing worktrees staying where they were created,
 tracked by `customWorktreeRoot` on their host-owned receipt; maintainer
 decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
-before use, and are never silently reset or reused. When starting from remote,
-the host fetches and resolves the base branch's tracked upstream branch even
+before use, and are never silently reset or reused. On Windows the host can use
+up to four Git checkout workers for new managed worktrees with at least 1,000
+eligible files. An explicit Git checkout worker or threshold setting takes
+precedence. Local Windows commits use a command-local Git setting to skip the
+automatic maintenance child. Local Windows checkout observations read the patch
+and line totals in one Git invocation; separate reads handle whitespace
+filtering and output that exceeds the combined command's buffer. Local history
+reads the head and shallow-repository state in one Git invocation. When starting
+from remote, the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
 `<remote>/<branch>`. A new worktree launched from a detached checkout, with no
 base branch named, starts from the commit that checkout stands at when the
@@ -73,9 +80,46 @@ shell the thread started under the checkout it leaves ends with the move, a
 start still under way once it has started: a terminal command reaches a shell
 only under the thread's current checkout, so a shell left there could never be
 stopped and would keep the old folder counting as work. Other threads' shells
-there, and the thread's shells under its new checkout, keep running. A thread
-that owns a managed worktree is refused, because that checkout is the thread's
-own tree rather than the Project's.
+there, and the thread's shells under its new checkout, keep running. A thread that owns a managed worktree is refused, because that checkout is the
+thread's own tree rather than the Project's. A thread imported onto a
+user-created linked Git worktree is refused for the same reason: its checkout is
+that linked worktree, never the Project's main folder.
+
+**Imported sessions on user-created linked worktrees.** Starting a Code thread
+on an existing linked Git worktree outside the Project's own folder is not
+offered in general thread creation. The one narrow exception is importing an
+outside provider CLI session that ran in a user-created linked worktree of a
+Code Project's repository (see
+[Sessions started outside Octant](runtime-claude.md#sessions-started-outside-octant)).
+The host discovers eligible linked worktrees strictly through
+`git worktree list --porcelain -z` for the Project's bound repository, excluding
+the Project's main folder, missing, prunable or locked entries, and every
+Octant-managed worktree (single-repo, multi-repo worktree sets, delegated child
+runs, custom worktree roots, and worktrees imported from Octant). No client
+request supplies a worktree path.
+
+An imported thread bound to a user-created linked worktree is **never** a
+managed worktree: Octant writes no `ManagedWorktreeReceipt` or
+`ManagedWorktreeSetReceipt` for it and instead records a read-only host binding
+under `<dataDirectory>/external-linked-worktrees/` keyed by the deterministic
+`existing-worktree` checkout id derived from the linked worktree's canonical
+path. Managed worktree cleanup, reclamation sweeps, archive removal,
+**Restore**, **Move to a new worktree…**, thread Project moves, and
+`continueImportedThread` completely ignore external linked worktrees and never
+modify, archive, reclaim, or delete them.
+
+Every host checkout-root resolver routes through one shared fail-closed
+resolver (`resolveCodeCheckoutRoot` / `resolveCodeCheckoutRootPathSync`). An
+`existing-worktree` checkout resolves to the Project's own folder only when its
+checkout id matches the Project's main folder derivation; any other
+`existing-worktree` resolves only through its external linked-worktree binding
+verified against live `git worktree list --porcelain -z` output, and fails
+closed (`undefined`) whenever the linked worktree is deleted, moved, prunable,
+locked, detached to another repository, or superseded by a Project rebind—never
+falling back to the Project's own folder. Rationale: keeping the journaled
+checkout kind as `existing-worktree` preserves wire compatibility with older
+paired clients and journal replay while completely isolating user-owned folders
+from managed-worktree destruction paths.
 
 **Moving a thread into its own worktree.** A thread on the checkout it shares
 with its Project can move onto a managed worktree of its own

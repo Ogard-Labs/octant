@@ -15,6 +15,9 @@ import {
 import {
   decodeHubThreadsReadPayload,
   decodePeerThreadReadResponse,
+  decodePeerThreadsGrantResponse,
+  decodePeerThreadActRequest,
+  decodeThreadMemberActionSentPayload,
   decodePeerThreadStateResponse,
   decodePeerThreadsListResponse,
 } from "./hubPeerThreads";
@@ -28,6 +31,43 @@ const row = {
 };
 
 describe("the sibling threads contract", () => {
+  it("reads older thread actions and admits linked workers only with a known mode and typed placement facts", () => {
+    const memberId = "d0000000-0000-4000-8000-000000000001";
+    const projectId = "a0000000-0000-4000-8000-000000000001";
+    const workerProjects = {
+      platform: "linux",
+      load: "busy",
+      projects: [{ projectId, mode: "work", name: "Reports" }],
+    };
+    expect(decodePeerThreadsGrantResponse({ workerProjects })).toEqual({ workerProjects });
+    expect(() =>
+      decodePeerThreadsGrantResponse({ workerProjects: { ...workerProjects, load: "fast" } }),
+    ).toThrow();
+    const action = {
+      operation: "launch",
+      callerThreadId: "c0000000-0000-4000-8000-000000000002",
+      projectId,
+      callerLevel: "ask-first",
+      fields: {},
+    };
+    expect(decodePeerThreadActRequest(action)).toEqual(action);
+    expect(() => decodePeerThreadActRequest({ ...action, workerMode: "chat" })).toThrow();
+    const sent = {
+      memberId,
+      projectId,
+      action: "launch",
+      outcome: "done",
+      occurredAt: row.stateChangedAt,
+    };
+    expect(decodeThreadMemberActionSentPayload(sent)).toEqual(sent);
+    expect(() =>
+      decodeThreadMemberActionSentPayload({
+        ...sent,
+        worker: { assignmentId: memberId, state: "working", prompt: "private" },
+      }),
+    ).toThrow();
+  });
+
   it("names one tool whose operations cover reading, messaging, the planner's board, a coordinator's start, moving into a worktree, and asking to move to another computer", () => {
     expect(SIBLING_THREADS_TOOL_NAME).toBe("octant_threads");
     expect(ThreadsToolOperation.literals).toEqual([
@@ -53,7 +93,6 @@ describe("the sibling threads contract", () => {
       "worktree-status",
       "worktree-list",
       "move-to-worktree",
-      "move",
     ]);
   });
 

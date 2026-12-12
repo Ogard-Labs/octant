@@ -844,7 +844,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   policy contract (`personalSignInRefusals`) and all server enforcement sites
   (`automationDispatchService`, `coordinatorWorkerFacts`, `codeOperationService`,
   `workTurnService`, `chatService`, `automaticModelAccount`, `agentRunDelegation`,
-  `authorizeAgentRunCreation`, `codeDelegationServices`, `acpDriver`,
+  `authorizeAgentRunCreation`, `acpDriver`,
   `pullRequestReviewHostRuntime`, `personMemoryWiring`, `imageDescriber`,
   `hostShield`) remain intact, and `ACP_AGENT_PROFILES.antigravity.personalSignIn`
   stays `{}` (so legacy saved instances without `authentication` continue to

@@ -24,6 +24,7 @@ import type {
   MediaIconSetTarget,
   MediaImageGenerateOutcome,
   MediaImageGenerateRequest,
+  MediaImageGenerationHostPort,
   MediaImageIconSetOutcome,
   MediaImageIconSetRequest,
   MediaImageSaveOutcome,
@@ -164,6 +165,31 @@ const MAX_TOOL_IMAGE_BASE64_LENGTH = 2_097_152;
  * or the first ready one (`imageGenerationWithoutAsking`); the job runs on the
  * profile and model that settles.
  */
+function buildImageGenerationHostPort(options: {
+  readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
+  readonly scopeId: ImageGenerationScopeId;
+  readonly port: ImageAgentToolPort;
+}): MediaImageGenerationHostPort {
+  return {
+    isAvailable: () =>
+      hasEligibleImageProfile(
+        options.port.listInstances(),
+        options.port.readImageGenerationCustomSources(),
+        options.port.admitsOutsideImageDriver,
+      ),
+    ...(options.port.refusal === undefined ? {} : { refusal: options.port.refusal }),
+    generate: (request) => executeHostImageGeneration(options, request),
+    ...(options.port.save === undefined || options.port.readArtifact === undefined
+      ? {}
+      : { save: (request) => executeHostImageSave(options, request) }),
+    ...(options.port.save === undefined ||
+    options.port.readArtifact === undefined ||
+    options.port.iconSets === undefined
+      ? {}
+      : { iconSet: (request) => executeHostIconSet(options, request) }),
+  };
+}
+
 export function createImageAgentTools(options: {
   readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
   readonly scopeId: ImageGenerationScopeId;
@@ -183,24 +209,7 @@ export function createImageAgentTools(options: {
       inPlan: () => false,
       allowed: () => true,
     },
-    imageGeneration: {
-      isAvailable: () =>
-        hasEligibleImageProfile(
-          options.port.listInstances(),
-          options.port.readImageGenerationCustomSources(),
-          options.port.admitsOutsideImageDriver,
-        ),
-      ...(options.port.refusal === undefined ? {} : { refusal: options.port.refusal }),
-      generate: (request) => executeHostImageGeneration(options, request),
-      ...(options.port.save === undefined || options.port.readArtifact === undefined
-        ? {}
-        : { save: (request) => executeHostImageSave(options, request) }),
-      ...(options.port.save === undefined ||
-      options.port.readArtifact === undefined ||
-      options.port.iconSets === undefined
-        ? {}
-        : { iconSet: (request) => executeHostIconSet(options, request) }),
-    },
+    imageGeneration: buildImageGenerationHostPort(options),
   };
   const tools = CREATE_IMAGE_MEDIA_TOOL_PLUGIN.createTools(mediaPort);
   if (tools === undefined) return undefined;
@@ -216,6 +225,10 @@ async function executeHostImageGeneration(
   request: MediaImageGenerateRequest,
 ): Promise<MediaImageGenerateOutcome> {
   const { signal } = request;
+  const turnRefusal = options.port.refusal?.();
+  if (turnRefusal !== undefined) {
+    return { status: "refused", error: turnRefusal };
+  }
   const needsReferences = request.references.length > 0;
   const baseProfiles = eligibleProfiles(options.port, needsReferences);
   if (baseProfiles.length === 0) {
@@ -726,7 +739,7 @@ function waitForTerminal(
  * itself is offered the tool only where a kept choice stands when the turn
  * starts, since nobody could answer its card.
  */
-export function createThreadImageAgentTools(input: {
+export interface ThreadImageGenerationHostPortInput {
   readonly windowId: WindowId;
   readonly threadKind: "chat-thread" | "work-thread" | "code-thread";
   readonly scopeId: ImageGenerationScopeId;
@@ -753,59 +766,80 @@ export function createThreadImageAgentTools(input: {
   readonly save?: ImageAgentToolPort["save"];
   /** Icon sets under the turn's folder; Work and Code on a host that can resize images. */
   readonly iconSets?: ImageIconSetPort;
-}): AppManagedToolSet | undefined {
+}
+
+function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): ImageAgentToolPort {
   const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
   const { threadKind, scopeId } = scope;
-  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
-  return createImageAgentTools({
-    ...scope,
-    port: {
-      listInstances: input.listInstances,
-      ...(input.admitsOutsideImageDriver === undefined
-        ? {}
-        : { admitsOutsideImageDriver: input.admitsOutsideImageDriver }),
-      readImageGenerationCustomSources: input.readImageGenerationCustomSources,
-      enqueue: (job) => input.jobs.enqueue(job),
-      listJobs: (scopeId) => input.jobs.listByScope(scopeId),
-      ask: async ({ offer, referenceBytes, signal }) => {
-        const options = signal === undefined ? {} : { signal };
-        if (offer.kind === "generate") {
-          return input.offers.offer({
-            windowId: input.windowId,
-            offer: { ...offer, threadKind, scopeId },
-            ...(referenceBytes === undefined ? {} : { referenceBytes }),
-            ...options,
-          });
-        }
-        // A Chat thread has no folder, so it is never asked to save.
-        if (threadKind === "chat-thread") return { status: "cancelled" };
+  return {
+    listInstances: input.listInstances,
+    ...(input.admitsOutsideImageDriver === undefined
+      ? {}
+      : { admitsOutsideImageDriver: input.admitsOutsideImageDriver }),
+    readImageGenerationCustomSources: input.readImageGenerationCustomSources,
+    enqueue: (job) => input.jobs.enqueue(job),
+    listJobs: (id) => input.jobs.listByScope(id),
+    ask: async ({ offer, referenceBytes, signal }) => {
+      const options = signal === undefined ? {} : { signal };
+      if (offer.kind === "generate") {
         return input.offers.offer({
           windowId: input.windowId,
           offer: { ...offer, threadKind, scopeId },
+          ...(referenceBytes === undefined ? {} : { referenceBytes }),
           ...options,
         });
-      },
-      remembered: () => input.kept.remembered(scope),
-      asksAgain: () => input.kept.asksAgain(scope),
-      forget: () => input.kept.forget(scope),
-      ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
-      ...(input.strict === undefined ? {} : { strict: input.strict }),
-      ...(input.defaultProfileInstanceId === undefined
-        ? {}
-        : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
-      ...(input.unattended === true ? { unattended: true } : {}),
-      whenTerminal: (jobId) => input.jobs.whenTerminal(jobId),
-      readArtifact: (jobId, attachmentId) => input.jobs.readArtifact(jobId, attachmentId),
-      readsImages: input.readsImages,
-      ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
-      ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
-      ...(input.save === undefined || threadKind === "chat-thread"
-        ? {}
-        : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
-      ...(input.iconSets === undefined || threadKind === "chat-thread"
-        ? {}
-        : { iconSets: input.iconSets }),
+      }
+      // A Chat thread has no folder, so it is never asked to save.
+      if (threadKind === "chat-thread") return { status: "cancelled" };
+      return input.offers.offer({
+        windowId: input.windowId,
+        offer: { ...offer, threadKind, scopeId },
+        ...options,
+      });
     },
+    remembered: () => input.kept.remembered(scope),
+    asksAgain: () => input.kept.asksAgain(scope),
+    forget: () => input.kept.forget(scope),
+    ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
+    ...(input.strict === undefined ? {} : { strict: input.strict }),
+    ...(input.defaultProfileInstanceId === undefined
+      ? {}
+      : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
+    ...(input.unattended === true ? { unattended: true } : {}),
+    whenTerminal: (jobId) => input.jobs.whenTerminal(jobId),
+    readArtifact: (jobId, attachmentId) => input.jobs.readArtifact(jobId, attachmentId),
+    readsImages: input.readsImages,
+    ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
+    ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
+    ...(input.save === undefined || threadKind === "chat-thread"
+      ? {}
+      : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
+    ...(input.iconSets === undefined || threadKind === "chat-thread"
+      ? {}
+      : { iconSets: input.iconSets }),
+  };
+}
+
+/** Host-owned `MediaImageGenerationHostPort` for one thread turn, enforcing offers, confinement, and spend ceilings. */
+export function createThreadImageGenerationHostPort(
+  input: ThreadImageGenerationHostPortInput,
+): MediaImageGenerationHostPort | undefined {
+  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
+  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
+  return buildImageGenerationHostPort({
+    ...scope,
+    port: threadImageAgentToolPort(input),
+  });
+}
+
+export function createThreadImageAgentTools(
+  input: ThreadImageGenerationHostPortInput,
+): AppManagedToolSet | undefined {
+  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
+  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
+  return createImageAgentTools({
+    ...scope,
+    port: threadImageAgentToolPort(input),
   });
 }
 

@@ -10,11 +10,6 @@ export function homeChoicesOf(sources: Pick<HomeSources, "settings">): HomeCardC
   return sources.settings?.homeCards ?? NO_HOME_CHOICES;
 }
 
-/** Whether this window can continue a handover: it holds the move routes. */
-export function continuesHandoversIn(sources: Pick<HomeSources, "threadMoveClient">): boolean {
-  return sources.threadMoveClient !== undefined;
-}
-
 /**
  * Home's outline as its page will draw it, from what the window already
  * holds: the stored board at its sizes, the status line's parts and the
@@ -22,15 +17,10 @@ export function continuesHandoversIn(sources: Pick<HomeSources, "threadMoveClien
  * derive it here, so the shape never changes when the page arrives.
  */
 export function homeBoardOutline(
-  sources: Pick<
-    HomeSources,
-    "codeClient" | "counts" | "githubPluginEffective" | "settings" | "threadMoveClient"
-  >,
+  sources: Pick<HomeSources, "codeClient" | "counts" | "githubPluginEffective" | "settings">,
 ): HomeBoardOutlineProps {
   return {
-    placements: homeBoardOf(homeChoicesOf(sources), {
-      continuesHandovers: continuesHandoversIn(sources),
-    }),
+    placements: homeBoardOf(homeChoicesOf(sources)),
     counts: sources.counts,
     pullRequests: sources.githubPluginEffective,
     timeframe: sources.codeClient.readHomeActivity !== undefined,

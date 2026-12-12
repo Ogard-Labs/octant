@@ -552,9 +552,11 @@ inference and command egress.
 ## Extensions and skills
 
 Install, trust, and enable grant separate permissions, and discovery never
-grants authority. Executable extension components (MCP servers and Canvas
-export workers) run confined across desktop platforms: macOS Seatbelt, Linux
-Bubblewrap, and Windows AppContainer. Outside provider-driver packages use
+grants authority. Executable extension components (MCP servers, Canvas export
+workers, and third-party cloud-machine and media-tool workers) run confined:
+macOS Seatbelt and Linux Bubblewrap confine all of them, while Windows
+AppContainer confines MCP servers and Canvas export workers and keeps
+third-party cloud-machine and media-tool workers `host-prohibited`. Outside provider-driver packages use
 dedicated digest-bound admission; non-driver package admission through the
 provider-driver path is retired (maintainer decision, 2026-12-11) — ordinary
 plugins and connectors use the standard extension install/trust/enable flow.
@@ -603,6 +605,13 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
+- **One coordinator can use the person's other computers.** A desktop,
+  paired browser or phone with authority to send work can direct an existing
+  Work or Code coordinator. Its host tracks assignments and wakes. Each
+  destination runs a thread in its own Project under its own grants. The
+  client may disconnect. This uses signed thread actions between linked
+  computers and requires no shared checkout or transfer of a running thread.
+  See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login

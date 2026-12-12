@@ -609,7 +609,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (48px,
+sidebar is hidden. It is one rail in both states: as wide (46px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -670,21 +670,24 @@ which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 36px squircle face; a
+outlined at icon size in the icons' muted ink, on the rail's own 32px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its two-row head (the mode
-switch, Search and New thread, then the Project scope and view-and-filter control,
+maintainer request, 2026-11-25). The sidebar keeps its compact head (the mode
+switch and Search on Row 1, the full-width borderless New thread action row on
+Row 2, and custom Project views in the scope slot when saved; with no custom
+views, the quiet Projects section header carries Collapse/Expand all, Sort &
+Filter, and Add folder inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 32px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
-which has a label beside it. The button is its face, and faces sit 8px apart,
-44px from one destination to the next (maintainer redesign, 2026-12-11). A
+which has a label beside it. The button is its face, and faces sit 4px apart,
+36px from one destination to the next. A
 selected place keeps its glyph and takes the borderless
-face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked inside the face's
-upper trailing corner (`top: 6px; right: 6px`, with a 2px ring of the ground), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
+face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
+upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, Artifacts layers, Image generator images,
@@ -703,7 +706,7 @@ the sidebar is hidden.
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
 in Settings › Profile, else a person glyph (16px), in a 24px avatar on the
-36px face. Its accessible name is
+32px face. Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
@@ -717,7 +720,7 @@ neither. Some people want the standing in view; others want it one look away.
 The account menu's Usage row and Plan usage group stay in all three, and the
 profile row under an open sidebar is the same in all three.
 
-The ring stands round the account face, in the face's own 36px
+The ring stands round the account face, flush with the face's own 32px
 (maintainer decision, 2026-12-07): the rail's foot draws one round control, not
 a ring per account beside it, which with Navigator made five round things that
 read as a row of states. The ring shows the account and window that stop work
@@ -1086,13 +1089,13 @@ glyph and the pull request's title as tooltip, leaving **Review** for local diff
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. A tab is the pane tab's recipe
+Code thread in view. A tab wears the pane tab's visual recipe
 ([Content tabs](#content-tabs)): 28px with the control corner, the tool's icon,
-its name truncating with an ellipsis, at a shared width of up to 196px that
-shrinks together to 112px before the bar scrolls, a faint wash at rest, the
-brightest wash with a hairline edge in front, and a close that shows on the tab
-in front, on hover and on focus (maintainer decision, 2026-12-10; the tabs were
-24px at the small text size and unlike the pane's own).
+its name truncating with an ellipsis only when space is genuinely tight, sizing
+naturally (`flex: 0 1 auto`, up to 200px, with inactive tabs yielding before the
+active tab), transparent at rest, a hover wash, the selected wash with a hairline
+edge in front, and a close that shows on the tab in front, on hover and on focus
+by opacity alone in reserved padding so labels never shift.
 The bar is the panel's top row, on the thread header's line and as tall, with
 no fill and no rule of its own, and it runs to the sheet's edge, where nothing
 stands any more. On a Mac its empty run moves the window, as the header's
@@ -1125,9 +1128,12 @@ in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
-screen in a split), **Move to bottom panel**, **Move tab left**, **Move tab
+screen in a split), **Move to bottom panel**, **Minimize to picture-in-picture**
+(Browser tab only), **Move tab left**, **Move tab
 right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
-panel**, and its **Close Browser** closes every page at once, with no question,
+panel**, its **Minimize to picture-in-picture** hides the Browser from the panel
+without ending its session and shows the thread's live picture-in-picture card
+immediately, and its **Close Browser** closes every page at once, with no question,
 each page's context ending as a page's close always did. A middle press or Delete
 on a tab closes it as its close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would

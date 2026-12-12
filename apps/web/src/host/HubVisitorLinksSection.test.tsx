@@ -31,7 +31,6 @@ function renderSection(options: {
               opened: false,
             },
           ],
-          comments: [],
           published: false,
         },
       }}

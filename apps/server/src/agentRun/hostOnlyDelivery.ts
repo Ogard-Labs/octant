@@ -1,7 +1,6 @@
 // Kept apart from the delivery services, which import the turn services, so
 // those services depend on this seam alone.
 import type { HelperQuestionRequest, ThreadDeliveryMark } from "@octant/contracts";
-import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 
 /**
  * What a turn admission asks before journaling a turn that wakes the parent
@@ -64,7 +63,6 @@ export function hostOnlyDelivery(
   mark: ThreadDeliveryMark | undefined,
   threadId: string,
   admissions: {
-    readonly delegationResults?: DelegationResultAdmission | undefined;
     readonly helperQuestions?: HelperQuestionAdmission | undefined;
   },
 ): HostOnlyDelivery | undefined {
@@ -73,7 +71,9 @@ export function hostOnlyDelivery(
     return {
       kind: mark.kind,
       ids,
-      owed: () => admissions.delegationResults?.owed(threadId, ids) === true,
+      // Peer delegation is retired; historical marks still decode on replay,
+      // while any new turn claiming one is always refused.
+      owed: () => false,
       noun: "remote helper's result",
     };
   }

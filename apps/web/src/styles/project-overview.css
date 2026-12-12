@@ -20,7 +20,7 @@
 
 .projects-workspace--detail-only > .project-overview[data-project-type] {
   --project-overview-card-fill: color-mix(in oklab, var(--oct-fg) 2%, var(--oct-bg));
-  --project-overview-side: 320px;
+  --project-overview-side: 344px;
   --project-overview-gap: var(--oct-space-6);
 
   display: grid;
@@ -178,10 +178,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  /* One rhythm for the card: title row, the folders, one-line help. */
+  /* One rhythm for the card: title row over a hairline, the folders, one-line help. */
   gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
-  border: 1px solid var(--oct-border);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
   background: var(--project-overview-card-fill);
 }
@@ -231,10 +231,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview__card-header {
   display: flex;
-  min-height: 24px;
+  min-height: 28px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  padding-block-end: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .project-overview[data-project-type] .project-overview__availability {
@@ -251,6 +254,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   height: 8px;
   flex: none;
   border-radius: var(--oct-radius-pill);
+  background: currentColor;
+}
+
+.project-overview[data-project-type]
+  .project-overview__availability[data-state="ok"]
+  .project-overview__availability-dot {
+  background: var(--oct-success);
+}
+
+:root[data-octant-style="mono"]
+  .project-overview[data-project-type]
+  .project-overview__availability[data-state="ok"]
+  .project-overview__availability-dot {
   background: currentColor;
 }
 
@@ -625,10 +641,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The status is a small dot and a word in a column of its own, so a list of
-   threads reads down its right edge. The marks are the board's: a ring for
-   Ready, a dot in the page's ink for In progress and a quieter dot for
-   Waiting. Waiting is a status, not a warning; until 2026-12-07 it took the
-   amber warning ink here while the board and the sidebar drew it plain. */
+   threads reads down its right edge. Each state uses its semantic dot token
+   under Colour (blue for In progress, amber for Waiting, green for Ready,
+   red for Interrupted) while Mono falls back to neutral ink. */
 .code-project-thread__status {
   display: inline-flex;
   min-width: 5.75rem;
@@ -648,23 +663,51 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: currentColor;
 }
 
-.code-project-thread__status[data-state="ready"],
 .code-project-thread__status[data-state="quiet"] {
   color: var(--oct-meta);
 }
 
-.code-project-thread__status[data-state="ready"] .code-project-thread__status-dot,
 .code-project-thread__status[data-state="quiet"] .code-project-thread__status-dot {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.code-project-thread__status[data-state="ready"] {
+  color: var(--oct-fg-2);
+}
+
+.code-project-thread__status[data-state="ready"] .code-project-thread__status-dot {
+  background: var(--oct-success);
 }
 
 .code-project-thread__status[data-state="active"] {
   color: var(--oct-fg);
 }
 
+.code-project-thread__status[data-state="active"] .code-project-thread__status-dot {
+  background: var(--oct-in-progress);
+}
+
+.code-project-thread__status[data-state="attention"] {
+  color: var(--oct-fg);
+}
+
+.code-project-thread__status[data-state="attention"] .code-project-thread__status-dot {
+  background: var(--octant-warning-text);
+}
+
 .code-project-thread__status[data-state="danger"] {
   color: var(--octant-danger-text);
+}
+
+:root[data-octant-style="mono"]
+  .code-project-thread__status:is(
+    [data-state="ready"],
+    [data-state="active"],
+    [data-state="attention"]
+  )
+  .code-project-thread__status-dot {
+  background: currentColor;
 }
 
 /* An empty list is one row: the words, and New thread at its end. */
@@ -690,7 +733,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview-inspector__row {
   min-height: 44px;
-  padding-block: var(--oct-space-2);
+  gap: var(--oct-space-6);
+  padding-block: var(--oct-space-3);
+}
+
+.project-overview[data-project-type] .project-overview-inspector__row > div {
+  padding-inline-end: var(--oct-space-2);
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row p {
@@ -778,7 +826,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .code-project-overview__quick-start,
       .project-overview__group
     ) {
-    margin-inline-end: calc(var(--project-overview-side) + var(--oct-space-8));
+    margin-inline-end: calc(var(--project-overview-side) + var(--oct-space-6));
   }
 
   .project-overview[data-project-type]:not([data-project-type="chat"]) .project-overview__repo {

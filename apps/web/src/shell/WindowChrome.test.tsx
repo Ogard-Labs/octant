@@ -419,7 +419,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg-2);");
+    ).toContain("color: var(--oct-fg);");
     const selectedTitle = cssRule(
       '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
@@ -456,10 +456,10 @@ describe("WindowChrome", () => {
       '.project-section[data-empty="true"] .project-section__header-actions',
     );
     expect(revealed).toContain("opacity: 1;");
-    // With Projects present the controls stay hover-only, but keep their
-    // width while hidden, so the list tools beside them never slide.
+    // With Projects present the controls stay softly visible at rest and
+    // brighten on hover/focus without changing width.
     const resting = cssRule(".project-section__header-actions");
-    expect(resting).toContain("opacity: 0;");
+    expect(resting).toContain("opacity: 0.68;");
     expect(resting).not.toContain("width: 0;");
     // The host is a select when there is more than one, and a select sets its
     // own size, so the tray's size has to name it too.
@@ -483,29 +483,26 @@ describe("WindowChrome", () => {
     expect(projects).toContain("margin-top: 0;");
     expect(sections).toContain("border-top: 1px solid var(--oct-hairline);");
 
-    // A closed folder has no child rows to separate from its neighbours, so
-    // it uses a 28px header rhythm instead of spending the full thread-row
-    // height on an empty branch of the tree.
-    const closedProject = cssRule('.project-row[data-folder-state="closed"]');
-    expect(closedProject).toContain("min-height: calc(var(--oct-nav-row-h) - var(--oct-space-1));");
-    const closedProjectSelect = cssRule(
-      '.project-row[data-folder-state="closed"] .project-row__select',
-    );
-    expect(closedProjectSelect).toContain(
-      "min-height: calc(var(--oct-nav-row-h) - var(--oct-space-1));",
-    );
+    // Every folder row keeps a crisp 28px rhythm on desktop and expands to a
+    // 44px touch target on coarse pointers and narrow viewports.
+    const projectRow = cssRule(".project-row");
+    expect(projectRow).toContain("min-height: 28px;");
+    const projectSelect = cssRule(".project-row__select");
+    expect(projectSelect).toContain("min-height: 28px;");
     const touchFolderRules = atRuleBlock(
       "@media (pointer: coarse), (max-width: 560px)",
       projectStyles,
     );
-    expect(touchFolderRules).toContain('.project-row[data-folder-state="closed"]');
+    expect(touchFolderRules).toContain(".project-row");
     expect(touchFolderRules).toContain("min-height: 44px;");
 
-    // The nested list is a folder child: a small inset and rail make that
-    // relationship visible without giving every thread its own card.
+    // The nested list is a folder child: a 1px quiet guide rail aligned under
+    // the 16px project mark anchors child rows without card chrome.
     const nestedRows = cssRule(".project-block > .project-threads");
     expect(nestedRows).toContain("padding-inline-start: var(--oct-space-2);");
-    expect(nestedRows).toContain("margin-inline-start: var(--oct-space-2);");
+    expect(nestedRows).toContain(
+      "margin-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) / 2);",
+    );
     expect(nestedRows).toContain("border-inline-start: 1px solid var(--oct-hairline);");
 
     // Folding is a navigation aid, so its control should recede below a

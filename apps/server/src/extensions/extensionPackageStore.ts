@@ -74,6 +74,7 @@ export class ExtensionPackageStore {
   readonly #pluginData: string;
   readonly #canvasExportWorkerEntryPoint: string | undefined;
   readonly #cloudMachineWorkerEntryPoint: string | undefined;
+  readonly #mediaToolWorkerEntryPoint: string | undefined;
   readonly #outsideDriverRuntime: OutsideDriverRuntime | undefined;
 
   constructor(options: {
@@ -86,10 +87,12 @@ export class ExtensionPackageStore {
     readonly outsideDriverRuntime?: OutsideDriverRuntime;
     readonly canvasExportWorkerEntryPoint?: string;
     readonly cloudMachineWorkerEntryPoint?: string;
+    readonly mediaToolWorkerEntryPoint?: string;
   }) {
     this.#uuid = options.uuid;
     this.#canvasExportWorkerEntryPoint = options.canvasExportWorkerEntryPoint;
     this.#cloudMachineWorkerEntryPoint = options.cloudMachineWorkerEntryPoint;
+    this.#mediaToolWorkerEntryPoint = options.mediaToolWorkerEntryPoint;
     this.#outsideDriverRuntime = options.outsideDriverRuntime;
     this.#root = join(options.dataDirectory, "extensions");
     this.#staging = join(this.#root, "staging");
@@ -124,7 +127,7 @@ export class ExtensionPackageStore {
       await chmod(contentDirectory, 0o700);
       for (const file of inspection.files) {
         const destination = safeContentPath(contentDirectory, file.path);
-        const parent = destination.slice(0, destination.lastIndexOf("/"));
+        const parent = dirname(destination);
         await mkdir(parent, { recursive: true, mode: 0o700 });
         await chmod(parent, 0o700);
         await writeFile(destination, file.content, {
@@ -167,7 +170,7 @@ export class ExtensionPackageStore {
       throw new ExtensionPackageStoreError("corrupt", "Extension staging receipt is invalid.");
     }
     const destination = this.#versionPath(staged.target);
-    await mkdir(destination.slice(0, destination.lastIndexOf("/")), {
+    await mkdir(dirname(destination), {
       recursive: true,
       mode: 0o700,
     });
@@ -291,7 +294,7 @@ export class ExtensionPackageStore {
   async verifiedModuleEntry(
     target: ExtensionVersionReference,
     componentId: string,
-    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target",
+    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target" | "media-tool",
   ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
     try {
       validateTarget(target);
@@ -443,6 +446,28 @@ export class ExtensionPackageStore {
           input.args[1] === expectedEntryPoint &&
           input.cwd === contentRoot &&
           input.sandbox?.kind === "cloud-machine" &&
+          input.sandbox.runtime === runtime.kind &&
+          input.sandbox.packageRoot === contentRoot &&
+          input.sandbox.workerEntryPoint === worker
+        );
+      }
+      if (component?.kind === "media-tool") {
+        const runtime = this.#outsideDriverRuntime;
+        const worker = this.#mediaToolWorkerEntryPoint;
+        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined) {
+          return false;
+        }
+        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
+        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
+        return (
+          entry?.executable === false &&
+          input.entryPoint === expectedEntryPoint &&
+          input.command === runtime.path &&
+          input.args?.length === 2 &&
+          input.args[0] === worker &&
+          input.args[1] === expectedEntryPoint &&
+          input.cwd === contentRoot &&
+          input.sandbox?.kind === "media-tool" &&
           input.sandbox.runtime === runtime.kind &&
           input.sandbox.packageRoot === contentRoot &&
           input.sandbox.workerEntryPoint === worker

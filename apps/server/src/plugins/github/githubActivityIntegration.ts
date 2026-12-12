@@ -7,8 +7,61 @@ import type {
 import type { GithubAuthenticationSnapshot, GithubCapabilityKind } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
 import { decodeActivityRecord, type ActivityRecord } from "@octant/contracts/code-home-activity";
-import type { GhHomeActivityPort, GhHomeActivityRow } from "../../github/ghHomeActivityPort";
-import type { ResolvedGithubProfileTarget } from "../../github/ghProfileEnvironment";
+
+/** Resolved host profile passed to the read-only activity observer port. */
+export interface GithubActivityProfileTarget {
+  readonly host: string;
+  readonly login: string;
+  readonly active: boolean;
+}
+
+/** One normalized delivery row returned by the read-only activity observer port. */
+export type GithubActivityObservationRow =
+  | Readonly<{
+      kind: "prs-merged";
+      number: number;
+      title: string;
+      mergedAt: string;
+      mergedBy: string;
+    }>
+  | Readonly<{
+      kind: "issues-closed";
+      number: number;
+      title: string;
+      closedAt: string;
+      closedBy: string;
+    }>
+  | Readonly<{
+      kind: "releases-published";
+      releaseId: number;
+      tag: string;
+      name: string;
+      url: string;
+      publishedAt: string;
+      publishedBy: string;
+    }>;
+
+export type GithubActivityObservationResult =
+  | Readonly<{
+      status: "ready";
+      rows: ReadonlyArray<GithubActivityObservationRow>;
+    }>
+  | Readonly<{
+      status: "partial";
+      rows: ReadonlyArray<GithubActivityObservationRow>;
+      reason: "incomplete" | "repository-missing" | "read-failed";
+    }>
+  | Readonly<{ status: "unavailable"; reason: "rate-limited" | "read-failed" }>;
+
+export type GithubActivityObserver = (input: {
+  readonly owner: string;
+  readonly name: string;
+  readonly card: IntegrationActivityCard;
+  readonly since: string | undefined;
+  readonly until: string | undefined;
+  readonly signal: AbortSignal;
+  readonly profile?: GithubActivityProfileTarget;
+}) => Promise<GithubActivityObservationResult>;
 
 type ActivityDelivery = Exclude<ActivityRecord, { kind: "runs" }>;
 
@@ -33,12 +86,12 @@ export function contributeGithubActivity(
   ports: {
     readonly capabilitySnapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
     readonly effective: () => boolean;
-    readonly observe: Pick<GhHomeActivityPort, "observe">["observe"] | undefined;
+    readonly observe: GithubActivityObserver | undefined;
     /** The active signed-in profile on a GitHub host other than github.com. */
     readonly hostProfile?: (
       host: string,
       signal: AbortSignal,
-    ) => Promise<ResolvedGithubProfileTarget | undefined>;
+    ) => Promise<GithubActivityProfileTarget | undefined>;
     /**
      * The active profile on a host in state ready alone. Beside an exported
      * token, github.com's stored login must pass what it passes without one:
@@ -47,7 +100,7 @@ export function contributeGithubActivity(
     readonly readyProfile?: (
       host: string,
       signal: AbortSignal,
-    ) => Promise<ResolvedGithubProfileTarget | undefined>;
+    ) => Promise<GithubActivityProfileTarget | undefined>;
   },
 ) {
   const account = async (
@@ -74,7 +127,7 @@ export function contributeGithubActivity(
       // An exported token (GH_TOKEN and its siblings) is never read, but it
       // hides none of gh's stored logins: Home's reads run gh without it, as
       // the github.com login gh holds. With none stored, nothing is read.
-      let stored: ResolvedGithubProfileTarget | undefined;
+      let stored: GithubActivityProfileTarget | undefined;
       try {
         stored = await ports.readyProfile?.("github.com", signal);
       } catch {
@@ -113,7 +166,7 @@ export function contributeGithubActivity(
     signal,
   ) => {
     if (!ports.effective() || signal.aborted) return undefined;
-    let profile: ResolvedGithubProfileTarget | undefined;
+    let profile: GithubActivityProfileTarget | undefined;
     try {
       profile = await ports.hostProfile?.(host.toLowerCase(), signal);
     } catch {
@@ -131,7 +184,7 @@ export function contributeGithubActivity(
     // A repository on another GitHub host is read there, as the account gh
     // is signed in as on that host, and only that account's deliveries count.
     const host = input.host?.toLowerCase() ?? "github.com";
-    let profile: ResolvedGithubProfileTarget | undefined;
+    let profile: GithubActivityProfileTarget | undefined;
     if (host !== "github.com") {
       try {
         profile = await ports.hostProfile?.(host, input.signal);
@@ -203,7 +256,7 @@ export function contributeGithubActivity(
  * numeric release id, not the mutable tag.
  */
 function forgeRecordOf(
-  row: GhHomeActivityRow,
+  row: GithubActivityObservationRow,
   repositoryKey: string,
   host: string,
 ): ActivityDelivery | undefined {

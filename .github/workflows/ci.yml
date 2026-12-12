@@ -743,8 +743,9 @@ jobs:
         run: bun scripts/ensure-ci-electron.ts
       # Extension process Bubblewrap confinement probes: MCP servers (offline
       # and Unix-socket allow-list proxy), outside provider drivers (Bun and
-      # Electron's Node), and stored cloud-machine target workers under real
-      # Bubblewrap + process-deny seccomp. Required here so missing bwrap fails.
+      # Electron's Node), stored cloud-machine target workers, and stored
+      # third-party media-tool workers under real Bubblewrap + process-deny
+      # seccomp. Required here so missing bwrap fails.
       - name: Linux extension Bubblewrap confinement probes
         env:
           OCTANT_REQUIRE_LINUX_ISOLATION: "1"
@@ -753,6 +754,7 @@ jobs:
           src/extensions/nodeExtensionProcessPort.test.ts
           src/providers/outsideDriverProcess.escape.test.ts
           src/cloudMachines/cloudMachineWorkerProcess.test.ts
+          src/mediaTools/mediaToolWorkerProcess.test.ts
       - run: bun run --cwd apps/desktop test -- --exclude=src/browserSurfaceHost.realPage.test.ts
       # Nightly's test data and Octant's credentials in one real unlocked
       # keyring: neither reads, replaces nor clears the other.

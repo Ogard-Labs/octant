@@ -340,8 +340,8 @@ describe("WorkOverview", () => {
     await user.click(await screen.findByRole("option", { name: "Model One" }));
     expect(onSelectProvider).toHaveBeenCalledWith({ providerInstanceId: instanceId, modelId });
     // The menu stays open after a model is chosen, so the level is right there.
-    await user.click(screen.getByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    await user.click(within(effort).getByRole("button", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(
       within(composer).getByRole("textbox", { name: "Start a new thread" }),

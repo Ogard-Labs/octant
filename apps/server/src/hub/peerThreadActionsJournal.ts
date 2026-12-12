@@ -63,6 +63,7 @@ export interface PeerThreadStart {
 
 /** One action the calling thread asked another member for, before it is decoded. */
 export interface MemberActionSent {
+  readonly worker?: ThreadMemberActionSentPayload["worker"];
   readonly memberId: string;
   readonly projectId: string;
   readonly targetThreadId?: string;
@@ -71,6 +72,9 @@ export interface MemberActionSent {
 }
 
 export interface PeerThreadActionsJournal {
+  readonly workers: (
+    callerThreadId: string,
+  ) => ReadonlyArray<ThreadMemberActionSentPayload & { readonly version: number }>;
   /** Receiving computer: one action another member's agent asked for. */
   readonly recordReceived: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
   /** Receiving computer: the member whose agent started this thread here, if one did. */
@@ -130,7 +134,28 @@ export function createPeerThreadActionsJournal(
     }
     throw new Error("The thread action could not be journaled after repeated conflicts.");
   };
+  // A single MAX on SQLite returns the payload from the row with that version.
+  // Versions are unique on a caller's stream, even when timestamps coincide.
+  const latestWorkers = options.connection.prepare(
+    `SELECT payload_json, MAX(aggregate_version) AS version FROM event_journal
+     WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+       AND json_extract(payload_json,'$.worker.assignmentId') IS NOT NULL
+     GROUP BY json_extract(payload_json,'$.worker.assignmentId')
+     ORDER BY version DESC`,
+  );
+  const workers: PeerThreadActionsJournal["workers"] = (callerThreadId) => {
+    const rows = latestWorkers.all(
+      THREAD_MEMBER_ACTIONS_AGGREGATE,
+      callerThreadId,
+      THREAD_MEMBER_ACTION_SENT,
+    ) as ReadonlyArray<{ readonly payload_json: string; readonly version: number }>;
+    return rows.map((row) => ({
+      ...decodeThreadMemberActionSentPayload(JSON.parse(row.payload_json)),
+      version: row.version,
+    }));
+  };
   return {
+    workers,
     recordReceived: (entry) => {
       const payload = decodeHubThreadActionPayload({ ...entry, occurredAt: options.clock() });
       // A refusal changes no thread, and the thread it names may not exist:
@@ -193,9 +218,23 @@ export function createPeerThreadActionsJournal(
       });
     },
     recordSent: (callerThreadId, entry) => {
+      // A follow-up can finish between polls. Re-arm the original worker on the
+      // successful send, including a send to a worker whose first turn failed.
+      const resumed =
+        entry.action === "send" && entry.outcome === "done" && entry.targetThreadId !== undefined
+          ? workers(callerThreadId).find(
+              (row) =>
+                String(row.targetThreadId) === entry.targetThreadId &&
+                String(row.memberId) === entry.memberId &&
+                String(row.projectId) === entry.projectId,
+            )?.worker
+          : undefined;
       const payload = decodeThreadMemberActionSentPayload({
         ...entry,
         occurredAt: options.clock(),
+        ...(resumed === undefined
+          ? {}
+          : { worker: { assignmentId: resumed.assignmentId, state: "working" } }),
       });
       append(THREAD_MEMBER_ACTIONS_AGGREGATE, callerThreadId, THREAD_MEMBER_ACTION_SENT, payload);
     },
