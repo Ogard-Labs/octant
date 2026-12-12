@@ -150,6 +150,7 @@ import {
 import { PeerDelegationService, peerFollowUpNote } from "../hub/peerDelegationService";
 import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
+import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { MemberLoad } from "../hub/memberLoad";
 import { createCodeDelegationHost, delegationHostByProjectType } from "../hub/codeDelegationHost";
 import {
@@ -2907,6 +2908,35 @@ export function wireRemote(deps: RemoteDependencies) {
   const peerThreadsService = new PeerThreadsService({
     authenticate: hubMemberSenders.authenticate,
     host: {
+      workerProjects: () => {
+        const launch = deps.workThreadActionsSlot?.current?.launchHost;
+        const workEnabled = enabledModes(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).includes("work");
+        return {
+          platform:
+            process.platform === "darwin" ||
+            process.platform === "linux" ||
+            process.platform === "win32"
+              ? process.platform
+              : "other",
+          load: memberLoad.level(),
+          projects: persistence
+            .readProjects()
+            .filter(
+              (project) =>
+                launch !== undefined &&
+                project.lifecycle === "active" &&
+                (project.type === "code" || (project.type === "work" && workEnabled)) &&
+                !deps.resolveProjectStrict(String(project.id)) &&
+                launch.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(project.id)) !== undefined &&
+                launch.admitEntry(ROUTINE_HOST_SCOPE_ID, String(project.id), {
+                  title: project.name,
+                }).status === "admitted",
+            )
+            .map((project) => ({ projectId: project.id, name: project.name })),
+        };
+      },
       readProject: (projectId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
@@ -2976,6 +3006,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    linkedWorkers: new LinkedWorkers(remoteThreadsClient, peerThreadActionsJournal),
     recordSent: peerThreadActionsJournal.recordSent,
     startedBy: peerThreadActionsJournal.startedBy,
     threadActionsLevel: hubMemberSenders.threadActionsLevel,

@@ -148,6 +148,8 @@ export type PeerThreadActOperation = typeof PeerThreadActOperation.Type;
  * receiving computer lowers to its grant and never raises.
  */
 export const PeerThreadActRequest = Schema.Struct({
+  /** A coordinator launch must still reach the selected kind of Project. */
+  workerMode: Schema.optional(Schema.Literals(["work", "code"])),
   operation: PeerThreadActOperation,
   projectId: ProjectId,
   threadId: Schema.optional(SiblingThreadId),
@@ -220,8 +222,22 @@ export const ThreadMemberActionSentPayload = Schema.Struct({
   memberId: HubMemberId,
   projectId: ProjectId,
   targetThreadId: Schema.optional(AggregateId),
-  action: PeerThreadActOperation,
-  outcome: Schema.Literals(["done", "refused", "unreachable", "unsupported", "failed"]),
+  action: Schema.Literals([...PEER_THREAD_ACT_OPERATIONS, "worker-state"]),
+  outcome: Schema.Literals(["done", "refused", "unreachable", "unsupported", "failed", "pending"]),
+  worker: Schema.optional(
+    Schema.Struct({
+      assignmentId: GuidString,
+      state: Schema.Literals([
+        "unconfirmed",
+        "created",
+        "working",
+        "waiting-for-person",
+        "idle",
+        "done",
+        "unavailable",
+      ]),
+    }),
+  ),
   occurredAt: UtcTimestamp,
 });
 export type ThreadMemberActionSentPayload = typeof ThreadMemberActionSentPayload.Type;

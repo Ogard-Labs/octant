@@ -283,6 +283,36 @@ function sent(sender: string, recipient: string): EventEnvelope {
 }
 
 describe("starting workers", () => {
+  it("keeps linked workers inside the coordinator's bounds, roster and wake policy", async () => {
+    const reference = NEW_WORKER + "@" + PROJECT + "@" + OTHER;
+    const starts: string[] = [];
+    const h = harness(false, {
+      linkedWorkers: () => ({
+        replay: () => undefined,
+        openCount: () => starts.length,
+        start: async (input) => {
+          starts.push(input.prompt);
+          return { result: { status: "started", reference }, isError: false };
+        },
+        roster: () => [reference + " idle"],
+        refresh: async () => ({ threadId: NEW_WORKER, state: "idle" }),
+      }),
+    });
+    h.outsideStrict.add(COORDINATOR);
+    h.settings = { coordinatorOpenWorkerLimit: 1 } as CodeSettings;
+    const request = { ...startCall({}), linked: { targets: [], current: () => true } };
+    expect(await h.service.start(request)).toMatchObject({ isError: false, result: { reference } });
+    expect(h.executed).toEqual([]);
+    expect(await h.service.start(request)).toMatchObject({
+      isError: true,
+      result: { reason: "limit-reached" },
+    });
+    expect(h.service.contextFor(COORDINATOR)).toContain(reference);
+    await h.service.sweep();
+    expect(h.hostTurns[0]?.threadId).toBe(COORDINATOR);
+    expect(starts).toEqual(["Find and fix it."]);
+  });
+
   it("creates a worker on its own worktree as the coordinator's, then starts its first message as a host turn", async () => {
     const h = harness();
     const answer = await h.service.start(startCall({}));

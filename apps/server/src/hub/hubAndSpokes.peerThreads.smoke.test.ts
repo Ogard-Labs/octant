@@ -22,6 +22,7 @@ import {
   remoteSiblingThreadReference,
 } from "@octant/domain";
 import { Schema } from "effect";
+import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { Journal } from "../persistence/journal";
@@ -182,7 +183,7 @@ function unframe(result: unknown): unknown {
  * The receiving computer's thread actions: the person's own thread at Ask
  * first, and each thread a launch starts at the ceiling it was given.
  */
-function fakeActionsHost() {
+function fakeActionsHost(onLaunch?: () => void) {
   const levels = new Map<string, WorkAccess>([[String(remoteThreadId), "ask-first"]]);
   const runs: Array<Parameters<PeerThreadActionsHostPort["run"]>[0]> = [];
   const host: Pick<PeerThreadActionsHostPort, "thread" | "run"> = {
@@ -197,6 +198,7 @@ function fakeActionsHost() {
       if (input.operation === "launch") {
         const threadId = randomUUID();
         levels.set(threadId, input.ceiling);
+        onLaunch?.();
         return {
           result: {
             status: "launched",
@@ -778,6 +780,363 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 });
 
 describe("another computer's agents starting and steering threads here", () => {
+  it("places coordinator workers across linked computers and recovers their states without the client", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const state = { current: { state: "working" } as PeerThreadsStateSummary };
+    const connect = async (name: string, address: string) => {
+      const onLaunch = vi.fn<() => void>();
+      const actions = fakeActionsHost(onLaunch);
+      const available = { current: true };
+      const computer = await startHubTestHost({
+        name,
+        address,
+        network,
+        cleanups,
+        peerThreadActionsHost: actions.host,
+        peerThreadsHost: {
+          ...fakeAskedHost(state),
+          workerProjects: () => ({
+            platform: "darwin",
+            load: "light",
+            projects: !available.current
+              ? []
+              : [
+                  { projectId: grantedProjectId, name: "Billing" },
+                  { projectId: restrictedProjectId, name: "Hidden" },
+                ],
+          }),
+          readThreadState: () => state.current,
+        },
+      });
+      await joinSpoke(hub, computer);
+      expect(
+        computer.spoke.setPeerThreadActions(
+          { memberId: hub.hostId, projects: "all" },
+          { kind: "local-window" },
+        ).status,
+      ).toBe("changed");
+      expect(
+        computer.spoke.setPeerReadThreads(
+          { memberId: hub.hostId, projects: "all", depth: "status-and-text" },
+          { kind: "local-window" },
+        ).status,
+      ).toBe("changed");
+      return { computer, actions, available, onLaunch };
+    };
+    const laptop = await connect("Laptop", "100.64.0.2");
+    const desktop = await connect("Desktop", "100.64.0.3");
+    const targets = hub.remoteThreads
+      .members()
+      .map(({ memberId }) => ({ member: memberId, projectId: grantedProjectId }));
+    expect(targets).toHaveLength(2);
+    const { service, source } = makeAskerService(hub);
+    const listing = await service.answer({ callerThreadId, source, call: { operation: "list" } });
+    expect(listing.answer).toMatchObject({
+      status: "listed",
+      members: expect.arrayContaining([
+        expect.objectContaining({
+          memberId: laptop.computer.hostId,
+          mayDo: expect.objectContaining({
+            workerProjects: {
+              platform: "darwin",
+              load: "light",
+              projects: [{ name: "Billing", projectId: grantedProjectId, mode: "code" }],
+            },
+          }),
+        }),
+      ]),
+    });
+    const workers = new LinkedWorkers(hub.remoteThreads, hub.peerThreadActions);
+    const assignmentId = randomUUID();
+    const start = {
+      callerThreadId,
+      assignmentId,
+      mode: "code" as const,
+      title: "Tests",
+      prompt: "Run billing tests",
+      level: "auto-accept-edits" as const,
+      ask: false,
+      linked: { targets, current: () => true },
+    };
+    const first = await workers.start(start);
+    expect(first).toMatchObject({
+      isError: false,
+      result: {
+        status: "started",
+        firstTurn: "started",
+        reference: expect.stringContaining("@" + String(grantedProjectId) + "@"),
+      },
+    });
+    expect(await workers.start({ ...start, assignmentId: randomUUID() })).toMatchObject({
+      isError: false,
+    });
+    for (const target of [laptop, desktop]) {
+      expect(target.actions.runs).toHaveLength(1);
+      expect(target.actions.runs[0]).toMatchObject({
+        mode: "code",
+        ceiling: "ask-first",
+        fields: { message: start.prompt, workspaceStrategy: { type: "worktree" } },
+      });
+    }
+    let now = 0;
+    const restarted = new LinkedWorkers(hub.remoteThreads, hub.peerThreadActions, () => now);
+    expect(restarted.replay(callerThreadId, assignmentId)).toEqual(first);
+    expect(restarted.openCount(callerThreadId)).toBe(2);
+    expect(restarted.openCount(String(unknownThreadId))).toBe(0);
+    state.current = { state: "waiting" };
+    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "waiting-for-person" });
+    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
+    state.current = { state: "idle", lastCompletedTurnId: completedTurnId };
+    expect(await restarted.refresh(callerThreadId)).toBeUndefined();
+    now += 15_000;
+    expect(await restarted.refresh(callerThreadId)).toMatchObject({ state: "idle" });
+    expect(restarted.roster(callerThreadId).join(" ")).toContain("idle");
+    expect(restarted.roster(callerThreadId).join(" ")).not.toContain(start.prompt);
+    expect(restarted.openCount(callerThreadId)).toBe(0);
+    const onlyLaptop = targets.filter((target) => String(target.member) === laptop.computer.hostId);
+    expect(
+      await restarted.start({
+        ...start,
+        linked: { ...start.linked, targets: onlyLaptop },
+        assignmentId: randomUUID(),
+        mode: "work",
+      }),
+    ).toMatchObject({ isError: true });
+    expect(
+      await restarted.start({
+        ...start,
+        linked: { targets: onlyLaptop, current: () => false },
+        assignmentId: randomUUID(),
+      }),
+    ).toMatchObject({ isError: true });
+    expect(laptop.actions.runs).toHaveLength(1);
+    expect(desktop.actions.runs).toHaveLength(1);
+    expect(
+      await restarted.start({
+        ...start,
+        linked: { ...start.linked, targets: onlyLaptop },
+        assignmentId: randomUUID(),
+      }),
+    ).toMatchObject({ isError: false });
+    expect(laptop.actions.runs).toHaveLength(2);
+    expect(desktop.actions.runs).toHaveLength(1);
+    const worker = hub.peerThreadActions.workers(callerThreadId)[0];
+    if (worker?.targetThreadId === undefined) throw new Error("Missing linked worker.");
+    const act = (operation: "send" | "interrupt") =>
+      service.actRemote({
+        callerThreadId,
+        source,
+        memberId: worker.memberId,
+        projectId: worker.projectId,
+        threadId: decodeSiblingThreadId(worker.targetThreadId),
+        operation,
+        fields: operation === "send" ? { message: "Run it again." } : {},
+        callerLevel: "ask-first",
+      });
+    now += 15_000;
+    await restarted.refresh(callerThreadId);
+    expect(restarted.openCount(callerThreadId)).toBe(0);
+    expect((await act("send")).isError).toBe(false);
+    expect(restarted.openCount(callerThreadId)).toBe(1);
+    expect((await act("interrupt")).isError).toBe(false);
+    expect(laptop.actions.runs.map((run) => run.operation)).toEqual([
+      "launch",
+      "launch",
+      "send",
+      "interrupt",
+    ]);
+
+    const approveAfter = (change: () => void) =>
+      restarted.start({
+        ...start,
+        ask: true,
+        assignmentId: randomUUID(),
+        linked: {
+          targets: onlyLaptop,
+          current: () => true,
+          askApproval: async (summary) => {
+            expect(summary).toContain("Laptop");
+            expect(summary).toContain(start.prompt);
+            change();
+            return "approved";
+          },
+        },
+      });
+    // The destination can withdraw a Project or lower the grant while its caller asks.
+    expect(
+      (
+        await approveAfter(() => {
+          laptop.available.current = false;
+        })
+      ).isError,
+    ).toBe(true);
+    laptop.available.current = true;
+    expect(
+      (
+        await approveAfter(() => {
+          laptop.computer.spoke.setPeerReadThreads(
+            { memberId: hub.hostId, projects: "all", depth: "status" },
+            { kind: "local-window" },
+          );
+        })
+      ).isError,
+    ).toBe(true);
+    expect(laptop.actions.runs).toHaveLength(4);
+
+    // Cancel after the destination has created the worker but before it sends the answer.
+    const cancellation = new AbortController();
+    desktop.onLaunch.mockImplementationOnce(() => cancellation.abort());
+    const dispatched = { ...start, assignmentId: randomUUID() };
+    const cancelled = await workers.start({
+      ...dispatched,
+      linked: { ...start.linked, signal: cancellation.signal },
+    });
+    expect(desktop.actions.runs).toHaveLength(2);
+    expect(cancelled).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("may have started") },
+    });
+    expect(restarted.roster(callerThreadId).join(" ")).toContain("Unconfirmed start");
+    expect(await restarted.start(dispatched)).toEqual(cancelled);
+    expect(desktop.actions.runs).toHaveLength(2);
+
+    const lost = { ...start, assignmentId: randomUUID() };
+    const noAnswer = vi.fn(async () => ({ status: "refused", kind: "no-answer" }) as const);
+    const interrupted = new LinkedWorkers(
+      { ...hub.remoteThreads, act: noAnswer },
+      hub.peerThreadActions,
+    );
+    expect(JSON.stringify((await interrupted.start(lost)).result)).toContain("may have started");
+    expect(
+      restarted.roster(callerThreadId).filter((line) => line.includes("Unconfirmed start")),
+    ).toHaveLength(2);
+    expect((await restarted.start(lost)).isError).toBe(true);
+    expect(noAnswer).toHaveBeenCalledTimes(1);
+    network.stop("100.64.0.3");
+    expect((await restarted.start({ ...start, assignmentId: randomUUID() })).isError).toBe(true);
+    expect(desktop.actions.runs).toHaveLength(2);
+  });
+
+  it("starts a Work assignment between two spokes after approval and reads its reply by reference", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const caller = await startHubTestHost({
+      name: "Office",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const messages: string[] = [];
+    const actions = createPeerThreadActionsHost({
+      readCodeThread: () => undefined,
+      readWorkThread: () => undefined,
+      journal: { startedBy: () => undefined, recordReceived: () => undefined },
+      code: () => undefined,
+      work: () => ({
+        actions: () => undefined,
+        launchHost: {
+          newThreadLevel: () => "full-access",
+          admitEntry: () => ({ status: "admitted" }),
+          start: async (_window, input) => {
+            expect(input.workspaceStrategy).toBeUndefined();
+            expect(input.level).toBe("ask-first");
+            return { status: "started", mode: "work", threadId: String(remoteThreadId) };
+          },
+          send: async (_window, input) => {
+            messages.push(input.prompt);
+            return true;
+          },
+        },
+      }),
+      strict: () => false,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["agent-message"] },
+      }),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    });
+    const worker = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: {
+        ...fakeAskedHost({ current: { state: "idle" } }),
+        readProject: (id) =>
+          id === grantedProjectId ? { id, type: "work", lifecycle: "active" } : undefined,
+        workerProjects: () => ({
+          platform: "linux",
+          load: "busy",
+          projects: [{ projectId: grantedProjectId, name: "Reports" }],
+        }),
+      },
+      peerThreadActionsHost: {
+        run: actions.run,
+        thread: () => ({ mode: "work", level: "ask-first" }),
+      },
+    });
+    await joinSpoke(hub, caller);
+    await joinSpoke(hub, worker);
+    await vi.waitFor(() =>
+      expect(caller.remoteThreads.members().some((row) => row.memberId === worker.hostId)).toBe(
+        true,
+      ),
+    );
+    expect(
+      worker.spoke.setPeerReadThreads(
+        { memberId: caller.hostId, projects: [grantedProjectId], depth: "status-and-text" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    const member = caller.remoteThreads.members().find((row) => row.memberId === worker.hostId);
+    if (member === undefined) throw new Error("Missing worker computer");
+    const workers = new LinkedWorkers(caller.remoteThreads, caller.peerThreadActions);
+    const assignment = {
+      callerThreadId,
+      mode: "work" as const,
+      level: "ask-first" as const,
+      title: "Status",
+      prompt: "Check the release.",
+      ask: true,
+      assignmentId: randomUUID(),
+      linked: {
+        current: () => true,
+        targets: [{ member: member.memberId, projectId: grantedProjectId }],
+      },
+    };
+    expect((await workers.start(assignment)).isError).toBe(true);
+    expect(messages).toEqual([]);
+    const answer = await workers.start({
+      ...assignment,
+      linked: {
+        ...assignment.linked,
+        askApproval: async (summary) => {
+          expect(summary).toContain("Reports");
+          return "approved";
+        },
+      },
+    });
+    const reference = remoteSiblingThreadReference({
+      threadId: remoteThreadId,
+      projectId: grantedProjectId,
+      memberId: member.memberId,
+    });
+    expect(answer).toMatchObject({ isError: false, result: { reference } });
+    expect(messages[0]).toContain(assignment.prompt);
+    expect(messages[0]).toContain("Office");
+    const { service, source } = makeAskerService(caller);
+    const reply = await service.answer({
+      callerThreadId,
+      source,
+      call: { operation: "read", reference },
+    });
+    expect(JSON.stringify(unframe(reply.providerResult))).toContain("Waiting on CI check #7.");
+  });
+
   it("acts under the grant, its level and its fence, records both sides, and never queues for a computer that does not answer", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = {

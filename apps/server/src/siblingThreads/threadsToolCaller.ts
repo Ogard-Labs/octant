@@ -53,7 +53,9 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
   readonly helper?: true;
 }
 
-export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread>;
+export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread> & {
+  readonly operationId?: string;
+};
 
 export interface CodeThreadsToolCaller extends ThreadsToolCaller<CodeThread> {
   /**

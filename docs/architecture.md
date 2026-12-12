@@ -603,6 +603,13 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
+- **One coordinator can use the person's other computers.** A desktop,
+  paired browser or phone with authority to send work can direct an existing
+  Work or Code coordinator. Its host tracks assignments and wakes. Each
+  destination runs a thread in its own Project under its own grants. The
+  client may disconnect. This uses signed thread actions between linked
+  computers and requires no shared checkout or transfer of a running thread.
+  See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login

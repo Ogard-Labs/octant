@@ -139,6 +139,7 @@ function makeThread(
 function harness(
   overrides: {
     readonly coordinatorAccess?: WorkAccess;
+    readonly linkedWorkers?: WorkCoordinatorServiceOptions["linkedWorkers"];
     readonly settings?: Partial<WorkSettings>;
     readonly strict?: boolean;
     readonly markedThreadIds?: ReadonlySet<string>;
@@ -201,6 +202,7 @@ function harness(
   };
 
   const options: WorkCoordinatorServiceOptions = {
+    ...(overrides.linkedWorkers === undefined ? {} : { linkedWorkers: overrides.linkedWorkers }),
     journal,
     projection,
     canAccessProject:
@@ -358,6 +360,40 @@ describe("WorkCoordinatorService", () => {
       }),
     ).toMatchObject({ status: "undesignated", designationVersion: 2 });
     expect(h.service.isCoordinator(String(ids.coordinator))).toBe(false);
+  });
+
+  it("requires approval for a linked Work worker below Full access and never opens a local folder for it", async () => {
+    const starts: boolean[] = [];
+    const h = harness({
+      linkedWorkers: () => ({
+        replay: () => undefined,
+        openCount: () => 0,
+        roster: () => [],
+        refresh: async () => undefined,
+        start: async (input) => {
+          starts.push(input.ask);
+          return { isError: true, result: { status: "refused" } };
+        },
+      }),
+    });
+    await h.designateCoordinator();
+    const call = {
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: { operation: "start", title: "Interview summaries", prompt: "Summarize them." },
+      linked: { targets: [], current: () => true },
+    };
+    await h.service.start(call);
+    expect(starts).toEqual([true]);
+    expect(
+      await h.service.start({
+        ...call,
+        fields: { ...call.fields, workingDirectory: "interviews" },
+      }),
+    ).toMatchObject({ isError: true });
+    expect(starts).toEqual([true]);
+    expect(h.createdCommands).toHaveLength(0);
   });
 
   it("proposes workers below Full access with no side effects, and creates a worker only when a person confirms with idempotent identity", async () => {
@@ -705,9 +741,9 @@ describe("WorkCoordinatorService", () => {
     if (worker === undefined) throw new Error("expected worker");
 
     h.threadStates.set(String(worker.id), "working");
-    h.service.sweep();
+    await h.service.sweep();
     h.threadStates.set(String(worker.id), "waiting-for-person");
-    h.service.sweep();
+    await h.service.sweep();
 
     const firstContext = h.service.contextFor(String(ids.coordinator));
     expect(firstContext).toContain(`${String(worker.id)}@${String(ids.project)}`);
