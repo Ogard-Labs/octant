@@ -22,7 +22,6 @@ import {
 } from "@octant/contracts/extensions";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import type { MediaToolHostPort } from "@octant/plugin-api/media-tools";
-import { isOutsideDriverHostConfined } from "@octant/plugin-host/activation";
 import { contributedMediaToolName } from "@octant/plugin-host/media-tools";
 import { describe, expect, it, vi } from "vitest";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -296,7 +295,13 @@ function baseTurnPort(overrides: Partial<MediaToolHostPort> = {}): MediaToolHost
   };
 }
 
-const describeConfined = isOutsideDriverHostConfined(process.platform) ? describe : describe.skip;
+const describeConfined =
+  process.platform === "darwin" ||
+  (process.platform === "linux" &&
+    (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+      spawnSync("/usr/bin/bwrap", ["--version"]).status === 0))
+    ? describe
+    : describe.skip;
 
 describe("third-party media-tool activation gating", () => {
   it("withholds packages that are untrusted, disabled, quarantined, bundled, mode-incompatible, or on unconfined hosts", () => {
