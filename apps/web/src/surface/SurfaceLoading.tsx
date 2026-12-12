@@ -1,5 +1,6 @@
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import { homeDateLabel } from "../home/homeDate";
+import { HomeBoardGrid } from "../home/HomeBoardGrid";
 import { HomeStatusLine, type HomeThreadCounts } from "../home/HomeStatusLine";
 import { HomeTileSkeletonSlots } from "../home/HomeTileSkeleton";
 
@@ -50,6 +51,7 @@ export function SurfaceLoading(props: SurfaceLoadingProps) {
 }
 
 export interface HomeBoardOutlineProps {
+  readonly overview?: boolean;
   /** The board's tiles in reading order, at their stored sizes. */
   readonly placements: HomeBoardPlacements;
   readonly counts: HomeThreadCounts;
@@ -61,8 +63,8 @@ export interface HomeBoardOutlineProps {
 
 /**
  * Home while its code loads: the header and the status line as the page
- * draws them, and one outlined tile per placement at its stored size, with
- * placeholder bars in its slots. Its rules are start-up CSS, so it is the first
+ * draws them, and one placeholder per placement in the matching layout.
+ * Its rules are start-up CSS, so it is the first
  * thing seen even before the reader pages' code arrives. A generic page
  * outline stood there first, then Home's list outline, then the page: three
  * shapes in a row on Home's first open (review, 2026-12-04).
@@ -71,7 +73,7 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
   return (
     <div
       aria-label="Opening Home"
-      className="surface surface--wide surface--headed home-page"
+      className={`surface surface--wide surface--headed home-page${props.overview ? " home-page--overview" : ""}`}
       role="status"
     >
       <span className="sr-only">Opening Home…</span>
@@ -86,9 +88,10 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
             </div>
             <div className="surface-header__actions">
               {props.timeframe ? <span className="home-page__timeframe" /> : null}
-              {/* Refresh's and Customize's places. */}
+              {/* Refresh, Customize and New thread. */}
               <span className="home-page__control" />
-              <span className="home-page__control" />
+              <span className="home-page__action" />
+              <span className="home-page__action" />
             </div>
           </div>
         </div>
@@ -100,9 +103,14 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
             {...(props.pullRequests ? { pullRequests: { total: undefined } } : {})}
           />
           <div className="home-board">
-            <div className="home-board__grid">
+            <HomeBoardGrid overview={props.overview} placements={props.placements}>
               {props.placements.map((placement) => (
-                <div className="home-tile" data-size={placement.size} key={placement.id}>
+                <div
+                  className="home-tile"
+                  data-size={placement.size}
+                  data-widget={placement.id}
+                  key={placement.id}
+                >
                   <div className="home-tile__head">
                     <span className="skeleton home-tile__bar-glyph" />
                     <span className="skeleton home-tile__bar-name" />
@@ -110,7 +118,7 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
                   <HomeTileSkeletonSlots size={placement.size} />
                 </div>
               ))}
-            </div>
+            </HomeBoardGrid>
           </div>
         </div>
       </div>

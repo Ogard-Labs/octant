@@ -14,14 +14,12 @@ import {
   Clock,
   ExternalLink,
   GitBranch,
-  GitMerge,
   Link,
   MessageSquare,
   Ellipsis,
   Unplug,
   RefreshCw,
   TriangleAlert,
-  Users,
 } from "../ui/icons";
 import {
   lazy,
@@ -176,9 +174,8 @@ function CheckIcon(props: { readonly state: CheckState; readonly size?: 12 | 16 
 /**
  * The destination's reading pane for one pull request: tabs for what it says
  * (Summary), what it changes and what has been said about it, a status column
- * for what stands between it and a merge, and the person's actions at the top.
- * It holds every capability the dock's review holds; only the arrangement
- * differs, and the forms live in the Timeline tab.
+ * for what stands between it and a merge. The compact review offers the same
+ * actions. Here, the forms live in the Timeline tab.
  */
 export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const { detail, merge } = props;
@@ -212,6 +209,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     checkCounts: detail.checkCounts,
     truncated: detail.checksTruncated,
   });
+  // Successful checks remain one click away in the rollup. Keep failures and
+  // unfinished checks visible without having to open it.
+  const showCheckList = checks.length > 0 && (tab !== "summary" || summary.state !== "success");
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   // The latest word of each reviewer is what the pull request stands on.
   const reviewers = [...new Map(detail.reviews.map((review) => [review.author, review])).values()];
@@ -293,6 +293,92 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     setAskDraft("");
   };
 
+  const checkSummary =
+    props.loadingDetails === true && checks.length === 0 ? null : (
+      <div className="pr-detail__checks-summary">
+        {checks.length === 0 ? (
+          <>
+            <PullRequestChecksDonut checks={checks} size={16} />
+            <span>{summary.text}</span>
+          </>
+        ) : (
+          <PullRequestChecksPopover
+            align="end"
+            allChecksUrl={githubUrl === undefined ? undefined : `${githubUrl}/checks`}
+            checkCounts={detail.checkCounts}
+            checks={checks}
+            side="bottom"
+            stale={stale("checks")}
+            truncated={detail.checksTruncated}
+            trigger={
+              <>
+                <PullRequestChecksDonut checks={checks} size={16} />
+                <span>{summary.text}</span>
+              </>
+            }
+            triggerClassName="pr-detail__checks-trigger"
+            triggerLabel={`Checks: ${summary.text}`}
+          />
+        )}
+        {stale("checks") ? <StaleTag section="checks" /> : null}
+      </div>
+    );
+
+  const mergeAction =
+    props.onMerge === undefined ? null : (
+      <div className="pr-detail__split">
+        <OctantButton
+          disabled={!merge.available || merge.pending}
+          onClick={merge.open}
+          ref={merge.openerRef}
+          size="sm"
+          title={
+            merge.available
+              ? "Merge this pull request after confirming the selected method."
+              : "Merge is available after a fresh, mergeable pull-request observation."
+          }
+          type="button"
+          variant="default"
+        >
+          {merge.pending ? "Merging…" : "Merge"}
+        </OctantButton>
+        <OctantMenuRoot>
+          <OctantMenuTrigger
+            aria-label="Merge method"
+            className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
+            disabled={!merge.available || merge.pending}
+          >
+            <ChevronDown aria-hidden="true" size={16} />
+          </OctantMenuTrigger>
+          <OctantMenuPortal>
+            <OctantMenuPositioner align="end">
+              <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
+                <OctantMenuRadioGroup
+                  onValueChange={(value) => {
+                    if (typeof value === "string" && isMergeMethod(value)) {
+                      merge.setMethod(value);
+                    }
+                  }}
+                  value={merge.method}
+                >
+                  {MERGE_METHODS.map((method) => (
+                    <OctantMenuRadioItem
+                      closeOnClick
+                      key={method.value}
+                      label={method.label}
+                      value={method.value}
+                    >
+                      {method.label}
+                    </OctantMenuRadioItem>
+                  ))}
+                </OctantMenuRadioGroup>
+              </OctantMenuPopup>
+            </OctantMenuPositioner>
+          </OctantMenuPortal>
+        </OctantMenuRoot>
+      </div>
+    );
+
   return (
     <PullRequestImageGalleryProvider images={galleryImages}>
       <section
@@ -338,37 +424,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   <OctantTabsTab value="guide">Guide</OctantTabsTab>
                 )}
               </OctantTabsList>
-              {props.loadingDetails === true && checks.length === 0 ? null : (
-                <div className="pr-detail__checks-summary">
-                  {checks.length === 0 ? (
-                    <>
-                      <PullRequestChecksDonut checks={checks} size={16} />
-                      <span>{summary.text}</span>
-                    </>
-                  ) : (
-                    <PullRequestChecksPopover
-                      align="end"
-                      allChecksUrl={githubUrl === undefined ? undefined : `${githubUrl}/checks`}
-                      checkCounts={detail.checkCounts}
-                      checks={checks}
-                      side="bottom"
-                      stale={stale("checks")}
-                      truncated={detail.checksTruncated}
-                      trigger={
-                        <>
-                          <PullRequestChecksDonut checks={checks} size={16} />
-                          <span>{summary.text}</span>
-                        </>
-                      }
-                      triggerClassName="pr-detail__checks-trigger"
-                      triggerLabel={`Checks: ${summary.text}`}
-                    />
-                  )}
-                  {stale("checks") ? <StaleTag section="checks" /> : null}
-                </div>
-              )}
+              {tab === "summary" ? null : checkSummary}
             </div>
-            <div className="pr-detail__tools">
+            <div aria-label="Pull request actions" className="pr-detail__tools" role="group">
               {githubUrl === undefined ? null : pullRequestActions !== undefined &&
                 guideTarget !== undefined ? (
                 <OctantTooltip label="Open in system browser">
@@ -444,59 +502,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   Open chat
                 </OctantButton>
               )}
-              {props.onMerge === undefined ? null : (
-                <div className="pr-detail__split">
-                  <OctantButton
-                    disabled={!merge.available || merge.pending}
-                    onClick={merge.open}
-                    ref={merge.openerRef}
-                    size="sm"
-                    title={
-                      merge.available
-                        ? "Merge this pull request after confirming the selected method."
-                        : "Merge is available after a fresh, mergeable pull-request observation."
-                    }
-                    type="button"
-                    variant="default"
-                  >
-                    {merge.pending ? "Merging…" : "Merge"}
-                  </OctantButton>
-                  <OctantMenuRoot>
-                    <OctantMenuTrigger
-                      aria-label="Merge method"
-                      className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
-                      disabled={!merge.available || merge.pending}
-                    >
-                      <ChevronDown aria-hidden="true" size={16} />
-                    </OctantMenuTrigger>
-                    <OctantMenuPortal>
-                      <OctantMenuPositioner align="end">
-                        <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
-                          <OctantMenuRadioGroup
-                            onValueChange={(value) => {
-                              if (typeof value === "string" && isMergeMethod(value)) {
-                                merge.setMethod(value);
-                              }
-                            }}
-                            value={merge.method}
-                          >
-                            {MERGE_METHODS.map((method) => (
-                              <OctantMenuRadioItem
-                                closeOnClick
-                                key={method.value}
-                                label={method.label}
-                                value={method.value}
-                              >
-                                {method.label}
-                              </OctantMenuRadioItem>
-                            ))}
-                          </OctantMenuRadioGroup>
-                        </OctantMenuPopup>
-                      </OctantMenuPositioner>
-                    </OctantMenuPortal>
-                  </OctantMenuRoot>
-                </div>
-              )}
+              {tab === "summary" ? null : mergeAction}
               {pullRequestActions !== undefined && guideTarget !== undefined ? (
                 <PullRequestMoreMenu
                   extraItems={
@@ -522,13 +528,13 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   title={title}
                   trigger={<Ellipsis aria-hidden="true" size={16} />}
                   triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                  triggerLabel="More actions"
+                  triggerLabel="More pull request actions"
                 />
               ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
                 <OctantMenuRoot>
-                  <OctantTooltip label="More">
+                  <OctantTooltip label="More pull request actions">
                     <OctantMenuTrigger
-                      aria-label="More actions"
+                      aria-label="More pull request actions"
                       className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                     >
                       <Ellipsis aria-hidden="true" size={16} />
@@ -536,7 +542,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </OctantTooltip>
                   <OctantMenuPortal>
                     <OctantMenuPositioner align="end">
-                      <OctantMenuPopup aria-label="More actions" className="min-w-[13rem]">
+                      <OctantMenuPopup
+                        aria-label="More pull request actions"
+                        className="min-w-[13rem]"
+                      >
                         {props.onUnlinkFromThread === undefined ? null : (
                           <OctantMenuItem onClick={() => void unlinkFromThread()}>
                             <Unplug aria-hidden="true" size={16} />
@@ -707,12 +716,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               </div>
             </header>
 
-            {/* The facts are short rows: an icon, a label on a fixed column, then
-              the value. The author and the branch stand in the header. */}
             <aside aria-label="Pull request status" className="pr-detail__status">
-              <section aria-label="Merge status" className="pr-detail__group">
-                <GitMerge aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-                <h2 className="oct-nav-group">Merge status</h2>
+              <section aria-label="Merge status" className="pr-detail__readiness">
+                <h2>Merge status</h2>
                 <p className="pr-detail__line" data-tone={status.tone}>
                   {status.tone === "bad" ? (
                     <TriangleAlert aria-hidden="true" size={16} />
@@ -731,70 +737,79 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       : " Some sections could not be fully observed."}
                   </p>
                 ) : null}
+                {checkSummary !== null && (tab === "summary" || showCheckList) ? (
+                  <section aria-label="Checks">
+                    {tab === "summary" ? checkSummary : <h3>Checks</h3>}
+                    {showCheckList ? (
+                      <ul className="pr-detail__list">
+                        {shownChecks.map((check, index) => (
+                          <li key={`${check.name}-${index}`}>
+                            <CheckIcon state={check.state} />
+                            <span className="pr-detail__name">{check.name}</span>
+                            <span className="sr-only">{check.state}</span>
+                            <PullRequestCheckDetailsLink check={check} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {showCheckList && checks.length > CHECKS_SHOWN ? (
+                      <OctantButton
+                        variant="link"
+                        size="sm"
+                        className="pr-detail__link"
+                        onClick={() => setAllChecks((all) => !all)}
+                        type="button"
+                      >
+                        {allChecks ? "Show fewer" : "View all"}
+                      </OctantButton>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                <section aria-label="Reviews">
+                  {stale("reviews") ? <StaleTag section="reviews" /> : null}
+                  {reviewers.length === 0 ? (
+                    <p className="pr-detail__quiet" role="status">
+                      No reviews observed.
+                    </p>
+                  ) : (
+                    <ul className="pr-detail__list">
+                      {reviewers.map((review) => (
+                        <li key={review.author}>
+                          <CheckIcon
+                            state={
+                              review.state === "approved"
+                                ? "success"
+                                : review.state === "changes-requested"
+                                  ? "failure"
+                                  : "unknown"
+                            }
+                          />
+                          <span className="pr-detail__name">
+                            {review.author.length === 0 ? "Unknown reviewer" : review.author}
+                          </span>
+                          <span className="pr-detail__state" data-state={review.state}>
+                            {REVIEW_WORDS[review.state]}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                {tab !== "summary" || mergeAction === null ? null : (
+                  <div className="pr-detail__merge">
+                    {detail.baseBranch.length === 0 ? null : (
+                      <span>
+                        Merge into <code>{detail.baseBranch}</code>
+                      </span>
+                    )}
+                    {mergeAction}
+                  </div>
+                )}
               </section>
 
               {props.stackSection}
-
-              <section aria-label="Checks" className="pr-detail__group">
-                <span className="pr-detail__fact-icon">
-                  <PullRequestChecksDonut checks={checks} size={16} />
-                </span>
-                <h2 className="oct-nav-group">
-                  Checks {stale("checks") ? <StaleTag section="checks" /> : null}
-                </h2>
-                {checks.length === 0 ? (
-                  <p className="pr-detail__quiet" role="status">
-                    No checks observed.
-                  </p>
-                ) : (
-                  <ul className="pr-detail__list">
-                    {shownChecks.map((check, index) => (
-                      <li key={`${check.name}-${index}`}>
-                        <CheckIcon state={check.state} />
-                        <span className="pr-detail__name">{check.name}</span>
-                        <span className="sr-only">{check.state}</span>
-                        <PullRequestCheckDetailsLink check={check} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {checks.length > CHECKS_SHOWN ? (
-                  <OctantButton
-                    variant="link"
-                    size="sm"
-                    className="pr-detail__link"
-                    onClick={() => setAllChecks((all) => !all)}
-                    type="button"
-                  >
-                    {allChecks ? "Show fewer" : "View all"}
-                  </OctantButton>
-                ) : null}
-              </section>
-
-              <section aria-label="Reviews" className="pr-detail__group">
-                <Users aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-                <h2 className="oct-nav-group">
-                  Reviews {stale("reviews") ? <StaleTag section="reviews" /> : null}
-                </h2>
-                {reviewers.length === 0 ? (
-                  <p className="pr-detail__quiet" role="status">
-                    No reviews observed.
-                  </p>
-                ) : (
-                  <ul className="pr-detail__list">
-                    {reviewers.map((review) => (
-                      <li key={review.author}>
-                        <span className="pr-detail__name">
-                          {review.author.length === 0 ? "Unknown reviewer" : review.author}
-                        </span>
-                        <span className="pr-detail__state" data-state={review.state}>
-                          {REVIEW_WORDS[review.state]}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
 
               <section aria-label="Comments" className="pr-detail__group">
                 <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />

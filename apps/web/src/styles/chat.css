@@ -355,7 +355,7 @@
 }
 
 /* Running text in a reply takes a little more air than the interface's body,
-   on a whole pixel: 22px at 14px. A table's cells are not running text and
+   on a whole pixel: 24px at 15px. A table's cells are not running text and
    take the meta line with the table's own rules. */
 .chat-rich-text :is(p, li) {
   line-height: var(--oct-line-reading);

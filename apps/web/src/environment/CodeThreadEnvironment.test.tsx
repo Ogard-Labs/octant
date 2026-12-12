@@ -1854,7 +1854,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(projectRowElement(withoutList.container)?.tagName).toBe("P");
   });
 
-  it("lists Environment's groups in the order where it runs, changes, pull requests, running, context", async () => {
+  it("groups the workspace, changes, pull requests and session in work order", async () => {
     const connectedProject = {
       ...codeProject(),
       connectedRepository: {
@@ -1941,8 +1941,11 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     const groups = Array.from(container.querySelectorAll("[data-environment-group]")).map((el) =>
       el.getAttribute("data-environment-group"),
     );
-    expect(groups).toEqual(["where", "changes", "pull-requests", "running", "context"]);
-    // Plain groups: no fold toggles on the five outer groups.
+    expect(groups).toEqual(["workspace", "changes", "pull-requests", "session"]);
+    const session = screen.getByRole("group", { name: "Session" });
+    expect(within(session).getByText("Agents")).toBeVisible();
+    expect(within(session).getByRole("meter")).toBeVisible();
+    // Plain groups: no fold toggles on the four outer groups.
     expect(container.querySelectorAll(".environment-card__toggle")).toHaveLength(0);
   });
 

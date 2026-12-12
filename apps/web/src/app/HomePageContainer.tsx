@@ -132,6 +132,7 @@ export function HomePageContainer({
       customization={customization}
       onClose={onClose}
       onCustomizationChange={changeCustomization}
+      onNewThread={actions.startNewThread}
       pullRequestsPart={boardSources.githubPluginEffective}
       sources={board}
     />

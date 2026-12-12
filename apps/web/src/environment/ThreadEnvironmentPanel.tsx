@@ -1,4 +1,6 @@
-import { Folder, GitBranch } from "../ui/icons";
+import { Check, Copy, Folder, GitBranch, TriangleAlert } from "../ui/icons";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { copyText } from "../transcript/TurnActionMenu";
 import { EnvironmentCard, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentContextSection } from "./EnvironmentContextSection";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
@@ -54,9 +56,9 @@ export interface ThreadEnvironmentPanelProps {
   readonly changes?: ReactNode;
   /** Group 3 (Code): Pull requests. */
   readonly pullRequests?: ReactNode;
-  /** Group 4: Running (agents, routines, local servers, activity); suggested tasks follow. */
+  /** Session activity, including agents, routines and local servers. */
   readonly running?: ReactNode;
-  /** Group 5: Context rows placed after the context meter (Sources, Chat facts, Usage). */
+  /** Session details after the context meter (Sources, Chat facts, Usage). */
   readonly context?: ReactNode;
   /** Extra body content (kept for direct tests). */
   readonly children?: ReactNode;
@@ -64,8 +66,8 @@ export interface ThreadEnvironmentPanelProps {
 
 /**
  * Routes the active pane's authoritative Environment into the floating
- * Environment card, laid out in work order: where it runs, changes, pull
- * requests, running, and context. Without a dock host the content renders in
+ * Environment card, laid out in work order: workspace, changes, pull
+ * requests and session. Without a dock host the content renders in
  * place, which is how component tests and non-shell hosts see it.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
@@ -119,24 +121,28 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       data-environment-status={props.summary.identity.status}
     >
       {/* The whole summary stays one sentence for assistive technology; the
-          five plain groups below read in work order. */}
+          four plain groups below read in work order. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentCard
-          groupId="where"
-          {...(props.computer === undefined || props.computer === null
-            ? { caption: "Where", controls: true }
-            : { ariaLabel: "Where" })}
-        >
+        <EnvironmentCard caption="Workspace" groupId="workspace">
           {props.computer}
           {props.openIn}
-          <EnvironmentRow
-            icon={Folder}
-            label={props.summary.identity.label}
-            {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
-            path={headline.place}
-            title={sentence}
-          />
+          <div className="environment-project">
+            <EnvironmentRow
+              icon={Folder}
+              label={props.summary.identity.label}
+              {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
+              path={headline.place}
+              title={
+                props.summary.path === undefined
+                  ? sentence
+                  : [sentence, props.summary.path].join(" · ")
+              }
+            />
+            {props.summary.path ? (
+              <CheckoutPathButton key={props.summary.path} path={props.summary.path} />
+            ) : null}
+          </div>
           {props.whereExtras}
           {headline.branch === undefined
             ? null
@@ -151,20 +157,39 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
         </EnvironmentCard>
         {props.changes}
         {props.pullRequests}
-        <EnvironmentCard caption="Running" groupId="running">
+        <EnvironmentCard caption="Session" groupId="session">
           {props.running}
           <EnvironmentSuggestedTasks />
-        </EnvironmentCard>
-        {props.children}
-        <EnvironmentContextSection>
+          {props.children}
+          <EnvironmentContextSection />
           {props.context}
           <OutsideContentRow />
-        </EnvironmentContextSection>
+        </EnvironmentCard>
       </div>
     </section>
   );
   const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
   return dockHost === null ? isolated : createPortal(isolated, dockHost);
+}
+
+/** A sibling of the project trigger so copying never opens Move to Project. */
+function CheckoutPathButton({ path }: { readonly path: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  const Icon = copied === undefined ? Copy : copied ? Check : TriangleAlert;
+  const message = copied === undefined ? "" : copied ? "Path copied" : "Could not copy path";
+  return (
+    <OctantIconButton
+      label="Copy checkout path"
+      onBlur={() => setCopied(undefined)}
+      onClick={() => void copyText(path).then(setCopied)}
+      title={message || `Copy checkout path · ${path}`}
+    >
+      <Icon aria-hidden="true" size={16} />
+      <span className="sr-only" role="status">
+        {message}
+      </span>
+    </OctantIconButton>
+  );
 }
 
 /** Where the thread works, under its name: the branch, then the folder. */

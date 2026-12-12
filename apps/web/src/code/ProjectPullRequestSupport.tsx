@@ -412,7 +412,7 @@ export function formatUpdatedAt(value: string): string {
 }
 
 /**
- * The one line the tab bar says about the checks. A failure wins over running
+ * The checks summary in Merge status or the tab bar. A failure wins over running
  * checks, and running ones over a plain count, so the line names what a person
  * would act on first.
  */

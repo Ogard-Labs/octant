@@ -255,13 +255,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home's board holding Your repositories, Branches with work to push,
   // Routines due today, and Pinned threads, all answered.
   { id: "home-more-widgets", narrow: true },
-  // Home's own page: the header with its date and actions, the status line
-  // and the board of fixed tiles.
+  // Home places decisions above work and summaries.
   { id: "home-page", narrow: true },
   // Home while its page's code loads: the board's outline at the stored sizes.
   { id: "home-board-outline", narrow: true },
-  // Home on a host where every read answered with nothing: each tile its one
-  // sentence in the first slot, at the same boxes as full.
+  // Each empty Home section keeps its heading and one sentence.
   { id: "home-empty", narrow: true },
   // Home arranged: each tile's grip, sizes and Remove, and Add at the end.
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
@@ -277,7 +275,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "review-pane", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
-  { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
+  { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
   // A pull request on the Project's Enterprise host; its link opens there.
   { id: "pull-request-enterprise" },
   // A Project on a recognised GitHub host with no gh sign-in, signed out.

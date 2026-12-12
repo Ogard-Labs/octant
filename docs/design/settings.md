@@ -43,12 +43,15 @@ workspace at every width.
 
 Settings is a full-canvas two-column studio: a 232px left navigation rail parted
 by one vertical hairline from a centered 760px reading column without an inset
-outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
-illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
-active selection, full-fill Accent and custom seed swatches with hex readouts
-and one-click Reset, quick-access **UI font**, **Code font**, **Font size**,
-and macOS **Smooth text** controls under **Fonts** (live-synced with Settings ›
-Text), and a one-click Start-screen backdrop toggle; Sidebar's
+outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
+a live preview of sample project rows and conversation text at the current
+interface and reading sizes. A narrow preview keeps the selected row above the
+conversation. **Theme** offers System, Light and Dark in one segmented control.
+**Accent** shows six colours and keeps any other selected swatch visible.
+**More** reveals the full palette. Custom seed swatches retain hex readouts
+and one-click Reset. Quick-access **UI font**, **Code font**, **Font size**
+and macOS **Smooth text** controls under **Fonts** stay in sync with Settings ›
+Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
 The rail names each group of pages with a quiet label and

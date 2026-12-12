@@ -62,12 +62,29 @@
   background: var(--oct-bg);
 }
 
-/* Environment floats over the focused thread (the pane's own place for it,
-   `.workspace-pane__environment`), so with only Environment open the dock
-   has no column at all, and beside a tool it is exactly the tool columns. The
-   card has no head: its Pin and Close end its first section's caption row
-   (FloatingEnvironment), and the body that holds Environment's panel scrolls
-   as one. */
+/* The right side has its own small range of elevations. The theme remains
+   the source of the surface and ink, including on imported themes. */
+:root {
+  --workspace-tool-surface: color-mix(in srgb, var(--octant-workspace) 92%, #cec9ae);
+  --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 98.5%, var(--oct-fg));
+  --workspace-tool-raised: color-mix(in srgb, var(--workspace-tool-surface) 95%, var(--oct-fg));
+  --workspace-tool-selected: color-mix(in srgb, var(--workspace-tool-surface) 89%, var(--oct-fg));
+}
+
+:root[data-octant-theme-mode="light"] {
+  --workspace-tool-surface: var(--octant-workspace);
+  --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 97%, var(--oct-fg));
+  --workspace-tool-raised: var(--octant-card);
+}
+
+:root[data-octant-increased-contrast="true"] {
+  --workspace-tool-surface: var(--octant-workspace);
+  --workspace-tool-chrome: var(--octant-workspace);
+  --workspace-tool-raised: var(--octant-control);
+  --workspace-tool-selected: var(--octant-selection);
+}
+
+/* Environment lives inside the focused pane, independent of the tool dock. */
 .right-utility-dock[data-dock-card-only="true"] {
   display: none;
 }
@@ -125,41 +142,40 @@ html[data-octant-increased-contrast="true"] .floating-environment {
     height: 100%;
     min-height: 0;
     border-radius: 0;
-    background: transparent;
+    background: var(--workspace-tool-surface);
     box-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 }
 
-/* The body scrolls as one. It keeps the rows' inset above the first caption
-   and under the last row, so the last row does not sit on the card's edge. */
+/* Keep the inspector title and its controls still while the sections scroll. */
 .floating-environment__body {
   min-height: 0;
   flex: 1 1 auto;
-  padding: var(--oct-space-1) 0 var(--oct-space-2);
+  padding: 0 0 var(--oct-space-5);
   overflow: hidden auto;
 }
 
-/* Pin and Close where no caption row holds them: a row of their own, ending
-   on the edge the caption row's controls end on. */
 .floating-environment__controls {
   display: flex;
-  justify-content: flex-end;
+  flex: none;
+  align-items: center;
+  height: 42px;
   gap: 2px;
-  padding-inline-end: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
+  padding-inline: var(--oct-space-5) var(--oct-space-4);
+  background: var(--workspace-tool-chrome);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
-.floating-environment__controls:empty {
-  display: none;
-}
-
-/* The one element Pin and Close live in, moved between the caption row and
-   the row above: it takes no box, so they lay out as the row's own items. */
-.floating-environment__controls-group {
-  display: contents;
+.floating-environment__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-end: auto;
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
 }
 
 .floating-environment__control {
@@ -604,19 +620,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex-direction: column;
 }
 
-/* The strip names the tool, so a tool's own head is the sheet's header row:
-   one height, one ground, one hairline. Measured before this rule, seven
-   heads stood 34–59px tall on three tints, and two hairline bars a few
-   pixels apart read as two rails. The hairline is inside the row, as the tile
-   bar's is: a padded row over a border made the Browser's 36px, and its rule
-   stood 4px under the rule of the tile beside it. */
+/* Browser has its own address and page rows below the tool selection. */
 .right-utility-dock__tool
-  :is(
-    .code-file-explorer__head,
-    .code-delivery-pane__toolbar,
-    .browser-workspace__chrome,
-    .side-chat__header
-  ) {
+  :is(.code-file-explorer__head, .code-delivery-pane__toolbar, .side-chat__header) {
   display: flex;
   min-height: var(--oct-pane-header-h);
   align-items: center;
@@ -642,14 +648,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
-}
-
-/* The Browser's row takes the tile bar's insets, not the rail's: its first
-   glyph stands where a tile's leading icon does (the bar's 12px inset), and its
-   last button ends the 8px the bar's last action does. */
-.right-utility-dock__tool .browser-workspace__chrome {
-  gap: var(--oct-space-1);
-  padding-inline: var(--browser-row-inset) var(--oct-space-2);
 }
 
 /* A rail holds one line: the title yields before the count and the layout
@@ -937,26 +935,19 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-/* The side panel's one bar: every open tool a tab, the + after the last. It
-   is the sheet's top row beside the thread's header and drawn as that header
-   is, as tall, with no fill. Tabs shrink together and their names ellipsize,
-   as a browser's do; the bar never takes a second row. */
+/* Keep the native window and conversation headers independent of tool tabs. */
 .side-panel-bar {
   container: side-panel-bar / inline-size;
   position: relative;
   display: flex;
-  height: var(--oct-pane-header-h);
+  height: 42px;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
+  background: var(--workspace-tool-chrome);
 }
 
-/* Over the tools, the bar's rule is its own last pixel row, as every tool
-   row's is (the Browser's address row draws its rule inside itself). Drawn as
-   the first tile's top edge it stood one row below the bar, so the bar was
-   33px with its rule and every other header 32px. A border, so forced colours
-   keeps it. */
 @media (min-width: 681px) {
   .side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after {
     position: absolute;
@@ -978,11 +969,57 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   box-shadow: none;
 }
 
-/* Keep room for the +, Maximize and both panel toggles. On roomy bars a
-   small set of tools lines up with the Browser's page tabs below. */
-@container side-panel-bar (min-width: 560px) {
-  .side-panel-bar__tabs:not(:has(> :nth-child(4))) {
-    --tool-tab-floor: min(160px, round(down, (100cqi - 144px) / 3, 1px));
+/* Reserve all three panel controls even at the 280px minimum. The selected
+   tool keeps its label, inactive tools retain their accessible names and
+   menus. Closing an inactive tool is also possible from its context menu. */
+@container side-panel-bar (width < calc(320px + 16em)) {
+  .side-panel-bar__tabs .content-tab:not(:has([aria-selected="true"])) {
+    flex: 0 0 clamp(28px, 10cqi, 44px);
+    width: clamp(28px, 10cqi, 44px);
+    min-width: 0;
+  }
+
+  .side-panel-bar__tabs .content-tab:not(:has([aria-selected="true"])) > .content-tab__select {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  .side-panel-bar__tabs .content-tab__select[aria-selected="false"] .content-tab__label {
+    width: 0;
+    flex: none;
+  }
+
+  .side-panel-bar__tabs .content-tab:not(:has([aria-selected="true"])) > .content-tab__close {
+    display: none;
+  }
+
+  .side-panel-bar__tabs .content-tab:has([aria-selected="true"]) {
+    min-width: min(100%, 96px);
+    max-width: min(100%, 216px);
+  }
+}
+
+@container side-panel-bar (width < 320px) {
+  .side-panel-bar__toggles,
+  .side-panel-bar__tabs {
+    gap: 0;
+  }
+
+  .side-panel-bar__toggles .window-chrome__button,
+  .side-panel-bar__add {
+    width: 24px;
+    min-width: 24px;
+  }
+
+  .side-panel-bar__tabs .content-tab:not(:has([aria-selected="true"])) {
+    flex-basis: 24px;
+    width: 24px;
+  }
+
+  .side-panel-bar__tabs .content-tab > .content-tab__select[aria-selected="true"] {
+    gap: var(--oct-space-1);
+    padding-inline: var(--oct-space-1) 28px;
   }
 }
 
@@ -1145,6 +1182,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
   border-radius: 0;
   background: var(--octant-pane-fill);
+}
+
+/* The tile owns the Browser ground so it extends through the entire pane.
+   A standalone Browser stays transparent on the workspace sheet. */
+.dock-tile[data-dock-tile="browser"] {
+  background: var(--workspace-tool-surface);
 }
 
 /* The line is drawn above the tool, on the tile's top and left edges: the

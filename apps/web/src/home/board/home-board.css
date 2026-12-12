@@ -336,6 +336,68 @@
   min-width: 72px;
 }
 
+/* The default page makes the requests the one grouped card. Work reads as
+   a list and the figures and chart stay secondary in the side column. */
+.home-overview .home-tile__name {
+  font-size: var(--oct-text-lg);
+}
+
+.home-overview__summary .home-tile__name,
+.home-overview .home-tile__row-title,
+.home-overview .pending-request__title {
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-overview .home-tile__text,
+.home-overview .pending-request__slot-text {
+  gap: var(--oct-space-1);
+}
+
+.home-overview .home-tile__custom > .pending-request[data-presentation="slot"] {
+  height: auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3) 0;
+}
+
+.home-overview .pending-request__mark {
+  box-sizing: content-box;
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fg-soft);
+}
+
+.home-overview .pending-request__slot-answers {
+  gap: var(--oct-space-2);
+}
+
+@container home-tile (width < 30rem) {
+  /* Keep the answer row's place when a decision settles under the pointer. */
+  .home-overview .pending-request__slot-text {
+    grid-column: 2 / -1;
+  }
+
+  .home-overview .pending-request__slot-answers {
+    min-height: var(--oct-rail-button-h);
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
+.home-overview :is(.home-chart, .home-figures) {
+  padding-inline: 0;
+}
+
+.home-overview .home-tile:not([data-state="empty"]) .home-chart {
+  height: 128px;
+}
+
+.home-overview .home-tile[data-state="empty"] :is(.home-chart__axis, .home-chart__plot) {
+  display: none;
+}
+
 /* Figures: one to four facts filling the body, two to a row in a narrow tile
    and four side by side where they fit. A fact keeps its lines when its
    value arrives, so nothing under it moves. */

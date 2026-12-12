@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -75,7 +75,54 @@ describe("ThemeAppearanceEditor", () => {
     expect(applyPatch).toHaveBeenLastCalledWith({ semanticOverrides: [] });
   });
 
-  it("draws the Mono swatch apart from White in both modes", () => {
+  it("previews a project and conversation in the current mode and keeps mode switching on the keyboard", async () => {
+    const user = userEvent.setup();
+    const theme = controller();
+    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const };
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
+    );
+    const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
+    expect(preview.getByText("Light")).toBeVisible();
+    expect(preview.getByText("Octant")).toBeVisible();
+    expect(preview.getByText(/The tests passed/)).toBeVisible();
+    screen.getByRole("radio", { name: "Light" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(theme.applyPatch).toHaveBeenCalledWith({ mode: "dark" });
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
+      />,
+    );
+    expect(preview.getByText("Dark")).toBeVisible();
+  });
+
+  it("keeps the current accent available when the full palette is folded away", async () => {
+    const user = userEvent.setup();
+    const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
+    );
+    const palette = within(screen.getByRole("radiogroup", { name: "Accent colour" }));
+    expect(palette.getAllByRole("radio")).toHaveLength(6);
+    const more = screen.getByRole("button", { name: "Show more accent colours" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    more.focus();
+    await user.keyboard("{Enter}");
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    await user.click(palette.getByRole("radio", { name: "Sky" }));
+    const draft = { ...DEFAULT_THEME_SETTINGS, ...applyPatch.mock.lastCall?.[0] };
+    rerender(
+      <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch, draft }} />,
+    );
+    await user.click(more);
+    expect(palette.queryByRole("radio", { name: "White" })).toBeNull();
+    expect(palette.getByRole("radio", { name: "Sky" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("draws the Mono swatch apart from White in both modes", async () => {
+    const user = userEvent.setup();
     for (const mode of ["light", "dark"] as const) {
       const settings = { ...DEFAULT_THEME_SETTINGS, mode };
       const { unmount } = render(
@@ -84,6 +131,7 @@ describe("ThemeAppearanceEditor", () => {
           controller={{ ...controller(), settings, draft: settings }}
         />,
       );
+      await user.click(screen.getByRole("button", { name: "Show more accent colours" }));
       const paint = (name: string) =>
         screen.getByRole("radio", { name }).style.getPropertyValue("--settings-accent-swatch");
       expect(paint("Mono")).not.toBe(paint("White"));

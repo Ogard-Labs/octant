@@ -8,7 +8,7 @@
   min-height: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  background: var(--octant-instrument-well);
+  background: var(--workspace-tool-surface, var(--octant-instrument-well));
 }
 
 .browser-workspace--state {
@@ -18,30 +18,77 @@
   text-align: center;
 }
 
-/*
- * The toolbar is one row under the tile bar: back, forward and reload as plain
- * icon buttons, the address field taking the rest of the width, then icon-only
- * buttons for what else the page offers. The row never wraps; at a narrow pane
- * the hold button moves into the more menu before the field gets narrower than
- * 120px.
- */
+/* Keep widths and gaps in step with browserToolbarFold so the address
+   retains 120px even with a page open in a 280px tile. */
 .browser-workspace__chrome {
+  --oct-rail-button-h: 32px;
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
-  min-height: var(--oct-pane-header-h);
+  height: 44px;
   box-sizing: border-box;
-  /* The sheet's header height, with the hairline inside it as a tile bar's
-     is. Padded over a border, 28px controls made the row 36px, and its rule
-     stood 4px under the rule of the pane beside it. */
-  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
-  --browser-row-inset: calc(
-    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
+  padding: 0 var(--oct-space-2);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
-  background: var(--octant-surface-canvas);
+  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
+}
+
+.browser-workspace__navigation {
+  --oct-rail-button-h: 28px;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  width: 90px;
+  justify-content: center;
+  border-radius: var(--oct-radius-pill);
+  background: var(--workspace-tool-raised, var(--oct-fill-4));
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+.browser-workspace__navigation > button {
+  position: relative;
+  border-radius: var(--oct-radius-pill);
+}
+
+.browser-workspace__navigation > button:last-child::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  height: 12px;
+  border-left: 1px solid var(--oct-hairline);
+}
+
+.browser-workspace__chrome > .shell-icon-button,
+.browser-workspace__chrome > :is(.browser-workspace__more, .browser-extensions-button) > button {
+  width: 32px;
+  height: 32px;
+  color: var(--oct-fg-2);
+  border-radius: var(--oct-radius-pill);
+  background: var(--workspace-tool-raised, var(--oct-fill-4));
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+.browser-workspace__chrome .shell-icon-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--workspace-tool-selected, var(--oct-fill-2));
+  color: var(--oct-fg);
+}
+
+.browser-workspace__chrome
+  .browser-extensions-button
+  > button:has(.browser-extensions-button__count) {
+  display: flex;
+  justify-content: center;
+  gap: var(--oct-space-1);
+  width: 44px;
+  min-width: 44px;
+}
+
+.browser-extensions-button__count {
+  font-size: var(--oct-type-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Tabs, notices, Find and feedback can all coexist. Only the page grows:
@@ -73,13 +120,16 @@
    the meta ink and size the dock's cards use for the same fact. The button
    gives up its words before the address gives up width: they shorten with an
    ellipsis and the icon stays. */
-.browser-workspace__chrome > .browser-workspace__profile--named {
+.browser-workspace
+  .browser-workspace__chrome
+  > .shell-icon-button.browser-workspace__profile--named {
   display: inline-flex;
   width: auto;
   flex: 0 1 auto;
-  gap: var(--oct-space-1);
+  gap: 0;
   align-items: center;
-  padding: 0 var(--oct-space-2);
+  /* Subtract the button border from the inset to keep the icon centred. */
+  padding-inline: calc(var(--oct-space-2) - 1px);
   overflow: hidden;
 }
 
@@ -89,6 +139,7 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
+  text-indent: var(--oct-space-1);
   white-space: nowrap;
 }
 
@@ -98,36 +149,36 @@
   margin: 0;
 }
 
-/* The address field is the system's text field: the control corner, the field
-   border, the hover edge and the keyboard-focus fill that every input shares,
-   drawn on the frame because the status marks sit inside it beside the input. */
-/* The field takes the row's room up to a comfortable 720px, then stands in
-   the middle of it: across a full window it ran 1,140px for an address of a
-   few dozen characters. */
+/* Focus belongs to the whole field, including its connection mark. */
 .browser-workspace__field {
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 120px;
   max-width: 720px;
-  height: var(--oct-rail-button-h);
+  height: 32px;
   box-sizing: border-box;
-  padding: 0 var(--oct-space-2);
+  margin-inline: auto;
+  padding: 0 var(--oct-space-3);
   color: var(--oct-fg);
-  border: 1px solid transparent;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-pill);
+  background: var(--workspace-tool-raised, var(--oct-fill-4));
 }
 
 .browser-workspace__field:hover {
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-3);
+  border-color: var(--oct-hairline-strong);
 }
 
 .browser-workspace__field:focus-within {
-  border-color: var(--octant-border-strong);
-  background: var(--oct-fill-2);
+  border-color: var(--oct-focus-edge);
+  box-shadow: 0 0 0 1px var(--oct-focus-edge);
+}
+
+:root[data-octant-style="colour"] .browser-workspace__field:focus-within {
+  border-color: var(--oct-accent-fg);
+  box-shadow: 0 0 0 1px var(--oct-accent-fg);
 }
 
 .browser-workspace__mark svg,
@@ -174,7 +225,8 @@
   top: 50%;
   right: 0;
   left: 0;
-  color: var(--oct-fg-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
   pointer-events: none;
   transform: translateY(-50%);
 }
@@ -204,6 +256,10 @@
   box-shadow: none;
   font-size: var(--oct-text-detail);
   text-overflow: ellipsis;
+}
+
+.browser-workspace__omnibox input::placeholder {
+  color: var(--oct-muted);
 }
 
 /* A Browser notice is the callout's quiet row: no fill and no rule, one line
@@ -267,10 +323,13 @@
 }
 
 .browser-workspace__local {
+  --browser-mark-size: 34px;
+  --browser-mark-gap: var(--oct-space-4);
   display: grid;
   align-content: start;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
   min-height: 0;
+  min-width: 0;
   overflow: visible;
   padding: 0;
 }
@@ -287,44 +346,42 @@
   align-items: center;
   gap: var(--oct-space-2);
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
-/* One calm grouped hairline card per start-page section, matching Settings and
-   workspace list surfaces instead of stacking separate floating boxes. */
+/* Align separators with the titles. Leave the list unboxed so the row
+   under the pointer is the only elevated element. */
 .browser-workspace__servers {
   display: grid;
-  gap: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow: hidden;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
 .browser-workspace__server-row {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  position: relative;
+  min-width: 0;
 }
 
 .browser-workspace__server-row + .browser-workspace__server-row::before {
-  display: block;
-  margin-inline: calc(28px + 2 * var(--oct-space-3)) var(--oct-space-3);
+  position: absolute;
+  inset: 0 0 auto calc(var(--browser-mark-size) + var(--browser-mark-gap));
   border-top: 1px solid var(--oct-border-faint);
   content: "";
+  pointer-events: none;
 }
 
 .browser-workspace__server-row > button {
-  width: 100%;
+  width: calc(100% + 2 * var(--oct-space-2));
+  margin-inline: calc(-1 * var(--oct-space-2));
   height: auto;
-  min-height: 52px;
+  min-height: 68px;
   justify-content: stretch;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-radius: 0;
+  padding: var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-md);
 }
 
 .browser-workspace__server-row > button:hover {
@@ -334,16 +391,16 @@
 .browser-workspace__item-icon {
   display: grid;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: var(--browser-mark-size);
+  height: var(--browser-mark-size);
   place-items: center;
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  background: var(--workspace-tool-raised, var(--oct-fill-4));
 }
 
 .browser-workspace__server-age {
   flex: none;
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
@@ -353,23 +410,23 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--browser-mark-gap);
   min-width: 0;
 }
 
 .browser-workspace__server-text {
   display: grid;
   flex: 1;
-  gap: var(--oct-space-1);
+  gap: 0;
   min-width: 0;
   text-align: start;
-  line-height: var(--oct-line-chrome);
+  line-height: var(--oct-leading-body);
 }
 
 .browser-workspace__server-name {
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -377,38 +434,40 @@
 
 .browser-workspace__server-meta {
   overflow: hidden;
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.browser-workspace__server-address {
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-2xs);
-}
-
 .browser-workspace__local-note {
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 
-/* Under Glass the Browser is clear wherever it shows Octant's own start page,
-   and its grouped list takes the glass card surface. */
+.browser-workspace__start-column > .browser-workspace__local-note {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-4);
+  line-height: var(--oct-leading-body);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.browser-workspace__local-note > svg {
+  flex: none;
+}
+
+/* Glass keeps the underlying sheet visible around controls. */
 .shell--material-translucent .browser-workspace,
-.shell--material-translucent .browser-workspace__chrome {
+.shell--material-translucent .browser-workspace__chrome,
+.shell--material-translucent .browser-page-row > .panel-tabs {
   background: transparent;
 }
 
 .browser-workspace .terminal-leave-hint {
   background: var(--octant-instrument-well);
-}
-
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .browser-workspace__servers {
-  background: var(--octant-card);
 }
 
 /* A Browser that has not opened a page is a centred start column: recent pages,
@@ -418,12 +477,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-8) var(--oct-space-6);
+  padding: var(--oct-space-12) var(--oct-space-6);
 }
 
 .browser-workspace__start-column {
   display: grid;
-  width: min(100%, 560px);
+  width: min(100%, 540px);
   margin-inline: auto;
   align-content: start;
   gap: var(--oct-space-6);
@@ -434,9 +493,31 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   padding: var(--oct-space-6);
 }
 
-@container browser-workspace (max-width: 359px) {
+@container browser-workspace (max-width: 504px) {
   .browser-workspace__start {
-    padding-inline: var(--oct-space-3);
+    padding-top: var(--oct-space-8);
+  }
+  .browser-workspace__local {
+    --browser-mark-gap: var(--oct-space-3);
+  }
+}
+
+@container browser-workspace (max-width: 349px) {
+  .browser-workspace__start {
+    padding-inline: var(--oct-space-4);
+  }
+  .browser-workspace__local {
+    --browser-mark-size: 28px;
+    --browser-mark-gap: var(--oct-space-2);
+  }
+  .browser-workspace__server-row > button {
+    min-height: 62px;
+  }
+  .browser-workspace__server-name {
+    font-size: var(--oct-text-detail);
+  }
+  .browser-workspace__server-age {
+    display: none;
   }
 }
 
@@ -532,22 +613,20 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  min-height: var(--oct-pane-header-h);
+  height: 44px;
   box-sizing: border-box;
-  padding: 0 var(--oct-space-1) 0
-    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+  padding: 0 var(--oct-space-2);
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
-  background: var(--oct-surface);
+  background: var(--workspace-tool-chrome, var(--oct-surface));
 }
 
-/* The thread's find field at the toolbar's rail height and the address's
-   text size. */
+/* Align the find field with the address field. */
 .browser-find__field {
   flex: 1 1 12rem;
   min-width: 0;
   max-width: 24rem;
-  height: var(--oct-rail-button-h);
+  height: 32px;
   font-size: var(--oct-text-detail);
 }
 
@@ -572,23 +651,41 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
 }
 .browser-page-row > .panel-tabs {
-  height: 32px;
+  height: 36px;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
+  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
 }
+
 .browser-page-row .content-tab {
-  flex: 0 1 160px;
+  flex: 0 1 auto;
   min-width: 112px;
-  max-width: 160px;
+  max-width: 196px;
 }
+
+.browser-page-row .content-tab:not(:hover, :has([aria-selected="true"])) {
+  background: transparent;
+}
+
+.browser-page-row .content-tab:has([role="tab"][aria-selected="true"]) {
+  min-width: max(112px, calc(4em + 56px));
+  background: var(--workspace-tool-raised, var(--oct-fill-2));
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
 .browser-page-row .panel-tabs .content-tab > .content-tab__close {
-  width: 22px;
-  min-width: 22px;
+  --oct-rail-button-h: 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
   margin-right: var(--oct-space-1);
 }
+
 .browser-page-row .content-tab > .content-tab__select {
   padding-inline-start: var(--oct-space-2);
-  gap: var(--oct-space-2);
+  padding-inline-end: var(--oct-space-1);
+  gap: var(--oct-tab-gap);
   font-size: var(--oct-type-meta);
   min-width: 0;
   flex: 1 1 auto;

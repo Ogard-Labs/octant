@@ -85,9 +85,6 @@ export function EnvironmentRow(props: {
   );
 }
 
-/** Where the Environment card stands its Pin and Close (the caption row's end). */
-export const ENVIRONMENT_CARD_CONTROLS_SELECTOR = "[data-environment-card-controls]";
-
 /**
  * One plain section of Environment rows: a quiet label row (optional count,
  * trailing meta such as refresh age or context totals, and optional header
@@ -95,68 +92,45 @@ export const ENVIRONMENT_CARD_CONTROLS_SELECTOR = "[data-environment-card-contro
  * sections and no card outline or outer fold.
  */
 export function EnvironmentCard(props: {
-  /** Names the group when the computer row takes the place of its caption. */
-  readonly ariaLabel?: string;
-  /** The section's name on its caption row; absent, the section has no caption row. */
-  readonly caption?: string;
+  readonly caption: string;
   /** Optional count shown directly after the label (e.g. "Pull requests 2"). */
   readonly count?: number | undefined;
   /** Quiet metadata at the right end of the label row (e.g. "3m", "54.2K / 258K"). */
   readonly headerMeta?: ReactNode;
   /** Small controls at the right end of the label row (Refresh, "…" menu). */
   readonly titleAction?: ReactNode;
-  /**
-   * The card's first section: its caption row ends with the place where the
-   * Environment card stands its Pin and Close (FloatingEnvironment), so the
-   * card needs no title row of its own.
-   */
-  readonly controls?: boolean;
-  /** Identifies one of Environment's five groups in work order. */
-  readonly groupId?: "where" | "changes" | "pull-requests" | "running" | "context";
+  readonly groupId?: "workspace" | "changes" | "pull-requests" | "session";
   readonly className?: string;
   readonly children: ReactNode;
 }) {
   const captionId = useId();
-  const hasHeader =
-    props.caption !== undefined ||
-    props.headerMeta !== undefined ||
-    props.titleAction !== undefined ||
-    props.controls === true;
   return (
     <div
-      aria-label={props.ariaLabel}
-      aria-labelledby={props.caption === undefined ? undefined : captionId}
+      aria-labelledby={captionId}
       className={
         props.className === undefined ? "environment-card" : `environment-card ${props.className}`
       }
       data-environment-group={props.groupId}
       data-has-header-meta={props.headerMeta === undefined ? undefined : "true"}
-      role={props.caption === undefined && props.ariaLabel === undefined ? undefined : "group"}
+      role="group"
     >
-      {hasHeader ? (
-        <div className="environment-card__head">
-          {props.caption === undefined ? null : (
-            <p className="environment-card__caption" id={captionId}>
-              <span className="environment-card__title">{props.caption}</span>
-              {props.count === undefined ? null : (
-                <>
-                  {" "}
-                  <span className="environment-card__count">{props.count}</span>
-                </>
-              )}
-            </p>
+      <div className="environment-card__head">
+        <p className="environment-card__caption" id={captionId}>
+          <span className="environment-card__title">{props.caption}</span>
+          {props.count === undefined ? null : (
+            <>
+              {" "}
+              <span className="environment-card__count">{props.count}</span>
+            </>
           )}
-          {props.headerMeta === undefined ? null : (
-            <span className="environment-card__header-meta">{props.headerMeta}</span>
-          )}
-          {props.titleAction === undefined ? null : (
-            <span className="environment-card__title-action">{props.titleAction}</span>
-          )}
-          {props.controls === true ? (
-            <span className="environment-card__controls" data-environment-card-controls="" />
-          ) : null}
-        </div>
-      ) : null}
+        </p>
+        {props.headerMeta === undefined ? null : (
+          <span className="environment-card__header-meta">{props.headerMeta}</span>
+        )}
+        {props.titleAction === undefined ? null : (
+          <span className="environment-card__title-action">{props.titleAction}</span>
+        )}
+      </div>
       <div className="environment-card__rows">{props.children}</div>
     </div>
   );

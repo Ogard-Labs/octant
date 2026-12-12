@@ -1597,13 +1597,12 @@ describe("SettingsView", () => {
     );
   });
 
-  it("lets a scheme card be as tall as the picture it shows", () => {
+  it("previews conversation type at the current reading size and line height", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-
-    // The card is an OctantButton, and the button recipe fixes a single-line
-    // control height. Against the card's own `overflow: hidden` that clipped
-    // the preview and cut the System/Light/Dark labels off entirely.
-    expect(styles).toMatch(/\.settings-scheme__card\s*\{[^}]*height:\s*auto;/);
+    const prose = styles.match(/\.settings-appearance-preview__prose\s*\{([^}]*)\}/)?.[1];
+    expect(prose).toContain("font-family: var(--oct-font-transcript)");
+    expect(prose).toContain("font-size: var(--oct-transcript-font-size)");
+    expect(prose).toContain("line-height: var(--oct-line-reading)");
   });
 
   it("draws every preference section as a label over a grouped card", () => {

@@ -116,7 +116,7 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
             aria-label="Environment details"
             className="thread-environment-dock draft-environment"
           >
-            <EnvironmentCard caption="Where" controls>
+            <EnvironmentCard caption="Workspace">
               <EnvironmentRow
                 icon={HostTower}
                 label={props.computer.name}

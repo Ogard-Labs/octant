@@ -163,7 +163,7 @@
 
   --oct-leading-body: 1.5;
   /* Running text in a reply: a little more air than the interface's body. */
-  --oct-leading-reading: 1.55;
+  --oct-leading-reading: 1.6;
   --oct-leading-tight: 1.1;
   --oct-leading-heading: 1.14;
   --oct-leading-snug: 1.3;
@@ -181,7 +181,7 @@
   --oct-line-label: round(calc(var(--oct-leading-label) * 1em), 1px);
   --oct-line-meta: round(calc(var(--oct-leading-meta) * 1em), 1px);
   --oct-line-detail: round(calc(var(--oct-leading-detail) * 1em), 1px);
-  /* A reply's paragraph: 22px at 14px, where the bare 1.55 drew 21.7px. */
+  /* A reply's paragraph: 24px at the default 15px. */
   --oct-line-reading: round(calc(var(--oct-leading-reading) * 1em), 1px);
   --oct-leading-code: 1.7;
   /* The one line height of a diff, in the review tool, a commit, and a pull
@@ -425,16 +425,9 @@
      phone's width the pane's panel already stands 20px in from each edge, so
      the column takes none of its own and the gutter stays 20px, not 40. */
   --oct-thread-gutter: 40px;
-  /* The transcript's own text size (Text › Transcript text size). Medium is
-     the default: a reply, the question above it and the composer below it
-     read at the 14px the rest of the interface reads at (maintainer decision,
-     2026-12-02; the default was Small, 13px, before). Inline code is one
-     pixel step under it. It is declared beside each size, here and in the
-     three rules of the setting: a custom property that reads another is
-     resolved where it is declared, so one calc() here would not follow the
-     setting. */
-  --oct-transcript-font-size: 14px;
-  --oct-text-transcript-code: 13px;
+  /* The reading scale is independent of controls and sidebar cards. */
+  --oct-transcript-font-size: 15px;
+  --oct-text-transcript-code: 14px;
 
   /* app shell. The sidebar width is a token rather than a literal because
      the drag handle writes to it — resizing and the default come from the
@@ -1312,8 +1305,8 @@ html {
 }
 
 .shell[data-transcript-text-size="medium"] {
-  --oct-transcript-font-size: 14px;
-  --oct-text-transcript-code: 13px;
+  --oct-transcript-font-size: 15px;
+  --oct-text-transcript-code: 14px;
 }
 
 .shell[data-transcript-text-size="large"] {
@@ -2853,7 +2846,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-fg);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
-  line-height: var(--oct-line-meta);
+  line-height: var(--oct-line-reading);
   overflow-wrap: anywhere;
 }
 /* What a person typed keeps the line breaks they typed. */
@@ -4791,9 +4784,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .composer-input {
   /* The prompt's line in whole pixels (to the nearest even one), so the box and
      the 28px controls centred in it land on whole pixels at any transcript
-     size. It is the meta leading of that size, the line a sent message takes:
-     14px gives a 20px line and the 44px box (cell + two insets), Small an
-     18px line and Large a 22px one, so the box is 42 and 46px there. */
+     size. Small uses an 18px prompt line, Medium and Large use 22px. */
   --oct-composer-line: round(
     nearest,
     calc(var(--oct-transcript-font-size) * var(--oct-leading-meta)),

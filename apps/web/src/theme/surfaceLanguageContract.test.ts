@@ -236,12 +236,15 @@ describe("surface language", () => {
     );
   });
 
-  it("gives a reply's running text a 1.55 leading on a whole pixel and a 16px list indent without touching its size", () => {
+  it("gives a reply's running text a 24px line at the medium reading size and a 16px list indent without touching its size", () => {
     const chat = read("styles/chat.css");
+    expect(read("styles/octant.css")).toMatch(
+      /\.shell\[data-transcript-text-size="medium"\] \{[^}]*--oct-transcript-font-size: 15px;/,
+    );
     const text = chat.match(/\.chat-rich-text :is\(p, li\) \{[^}]*\}/)?.[0] ?? "";
     expect(text).toContain("line-height: var(--oct-line-reading);");
     expect(text).not.toContain("font-size");
-    expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.55;/);
+    expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.6;/);
     const lists =
       chat.match(/\.chat-rich-text ul,\n\.chat-rich-text ol \{[^}]*padding-left[^}]*\}/)?.[0] ?? "";
     expect(lists).toContain("padding-left: 16px;");

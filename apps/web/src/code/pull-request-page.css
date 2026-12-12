@@ -338,12 +338,6 @@
   flex-direction: column;
 }
 
-/* One grid for the pane: the tab bar and the body share these columns, so the
-   tabs start at the text column's left edge and the actions end exactly on the
-   status column's right edge (they may reach left into the gap when they are
-   wider than the column). Where centring would leave more than 96px between the
-   pane's edge and the text, the block sits 48px in from the left instead, so
-   the reading column stays near the list. */
 .pr-detail__bar,
 .pr-detail__body {
   display: grid;
@@ -361,9 +355,16 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+.pr-detail__tabs .pr-detail__bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 52px;
+  column-gap: var(--oct-space-4);
+}
+
 .pr-detail__bar-lead {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
@@ -376,7 +377,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The checks, said once beside the tabs with a proportional SVG donut ring. */
+/* The same rollup moves from Merge status to the tab bar outside Summary. */
 .pr-detail__checks-summary {
   display: inline-flex;
   min-width: 0;
@@ -392,7 +393,7 @@
 
 /* Overhang the trigger's trailing padding and border into the bar's right
    gutter so the status words stay flush with the reading column's right edge. */
-.pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+.pr-detail__bar-lead .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
   margin-inline-end: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
@@ -448,12 +449,16 @@
 
 .pr-detail__tablist {
   display: flex;
+  max-width: 100%;
+  height: 32px;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: var(--oct-space-1);
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
-  height: 28px;
-  padding: 0 var(--oct-space-2);
+  height: 32px;
+  padding: 0 var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: transparent;
   color: var(--oct-muted);
@@ -499,26 +504,58 @@
   gap: 2px;
 }
 
-/* One split button: both halves keep the shared small button's padding-box clip
-   and border height so they align 1:1 with sibling buttons (Open chat) and meet
-   flush with no vertical seam; a 1px hairline inside the solid ink fill parts
-   the chevron from the label. */
+.pr-detail__tabs .pr-detail__tools {
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.pr-detail__tabs .pr-detail__tools > :is(button, a) {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+/* The overflow menu acts on the whole pull request, even when the merge
+   method menu is next to it. */
+.pr-detail__tools > [aria-haspopup="menu"] {
+  position: relative;
+  margin-inline-start: var(--oct-space-4);
+}
+
+.pr-detail__tools > [aria-haspopup="menu"]::before {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--oct-space-3));
+  width: 1px;
+  height: 16px;
+  background: var(--oct-hairline);
+  content: "";
+}
+
 .pr-detail__split {
   display: inline-flex;
-  align-items: center;
+  flex: none;
+  align-items: stretch;
+  height: 36px;
+}
+
+.pr-detail__split > button {
+  height: 100%;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background-clip: border-box;
+  font-size: var(--oct-text-detail);
 }
 
 .pr-detail__split > :first-child {
-  border-inline-end: 0;
+  flex: 1 1 auto;
+  padding-inline: var(--oct-space-4);
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
 
 .pr-detail__split > :last-child {
   position: relative;
-  width: 22px;
+  width: 42px;
   padding: 0;
-  border-inline-start: 0;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
@@ -527,7 +564,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 1px;
   background: color-mix(in oklch, var(--background) 28%, var(--oct-fg-strong));
   content: "";
@@ -585,6 +622,12 @@
   border-radius: var(--oct-radius-sm);
   color: var(--oct-meta);
   text-decoration: none;
+}
+
+.pr-detail__ref,
+.pr-detail__author {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pr-detail__ref:hover {
@@ -978,6 +1021,62 @@
   line-height: var(--oct-line-chrome-sm);
 }
 
+.pr-detail__readiness {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-5);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
+}
+
+.pr-detail .pr-detail__readiness > h2 {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-label);
+}
+
+.pr-detail__readiness > section {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.pr-detail__readiness .pr-detail__checks-summary {
+  overflow: visible;
+  flex-wrap: wrap;
+  color: var(--oct-fg);
+  font-size: inherit;
+  white-space: normal;
+}
+
+.pr-detail__readiness .pr-detail__checks-trigger {
+  gap: var(--oct-space-2);
+  min-height: 28px;
+  height: auto;
+  margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
+  text-align: start;
+  white-space: normal;
+}
+
+.pr-detail__merge {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-3);
+  margin-top: var(--oct-space-1);
+  padding-top: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  color: var(--oct-muted);
+}
+
+.pr-detail__merge code {
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  overflow-wrap: anywhere;
+}
+
 /* A label sits on the first line of its value: a value line is 24px, the
    height of the link-buttons among them. */
 .pr-detail .pr-detail__group > h2 {
@@ -987,12 +1086,12 @@
 }
 
 /* A reviewer's verdict follows the name, not the far edge of a wide panel. */
-.pr-detail__group .pr-detail__name {
+.pr-detail__status .pr-detail__name {
   flex: 0 1 auto;
 }
 
-.pr-detail__group > .pr-detail__line,
-.pr-detail__group > .pr-detail__list > li {
+.pr-detail__status .pr-detail__line,
+.pr-detail__status .pr-detail__list > li {
   min-height: 24px;
 }
 
@@ -1092,45 +1191,58 @@
   font-weight: var(--oct-weight-regular);
 }
 
-/* The wide layout (not the side panel, a pane of 760px or more) has the room
-   for stacked facts: the icon and the label on one line, the values under the
-   label with 12px between facts. Everywhere else the rows stay inline. */
-@container pr-detail (min-width: 760px) {
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__status {
+/* The dock and destination use the space in the reading pane itself. The
+   title spans both columns so the status and description start together. */
+@container pr-detail (width > 760px) {
+  .pr-detail__tabs .pr-detail__body {
+    grid-template-columns: minmax(0, 760px) min(316px, 34cqi);
+    grid-template-areas:
+      "head head"
+      "content status";
+    column-gap: clamp(var(--oct-space-6), 4cqi, var(--oct-space-12));
+    align-content: start;
+    justify-content: center;
+    padding: var(--oct-space-12) var(--oct-space-6);
+  }
+
+  .pr-detail__tabs .pr-detail__head {
+    gap: var(--oct-space-4);
+    max-width: 760px;
+    border: 0;
+  }
+
+  .pr-detail__tabs .pr-detail__content {
+    max-width: 760px;
+  }
+
+  .pr-detail__tabs .pr-detail__status {
+    padding-top: 0;
     grid-template-columns: 16px minmax(0, 1fr);
     row-gap: var(--oct-space-3);
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group {
+  .pr-detail__tabs .pr-detail__group {
     min-height: 0;
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
-    .pr-detail__group
-    > .pr-detail__fact-icon {
+  .pr-detail__tabs .pr-detail__group > .pr-detail__fact-icon {
     margin-block: 4px;
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group > h2 {
+  .pr-detail__tabs .pr-detail__group > h2 {
     line-height: 24px;
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
-    .pr-detail__group
-    > :not(h2, .pr-detail__fact-icon) {
+  .pr-detail__tabs .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
     grid-column: 2;
     grid-row: auto;
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
-    .pr-detail__group
-    > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
+  .pr-detail__tabs .pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
     margin-block: 0;
   }
 
-  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
-    .pr-detail__group
-    > .pr-detail__link {
+  .pr-detail__tabs .pr-detail__group > .pr-detail__link {
     margin-block: 0;
   }
 }
@@ -1324,40 +1436,9 @@
   background: transparent;
 }
 
-/* Side panel keeps one column at every width, so the pull request reads in
-   order beside the thread even when the user widens the panel. */
-.pr-detail[data-layout="side-panel"] .pr-detail__body {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "head"
-    "status"
-    "content";
-  padding-inline: var(--oct-space-4);
-}
-
-.pr-detail[data-layout="side-panel"] .pr-detail__status {
-  position: static;
-  margin-bottom: var(--oct-space-3);
-  padding-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.pr-detail[data-layout="side-panel"] .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
-  display: none;
-}
-
-.pr-detail[data-layout="side-panel"] .pr-detail__bar {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding-inline: var(--oct-space-4);
-}
-
-.pr-detail[data-layout="side-panel"] .pr-detail__notice {
-  margin-inline: var(--oct-space-4);
-}
-
 /* Narrower than a pane that fits the column: the status column folds under the
    title, and the content follows it. */
-@container pr-detail (max-width: 759px) {
+@container pr-detail (max-width: 760px) {
   .pr-detail__body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -1375,6 +1456,11 @@
     border-bottom: 1px solid var(--oct-hairline);
   }
 
+  .pr-detail__readiness {
+    margin-bottom: var(--oct-space-3);
+    padding: var(--oct-space-4);
+  }
+
   /* Folded, the status belongs to Summary; the other tabs open on their content. */
   .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
     display: none;
@@ -1390,14 +1476,37 @@
   }
 }
 
-/* Under 640px the tabs and the action cluster collide: wrap the bar into two rows. */
-@container pr-detail (max-width: 639px) {
-  .pr-detail__bar {
+@container pr-detail (480px <= width <= 760px) {
+  .pr-detail__merge:has(> span) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+/* Keep both rows available when the tab list and actions need the same space. */
+@container pr-detail (max-width: 760px) {
+  .pr-detail__tabs .pr-detail__body {
+    align-content: start;
+  }
+
+  .pr-detail__tabs .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--oct-space-1);
   }
 
-  .pr-detail__tools {
+  .pr-detail__tabs .pr-detail__tools {
+    justify-content: flex-start;
+    justify-self: start;
+  }
+}
+
+@container pr-detail (max-width: 639px) {
+  .github-issue-browser__detail .pr-detail__bar {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--oct-space-1);
+  }
+
+  .github-issue-browser__detail .pr-detail__tools {
     flex-wrap: wrap;
     justify-content: flex-start;
     justify-self: start;
@@ -1407,11 +1516,10 @@
 /* Under 480px the four tabs leave no room for the checks words: wrap the lead row. */
 @container pr-detail (max-width: 479px) {
   .pr-detail__bar-lead {
-    flex-wrap: wrap;
     gap: var(--oct-space-1);
   }
 
-  .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+  .pr-detail__bar-lead .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
     margin-inline-end: 0;
   }
 }
@@ -1491,7 +1599,7 @@
   margin-block: 0;
 }
 
-@container pr-detail (max-width: 759px) {
+@container pr-detail (max-width: 760px) {
   .github-issue-browser__detail .pr-detail__body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:

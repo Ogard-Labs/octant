@@ -98,6 +98,7 @@ export interface HomeStartInput {
     | "setEnvironmentSelection"
     | "setPendingDraftBranch"
     | "setPendingDraftPrompt"
+    | "startNewThread"
     | "updateSettings"
   >;
   readonly activeMode: OctantMode;

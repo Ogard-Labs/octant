@@ -223,7 +223,7 @@ export const TILED_DOCK_MIN_WIDTH = 2 * DOCK_COLUMN_MIN_WIDTH + DOCK_EDGE_ALLOWA
  * width, with no handle, so nothing a tool does beside it moves it. It is not
  * part of the dock's width: the dock is exactly its tool columns.
  */
-export const ENVIRONMENT_CARD_WIDTH = 308;
+export const ENVIRONMENT_CARD_WIDTH = 328;
 
 /**
  * One width for the tool columns whatever the dock is showing, so a click inside

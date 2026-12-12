@@ -1779,11 +1779,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ── Home board ────────────────────────────────────────────────────── */
 
-/* Start-up rules, so Home's outline has the board's shape before the page's
-   code arrives; the rows' own rules load with the page (home-board.css).
-   The header keeps one line: the date and "Updated …" end in an ellipsis
-   rather than wrapping, which grew the header by a line at 560px when the
-   board first answered and moved every tile under it (review, 2026-12-04). */
+/* The outline and the loaded board use the same geometry. Leave room for
+   the updated time without wrapping the date when the first read arrives. */
+.home-page .surface__head {
+  container: home-head / inline-size;
+}
+
 .home-page .surface-header,
 .home-page .surface-header__copy {
   flex-wrap: nowrap;
@@ -1806,6 +1807,60 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .home-page__timeframe,
 .home-page .activity-range-field__trigger {
   width: 9rem;
+}
+
+.home-page .home-page__action {
+  height: 32px;
+  padding-inline: var(--oct-space-3);
+  font-size: var(--oct-text-detail);
+}
+
+.home-page span.home-page__action {
+  width: 112px;
+}
+
+.home-page--overview > :is(.surface__head, .surface__body) > .surface__inner {
+  max-width: 1000px;
+}
+
+.home-page--overview .surface-header {
+  align-items: flex-end;
+}
+
+.home-page--overview .surface-header__copy {
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+}
+
+.home-page--overview .surface-header__detail {
+  max-width: 100%;
+}
+
+.home-page--overview .oct-page-title {
+  font-size: var(--oct-text-title);
+}
+
+@container home-head (width < 712px) {
+  .home-page .surface-header__actions .home-page__action {
+    width: var(--oct-rail-button-h);
+    height: var(--oct-rail-button-h);
+    padding: 0;
+  }
+
+  .home-page__action > span {
+    display: none;
+  }
+}
+
+@container home-head (width < 536px) {
+  .home-page .surface-header {
+    flex-wrap: wrap;
+  }
+
+  .home-page .surface-header__copy {
+    flex-basis: 10rem;
+  }
 }
 
 .home-status {
@@ -1931,6 +1986,75 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .home-tile__bar-meta {
   width: 34%;
   height: 8px;
+}
+
+/* Default Home puts decisions across the full measure. The two independent
+   stacks keep a short activity list from reserving the height of a chart. */
+.home-overview,
+.home-overview__work,
+.home-overview__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--oct-space-8);
+}
+
+@container home-board (width >= 48rem) {
+  .home-overview {
+    grid-template-columns: minmax(0, 1fr) max(280px, 29%);
+    column-gap: 6%;
+  }
+
+  .home-overview__summary {
+    padding-inline-start: var(--oct-space-6);
+    border-inline-start: 1px solid var(--oct-hairline);
+  }
+}
+
+.home-overview .home-tile[data-size] {
+  grid-column: 1 / -1;
+  grid-template-rows: auto auto;
+  gap: var(--oct-space-2);
+  border-radius: 0;
+  background: transparent;
+  outline-color: transparent;
+}
+
+.home-overview .home-tile > .home-tile__head {
+  min-height: 32px;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.home-overview .home-tile__head :is(.home-tile__glyph, .home-tile__bar-glyph),
+.home-overview .home-tile__slot[data-blank] {
+  display: none;
+}
+
+.home-overview .home-tile__slots {
+  grid-auto-rows: minmax(64px, auto);
+  padding: 0;
+}
+
+.home-overview > .home-tile .home-tile__slots {
+  grid-auto-rows: minmax(80px, auto);
+  padding-inline: var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-float-glass);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.home-overview .home-tile .home-tile__slots:has(> .home-tile__sentence) {
+  grid-auto-rows: minmax(40px, auto);
+}
+
+.home-overview .home-tile__slot {
+  padding: 0;
+}
+
+.home-overview .home-tile__slot + .home-tile__slot {
+  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A terminal is a plate of its own: the engine paints the workspace ground

@@ -1,5 +1,5 @@
 import type { HomeCardCustomization } from "@octant/contracts/shell";
-import { homeBoardOf } from "@octant/domain/home-board";
+import { homeBoardOf, isDefaultHomeBoard } from "@octant/domain/home-board";
 import type { HomeSources } from "../app/homeStart";
 import type { HomeBoardOutlineProps } from "../surface/SurfaceLoading";
 
@@ -8,6 +8,11 @@ const NO_HOME_CHOICES: HomeCardCustomization = { order: [], visibility: [] };
 /** The person's Home choices, or none before the window has its settings. */
 export function homeChoicesOf(sources: Pick<HomeSources, "settings">): HomeCardCustomization {
   return sources.settings?.homeCards ?? NO_HOME_CHOICES;
+}
+
+/** Keep the layout and placements together until this window rearranges them. */
+export function homeBoardLayout(choices: HomeCardCustomization) {
+  return { placements: homeBoardOf(choices), overview: isDefaultHomeBoard(choices) };
 }
 
 /**
@@ -20,7 +25,7 @@ export function homeBoardOutline(
   sources: Pick<HomeSources, "codeClient" | "counts" | "githubPluginEffective" | "settings">,
 ): HomeBoardOutlineProps {
   return {
-    placements: homeBoardOf(homeChoicesOf(sources)),
+    ...homeBoardLayout(homeChoicesOf(sources)),
     counts: sources.counts,
     pullRequests: sources.githubPluginEffective,
     timeframe: sources.codeClient.readHomeActivity !== undefined,

@@ -211,6 +211,7 @@ describe("octantSettingsRegistry", () => {
     expect(ids("appearance")).toEqual([
       "sidebar-material",
       "glass-tint",
+      "appearance.scheme.mode",
       "appearance.scheme.light-preset",
       "appearance.scheme.dark-preset",
       "appearance.scheme.contrast",

@@ -1,3 +1,4 @@
+import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
 import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_APP_BACKGROUND,
@@ -25,10 +26,16 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import {
+  SidebarRowPreviewList,
+  type SidebarRowPreviewThread,
+} from "../settings/SidebarRowLayoutDialog";
+import { ChevronRight, PanelLeft } from "../ui/icons";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
 import {
   ACCENT_SWATCHES,
+  type AccentSwatchId,
   currentAccentSwatch,
   overridesForAccent,
   swatchDotColor,
@@ -47,6 +54,73 @@ import { usePluginThemes } from "./pluginThemes";
  */
 const MONO_SWATCH_DOT =
   "linear-gradient(135deg, var(--octant-text-primary) 50%, var(--octant-app-background) 50%)";
+
+const FEATURED_ACCENTS: ReadonlyArray<AccentSwatchId> = [
+  "blue",
+  "teal",
+  "amber",
+  "clay",
+  "purple",
+  "mono",
+];
+
+const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
+  {
+    id: "review",
+    title: "Any open pull requests?",
+    projectName: "Website",
+    environment: { kind: "local", label: "This computer" },
+    checkout: { checkoutKind: "existing-worktree", label: "main" },
+    age: { label: "4d" },
+  },
+  {
+    id: "layout",
+    title: "Check the layout",
+    active: true,
+    projectName: "Octant",
+    environment: { kind: "local", label: "This computer" },
+    checkout: { checkoutKind: "existing-worktree", label: "main" },
+    age: { label: "1h" },
+  },
+  {
+    id: "notes",
+    title: "Release notes",
+    projectName: "Docs",
+    environment: { kind: "local", label: "This computer" },
+    checkout: { checkoutKind: "existing-worktree", label: "main" },
+    age: { label: "1w" },
+  },
+];
+
+function AppearancePreview({ mode }: { readonly mode: "light" | "dark" }) {
+  return (
+    <div className="settings-appearance-preview" role="group" aria-label="Appearance preview">
+      <div className="settings-appearance-preview__bar">
+        <PanelLeft aria-hidden="true" size={16} />
+        Preview
+        <span>{mode === "dark" ? "Dark" : "Light"}</span>
+      </div>
+      <div className="settings-appearance-preview__body">
+        <div className="settings-appearance-preview__threads">
+          <SidebarRowPreviewList
+            layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+            view="activity"
+            threads={PREVIEW_THREADS}
+          />
+        </div>
+        <div className="settings-appearance-preview__conversation">
+          <p className="settings-appearance-preview__prose">
+            The tests passed. I’ll check the app on a smaller screen next.
+          </p>
+          <div className="settings-appearance-preview__activity">
+            <ChevronRight aria-hidden="true" size={12} />
+            Running device tests
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ThemeAppearanceEditor(props: {
   /**
@@ -101,6 +175,8 @@ export function ThemeAppearanceEditor(props: {
       ? stored
       : "system";
   const look = props.part === "look";
+  const [allAccents, setAllAccents] = useState(false);
+  const paletteId = useId();
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before
@@ -115,6 +191,9 @@ export function ThemeAppearanceEditor(props: {
     );
   }
   const shownAccent = currentAccentSwatch(draft);
+  const visibleAccents = ACCENT_SWATCHES.filter(
+    (swatch) => allAccents || swatch.id === shownAccent || FEATURED_ACCENTS.includes(swatch.id),
+  );
   const shownAccentLabel =
     ACCENT_SWATCHES.find((candidate) => candidate.id === shownAccent)?.label ?? "Custom";
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
@@ -144,75 +223,129 @@ export function ThemeAppearanceEditor(props: {
       </div>
       {look ? (
         <>
+          <AppearancePreview mode={shownMode} />
           <SettingsSection
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
             title="Colour scheme"
           >
             <div className="setgroup">
-              <OctantRadioGroup
-                aria-label="Theme mode"
-                className="settings-scheme"
-                onValueChange={(next) => {
-                  if (next === "system" || next === "light" || next === "dark") {
-                    void theme.applyPatch({ mode: next });
-                  }
-                }}
-                value={draft.mode}
+              <SettingRow
+                description="Follow the system or choose a fixed appearance."
+                focused={focusedSetting === "appearance.scheme.mode"}
+                label="Theme"
+                scope="app"
+                settingId="appearance.scheme.mode"
               >
-                {(
-                  [
-                    { value: "system", label: "System" },
-                    { value: "light", label: "Light" },
-                    { value: "dark", label: "Dark" },
-                  ] as const
-                ).map((option) => (
-                  <OctantRadioGroupItem
-                    className="settings-scheme__card window-no-drag"
-                    key={option.value}
-                    value={option.value}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`settings-scheme__preview settings-scheme__preview--${option.value}`}
+                <OctantRadioGroup
+                  aria-label="Theme mode"
+                  appearance="segmented"
+                  className="settings-scheme"
+                  onValueChange={(next) => {
+                    if (next === "system" || next === "light" || next === "dark") {
+                      void theme.applyPatch({ mode: next });
+                    }
+                  }}
+                  value={draft.mode}
+                >
+                  {(
+                    [
+                      { value: "system", label: "System" },
+                      { value: "light", label: "Light" },
+                      { value: "dark", label: "Dark" },
+                    ] as const
+                  ).map((option) => (
+                    <OctantRadioGroupItem
+                      appearance="segmented"
+                      key={option.value}
+                      value={option.value}
                     >
-                      <span className="settings-scheme__preview-pane settings-scheme__preview-pane--light">
-                        <span className="settings-scheme__preview-sidebar">
-                          <span className="settings-scheme__preview-dots">
-                            <span />
-                            <span />
-                            <span />
-                          </span>
-                          <span className="settings-scheme__preview-nav settings-scheme__preview-nav--active" />
-                          <span className="settings-scheme__preview-nav" />
-                        </span>
-                        <span className="settings-scheme__preview-content">
-                          <span />
-                          <span />
-                          <span className="settings-scheme__preview-composer" />
-                        </span>
-                      </span>
-                      <span className="settings-scheme__preview-pane settings-scheme__preview-pane--dark">
-                        <span className="settings-scheme__preview-sidebar">
-                          <span className="settings-scheme__preview-dots">
-                            <span />
-                            <span />
-                            <span />
-                          </span>
-                          <span className="settings-scheme__preview-nav settings-scheme__preview-nav--active" />
-                          <span className="settings-scheme__preview-nav" />
-                        </span>
-                        <span className="settings-scheme__preview-content">
-                          <span />
-                          <span />
-                          <span className="settings-scheme__preview-composer" />
-                        </span>
-                      </span>
-                    </span>
-                    <span className="settings-scheme__label">{option.label}</span>
-                  </OctantRadioGroupItem>
-                ))}
-              </OctantRadioGroup>
+                      {option.label}
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+              </SettingRow>
+              <SettingRow
+                description={`${shownAccentLabel} · Highlights selections and keyboard focus.`}
+                focused={focusedSetting === "appearance.scheme.accent"}
+                label="Accent"
+                scope="app"
+                settingId="appearance.scheme.accent"
+              >
+                <div className="settings-accent-wrap">
+                  <OctantRadioGroup
+                    aria-label="Accent colour"
+                    className="settings-accent"
+                    id={paletteId}
+                    onValueChange={(next) => {
+                      const swatch = ACCENT_SWATCHES.find((candidate) => candidate.id === next);
+                      if (swatch === undefined) return;
+                      void theme.applyPatch({
+                        ...(swatch.id === "mono" ? { style: "mono" as const } : {}),
+                        semanticOverrides: overridesForAccent(
+                          draft.semanticOverrides,
+                          swatch.id,
+                          draft.style,
+                        ),
+                      });
+                    }}
+                    value={shownAccent}
+                  >
+                    {visibleAccents.map((swatch) => (
+                      <OctantRadioGroupItem
+                        aria-label={swatch.label}
+                        className="settings-accent__swatch hover:no-underline"
+                        key={swatch.id}
+                        style={
+                          {
+                            "--settings-accent-swatch":
+                              swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
+                          } as CSSProperties
+                        }
+                        title={swatch.label}
+                        value={swatch.id}
+                        variant="link"
+                      >
+                        <span aria-hidden="true" className="settings-accent__dot" />
+                      </OctantRadioGroupItem>
+                    ))}
+                  </OctantRadioGroup>
+                  <div className="settings-accent__meta">
+                    <OctantButton
+                      aria-controls={paletteId}
+                      aria-expanded={allAccents}
+                      aria-label={
+                        allAccents ? "Show fewer accent colours" : "Show more accent colours"
+                      }
+                      onClick={() => setAllAccents((expanded) => !expanded)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      {allAccents ? "Fewer" : "More"}
+                    </OctantButton>
+                    {shownAccent === "blue" ? null : (
+                      <OctantButton
+                        onClick={() =>
+                          void theme.applyPatch({
+                            ...(draft.style === "mono" ? { style: "default" as const } : {}),
+                            semanticOverrides: overridesForAccent(
+                              draft.semanticOverrides,
+                              "blue",
+                              draft.style,
+                            ),
+                          })
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Reset
+                      </OctantButton>
+                    )}
+                  </div>
+                </div>
+              </SettingRow>
               <SettingRow
                 label="Light preset"
                 scope="app"
@@ -338,74 +471,6 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="default">Colour</OctantToggleGroupItem>
                   <OctantToggleGroupItem value="mono">Mono</OctantToggleGroupItem>
                 </OctantToggleGroup>
-              </SettingRow>
-              <SettingRow
-                description="Highlights checked controls, active rings, and selections."
-                focused={focusedSetting === "appearance.scheme.accent"}
-                label="Accent"
-                scope="app"
-                settingId="appearance.scheme.accent"
-              >
-                <div className="settings-accent-wrap">
-                  <OctantRadioGroup
-                    aria-label="Accent colour"
-                    className="settings-accent"
-                    onValueChange={(next) => {
-                      const swatch = ACCENT_SWATCHES.find((candidate) => candidate.id === next);
-                      if (swatch === undefined) return;
-                      void theme.applyPatch({
-                        ...(swatch.id === "mono" ? { style: "mono" as const } : {}),
-                        semanticOverrides: overridesForAccent(
-                          draft.semanticOverrides,
-                          swatch.id,
-                          draft.style,
-                        ),
-                      });
-                    }}
-                    value={shownAccent}
-                  >
-                    {ACCENT_SWATCHES.map((swatch) => (
-                      <OctantRadioGroupItem
-                        aria-label={swatch.label}
-                        className="settings-accent__swatch hover:no-underline"
-                        key={swatch.id}
-                        style={
-                          {
-                            "--settings-accent-swatch":
-                              swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
-                          } as CSSProperties
-                        }
-                        title={swatch.label}
-                        value={swatch.id}
-                        variant="link"
-                      >
-                        <span aria-hidden="true" className="settings-accent__dot" />
-                      </OctantRadioGroupItem>
-                    ))}
-                  </OctantRadioGroup>
-                  <div className="settings-accent__meta">
-                    <span className="settings-accent__name">{shownAccentLabel}</span>
-                    {shownAccent === "blue" ? null : (
-                      <OctantButton
-                        onClick={() =>
-                          void theme.applyPatch({
-                            ...(draft.style === "mono" ? { style: "default" as const } : {}),
-                            semanticOverrides: overridesForAccent(
-                              draft.semanticOverrides,
-                              "blue",
-                              draft.style,
-                            ),
-                          })
-                        }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Reset
-                      </OctantButton>
-                    )}
-                  </div>
-                </div>
               </SettingRow>
               <SettingRow
                 description="Show the atmospheric welcome backdrop, or switch to a plain canvas."
@@ -1001,7 +1066,7 @@ function ThemeTransfer(props: {
   );
 }
 
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";

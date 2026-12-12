@@ -17,7 +17,6 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { createPortal } from "react-dom";
 import { useEnvironmentCardHost } from "../../shell/environmentCardHost";
 import { IconButton } from "../../shell/IconButton";
-import { ENVIRONMENT_CARD_WIDTH } from "../../shell/rightUtilityDockModel";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantFieldError } from "../../ui/base/OctantField";
@@ -167,7 +166,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
         }
         props.onClose();
       }}
-      style={{ width: ENVIRONMENT_CARD_WIDTH }}
     >
       <header className="home-gallery__head">
         <h2 className="home-gallery__title" id={titleId}>

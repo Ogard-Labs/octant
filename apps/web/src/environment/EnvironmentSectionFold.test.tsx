@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { ComposerContextMeter } from "../context/ComposerContextMeter";
@@ -32,12 +33,13 @@ describe("the Context group", () => {
   it("shows the share, the figures and a meter when the provider names a maximum", () => {
     render(<Context fallback={{ limits: [], contextTokens: 68_000, contextWindow: 200_000 }} />);
     expect(screen.getByText("34% used")).toBeVisible();
-    expect(screen.getByText("68K / 200K")).toBeVisible();
+    expect(screen.getByText("68K of 200K tokens")).toBeVisible();
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "34");
     expect(screen.queryByRole("button", { name: "Context" })).toBeNull();
   });
 
-  it("shows each category's tokens and share of the window without a hover", () => {
+  it("reveals category tokens and shares on demand without hiding the session total", async () => {
+    const user = userEvent.setup();
     render(
       <Context
         fallback={{
@@ -53,9 +55,17 @@ describe("the Context group", () => {
         }}
       />,
     );
+    const details = screen.getByRole("button", { name: "Context details" });
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await user.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
     const rows = screen.getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent(/System tools\s*8K\s*8%/);
     expect(rows[1]).toHaveTextContent(/Messages\s*4K\s*4%/);
+    await user.click(details);
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.getByText("12K of 100K tokens")).toBeVisible();
   });
 
   it("shows the used figure and no share or meter when the provider names no maximum", () => {
@@ -82,6 +92,6 @@ describe("the Context group", () => {
     const figure = `${compactTokenCount(68_000)} of ${compactTokenCount(200_000)} (34%)`;
     expect(screen.getByRole("button", { name: (name) => name.includes(figure) })).toBeVisible();
     expect(screen.getByText("34% used")).toBeVisible();
-    expect(screen.getByText("68K / 200K")).toBeVisible();
+    expect(screen.getByText("68K of 200K tokens")).toBeVisible();
   });
 });

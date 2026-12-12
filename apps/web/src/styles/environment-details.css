@@ -4,7 +4,6 @@
   --context-window-track: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
-.environment-context__head,
 .environment-context__none {
   display: flex;
   min-height: var(--environment-row-h);
@@ -12,10 +11,6 @@
   gap: var(--oct-space-2);
   margin: 0;
   padding: 0 var(--environment-row-inset);
-  font-size: var(--oct-text-detail);
-}
-
-.environment-context__none {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -26,10 +21,29 @@
 }
 
 .environment-context__figure {
-  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 var(--environment-row-inset) var(--oct-space-2);
+  gap: var(--oct-space-1);
+  min-height: var(--oct-rail-button-h);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
+}
+
+.environment-context__details {
+  min-height: var(--oct-rail-button-h);
+  padding: 0 var(--oct-space-2);
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+  font-size: inherit;
+  color: var(--oct-meta);
+}
+
+.environment-context__details:hover {
+  color: var(--oct-fg);
+  background: var(--octant-control-hover);
 }
 
 .environment-context__meter,
@@ -42,7 +56,8 @@
 }
 
 .environment-context__meter {
-  margin: var(--oct-space-1) var(--environment-row-inset) var(--oct-space-2);
+  height: 5px;
+  margin: var(--oct-space-2) var(--environment-row-inset) var(--oct-space-1);
 }
 
 .environment-context__mini {
@@ -57,6 +72,10 @@
   height: 100%;
   flex: 0 0 auto;
   background: var(--context-window-tone);
+}
+
+:root[data-octant-style="colour"] .environment-context__meter > span:not([data-tone]) {
+  background: var(--oct-accent-fg);
 }
 
 .environment-context__mini > span {
@@ -106,16 +125,7 @@
   text-align: right;
 }
 
-.environment-context__header-meta {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--oct-space-2);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Subagents inside Running: active agents first, then Previous agents with
+/* Subagents inside Session: active agents first, then Previous agents with
    their run times behind "Show N more". */
 .environment-subagents {
   display: grid;
@@ -369,7 +379,7 @@
    size. The row and its "…" are siblings; the row takes the room the "…"
    leaves. */
 .environment-thread-prs {
-  --environment-thread-pr-h: 44px;
+  --environment-thread-pr-h: 52px;
 
   container: environment-thread-prs / inline-size;
   display: grid;

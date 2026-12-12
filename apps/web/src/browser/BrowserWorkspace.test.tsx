@@ -356,24 +356,14 @@ describe("BrowserWorkspace", () => {
     );
   });
 
-  it("draws the address field with the control corner and a quiet recessed fill, and no pill", () => {
+  it("gives the address and page tabs separate rows while preserving the address width floor", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const field = styles.match(/\.browser-workspace__field \{([^}]*)\}/)?.[1] ?? "";
 
-    expect(field).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
-    expect(field).toMatch(/border:\s*1px solid transparent/);
-    expect(field).toMatch(/background:\s*var\(--oct-fill-4\)/);
+    expect(styles).toMatch(/\.browser-workspace__chrome \{[^}]*height:\s*44px/);
+    expect(styles).toMatch(/\.browser-page-row > \.panel-tabs \{[^}]*height:\s*36px/);
     expect(field).toMatch(/min-width:\s*120px/);
-    for (const selector of [
-      ".browser-workspace__chrome",
-      ".browser-workspace__field",
-      ".browser-workspace__status",
-      ".browser-workspace__mark",
-    ]) {
-      const rule = styles.match(new RegExp(`${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1];
-      expect(rule, selector).toBeDefined();
-      expect(rule).not.toMatch(/radius-pill/);
-    }
+    expect(field).toMatch(/height:\s*32px/);
   });
 
   it("reattaches the authoritative current thread context without renderer-local identity", async () => {
@@ -3302,6 +3292,8 @@ describe("BrowserWorkspace", () => {
         control.getAttribute("aria-label"),
       );
       const profile = order.findIndex((name) => name?.startsWith("Browser profile") === true);
+      const navigation = within(row).getByRole("group", { name: "Page navigation" });
+      expect(within(navigation).getAllByRole("button")).toHaveLength(3);
       // Keyboard order is the visual order: history, the address, Take over, the
       // profile icon, then the more menu.
       expect(order.slice(0, 4)).toEqual(["Back", "Forward", "Reload", "Browser URL"]);
@@ -3344,7 +3336,7 @@ describe("BrowserWorkspace", () => {
     });
 
     it("moves the status and Take over into the more menu when the row is too narrow for the address beside them", async () => {
-      const restore = widthOfToolbar(300);
+      const restore = widthOfToolbar(314);
       try {
         await renderHeadless(holdingClient());
         expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();

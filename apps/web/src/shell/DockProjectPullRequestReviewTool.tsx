@@ -50,7 +50,7 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly refresh: (
     command: CodeProjectPullRequestDetailRefreshCommand,
   ) => Promise<CodeProjectPullRequestDetailView>;
-  /** `page` is the wide reading pane; `side-panel` is the same reading view in one column. */
+  /** The page and side panel share a reading layout that adapts to the pane width. */
   readonly layout?: "dock" | "page" | "side-panel";
   /**
    * The Project's GitHub host, for the link shown before the detail loads.
