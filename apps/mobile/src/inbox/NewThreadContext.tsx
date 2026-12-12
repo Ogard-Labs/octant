@@ -236,6 +236,24 @@ const HOME_TYPED_SCOPE = "mobile-home";
 /** Sentinel id for starting a Work thread with its own host-created scratch folder. */
 export const NO_PROJECT_OPTION_ID = "__octant_no_project__";
 
+function normalizedRepositoryIdentity(repo: string, host?: string): string | undefined {
+  const parts = repo
+    .trim()
+    .toLowerCase()
+    .split("/")
+    .filter((part) => part.length > 0);
+  if (parts.length === 3) {
+    return `${parts[0]}/${parts[1]}/${parts[2]}`;
+  }
+  if (parts.length === 2) {
+    const normalizedHost = host?.trim().toLowerCase();
+    const resolvedHost =
+      normalizedHost !== undefined && normalizedHost.length > 0 ? normalizedHost : "github.com";
+    return `${resolvedHost}/${parts[0]}/${parts[1]}`;
+  }
+  return undefined;
+}
+
 export function useNewThread(): NewThread {
   const value = useContext(Context);
   if (value === undefined) throw new Error("New threads start inside NewThreadProvider.");
@@ -1114,13 +1132,28 @@ export function NewThreadProvider(props: {
             setWorkProjectId(next.projectId);
           }
         } else if (next.repo !== undefined && next.mode === "code") {
-          const targetRepo = next.repo.toLowerCase();
-          const matched = codeProjects.find(
-            (project) =>
-              project.connectedRepository?.toLowerCase() === targetRepo ||
-              project.name.toLowerCase() === targetRepo,
-          );
-          if (matched !== undefined) setCodeProjectId(matched.projectId);
+          const targetIdentity = normalizedRepositoryIdentity(next.repo);
+          const targetRaw = next.repo.trim().toLowerCase();
+          const matched = codeProjects.find((project) => {
+            if (project.connectedRepository !== undefined && targetIdentity !== undefined) {
+              return (
+                normalizedRepositoryIdentity(
+                  project.connectedRepository,
+                  project.connectedRepositoryHost,
+                ) === targetIdentity
+              );
+            }
+            return project.name.trim().toLowerCase() === targetRaw;
+          });
+          if (matched !== undefined) {
+            setCodeProjectId(matched.projectId);
+          } else if (codeProjects.length > 0) {
+            const missingRepo =
+              "This computer has no Code Project connected to that repository, so check the selected Project before starting.";
+            setDraftNotice((existing) =>
+              existing === undefined ? missingRepo : `${existing} ${missingRepo}`,
+            );
+          }
         }
         next = { ...next, projectId: undefined, repo: undefined };
         changed = true;

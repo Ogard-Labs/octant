@@ -11,6 +11,7 @@ import { NewThreadProvider, useNewThread, useNewThreadPage } from "./NewThreadCo
 
 const projectAId = "20000000-0000-4000-8000-000000000021";
 const projectBId = "20000000-0000-4000-8000-000000000022";
+const projectEnterpriseId = "20000000-0000-4000-8000-000000000023";
 
 const {
   listInbox,
@@ -36,6 +37,12 @@ const {
       projectId: "20000000-0000-4000-8000-000000000022",
       name: "Beta",
       connectedRepository: "ogard-labs/beta",
+    },
+    {
+      projectId: "20000000-0000-4000-8000-000000000023",
+      name: "Beta Enterprise",
+      connectedRepository: "ogard-labs/beta",
+      connectedRepositoryHost: "github.example.com",
     },
   ]),
   workProjects: vi.fn(async () => []),
@@ -914,5 +921,73 @@ describe("prompt links in NewThreadContext", () => {
     });
     expect(page?.pendingPromptLink).toBeUndefined();
     expect(page?.selectedProjectId).toBe(projectBId);
+  });
+
+  it("matches Code repository link hints by forge host and warns when no Project matches", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+
+    // Host-qualified enterprise repo selects the matching enterprise Project, not github.com's Beta.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Inspect enterprise build",
+        removedHiddenChars: 0,
+        repo: "github.example.com/ogard-labs/beta",
+      });
+    });
+    expect(page?.selectedProjectId).toBe(projectEnterpriseId);
+    expect(page?.draftNotice).toBeUndefined();
+
+    // Unqualified owner/name defaults to github.com and selects Beta rather than the enterprise clone.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Inspect enterprise build",
+        removedHiddenChars: 0,
+        repo: "ogard-labs/beta",
+      });
+    });
+    expect(page?.selectedProjectId).toBe(projectBId);
+
+    // Explicit github.com host matches the default-host Project too.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Inspect enterprise build",
+        removedHiddenChars: 0,
+        repo: "github.com/ogard-labs/alpha",
+      });
+    });
+    expect(page?.selectedProjectId).toBe(projectAId);
+
+    // Unmatched host warns clearly instead of silently keeping an unrelated Project.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Inspect enterprise build",
+        removedHiddenChars: 0,
+        repo: "git.other.example/ogard-labs/beta",
+      });
+    });
+    expect(page?.draftNotice).toContain("no Code Project connected to that repository");
   });
 });
