@@ -465,6 +465,10 @@ export type ShellActions = {
   readonly runDockToolMenu: (surface: RightUtilityDockSurfaceId, value: string) => void;
   /** Takes a tool from the bottom panel back to the side panel, as a tab in front. */
   readonly moveBottomToolToSide: (surface: RightUtilityDockSurfaceId) => void;
+  /** Hides the side panel's Browser without closing its session and reveals the live PiP card. */
+  readonly minimizeBrowserToPictureInPicture: () => void;
+  /** Hides the bottom panel's Browser without closing its session and reveals the live PiP card. */
+  readonly minimizeBottomBrowserToPictureInPicture: () => void;
   readonly toggleDockTool: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
   /** A tool button in a pane's header; see `PaneDockTools`. */
   readonly pressPaneDockTool: (

@@ -536,6 +536,9 @@ export class GitMutationPort {
         "-C",
         input.checkoutRoot,
         ...identity.config.flatMap((entry) => ["-c", entry] as const),
+        ...(!this.#onServer && this.#confinement.platform === "win32"
+          ? ["-c", "maintenance.auto=false"]
+          : []),
         "commit",
         "--message",
         input.message,

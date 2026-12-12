@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -94,5 +94,33 @@ describe("BottomUtilityPanel", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
     await user.click(screen.getByRole("tab", { name: "Terminal" }));
     expect(onOpenTool).toHaveBeenCalledWith("terminal");
+  });
+
+  it("offers Minimize to picture-in-picture on the Browser tab without closing it", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onMinimizeBrowser = vi.fn();
+    render(
+      <BottomUtilityPanel
+        activeSurface={browser}
+        content={<p>Live Browser</p>}
+        height={260}
+        launchableSurfaces={[terminal]}
+        onClose={onClose}
+        onCommitHeight={vi.fn()}
+        onMinimizeBrowser={onMinimizeBrowser}
+        onMoveToSide={vi.fn()}
+        onOpenTool={vi.fn()}
+        onPreviewHeight={vi.fn()}
+        tabs={[terminal, browser]}
+      />,
+    );
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "Browser" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Minimize to picture-in-picture" }),
+    );
+    expect(onMinimizeBrowser).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

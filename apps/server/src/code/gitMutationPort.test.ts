@@ -40,6 +40,31 @@ function confinedOptions() {
 }
 
 describe("GitMutationPort", () => {
+  it("makes a Windows host commit without starting automatic maintenance or changing repository config", async () => {
+    const repository = createRepository(temporaryDirectory());
+    writeFileSync(join(repository, "noted.txt"), "noted\n");
+    git(repository, "add", "--", "noted.txt");
+    git(repository, "config", "maintenance.auto", "true");
+    const launch = vi.fn(liveExecFile);
+    const port = new GitMutationPort(
+      { execFile: launch, pathExists: async (path) => existsSync(path) },
+      { ...confinedOptions(), platform: "win32" },
+    );
+
+    await expect(
+      port.commit({
+        checkoutRoot: repository,
+        message: "Record the note",
+        stagedSummary: [{ path: "noted.txt", index: "A", worktree: " " }],
+      }),
+    ).resolves.toMatchObject({ status: "applied" });
+    expect(launch.mock.calls.find(([, args]) => args.includes("commit"))?.[1]).toContain(
+      "maintenance.auto=false",
+    );
+    expect(gitOutput(repository, "log", "-1", "--format=%s").trim()).toBe("Record the note");
+    expect(gitOutput(repository, "config", "--get", "maintenance.auto").trim()).toBe("true");
+  });
+
   it("stages only listed paths, commits the exact message, and pushes a confirmed refspec", async () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);

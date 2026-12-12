@@ -2180,8 +2180,9 @@ Rationale for registering `transcribe` in the host (maintainer decision,
 2026-11-21): it is host-owned for the same reason. It reads a confined file
 under the turn's folder behind the host's secret guard, asks through the
 host's consent and offer service, and sends audio only to the Voice endpoint
-the host routes to; the public Code-tool port carries none of those. A public
-media-tool port is a seam extension of its own, deferred to a follow-up
+the host routes to; the public Code-tool port carries none of those. Both
+built-in and installed third-party media tools now compose through the public
+`MediaToolHostPort` seam while those checks remain host-owned
 ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 
 - **Spend.** Each describe is admitted under the thread's and its Project's

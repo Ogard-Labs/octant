@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -790,7 +798,7 @@ describe("createImageAgentTools", () => {
     const webIcons = ["favicon-16.png", "favicon-32.png", "apple-touch-icon.png"];
     /** A real folder and the host's own confined check and write, with a stand-in resizer. */
     function iconSetFolder(posture: "refuse" | "ask" | "allow") {
-      const root = mkdtempSync(join(tmpdir(), "octant-icon-set-"));
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-icon-set-")));
       folders.push(root);
       const write = vi.fn((relativePath: string, bytes: Uint8Array) =>
         saveGeneratedImageUnder({ root, relativePath, bytes }),

@@ -227,7 +227,8 @@ export function inspectExtensionPackage(
       const runsAsModule =
         component.kind === "provider-driver" ||
         component.kind === "canvas-export-target" ||
-        component.kind === "cloud-machine-target";
+        component.kind === "cloud-machine-target" ||
+        component.kind === "media-tool";
       if (entry === undefined || (entry.executable === true) === runsAsModule) {
         fail("entry-point-missing", "Declared package entry point is unavailable.");
       }

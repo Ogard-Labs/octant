@@ -1,4 +1,7 @@
 import {
+  GITHUB_CLONE_AGGREGATE_TYPE,
+  GITHUB_CLONE_REQUESTED,
+  GITHUB_CLONE_TRANSITIONED,
   decodeGithubCloneOperation,
   decodeGithubCloneRequested,
   decodeGithubCloneTransitioned,
@@ -9,9 +12,7 @@ import {
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 
-export const GITHUB_CLONE_AGGREGATE_TYPE = "github-clone";
-export const GITHUB_CLONE_REQUESTED = "github.clone-requested@1";
-export const GITHUB_CLONE_TRANSITIONED = "github.clone-transitioned@1";
+export { GITHUB_CLONE_AGGREGATE_TYPE, GITHUB_CLONE_REQUESTED, GITHUB_CLONE_TRANSITIONED };
 
 const ACTIVE_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
   "awaiting-confirmation",

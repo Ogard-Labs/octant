@@ -1128,9 +1128,12 @@ in front, at the bar's end.
 
 **A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
 offers, where each applies: **Open to the side**, **Show alone** (a tab on
-screen in a split), **Move to bottom panel**, **Move tab left**, **Move tab
+screen in a split), **Move to bottom panel**, **Minimize to picture-in-picture**
+(Browser tab only), **Move tab left**, **Move tab
 right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
-panel**, and its **Close Browser** closes every page at once, with no question,
+panel**, its **Minimize to picture-in-picture** hides the Browser from the panel
+without ending its session and shows the thread's live picture-in-picture card
+immediately, and its **Close Browser** closes every page at once, with no question,
 each page's context ending as a page's close always did. A middle press or Delete
 on a tab closes it as its close does, and closing the tab that held the keyboard hands it to the tab now
 in front, else to the +. A tab dragged along the bar marks the place it would

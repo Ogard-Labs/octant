@@ -14,11 +14,19 @@ import {
   isToolAllowedByAllowlist,
   type GithubAgentReadOperation,
 } from "@octant/domain";
-import type {
-  ExternalContentIngestionResult,
-  ExternalContentIngestionStore,
-} from "../context/externalContentIngestionStore";
+import type { ContentProvenance } from "@octant/contracts";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
+
+/** Narrow port for journaling outside-content ingestion on GitHub reads. */
+export interface GithubExternalContentIngestionPort {
+  record(input: {
+    readonly threadId: string;
+    readonly provenance: ContentProvenance;
+    readonly contentReference: string;
+    readonly correlationId: string;
+    readonly authorized: boolean;
+  }): { readonly kind: "recorded" | "already-recorded" | "ignored" | "refused" };
+}
 
 const MAX_TOOL_INPUT_BYTES = 4 * 1024;
 /** Agent pages stay small; providers iterate with cursors instead. */
@@ -179,20 +187,24 @@ export interface GithubReadToolContext {
 export class GithubReadToolService {
   readonly #catalogue: CatalogueReadPort;
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-  readonly #ingestion: Pick<ExternalContentIngestionStore, "record">;
+  readonly #ingestion: GithubExternalContentIngestionPort;
   readonly #uuid: () => string;
+  readonly #isEffective: (() => boolean) | undefined;
   #projectHost: ((projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>) | undefined;
 
   constructor(options: {
     readonly catalogue: CatalogueReadPort;
     readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-    readonly ingestion: Pick<ExternalContentIngestionStore, "record">;
+    readonly ingestion: GithubExternalContentIngestionPort;
     readonly uuid?: () => string;
+    /** Whether the bundled GitHub plugin is switched on; absent means on. */
+    readonly isEffective?: () => boolean;
   }) {
     this.#catalogue = options.catalogue;
     this.#snapshot = options.snapshot;
     this.#ingestion = options.ingestion;
     this.#uuid = options.uuid ?? randomUUID;
+    this.#isEffective = options.isEffective;
   }
 
   /**
@@ -223,6 +235,7 @@ export class GithubReadToolService {
         : [],
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return failure("tool-interrupted");
+        if (this.#isEffective?.() === false) return failure("tool-unavailable");
         if (name !== GITHUB_READ_TOOL_NAME) return failure("tool-unavailable");
         // Identity first: a stale binding must not surface as a profile
         // refusal, and malformed input must not beat either check.
@@ -242,6 +255,7 @@ export class GithubReadToolService {
           status: "host",
           host: "github.com",
         };
+        if (this.#isEffective?.() === false) return failure("tool-unavailable");
         // A Project on a host nobody is signed in to reads and writes nothing,
         // and never a same-named github.com repository in its place.
         if (forgeHost.status === "signed-out") {
@@ -271,13 +285,15 @@ export class GithubReadToolService {
               });
             return { result: { operation: "linked", issues: items }, isError: false };
           }
+          const writeSnapshot = await this.#snapshot(signal ?? new AbortController().signal);
+          if (this.#isEffective?.() === false) return failure("tool-unavailable");
           const writeDecision = decideGithubAgentRead({
             operation: "issues-read",
             mode: "code",
             threadLifecycle: current?.lifecycle ?? "missing",
             threadAuthority: threadAuthority(context.thread, current),
             projectRepository: boundRepository(current ?? context.thread),
-            snapshot: await this.#snapshot(signal ?? new AbortController().signal),
+            snapshot: writeSnapshot,
             snapshotFreshness: "fresh",
             providerToolPolicy: "allowed",
             repositoryHost,
@@ -338,6 +354,7 @@ export class GithubReadToolService {
         const input = parseGithubReadInput(inputJson);
         if (input === undefined) return failure("invalid-github-input");
         const snapshot = await this.#snapshot(signal ?? new AbortController().signal);
+        if (this.#isEffective?.() === false) return failure("tool-unavailable");
         const decision = decideGithubAgentRead({
           operation: operationCapability(input.operation),
           mode: "code",
@@ -358,6 +375,7 @@ export class GithubReadToolService {
           repositoryHost === "github.com"
             ? await this.#catalogue.read(request, readSignal)
             : await this.#catalogue.read(request, readSignal, { host: repositoryHost });
+        if (this.#isEffective?.() === false) return failure("tool-unavailable");
         if (response.kind === "unavailable") {
           return {
             result: {
@@ -682,12 +700,12 @@ const GITHUB_READ_SOURCE_LABEL = {
 } as const;
 
 function recordGithubReadIngestion(input: {
-  readonly ingestion: Pick<ExternalContentIngestionStore, "record">;
+  readonly ingestion: GithubExternalContentIngestionPort;
   readonly uuid: () => string;
   readonly threadId: string;
   readonly sourceLabel: string;
   readonly contentReference: string;
-}): ExternalContentIngestionResult {
+}): ReturnType<GithubExternalContentIngestionPort["record"]> {
   return input.ingestion.record({
     threadId: input.threadId,
     provenance: { origin: "tool-result", sourceLabel: input.sourceLabel },

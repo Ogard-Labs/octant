@@ -27,6 +27,8 @@ export interface BottomUtilityPanelProps {
   readonly onOpenTool: (surface: RightUtilityDockSurfaceId) => void;
   /** Takes a tool back to the side panel; its tab's menu offers it. */
   readonly onMoveToSide?: (surface: RightUtilityDockSurfaceId) => void;
+  /** Minimizes the Browser from the bottom panel into the thread's live picture-in-picture card. */
+  readonly onMinimizeBrowser?: () => void;
   readonly activeSurface: RightUtilityDockSurfaceDescriptor;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly launchableSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
@@ -122,14 +124,25 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
         <div className="bottom-utility-panel__tabs">
           <DockToolStrip
             active={props.activeSurface.id}
-            {...(props.onMoveToSide === undefined
+            {...(props.onMoveToSide === undefined && props.onMinimizeBrowser === undefined
               ? {}
               : {
-                  menuFor: () => [{ value: "to-side", label: "Move to side panel" }],
+                  menuFor: (tabId: string) => {
+                    const items: Array<{ readonly value: string; readonly label: string }> = [];
+                    if (props.onMoveToSide !== undefined) {
+                      items.push({ value: "to-side", label: "Move to side panel" });
+                    }
+                    if (tabId === "browser" && props.onMinimizeBrowser !== undefined) {
+                      items.push({ value: "minimize", label: "Minimize to picture-in-picture" });
+                    }
+                    return items;
+                  },
                   onMenuAction: (tabId: string, value: string) => {
                     const surface = props.tabs.find((tab) => tab.id === tabId);
                     if (value === "to-side" && surface !== undefined) {
                       props.onMoveToSide?.(surface.id);
+                    } else if (value === "minimize" && surface?.id === "browser") {
+                      props.onMinimizeBrowser?.();
                     }
                   },
                 })}

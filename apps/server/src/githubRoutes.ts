@@ -3,13 +3,13 @@ import {
   decodeGithubCatalogueReadRequest,
   decodeGithubRecentRepositoryCommand,
   type GithubAuthenticationCommand,
+  type GithubAuthenticationSnapshot,
   type GithubCatalogueReadRequest,
   type GithubCatalogueReadResponse,
   type GithubProfileList,
   type GithubRecentRepositoryCommand,
 } from "@octant/contracts";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
-import type { GithubCapabilityService } from "./github/githubCapabilityService";
 import { resolvePrincipalRouteContext } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -23,7 +23,12 @@ const ROUTES = new Set([
   "/api/github/catalogue/recents",
 ]);
 
-interface GithubCapabilityRoutePort extends Pick<GithubCapabilityService, "snapshot" | "execute"> {
+interface GithubCapabilityRoutePort {
+  snapshot(signal: AbortSignal): Promise<GithubAuthenticationSnapshot>;
+  execute(
+    command: GithubAuthenticationCommand,
+    signal: AbortSignal,
+  ): Promise<GithubAuthenticationSnapshot>;
   readonly profiles?: (signal: AbortSignal) => Promise<GithubProfileList>;
 }
 

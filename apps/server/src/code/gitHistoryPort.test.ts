@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeGitHistoryQuery } from "@octant/contracts/git-history";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
@@ -34,13 +35,19 @@ function commit(root: string, subject: string) {
   git(root, "commit", "-qm", subject);
   return git(root, "rev-parse", "HEAD");
 }
-const port = () => {
+const port = (platform?: NodeJS.Platform, launches?: Array<ReadonlyArray<string>>) => {
   const sandbox = createFakeSandboxConfinement();
   directories.push(sandbox.root);
   return new GitHistoryPort({
-    confinement: sandbox.confinement,
+    confinement: {
+      prepare: (input) => {
+        launches?.push(input.args);
+        return sandbox.confinement.prepare(input);
+      },
+    },
     temporaryDirectory: sandbox.temporaryDirectory,
     gitExecutable: "/usr/bin/git",
+    ...(platform === undefined ? {} : { platform }),
   });
 };
 afterEach(() => {
@@ -48,6 +55,27 @@ afterEach(() => {
 });
 
 describe("local Git history", () => {
+  it("saves a Windows history launch while keeping unborn and shallow checkout results", async () => {
+    const root = repository();
+    const baseline = port("darwin");
+    const launches: Array<ReadonlyArray<string>> = [];
+    const windows = port("win32", launches);
+    const history = decodeGitHistoryQuery({ kind: "history", ...scope });
+    expect(await windows.read(root, history)).toEqual(await baseline.read(root, history));
+
+    commit(root, "First note");
+    const tip = commit(root, "Second note");
+    const clone = mkdtempSync(join(tmpdir(), "octant-shallow-history-"));
+    directories.push(clone);
+    execFileSync("git", ["-C", root, "clone", "-q", "--depth=1", pathToFileURL(root).href, clone]);
+    git(clone, "checkout", "--detach", "-q");
+    launches.length = 0;
+    const result = await windows.read(clone, history);
+    expect(result).toEqual(await baseline.read(clone, history));
+    expect(result).toMatchObject({ status: "history", head: tip, branch: null, shallow: true });
+    expect(launches.filter((args) => args.includes("rev-parse"))).toHaveLength(1);
+  });
+
   it("pages from immutable tips while new commits arrive without changing the checkout", async () => {
     const root = repository();
     // Import the page-sized fixture in one Git process. Hundreds of separate

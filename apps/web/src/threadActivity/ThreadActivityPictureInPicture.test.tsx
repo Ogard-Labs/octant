@@ -13,6 +13,7 @@ import {
   agentBrowserCardContext,
   dismissLiveBrowserCard,
   resetBrowserCardActivityForTests,
+  restoreBrowserCard,
 } from "./browserCardActivity";
 
 afterEach(resetBrowserCardActivityForTests);
@@ -353,7 +354,7 @@ describe("ThreadActivityPictureInPicture", () => {
     expect(onOpenSecond).toHaveBeenCalledOnce();
   });
 
-  it("tells the dock about a live Browser session and whether the Browser is in sight, and asks the host for no picture", async () => {
+  it("renders a live Browser picture-in-picture card while out of sight and stops polling pictures when visible or dismissed", async () => {
     const hiddenSession = "33000000-0000-4000-8000-000000000009";
     const browser = {
       inspectThread: vi.fn(async () => browserSnapshot(threadId, hiddenSession)),
@@ -371,23 +372,32 @@ describe("ThreadActivityPictureInPicture", () => {
 
     const { rerender, unmount } = render(ui(false));
     await waitFor(() => expect(agentBrowserCardContext(threadId)).toBe(hiddenSession));
-    expect(browser.inspectThread).toHaveBeenCalledWith(
-      { threadId, freshPicture: false },
-      expect.any(AbortSignal),
-    );
-    expect(screen.queryByRole("group", { name: "Browser preview" })).not.toBeInTheDocument();
+    expect(browser.inspectThread).toHaveBeenCalledWith({ threadId }, expect.any(AbortSignal));
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    expect(preview).toBeVisible();
+    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+    expect(within(preview).getByText("Example")).toBeVisible();
+    expect(within(preview).getByText("example.com")).toBeVisible();
 
     rerender(ui(true));
     await waitFor(() => expect(agentBrowserCardContext(threadId)).toBeUndefined());
+    expect(screen.queryByRole("group", { name: "Browser preview" })).not.toBeInTheDocument();
+    expect(browser.inspectThread).toHaveBeenLastCalledWith(
+      { threadId, freshPicture: false },
+      expect.any(AbortSignal),
+    );
+
     rerender(ui(false));
     await waitFor(() => expect(agentBrowserCardContext(threadId)).toBe(hiddenSession));
+    expect(await screen.findByRole("group", { name: "Browser preview" })).toBeVisible();
 
-    // A card the person closed stays closed after the pane remounts.
+    // A preview the person dismissed stays dismissed after the pane remounts.
     dismissLiveBrowserCard(threadId);
     unmount();
     render(ui(false));
     await waitFor(() => expect(browser.inspectThread).toHaveBeenCalled());
     expect(agentBrowserCardContext(threadId)).toBeUndefined();
+    expect(screen.queryByRole("group", { name: "Browser preview" })).not.toBeInTheDocument();
   });
 
   it("filters Computer Use to the exact thread and keeps approval and stop visible", async () => {
@@ -714,7 +724,7 @@ describe("Browser activity", () => {
     } as unknown as BrowserAutomationClient;
   }
 
-  it("asks the host for no picture, whether or not the Browser is on screen", async () => {
+  it("polls no pictures and renders no Browser preview while the Browser tab is already on screen", async () => {
     const browser = liveBrowser("34000000-0000-4000-8000-000000000001");
     renderPreview(browser, { browserVisible: true });
 
@@ -723,6 +733,224 @@ describe("Browser activity", () => {
     expect(browser.inspectThread).toHaveBeenCalledWith(
       { threadId, freshPicture: false },
       expect.any(AbortSignal),
+    );
+  });
+
+  it("opens the Browser in the side panel from the thumbnail or Open button", async () => {
+    const user = userEvent.setup();
+    const onShowBrowser = vi.fn();
+    const browser = liveBrowser("34000000-0000-4000-8000-000000000002");
+    renderPreview(browser, { browserVisible: false, onShowBrowser });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await user.click(
+      within(preview).getByRole("button", { name: "Open Browser in side panel: Example" }),
+    );
+    expect(onShowBrowser).toHaveBeenCalledTimes(1);
+
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    expect(onShowBrowser).toHaveBeenCalledTimes(2);
+  });
+
+  it("collapses to a compact floating pill without polling pictures, then expands again", async () => {
+    const user = userEvent.setup();
+    const browser = liveBrowser("34000000-0000-4000-8000-000000000003");
+    renderPreview(browser, { browserVisible: false });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    expect(preview).not.toHaveAttribute("data-collapsed");
+    expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal));
+
+    await user.click(within(preview).getByRole("button", { name: "Collapse Browser preview" }));
+    const pill = await screen.findByRole("group", { name: "Browser preview" });
+    expect(pill).toHaveAttribute("data-collapsed", "true");
+    expect(pill.querySelector("img")).toBeNull();
+    expect(within(pill).getByText("Example")).toBeVisible();
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith(
+        { threadId, freshPicture: false },
+        expect.any(AbortSignal),
+      ),
+    );
+
+    await user.click(within(pill).getByRole("button", { name: "Expand Browser preview: Example" }));
+    const expanded = await screen.findByRole("group", { name: "Browser preview" });
+    expect(expanded).not.toHaveAttribute("data-collapsed");
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal)),
+    );
+  });
+
+  it("dismisses the Browser preview without stopping the session, and restores it expanded on minimize", async () => {
+    const user = userEvent.setup();
+    const stop = vi.fn();
+    const browser = {
+      inspectThread: vi.fn(async () =>
+        browserSnapshot(threadId, "34000000-0000-4000-8000-000000000004"),
+      ),
+      stop,
+    } as unknown as BrowserAutomationClient;
+    renderPreview(browser, { browserVisible: false });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await user.click(within(preview).getByRole("button", { name: "Collapse Browser preview" }));
+    await user.click(
+      within(await screen.findByRole("group", { name: "Browser preview" })).getByRole("button", {
+        name: "Dismiss Browser preview",
+      }),
+    );
+
+    expect(screen.queryByRole("group", { name: "Browser preview" })).not.toBeInTheDocument();
+    expect(stop).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith(
+        { threadId, freshPicture: false },
+        expect.any(AbortSignal),
+      ),
+    );
+
+    act(() => restoreBrowserCard(threadId));
+    const restored = await screen.findByRole("group", { name: "Browser preview" });
+    expect(restored).toBeVisible();
+    expect(restored).not.toHaveAttribute("data-collapsed");
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal)),
+    );
+  });
+
+  it("stacks the live Browser preview cleanly alongside a Computer Use approval card", async () => {
+    const user = userEvent.setup();
+    const waiting = computerSession(threadId, "waiting-for-approval");
+    const computerUse = {
+      list: vi.fn(async () => [waiting]),
+      decide: vi.fn(async () => waiting),
+      stop: vi.fn(async () => waiting),
+    } as unknown as ComputerUseClient;
+    const browser = liveBrowser("34000000-0000-4000-8000-000000000005");
+
+    renderPreview(browser, { browserVisible: false, computerUseClient: computerUse });
+
+    const computerCard = await screen.findByRole("complementary", {
+      name: "Thread activity preview",
+    });
+    const browserCard = await screen.findByRole("group", { name: "Browser preview" });
+    expect(computerCard).toBeVisible();
+    expect(browserCard).toBeVisible();
+    expect(computerCard.parentElement).toBe(browserCard.parentElement);
+    expect(computerCard.parentElement).toHaveClass("thread-activity-pip-stack");
+
+    // Collapsing the Browser preview never hides the Computer Use approval card.
+    await user.click(within(browserCard).getByRole("button", { name: "Collapse Browser preview" }));
+    expect(screen.getByRole("heading", { name: "Allow computer access?" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Browser preview" })).toHaveAttribute(
+      "data-collapsed",
+      "true",
+    );
+  });
+
+  it("shows a calm placeholder when a live Browser session has no screenshot yet", async () => {
+    const snapshot = browserSnapshot(threadId, "34000000-0000-4000-8000-000000000006");
+    const withoutPicture: BrowserAutomationSnapshot = {
+      ...snapshot,
+      observation: {
+        ...snapshot.observation!,
+        screenshotDataUrl: undefined,
+      },
+    };
+    const browser = {
+      inspectThread: vi.fn(async () => withoutPicture),
+    } as unknown as BrowserAutomationClient;
+
+    renderPreview(browser, { browserVisible: false });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    expect(preview.querySelector("img")).toBeNull();
+    expect(within(preview).getByText("Live session active")).toBeVisible();
+  });
+
+  it("prefers the desktop native preview when available and pauses server screenshot polling", async () => {
+    const sessionId = "34000000-0000-4000-8000-000000000007";
+    const capture = vi.fn(async () => "data:image/png;base64,NATIVE");
+    const browser = liveBrowser(sessionId);
+
+    renderPreview(browser, {
+      browserVisible: false,
+      hostBridge: { captureBrowserSurfacePreview: capture },
+      previewIntervalMs: 60_000,
+    });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await waitFor(() => expect(capture).toHaveBeenCalledWith({ contextId: sessionId, threadId }));
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,NATIVE"),
+    );
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith(
+        { threadId, freshPicture: false },
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("clears the stale native preview and resumes server screenshot polling after repeated native capture failures", async () => {
+    const sessionId = "34000000-0000-4000-8000-000000000008";
+    const capture = vi
+      .fn<() => Promise<string | undefined>>()
+      .mockResolvedValueOnce("data:image/png;base64,NATIVE")
+      .mockRejectedValue(new Error("capture unavailable"));
+    const browser = liveBrowser(sessionId);
+
+    renderPreview(browser, {
+      browserVisible: false,
+      hostBridge: { captureBrowserSurfacePreview: capture },
+      previewIntervalMs: 15,
+      pollIntervalMs: 25,
+    });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,NATIVE"),
+    );
+
+    // After three consecutive native capture rejections, the native timer stops,
+    // the stale native frame is cleared, and server screenshot polling resumes.
+    await waitFor(() => expect(capture.mock.calls.length).toBeGreaterThanOrEqual(4));
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID"),
+    );
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal)),
+    );
+  });
+
+  it("clears the stale native preview and resumes server screenshot polling after repeated empty native captures", async () => {
+    const sessionId = "34000000-0000-4000-8000-000000000010";
+    const capture = vi
+      .fn<() => Promise<string | undefined>>()
+      .mockResolvedValueOnce("data:image/png;base64,NATIVE")
+      .mockResolvedValue(undefined);
+    const browser = liveBrowser(sessionId);
+
+    renderPreview(browser, {
+      browserVisible: false,
+      hostBridge: { captureBrowserSurfacePreview: capture },
+      previewIntervalMs: 15,
+      pollIntervalMs: 25,
+    });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,NATIVE"),
+    );
+
+    // After three consecutive empty native captures, the stale native frame clears
+    // and server screenshot polling resumes without requiring an IPC rejection.
+    await waitFor(() => expect(capture.mock.calls.length).toBeGreaterThanOrEqual(4));
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID"),
+    );
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal)),
     );
   });
 

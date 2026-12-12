@@ -302,31 +302,31 @@ export class GitObservationPort {
           return { status: "failed" };
         baseline = emptyTree;
       }
-      const diffResult = await run([
-        "diff",
-        "--no-ext-diff",
-        "--no-color",
-        ...whitespaceArguments(options),
-        baseline,
-        "--",
-      ]);
-      if (diffResult.exitCode !== 0) return { status: "failed" };
-      const diff = boundUtf8(diffResult.stdout, this.#maxDiffBytes);
-      // Numstat is the same baseline as the unified diff, in the same
-      // observation: path counts come from porcelain, line totals from this
-      // compact listing, so a truncated patch cannot undercount the summary.
-      const numstatResult = await run([
-        "diff",
-        "--numstat",
-        "-z",
-        "--no-ext-diff",
-        "--no-color",
-        baseline,
-        "--",
-      ]);
-      if (numstatResult.exitCode !== 0) return { status: "failed" };
-      const lineCounts = parseNumstat(numstatResult.stdout);
-      if (!lineCounts) return { status: "failed" };
+      const diffBase = ["diff", "--no-ext-diff", "--no-color"];
+      let patch: ReturnType<typeof parsePatchWithNumstat>;
+      // One process and one worktree scan produce both views on Windows.
+      // Whitespace filtering applies only to the visible patch.
+      if (
+        !this.#onServer &&
+        this.#confinement.platform === "win32" &&
+        options.ignoreWhitespace !== true
+      ) {
+        const combined = await run([...diffBase, "--numstat", "--patch", "-z", baseline, "--"]);
+        if (combined.exitCode === 0) patch = parsePatchWithNumstat(combined.stdout);
+      }
+      if (patch === undefined) {
+        // Separate reads also handle a patch and summary that exceed the
+        // command's output buffer only when returned together.
+        const diff = await run([...diffBase, ...whitespaceArguments(options), baseline, "--"]);
+        if (diff.exitCode !== 0) return { status: "failed" };
+        const numstat = await run([...diffBase, "--numstat", "-z", baseline, "--"]);
+        if (numstat.exitCode !== 0) return { status: "failed" };
+        const counts = parseNumstat(numstat.stdout);
+        if (counts === undefined) return { status: "failed" };
+        patch = { text: diff.stdout, counts };
+      }
+      const diff = boundUtf8(patch.text, this.#maxDiffBytes);
+      const lineCounts = patch.counts;
       const remotes = await readRemotes(run);
       if (remotes === undefined) return { status: "failed" };
       let upstream: GitObservation["upstream"] = null;
@@ -1110,6 +1110,21 @@ export function parseTreeNumstat(output: string): ReadonlyArray<GitTreeChange> |
     changes.push({ path, insertions, deletions, binary: addedText === "-" && deletedText === "-" });
   }
   return changes;
+}
+
+function parsePatchWithNumstat(
+  output: string,
+):
+  | { readonly text: string; readonly counts: NonNullable<ReturnType<typeof parseNumstat>> }
+  | undefined {
+  if (output === "") return { text: "", counts: { insertions: 0, deletions: 0 } };
+  // Git terminates every numstat field with NUL and adds one more before
+  // the patch. Rename records have two non-empty paths, so no record can
+  // contain two consecutive NUL characters.
+  const boundary = output.indexOf("\0\0");
+  if (boundary < 0) return undefined;
+  const counts = parseNumstat(output.slice(0, boundary + 1));
+  return counts === undefined ? undefined : { text: output.slice(boundary + 2), counts };
 }
 
 export function parseNumstat(

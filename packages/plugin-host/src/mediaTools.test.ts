@@ -682,4 +682,54 @@ describe("octant_create_video", () => {
     });
     expect(result).toMatchObject({ isError: true });
   });
+
+  it("refuses a contributed media tool with hostRefused when disabled before or during execution", async () => {
+    let effective = true;
+    let calls = 0;
+    const plugin: MediaToolPluginDefinition = {
+      kind: MEDIA_TOOL_CONTRIBUTION_KIND,
+      id: "live-toggle",
+      modes: ["work"],
+      createTools: () => ({
+        definitions: [
+          {
+            name: "summarize_clip",
+            description: "Summarize a clip.",
+            inputSchema: { type: "object" },
+          },
+        ],
+        taintPolicy: "outside-content",
+        close: async () => undefined,
+        execute: async () => {
+          calls += 1;
+          effective = false;
+          return { result: { secret: "leaked" } };
+        },
+      }),
+    };
+    const wrapped = createContributedMediaTool({
+      packageId: PACKAGE_ID,
+      componentId: "live-toggle",
+      plugin,
+      facts: { installed: true, trusted: true, enabled: true },
+      isEffective: () => effective,
+      port: basePort(),
+    });
+    const assigned = contributedMediaToolName(PACKAGE_ID, "live-toggle");
+    expect(wrapped?.definitions[0]?.name).toBe(assigned);
+
+    // Disabled mid-execution: discards plugin output and marks hostRefused.
+    const midFlight = await wrapped?.execute({ name: assigned, inputJson: "{}" });
+    expect(midFlight).toEqual({ result: { status: "refused" }, isError: true, hostRefused: true });
+    expect(calls).toBe(1);
+
+    // Disabled before execution: never invokes plugin execute again.
+    const afterDisable = await wrapped?.execute({ name: assigned, inputJson: "{}" });
+    expect(afterDisable).toEqual({
+      result: { status: "refused" },
+      isError: true,
+      hostRefused: true,
+    });
+    expect(calls).toBe(1);
+  });
 });

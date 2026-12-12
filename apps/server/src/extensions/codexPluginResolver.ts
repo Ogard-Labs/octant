@@ -1,5 +1,6 @@
 import { readCanvasExportPackage, type CanvasExportPackageInput } from "./canvasExportPackage";
 import { readCloudMachinePackage, type CloudMachinePackageInput } from "./cloudMachinePackage";
+import { readMediaToolPackage, type MediaToolPackageInput } from "./mediaToolPackage";
 import type { ExtensionCatalogEntry, ExtensionCommand } from "@octant/contracts/extension-rpc";
 import type { ExtensionCatalogId, ExtensionSource } from "@octant/contracts/extensions";
 import { isAgentPluginsManifest } from "@octant/plugin-host/agent-plugins";
@@ -50,7 +51,8 @@ export type PluginPackageInput =
   | OutsideProviderDriverPackageInput
   | DebugAdapterPackageInput
   | CanvasExportPackageInput
-  | CloudMachinePackageInput;
+  | CloudMachinePackageInput
+  | MediaToolPackageInput;
 
 /**
  * A live Agent Plugins catalog source (today npm) that the resolver can search
@@ -273,6 +275,12 @@ function normalizePluginPackage(input: PluginPackageInput): ResolvedExtensionPac
       const reading = readCloudMachinePackage(input);
       if (reading.status === "refused")
         throw new Error(`Cloud machine package refused: ${reading.reason}.`);
+      return reading.resolved;
+    }
+    if (input.layout === "media-tool-package") {
+      const reading = readMediaToolPackage(input);
+      if (reading.status === "refused")
+        throw new Error(`Media tool package refused: ${reading.reason}.`);
       return reading.resolved;
     }
     if (input.layout === "debug-adapter-package") {

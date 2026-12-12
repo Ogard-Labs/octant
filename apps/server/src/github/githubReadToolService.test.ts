@@ -119,6 +119,7 @@ function setup(
     ingestion?: Pick<ExternalContentIngestionStore, "record">;
     issueUpdates?: GithubIssueUpdatePort;
     uuid?: () => string;
+    isEffective?: () => boolean;
   } = {},
 ) {
   const read = options.read ?? vi.fn(async () => issuePage);
@@ -127,6 +128,7 @@ function setup(
     snapshot: async () => options.snapshot ?? readySnapshot,
     ingestion: options.ingestion ?? defaultIngestion,
     ...(options.uuid === undefined ? {} : { uuid: options.uuid }),
+    ...(options.isEffective === undefined ? {} : { isEffective: options.isEffective }),
   });
   const toolSet = service.createToolSet({
     windowId: "window-1" as never,
@@ -844,6 +846,34 @@ describe("GithubReadToolService", () => {
     });
     const outcome = await execute(toolSet, { operation: "issues" });
     expect(outcome.isError).toBe(true);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("refuses tool execution when GitHub is switched off before or during a read", async () => {
+    let effective = false;
+    const record = vi.fn(() => ({
+      kind: "recorded" as const,
+      taint: { externalContentIngested: true, ingestedSources: ["github-issues"] },
+    }));
+    const read = vi.fn(async () => {
+      effective = false;
+      return issuePage;
+    });
+    const { toolSet } = setup({
+      read,
+      ingestion: { record },
+      isEffective: () => effective,
+    });
+
+    const disabledBefore = await execute(toolSet, { operation: "issues" });
+    expect(disabledBefore).toEqual({ result: { error: "tool-unavailable" }, isError: true });
+    expect(read).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+
+    effective = true;
+    const disabledMidFlight = await execute(toolSet, { operation: "issues" });
+    expect(disabledMidFlight).toEqual({ result: { error: "tool-unavailable" }, isError: true });
+    expect(read).toHaveBeenCalledTimes(1);
     expect(record).not.toHaveBeenCalled();
   });
 });

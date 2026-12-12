@@ -323,6 +323,7 @@ export const ExtensionComponentKind = Schema.Literals([
   "theme",
   "ground",
   "home-widget",
+  "media-tool",
 ]);
 export type ExtensionComponentKind = typeof ExtensionComponentKind.Type;
 export const ExtensionSkillName = Schema.Trimmed.check(
@@ -894,6 +895,106 @@ export const ExtensionMediaGenerationDeclaration = Schema.Union([
 ]);
 export type ExtensionMediaGenerationDeclaration = typeof ExtensionMediaGenerationDeclaration.Type;
 
+/**
+ * Which host-owned media sub-ports on `MediaToolHostPort` a `media-tool`
+ * component may call. The host grants no raw filesystem, shell, network, or
+ * credential handles; every media operation routes through these host ports.
+ */
+export const ExtensionMediaToolPortCapability = Schema.Literals([
+  "transcription",
+  "narration",
+  "image-description",
+  "image-generation",
+  "video-generation",
+]);
+export type ExtensionMediaToolPortCapability = typeof ExtensionMediaToolPortCapability.Type;
+
+export const MAX_EXTENSION_MEDIA_TOOL_INPUT_SCHEMA_BYTES = 16 * 1024;
+const MAX_MEDIA_TOOL_INPUT_SCHEMA_DEPTH = 16;
+
+export type ExtensionMediaToolSchemaValue =
+  | null
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<ExtensionMediaToolSchemaValue>
+  | { readonly [key: string]: ExtensionMediaToolSchemaValue };
+type MediaToolSchemaObject = { readonly [key: string]: ExtensionMediaToolSchemaValue };
+
+function isMediaToolSchemaValue(
+  value: unknown,
+  depth: number,
+): value is ExtensionMediaToolSchemaValue {
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || depth > MAX_MEDIA_TOOL_INPUT_SCHEMA_DEPTH) return false;
+  if (Array.isArray(value)) {
+    return value.every((entry) => isMediaToolSchemaValue(entry, depth + 1));
+  }
+  return isMediaToolSchemaObject(value, depth);
+}
+
+function isMediaToolSchemaObject(value: object, depth: number): value is MediaToolSchemaObject {
+  if (Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  return Reflect.ownKeys(value).every((key) => {
+    if (typeof key !== "string" || key === "__proto__") return false;
+    const descriptor = descriptors[key];
+    return (
+      descriptor !== undefined &&
+      "value" in descriptor &&
+      isMediaToolSchemaValue(descriptor.value, depth + 1)
+    );
+  });
+}
+
+function isExtensionMediaToolInputSchema(input: unknown): input is MediaToolSchemaObject {
+  if (typeof input !== "object" || input === null || !isMediaToolSchemaObject(input, 0)) {
+    return false;
+  }
+  if (input["type"] !== "object") return false;
+  const encoded = JSON.stringify(input);
+  return (
+    new TextEncoder().encode(encoded).byteLength <= MAX_EXTENSION_MEDIA_TOOL_INPUT_SCHEMA_BYTES
+  );
+}
+
+/** Bounded JSON Schema object (`type: "object"`, at most 16 KiB) describing a contributed media tool's input. */
+export const ExtensionMediaToolInputSchema = Schema.declare(isExtensionMediaToolInputSchema);
+export type ExtensionMediaToolInputSchema = typeof ExtensionMediaToolInputSchema.Type;
+
+/** One tool declared by a `media-tool` component; the host always rewrites `name` to a host-owned provider name. */
+export const ExtensionMediaToolDefinition = Schema.Struct({
+  name: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(64),
+    Schema.isPattern(/^[a-z][a-z0-9_-]{0,63}$/),
+  ),
+  description: boundedText(2048),
+  inputSchema: ExtensionMediaToolInputSchema,
+});
+export type ExtensionMediaToolDefinition = typeof ExtensionMediaToolDefinition.Type;
+
+/**
+ * Declaration for an out-of-process third-party `media-tool` component.
+ * Lists the exact host media capabilities the worker may invoke and the tool
+ * metadata the host exposes before spawning any worker code.
+ */
+export const ExtensionMediaToolDeclaration = Schema.Struct({
+  portCapabilities: Schema.Array(ExtensionMediaToolPortCapability).check(
+    Schema.isMaxLength(5),
+    Schema.makeFilter((values) => new Set(values).size === values.length),
+  ),
+  tools: Schema.Array(ExtensionMediaToolDefinition).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(8),
+    Schema.makeFilter((tools) => new Set(tools.map((tool) => tool.name)).size === tools.length),
+  ),
+});
+export type ExtensionMediaToolDeclaration = typeof ExtensionMediaToolDeclaration.Type;
+
 export const ExtensionComponent = Schema.Struct({
   id: ExtensionComponentId,
   kind: ExtensionComponentKind,
@@ -923,6 +1024,8 @@ export const ExtensionComponent = Schema.Struct({
   homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
   /** Present only on a `provider-driver` that generates media: its models and prices, as data. */
   mediaGeneration: Schema.optional(ExtensionMediaGenerationDeclaration),
+  /** Present exactly when `kind` is `media-tool`: declared host media port capabilities and tool metadata. */
+  mediaTool: Schema.optional(ExtensionMediaToolDeclaration),
 });
 export type ExtensionComponent = typeof ExtensionComponent.Type;
 
@@ -939,6 +1042,7 @@ const executableKinds = new Set<ExtensionComponentKind>([
   "desktop-provider",
   "language-server",
   "debug-adapter",
+  "media-tool",
 ]);
 const mcpChildKinds = new Set<ExtensionComponentKind>(["mcp-tool", "mcp-prompt", "mcp-resource"]);
 
@@ -1149,6 +1253,10 @@ export const ExtensionPackageManifest = Schema.Struct({
       if (component.kind === "ground" && component.declaredCapabilities.length > 0) return false;
       if ((component.kind === "home-widget") !== (component.homeWidget !== undefined)) return false;
       if (component.kind === "home-widget" && component.declaredCapabilities.length > 0) {
+        return false;
+      }
+      if ((component.kind === "media-tool") !== (component.mediaTool !== undefined)) return false;
+      if (component.kind === "media-tool" && component.declaredCapabilities.length > 0) {
         return false;
       }
       if (

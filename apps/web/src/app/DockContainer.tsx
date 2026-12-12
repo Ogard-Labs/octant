@@ -101,6 +101,8 @@ export interface DockContainerProps {
     | "chooseDockTool"
     | "moveDockTab"
     | "moveBottomToolToSide"
+    | "minimizeBrowserToPictureInPicture"
+    | "minimizeBottomBrowserToPictureInPicture"
     | "loadCodeBoard"
     | "mergeProjectPullRequest"
     | "openBottomTool"
@@ -931,6 +933,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           onResizeSplit: actions.resizeDockSplit,
           bottomSurfaces: bottomPanelSurfaces.map((surface) => surface.id),
           onMoveToBottom: actions.openBottomTool,
+          ...(dockThread === undefined
+            ? {}
+            : { onMinimizeBrowser: actions.minimizeBrowserToPictureInPicture }),
           resolveSurface: dockResolveSurface,
           add: {
             // Environment has its own button in the thread's header, apart
@@ -966,6 +971,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             });
           }}
           onMoveToSide={actions.moveBottomToolToSide}
+          {...(dockThread === undefined
+            ? {}
+            : { onMinimizeBrowser: actions.minimizeBottomBrowserToPictureInPicture })}
           onOpenTool={actions.openBottomTool}
           onPreviewHeight={actions.setPreviewBottomPanelHeight}
           tabs={bottomPanelTabs}

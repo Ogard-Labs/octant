@@ -657,6 +657,7 @@ import {
 import { useDockReferences } from "./app/dockReferences";
 import { useDockToolCapabilities } from "./shell/useDockToolCapabilities";
 import type { DockToolCapabilities } from "./shell/dockToolAvailability";
+import { restoreBrowserCard } from "./threadActivity/browserCardActivity";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
@@ -5083,15 +5084,21 @@ function LaunchedShell(
   const panelHeld = panelHeldBack && !isNarrow;
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
-  // session: only a tab with no context of its own counts as that view.
+  // session. The thread's own shared tab (`id === "browser"`) counts even after
+  // a profile switch binds its replacement context id.
   const sharedBrowserInDock =
     dockOpen &&
     !panelHeld &&
-    dockShownTabs.some((tab) => tab.surface === "browser" && tab.browserContextId === undefined);
+    dockShownTabs.some(
+      (tab) =>
+        tab.surface === "browser" && (tab.id === "browser" || tab.browserContextId === undefined),
+    );
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
     activeBottomSurface?.id === "browser" &&
-    activeBottomTab?.browserContextId === undefined;
+    (activeBottomTab === undefined ||
+      activeBottomTab.id === "browser" ||
+      activeBottomTab.browserContextId === undefined);
   const bottomPanelHeight = previewBottomPanelHeight ?? bottomPanelPresentation.height;
   const providerController = useProviderController({
     ...(props.providerClient === undefined ? {} : { client: props.providerClient }),
@@ -6735,6 +6742,56 @@ function LaunchedShell(
     setActivePaneDockVisible(true);
     changeDockTiles((state) => openUtilityTabState(state, surface));
   }
+  /**
+   * Hides the Browser from the side panel without closing its tab or ending
+   * its session, and immediately restores the thread's live Browser PiP card.
+   */
+  function minimizeBrowserToPictureInPicture() {
+    if (dockThread !== undefined) {
+      restoreBrowserCard(dockThread.threadId);
+    }
+    const otherTab = displayedDockState.tabs.find(
+      (tab) => tab.surface !== "browser" && tab.surface !== "environment",
+    );
+    if (otherTab === undefined) {
+      // Keep the floating Environment card open when it is beside the panel.
+      if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
+        setPanelAskedIn(undefined);
+        setPanelHeldBack(true);
+      } else {
+        closeDock();
+      }
+      return;
+    }
+    if (displayedDockState.split !== undefined) {
+      const split = displayedDockState.split;
+      const nonBrowserSide =
+        displayedDockState.tabs.find(
+          (tab) =>
+            (tab.id === split.start || tab.id === split.end) &&
+            tab.surface !== "browser" &&
+            tab.surface !== "environment",
+        ) ?? otherTab;
+      showDockTabAlone(nonBrowserSide.id);
+      return;
+    }
+    selectDockTab(otherTab.id);
+  }
+  /**
+   * Hides the Browser from the bottom panel without closing its tab or ending
+   * its session, and immediately restores the thread's live Browser PiP card.
+   */
+  function minimizeBottomBrowserToPictureInPicture() {
+    if (dockThread !== undefined) {
+      restoreBrowserCard(dockThread.threadId);
+    }
+    const otherTab = bottomPanelTabs.find((tab) => tab.id !== "browser");
+    if (otherTab !== undefined) {
+      openBottomTool(otherTab.id);
+      return;
+    }
+    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
+  }
   function runDockToolMenu(surface: RightUtilityDockSurfaceId, value: string) {
     if (value === "to-side") {
       moveBottomToolToSide(surface);
@@ -7898,6 +7955,8 @@ function LaunchedShell(
       showPanelFromRest,
       runDockToolMenu,
       moveBottomToolToSide,
+      minimizeBrowserToPictureInPicture,
+      minimizeBottomBrowserToPictureInPicture,
       touchMemoryRevision: projectController.touchMemoryRevision,
       threadRestRow,
       tryWorkRestCommand,
@@ -11527,7 +11586,11 @@ function LaunchedShell(
   );
   const codeDiffLayout = codeController.bootstrap?.settings.defaultDiffLayout;
   const browserToolThreadId =
-    dockThreadId === undefined || !(sharedBrowserInDock || sharedBrowserInBottomPanel)
+    dockThreadId === undefined ||
+    !(
+      (dockPresentedOpen && sharedBrowserInDock) ||
+      (bottomPanelPresentedOpen && sharedBrowserInBottomPanel)
+    )
       ? undefined
       : String(dockThreadId);
 

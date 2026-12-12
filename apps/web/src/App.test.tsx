@@ -113,6 +113,7 @@ import {
   backFromLaunchHome,
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
+import { resetBrowserCardActivityForTests } from "./threadActivity/browserCardActivity";
 
 // Observe the real pane boundary without replacing its rendered behavior.
 const paneBoundary = vi.hoisted(() => ({
@@ -10018,6 +10019,124 @@ describe("App", () => {
     await user.click(within(panelTabs()).getByRole("button", { name: "Close Browser" }));
     await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
     expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("minimizes an open Browser tab into the live picture-in-picture card and restores it to the side panel", async () => {
+    window.localStorage.clear();
+    resetBrowserCardActivityForTests();
+    const user = userEvent.setup();
+    const stop = vi.fn();
+    const browserSnapshot = {
+      status: "running",
+      threadId: codeThreadId,
+      context: {
+        contextId: "30000000-0000-4000-8000-000000000099",
+        threadId: codeThreadId,
+        actionId: "40000000-0000-4000-8000-000000000001",
+        correlationId: "50000000-0000-4000-8000-000000000001",
+        authority: {
+          hostId: "local",
+          mode: "code",
+          projectId,
+          rootId: "70000000-0000-4000-8000-000000000001",
+          providerInstanceId: "80000000-0000-4000-8000-000000000001",
+          extension: { kind: "core" },
+        },
+        policy: {
+          profileMode: "isolated",
+          allowedOrigins: ["https://example.com"],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: 1,
+          sessionTimeoutMs: 300_000,
+        },
+        state: "active",
+        createdAt: "2026-08-10T12:00:00.000Z",
+      },
+      observation: {
+        contextId: "30000000-0000-4000-8000-000000000099",
+        actionId: "40000000-0000-4000-8000-000000000001",
+        correlationId: "50000000-0000-4000-8000-000000000001",
+        authority: {
+          hostId: "local",
+          mode: "code",
+          projectId,
+          rootId: "70000000-0000-4000-8000-000000000001",
+          providerInstanceId: "80000000-0000-4000-8000-000000000001",
+          extension: { kind: "core" },
+        },
+        url: "https://example.com/dashboard",
+        title: "Live dashboard",
+        screenshotDataUrl: "data:image/jpeg;base64,AQID",
+        observedAt: "2026-08-10T12:00:01.000Z",
+        stale: false,
+      },
+      evidence: [],
+    };
+    const browserClient = {
+      inspectThread: vi.fn(async () => browserSnapshot),
+      listApprovals: vi.fn(async () => []),
+      listCaptures: vi.fn(async () => ({ captures: [], recording: null })),
+      stop,
+    };
+    try {
+      render(
+        <App
+          browserAutomationClient={browserClient as never}
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      const dock = await screen.findByRole("complementary", { name: "Side panel" });
+      await openQuickDockTool(user, dock, "Browser");
+      await waitFor(() =>
+        expect(within(panelTabs()).getByRole("tab", { name: "Browser" })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
+      expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+
+      // Minimize the open Browser tab to PiP: hides panel without stopping the session.
+      const browserChip = within(panelTabs())
+        .getByRole("tab", { name: "Browser" })
+        .closest(".side-panel-tab");
+      if (browserChip === null) throw new Error("Missing Browser tab chip.");
+      fireEvent.contextMenu(browserChip);
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Minimize to picture-in-picture" }),
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+      );
+      expect(stop).not.toHaveBeenCalled();
+
+      const pip = await screen.findByRole("group", { name: "Browser preview" });
+      expect(pip).toBeVisible();
+      expect(within(pip).getByText("Live dashboard")).toBeVisible();
+      expect(pip.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+
+      // Reopen in side panel from the PiP card.
+      await user.click(within(pip).getByRole("button", { name: "Open in side panel" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull(),
+      );
+      expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
+      expect(within(panelTabs()).getByRole("tab", { name: "Browser" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } finally {
+      resetBrowserCardActivityForTests();
+    }
   });
 
   it("restores the thread beside a maximized side panel when another thread is chosen", async () => {

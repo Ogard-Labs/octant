@@ -25,6 +25,8 @@
     "./canvas-export-worker": "./src/canvasExportWorker.ts",
     "./code-tools": "./src/codeTools.ts",
     "./media-tools": "./src/mediaTools.ts",
+    "./media-tool-package": "./src/mediaToolPackage.ts",
+    "./media-tool-worker": "./src/mediaToolWorker.ts",
     "./platform-tools": "./src/platformTools.ts",
     "./pull-request-reviewer": "./src/pullRequestReviewer.ts",
     "./pull-request-guide-writer": "./src/pullRequestGuideWriter.ts"
