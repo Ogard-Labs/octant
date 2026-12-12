@@ -57,6 +57,7 @@ import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
+import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
   purgeThreadArtifacts,
   removeMirrorFiles,
@@ -192,10 +193,7 @@ import { createWorkThreadMoveHost } from "../hub/workThreadMoveHost";
 import { workThreadFolderOf } from "../hub/workThreadMoveFolder";
 import { threadMoveHostsByMode } from "../hub/threadMoveHostsByMode";
 import type { MovedThreadHistory } from "../hub/movedThreadHistory";
-import {
-  readyWorktreePath,
-  type ManagedWorktreeReceiptStore,
-} from "../code/managedWorktreeReceiptStore";
+import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { createThreadMoveJournal } from "../hub/threadMoveJournal";
@@ -488,7 +486,14 @@ export type RemoteDependencies = {
     | "resolveProjectStrict"
     | "codeBoardEventStore"
   > &
-  Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
+  Pick<
+    FoundationsWiring,
+    | "codeRepository"
+    | "externalLinkedWorktrees"
+    | "hostMemoryGuard"
+    | "personDevices"
+    | "providerRuntimeRegistry"
+  > &
   Pick<
     CodeRuntimeWiring,
     | "codeOperationRuntime"
@@ -2549,19 +2554,34 @@ export function wireRemote(deps: RemoteDependencies) {
       ? undefined
       : { providerInstanceId: String(sameKind.id), modelId };
   };
-  // Where a Code thread's files are: its managed worktree, or its Project's checkout.
+  // Where a Code thread's files are: its managed worktree, external linked
+  // worktree, or the Project's own checkout. Fails closed if missing or moved.
   const codeCheckoutRoot = async (threadId: CodeThreadId): Promise<string | undefined> => {
     const thread = persistence.readCodeThread(threadId);
     if (thread === undefined) return undefined;
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
-    if (checkout?.kind === "managed-worktree") {
-      return readyWorktreePath(
-        await deps.managedWorktreeReceipts.load(String(checkout.ownershipReceiptId)),
-      );
+    if (
+      checkout === undefined ||
+      (checkout.kind !== "managed-worktree" && checkout.kind !== "existing-worktree")
+    ) {
+      return undefined;
     }
-    if (checkout?.kind !== "existing-worktree") return undefined;
     const project = persistence.readProject(thread.projectId);
-    return project?.type === "code" ? project.binding.canonicalRoot : undefined;
+    const setReceipts = deps.managedWorktreeSetReceipts;
+    const resolved = await resolveCodeCheckoutRoot({
+      thread,
+      checkout,
+      project,
+      loadManagedReceipt: (id) => deps.managedWorktreeReceipts.load(id),
+      ...(setReceipts === undefined
+        ? {}
+        : {
+            loadManagedSetForThread: (id) => setReceipts.loadSetForThread(id),
+          }),
+      loadExternalLinkedWorktree: (id) => deps.externalLinkedWorktrees.load(id),
+      observeRepository: (root, signal) => deps.codeRepository.observe(root, signal),
+    });
+    return resolved?.rootPath;
   };
   const codeThreadMoveHost = createCodeThreadMoveHost({
     readThread: (threadId) => persistence.readCodeThread(threadId),

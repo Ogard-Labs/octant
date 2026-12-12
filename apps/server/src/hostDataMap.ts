@@ -52,6 +52,7 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Agent-run scratch", relative: "agent-run-scratch" },
   { name: "Agent-run workspace receipts", relative: "agent-run-workspace-receipts" },
   { name: "Managed worktree receipts", relative: "managed-worktree-receipts" },
+  { name: "External linked worktree bindings", relative: "external-linked-worktrees" },
   { name: "Installed extensions", relative: "extensions" },
   { name: "Browser extensions", relative: "browser-extensions" },
   // The desktop app installs the computer-use driver here, and the host keeps

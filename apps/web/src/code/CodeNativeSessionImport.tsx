@@ -30,6 +30,11 @@ class ListingStopped extends Error {}
 
 const sessionName = (session: CodeNativeSession) => session.title ?? session.nativeSessionId;
 
+const sessionLabel = (session: CodeNativeSession) =>
+  session.worktreeBranch === undefined
+    ? sessionName(session)
+    : `${sessionName(session)} (${session.worktreeBranch})`;
+
 const pageBound = (session: CodeNativeSession) => ({
   lastModified: session.lastModified,
   nativeSessionId: session.nativeSessionId,
@@ -78,7 +83,8 @@ export function CodeNativeSessionImport<Id extends string>(props: {
       for await (const { session, before } of sessions()) {
         if (stopping.current) break;
         asked += 1;
-        setProgress(`Importing session ${String(asked)}… ${tallySentence(tally)}`);
+        const worktree = session.worktreeBranch === undefined ? "" : ` (${session.worktreeBranch})`;
+        setProgress(`Importing session ${String(asked)}${worktree}… ${tallySentence(tally)}`);
         try {
           const result = await client.importNativeSession(
             threadId,
@@ -94,7 +100,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
                     ...tally,
                     refused: [
                       ...tally.refused,
-                      { session: sessionName(session), message: result.message },
+                      { session: sessionLabel(session), message: result.message },
                     ],
                   };
         } catch {
@@ -103,7 +109,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
             refused: [
               ...tally.refused,
               {
-                session: sessionName(session),
+                session: sessionLabel(session),
                 message: "This computer could not import this session.",
               },
             ],
@@ -236,6 +242,14 @@ export function CodeNativeSessionImport<Id extends string>(props: {
                   }}
                 />
                 <span className="code-native-session__title">{sessionName(session)}</span>
+                {session.worktreeBranch === undefined ? null : (
+                  <>
+                    {" "}
+                    <span className="code-native-session__worktree" title={session.worktreeBranch}>
+                      {session.worktreeBranch}
+                    </span>
+                  </>
+                )}
               </label>
             ))}
           </div>

@@ -34,12 +34,20 @@ import {
 } from "@octant/contracts/thread-retention";
 import { GitHistoryPort } from "../code/gitHistoryPort";
 import {
+  findObservedPresentWorktree,
+  observedCheckoutHeadMatches,
+  plainFolderCheckoutIdentity,
+  resolveCodeCheckoutRoot,
+} from "../code/codeCheckoutRootResolver";
+import { discoverExternalLinkedWorktrees } from "../code/externalLinkedWorktreeDiscovery";
+import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+import {
   deriveExistingWorktreeCheckoutId,
   MINIMUM_GIT_VERSION,
   type RepositoryIdentityObservation,
 } from "../code/repositoryIdentity";
 import { discoverProjectRepositories } from "../code/projectRepositoryDiscovery";
-export { deriveExistingWorktreeCheckoutId };
+export { deriveExistingWorktreeCheckoutId, plainFolderCheckoutIdentity };
 import { createHash, randomUUID } from "node:crypto";
 import { CODE_HOME_DELIVERY_OBSERVED } from "@octant/contracts/code-home-activity";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -48,17 +56,12 @@ import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  type CodeCheckoutId,
-  type CodeCheckoutIdentity,
   type CodePreparedLinkedCheckout,
   type CodeProjectPullRequestRow,
-  type CodeRepositoryId,
   type CodeWorktreeRemoteFacts,
-  decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  decodeCodeRepositoryId,
   decodeCodeThreadId,
   type CodeThread,
   type CodeThreadId,
@@ -194,6 +197,7 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
   readonly repository: ManagedWorktreeRepositoryPort;
   readonly managedReceipts?: Pick<ManagedWorktreeReceiptStore, "load">;
   readonly managedSetReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
+  readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "load">;
   readonly currentIdentity?: (
     path: string,
   ) =>
@@ -410,91 +414,37 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
           },
         };
       }
-      let rootPath: string;
-      let observedRepositoryRoot = repositoryRoot;
-      let owningExtraFolder: string | undefined;
-      if (checkout.kind === "plain-folder") {
-        // No repository to observe: the folder is the checkout. Its identity
-        // must still be the one this root derives, so a checkout journaled
-        // for another folder cannot reach this one.
-        const plain = plainFolderCheckoutIdentity({
-          projectId: thread.projectId,
-          bindingRevisionId: thread.bindingRevisionId,
-          canonicalRoot: repositoryRoot,
-        });
-        if (
-          checkout.id !== plain.checkoutId ||
-          checkout.repositoryId !== plain.repositoryId ||
-          thread.repositoryId !== plain.repositoryId
-        ) {
-          return undefined;
-        }
-        const rootIdentity = await options.statIdentity(repositoryRoot);
+      const { managedReceipts, managedSetReceipts, externalLinkedWorktrees } = options;
+      const resolved = await resolveCodeCheckoutRoot({
+        thread,
+        checkout,
+        project,
+        ...(managedReceipts === undefined
+          ? {}
+          : { loadManagedReceipt: (id) => managedReceipts.load(id) }),
+        ...(managedSetReceipts === undefined
+          ? {}
+          : { loadManagedSetForThread: (id) => managedSetReceipts.loadSetForThread(id) }),
+        ...(externalLinkedWorktrees === undefined
+          ? {}
+          : { loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id) }),
+        skipRepositoryObservation: true,
+      });
+      if (resolved === undefined || abandoned()) return undefined;
+      if (resolved.kind === "plain-folder") {
+        const rootIdentity = await options.statIdentity(resolved.rootPath);
         if (abandoned() || !bindingCurrent()) return undefined;
         return {
           fileId: stableCodeFileId(thread.id, checkout.id, relativePath),
-          rootPath: repositoryRoot,
+          rootPath: resolved.rootPath,
           rootIdentity,
-          current: currentProof(repositoryRoot, rootIdentity),
+          current: currentProof(resolved.rootPath, rootIdentity),
         };
       }
-      if (checkout.kind === "existing-worktree") {
-        const expectedCheckoutId = deriveExistingWorktreeCheckoutId({
-          projectId: thread.projectId,
-          bindingRevisionId: thread.bindingRevisionId,
-          repositoryId: thread.repositoryId,
-          canonicalRoot: repositoryRoot,
-        });
-        if (checkout.id !== expectedCheckoutId) return undefined;
-        rootPath = repositoryRoot;
-      } else if (checkout.kind === "remote-root") {
-        // A remote root is a folder on another machine and never a folder here.
-        return undefined;
-      } else {
-        if (options.managedReceipts === undefined && options.managedSetReceipts === undefined) {
-          return undefined;
-        }
-        const receipt = await options.managedReceipts
-          ?.load(checkout.ownershipReceiptId)
-          .catch(() => undefined);
-        if (receipt !== undefined) {
-          if (
-            receipt.state !== "ready" ||
-            receipt.receiptId !== checkout.ownershipReceiptId ||
-            receipt.threadId !== thread.id ||
-            receipt.checkoutId !== checkout.id ||
-            receipt.repositoryId !== thread.repositoryId ||
-            receipt.repositoryId !== checkout.repositoryId ||
-            receipt.canonicalRepositoryPath !== repositoryRoot
-          ) {
-            return undefined;
-          }
-          rootPath = receipt.canonicalWorktreePath;
-        } else {
-          if (options.managedSetReceipts === undefined) return undefined;
-          const loadedSet = await options.managedSetReceipts
-            .loadSetForThread(String(thread.id))
-            .catch(() => undefined);
-          // Readiness invariant: a half-made or not-ready set never resolves.
-          const readySet = readyWorktreeSet(loadedSet);
-          if (
-            readySet === undefined ||
-            readySet.primary.receiptId !== checkout.ownershipReceiptId ||
-            readySet.primary.threadId !== String(thread.id) ||
-            readySet.primary.checkoutId !== String(checkout.id) ||
-            readySet.primary.repositoryId !== String(thread.repositoryId) ||
-            readySet.primary.repositoryId !== String(checkout.repositoryId)
-          ) {
-            return undefined;
-          }
-          const coverage = projectCoversRepository(readySet.primary.canonicalRepositoryPath);
-          if (!coverage.covered) return undefined;
-          owningExtraFolder = coverage.owningExtraFolder;
-          observedRepositoryRoot = readySet.primary.canonicalRepositoryPath;
-          rootPath = readySet.primary.canonicalWorktreePath;
-        }
-      }
-      if (abandoned()) return undefined;
+      const rootPath = resolved.rootPath;
+      const observedRepositoryRoot = resolved.observedRepositoryRoot;
+      const owningExtraFolder =
+        resolved.kind === "managed-worktree" ? resolved.owningExtraFolder : undefined;
       let observation: RepositoryIdentityObservation;
       try {
         observation = await options.repository.observe(
@@ -508,27 +458,19 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
         throw error;
       }
       if (abandoned()) return undefined;
-      const observedCheckout =
-        checkout.kind === "existing-worktree"
-          ? observation.status === "available"
-            ? observation.checkout
-            : undefined
-          : observation.status === "available"
-            ? observation.worktrees.find(
-                (candidate) =>
-                  candidate.status === "present" && candidate.canonicalPath === rootPath,
-              )
-            : undefined;
-      if (
-        observation.status !== "available" ||
-        observation.repositoryId !== thread.repositoryId ||
-        observation.repositoryId !== checkout.repositoryId ||
-        observation.repositoryRoot !== observedRepositoryRoot ||
-        observedCheckout === undefined ||
-        observedCheckout.locked !== undefined ||
-        observedCheckout.prunable !== undefined ||
-        !observedCheckoutHeadMatches(observedCheckout, checkout.head)
-      ) {
+      const observedCheckout = findObservedPresentWorktree(observation, {
+        repositoryId: String(checkout.repositoryId),
+        observedRepositoryRoot,
+        rootPath,
+        ...(resolved.kind === "external-linked-worktree"
+          ? { requiredSiblingRoot: resolved.mainRepositoryRoot }
+          : {}),
+        head: checkout.head,
+      });
+      if (observation.status !== "available" || observation.repositoryId !== thread.repositoryId) {
+        return undefined;
+      }
+      if (observedCheckout === undefined) {
         return undefined;
       }
       const rootIdentity = await options.statIdentity(rootPath);
@@ -767,44 +709,6 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
   };
 }
 
-/**
- * Identity of a folder that stands in for a repository. There is no Git
- * common directory to digest, so the repository id digests the canonical
- * root instead, and the checkout id follows the same derivation the existing
- * worktree uses so both are reproducible from the Project binding alone.
- */
-export function plainFolderCheckoutIdentity(input: {
-  readonly projectId: string;
-  readonly bindingRevisionId: string;
-  readonly canonicalRoot: string;
-}): { readonly repositoryId: CodeRepositoryId; readonly checkoutId: CodeCheckoutId } {
-  const repositoryId = decodeCodeRepositoryId(
-    `repo_${createHash("sha256")
-      .update("octant.plain-folder-repository.v1\0")
-      .update(input.canonicalRoot)
-      .digest("hex")}`,
-  );
-  return {
-    repositoryId,
-    checkoutId: deriveExistingWorktreeCheckoutId({ ...input, repositoryId }),
-  };
-}
-
-/**
- * A branch checkout is identified by its branch; HEAD advancing through
- * ordinary commits keeps it the same checkout. A detached checkout has no
- * name, so its OID is its identity and must match exactly.
- */
-function observedCheckoutHeadMatches(
-  observed: { readonly detached: boolean; readonly head: string; readonly branch?: string },
-  expected: CodeCheckoutIdentity["head"],
-): boolean {
-  if (expected.kind === "none") return false;
-  return expected.kind === "detached"
-    ? observed.detached && observed.head === expected.oid
-    : !observed.detached && observed.branch === `refs/heads/${expected.name}`;
-}
-
 export function stableCodeFileId(threadId: string, checkoutId: string, relativePath: string) {
   const digest = createHash("sha256")
     .update("octant.code-file.v1\0")
@@ -953,6 +857,8 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     FoundationsWiring,
     | "codeBoardEventStore"
     | "codeEvidence"
+    | "codeRepository"
+    | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
     | "resolveHostStrict"
     | "resolveProjectStrict"
@@ -992,8 +898,10 @@ export function wireCode(deps: CodeDependencies) {
     cacheStats,
     codeBoardEventStore,
     codeEvidence,
+    codeRepository,
     codeSessionAuthority,
     externalContentIngestionStore,
+    externalLinkedWorktrees,
     finishedReceipts,
     gitEnvironmentPort,
     githubIssueContextService,
@@ -1286,7 +1194,41 @@ export function wireCode(deps: CodeDependencies) {
       }
     }
     const managedWorktreeNodePorts = createManagedWorktreeNodePorts();
-    const repository = options.codeRepositoryPort ?? managedWorktreeNodePorts.repository;
+    const repository = codeRepository;
+    const customManagedWorktreeRoots = (): ReadonlyArray<string> => {
+      const worktrees = persistence.readCodeSettings()?.settings.worktrees;
+      if (worktrees === undefined) return [];
+      const rootsList: string[] = [];
+      const add = (location: string | null | undefined) => {
+        if (typeof location !== "string") return;
+        const expanded = expandWorktreeLocation(location);
+        if (expanded !== undefined) rootsList.push(expanded);
+      };
+      add(worktrees.location);
+      if (worktrees.byProject !== undefined) {
+        for (const override of Object.values(worktrees.byProject)) {
+          add(override.location);
+        }
+      }
+      return rootsList;
+    };
+    const discoverExternalLinkedWorktreesForProject = (
+      input: { readonly projectRoot: string; readonly expectedRepositoryId?: string },
+      signal: AbortSignal,
+    ) =>
+      discoverExternalLinkedWorktrees(
+        {
+          projectRoot: input.projectRoot,
+          ...(input.expectedRepositoryId === undefined
+            ? {}
+            : { expectedRepositoryId: input.expectedRepositoryId }),
+          repository,
+          ownedWorktreePaths,
+          octantWorktreeKeys,
+          customWorktreeRoots: customManagedWorktreeRoots,
+        },
+        signal,
+      );
     const localCheckouts = createExistingWorktreeCodeCheckoutObservation({
       projects: projectService,
       readProject: persistence.readProject,
@@ -1310,6 +1252,7 @@ export function wireCode(deps: CodeDependencies) {
       repository,
       managedReceipts: managedWorktreeReceipts,
       managedSetReceipts: managedWorktreeSetReceipts,
+      externalLinkedWorktrees,
       currentIdentity: (path) => {
         const metadata = lstatSync(path, { bigint: true });
         if (metadata.isSymbolicLink() || !metadata.isDirectory()) return undefined;
@@ -1839,6 +1782,8 @@ export function wireCode(deps: CodeDependencies) {
               cleanup: (input, signal) => managedCodeThreadCreation.cleanup(input, signal),
             },
           ),
+          externalLinkedWorktrees,
+          discoverExternalLinkedWorktrees: discoverExternalLinkedWorktreesForProject,
           workingDirectories: {
             validateChoice: async (windowId, projectId, folderId, directory) => {
               if (!(await codeProjectAccess.canAccessProject(windowId, projectId))) return false;
@@ -2290,6 +2235,7 @@ export function wireCode(deps: CodeDependencies) {
       ) => projectPullRequestPorts.actions.summary(request, signal),
       observeProjectRemotes: (root: string) => gitObservationPort.observeRemotes(root),
       projectRoutes,
+      discoverExternalLinkedWorktreesForProject,
       resolveThreadExtraFolders,
       roots,
       workAttachments,
