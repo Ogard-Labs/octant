@@ -31,6 +31,7 @@ import {
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestMergeMethod,
+  type TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
@@ -1024,6 +1025,20 @@ export async function pullMobileCodeBranch(input: {
   }
 }
 
+const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefusalReason, string>> =
+  {
+    "not-local-window":
+      "Only the person at a window on this computer can change Browser access for a terminal.",
+    "not-a-code-thread": "Only a Code thread's terminal can use the Browser.",
+    "thread-not-active":
+      "This thread is archived or settled, so its terminal cannot change Browser access.",
+    "window-cannot-open-thread": "This session cannot open this thread's Project.",
+    "browser-unavailable": "This thread has no Browser to lend.",
+    "terminal-already-granted": "This terminal can already use the Browser.",
+    "no-live-grant": "This terminal was not using the Browser.",
+    "grant-unavailable": "Octant could not change Browser access for this terminal.",
+  };
+
 /** Revokes an active Terminal Browser grant on a Code thread terminal without stopping the shell. */
 export async function revokeMobileTerminalBrowserGrant(input: {
   readonly transport: MobileRemoteTransport;
@@ -1042,7 +1057,26 @@ export async function revokeMobileTerminalBrowserGrant(input: {
   });
   try {
     const result = await executeMobileCodeOperation(input.transport, command);
-    return { status: "revoked", result };
+    if (result.kind === "operation-failed") {
+      return { status: "refused", message: result.failure.message };
+    }
+    if (result.kind !== "terminal-state") {
+      return {
+        status: "refused",
+        message: "The host did not confirm Browser access was revoked.",
+      };
+    }
+    const grant = result.browserGrant;
+    if (grant?.status === "revoked") {
+      return { status: "revoked", result };
+    }
+    if (grant?.status === "refused") {
+      return { status: "refused", message: TERMINAL_BROWSER_GRANT_REFUSALS[grant.reason] };
+    }
+    return {
+      status: "refused",
+      message: "The host did not confirm Browser access was revoked.",
+    };
   } catch (cause) {
     return {
       status: "refused",

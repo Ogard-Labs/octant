@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  type CanvasChoiceAnswer,
+  type CanvasChoiceBlock,
+} from "@octant/contracts";
+import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
-import { reconcileLoadedInlineCanvases, ThreadInlineCanvases } from "./ThreadInlineCanvases";
+import { formatMobileCanvasChoiceMessage, reconcileChoiceAnswersState } from "./canvasChoiceState";
+import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
+import { ThreadInlineCanvases } from "./ThreadInlineCanvases";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -12,7 +21,12 @@ const clientState = vi.hoisted(() => ({
   calls: 0,
   signals: [] as Array<AbortSignal | undefined>,
   releaseFirst: undefined as ((value: unknown) => void) | undefined,
+  queuedMessages: [] as Array<unknown>,
+  queueResult: { status: "queued", snapshot: {} } as unknown,
+  canvasVersion: undefined as unknown,
   revisedCommands: [] as Array<unknown>,
+  reviseImpl: undefined as ((command: unknown) => Promise<unknown>) | undefined,
+  loadAnswersImpl: undefined as (() => Promise<unknown>) | undefined,
 }));
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -25,7 +39,9 @@ vi.mock("../../design-system", async () => ({
 const CANVAS_ID = "00000000-0000-4000-8000-000000000801";
 const VERSION_ID = "00000000-0000-4000-8000-000000000802";
 const THREAD_ID = "00000000-0000-4000-8000-000000000803";
+const OTHER_THREAD_ID = "00000000-0000-4000-8000-000000000899";
 const PROJECT_ID = "00000000-0000-4000-8000-000000000804";
+const BLOCK_ID = "00000000-0000-4000-8000-000000000810";
 
 vi.mock("@octant/client-runtime", async () => {
   const actual =
@@ -39,7 +55,7 @@ vi.mock("@octant/client-runtime", async () => {
     ) => {
       clientState.calls += 1;
       clientState.signals.push(signal);
-      if (clientState.calls === 1) {
+      if (clientState.calls === 1 && clientState.canvasVersion === undefined) {
         return await new Promise((resolve) => {
           clientState.releaseFirst = resolve;
         });
@@ -57,11 +73,13 @@ vi.mock("@octant/client-runtime", async () => {
     },
     loadMobileCanvas: async () => ({
       kind: "ready",
-      version: {
+      version: clientState.canvasVersion ?? {
         versionId: VERSION_ID,
         canvasId: CANVAS_ID,
         sequence: 1,
         definition: {
+          title: "Second turn visual",
+          provenance: { mode: "code", threadId: THREAD_ID },
           blocks: [
             {
               kind: "markdown",
@@ -72,32 +90,85 @@ vi.mock("@octant/client-runtime", async () => {
         },
       },
     }),
+    queueMobileMessage: async (input: unknown) => {
+      clientState.queuedMessages.push(input);
+      return clientState.queueResult;
+    },
     reviseMobileCanvasChoiceAnswers: async (_transport: unknown, command: unknown) => {
       clientState.revisedCommands.push(command);
-      return { kind: "accepted", sequence: 3 };
+      if (clientState.reviseImpl !== undefined) return await clientState.reviseImpl(command);
+      return { kind: "accepted", canvasId: CANVAS_ID, sequence: 3 };
     },
-    loadMobileCanvasChoiceAnswers: async () => ({
-      kind: "ready",
-      answers: [],
-      sequence: 3,
-    }),
+    loadMobileCanvasChoiceAnswers: async () => {
+      if (clientState.loadAnswersImpl !== undefined) return await clientState.loadAnswersImpl();
+      return {
+        kind: "ready",
+        canvasId: CANVAS_ID,
+        answers: [],
+        sequence: 3,
+      };
+    },
   };
 });
 
-describe("ThreadInlineCanvases refresh lifecycle", () => {
+function makeChoiceBlock(): CanvasChoiceBlock {
+  return {
+    kind: "choice",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId: decodeCanvasBlockId(BLOCK_ID),
+    prompt: "Pick target",
+    questions: [
+      {
+        id: "q1",
+        prompt: "Target?",
+        selection: "single",
+        options: [
+          { id: "ios", label: "iOS" },
+          { id: "android", label: "Android" },
+        ],
+      },
+    ],
+  };
+}
+
+function makeAnswer(block: CanvasChoiceBlock, optionId: string, note?: string): CanvasChoiceAnswer {
+  const question = block.questions[0];
+  if (question === undefined) throw new Error("missing question");
+  return {
+    blockId: block.blockId,
+    questionId: question.id,
+    questionFingerprint: canvasChoiceQuestionFingerprint(question),
+    selectedOptionIds: [optionId],
+    selectedLabels: question.options.filter((o) => o.id === optionId).map((o) => o.label),
+    ...(note === undefined ? {} : { note }),
+    author: {
+      kind: "local-user",
+      actorId: "00000000-0000-4000-8000-000000000000" as never,
+    },
+    answeredAt: "2026-12-12T10:00:00.000Z" as never,
+  };
+}
+
+describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
+  const transport: MobileRemoteTransport = {
+    hostId: "host-1",
+    authenticatedFetch: async () => Response.json({}),
+  };
+
   afterEach(() => {
     document.body.innerHTML = "";
     clientState.calls = 0;
     clientState.signals = [];
     clientState.releaseFirst = undefined;
+    clientState.queuedMessages = [];
+    clientState.queueResult = { status: "queued", snapshot: {} };
+    clientState.canvasVersion = undefined;
     clientState.revisedCommands = [];
+    clientState.reviseImpl = undefined;
+    clientState.loadAnswersImpl = undefined;
   });
 
   it("reloads inline canvases when refreshKey advances, aborts superseded requests, and ignores stale responses", async () => {
-    const transport: MobileRemoteTransport = {
-      hostId: "host-1",
-      authenticatedFetch: async () => Response.json({}),
-    };
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -131,7 +202,6 @@ describe("ThreadInlineCanvases refresh lifecycle", () => {
     expect(clientState.signals[0]?.aborted).toBe(true);
     expect(container.textContent).toContain("Second turn visual");
 
-    // Resolving the superseded first call with an empty list must not wipe the newer state.
     await act(async () => {
       clientState.releaseFirst?.({ kind: "ready", cards: [] });
     });
@@ -142,179 +212,307 @@ describe("ThreadInlineCanvases refresh lifecycle", () => {
     });
   });
 
-  it("resyncs InlineChoiceQuickReply selections when expectedSequence advances for the same blockId", async () => {
-    const { InlineChoiceQuickReply } = await import("./InlineChoiceQuickReply");
-    const blockId = "00000000-0000-4000-8000-000000000810";
-    const block = {
-      kind: "choice" as const,
-      blockId,
-      prompt: "Pick target",
-      questions: [
-        {
-          id: "q1",
-          prompt: "Target?",
-          selection: "single" as const,
-          options: [
-            { id: "ios", label: "iOS" },
-            { id: "android", label: "Android" },
-          ],
-        },
-      ],
+  it("enqueues inline choice answers onto the owning thread only on Send and locks choices whose provenance mismatches", async () => {
+    const block = makeChoiceBlock();
+    const onChoiceSent = vi.fn();
+    clientState.canvasVersion = {
+      versionId: VERSION_ID,
+      canvasId: CANVAS_ID,
+      sequence: 2,
+      definition: {
+        title: "Rollout plan",
+        provenance: { mode: "code", threadId: THREAD_ID },
+        blocks: [block],
+      },
     };
-    const transport: MobileRemoteTransport = {
-      hostId: "host-1",
-      authenticatedFetch: async () => Response.json({}),
-    };
+
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
 
-    const renderChoice = async (selectedId: string, noteText: string, expectedSequence: number) => {
-      await act(async () => {
-        root.render(
-          createElement(ThemeProvider, {
-            preference: "light",
-            children: createElement(InlineChoiceQuickReply, {
-              transport,
-              canvasId: CANVAS_ID,
-              block: block as never,
-              existingAnswers: [
-                {
-                  blockId: blockId as never,
-                  questionId: "q1",
-                  questionFingerprint: "fp",
-                  selectedOptionIds: [selectedId],
-                  note: noteText,
-                  author: {
-                    kind: "local-user" as const,
-                    actorId: "00000000-0000-4000-8000-000000000000" as never,
-                  },
-                  answeredAt: "2026-12-12T10:00:00.000Z" as never,
-                },
-              ],
-              expectedSequence,
-              canMutate: true,
-              inline: false,
-            }),
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(ThreadInlineCanvases, {
+            transport,
+            origin: "https://mac.tail1.ts.net",
+            mode: "code",
+            threadId: THREAD_ID,
+            projectId: PROJECT_ID,
+            canMutate: true,
+            onChoiceSent,
+            onOpenCanvases: () => undefined,
           }),
-        );
-      });
-    };
-
-    const submit = async () => {
-      const saveBtn = container.querySelector<HTMLElement>(
-        `[data-testid="mobile-canvas-choice-submit-${blockId}"]`,
+        }),
       );
-      expect(saveBtn).not.toBeNull();
-      await act(async () => {
-        saveBtn?.click();
-      });
+    });
+
+    const optionBtn = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-option-${BLOCK_ID}-q1-android"]`,
+    );
+    const sendBtn = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-send-${BLOCK_ID}"]`,
+    );
+    expect(optionBtn).not.toBeNull();
+    expect(sendBtn).not.toBeNull();
+
+    // Tapping an option must not enqueue or write choice answers.
+    await act(async () => {
+      optionBtn?.click();
+    });
+    expect(clientState.queuedMessages).toHaveLength(0);
+    expect(clientState.revisedCommands).toHaveLength(0);
+
+    // Pressing Send enqueues the formatted message on the owning thread and never calls revise.
+    await act(async () => {
+      sendBtn?.click();
+    });
+    expect(clientState.revisedCommands).toHaveLength(0);
+    expect(clientState.queuedMessages).toHaveLength(1);
+    expect(clientState.queuedMessages[0]).toMatchObject({
+      scope: { mode: "code", threadId: THREAD_ID },
+      prompt: formatMobileCanvasChoiceMessage({
+        canvasTitle: "Rollout plan",
+        canvasId: CANVAS_ID,
+        block,
+        response: { version: 1, answers: [{ questionId: "q1", selectedOptionIds: ["android"] }] },
+      }),
+    });
+    expect(onChoiceSent).toHaveBeenCalledTimes(1);
+
+    // Mismatched provenance renders read-only with no Send button.
+    clientState.canvasVersion = {
+      versionId: VERSION_ID,
+      canvasId: CANVAS_ID,
+      sequence: 2,
+      definition: {
+        title: "Other thread canvas",
+        provenance: { mode: "code", threadId: OTHER_THREAD_ID },
+        blocks: [block],
+      },
     };
-
-    await renderChoice("ios", "First note", 1);
-    const noteInput1 = container.querySelector<HTMLInputElement>(
-      '[aria-label="Comment (optional)"]',
-    );
-    expect(noteInput1?.value).toBe("First note");
-    await submit();
-    expect(clientState.revisedCommands[0]).toMatchObject({
-      expectedSequence: 1,
-      changes: [{ questionId: "q1", selectedOptionIds: ["ios"], note: "First note" }],
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(ThreadInlineCanvases, {
+            transport,
+            origin: "https://mac.tail1.ts.net",
+            mode: "code",
+            threadId: THREAD_ID,
+            projectId: PROJECT_ID,
+            canMutate: true,
+            refreshKey: "mismatch",
+            onOpenCanvases: () => undefined,
+          }),
+        }),
+      );
     });
-
-    // Advance sequence with refreshed server answers while retaining the same blockId.
-    await renderChoice("android", "Updated note", 2);
-    const noteInput2 = container.querySelector<HTMLInputElement>(
-      '[aria-label="Comment (optional)"]',
-    );
-    expect(noteInput2?.value).toBe("Updated note");
-    await submit();
-    expect(clientState.revisedCommands[1]).toMatchObject({
-      expectedSequence: 2,
-      changes: [{ questionId: "q1", selectedOptionIds: ["android"], note: "Updated note" }],
-    });
+    expect(
+      container.querySelector(`[data-testid="mobile-inline-choice-send-${BLOCK_ID}"]`),
+    ).toBeNull();
+    expect(container.textContent).toContain("owning thread");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("preserves newer saved choice answers when an older refresh finishes later or an answer read fails", () => {
-    const savedAnswer = {
-      blockId: "00000000-0000-4000-8000-000000000810" as never,
-      questionId: "q1",
-      questionFingerprint: "fp",
-      selectedOptionIds: ["android"],
-      note: "Saved choice",
-      author: {
-        kind: "local-user" as const,
-        actorId: "00000000-0000-4000-8000-000000000000" as never,
-      },
-      answeredAt: "2026-12-12T10:02:00.000Z" as never,
-    };
-    const olderAnswer = {
-      ...savedAnswer,
-      selectedOptionIds: ["ios"],
-      note: "Stale choice",
-    };
-    const version = {
-      versionId: VERSION_ID,
-      canvasId: CANVAS_ID,
-      sequence: 1,
-      definition: { blocks: [] },
-    } as never;
+  it("ignores a delayed post-save read when a newer refresh already advanced the sequence", async () => {
+    const block = makeChoiceBlock();
+    let resolveDelayedRead: ((value: unknown) => void) | undefined;
+    clientState.reviseImpl = async () => ({ kind: "accepted", canvasId: CANVAS_ID, sequence: 3 });
+    clientState.loadAnswersImpl = () =>
+      new Promise((resolve) => {
+        resolveDelayedRead = resolve;
+      });
 
-    const current = [
-      {
+    let pushExternalRefresh:
+      | ((answers: ReadonlyArray<CanvasChoiceAnswer>, seq: number) => void)
+      | undefined;
+    function Harness() {
+      const [state, setState] = useState<{
+        readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
+        readonly sequence: number;
+      }>({ answers: [makeAnswer(block, "ios", "Initial")], sequence: 2 });
+      pushExternalRefresh = (answers, sequence) =>
+        setState((prev) => reconcileChoiceAnswersState(prev, { answers, sequence }));
+      return createElement(InlineChoiceQuickReply, {
+        transport,
         canvasId: CANVAS_ID,
-        title: "Inline choice",
-        version,
-        answers: [savedAnswer],
+        block,
+        existingAnswers: state.answers,
+        expectedSequence: state.sequence,
+        canMutate: true,
+        inline: false,
+        onAnswersSaved: (answers, sequence) =>
+          setState((prev) => reconcileChoiceAnswersState(prev, { answers, sequence })),
+      });
+    }
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, { preference: "light", children: createElement(Harness) }),
+      );
+    });
+
+    // Trigger save (accepted at sequence 3), while follow-up read stays pending.
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-canvas-choice-opt-q1-android"]')
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-canvas-choice-submit-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(clientState.revisedCommands[0]).toMatchObject({ expectedSequence: 2 });
+
+    // An external refresh installs sequence 4 BEFORE the delayed save read settles at sequence 3.
+    await act(async () => {
+      pushExternalRefresh?.([makeAnswer(block, "ios", "Server v4")], 4);
+    });
+    await act(async () => {
+      resolveDelayedRead?.({
+        kind: "ready",
+        canvasId: CANVAS_ID,
         sequence: 3,
-      },
-    ];
+        answers: [makeAnswer(block, "android", "Old v3")],
+      });
+    });
 
-    // An older refresh (sequence 1) finishing after a local save (sequence 3) must not regress answers.
-    const afterStaleRefresh = reconcileLoadedInlineCanvases(current, [
-      {
-        canvasId: CANVAS_ID,
-        title: "Inline choice",
-        version,
-        answers: [olderAnswer],
-        sequence: 1,
-        answersLoaded: true,
-      },
-    ]);
-    expect(afterStaleRefresh[0]?.sequence).toBe(3);
-    expect(afterStaleRefresh[0]?.answers).toEqual([savedAnswer]);
+    // Next edit must submit against sequence 4, NOT regressed sequence 3.
+    clientState.reviseImpl = async () => ({ kind: "accepted", canvasId: CANVAS_ID, sequence: 5 });
+    clientState.loadAnswersImpl = async () => ({
+      kind: "ready",
+      canvasId: CANVAS_ID,
+      sequence: 5,
+      answers: [makeAnswer(block, "android")],
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-canvas-choice-opt-q1-android"]')
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-canvas-choice-submit-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(clientState.revisedCommands[1]).toMatchObject({ expectedSequence: 4 });
 
-    // A failed choice-answer read (answersLoaded: false, sequence: 0) must keep sequence 3 and answers.
-    const afterFailedAnswerRead = reconcileLoadedInlineCanvases(current, [
-      {
-        canvasId: CANVAS_ID,
-        title: "Inline choice",
-        version,
-        answers: [],
-        sequence: 0,
-        answersLoaded: false,
-      },
-    ]);
-    expect(afterFailedAnswerRead[0]?.sequence).toBe(3);
-    expect(afterFailedAnswerRead[0]?.answers).toEqual([savedAnswer]);
+    await act(async () => {
+      root.unmount();
+    });
+  });
 
-    // A genuinely newer server sequence (4) replaces the older state.
-    const newerAnswer = { ...savedAnswer, note: "Server v4" };
-    const afterNewerRefresh = reconcileLoadedInlineCanvases(current, [
-      {
+  it("retains the accepted sequence when the follow-up answer read fails and recovers once on stale-version", async () => {
+    const block = makeChoiceBlock();
+    const observedSequences: Array<number> = [];
+    let call = 0;
+    clientState.reviseImpl = async () => {
+      call += 1;
+      if (call === 1) {
+        return { kind: "accepted", canvasId: CANVAS_ID, sequence: 3 };
+      }
+      if (call === 2) {
+        return {
+          kind: "denied",
+          denialCode: "stale-version",
+          message: "The answers changed on the host; reload and try again.",
+        };
+      }
+      return { kind: "accepted", canvasId: CANVAS_ID, sequence: 6 };
+    };
+    let loadCalls = 0;
+    clientState.loadAnswersImpl = async () => {
+      loadCalls += 1;
+      if (loadCalls === 1) {
+        throw new Error("temporary network drop");
+      }
+      if (loadCalls === 2) {
+        return {
+          kind: "ready",
+          canvasId: CANVAS_ID,
+          sequence: 5,
+          answers: [makeAnswer(block, "android")],
+        };
+      }
+      return {
+        kind: "ready",
         canvasId: CANVAS_ID,
-        title: "Inline choice",
-        version,
-        answers: [newerAnswer],
-        sequence: 4,
-        answersLoaded: true,
-      },
-    ]);
-    expect(afterNewerRefresh[0]?.sequence).toBe(4);
-    expect(afterNewerRefresh[0]?.answers).toEqual([newerAnswer]);
+        sequence: 6,
+        answers: [makeAnswer(block, "ios")],
+      };
+    };
+
+    function Harness() {
+      const [state, setState] = useState<{
+        readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
+        readonly sequence: number;
+      }>({ answers: [makeAnswer(block, "ios")], sequence: 2 });
+      return createElement(InlineChoiceQuickReply, {
+        transport,
+        canvasId: CANVAS_ID,
+        block,
+        existingAnswers: state.answers,
+        expectedSequence: state.sequence,
+        canMutate: true,
+        inline: false,
+        onAnswersSaved: (answers, sequence) => {
+          observedSequences.push(sequence);
+          setState((prev) => reconcileChoiceAnswersState(prev, { answers, sequence }));
+        },
+      });
+    }
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, { preference: "light", children: createElement(Harness) }),
+      );
+    });
+
+    // Save 1: accepted at sequence 3, follow-up read fails.
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-canvas-choice-opt-q1-android"]')
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-canvas-choice-submit-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(observedSequences).toContain(3);
+
+    // Save 2: starts at sequence 3 (NOT 2!), receives stale-version, reloads sequence 5, and retries at 5.
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-canvas-choice-opt-q1-ios"]')
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-canvas-choice-submit-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(
+      clientState.revisedCommands.map(
+        (cmd) => (cmd as { expectedSequence: number }).expectedSequence,
+      ),
+    ).toEqual([2, 3, 5]);
+    expect(observedSequences).toContain(6);
+
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

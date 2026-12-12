@@ -91,16 +91,17 @@ describe("mobile deep-link capture", () => {
     });
     expect(consumeMobileDeepLink(captured)).toEqual({});
 
+    const projectId = "11111111-1111-4111-8111-111111111111";
     const built = buildMobilePromptDeepLink({
       mode: "work",
       prompt: "Draft summary",
-      projectId: "p-1",
+      projectId,
     });
     expect(parseMobilePromptDeepLink(built)).toEqual({
       mode: "work",
       prompt: "Draft summary",
       removedHiddenChars: 0,
-      projectId: "p-1",
+      projectId,
     });
   });
 });

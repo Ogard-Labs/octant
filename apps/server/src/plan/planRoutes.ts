@@ -5,6 +5,7 @@ import {
   type ClientPrincipal,
 } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { WindowId } from "@octant/contracts";
 import { PlanService, PlanServiceError } from "./planService";
@@ -155,7 +156,10 @@ export function createPlanRouteHandler(dependencies: PlanRouteDependencies) {
         return json({ error: "Plan request is not authorized for this thread." }, 403, origin);
       }
       try {
-        const result = await dependencies.service.execute(body.value);
+        const result = await dependencies.service.execute(
+          body.value,
+          eventActorForPrincipal(principal),
+        );
         return json(result, 200, origin);
       } catch (error) {
         if (error instanceof PlanServiceError) {

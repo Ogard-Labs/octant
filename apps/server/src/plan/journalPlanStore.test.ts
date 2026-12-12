@@ -6,8 +6,9 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { decodeEventActor } from "@octant/contracts";
 import { PlanService, PlanServiceError } from "./planService";
-import { JournalPlanStore } from "./journalPlanStore";
+import { JournalPlanStore, THREAD_PLAN_AGGREGATE_TYPE } from "./journalPlanStore";
 
 const now = "2026-08-18T09:00:00.000Z";
 const directories: Array<string> = [];
@@ -145,5 +146,36 @@ describe("JournalPlanStore", () => {
         revisionId: ids.revision,
       }),
     ).rejects.toBeInstanceOf(PlanServiceError);
+  });
+
+  it("journals a paired device's actor when a caller provides one", async () => {
+    const journal = openJournal(storePath()).journal;
+    const service = new PlanService({
+      store: new JournalPlanStore({ journal }),
+      clock: () => now,
+    });
+    const deviceId = "3f100000-0000-4000-8000-0000000000de";
+    const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+
+    await service.execute(
+      {
+        kind: "propose-thread-plan",
+        threadId: ids.thread,
+        expectedVersion: 0,
+        planId: ids.plan,
+        revisionId: ids.revision,
+        title: "Device-authored plan",
+        steps: [{ stepId: ids.stepOne, title: "Confirm on phone" }],
+      },
+      actor,
+    );
+
+    const events = journal.replayAggregateType({
+      aggregateType: THREAD_PLAN_AGGREGATE_TYPE,
+      afterSequence: 0,
+      limit: 10,
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.actor).toEqual(actor);
   });
 });

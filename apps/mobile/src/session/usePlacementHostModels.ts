@@ -12,6 +12,7 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
   readonly options: ReadonlyArray<MobileModelOption>;
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly loading: boolean;
+  readonly loaded: boolean;
   readonly error: string | undefined;
   readonly refresh: () => Promise<void>;
 } {
@@ -20,6 +21,7 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
     ReadonlyArray<MobileProviderDirectoryEntry>
   >([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
   const refresh = useCallback(async () => {
@@ -27,6 +29,7 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
       setOptions([]);
       setProviderDirectory([]);
       setError(undefined);
+      setLoaded(true);
       return;
     }
     setLoading(true);
@@ -41,12 +44,14 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
       setError(cause instanceof Error ? cause.message : "Could not load host models.");
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [transport]);
 
   useEffect(() => {
+    setLoaded(false);
     void refresh();
   }, [refresh]);
 
-  return { options, providerDirectory, loading, error, refresh };
+  return { options, providerDirectory, loading, loaded, error, refresh };
 }

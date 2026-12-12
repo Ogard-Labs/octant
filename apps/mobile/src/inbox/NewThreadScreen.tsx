@@ -143,6 +143,50 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
+        confirmCard: {
+          padding: space.sm,
+          borderRadius: radii.md,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.surface,
+          gap: space.xs,
+        },
+        confirmActions: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: space.sm,
+        },
+        confirmPrimary: {
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.proceedFill,
+        },
+        confirmPrimaryLabel: {
+          color: colors.proceedLabel,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "600",
+        },
+        confirmSecondary: {
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.control,
+        },
+        confirmSecondaryLabel: {
+          color: colors.textPrimary,
+          fontSize: typography.caption.fontSize,
+          fontWeight: "500",
+        },
+        savedDraftRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.xs,
+          paddingHorizontal: space.sm,
+          paddingVertical: 6,
+          borderRadius: radii.sm,
+          backgroundColor: colors.control,
+        },
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
       }),
     [colors],
@@ -392,6 +436,66 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 >
                   <Text style={styles.refresh}>Refresh host</Text>
                 </Pressable>
+              </View>
+            )}
+            {page.pendingPromptLink === undefined ? null : (
+              <View style={styles.confirmCard} testID="mobile-new-thread-prompt-link-confirm">
+                <Text style={styles.contextText}>
+                  A draft is already open. Open the linked prompt in its place? Your current draft
+                  stays in Drafts.
+                </Text>
+                <View style={styles.confirmActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={page.pendingPromptLink.onReplace}
+                    style={styles.confirmPrimary}
+                    testID="mobile-new-thread-prompt-link-replace"
+                  >
+                    <Text style={styles.confirmPrimaryLabel}>Replace draft</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={page.pendingPromptLink.onKeep}
+                    style={styles.confirmSecondary}
+                    testID="mobile-new-thread-prompt-link-keep"
+                  >
+                    <Text style={styles.confirmSecondaryLabel}>Keep current draft</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {page.savedDrafts.length === 0 ? null : (
+              <View style={styles.notice} testID="mobile-new-thread-saved-drafts">
+                {page.savedDrafts.map((draft) => (
+                  <View
+                    key={draft.id}
+                    style={styles.savedDraftRow}
+                    testID={`mobile-new-thread-saved-draft-${draft.id}`}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={draft.onRestore}
+                      style={styles.fill}
+                      testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
+                    >
+                      <Text numberOfLines={1} style={styles.contextText}>
+                        Draft:{" "}
+                        {draft.prompt.trim().length > 0
+                          ? draft.prompt.trim()
+                          : `${String(draft.attachmentCount)} attachment${draft.attachmentCount === 1 ? "" : "s"}`}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="Discard saved draft"
+                      accessibilityRole="button"
+                      hitSlop={10}
+                      onPress={draft.onDiscard}
+                      testID={`mobile-new-thread-saved-draft-discard-${draft.id}`}
+                    >
+                      <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                    </Pressable>
+                  </View>
+                ))}
               </View>
             )}
             {page.draftNotice === undefined ? null : (

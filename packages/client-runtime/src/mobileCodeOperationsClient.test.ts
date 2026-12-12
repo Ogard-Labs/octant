@@ -10,6 +10,7 @@ import {
   setMobileMergeWhenReady,
   observeMobilePullRequest,
   readMobileCodeNewestTurn,
+  revokeMobileTerminalBrowserGrant,
   sendMobileCodeTurn,
 } from "./mobileCodeOperationsClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -1047,5 +1048,108 @@ describe("a coordinator's proposals on a paired phone", () => {
 
     expect(paths).toEqual([`GET /api/code/planner/${projectId}`]);
     expect(proposals.map((entry) => entry.proposal.title)).toEqual(["Worker 01"]);
+  });
+});
+
+describe("revokeMobileTerminalBrowserGrant", () => {
+  const terminalId = "86000000-0000-4000-8000-000000000001";
+  const grantId = "87000000-0000-4000-8000-000000000001";
+  const thread = { id: threadId as never, checkoutId: checkoutId as never };
+
+  const transportReturning = (
+    buildResult: (operationId: string) => unknown,
+  ): MobileRemoteTransport => ({
+    hostId: "host-1",
+    authenticatedFetch: (async ({ body }: { body?: string }) => {
+      const command = JSON.parse(body ?? "{}") as { operationId: string };
+      return jsonResponse(buildResult(command.operationId));
+    }) as MobileRemoteTransport["authenticatedFetch"],
+  });
+
+  it("reports revoked only when the host returns an explicit revoked browserGrant outcome", async () => {
+    const result = await revokeMobileTerminalBrowserGrant({
+      transport: transportReturning((operationId) => ({
+        kind: "terminal-state",
+        operationId,
+        terminalId,
+        state: "running",
+        exitCode: null,
+        signal: null,
+        browserGrant: {
+          status: "revoked",
+          grantId,
+          threadId,
+          terminalId,
+          reason: "switched-off",
+          revokedAt: "2026-12-12T12:00:00.000Z",
+        },
+      })),
+      thread,
+      terminalId,
+    });
+    expect(result.status).toBe("revoked");
+  });
+
+  it("reports host refusals for operation-failed, refused browserGrant, and missing browserGrant outcomes", async () => {
+    const failed = await revokeMobileTerminalBrowserGrant({
+      transport: transportReturning((operationId) => ({
+        kind: "operation-failed",
+        operationId,
+        failure: { category: "unauthorized", message: "Code thread is unauthorized." },
+      })),
+      thread,
+      terminalId,
+    });
+    expect(failed).toEqual({ status: "refused", message: "Code thread is unauthorized." });
+
+    const notLocal = await revokeMobileTerminalBrowserGrant({
+      transport: transportReturning((operationId) => ({
+        kind: "terminal-state",
+        operationId,
+        terminalId,
+        state: "running",
+        exitCode: null,
+        signal: null,
+        browserGrant: { status: "refused", reason: "not-local-window" },
+      })),
+      thread,
+      terminalId,
+    });
+    expect(notLocal.status).toBe("refused");
+    if (notLocal.status === "refused") {
+      expect(notLocal.message).toMatch(/window on this computer/i);
+    }
+
+    const noGrant = await revokeMobileTerminalBrowserGrant({
+      transport: transportReturning((operationId) => ({
+        kind: "terminal-state",
+        operationId,
+        terminalId,
+        state: "running",
+        exitCode: null,
+        signal: null,
+        browserGrant: { status: "refused", reason: "no-live-grant" },
+      })),
+      thread,
+      terminalId,
+    });
+    expect(noGrant).toEqual({
+      status: "refused",
+      message: "This terminal was not using the Browser.",
+    });
+
+    const missing = await revokeMobileTerminalBrowserGrant({
+      transport: transportReturning((operationId) => ({
+        kind: "terminal-state",
+        operationId,
+        terminalId,
+        state: "running",
+        exitCode: null,
+        signal: null,
+      })),
+      thread,
+      terminalId,
+    });
+    expect(missing.status).toBe("refused");
   });
 });

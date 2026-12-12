@@ -16,6 +16,7 @@ export interface MobilePromptLinkTarget {
   readonly removedHiddenChars: number;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;
+  readonly branch?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
 }
@@ -107,40 +108,99 @@ export function buildMobileThreadDeepLink(target: MobileDeepLinkTarget): string 
   return `octant://hosts/${target.hostId}/threads/${target.mode}/${target.threadId}`;
 }
 
-const MAX_PROMPT_LINK_CHARS = 16_000;
+const MAX_PROMPT_DEEP_LINK_LENGTH = 16_384;
+const PROMPT_LINK_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PROMPT_LINK_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+const PROMPT_LINK_REPO_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+const PROMPT_LINK_HOST =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const PROMPT_LINK_PROVIDER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-function trimmedParam(params: URLSearchParams, name: string): string | undefined {
-  const raw = params.get(name)?.trim();
-  return raw !== undefined && raw.length > 0 ? raw : undefined;
+function validPromptRepository(value: string): string | undefined {
+  const parts = value.split("/");
+  const [host, owner, name] = parts.length === 2 ? ["github.com", ...parts] : parts;
+  if (
+    parts.length < 2 ||
+    parts.length > 3 ||
+    host === undefined ||
+    owner === undefined ||
+    name === undefined ||
+    !PROMPT_LINK_HOST.test(host) ||
+    !PROMPT_LINK_OWNER.test(owner) ||
+    !PROMPT_LINK_REPO_NAME.test(name)
+  ) {
+    return undefined;
+  }
+  return parts.length === 2 ? `${owner}/${name}` : `${host}/${owner}/${name}`;
 }
 
 /**
  * Parse `octant://{chat|work|code}/new?prompt=...` (or `octant-nightly://`).
- * Cleans hidden/control characters from the prompt via `cleanLinkedPrompt`.
+ * Enforces the documented link validation rules (`docs/design/workspace.md`):
+ * - full link length <= 16,384 characters, no encoded backslashes in the route,
+ *   and no credentials, port, or fragment;
+ * - closed set of query keys per mode, each appearing at most once with a
+ *   non-empty value containing no NUL;
+ * - cleans hidden/control characters via `cleanLinkedPrompt` and refuses a
+ *   prompt that held only hidden characters.
  * Never auto-sends; always lands in the New thread composer for review.
  */
 export function parseMobilePromptDeepLink(url: string): MobilePromptLinkTarget | undefined {
+  if (url.length > MAX_PROMPT_DEEP_LINK_LENGTH) return undefined;
+  const queryAt = url.indexOf("?");
+  if (/%5c/i.test(queryAt === -1 ? url : url.slice(0, queryAt))) return undefined;
   const link = octantLinkSegments(url, true);
   if (link === undefined || link.segments.length !== 2) return undefined;
+  const { parsed } = link;
+  if (parsed.username || parsed.password || parsed.port || parsed.hash) return undefined;
   const [mode, action] = link.segments;
   if ((mode !== "chat" && mode !== "work" && mode !== "code") || action !== "new") {
     return undefined;
   }
-  const rawPrompt = link.parsed.searchParams.get("prompt") ?? "";
-  if (rawPrompt.length > MAX_PROMPT_LINK_CHARS) return undefined;
-  const cleaned = cleanLinkedPrompt(rawPrompt);
-  const projectId = trimmedParam(link.parsed.searchParams, "projectId");
-  const repo = trimmedParam(link.parsed.searchParams, "repo");
-  const provider = trimmedParam(link.parsed.searchParams, "provider");
-  const model = trimmedParam(link.parsed.searchParams, "model");
+  const allowedKeys: ReadonlyArray<string> =
+    mode === "code"
+      ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
+      : ["projectId", "prompt", "provider", "model"];
+  const values: Record<string, string> = {};
+  for (const [key, value] of parsed.searchParams) {
+    if (
+      !allowedKeys.includes(key) ||
+      Object.hasOwn(values, key) ||
+      value.length === 0 ||
+      value.includes("\0")
+    ) {
+      return undefined;
+    }
+    values[key] = value;
+  }
+  if (values.projectId !== undefined && values.repo !== undefined) return undefined;
+  let projectId: string | undefined;
+  if (values.projectId !== undefined) {
+    if (!PROMPT_LINK_UUID.test(values.projectId)) return undefined;
+    projectId = values.projectId.toLowerCase();
+  }
+  let repo: string | undefined;
+  if (values.repo !== undefined) {
+    repo = validPromptRepository(values.repo);
+    if (repo === undefined) return undefined;
+  }
+  if (values.provider !== undefined && !PROMPT_LINK_PROVIDER.test(values.provider)) {
+    return undefined;
+  }
+  const cleaned = cleanLinkedPrompt(values.prompt ?? "");
+  if (values.prompt !== undefined && cleaned.text.trim().length === 0 && cleaned.removed > 0) {
+    return undefined;
+  }
   return {
     mode,
     prompt: cleaned.text,
     removedHiddenChars: cleaned.removed,
     ...(projectId === undefined ? {} : { projectId }),
     ...(repo === undefined ? {} : { repo }),
-    ...(provider === undefined ? {} : { provider }),
-    ...(model === undefined ? {} : { model }),
+    ...(values.branch === undefined ? {} : { branch: values.branch }),
+    ...(values.provider === undefined ? {} : { provider: values.provider }),
+    ...(values.model === undefined ? {} : { model: values.model }),
   };
 }
 
@@ -150,6 +210,7 @@ export function buildMobilePromptDeepLink(input: {
   readonly prompt: string;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;
+  readonly branch?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
 }): string {

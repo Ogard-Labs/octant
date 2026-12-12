@@ -58,6 +58,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { createRequestGuard } from "./requestGuard";
 import { selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
+import { discardPickedCopy } from "./thread/pickAttachment";
 import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
 
 /** Context passed when starting a Code thread from a pull request. */
@@ -112,6 +113,40 @@ export interface NewCodeDelivery {
  * pages, so it is the same draft wherever the page is opened from, and after
  * a fold or a resize swaps the phone's navigation for the workbench's.
  */
+export interface PendingPromptLinkConfirmation {
+  readonly mode: MobileCreateMode;
+  readonly prompt: string;
+  readonly onReplace: () => void;
+  readonly onKeep: () => void;
+}
+
+export interface RetainedNewThreadDraftSummary {
+  readonly id: string;
+  readonly mode: MobileCreateMode;
+  readonly prompt: string;
+  readonly attachmentCount: number;
+  readonly onRestore: () => void;
+  readonly onDiscard: () => void;
+}
+
+interface RetainedNewThreadDraft {
+  readonly id: string;
+  readonly mode: MobileCreateMode;
+  readonly prompt: string;
+  readonly projectId?: string | undefined;
+  readonly attachments: ReadonlyArray<HeldAttachment>;
+  readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
+  readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
+}
+
+interface PendingPromptHints {
+  readonly mode: MobileCreateMode;
+  readonly projectId?: string | undefined;
+  readonly repo?: string | undefined;
+  readonly provider?: string | undefined;
+  readonly model?: string | undefined;
+}
+
 export interface NewThreadPage {
   readonly mode: MobileCreateMode;
   readonly prompt: string;
@@ -169,6 +204,10 @@ export interface NewThreadPage {
     readonly enabled: boolean;
     readonly onToggle: (enabled: boolean) => void;
   };
+  /** Present when a prompt link arrived while an existing draft had unsent words or attachments. */
+  readonly pendingPromptLink?: PendingPromptLinkConfirmation | undefined;
+  /** Drafts displaced by confirming a linked prompt, available to restore or discard. */
+  readonly savedDrafts: ReadonlyArray<RetainedNewThreadDraftSummary>;
   /**
    * Whether the page being shown was just asked for, and so takes the
    * keyboard; asking once answers it. A page the navigation brings back after
@@ -234,9 +273,21 @@ export function NewThreadProvider(props: {
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
   const [draftNotice, setDraftNotice] = useState<string | undefined>();
-  const [pendingPromptHints, setPendingPromptHints] = useState<
-    MobilePromptLinkTarget | undefined
-  >();
+  const [pendingPromptHints, setPendingPromptHints] = useState<PendingPromptHints | undefined>();
+  const [pendingPromptLink, setPendingPromptLink] = useState<MobilePromptLinkTarget | undefined>();
+  const [retainedDrafts, setRetainedDrafts] = useState<ReadonlyArray<RetainedNewThreadDraft>>([]);
+  const retainedDraftsRef = useRef(retainedDrafts);
+  retainedDraftsRef.current = retainedDrafts;
+  useEffect(
+    () => () => {
+      for (const draft of retainedDraftsRef.current) {
+        for (const file of draft.attachments) {
+          if (file.uri !== undefined) discardPickedCopy(file.uri);
+        }
+      }
+    },
+    [],
+  );
   const [modelOpen, setModelOpen] = useState(false);
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [selectedTerminalSession, setSelectedTerminalSession] = useState<
@@ -740,52 +791,187 @@ export function NewThreadProvider(props: {
     openNewThread();
   }, [openNewThread, props.quickActionNewChatKey]);
 
+  const promptRef = useRef(prompt);
+  promptRef.current = prompt;
+  const composerModeRef = useRef(composerMode);
+  composerModeRef.current = composerMode;
+  const workProjectIdRef = useRef(workProjectId);
+  workProjectIdRef.current = workProjectId;
+  const codeProjectIdRef = useRef(codeProjectId);
+  codeProjectIdRef.current = codeProjectId;
+  const todoSourceRef = useRef(todoSource);
+  todoSourceRef.current = todoSource;
+  const pullRequestSourceRef = useRef(pullRequestSource);
+  pullRequestSourceRef.current = pullRequestSource;
+  const heldAttachmentsRef = useRef(firstFiles.held);
+  heldAttachmentsRef.current = firstFiles.held;
+
+  const captureCurrentDraft = useCallback((): RetainedNewThreadDraft | undefined => {
+    const currentPrompt = promptRef.current;
+    const currentAttachments = firstFiles.takeAll();
+    if (currentPrompt.trim().length === 0 && currentAttachments.length === 0) return undefined;
+    const mode = composerModeRef.current;
+    const projectId =
+      mode === "code"
+        ? codeProjectIdRef.current
+        : mode === "work"
+          ? workProjectIdRef.current
+          : undefined;
+    return {
+      id: globalThis.crypto.randomUUID(),
+      mode,
+      prompt: currentPrompt,
+      ...(projectId === undefined ? {} : { projectId }),
+      attachments: currentAttachments,
+      ...(todoSourceRef.current === undefined ? {} : { todoSource: todoSourceRef.current }),
+      ...(pullRequestSourceRef.current === undefined
+        ? {}
+        : { pullRequestSource: pullRequestSourceRef.current }),
+    };
+  }, [firstFiles]);
+
+  const applyPromptLink = useCallback(
+    (link: MobilePromptLinkTarget, retainCurrent: boolean) => {
+      if (retainCurrent) {
+        const saved = captureCurrentDraft();
+        if (saved !== undefined) {
+          setRetainedDrafts((current) => [saved, ...current]);
+        }
+      } else {
+        // Ensure no lingering attachments carry over into an incoming linked prompt.
+        for (const file of firstFiles.takeAll()) {
+          if (file.uri !== undefined) discardPickedCopy(file.uri);
+        }
+      }
+      setComposerMode(link.mode);
+      setStartAsCoordinator(false);
+      setPrompt(link.prompt);
+      setTodoSource(undefined);
+      setPullRequestSource(undefined);
+      setSelectedTerminalSession(undefined);
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+      setDraftNotice(
+        link.removedHiddenChars > 0
+          ? `Removed ${String(link.removedHiddenChars)} hidden ${
+              link.removedHiddenChars === 1 ? "character" : "characters"
+            } from the linked prompt.`
+          : undefined,
+      );
+      const hasHints =
+        link.projectId !== undefined ||
+        link.repo !== undefined ||
+        link.provider !== undefined ||
+        link.model !== undefined;
+      setPendingPromptHints(
+        hasHints
+          ? {
+              mode: link.mode,
+              ...(link.projectId === undefined ? {} : { projectId: link.projectId }),
+              ...(link.repo === undefined ? {} : { repo: link.repo }),
+              ...(link.provider === undefined ? {} : { provider: link.provider }),
+              ...(link.model === undefined ? {} : { model: link.model }),
+            }
+          : undefined,
+      );
+      setPendingPromptLink(undefined);
+    },
+    [captureCurrentDraft, firstFiles],
+  );
+
+  const restoreRetainedDraft = useCallback(
+    (draftId: string) => {
+      const target = retainedDraftsRef.current.find((entry) => entry.id === draftId);
+      if (target === undefined) return;
+      const displaced = captureCurrentDraft();
+      setRetainedDrafts((current) => [
+        ...(displaced === undefined ? [] : [displaced]),
+        ...current.filter((entry) => entry.id !== draftId),
+      ]);
+      setPendingPromptLink(undefined);
+      setPendingPromptHints(undefined);
+      setComposerMode(target.mode);
+      setStartAsCoordinator(false);
+      if (target.mode === "code") setCodeProjectId(target.projectId);
+      if (target.mode === "work") setWorkProjectId(target.projectId);
+      setPrompt(target.prompt);
+      firstFiles.replaceAll(target.attachments);
+      setTodoSource(target.todoSource);
+      setPullRequestSource(target.pullRequestSource);
+      setSelectedTerminalSession(undefined);
+      setComposerError(undefined);
+      setDraftNotice(undefined);
+      setCodeRetry(undefined);
+    },
+    [captureCurrentDraft, firstFiles],
+  );
+
+  const discardRetainedDraft = useCallback((draftId: string) => {
+    const target = retainedDraftsRef.current.find((entry) => entry.id === draftId);
+    if (target !== undefined) {
+      for (const file of target.attachments) {
+        if (file.uri !== undefined) discardPickedCopy(file.uri);
+      }
+    }
+    setRetainedDrafts((current) => current.filter((entry) => entry.id !== draftId));
+  }, []);
+
   useEffect(() => {
     if (promptLinkStart === undefined) return;
-    setComposerMode(promptLinkStart.mode);
-    setPrompt(promptLinkStart.prompt);
-    setTodoSource(undefined);
-    setPullRequestSource(undefined);
-    setComposerError(undefined);
-    setCodeRetry(undefined);
-    setDraftNotice(
-      promptLinkStart.removedHiddenChars > 0
-        ? `Removed ${String(promptLinkStart.removedHiddenChars)} hidden ${
-            promptLinkStart.removedHiddenChars === 1 ? "character" : "characters"
-          } from the linked prompt.`
-        : undefined,
-    );
-    setPendingPromptHints(promptLinkStart);
+    const hasDraft = promptRef.current.trim().length > 0 || heldAttachmentsRef.current.length > 0;
+    const sameDraft =
+      composerModeRef.current === promptLinkStart.mode &&
+      promptRef.current === promptLinkStart.prompt &&
+      heldAttachmentsRef.current.length === 0;
+    if (hasDraft && !sameDraft) {
+      setPendingPromptLink(promptLinkStart);
+    } else if (!sameDraft) {
+      applyPromptLink(promptLinkStart, false);
+    }
     onPromptLinkOpened?.();
     openPage();
-  }, [onPromptLinkOpened, openPage, promptLinkStart]);
+  }, [applyPromptLink, onPromptLinkOpened, openPage, promptLinkStart]);
 
   useEffect(() => {
     if (pendingPromptHints === undefined) return;
-    if (pendingPromptHints.projectId !== undefined) {
-      if (
-        pendingPromptHints.mode === "code" &&
-        codeProjects.some((project) => project.projectId === pendingPromptHints.projectId)
-      ) {
-        setCodeProjectId(pendingPromptHints.projectId);
-      } else if (
-        pendingPromptHints.mode === "work" &&
-        workProjects.some((project) => project.projectId === pendingPromptHints.projectId)
-      ) {
-        setWorkProjectId(pendingPromptHints.projectId);
+    let next: PendingPromptHints = pendingPromptHints;
+    let changed = false;
+
+    if (next.projectId !== undefined || next.repo !== undefined) {
+      if (next.mode === "chat") {
+        next = { ...next, projectId: undefined, repo: undefined };
+        changed = true;
+      } else if (projectsRead !== "no") {
+        if (next.projectId !== undefined) {
+          if (
+            next.mode === "code" &&
+            codeProjects.some((project) => project.projectId === next.projectId)
+          ) {
+            setCodeProjectId(next.projectId);
+          } else if (
+            next.mode === "work" &&
+            workProjects.some((project) => project.projectId === next.projectId)
+          ) {
+            setWorkProjectId(next.projectId);
+          }
+        } else if (next.repo !== undefined && next.mode === "code") {
+          const targetRepo = next.repo.toLowerCase();
+          const matched = codeProjects.find(
+            (project) =>
+              project.connectedRepository?.toLowerCase() === targetRepo ||
+              project.name.toLowerCase() === targetRepo,
+          );
+          if (matched !== undefined) setCodeProjectId(matched.projectId);
+        }
+        next = { ...next, projectId: undefined, repo: undefined };
+        changed = true;
       }
-    } else if (pendingPromptHints.repo !== undefined && pendingPromptHints.mode === "code") {
-      const targetRepo = pendingPromptHints.repo.toLowerCase();
-      const matched = codeProjects.find(
-        (project) =>
-          project.connectedRepository?.toLowerCase() === targetRepo ||
-          project.name.toLowerCase() === targetRepo,
-      );
-      if (matched !== undefined) setCodeProjectId(matched.projectId);
     }
-    if (pendingPromptHints.provider !== undefined || pendingPromptHints.model !== undefined) {
-      const wantProvider = pendingPromptHints.provider?.toLowerCase();
-      const wantModel = pendingPromptHints.model?.toLowerCase();
+
+    const modelsSettled = models.loaded === true || (!models.loading && models.options.length > 0);
+    if ((next.provider !== undefined || next.model !== undefined) && modelsSettled) {
+      const wantProvider = next.provider?.toLowerCase();
+      const wantModel = next.model?.toLowerCase();
       const matchedModel = models.options.find((option) => {
         const providerOk =
           wantProvider === undefined ||
@@ -798,9 +984,36 @@ export function NewThreadProvider(props: {
           option.label.toLowerCase().includes(wantModel);
         return providerOk && modelOk;
       });
-      if (matchedModel !== undefined) setModelOptionId(matchedModel.id);
+      if (matchedModel !== undefined) {
+        setModelOptionId(matchedModel.id);
+      } else if (models.options.length > 0) {
+        const unavailable =
+          "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.";
+        setDraftNotice((existing) =>
+          existing === undefined ? unavailable : `${existing} ${unavailable}`,
+        );
+      }
+      next = { ...next, provider: undefined, model: undefined };
+      changed = true;
     }
-  }, [codeProjects, models.options, pendingPromptHints, setModelOptionId, workProjects]);
+
+    if (changed) {
+      const hasRemaining =
+        next.projectId !== undefined ||
+        next.repo !== undefined ||
+        next.provider !== undefined ||
+        next.model !== undefined;
+      setPendingPromptHints(hasRemaining ? next : undefined);
+    }
+  }, [
+    codeProjects,
+    models.loaded,
+    models.options,
+    pendingPromptHints,
+    projectsRead,
+    setModelOptionId,
+    workProjects,
+  ]);
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
@@ -908,8 +1121,27 @@ export function NewThreadProvider(props: {
           },
         }
       : {}),
+    ...(pendingPromptLink === undefined
+      ? {}
+      : {
+          pendingPromptLink: {
+            mode: pendingPromptLink.mode,
+            prompt: pendingPromptLink.prompt,
+            onReplace: () => applyPromptLink(pendingPromptLink, true),
+            onKeep: () => setPendingPromptLink(undefined),
+          },
+        }),
+    savedDrafts: retainedDrafts.map((entry) => ({
+      id: entry.id,
+      mode: entry.mode,
+      prompt: entry.prompt,
+      attachmentCount: entry.attachments.length,
+      onRestore: () => restoreRetainedDraft(entry.id),
+      onDiscard: () => discardRetainedDraft(entry.id),
+    })),
     onPressModel: () => setModelOpen(true),
     onSelectMode: (mode) => {
+      setPendingPromptHints(undefined);
       setComposerMode(mode);
       if (mode === "chat") setStartAsCoordinator(false);
       setComposerError(undefined);
@@ -918,6 +1150,13 @@ export function NewThreadProvider(props: {
     },
     onSelectHost: setPlacementHostId,
     onSelectProject: (projectId) => {
+      setPendingPromptHints((current) =>
+        current === undefined
+          ? undefined
+          : current.provider !== undefined || current.model !== undefined
+            ? { ...current, projectId: undefined, repo: undefined }
+            : undefined,
+      );
       if (composerMode === "code") {
         setCodeProjectId(projectId);
         // Another Project starts where it is used to.
@@ -954,6 +1193,13 @@ export function NewThreadProvider(props: {
         onClose={() => setModelOpen(false)}
         onChangeValue={setModelOptionValue}
         onSelect={(id) => {
+          setPendingPromptHints((current) =>
+            current === undefined
+              ? undefined
+              : current.projectId !== undefined || current.repo !== undefined
+                ? { ...current, provider: undefined, model: undefined }
+                : undefined,
+          );
           setModelOptionId(id);
           // A model with settings keeps the sheet open so they can be set.
           if (

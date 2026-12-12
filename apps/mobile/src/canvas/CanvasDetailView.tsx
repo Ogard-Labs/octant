@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -58,6 +58,7 @@ import {
 } from "./canvasBoardEdits";
 import { CanvasBoardEditor } from "./CanvasBoardEditor";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
+import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
 
@@ -141,8 +142,11 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
   const [networkAllowed, setNetworkAllowed] = useState<boolean>();
   const [networkBusy, setNetworkBusy] = useState(false);
   const [networkMessage, setNetworkMessage] = useState<string>();
-  const [choiceAnswers, setChoiceAnswers] = useState<ReadonlyArray<CanvasChoiceAnswer>>([]);
-  const [choiceSequence, setChoiceSequence] = useState(0);
+  const [choiceState, setChoiceState] = useState<ChoiceAnswersSnapshot>({
+    answers: [],
+    sequence: 0,
+  });
+  const loadedCanvasIdRef = useRef(canvasId);
 
   const writeClipboard = useCallback(
     async (text: string) => {
@@ -185,6 +189,10 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     setNotice(undefined);
     setApprovalCard(undefined);
     setConfirmingRevokeId(undefined);
+    if (loadedCanvasIdRef.current !== canvasId) {
+      loadedCanvasIdRef.current = canvasId;
+      setChoiceState({ answers: [], sequence: 0 });
+    }
     void (async () => {
       try {
         const loaded = await reloadCanvas();
@@ -197,8 +205,12 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             () => undefined,
           );
           if (active && ans?.kind === "ready") {
-            setChoiceAnswers(ans.answers);
-            setChoiceSequence(ans.sequence);
+            setChoiceState((current) =>
+              reconcileChoiceAnswersState(current, {
+                answers: ans.answers,
+                sequence: ans.sequence,
+              }),
+            );
           }
         }
         await loadShares();
@@ -529,13 +541,17 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                 block={block}
                 boardBusy={boardBusy}
                 canvasId={canvasId}
-                choiceAnswers={choiceAnswers}
-                choiceSequence={choiceSequence}
+                choiceAnswers={choiceState.answers}
+                choiceSequence={choiceState.sequence}
                 editable={canMutate}
-                key={String(block.blockId)}
+                key={`${String(block.blockId)}:${String(version.versionId)}`}
                 onChoiceAnswersSaved={(saved, nextSequence) => {
-                  setChoiceAnswers(saved);
-                  setChoiceSequence(nextSequence);
+                  setChoiceState((current) =>
+                    reconcileChoiceAnswersState(current, {
+                      answers: saved,
+                      sequence: nextSequence,
+                    }),
+                  );
                 }}
                 onCommitBoard={handleCommitBoard}
                 origin={props.origin}
@@ -1131,9 +1147,7 @@ function CanvasBlockSummary(props: {
         block={block}
         canMutate={editable}
         canvasId={props.canvasId}
-        existingAnswers={props.choiceAnswers.filter(
-          (entry) => String(entry.blockId) === String(block.blockId),
-        )}
+        existingAnswers={props.choiceAnswers}
         expectedSequence={props.choiceSequence}
         onAnswersSaved={props.onChoiceAnswersSaved}
         transport={props.transport}

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMobilePromptDeepLink,
   buildMobileThreadDeepLink,
   MOBILE_SHARE_DEEP_LINK,
   parseMobileNewDevicesDeepLink,
+  parseMobilePromptDeepLink,
   parseMobileQuickActionDeepLink,
   parseMobileShareDeepLink,
   parseMobileThreadDeepLink,
@@ -51,5 +53,71 @@ describe("mobile deep links", () => {
     expect(parseMobileShareDeepLink("octant://share/extra")).toBe(false);
     expect(parseMobileShareDeepLink("octant://share#frag")).toBe(false);
     expect(parseMobileThreadDeepLink(MOBILE_SHARE_DEEP_LINK)).toBeUndefined();
+  });
+
+  it("validates octant://{mode}/new prompt links against total length, closed keys, repeated/empty keys, and hidden-only prompts", () => {
+    const projectId = "11111111-1111-4111-8111-111111111111";
+    const built = buildMobilePromptDeepLink({
+      mode: "code",
+      prompt: "Investigate test flake",
+      projectId,
+      provider: "codex",
+      model: "gpt-5",
+    });
+    expect(parseMobilePromptDeepLink(built)).toEqual({
+      mode: "code",
+      prompt: "Investigate test flake",
+      removedHiddenChars: 0,
+      projectId,
+      provider: "codex",
+      model: "gpt-5",
+    });
+
+    // Cleans hidden characters and counts them.
+    expect(parseMobilePromptDeepLink("octant://chat/new?prompt=Fix%E2%80%8Bit%E2%80%AE")).toEqual({
+      mode: "chat",
+      prompt: "Fixit",
+      removedHiddenChars: 2,
+    });
+
+    // Accepts nightly scheme and valid repo/branch in Code mode.
+    expect(
+      parseMobilePromptDeepLink(
+        "octant-nightly://code/new?repo=Ogard-Labs/octant&branch=main&prompt=Check+CI",
+      ),
+    ).toEqual({
+      mode: "code",
+      repo: "Ogard-Labs/octant",
+      branch: "main",
+      prompt: "Check CI",
+      removedHiddenChars: 0,
+    });
+
+    // Rejects unknown keys, repeated keys, empty values, mutually exclusive repo+projectId,
+    // fragments, non-Code repo/branch, invalid UUID/provider, hidden-only prompt, and over-bound URLs.
+    const invalid = [
+      "octant://code/new?prompt=Hi&level=full",
+      "octant://code/new?prompt=First&prompt=Second",
+      "octant://code/new?prompt=",
+      "octant://code/new?repo=&prompt=Hi",
+      `octant://code/new?projectId=${projectId}&repo=Ogard-Labs/octant&prompt=Hi`,
+      "octant://code/new?projectId=not-a-uuid&prompt=Hi",
+      "octant://chat/new?repo=Ogard-Labs/octant&prompt=Hi",
+      "octant://work/new?branch=main&prompt=Hi",
+      "octant://code/new?provider=INVALID!&prompt=Hi",
+      "octant://code/new?prompt=Hi#fragment",
+      "octant://code%5cnew?prompt=Hi",
+      "octant://chat/new?prompt=%E2%80%8B%E2%80%AE",
+      `octant://code/new?prompt=${"a".repeat(16_384)}`,
+    ];
+    for (const url of invalid) {
+      expect(parseMobilePromptDeepLink(url), url).toBeUndefined();
+    }
+
+    // Total URL length at exactly 16,384 characters is accepted.
+    const prefix = "octant://code/new?prompt=";
+    const exact = `${prefix}${"a".repeat(16_384 - prefix.length)}`;
+    expect(exact.length).toBe(16_384);
+    expect(parseMobilePromptDeepLink(exact)?.prompt.length).toBe(16_384 - prefix.length);
   });
 });

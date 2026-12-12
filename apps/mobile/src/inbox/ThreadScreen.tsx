@@ -2007,6 +2007,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         staleGate.allowProductMutations
                       }
                       mode={selected.mode}
+                      onChoiceSent={() => {
+                        if (selected.mode === "chat") void chat.refresh({ quiet: true });
+                        else if (selected.mode === "work") void work.refresh({ quiet: true });
+                        else void code.refresh({ quiet: true });
+                      }}
                       onOpenCanvases={() => setCanvasesOpen(true)}
                       origin={selectedOrigin}
                       projectId={

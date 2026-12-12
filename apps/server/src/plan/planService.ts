@@ -1,5 +1,6 @@
 import {
   decodeThreadPlanCommand,
+  type EventActor,
   type ThreadPlan,
   type ThreadPlanCommand,
   type ThreadPlanHistoryEntry,
@@ -14,7 +15,7 @@ import {
 
 export interface PlanStore {
   readonly read: (threadId: string) => ThreadPlanAggregate;
-  readonly write: (threadId: string, aggregate: ThreadPlanAggregate) => void;
+  readonly write: (threadId: string, aggregate: ThreadPlanAggregate, actor?: EventActor) => void;
 }
 
 /**
@@ -64,7 +65,7 @@ export class PlanService {
     return this.#store.read(threadId);
   }
 
-  async execute(input: unknown): Promise<ThreadPlanUpdated> {
+  async execute(input: unknown, actor?: EventActor): Promise<ThreadPlanUpdated> {
     let command: ThreadPlanCommand;
     try {
       command = decodeThreadPlanCommand(input);
@@ -78,7 +79,7 @@ export class PlanService {
       if (next.plan === null) {
         throw new PlanServiceError("failed", "Plan command produced no plan.");
       }
-      this.#store.write(command.threadId, next);
+      this.#store.write(command.threadId, next, actor);
       return { plan: next.plan, history: next.history };
     } catch (error) {
       if (error instanceof ThreadPlanPolicyRejection) {

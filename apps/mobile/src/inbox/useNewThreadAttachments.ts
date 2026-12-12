@@ -157,5 +157,23 @@ export function useNewThreadAttachments(input: {
     setHeld((current) => current.filter((one) => !went.has(one.id)));
   }, []);
 
-  return { held, pick, pasteImage, remove, upload, sent };
+  /**
+   * Detaches all currently held files without deleting their cached copies so
+   * ownership can transfer to a retained draft (preventing them from staying
+   * attached to a newly opened linked prompt).
+   */
+  const takeAll = useCallback((): ReadonlyArray<HeldAttachment> => {
+    const detached = latest.current;
+    latest.current = [];
+    setHeld([]);
+    return detached;
+  }, []);
+
+  /** Replaces held files with those of a restored draft. */
+  const replaceAll = useCallback((next: ReadonlyArray<HeldAttachment>) => {
+    latest.current = next;
+    setHeld(next);
+  }, []);
+
+  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll };
 }

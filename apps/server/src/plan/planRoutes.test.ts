@@ -134,15 +134,22 @@ describe("plan routes", () => {
       return handle(req);
     };
 
-    const readOnly = { kind: "remote-device", admittedBy: "host-person", accessLevel: "read-only" };
+    const deviceId = "00000000-0000-4000-8000-000000000398";
+    const readOnly = {
+      kind: "remote-device",
+      deviceId,
+      admittedBy: "host-person",
+      accessLevel: "read-only",
+    };
     const steer = {
       kind: "remote-device",
+      deviceId,
       admittedBy: "host-person",
       accessLevel: "approve-and-steer",
     };
-    const hubGuest = { kind: "remote-device", admittedBy: "hub-roster" };
-    const agentGrant = { kind: "remote-device", origin: "octant-agent-access" };
-    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
+    const hubGuest = { kind: "remote-device", deviceId, admittedBy: "hub-roster" };
+    const agentGrant = { kind: "remote-device", deviceId, origin: "octant-agent-access" };
+    const fullPaired = { kind: "remote-device", deviceId, admittedBy: "host-person" };
 
     expect((await readWith(readOnly))?.status).toBe(200);
     expect((await readWith(steer))?.status).toBe(200);
@@ -195,8 +202,8 @@ describe("plan routes", () => {
         ),
     });
 
-    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
     const deviceScope = "00000000-0000-4000-8000-000000000399";
+    const fullPaired = { kind: "remote-device", deviceId: deviceScope, admittedBy: "host-person" };
     const remoteMutate = (threadId: string) => {
       const req = new Request("http://127.0.0.1/api/plans/commands", {
         method: "POST",
@@ -271,7 +278,11 @@ describe("plan routes", () => {
         ),
     });
 
-    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
+    const fullPaired = {
+      kind: "remote-device",
+      deviceId: "00000000-0000-4000-8000-000000000399",
+      admittedBy: "host-person",
+    };
     const workReadRemote = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
     bindPrincipalRouteContext(workReadRemote, {
       principal: fullPaired as never,
@@ -301,5 +312,44 @@ describe("plan routes", () => {
       scopeId: "w-other" as never,
     });
     expect((await handle(otherWindowReq))?.status).toBe(403);
+  });
+
+  it("attributes paired-device plan mutations to the device actor and local-window mutations to the local person", async () => {
+    const store = new InMemoryPlanStore();
+    const handle = createPlanRouteHandler({
+      service: new PlanService({
+        store,
+        clock: () => "2026-08-18T09:00:00.000Z",
+      }),
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+    });
+
+    const deviceId = "00000000-0000-4000-8000-000000000377";
+    const remoteReq = new Request("http://127.0.0.1/api/plans/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(proposal()),
+    });
+    bindPrincipalRouteContext(remoteReq, {
+      principal: { kind: "remote-device", deviceId, admittedBy: "host-person" } as never,
+      scopeId: deviceId as never,
+    });
+    expect((await handle(remoteReq))?.status).toBe(200);
+    expect(store.lastActor).toEqual({
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+
+    const approveReq = post({
+      kind: "approve-thread-plan",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      planId: ids.plan,
+      revisionId: ids.revision,
+    });
+    expect((await handle(approveReq))?.status).toBe(200);
+    expect(store.lastActor?.kind).toBe("local-user");
   });
 });

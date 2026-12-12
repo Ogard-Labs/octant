@@ -227,7 +227,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     expect(text).toContain("healthy");
   });
 
-  it("submits compact inline choice quick-reply selections with their question fingerprint", async () => {
+  it("keeps compact inline choices local until Send is tapped and never writes choice answers inline", async () => {
     const blockId = decodeCanvasBlockId("20000000-0000-4000-8000-000000000230");
     const block: CanvasChoiceBlock = {
       blockId,
@@ -244,36 +244,26 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
             { id: "direct", label: "Direct commit" },
           ],
         },
+        {
+          id: "checks",
+          prompt: "Which checks?",
+          selection: "multiple",
+          minSelections: 1,
+          maxSelections: 2,
+          options: [
+            { id: "unit", label: "Unit" },
+            { id: "e2e", label: "End-to-end" },
+          ],
+        },
       ],
     };
-    const firstQuestion = block.questions[0];
-    if (firstQuestion === undefined) throw new Error("expected first question");
-    const fingerprint = canvasChoiceQuestionFingerprint(firstQuestion);
-    const posted: Array<unknown> = [];
-    const onAnswersSaved = vi.fn();
+    const postedPaths: Array<string> = [];
+    const onSendInlineChoice = vi.fn(async () => ({ status: "sent" as const }));
     const transport: MobileRemoteTransport = {
       hostId: "20000000-0000-4000-8000-000000000200",
-      authenticatedFetch: async ({ path, body }) => {
-        if (path === "/api/canvas/choice-answers-revise") {
-          posted.push(JSON.parse(String(body)));
-          return Response.json({ kind: "accepted", canvasId: String(canvasId), sequence: 1 });
-        }
-        return Response.json({
-          kind: "ready",
-          canvasId: String(canvasId),
-          sequence: 1,
-          answers: [
-            {
-              blockId: String(blockId),
-              questionId: "mode",
-              questionFingerprint: fingerprint,
-              selectedOptionIds: ["pr"],
-              selectedLabels: ["Pull request"],
-              author: { kind: "local-user", actorId: "20000000-0000-4000-8000-000000000209" },
-              answeredAt: now,
-            },
-          ],
-        });
+      authenticatedFetch: async ({ path }) => {
+        postedPaths.push(path);
+        return Response.json({});
       },
     };
 
@@ -284,35 +274,283 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
         canvasId: String(canvasId),
         expectedSequence: 0,
         inline: true,
-        onAnswersSaved,
+        onSendInlineChoice,
+        threadLabel: "the Code thread",
         transport,
       }),
     );
 
-    const option = container.querySelector(
-      `[data-testid="mobile-inline-choice-option-${String(blockId)}-pr"]`,
+    const modeOption = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-option-${String(blockId)}-mode-pr"]`,
     );
-    expect(option).toBeTruthy();
+    const checkUnit = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-option-${String(blockId)}-checks-unit"]`,
+    );
+    const checkE2e = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-option-${String(blockId)}-checks-e2e"]`,
+    );
+    const sendButton = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-inline-choice-send-${String(blockId)}"]`,
+    );
+    expect(modeOption).toBeTruthy();
+    expect(checkUnit).toBeTruthy();
+    expect(checkE2e).toBeTruthy();
+    expect(sendButton).toBeTruthy();
+
+    // Selecting options updates draft state only; nothing is sent or saved yet.
     await act(async () => {
-      (option as HTMLElement).click();
+      modeOption?.click();
+      checkUnit?.click();
+      checkE2e?.click();
+    });
+    expect(onSendInlineChoice).not.toHaveBeenCalled();
+    expect(postedPaths).toEqual([]);
+
+    await act(async () => {
+      sendButton?.click();
+    });
+    expect(onSendInlineChoice).toHaveBeenCalledTimes(1);
+    expect(onSendInlineChoice).toHaveBeenCalledWith(block, {
+      version: 1,
+      answers: [
+        { questionId: "mode", selectedOptionIds: ["pr"] },
+        { questionId: "checks", selectedOptionIds: ["unit", "e2e"] },
+      ],
+    });
+    expect(postedPaths).toEqual([]);
+    expect(container.textContent).toContain("Sent to the Code thread");
+  });
+
+  it("saves Decision Form edits per question without overwriting another question's note or stale-fingerprint answer", async () => {
+    const blockId = decodeCanvasBlockId("20000000-0000-4000-8000-000000000231");
+    const block: CanvasChoiceBlock = {
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Release checklist",
+      questions: [
+        {
+          id: "q1",
+          prompt: "Rollout window?",
+          selection: "single",
+          options: [
+            { id: "am", label: "Morning" },
+            { id: "pm", label: "Afternoon" },
+          ],
+        },
+        {
+          id: "q2",
+          prompt: "Revised target?",
+          selection: "single",
+          options: [
+            { id: "canary", label: "Canary" },
+            { id: "full", label: "Full" },
+          ],
+        },
+        {
+          id: "q3",
+          prompt: "Notify channel?",
+          selection: "single",
+          options: [
+            { id: "slack", label: "Slack" },
+            { id: "email", label: "Email" },
+          ],
+        },
+      ],
+    };
+    const [q1, , q3] = block.questions;
+    if (q1 === undefined || q3 === undefined) throw new Error("expected questions");
+    const q1Fingerprint = canvasChoiceQuestionFingerprint(q1);
+    const q3Fingerprint = canvasChoiceQuestionFingerprint(q3);
+    const posted: Array<unknown> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "20000000-0000-4000-8000-000000000200",
+      authenticatedFetch: async ({ path, body }) => {
+        if (path === "/api/canvas/choice-answers-revise") {
+          posted.push(JSON.parse(String(body)));
+          return Response.json({ kind: "accepted", canvasId: String(canvasId), sequence: 2 });
+        }
+        return Response.json({
+          kind: "ready",
+          canvasId: String(canvasId),
+          sequence: 2,
+          answers: [],
+        });
+      },
+    };
+
+    const container = await mount(
+      createElement(InlineChoiceQuickReply, {
+        block,
+        canMutate: true,
+        canvasId: String(canvasId),
+        existingAnswers: [
+          {
+            blockId,
+            questionId: "q1",
+            questionFingerprint: q1Fingerprint,
+            selectedOptionIds: ["am"],
+            selectedLabels: ["Morning"],
+            note: "Keep Q1 note untouched",
+            author: {
+              kind: "local-user",
+              actorId: "20000000-0000-4000-8000-000000000209" as never,
+            },
+            answeredAt: now as never,
+          },
+          {
+            blockId,
+            questionId: "q2",
+            questionFingerprint: "old-stale-fingerprint",
+            selectedOptionIds: ["canary"],
+            selectedLabels: ["Old canary wording"],
+            author: {
+              kind: "local-user",
+              actorId: "20000000-0000-4000-8000-000000000209" as never,
+            },
+            answeredAt: now as never,
+          },
+        ],
+        expectedSequence: 1,
+        inline: false,
+        transport,
+      }),
+    );
+
+    // Stale-fingerprint answer on q2 is shown read-only as "Earlier answer", not preselected.
+    expect(container.textContent).toContain("Earlier answer: Old canary wording");
+    const q1Note = container.querySelector<HTMLInputElement>(
+      '[data-testid="mobile-canvas-choice-note-q1"]',
+    );
+    const q3Note = container.querySelector<HTMLInputElement>(
+      '[data-testid="mobile-canvas-choice-note-q3"]',
+    );
+    expect(q1Note?.value).toBe("Keep Q1 note untouched");
+    expect(q3Note?.value).toBe("");
+
+    // Select an option on q3 only and save: q1 and stale q2 must NOT be included or overwritten.
+    const q3Slack = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-canvas-choice-opt-q3-slack"]',
+    );
+    const saveBtn = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-canvas-choice-submit-${String(blockId)}"]`,
+    );
+    await act(async () => {
+      q3Slack?.click();
+    });
+    await act(async () => {
+      saveBtn?.click();
     });
     expect(posted).toEqual([
       {
         kind: "canvas-choice-answers-revise",
         canvasId: String(canvasId),
-        expectedSequence: 0,
+        expectedSequence: 1,
         changes: [
           {
             kind: "set",
             blockId: String(blockId),
-            questionId: "mode",
-            questionFingerprint: fingerprint,
-            selectedOptionIds: ["pr"],
+            questionId: "q3",
+            questionFingerprint: q3Fingerprint,
+            selectedOptionIds: ["slack"],
           },
         ],
       },
     ]);
-    expect(onAnswersSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("emits a clear change when deselecting the final option of a saved multiple-selection question", async () => {
+    const blockId = decodeCanvasBlockId("20000000-0000-4000-8000-000000000232");
+    const block: CanvasChoiceBlock = {
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Optional checks",
+      questions: [
+        {
+          id: "checks",
+          prompt: "Checks to run?",
+          selection: "multiple",
+          minSelections: 0,
+          options: [
+            { id: "lint", label: "Lint" },
+            { id: "typecheck", label: "Typecheck" },
+          ],
+        },
+      ],
+    };
+    const question = block.questions[0];
+    if (question === undefined) throw new Error("expected question");
+    const fingerprint = canvasChoiceQuestionFingerprint(question);
+    const posted: Array<unknown> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "20000000-0000-4000-8000-000000000200",
+      authenticatedFetch: async ({ path, body }) => {
+        if (path === "/api/canvas/choice-answers-revise") {
+          posted.push(JSON.parse(String(body)));
+          return Response.json({ kind: "accepted", canvasId: String(canvasId), sequence: 2 });
+        }
+        return Response.json({
+          kind: "ready",
+          canvasId: String(canvasId),
+          sequence: 2,
+          answers: [],
+        });
+      },
+    };
+
+    const container = await mount(
+      createElement(InlineChoiceQuickReply, {
+        block,
+        canMutate: true,
+        canvasId: String(canvasId),
+        existingAnswers: [
+          {
+            blockId,
+            questionId: "checks",
+            questionFingerprint: fingerprint,
+            selectedOptionIds: ["lint"],
+            selectedLabels: ["Lint"],
+            author: {
+              kind: "local-user",
+              actorId: "20000000-0000-4000-8000-000000000209" as never,
+            },
+            answeredAt: now as never,
+          },
+        ],
+        expectedSequence: 1,
+        inline: false,
+        transport,
+      }),
+    );
+
+    const lintOpt = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-canvas-choice-opt-checks-lint"]',
+    );
+    const saveBtn = container.querySelector<HTMLElement>(
+      `[data-testid="mobile-canvas-choice-submit-${String(blockId)}"]`,
+    );
+    await act(async () => {
+      lintOpt?.click();
+    });
+    await act(async () => {
+      saveBtn?.click();
+    });
+    expect(posted).toEqual([
+      {
+        kind: "canvas-choice-answers-revise",
+        canvasId: String(canvasId),
+        expectedSequence: 1,
+        changes: [
+          {
+            kind: "clear",
+            blockId: String(blockId),
+            questionId: "checks",
+            questionFingerprint: fingerprint,
+          },
+        ],
+      },
+    ]);
   });
 
   it("shows Claude pages in the library and copies one into a Canvas", async () => {

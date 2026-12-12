@@ -1,63 +1,49 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   listMobileThreadCanvases,
   loadMobileCanvas,
-  loadMobileCanvasChoiceAnswers,
+  queueMobileMessage,
   type MobileInboxMode,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type {
-  CanvasChoiceAnswer,
-  CanvasChoiceBlock,
-  CanvasDesignBlock,
-  CanvasVersion,
+import {
+  decodeCanvasContextSelectionId,
+  type CanvasChoiceBlock,
+  type CanvasDesignBlock,
+  type CanvasVersion,
+  type QuestionnaireResponse,
 } from "@octant/contracts";
 import { isCompactInlineChoice } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { formatMobileCanvasChoiceMessage } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
-import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
+import { InlineChoiceQuickReply, type InlineChoiceSendResult } from "./InlineChoiceQuickReply";
 
 export interface LoadedInlineCanvas {
   readonly canvasId: string;
   readonly title: string;
   readonly version: CanvasVersion;
-  readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
-  readonly sequence: number;
 }
 
-export interface IncomingInlineCanvas extends LoadedInlineCanvas {
-  /** False when fetching choice answers failed so existing answers/sequence are preserved. */
-  readonly answersLoaded: boolean;
-}
-
-/**
- * Merges refreshed inline Canvases against previously held state without ever
- * regressing a Canvas's choice answers to an older sequence (or resetting to 0
- * when a choice-answer read fails).
- */
-export function reconcileLoadedInlineCanvases(
-  previous: ReadonlyArray<LoadedInlineCanvas>,
-  incoming: ReadonlyArray<IncomingInlineCanvas>,
-): ReadonlyArray<LoadedInlineCanvas> {
-  const prevById = new Map(previous.map((item) => [item.canvasId, item]));
-  return incoming.map(({ answersLoaded, ...next }) => {
-    const prev = prevById.get(next.canvasId);
-    if (prev === undefined) return next;
-    if (!answersLoaded || prev.sequence > next.sequence) {
-      return { ...next, answers: prev.answers, sequence: prev.sequence };
-    }
-    return next;
-  });
-}
+const MODE_THREAD_LABELS: Readonly<Record<MobileInboxMode, string>> = {
+  chat: "the Chat thread",
+  work: "the Work thread",
+  code: "the Code thread",
+};
 
 /**
  * Loads Canvases whose `presentation === "inline"` for the open thread and
  * draws inline HTML visuals (`design` blocks) chromelessly and compact
- * choice blocks as quick-reply rows inside the thread view.
+ * choice blocks inline inside the thread view.
+ *
+ * Inline choice blocks verify Canvas provenance (`provenance.mode` and
+ * `provenance.threadId`) before enabling Send, enqueue the person's explicit
+ * Send onto the owning thread's message queue, and never write to
+ * `canvas-choice-answers` inline.
  */
 export function ThreadInlineCanvases(props: {
   readonly transport: MobileRemoteTransport;
@@ -69,10 +55,16 @@ export function ThreadInlineCanvases(props: {
   /** Changes when the thread's transcript/version advances so newly created or revised Canvases load. */
   readonly refreshKey?: string | number | undefined;
   readonly onOpenCanvases: () => void;
+  readonly onChoiceSent?: (() => void) | undefined;
 }) {
   const { colors } = useTheme();
   const [items, setItems] = useState<ReadonlyArray<LoadedInlineCanvas>>([]);
+  const unconfirmedChoiceSendsRef = useRef(new Map<string, string>());
   const { transport, mode, threadId, projectId, refreshKey } = props;
+
+  useEffect(() => {
+    unconfirmedChoiceSendsRef.current.clear();
+  }, [mode, threadId, transport]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +83,7 @@ export function ThreadInlineCanvases(props: {
           setItems([]);
           return;
         }
-        const loaded: IncomingInlineCanvas[] = [];
+        const loaded: LoadedInlineCanvas[] = [];
         for (const card of inlineCards.slice(0, 6)) {
           if (stale()) return;
           const outcome = await loadMobileCanvas(
@@ -102,34 +94,14 @@ export function ThreadInlineCanvases(props: {
           );
           if (stale()) return;
           if (outcome.kind !== "ready") continue;
-          const hasChoice = outcome.version.definition.blocks.some((b) => b.kind === "choice");
-          let answers: ReadonlyArray<CanvasChoiceAnswer> = [];
-          let sequence = 0;
-          let answersLoaded = !hasChoice;
-          if (hasChoice) {
-            const ans = await loadMobileCanvasChoiceAnswers(
-              transport,
-              String(card.canvasId),
-              controller.signal,
-            ).catch(() => undefined);
-            if (stale()) return;
-            if (ans?.kind === "ready") {
-              answers = ans.answers;
-              sequence = ans.sequence;
-              answersLoaded = true;
-            }
-          }
           loaded.push({
             canvasId: String(card.canvasId),
             title: card.title,
             version: outcome.version,
-            answers,
-            sequence,
-            answersLoaded,
           });
         }
         if (!stale()) {
-          setItems((previous) => reconcileLoadedInlineCanvases(previous, loaded));
+          setItems(loaded);
         }
       } catch {
         // Inline canvases stay quiet when unreachable.
@@ -140,6 +112,50 @@ export function ThreadInlineCanvases(props: {
       controller.abort();
     };
   }, [mode, projectId, refreshKey, threadId, transport]);
+
+  const sendInlineChoice = async (
+    item: LoadedInlineCanvas,
+    block: CanvasChoiceBlock,
+    response: QuestionnaireResponse,
+  ): Promise<InlineChoiceSendResult> => {
+    const key = `${item.canvasId}:${String(block.blockId)}:${JSON.stringify(response)}`;
+    const messageId = unconfirmedChoiceSendsRef.current.get(key) ?? globalThis.crypto.randomUUID();
+    unconfirmedChoiceSendsRef.current.set(key, messageId);
+    const prompt = formatMobileCanvasChoiceMessage({
+      canvasTitle: item.version.definition.title,
+      canvasId: item.canvasId,
+      block,
+      response,
+    });
+    const sent = await queueMobileMessage({
+      transport,
+      scope: { mode, threadId },
+      messageId,
+      prompt,
+      canvasSelections: [
+        {
+          id: decodeCanvasContextSelectionId(globalThis.crypto.randomUUID()),
+          canvasId: item.version.canvasId,
+          versionId: item.version.versionId,
+          sequence: item.version.sequence,
+          displayName: item.version.definition.title,
+          scope: "whole-canvas",
+        },
+      ],
+    });
+    if (sent.status === "queued") {
+      unconfirmedChoiceSendsRef.current.delete(key);
+      props.onChoiceSent?.();
+      return { status: "sent" };
+    }
+    if (sent.status === "refused") {
+      return { status: "refused", message: sent.message };
+    }
+    return {
+      status: "refused",
+      message: "This computer did not confirm your answer. Try again.",
+    };
+  };
 
   if (items.length === 0) return null;
 
@@ -152,6 +168,9 @@ export function ThreadInlineCanvases(props: {
         const compactChoices = item.version.definition.blocks.filter(
           (b): b is CanvasChoiceBlock => b.kind === "choice" && isCompactInlineChoice(b),
         );
+        const provenanceMatches =
+          item.version.definition.provenance.mode === mode &&
+          String(item.version.definition.provenance.threadId) === String(threadId);
         return (
           <View key={item.canvasId} style={styles.item}>
             {designBlocks.map((block) => (
@@ -169,23 +188,24 @@ export function ThreadInlineCanvases(props: {
             {compactChoices.map((block) => (
               <InlineChoiceQuickReply
                 block={block}
-                canMutate={props.canMutate}
+                canMutate={props.canMutate && provenanceMatches}
                 canvasId={item.canvasId}
-                existingAnswers={item.answers.filter(
-                  (entry) => String(entry.blockId) === String(block.blockId),
-                )}
-                expectedSequence={item.sequence}
+                expectedSequence={0}
                 inline
                 key={`${String(block.blockId)}:${String(item.version.versionId)}`}
-                onAnswersSaved={(savedAnswers, nextSequence) =>
-                  setItems((current) =>
-                    current.map((candidate) =>
-                      candidate.canvasId !== item.canvasId
-                        ? candidate
-                        : { ...candidate, answers: savedAnswers, sequence: nextSequence },
-                    ),
-                  )
+                onSendInlineChoice={
+                  props.canMutate && provenanceMatches
+                    ? (targetBlock, response) => sendInlineChoice(item, targetBlock, response)
+                    : undefined
                 }
+                readOnlyReason={
+                  !provenanceMatches
+                    ? "Open this Canvas in its owning thread to answer."
+                    : !props.canMutate
+                      ? "This session cannot send answers to this thread."
+                      : undefined
+                }
+                threadLabel={MODE_THREAD_LABELS[mode]}
                 transport={transport}
               />
             ))}
