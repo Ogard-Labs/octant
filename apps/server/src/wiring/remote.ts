@@ -165,6 +165,7 @@ import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyn
 import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
 import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
 import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
+import { createHistoricalLimitedArrivalReader } from "../hub/historicalMovedThreads";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
 import { PeerThreadsService } from "../hub/peerThreadsService";
@@ -1956,6 +1957,7 @@ export function wireRemote(deps: RemoteDependencies) {
     localActorId: OCTANT_LOCAL_ACTOR_ID,
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
+    limitedArrival: createHistoricalLimitedArrivalReader(persistence.connection),
   });
   const peerThreadsService = new PeerThreadsService({
     authenticate: hubMemberSenders.authenticate,
@@ -2207,8 +2209,9 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   backgroundStops.push(() => computerLinks.close());
-  // A thread started by another computer's agent acts under that computer's
-  // grant, which never covers who this computer trusts.
+  // A thread started by another computer's agent — or one that historically
+  // arrived limited before moves were retired and was never adopted — acts
+  // under that computer's grant, which never covers who this computer trusts.
   const actsForAnotherComputer = (threadId: string): Promise<boolean> =>
     actsForAnotherComputerHere({
       startedByAnotherComputer: peerThreadActionsJournal.startedBy(threadId) !== undefined,

@@ -2556,7 +2556,6 @@ describe("shared recipes against the global stylesheets", () => {
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
       ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
       ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
-      ["environment/threadMove/ThreadMoveFrozenBar.tsx", "thread-move-frozen__surface octant-card"],
       ["ui/shadcn/card.tsx", 'default: "octant-card"'],
     ] as const) {
       expect(readFileSync(join(webRoot, file), "utf8"), file).toContain(mark);

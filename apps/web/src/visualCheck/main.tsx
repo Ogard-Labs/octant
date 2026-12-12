@@ -44,7 +44,6 @@ import "../styles/dock.css";
 import "../styles/panels.css";
 import "../styles/environment.css";
 import "../styles/thread-move-computer.css";
-import "../styles/prepare-to-shut-down.css";
 import "../styles/settings.css";
 // The shared component/material layer loads last, as it does in the app.
 import "../styles/zen.css";

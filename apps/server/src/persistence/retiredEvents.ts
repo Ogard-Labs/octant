@@ -12,7 +12,10 @@ import { Schema } from "effect";
  *
  * Rootless threads, remote SSH environments (and their provider-runtime egress
  * records), multi-member hub delegation, and cross-member thread moving /
- * handovers were retired.
+ * handovers were retired. Replay-only compatibility helpers still read
+ * historical delegation, limited-arrival, and pending moved-history records so
+ * existing threads keep their authority fences and undelivered handoffs across
+ * upgrades.
  */
 export const RETIRED_EVENT_NAMES = [
   "rootless.thread-created@1",
