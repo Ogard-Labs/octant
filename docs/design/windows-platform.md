@@ -33,15 +33,13 @@ Windows ships Full access with Job Object process-tree reaping, provider turns
 below Full access using each provider's own approvals with no Octant sandbox
 claimed ([Windows below Full access](windows-confinement.md#windows-below-full-access)),
 packaged signed installer update handoff, AppContainer confinement for Octant's
-confined MCP servers, Canvas export workers, Strict Codex catalog reads, and
-local checkout-scoped Git operations
-([Provider process confinement](provider-confinement.md#sandbox-and-confinement-matrix),
-[Repository identity](code-worktrees.md#repository-identity)), and
-[Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
+confined MCP servers and Canvas export workers plus Strict Codex catalog reads,
+and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
 using Codex's own elevated sandbox for supported Codex Work and Code threads at
 Full access. Local Windows Git operations also use bounded parallel checkout
 workers for large managed worktrees, command-local `maintenance.auto=false` on
-local commits, and single-process diff and history reads where supported. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
+local commits, and single-process diff and history reads where supported
+([Repository identity](code-worktrees.md#repository-identity)). AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
 below Full access is dropped; other Strict launches and launches requiring a
 kept Octant sandbox stay refused by name. Simulator and the Apple workbench
 stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and later) where

@@ -911,16 +911,7 @@
   on Linux the same paths are bound, and only when they exist. Write on that
   metadata is off by default and requested per launch (`writable`), only by a
   mutation launch whose policy in force is not Plan: the rules are appended
-  last and would otherwise outrank the launch's own read-only posture. On
-  Windows the packaged Git launch uses the bound checkout, installed Git
-  runtime, and private temporary directory as its AppContainer grants, with
-  network denied. Observation and history keep the checkout read-only and admit
-  one process. The launcher reads a linked worktree's three metadata pointers
-  from held Windows handles that refuse junctions and other reparse points; the
-  host grants the reciprocal administration directory and its common `.git`
-  only after this proof. The user's Git configuration is excluded by giving
-  each launch its own empty global configuration, and durable pre-ACL leases
-  live in host storage and are recovered on host startup and after each launch.
+  last and would otherwise outrank the launch's own read-only posture.
   Observation stays read-only for every caller; mergeability runs
   `merge-tree --write-tree` against a quarantined object directory that reads
   the real objects through an alternate. A launch names every directory it

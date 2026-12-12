@@ -728,8 +728,7 @@ Windows:
 - **Windows** ships Full access with Job Object process-tree reaping, provider
   turns below Full access using each provider's own approvals (with no Octant
   sandbox claimed), packaged signed installer update handoff, AppContainer
-  confinement for Octant's confined MCP servers, Canvas export workers, and
-  local checkout-scoped Git operations, and
+  confinement for Octant's confined MCP servers and Canvas export workers, and
   [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
   Windows shells and non-Codex CLIs below Full access are not boxed in
   AppContainer — claiming or forcing brittle containerization over arbitrary
@@ -809,9 +808,8 @@ explicit maintainer action.
 Windows Strict covers Codex Work and Code turns at Full access (using Codex's
 own elevated sandbox) and Strict Codex catalog reads (using Octant's
 AppContainer launcher), alongside AppContainer confinement for Octant's
-confined MCP servers, Canvas export workers, and local checkout-scoped Git
-operations outside the Windows Strict agent boundary. Arbitrary Windows shells
-and non-Codex CLIs below Full access are not boxed in AppContainer and remain
+confined MCP servers and Canvas export workers. Arbitrary Windows shells and
+non-Codex CLIs below Full access are not boxed in AppContainer and remain
 refused under Strict by name.
 
 [Windows Strict, phase 1](design/windows-confinement.md#windows-strict-phase-1).

@@ -74,7 +74,6 @@ import { PersonMemoryStore } from "../personMemory/personMemoryStore";
 import { SandboxRestrictionsService } from "../sandboxRestrictionsService";
 import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
-import { configureWindowsLocalGit } from "../process/windowsLocalGit";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
 import { ProtectedFilesService } from "../protectedFilesService";
@@ -235,7 +234,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
     },
   });
   configureSandboxRestrictionsAuthority(sandboxRestrictions);
-  configureWindowsLocalGit(persistence.dataDirectory);
   // Person memory is hydrated before any turn runs, so the first turn after
   // a start already carries what the person was remembered by.
   const personMemory = new PersonMemoryStore({

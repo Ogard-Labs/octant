@@ -9,10 +9,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -21,12 +19,6 @@ import {
   makeProcessConfinementLive,
   type ProcessConfinementPrepareInput,
 } from "../apps/server/src/process/seatbeltProfile";
-import {
-  configureWindowsLocalGit,
-  resolveWindowsGit,
-  runWindowsLocalGit,
-  windowsGitWritableRuntimeRoots,
-} from "../apps/server/src/process/windowsLocalGit";
 
 if (process.platform !== "win32")
   throw new Error("Confinement acceptance requires native Windows.");
@@ -106,114 +98,6 @@ const accessDenied = (result: { readonly stderr: string }) =>
   /Access is denied/iu.test(result.stderr);
 
 try {
-  const pointer = join(granted, ".git");
-  const pointerText = "gitdir: C:/fixture/worktrees/branch\r\n";
-  writeFileSync(pointer, pointerText);
-  const pointerRead = (path: string) =>
-    spawnSync(launcherPath, ["--read-git-pointer", path], {
-      encoding: "utf8",
-      timeout: 10_000,
-      windowsHide: true,
-    });
-  const opened = pointerRead(pointer);
-  check(
-    "reads bounded Git pointer bytes from a held file",
-    opened.status === 0 && opened.stdout === pointerText,
-    opened,
-  );
-  const pointerAlias = join(root, "pointer-alias");
-  symlinkSync(granted, pointerAlias, "junction");
-  const redirected = pointerRead(join(pointerAlias, ".git"));
-  check(
-    "refuses a Git pointer beneath a junction",
-    redirected.status === 125 && redirected.stdout === "",
-    redirected,
-  );
-  writeFileSync(pointer, "x".repeat(4097));
-  const oversized = pointerRead(pointer);
-  check(
-    "refuses an oversized Git pointer before returning bytes",
-    oversized.status === 125 && oversized.stdout === "",
-    oversized,
-  );
-  rmSync(pointerAlias);
-  rmSync(pointer);
-
-  // Writable Windows Git launches must grant the installation's sibling
-  // shell runtime directories (`usr\bin`, `<toolchain>\libexec\git-core`) so
-  // per-user / portable installs without ALL APPLICATION PACKAGES can run
-  // shell hooks inside the AppContainer.
-  const portableGit = join(root, "portable-git");
-  const portableGitBin = join(portableGit, "mingw64", "bin");
-  const portableGitUsrBin = join(portableGit, "usr", "bin");
-  mkdirSync(portableGitBin, { recursive: true });
-  mkdirSync(portableGitUsrBin, { recursive: true });
-  const portableGitExe = join(portableGitBin, "git.exe");
-  const portableShellProbe = join(portableGitUsrBin, "shell-probe.txt");
-  copyFileSync(cmd, portableGitExe);
-  writeFileSync(portableShellProbe, "portable-shell-ok");
-  const portableShellRoots = windowsGitWritableRuntimeRoots(portableGitExe);
-  const portableWithoutGrant = run(portableGitExe, shell(`type ${portableShellProbe}`), {
-    readRoots: [],
-  });
-  const portableWithGrant = run(portableGitExe, shell(`type ${portableShellProbe}`), {
-    readRoots: portableShellRoots,
-  });
-  check(
-    "grants sibling usr\\bin for portable Windows Git layouts lacking ambient read access",
-    portableShellRoots.some((entry) => /\\usr\\bin$/iu.test(entry)) &&
-      portableWithoutGrant.status !== 0 &&
-      accessDenied(portableWithoutGrant) &&
-      portableWithGrant.status === 0 &&
-      portableWithGrant.stdout.includes("portable-shell-ok"),
-    { portableShellRoots, portableWithoutGrant, portableWithGrant },
-  );
-
-  // Exercise a real confined Windows Git commit whose pre-commit shell hook
-  // runs under `sh.exe` and writes inside the authorized checkout.
-  const resolvedGit = resolveWindowsGit(undefined);
-  const hookRepo = join(root, "git-hook-repo");
-  const hookTemp = join(root, "git-tmp");
-  const gitLeaseRoot = join(root, "git-leases");
-  mkdirSync(hookRepo, { recursive: true });
-  mkdirSync(hookTemp, { recursive: true });
-  mkdirSync(gitLeaseRoot, { recursive: true });
-  const hookProof = join(hookRepo, "hook-proof.txt");
-  const gitHost = (args: ReadonlyArray<string>) =>
-    resolvedGit === undefined
-      ? { status: -1, stdout: "", stderr: "git unavailable" }
-      : spawnSync(resolvedGit, args, { encoding: "utf8", timeout: 30_000, windowsHide: true });
-  const initRepo = gitHost(["init", hookRepo]);
-  const setUserName = gitHost(["-C", hookRepo, "config", "user.name", "Octant Smoke"]);
-  const setUserEmail = gitHost(["-C", hookRepo, "config", "user.email", "smoke@octant.invalid"]);
-  writeFileSync(join(hookRepo, "tracked.txt"), "hello\n");
-  const addTracked = gitHost(["-C", hookRepo, "add", "tracked.txt"]);
-  writeFileSync(
-    join(hookRepo, ".git", "hooks", "pre-commit"),
-    "#!/bin/sh\necho hook-ran > hook-proof.txt\n",
-  );
-  configureWindowsLocalGit(gitLeaseRoot, { unverifiedLauncherPath: launcherPath });
-  const hookCommit = await runWindowsLocalGit({
-    args: ["-C", hookRepo, "commit", "-m", "confined hook commit"],
-    writable: true,
-    temporaryDirectory: hookTemp,
-    ...(resolvedGit === undefined ? {} : { gitExecutable: resolvedGit }),
-    signal: new AbortController().signal,
-    maxBuffer: 1024 * 1024,
-  });
-  const hookOutput = existsSync(hookProof) ? readFileSync(hookProof, "utf8").trim() : "";
-  check(
-    "runs a shell pre-commit hook during a confined Windows Git commit",
-    resolvedGit !== undefined &&
-      initRepo.status === 0 &&
-      setUserName.status === 0 &&
-      setUserEmail.status === 0 &&
-      addTracked.status === 0 &&
-      hookCommit.exitCode === 0 &&
-      hookOutput === "hook-ran",
-    { resolvedGit, initRepo, addTracked, hookCommit, hookOutput },
-  );
-
   const exit = run(cmd, shell("exit 7"));
   check("relays the command's exit code", exit.status === 7, exit);
 

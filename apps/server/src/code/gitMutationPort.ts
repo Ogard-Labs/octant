@@ -22,7 +22,6 @@ import {
   createHostGitEnvironment,
   runHostGit,
 } from "../gitEnvironmentPort";
-import { runWindowsLocalGit } from "../process/windowsLocalGit";
 import {
   createGitSeatbeltConfinement,
   gitLinkedWorktreeMetadataRules,
@@ -1977,18 +1976,6 @@ export class GitMutationPort {
             signal,
             stdin,
           );
-        }
-        if (this.#confinement.windowsGit !== undefined) {
-          return runWindowsLocalGit({
-            ...this.#confinement.windowsGit,
-            args,
-            signal,
-            maxBuffer: 1024 * 1024,
-            writable: executionPolicy !== "plan",
-            current: () => withinDeadline() && beforeLaunch?.() !== false,
-            ...(environment === undefined ? {} : { environment }),
-            ...(stdin === undefined ? {} : { stdin }),
-          });
         }
         const launch = prepareGitSeatbeltLaunch({
           confinement:

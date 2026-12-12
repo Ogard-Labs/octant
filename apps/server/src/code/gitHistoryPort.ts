@@ -19,7 +19,6 @@ import {
   gitShimExtraRules,
   type GitSeatbeltPortOptions,
 } from "../process/gitSeatbeltLaunch";
-import { runWindowsLocalGit } from "../process/windowsLocalGit";
 
 const unavailable: GitHistoryResult = {
   status: "unavailable",
@@ -64,9 +63,7 @@ export class GitHistoryPort {
       if (
         !isAbsolute(canonicalRoot) ||
         signal?.aborted ||
-        (this.#elsewhere === undefined &&
-          this.#sandbox.windowsGit === undefined &&
-          (await gitHistoryMetadata(canonicalRoot)) === undefined)
+        (this.#elsewhere === undefined && (await gitHistoryMetadata(canonicalRoot)) === undefined)
       )
         return unavailable;
       if (query.kind === "commit")
@@ -360,19 +357,6 @@ export class GitHistoryPort {
         signal,
         acceptTruncated,
       );
-    }
-    if (this.#sandbox.windowsGit !== undefined) {
-      const timeout = AbortSignal.timeout(10_000);
-      const result = await runWindowsLocalGit({
-        ...this.#sandbox.windowsGit,
-        args: ["-C", root, "-c", "core.quotePath=false", ...args],
-        signal: signal === undefined ? timeout : AbortSignal.any([timeout, signal]),
-        maxBuffer: 2 * 1024 * 1024,
-      });
-      return {
-        ok: result.exitCode === 0 || (acceptTruncated && result.truncated),
-        text: result.stdout,
-      };
     }
     const metadata = await gitHistoryMetadata(root);
     if (metadata === undefined) return { ok: false, text: "" };

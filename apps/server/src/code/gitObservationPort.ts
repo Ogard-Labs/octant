@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
-import { runWindowsLocalGit } from "../process/windowsLocalGit";
 import {
   createGitSeatbeltConfinement,
   prepareGitSeatbeltLaunch,
@@ -844,20 +843,6 @@ export class GitObservationPort {
           createGitCommandEnvironment(process.env),
           controller.signal,
         );
-      }
-      if (this.#confinement.windowsGit !== undefined) {
-        return await runWindowsLocalGit({
-          ...this.#confinement.windowsGit,
-          args,
-          signal: controller.signal,
-          maxBuffer: 2 * 1024 * 1024,
-          ...(quarantine === undefined
-            ? {}
-            : {
-                additionalWriteRoots: [quarantine],
-                environment: { GIT_OBJECT_DIRECTORY: quarantine },
-              }),
-        });
       }
       const launch = prepareGitSeatbeltLaunch({
         confinement: this.#confinement.confinement,

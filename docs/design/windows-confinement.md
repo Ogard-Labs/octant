@@ -11,8 +11,7 @@ claimed: the mode picker and the thread say that Octant's sandbox does not run
 there. Under the **pragmatic Windows confinement model** (2026-12-11), Windows
 ships Full access with Job Object process-tree reaping, packaged signed
 installer update handoff, AppContainer confinement for Octant's confined MCP
-servers, Canvas export workers, Strict Codex catalog reads, and local
-checkout-scoped Git operations outside the Windows Strict agent boundary, and
+servers, Canvas export workers, and Strict Codex catalog reads, and
 [Windows Strict, phase 1](#windows-strict-phase-1) for Codex Work and Code at
 Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
 below Full access is **dropped**; those Strict combinations stay refused by
@@ -246,11 +245,8 @@ roots and protected stores denied; see
 [Codex's own sandbox](#codexs-own-sandbox-on-windows) below), while Octant's
 packaged AppContainer and kill-on-close Job Object launcher
 (`octant-windows-confine.exe`, with durable pre-ACL lease recovery) confines
-Strict Codex catalog reads, Octant's own confined MCP servers and Canvas export
-workers, and local checkout-scoped Git operations outside the Windows Strict
-agent boundary
-([Provider process confinement](provider-confinement.md#sandbox-and-confinement-matrix)).
-AppContainer-boxing arbitrary Windows shells and
+Strict Codex catalog reads as well as Octant's own confined MCP servers and
+Canvas export workers. AppContainer-boxing arbitrary Windows shells and
 non-Codex CLIs below Full access is dropped (2026-12-11); those Strict paths
 stay refused by name. Hosted Windows CI covers the launcher, ACL/profile
 recovery, and native Codex smoke; Gate 5 real standard-user Windows 11 desktop

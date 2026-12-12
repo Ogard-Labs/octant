@@ -6,7 +6,6 @@ import {
   prepareGitSeatbeltLaunch,
   type GitSeatbeltPortOptions,
 } from "./process/gitSeatbeltLaunch";
-import { runWindowsLocalGit } from "./process/windowsLocalGit";
 import { childProcessEnvironment } from "./childProcessEnvironment";
 import { ProcessConfinementError } from "./process/seatbeltProfile";
 import {
@@ -493,14 +492,6 @@ export class GitEnvironmentPort {
             "invalid-configuration",
             "Git environment commands require an absolute -C checkout root.",
           );
-        }
-        if (this.#confinement.windowsGit !== undefined) {
-          return runWindowsLocalGit({
-            ...this.#confinement.windowsGit,
-            args,
-            signal: command.signal,
-            maxBuffer: 1024 * 1024,
-          });
         }
         // Every command this port runs reads: rev-parse, worktree list,
         // symbolic-ref, status and diff, with GIT_OPTIONAL_LOCKS=0 so even
