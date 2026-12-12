@@ -183,7 +183,7 @@ function unframe(result: unknown): unknown {
  * The receiving computer's thread actions: the person's own thread at Ask
  * first, and each thread a launch starts at the ceiling it was given.
  */
-function fakeActionsHost() {
+function fakeActionsHost(onLaunch?: () => void) {
   const levels = new Map<string, WorkAccess>([[String(remoteThreadId), "ask-first"]]);
   const runs: Array<Parameters<PeerThreadActionsHostPort["run"]>[0]> = [];
   const host: Pick<PeerThreadActionsHostPort, "thread" | "run"> = {
@@ -198,6 +198,7 @@ function fakeActionsHost() {
       if (input.operation === "launch") {
         const threadId = randomUUID();
         levels.set(threadId, input.ceiling);
+        onLaunch?.();
         return {
           result: {
             status: "launched",
@@ -785,7 +786,8 @@ describe("another computer's agents starting and steering threads here", () => {
     hub.hub.enable({ kind: "local-window" });
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const connect = async (name: string, address: string) => {
-      const actions = fakeActionsHost();
+      const onLaunch = vi.fn<() => void>();
+      const actions = fakeActionsHost(onLaunch);
       const available = { current: true };
       const computer = await startHubTestHost({
         name,
@@ -821,7 +823,7 @@ describe("another computer's agents starting and steering threads here", () => {
           { kind: "local-window" },
         ).status,
       ).toBe("changed");
-      return { computer, actions, available };
+      return { computer, actions, available, onLaunch };
     };
     const laptop = await connect("Laptop", "100.64.0.2");
     const desktop = await connect("Desktop", "100.64.0.3");
@@ -983,6 +985,23 @@ describe("another computer's agents starting and steering threads here", () => {
     ).toBe(true);
     expect(laptop.actions.runs).toHaveLength(4);
 
+    // Cancel after the destination has created the worker but before it sends the answer.
+    const cancellation = new AbortController();
+    desktop.onLaunch.mockImplementationOnce(() => cancellation.abort());
+    const dispatched = { ...start, assignmentId: randomUUID() };
+    const cancelled = await workers.start({
+      ...dispatched,
+      linked: { ...start.linked, signal: cancellation.signal },
+    });
+    expect(desktop.actions.runs).toHaveLength(2);
+    expect(cancelled).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("may have started") },
+    });
+    expect(restarted.roster(callerThreadId).join(" ")).toContain("Unconfirmed start");
+    expect(await restarted.start(dispatched)).toEqual(cancelled);
+    expect(desktop.actions.runs).toHaveLength(2);
+
     const lost = { ...start, assignmentId: randomUUID() };
     const noAnswer = vi.fn(async () => ({ status: "refused", kind: "no-answer" }) as const);
     const interrupted = new LinkedWorkers(
@@ -990,12 +1009,14 @@ describe("another computer's agents starting and steering threads here", () => {
       hub.peerThreadActions,
     );
     expect(JSON.stringify((await interrupted.start(lost)).result)).toContain("may have started");
-    expect(restarted.roster(callerThreadId).join(" ")).toContain("Unconfirmed start");
+    expect(
+      restarted.roster(callerThreadId).filter((line) => line.includes("Unconfirmed start")),
+    ).toHaveLength(2);
     expect((await restarted.start(lost)).isError).toBe(true);
     expect(noAnswer).toHaveBeenCalledTimes(1);
     network.stop("100.64.0.3");
     expect((await restarted.start({ ...start, assignmentId: randomUUID() })).isError).toBe(true);
-    expect(desktop.actions.runs).toHaveLength(1);
+    expect(desktop.actions.runs).toHaveLength(2);
   });
 
   it("starts a Work assignment between two spokes after approval and reads its reply by reference", async () => {

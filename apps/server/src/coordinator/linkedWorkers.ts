@@ -189,9 +189,13 @@ export class LinkedWorkers {
       linked.signal === undefined ? undefined : { signal: linked.signal },
     );
     if (answer.status === "refused" || answer.response.isError) {
+      // A cancelled request or broken connection can look unreachable even
+      // after the other computer has started the worker. Keep the reservation.
       if (
         answer.status === "refused" &&
-        (answer.kind === "no-answer" || answer.kind === "unavailable")
+        (answer.kind === "no-answer" ||
+          answer.kind === "unreachable" ||
+          answer.kind === "unavailable")
       )
         return refused(unknownStart);
       this.#journal.recordSent(callerThreadId, {
