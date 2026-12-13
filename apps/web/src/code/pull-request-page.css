@@ -272,6 +272,30 @@
   line-height: var(--oct-leading-body);
 }
 
+.pr-page__sign-in {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+.pr-page__sign-in code {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  user-select: all;
+}
+
+.pr-page__sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
 /* ── Detail region ─────────────────────────────────────────────────── */
 
 .pr-page__detail {
@@ -356,14 +380,17 @@
 }
 
 .pr-detail__tabs .pr-detail__bar {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   min-height: 52px;
-  column-gap: var(--oct-space-4);
+  gap: var(--oct-space-1) var(--oct-space-4);
 }
 
 .pr-detail__bar-lead {
   display: flex;
   min-width: 0;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -505,7 +532,9 @@
 }
 
 .pr-detail__tabs .pr-detail__tools {
+  max-width: 100%;
   flex-wrap: wrap;
+  justify-content: flex-start;
   gap: var(--oct-space-1);
 }
 
@@ -1483,20 +1512,9 @@
   }
 }
 
-/* Keep both rows available when the tab list and actions need the same space. */
 @container pr-detail (max-width: 760px) {
   .pr-detail__tabs .pr-detail__body {
     align-content: start;
-  }
-
-  .pr-detail__tabs .pr-detail__bar {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--oct-space-1);
-  }
-
-  .pr-detail__tabs .pr-detail__tools {
-    justify-content: flex-start;
-    justify-self: start;
   }
 }
 

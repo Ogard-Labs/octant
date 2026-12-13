@@ -964,7 +964,8 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
-      if (window.dock === "browser") await drawn(".browser-page-row .content-tab")();
+      if (window.dock === "browser")
+        await drawn(".browser-workspace__start .browser-workspace__empty")();
     },
   }));
 }

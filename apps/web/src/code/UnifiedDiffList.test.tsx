@@ -4,6 +4,26 @@ import { UnifiedDiffList } from "./UnifiedDiffList";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
 describe("UnifiedDiffList", () => {
+  it("keeps the filename separate from the directory in each diff heading", () => {
+    const paths = ["ThreadComposer.tsx", "ThreadComposer.test.tsx"].map(
+      (name) => `apps/web/src/composer/${name}`,
+    );
+    const files = parseUnifiedDiff(
+      paths
+        .map(
+          (path) =>
+            `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`,
+        )
+        .join(""),
+    );
+    render(<UnifiedDiffList files={files} />);
+    for (const path of paths) {
+      const heading = screen.getByRole("heading", { name: path });
+      expect(heading).toHaveAttribute("title", path);
+      expect(within(heading).getByText(path.slice(path.lastIndexOf("/") + 1))).toBeVisible();
+    }
+  });
+
   it("renders small diffs directly with headers, gaps, and line actions", () => {
     const onOpenFile = vi.fn();
     const onSelectLine = vi.fn();

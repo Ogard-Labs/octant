@@ -1255,13 +1255,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             targetPaneId={String(pane.paneId)}
           />
         )}
-        {/*
-          Where Environment's card floats: over the focused thread it describes,
-          under the pane's header at its right edge. Over the stage's corner it
-          stood over the first tool to open beside the thread.
-        */}
-        {active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind) ? (
-          <div className="workspace-pane__environment" ref={holdThreadEnvironmentCardHost} />
+        {showDraftTools ||
+        (active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind)) ? (
+          <div
+            className="workspace-pane__environment"
+            data-waiting={waiting ? "true" : undefined}
+            ref={holdThreadEnvironmentCardHost}
+          />
         ) : null}
       </section>
     </WorkspaceContentViewContext.Provider>

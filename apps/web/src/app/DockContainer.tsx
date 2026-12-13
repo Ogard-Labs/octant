@@ -32,7 +32,16 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
-import { memo, useCallback, useEffect, useMemo, type ReactNode } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
@@ -58,7 +67,7 @@ import { runningNowThreads } from "../shell/dockThreadOverviewModel";
 import { remoteAccessAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
 import { allDockToolButtons, type DockToolButtonsModel } from "../shell/dockToolButtonsModel";
 import type { DockUtilityLauncherReference } from "../shell/DockUtilityLauncher";
-import { RightUtilityDock } from "../shell/RightUtilityDock";
+import type { RightUtilityDockProps } from "../shell/RightUtilityDock";
 import type {
   RightUtilityDockResolution,
   RightUtilityDockSurfaceDescriptor,
@@ -272,6 +281,23 @@ function pullRequestLinkedToThread(
       item.identity.repositoryOwner.toLowerCase() === pullRequest.repositoryOwner.toLowerCase() &&
       item.identity.repositoryName.toLowerCase() === pullRequest.repositoryName.toLowerCase() &&
       item.identity.number === pullRequest.number,
+  );
+}
+
+const ToolPanel = lazy(async () => ({
+  default: (await import("../shell/RightUtilityDock")).RightUtilityDock,
+}));
+
+// A closed dock needs none of the tab, split or picker code. Once opened,
+// let the panel own its presence so the narrow sheet can finish closing.
+function RightUtilityDock(props: RightUtilityDockProps) {
+  const [opened, setOpened] = useState(props.open);
+  if (!opened && !props.open) return null;
+  if (!opened) setOpened(true);
+  return (
+    <Suspense fallback={null}>
+      <ToolPanel {...props} />
+    </Suspense>
   );
 }
 
@@ -686,9 +712,20 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     picture: false,
     threadId: decodeBrowserThreadId(dockThread?.threadId ?? NO_THREAD),
   });
+  // Only the thread's own tab follows its shared page. A fresh tab has no
+  // title or favicon to borrow from that page while it waits for an address.
+  const pageContexts = new Map(
+    displayedDockState.tabs
+      .filter((tab) => tab.surface === "browser")
+      .map((tab) => [
+        tab.id,
+        tab.browserContextId ??
+          (tab.id === "browser" ? pageIconSnapshot?.context?.contextId : undefined),
+      ]),
+  );
   const pageObservation = (tabId: string) => {
-    const contextId = displayedDockState.tabs.find((tab) => tab.id === tabId)?.browserContextId;
-    if (contextId === undefined) return pageIconSnapshot?.observation;
+    const contextId = pageContexts.get(tabId);
+    if (contextId === undefined) return undefined;
     const listed = pageIconSnapshot?.contexts?.find(
       (entry) => String(entry.context.contextId) === contextId,
     )?.observation;
@@ -705,16 +742,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // a page the server never peeked still shows its icon, and the read carries
   // no image for a page that declared none.
   const browserContextIds = [
-    ...new Set(
-      displayedDockState.tabs.flatMap((tab) => {
-        if (tab.surface !== "browser") return [];
-        // A dock tab with no context id is the thread's default Browser tab:
-        // its context is whichever the server now calls the thread's current
-        // one — the same lookup pageIcon makes below.
-        const contextId = tab.browserContextId ?? pageIconSnapshot?.context?.contextId;
-        return contextId === undefined ? [] : [String(contextId)];
-      }),
-    ),
+    ...new Set(Array.from(pageContexts.values()).filter((id) => id !== undefined)),
   ];
   const browserTabIcons = useBrowserSurfaceTabIcons({
     contextIds: browserContextIds,
@@ -724,11 +752,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   });
   const hostReadsIcons = hostBridge?.readBrowserSurfaceTabIcons !== undefined;
   const pageIcon = (tabId: string): PageIconState | undefined => {
-    // A dock tab with no context id is the thread's default Browser tab:
-    // its context is whichever the server now calls the thread's current one.
-    const contextId =
-      displayedDockState.tabs.find((tab) => tab.id === tabId)?.browserContextId ??
-      pageIconSnapshot?.context?.contextId;
+    const contextId = pageContexts.get(tabId);
     if (contextId !== undefined && hostReadsIcons) {
       const icons = browserTabIcons.get(contextId);
       if (icons !== undefined) {
@@ -757,11 +781,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     if (pageThreadId === undefined) return;
     forgetClosedBrowserTabs(pageThreadId, storedDockTabs);
   }, [pageThreadId, storedDockTabs]);
-  const pageTitle = (tabId: string): string =>
-    browserTabName(
-      pageThreadId === undefined ? undefined : browserTabPageOf(livePages, pageThreadId, tabId),
-      pageObservation(tabId),
-    );
+  const pageTitle = (tabId: string): string | undefined => {
+    const live =
+      pageThreadId === undefined ? undefined : browserTabPageOf(livePages, pageThreadId, tabId);
+    if (live === undefined && pageContexts.get(tabId) === undefined) return undefined;
+    return browserTabName(live, pageObservation(tabId));
+  };
 
   const terminalProgramKey = useCallback(
     (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),

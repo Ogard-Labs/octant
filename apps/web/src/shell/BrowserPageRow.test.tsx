@@ -14,10 +14,12 @@ const PAGES = [
 function Row(props: { readonly onNew?: () => void; readonly onClose?: (id: string) => void }) {
   const [front, setFront] = useState("b");
   const keyboardInRow = useRef(false);
+  const address = useRef<HTMLInputElement>(null);
   return (
     <BrowserPagesContext.Provider
       value={{
         pages: PAGES,
+        startPage: "c",
         front,
         onSelect: setFront,
         onClose: props.onClose ?? vi.fn(),
@@ -25,7 +27,8 @@ function Row(props: { readonly onNew?: () => void; readonly onClose?: (id: strin
         keyboardInRow,
       }}
     >
-      <BrowserPageRow key={front} />
+      <input aria-label="Browser URL" ref={address} />
+      <BrowserPageRow key={front} focusAddress={() => address.current?.focus()} />
     </BrowserPagesContext.Provider>
   );
 }
@@ -51,6 +54,16 @@ describe("the Browser's page row", () => {
     render(<Row onNew={onNew} />);
     await user.click(screen.getByRole("button", { name: "New page" }));
     expect(onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("focuses the address field when New page already has a blank page in front", async () => {
+    const user = userEvent.setup();
+    const onNew = vi.fn();
+    render(<Row onNew={onNew} />);
+    await user.click(screen.getByRole("tab", { name: "New tab" }));
+    await user.click(screen.getByRole("button", { name: "New page" }));
+    expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveFocus();
+    expect(onNew).not.toHaveBeenCalled();
   });
 
   it("closes a page from its close button and from Delete", async () => {

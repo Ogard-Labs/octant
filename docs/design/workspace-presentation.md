@@ -838,58 +838,42 @@ is no shortcut for it.
 
 The right dock is the **side panel**: one tab bar over the tool in front, or
 over two tools side by side when the person splits it
-([Side panel tabs](#side-panel-tabs)). Environment is not part of it: it is a
-card that floats over the focused thread's top-right corner and takes no width
-from the dock. With only Environment open the dock draws no column or handle
-and reserves nothing, and with tools open it is exactly the panel. The thread's
-column keeps clear of the card: the pane's panel takes just enough room at its
-end that the centred column ends 12px before the card. The thread's text never
-goes under 360px for it: the rule reads the pane's own width, so in a pane too
-narrow to keep a 360px column beside the card (under about 730px, a split's
-narrow pane) the panel takes none and the card lies over the column, as it does
-in a narrow window. Pinned, the card takes its column only in a pane that keeps
-the thread's text 360px beside it (729px: the text, its 40px gutter, the card
-and the column's line); in a narrower pane it floats by the rule above, with
-the pin kept, and docks again when the pane widens. Environment gives way; the
-thread's text does not (maintainer request, 2026-12-09: panes from about 615px
-to 730px wide squeezed the text under 360px).
+([Side panel tabs](#side-panel-tabs)). **Environment** is the focused
+thread's inspector. Its header button also works at sheet widths. Opening
+it keeps the selected tool, Browser page, split and stored width. It never
+covers the conversation, selection, jump to latest, draft, queue or a
+decision, including a request arriving during inspection.
 
-The card (`ENVIRONMENT_CARD_WIDTH`) is 328px wide, its right edge 10px inside the
-thread pane's right edge and its top 8px under the pane's header. It is as tall as its
-content, down to 12px above the pane's foot, and its body scrolls as one past that. The focused thread's pane owns the place it stands in and the dock
-portals the card there, so it overlays the thread it describes and never a tool
-column beside it; with no thread pane in focus the shell keeps a place at the
-stage's top-right corner. It stands above pane content and
-below menus, popovers, tooltips and dialogs. It draws the composer's level, the in-page card's look
-([DESIGN.md: Depth](../../DESIGN.md#depth)): the card fill, the 16px corner and one
-hairline inside its edge, with no shadow and no frost; reduced transparency and
-increased contrast give it the dense fill, and increased contrast the strong edge.
-A 42px Environment title row keeps **Pin Environment to thread** and **Close
-Environment** visible while the groups scroll. Its region is named Environment. The card stays open, pinned, until
-it is closed: by Close, by its button in the thread's header, or by Escape while
-focus is inside it (unless a menu inside handled the key first). Opening it moves no
-focus; closing it by Close or Escape hands focus to Environment's button
-when that is on screen. In a split each thread pane's header has its own
-Environment button; pressed in a pane that is not the focused one, it focuses
-that pane and opens the card over its thread. A press in the thread does not dismiss it, it traps no
-focus, and no listener stands on the document. It is hidden in the narrow
-layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
+1. Use an already open, empty tool column first. **Back to tools** restores
+   the picker. A hidden panel stays hidden. Asking for the picker while
+   inspecting shows it alongside the inspector where both fit.
+2. Otherwise measure the focused pane. At the default size, reserve 328px
+   for Environment and 12px of clearance where at least 480px remains for
+   the thread. The two widths grow with the interface type. In an unsplit
+   workspace, the tool column can temporarily give back width down to 400px
+   (568px for a split) to make room. Never borrow from another thread pane.
+3. Where the thread cannot spare that width, an open tool column shows
+   Environment in place of its tools. **Back to tools** restores the same
+   mounted tools and their scroll positions. A native Browser page leaves
+   the window while hidden and reattaches to the same running page.
+4. Without a second column, the inspector takes the pane as a dedicated
+   view. **Back to thread** and a live count of pending requests lead back
+   to the complete decisions. The thread stays mounted with its unsent
+   text. Only the thread presents the decision controls.
 
-The [Environment groups](#environment-tool) share a vertical rhythm and content
-edges. In the pinned layout the title aligns with the side panel tab bar. The
-body uses the right panel surface and a single divider against the thread.
+The Environment region keeps **Pin Environment to thread** and **Close
+Environment** above one scrolling body. Pin and Unpin preserve the current
+layout and store the choice locally, including while the inspector borrows
+a pane. Close dismisses the inspector without changing that choice.
+Recalculate placement on resize and when focus moves to another pane.
+Pressing a resting thread's Environment button first focuses that pane.
 
-A native Browser page gives way to the card: while the card overlaps the page's
-rectangle the page ends 8px before the card's left edge, and if the card covers the
-page's whole width it starts below the card. The rest of the column shows its own
-fill, and the card is not a renderer overlay, so the page stays in the window.
-
-Environment is never a tab beside the tools. The panel keeps it apart from
-them in every wide state (`environmentApart`): it takes no place in the bar, is
-never a side of a split, and no tool replaces it. Its button opens and closes
-the card and arranges nothing. As a tile it could be the one a press replaced,
-which took it off screen while its tab stayed open. In the narrow sheet, which
-has no card, it is one of the sheet's tabs.
+A temporary view focuses Back. Beside a thread, opening the inspector
+leaves focus in place. Close, Back and Escape inside the inspector restore
+the previous focus, with the thread's Environment button as a fallback.
+A menu or dialog inside it handles its own Escape first. A press in the
+thread leaves Environment open. Its button can also close it. Environment
+never occupies a tool tab or one side of a tool split.
 
 Every tool has one of two size classes (`rightUtilityDockModel.ts`). **Fixed**
 tools are the panel tools (Vitals, Plan, Tasks, Agents,
@@ -901,13 +885,12 @@ Canvas, Document, Files, iOS Simulator, Android Emulator and Desktop;
 (`FLEXIBLE_DOCK_MIN_WIDTH`) and the dock's ceiling, and carry the handle on
 their column's edge. When a flexible and a fixed tool share the tool column, the
 column follows the flexible rules; when only fixed tools are open it is fixed at
-360px with no handle. Opening or closing any tool never moves the Environment
-card, which stays at the stage's top-right corner.
+360px with no handle. Opening a tool can change where the inspector fits.
 
 **How the width is shared.** One rule, in this order. The thread keeps its
 minimum whatever is open: 560px from 1100px up, 360px below
 (`--octant-wide-primary-min`, `WIDE_PRIMARY_MIN`); there is no smaller minimum
-beside a split. Environment asks for none of it, since it floats. The tool
+beside a split. Inspection can raise that minimum as described above. The tool
 columns take what is left, up to the one width they ask for (640px, the width a person dragged to,
 or 360px for fixed tools) and, unsplit, half the workspace; however
 many tools are open, that width does not change. A tool opens as a tab in front,
@@ -922,25 +905,14 @@ When the window cannot hold even the dock's own minimum (one
 under 360px, and only then the sidebar, down to its 220px minimum. Navigator's panel
 is part of what the window holds: it was left out of that sum, and at 1280px with
 the sidebar and Navigator open the dock ran 46px under the sheet's edge
-(2026-12-03). Measured before, when Environment was a column
-(1600px window, 2026-11-15): a second tool took the thread from 560px to 440px
-and moved Environment 120px, and the two tools then stacked anyway; at 1280px
-the sidebar was drawn 88px wide. With the sidebar giving first (1400px window,
-2026-11-16), opening Environment beside a tool moved the thread, its title and
-the tools at the end of its header 60px. As a card it moves none of them.
-
-**A window too narrow for both.** The card takes no room, so no window is too
-narrow for Environment beside a tool, and its button is never disabled for want
-of room. The dock's tool columns keep the rules above, so nothing runs past the
-window's edge and no pane control meets the window's trailing controls (Close
-stands 24px before the first of them, measured 2026-12-03).
+(2026-12-03). Environment remains available even when the thread has
+room for only one view.
 
 **The thread box.** The thread has a narrowest width for a
 window (`threadBoxMinimum`, `--octant-thread-box-min`): its own minimum, or what a
 tool region at its asked width (640px) leaves where that is more, up to the
 thread's minimum. The tool region takes only the room past that line, in one
-column or two, and the resize handle stops there (`dockWidthCeiling`). The
-Environment card floats over the stage and adds nothing to the line. The panes
+column or two, and the resize handle stops there (`dockWidthCeiling`). The panes
 of a split keep 440px each beside the side panel (`splitPrimaryMinimum`), so
 each header still holds its title and its own controls; the side panel gives
 first, down to its 280px. Measured (1800px window, two threads, Files open,
@@ -1032,9 +1004,9 @@ immediately attaches or starts and preserves one server session when moved.
 
 Browser and Terminal are repeatable right-dock workspaces: choosing Terminal
 from the side panel's + creates a new tab identity, an isolated Terminal
-session, and a stable numbered label when siblings are open; choosing Browser
-adds a page to the Browser, with an isolated Browser context, and opens the
-Browser when none is open. The first Browser page opened in a
+session, and a stable numbered label when siblings are open. Choosing Browser
+brings forward an unstarted page or adds a page when there is none to reuse.
+The first Browser page opened in a
 thread is the thread's shared page, the one the agent's Browser tool uses. A
 Browser page opened while that page is live opens a context of its own and
 says so to the host: an ordinary Open answers with the shared page, so a second
@@ -1116,7 +1088,7 @@ into view as it is chosen or the panel narrows. With no tool open the bar holds 
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
 
-**The +.** At the bar's end a **+** named "Open a tool" opens a menu of every
+**The +.** At the bar's end a **+** named "Add tool" opens a menu of every
 tool the thread can use, grouped as the overview groups them, then the pull
 requests the thread is about under "Relevant to this thread". A tool the thread
 cannot use now is listed disabled with its reason (on a new Code task,
@@ -1126,8 +1098,8 @@ most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
 requests and **S** Side Chat. The item shows its letter at its end; the other
 tools have none, since a letter for every tool would collide. Choosing Terminal
 opens a tab of its own, even while the bottom panel holds one, which then steps
-aside with its tabs kept; choosing Browser adds a page to the Browser (opening
-it with one page when none is open), in front. Where neither panel holds that
+aside with its tabs kept. Choosing Browser brings its start page forward,
+adding one if needed. Where neither panel holds that
 tool's own tab (the bottom panel holds it, shown or stepped aside, until its
 Hide), the new tab is the tool's own: the thread's Terminal, the shell that
 moves to the bottom panel and back, or the thread's Browser page, where an
@@ -1179,8 +1151,12 @@ the bar). The row keeps its 36px height with Find, feedback or a notice open.
 Only the page takes the remaining height. Tabs size to the title between 112px
 and 196px. The active page reserves more room at larger text sizes. The strip
 scrolls when full, with the page's favicon (the globe when it
-has none), its title ellipsized and a close; the row ends in a + that opens a
-new page, and the arrow keys, Home and End move between pages, with Delete,
+has none), its title ellipsized and a close. The current page has a subtler
+fill than the selected tool and a short underline. The row ends with **New
+page**, a plus with its label visible from 400px. It reuses the start page
+when one is open. Restored empty placeholders share one start page in this
+row. Pages with a context or a live report stay distinct even if their titles
+match. The arrow keys, Home and End move between pages, with Delete,
 Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
 shows the page that was in front when it last was, and a new page opens after
 the last page, in front. The same row stands in the narrow sheet. The bottom
@@ -1209,15 +1185,14 @@ the side panel. One instance appears in one region at a time, and a Terminal
 keeps its one server session when moved.
 
 **The narrow sheet.** At 960px and below the side panel is a modal sheet over
-an inert window with the same tab bar, Environment one of its tabs, one tool
-shown at a time, no split and no dragging, and a **Close side panel** button
+an inert window with the same tab bar, one tool shown at a time, no split
+and no dragging, and a **Close side panel** button
 after the +, which closes the sheet. A stored split stays for a wider window.
 
 ## Environment tool
 
-The thread header opens Environment in the [right dock](#right-dock-and-bottom-panel).
-A 328px inspector floats over the focused thread or pins alongside the
-conversation from 729px of pane width. In the narrow sheet it is a tool tab.
+The thread header opens Environment using the
+[inspector placement rules](#right-dock-and-bottom-panel).
 The pinned title spans the full 42px top row, with the name at the leading
 edge and keyboard-accessible Pin and Close controls at the end. Groups are
 separated by inset hairlines. Each uses a medium heading and 32px rows, with
@@ -1497,7 +1472,10 @@ reload always stay. The toolbar has 8px side insets and 8px between groups.
 With no page open the row is the history buttons, the
 empty field and the profile icon. The page below lists recent pages and running
 local servers when available. Recent pages pair a title and address with the
-age at the trailing edge. With neither list the page centres **Start browser**.
+age at the trailing edge. With neither list the page centres **Start browser**,
+disabled until an address is entered. The address and start action both name
+the visible note about thread isolation and who shares the page as their
+accessible description. Opening the tool or a blank page starts no session.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens one row between the toolbar and the
@@ -1696,7 +1674,12 @@ rate-limited, empty, unavailable, and error states. GitHub refresh is user
 triggered and asks `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
-separately. Stale cached data is visibly stale. Provider usage follows the same
+separately. A signed-out host has one notice with its sign-in command,
+**Copy command** and **Retry**. Copying never executes the command. Retry
+refreshes the list in its existing scope, only the thread's Project in the
+dock. Other hosts' results remain available. Stale cached data is visibly stale
+and includes the date and time of the last successful refresh when known.
+Provider usage follows the same
 provider-neutral context/limit model and preserves unavailable values.
 
 The Issues surface is laid out as the Pull requests page is: a 384px list
@@ -1753,10 +1736,10 @@ Inbox's GitHub rows. Open is green (`--oct-pr-open`) with the pull-request
 glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
 (`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
 the draft glyph; links are blue (`--oct-link`). A pull request's own page leads
-with a fixed 44px top tab and action bar (Summary, Changes, Timeline, and Guide
-tabs with subtle counts, a 16px proportional segmented SVG checks donut ring
-with its checks summary in words, and PR actions with a solid-ink Merge split
-button at the trailing edge). Below the top bar, the scrollable editorial canvas
+with a tab and action bar above the scrolling content. Summary, Changes,
+Timeline and Guide have subtle counts. Actions wrap as a group when the bar
+runs out of room. On Summary the checks and Merge split button live in Merge
+status. On the other tabs they sit in the bar. Below it, the scrollable editorial canvas
 opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
 link to GitHub, the 28px display title, and a single-row metadata strip carrying
 a 20px initial avatar, the author and relative age, inline mono branch names
@@ -1938,19 +1921,23 @@ exist. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
-squeezed the diff). The name stays whole and the folder gives way, cut from its
-start ("…composer/"); cutting the whole path drew "…hreadComposer.tsx". The
+squeezed the diff). In both the list and diff headings the folder gives way
+first, cut from its start ("…composer/"). If the name alone is too long, its
+ending stays visible, including suffixes such as `.test.tsx`. The
 folder keeps its own order (a dot-folder's leading dot stays where it is:
 `.config/` drew as `config/.`). A file's header names its change in words (New
 file, Deleted, Modified, Renamed) and its mode only when it matters
 (Executable, Symlink, Submodule, Made executable, No longer executable), never
 git's text: a new file read "new mode 100644 added". Diffs run edge to
-edge of the pane, each file under a sticky 28px header, with hunks in the existing diff
+edge of the pane, each file under a sticky header at least 28px high. Below
+400px the unified header puts the path above the change and actions. Hunks use the existing diff
 colours and line numbers in meta ink. An added and a removed line are tinted
 with one strength (13%) of their own diff inks, so the pair weighs the same in
 both themes; on the general success and danger washes an added line read about
-twice as heavy as a removed one in the light theme. Every diff line, in Review, a commit and a
-pull request's diff, is one height, `--oct-line-diff` (the body leading on the 12px
+twice as heavy as a removed one in the light theme. Unified diffs below 520px
+wrap long lines, preserving indentation and the original line numbers. Every
+visual line in Review, a commit and a pull request's diff uses the same leading,
+`--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line
 at 28px (the line-number buttons set the row) and 22px.
 

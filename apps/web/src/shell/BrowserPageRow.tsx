@@ -7,7 +7,7 @@ import { PanelTab, PanelTabStrip } from "./PanelTabs";
  * The Browser's pages as a row of tabs under the address bar. It stands only
  * with two or more pages: one page is the Browser itself.
  */
-export function BrowserPageRow() {
+export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
   const browser = useContext(BrowserPagesContext);
   const row = useRef<HTMLDivElement>(null);
   const count = browser?.pages.length ?? 0;
@@ -32,7 +32,11 @@ export function BrowserPageRow() {
       <PanelTabStrip
         label="Browser pages"
         newTabLabel="New page"
-        onNewTab={browser.onNew}
+        onNewTab={
+          browser.front === browser.startPage
+            ? (props.focusAddress ?? browser.onNew)
+            : browser.onNew
+        }
         selectedId={browser.front}
       >
         {browser.pages.map((page) => (

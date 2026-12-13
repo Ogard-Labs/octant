@@ -15,6 +15,7 @@ import {
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
 import { fileTreeKindOf } from "./fileTreeKinds";
 
@@ -349,7 +350,6 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       role: "treeitem" as const,
       style: virtualRowStyle(level - 1, virtualStart),
       tabIndex: label === tabbable ? 0 : -1,
-      title: label,
     };
     if (entry.kind === "directory") {
       const open = expanded.has(label);
@@ -360,6 +360,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           aria-label={label}
           className="code-file-explorer__entry code-file-explorer__entry--directory"
           key={`directory:${entry.path}`}
+          title={label}
           onClick={() => toggle(label)}
           type="button"
           variant="bare"
@@ -377,7 +378,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     // the folder is named when the row cannot show it itself. A row
     // that already explains why it cannot open keeps that explanation
     // instead; the whole path stays in the row's accessible name and
-    // hover title either way.
+    // tooltip either way.
     const parentHint =
       availability === undefined &&
       parent !== "" &&
@@ -387,32 +388,35 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     const change = props.changes?.get(label);
     const title = `${label}${availability === undefined ? "" : ` ${availability}`}${change === undefined ? "" : ` (${change})`}`;
     return (
-      <OctantButton
-        {...rowProps}
-        aria-label={title}
-        aria-selected={selected}
-        className="code-file-explorer__entry code-file-explorer__entry--file"
-        disabled={unavailable}
-        key={`file:${entry.fileId}:${entry.path}`}
-        onClick={() => props.onOpenFile(entry)}
-        onDoubleClick={() => props.onKeepFile?.(entry)}
-        title={title}
-        type="button"
-        variant="bare"
-      >
-        <span aria-hidden="true" className="code-file-explorer__chevron-slot" />
-        <FileGlyph name={name} />
-        <FileName name={name} />
-        {parentHint === undefined ? null : (
-          <span className="code-file-explorer__hint">{parentHint}</span>
-        )}
-        {availability === undefined ? null : (
-          <small className="code-file-explorer__detail">{availability}</small>
-        )}
-        {change === undefined ? null : (
-          <span aria-hidden="true" className="code-file-explorer__mark" data-change={change} />
-        )}
-      </OctantButton>
+      <OctantTooltip key={`file:${entry.fileId}:${entry.path}`} label={title} side="left">
+        <OctantButton
+          {...rowProps}
+          aria-label={title}
+          aria-selected={selected}
+          className="code-file-explorer__entry code-file-explorer__entry--file"
+          disabled={unavailable}
+          onClick={() => props.onOpenFile(entry)}
+          onDoubleClick={() => props.onKeepFile?.(entry)}
+          title={unavailable ? title : undefined}
+          type="button"
+          variant="bare"
+        >
+          <span aria-hidden="true" className="code-file-explorer__chevron-slot" />
+          <FileGlyph name={name} />
+          <FileName name={name} />
+          {parentHint === undefined ? null : (
+            <span className="code-file-explorer__hint">{parentHint}</span>
+          )}
+          {availability === undefined ? null : (
+            <small className="code-file-explorer__detail">{availability}</small>
+          )}
+          {change === undefined ? null : (
+            <span aria-hidden="true" className="code-file-explorer__mark" data-change={change}>
+              {change === "added" ? "A" : "M"}
+            </span>
+          )}
+        </OctantButton>
+      </OctantTooltip>
     );
   };
 

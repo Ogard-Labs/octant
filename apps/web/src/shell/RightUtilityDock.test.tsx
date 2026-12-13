@@ -267,7 +267,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     };
   }
 
-  it("reserves no dock width while only Environment is open: no column, no handle, the card floats elsewhere", () => {
+  it("reserves no tool width or resize handle when only Environment is open", () => {
     const release = withCardPlace();
     render(
       <RightUtilityDock
@@ -320,9 +320,141 @@ describe("RightUtilityDock beside the Environment card", () => {
     expect(dock).not.toHaveAttribute("data-dock-card-only");
     expect(screen.getByRole("separator", { name: "Resize utility dock" }).parentElement).toBe(dock);
     expect(within(dock).getByRole("tablist", { name: "Side panel" })).toBeInTheDocument();
-    expect(within(dock).getByRole("button", { name: "Open a tool" })).toBeInTheDocument();
+    expect(within(dock).getByRole("button", { name: "Add tool" })).toBeInTheDocument();
     expect(dock.contains(screen.getByRole("region", { name: "Environment" }))).toBe(false);
     release();
+  });
+
+  it("lends space for inspection while keeping the Browser beside a readable thread", () => {
+    const client = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1270);
+    try {
+      const view = (inspect: boolean) => (
+        <div className="workspace-layer">
+          <RightUtilityDock {...props({ tabs: inspect ? [browser, environment] : [browser] })} />
+        </div>
+      );
+      const { container, rerender } = render(view(true));
+      const handle = screen.getByRole("separator", { name: "Resize utility dock" });
+      expect(handle).toHaveAttribute("aria-valuemax", "450");
+      expect(container.firstElementChild).toHaveStyle({ "--octant-inspection-min": "820px" });
+      rerender(view(false));
+      expect(handle).toHaveAttribute("aria-valuemax", "635");
+      expect(container.firstElementChild).not.toHaveStyle({ "--octant-inspection-min": "820px" });
+    } finally {
+      client.mockRestore();
+    }
+  });
+
+  function threadPane() {
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    const width = vi.spyOn(pane, "getBoundingClientRect");
+    act(() => setEnvironmentCardHost(host));
+    return {
+      host,
+      width,
+      release: () => {
+        act(() => setEnvironmentCardHost(null));
+        pane.remove();
+      },
+    };
+  }
+
+  it("returns to the same Files view after inspecting Environment from a narrow sheet", async () => {
+    const user = userEvent.setup();
+    const { width, release } = threadPane();
+    width.mockReturnValue(new DOMRect(0, 0, 560, 640));
+    const files = dockSurface("files");
+    const onCloseTab = vi.fn();
+    const onClose = vi.fn();
+    const view = (inspect: boolean) => (
+      <RightUtilityDock
+        {...props({
+          activeTabId: "files",
+          files: <input aria-label="Find file" />,
+          isNarrow: true,
+          onClose,
+          onCloseTab,
+          resolution: { kind: "surface", surface: files },
+          tabs: inspect ? [files, environment] : [files],
+        })}
+      />
+    );
+    try {
+      const { rerender } = render(view(false));
+      // The sheet's listener can be back on the document before Escape reaches it.
+      onCloseTab.mockImplementation(() => rerender(view(false)));
+      const search = within(screen.getByRole("dialog")).getByLabelText("Find file");
+      await user.type(search, "Thread.tsx");
+      rerender(view(true));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(search).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onCloseTab).toHaveBeenCalledWith("environment");
+      expect(onClose).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
+      );
+      expect(within(screen.getByRole("dialog")).getByLabelText("Find file")).toBe(search);
+      expect(search).toHaveValue("Thread.tsx");
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
+  });
+
+  it("uses empty tool space first, then lends a busy column without replacing its running page", async () => {
+    const user = userEvent.setup();
+    const { host, width, release } = threadPane();
+    width.mockReturnValue(new DOMRect(0, 0, 900, 640));
+    const onCloseTab = vi.fn();
+    const view = (tools: boolean, inspect: boolean, narrow = false) => (
+      <RightUtilityDock
+        {...props({
+          activeTabId: tools ? "browser" : "environment",
+          tabs: [...(tools ? [browser] : []), ...(inspect ? [environment] : [])],
+          isNarrow: narrow,
+          panel: quietPanel({ asked: true }),
+          onCloseTab,
+          browser: <input aria-label="Running page" defaultValue="Initial" />,
+        })}
+      />
+    );
+    try {
+      const { rerender } = render(view(false, true));
+      const dock = screen.getByRole("complementary", { name: "Side panel" });
+      const inspector = () => screen.getByRole("region", { name: "Environment" });
+      expect(dock.contains(inspector())).toBe(true);
+      expect(inspector()).toHaveAttribute("data-placement", "tools");
+      rerender(view(true, true));
+      expect(host.contains(inspector())).toBe(true);
+      const page = screen.getByLabelText("Running page");
+      await user.type(page, " input");
+      rerender(view(true, false));
+      width.mockReturnValue(new DOMRect(0, 0, 560, 640));
+      rerender(view(true, true));
+      expect(dock.contains(inspector())).toBe(true);
+      const back = within(inspector()).getByRole("button", { name: "Back to tools" });
+      expect(back).toHaveFocus();
+      await user.click(back);
+      expect(onCloseTab).toHaveBeenCalledWith("environment");
+      rerender(view(true, false));
+      expect(screen.getByLabelText("Running page")).toBe(page);
+      expect(page).toHaveValue("Initial input");
+      rerender(view(true, true));
+      rerender(view(true, true, true));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(within(inspector()).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(screen.getByLabelText("Running page")).toBe(page);
+    } finally {
+      release();
+    }
   });
 
   it("reserves exactly the panel's width beside a tool, with the handle on the dock's own edge", () => {

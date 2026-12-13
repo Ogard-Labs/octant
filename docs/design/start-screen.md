@@ -154,8 +154,9 @@ line.
 **Environment.** A draft's one tool is Environment: its button ends the draft
 pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
-to show or hide. Its card floats over the stage's top-right corner, under the
-sheet's top row, and stays open until it is closed, as a thread's does. The card says where the thread will start: the computer, the Project and
+to show or hide. It follows the [thread inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel).
+In a narrow pane, **Back to thread** or Escape returns to the same draft.
+The inspector shows the computer, the Project and
 its folder and, in Code, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It is read
 from the draft alone; showing it starts no provider and makes no worktree. If
@@ -854,7 +855,7 @@ later Octant widgets reach it.
 
 ### The widget gallery
 
-The gallery floats in the same corner as Environment and keeps its own width
+The gallery floats at the top-right of the stage and keeps its own width
 of up to 308px. Its header names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are

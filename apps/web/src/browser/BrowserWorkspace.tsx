@@ -450,6 +450,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }, [modeForProfile, profileKey, props.client, resolveForProfile, threadIdForProfile]);
   const [remoteFocused, setRemoteFocused] = useState(false);
   const remoteHintId = useId();
+  const startNoteId = useId();
   // Pointing at the page is a separate gesture from using it: while it is on, a
   // click marks a spot to write about instead of clicking through to the page.
   const feedback = useProductFeedback({
@@ -2590,6 +2591,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             <span className="browser-workspace__address">
               <OctantInput
                 aria-label="Browser URL"
+                aria-describedby={activeContext ? undefined : startNoteId}
                 ref={addressInput}
                 onChange={(event) => {
                   setAddressTyped(true);
@@ -2746,7 +2748,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
-      <BrowserPageRow />
+      <BrowserPageRow focusAddress={() => addressInput.current?.focus()} />
       {findShown ? (
         <BrowserFindRow
           contextId={findTarget.contextId}
@@ -2983,7 +2985,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   </ul>
                 </section>
               ) : null}
-              <p className="browser-workspace__local-note">
+              <p className="browser-workspace__local-note" id={startNoteId}>
                 <ShieldCheck aria-hidden="true" size={16} />
                 {startNote(props.startFresh === true && threadHasSharedPage)}
               </p>
@@ -2993,11 +2995,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               <span className="browser-workspace__empty-icon" aria-hidden="true">
                 <ShieldCheck aria-hidden="true" size={20} />
               </span>
-              <h2>Open a private Browser session</h2>
-              <p>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
-              {/* Primary CTA on the empty Browser stage: high-contrast solid
-                  fill so starting a session reads clearly against the dark stage. */}
+              <h2>Enter an address above to start</h2>
+              <p id={startNoteId}>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
               <OctantButton
+                aria-describedby={startNoteId}
                 disabled={starting || url.trim() === ""}
                 onClick={() => void startFromAddress()}
                 type="button"
@@ -3005,9 +3006,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               >
                 {starting ? "Starting…" : "Start browser"}
               </OctantButton>
-              <p className="browser-workspace__empty-hint">
-                Enter an address above, or start a local server to see it listed here.
-              </p>
             </div>
           )}
         </div>

@@ -656,10 +656,20 @@ describe("New thread's drafts", () => {
       within(header).queryByRole("button", { name: /(Show|Hide) (side|bottom) panel/ }),
     ).toBeNull();
 
+    const pane = header.closest(".workspace-pane");
+    if (!pane) throw new Error("Expected a draft pane");
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 540, 650));
+    const draft = screen.getByRole("textbox", { name: "First message" });
+    await user.type(draft, "Keep this unfinished message");
     const sentBefore = vi.mocked(shell.execute).mock.calls.length;
     await user.click(environment);
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(environment).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(environment).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(draft);
+    expect(draft).toHaveValue("Keep this unfinished message");
     // Showing where the thread will start asks the host nothing.
     expect(vi.mocked(shell.execute).mock.calls).toHaveLength(sentBefore);
   });

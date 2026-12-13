@@ -384,8 +384,9 @@ async function openAddToolMenu(
   _dock?: HTMLElement,
 ): Promise<HTMLElement> {
   await showRightUtilityDock(user);
-  await user.click(await screen.findByRole("button", { name: "Open a tool" }));
-  return screen.findByRole("menu", { name: "Open a tool" });
+  const panel = screen.queryByRole("complementary", { name: "Side panel" }) ?? document.body;
+  await user.click(await within(panel).findByRole("button", { name: "Add tool" }));
+  return screen.findByRole("menu", { name: "Add tool" });
 }
 
 /** Opens a tool from the + at the end of the side panel's tab bar. */
@@ -7298,7 +7299,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Code environment" })).toBeNull();
   });
 
-  it("opens Environment as a context-aware dock tab without a presentation command", async () => {
+  it("borrows the empty tool column for Environment and returns to the picker without a presentation command", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -7331,16 +7332,44 @@ describe("App", () => {
     const dock = await screen.findByRole("complementary", { name: "Side panel" });
     await openQuickDockTool(user, dock, "Environment");
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
-    // The card floats over the thread, outside the dock.
-    const card = await screen.findByRole("region", { name: "Environment" });
-    expect(dock.contains(card)).toBe(false);
+    const card = await within(dock).findByRole("region", { name: "Environment" });
     expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
+    await user.click(within(card).getByRole("button", { name: "Back to tools" }));
+    expect(await screen.findByRole("button", { name: "Add tool" })).toBeVisible();
+    expect(environmentButton()).toHaveFocus();
     expect(shellApi.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
       "set-environment-presentation",
     );
   });
 
-  it("opens Environment from the thread's own button in its header and floats the card over that thread", async () => {
+  it("returns to the narrow thread from Environment without opening the tool sheet", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    const opener = await waitFor(() => environmentButton());
+    const pane = opener.closest(".workspace-pane");
+    if (!pane) throw new Error("Expected an active thread pane");
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 560, 700));
+    await user.click(opener);
+    const back = await screen.findByRole("button", { name: "Back to thread" });
+    expect(back).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps Environment in a roomy thread pane when the person opens a tool beside it", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -7366,14 +7395,13 @@ describe("App", () => {
     await user.click(paneHeaderButton("Hide side panel"));
     await user.click(environmentButton());
     const card = await screen.findByRole("region", { name: "Environment" });
-    // Over the thread it belongs to, not in a column of the stage.
+    // The thread owns the inspector while the side panel is hidden.
     expect(pane.contains(card)).toBe(true);
     expect(card.closest(".workspace-pane__environment")).not.toBeNull();
     // Alone it takes no column: the stage is one column wide.
     const shell = document.querySelector(".shell-frame");
     expect(shell).not.toHaveClass("shell--wide-context-open");
-    // A tool opens its own column beside the thread, and the card stays over
-    // the thread rather than moving over the tool.
+    // Asking for the picker now keeps the inspector in its own column.
     await openFromPanelAdd(user, "Files");
     const files = await screen.findByRole("region", { name: "Files" });
     expect(shell).toHaveClass("shell--wide-context-open");
@@ -9894,7 +9922,7 @@ describe("App", () => {
     ).toEqual(["Terminal", "Browser*"]);
   });
 
-  it("opens a second Browser page from the + as a page of the one Browser tab", async () => {
+  it("reuses the unstarted Browser page from Add tool", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9916,15 +9944,9 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Browser");
     await openFromPanelAdd(user, "Browser");
 
-    // The bar keeps one Browser tab; its pages are the row under the address
-    // bar, a page that has loaded nothing is "New tab", and the new one is in front.
     expect(within(panelTabs()).getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
-    const pages = within(
-      await screen.findByRole("tablist", { name: "Browser pages" }),
-    ).getAllByRole("tab", { name: "New tab" });
-    expect(pages).toHaveLength(2);
-    expect(pages[0]).toHaveAttribute("aria-selected", "false");
-    expect(pages[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tablist", { name: "Browser pages" })).toBeNull();
+    expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true");
   });
 
   it("hides the side panel from the thread's header and shows it on the next press", async () => {
@@ -9965,7 +9987,7 @@ describe("App", () => {
     expect(expandedToggle).toHaveAccessibleName("Hide side panel");
     // The press unmounted the header's toggle; focus follows it to the bar.
     await waitFor(() => expect(expandedToggle).toHaveFocus());
-    expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add tool" })).toBeVisible();
   });
 
   it("maximizes the side panel over the thread and restores it from the same button, from Hide side panel, and when the last tool closes", async () => {

@@ -90,7 +90,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
   ".chat-composer__model-options-dot",
   ".board-status-mark__dot",
-  ".code-file-explorer__mark",
   ".content-tab__attention",
   ".content-tab__busy",
   ".content-tab__dirty",

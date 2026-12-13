@@ -122,6 +122,22 @@ describe("the thread's own controls at the end of its header", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
   });
 
+  it("follows the focused header toggle when the side panel finishes loading", () => {
+    const pendingSidePanelFocus = { current: true };
+    header({ sidePanelShown: true, pendingSidePanelFocus });
+    expect(screen.getByRole("button", { name: "Hide side panel" })).toHaveFocus();
+  });
+
+  it("leaves focus in the thread if it moved while the side panel was loading", () => {
+    const pendingSidePanelFocus = { current: true };
+    render(<input aria-label="Draft" />);
+    const draft = screen.getByRole("textbox", { name: "Draft" });
+    draft.focus();
+    header({ sidePanelShown: true, pendingSidePanelFocus });
+    expect(draft).toHaveFocus();
+    expect(pendingSidePanelFocus.current).toBe(false);
+  });
+
   it("hands each press to the shell with its pane, its panel and the button", async () => {
     const tools = header();
     const side = screen.getByRole("button", { name: "Show side panel" });
@@ -265,8 +281,8 @@ describe("the side panel's + menu", () => {
         tools={[button("plan", "Plan")]}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
-    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = await screen.findByRole("menu", { name: "Add tool" });
     const group = within(menu).getByRole("group", { name: "Relevant to this thread" });
     expect(within(group).getByText("acme/app")).toBeVisible();
     const labels = within(menu)
@@ -290,8 +306,8 @@ describe("the side panel's + menu", () => {
         ]}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
-    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = await screen.findByRole("menu", { name: "Add tool" });
     await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
     const before = document.activeElement;
     // T is Terminal's, which cannot open yet: the menu stays as it was. The
@@ -313,13 +329,13 @@ describe("the side panel's + menu", () => {
         tools={[button("terminal", "Terminal"), button("tests", "Tests")]}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
-    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = await screen.findByRole("menu", { name: "Add tool" });
     await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
     await user.keyboard("t");
     expect(onChoose).toHaveBeenCalledTimes(1);
     expect(onChoose).toHaveBeenCalledWith("terminal");
-    await waitFor(() => expect(screen.queryByRole("menu", { name: "Open a tool" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Add tool" })).toBeNull());
   });
 
   it("keeps the + for the pull requests alone when no tool is left", () => {
@@ -330,6 +346,6 @@ describe("the side panel's + menu", () => {
         tools={[]}
       />,
     );
-    expect(screen.getByRole("button", { name: "Open a tool" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add tool" })).toBeInTheDocument();
   });
 });

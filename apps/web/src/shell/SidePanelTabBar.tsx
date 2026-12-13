@@ -408,7 +408,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
   const groups = groupDockTools(props.tools);
   const references = props.references ?? [];
   if (groups.length === 0 && references.length === 0) return null;
-  const label = "Open a tool";
+  const label = "Add tool";
   function choose(tool: DockToolButton) {
     if (tool.disabledReason !== undefined) return;
     setOpen(false);

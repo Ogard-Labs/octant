@@ -54,8 +54,7 @@ describe("the line the thread header's tool row stands on", () => {
   it("is the thread box's minimum, worked out in the stylesheet as the dock model works it out", () => {
     const layer = rootRule(".workspace-layer");
     // threadBoxMinimum: the thread's minimum at most, what a tool region at
-    // its asked width leaves, and the thread's own minimum. Environment floats
-    // over the stage and adds nothing to it.
+    // its asked width leaves, and the thread's own minimum.
     expect(layer).toContain(
       squash(
         "--octant-thread-box-min: min( var(--octant-wide-primary-min), max( " +
@@ -92,7 +91,7 @@ describe("the line the thread header's tool row stands on", () => {
   it("keeps the tool region out of the thread's minimum, with Environment open or closed", () => {
     expect(rootRule(".workspace-layer")).toContain(
       squash(
-        "--octant-dock-thread-keep: max( var(--octant-wide-primary-min), var(--octant-split-primary-min, 0px) );",
+        "--octant-dock-thread-keep: max( var(--octant-wide-primary-min), var(--octant-split-primary-min, 0px), var(--octant-inspection-min, 0px) );",
       ),
     );
     const one = rootRule(".workspace-layer--wide-context-open");
@@ -102,7 +101,7 @@ describe("the line the thread header's tool row stands on", () => {
     expect(two).toContain(
       squash("--octant-dock-tool-room: calc( 100% - var(--octant-dock-thread-keep) );"),
     );
-    // Environment takes no width from either grid.
+    // Only the primary minimum changes. No fourth track opens.
     expect(one + two).not.toContain("--octant-dock-env-width");
   });
 
@@ -157,7 +156,7 @@ describe("the line the thread header's tool row stands on", () => {
     expect(frame(undefined)).not.toContain("--octant-split-primary-min");
   });
 
-  it("publishes no width for Environment, which takes none from the thread, open or closed", () => {
+  it("leaves the inspector width to the active pane", () => {
     const { container } = render(
       <ShellFrame
         chrome={<header>Chrome</header>}
@@ -178,7 +177,7 @@ describe("the line the thread header's tool row stands on", () => {
     expect(frame).not.toHaveAttribute("data-thread-environment");
   });
 
-  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", () => {
+  it("keeps the widget gallery at the top-right of the stage without changing the thread width", () => {
     const { container } = render(
       <ShellFrame
         chrome={<header>Chrome</header>}
@@ -193,7 +192,7 @@ describe("the line the thread header's tool row stands on", () => {
         workspace={<main>Workspace</main>}
       />,
     );
-    // The card's place belongs to the shell, beside the stage and not in a column of it.
+    // Home still uses the shell slot outside the inspector grid.
     const host = container.querySelector(".shell-frame__environment");
     expect(host).not.toBeNull();
     expect(host?.parentElement).toBe(container.firstElementChild);

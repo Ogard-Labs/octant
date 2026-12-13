@@ -1610,12 +1610,10 @@ device and simulator, desktop, Canvas, Review, Document, Files) open at 640px
 and resize between 480px and the dock's ceiling (half the workspace, or what
 the thread's minimum leaves for a split); the handle stands only on a
 flexible tool's edge. A flexible tool beside a fixed one gives the column the
-flexible rules. Environment is a 328px inspector belonging to the focused
-thread. It floats 10px inside the pane and 8px below its header, staying 12px
-above the pane's foot. Pinning it places it alongside the thread from 729px
-of pane width. Below that it floats again, preserving the pin and a 360px
-reading floor. The floating card uses the in-page fill, 16px corner and
-hairline. Pinned, it uses the side panel ground and one straight divider.
+flexible rules. Environment belongs to the focused pane. It reuses an
+empty tool column first, otherwise reserving room beside the thread where
+it fits. A temporary view offers Back and leaves decisions, drafts and
+running tools intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
 The Environment header keeps Pin and Close in view above the scrolling
 groups. Section headings, 32px rows and inset rules share 20px edges.
@@ -1715,14 +1713,12 @@ float follows [Translucency](#translucency).
   `Footer`; variant `default` or `glass`.
 - **Tokens.** The one in-page card recipe, the `octant-card` class in
   `components.css`, which Home's tiles, callouts and the pull-request page's
-  cards also wear: `--octant-float-glass`, one 1px hairline outline
+  cards also wear: `--octant-card-surface`, one 1px hairline outline
   (`outline-offset: -1px`), no border, `--oct-radius-lg`, no shadow, no
   coloured rail, tinted ring or blur. Title 15/600, snug; description 14px
   secondary. A float (menu, popover, dialog, a tooltip) is not a card and
-  keeps its float edge and shadow. The Environment card lies over the thread and keeps
-  the dense card fill.
-- **States.** Reduced transparency and increased contrast: the opaque float,
-  and under increased contrast the strong outline. `glass` variant: the
+  keeps its float edge and shadow.
+- **States.** The default card stays opaque. Increased contrast strengthens the outline. `glass` variant: the
   glass floor and thick tint over a blur, only where a ground lies behind it on
   an opaque window. Forced colours: 1px `CanvasText`. Increased contrast: the
   strong border.
@@ -2453,8 +2449,7 @@ hairline and a medium label. In a narrow panel inactive tabs show their icons
 and expose their names to assistive technology. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
-strip under the address when at least two are open. Each page tab sizes to its
-title between 112px and 196px with room for its close.
+strip under the address when at least two are open. The selected page has a quieter fill and a short underline. **New page** stays separate from **Add tool**. Each page tab sizes to its title between 112px and 196px with room for its close.
 In the Files pane, a top-level file already named in the pane's tab bar does not
 repeat its bare filename in a stacked sub-header bar underneath unless there is
 a nested directory path, read-only status, or a preview toggle to show.

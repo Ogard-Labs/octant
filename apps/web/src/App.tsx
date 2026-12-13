@@ -1834,7 +1834,7 @@ function LaunchedShell(
     String(props.launch.windowId),
     globalThis,
     !isNarrow,
-    panelHeldBack && !isNarrow,
+    panelHeldBack,
   );
   // A start screen (the welcome screen or a new task before its thread exists)
   // has no dock: the tools belong to a thread, so nothing there can open them
@@ -4958,30 +4958,25 @@ function LaunchedShell(
             new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface)),
           )
         : retained;
-      // Over the thread Environment is a card of its own, never a tab in front;
-      // the narrow window's sheet has no card and shows it as any tool.
-      return isNarrow ? held : environmentApart(held);
+      return environmentApart(held);
     };
     const displayedDockState = displayDockState(dockState);
     const dockSurface = displayedDockState.tabs.find(
       (tab) => tab.id === displayedDockState.active,
     )?.surface;
     const dockResolution = resolveDockSurface(dockSurface);
-    // The narrow window's sheet has room for one tool, so a stored split is not
-    // drawn there and only the tab in front is on screen.
-    // Over the thread the Environment card is on screen whenever its tab is
-    // open, though it is never a tab in front: left out of the shown tabs, the
-    // card was drawn with nothing in it.
-    const dockShownTabIds = isNarrow
-      ? shownUtilityTabIds(withoutSplit(displayedDockState))
-      : [
-          ...new Set([
-            ...shownUtilityTabIds(displayedDockState),
-            ...displayedDockState.tabs
-              .filter((tab) => tab.surface === "environment")
-              .map((tab) => tab.id),
-          ]),
-        ];
+    // Keep both sides of an inspected split alive across the sheet breakpoint.
+    const dockShownTabIds =
+      isNarrow && !displayedDockState.tabs.some((tab) => tab.surface === "environment")
+        ? shownUtilityTabIds(withoutSplit(displayedDockState))
+        : [
+            ...new Set([
+              ...shownUtilityTabIds(displayedDockState),
+              ...displayedDockState.tabs
+                .filter((tab) => tab.surface === "environment")
+                .map((tab) => tab.id),
+            ]),
+          ];
     const dockShownTabs = displayedDockState.tabs.filter(
       (tab) =>
         dockShownTabIds.includes(tab.id) && resolveDockSurface(tab.surface).kind === "surface",
@@ -5118,8 +5113,7 @@ function LaunchedShell(
       !startScreenActive);
   const dockOpen =
     dockVisible && dockAvailable && !(emptyDockDismissed && dockState.tabs.length === 0);
-  // The narrow window's sheet holds Environment as a tab, so nothing is held there.
-  const panelHeld = panelHeldBack && !isNarrow;
+  const panelHeld = panelHeldBack;
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
   // session. The thread's own shared tab (`id === "browser"`) counts even after
@@ -6360,7 +6354,11 @@ function LaunchedShell(
     closedDockTabsThisTick.current.add(tabId);
     queueMicrotask(() => closedDockTabsThisTick.current.clear());
     if (dockState.tabs.every((tab) => closedDockTabsThisTick.current.has(tab.id))) {
-      setEmptyDockDismissed(true);
+      // Returning from inspection restores the launcher it borrowed.
+      const returnToPicker =
+        emptyPanelAsked &&
+        dockState.tabs.some((tab) => tab.id === tabId && tab.surface === "environment");
+      setEmptyDockDismissed(!returnToPicker);
     } else if (
       dockState.tabs.every(
         (tab) => tab.surface === "environment" || closedDockTabsThisTick.current.has(tab.id),
@@ -6423,6 +6421,8 @@ function LaunchedShell(
 
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
+    // Back returns to the thread, even if a wider layout had a tool open.
+    if (isNarrow && closedTab?.surface === "environment") setActivePaneDockVisible(false);
     removeDockTab(tabId);
     // The tab that named its program is gone; a Terminal opened again names
     // it afresh from the host.
@@ -6726,7 +6726,7 @@ function LaunchedShell(
           setActivePaneDockVisible(true);
           // Environment's button shows its card again, not the panel it was
           // hidden with.
-          if (surface === "environment" && !isNarrow) setPanelHeldBack(true);
+          if (surface === "environment") setPanelHeldBack(true);
         }
         return;
       case "open-section":
@@ -6735,10 +6735,11 @@ function LaunchedShell(
           setPanelAskedIn(undefined);
           setActivePaneDockVisible(true);
           setPanelHeldBack(true);
-        } else if (dockColumnOpen && dockSplit.toolTabIds.length === 0) {
-          // Keep an already-open empty side panel visible so toggling
-          // Environment never slams the side panel shut or bounces layout.
-          setPanelAskedIn(dockThreadKey ?? "");
+        } else {
+          // Explicit inspection stays open if a resize changes the window's default.
+          setDockVisibleFlag(true);
+          if (dockColumnOpen && dockSplit.toolTabIds.length === 0)
+            setPanelAskedIn(dockThreadKey ?? "");
         }
         changeDockTiles(withEnvironmentOpen);
         return;
@@ -6919,8 +6920,14 @@ function LaunchedShell(
       }
       return;
     }
-    // Only Environment's card is up: the panel is not drawn, so the toggle
-    // draws it beside the card rather than hiding the card.
+    // At sheet width selecting tools leaves inspection, preserving the tools
+    // and their selection for the sheet.
+    if (isNarrow && dockSplit.environmentTabId !== undefined) {
+      removeDockTab(dockSplit.environmentTabId);
+      setEmptyDockDismissed(false);
+      setActivePaneDockVisible(true);
+      return;
+    }
     if (dockOpen && dockColumnOpen) {
       closeDock();
       return;
@@ -8267,8 +8274,6 @@ function LaunchedShell(
     .join("");
   // Readers hide unrelated thread tools. Selecting a pull request explicitly
   // opens its Review beside that list, so the detail must remain visible.
-  // Environment is a card over the thread, so the stored and the presented
-  // widths are the side panel's tools' and the panel is exactly them.
   const dockSplit = splitEnvironmentCard(displayedDockState);
   // While the panel is held back the dock is on screen only as Environment's
   // card: a thread with no card open shows nothing of it.
@@ -8276,15 +8281,13 @@ function LaunchedShell(
     dockOpen &&
     (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen)) &&
     !(panelHeld && dockSplit.environmentTabId === undefined);
-  const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
-  // The panel takes a column of the stage only for its tools, or when its
-  // toggle asked for it: with nothing but Environment open, the card floats
-  // and the thread keeps the whole sheet. The thread's header reads the panel
-  // as shown only then. Held back, it takes none though it holds tools.
+  const dockEnvironmentOpen = dockSplit.environmentTabId !== undefined;
+  // An existing column can lend its space to inspection. A hidden panel
+  // stays hidden, and inspection never opens a modal sheet.
   const dockColumnOpen =
     dockPresentedOpen &&
     !panelHeld &&
-    !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
+    !(dockEnvironmentOpen && (isNarrow || (dockSplit.toolTabIds.length === 0 && !emptyPanelAsked)));
   // Maximize covers the thread column and the bottom panel with the side panel
   // (maintainer decision, 2026-12-10). It belongs to the thread it was asked on
   // and is never stored: hiding the panel, choosing another thread or a reader,
@@ -8304,17 +8307,10 @@ function LaunchedShell(
       setSidePanelMaximizedFor(undefined);
     }
   }, [sidePanelMaximized, sidePanelMaximizedFor]);
-  // Showing the side panel's column on a wide window unmounts the header toggle
-  // that was pressed: both toggles move to the panel's bar. Focus follows the
-  // toggle there; without this the press left it on the document body. It is
-  // the column that moves the toggles, so the column is what this follows.
+  // Cancel the handoff if the panel closes or becomes a sheet before its bar loads.
   useEffect(() => {
-    const held = dockToggleHeldFocus.current;
-    dockToggleHeldFocus.current = false;
-    if (!dockColumnOpen || !held) return;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>('.side-panel-bar [data-panel-toggle="side"]')?.focus();
-  }, [dockColumnOpen]);
+    if (!dockColumnOpen || isNarrow) dockToggleHeldFocus.current = false;
+  }, [dockColumnOpen, isNarrow]);
   // The bottom panel steps aside for the same reason, and it had not been:
   // a terminal opened on a thread kept a quarter of the viewport on Board,
   // Inbox, and the pull request list, pages that are about many threads and
@@ -8360,7 +8356,7 @@ function LaunchedShell(
             : {}),
           bottomPresentedOpen: bottomPanelPresentedOpen,
           bottomActive: activeBottomSurface?.id,
-          environmentSection: !isNarrow,
+          environmentSection: true,
         })
       : NO_DOCK_TOOL_BUTTONS,
   );
@@ -8485,9 +8481,30 @@ function LaunchedShell(
       actions.showPanelFromRest(pending.show.panel, pending.opener);
     }
   }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
-  // Every thread pane's header ends with Environment and the panels' toggles.
-  // A narrow window's sheet has no Environment card, so Environment is one of
-  // its tabs and the header holds only the side panel's toggle.
+  // Use the window's existing read. The live thread can signal a new request
+  // before the next list arrives, or on a host without the list.
+  const pendingCount = useMemo(() => {
+    if (dockThreadId === undefined || !dockEnvironmentOpen) return 0;
+    const id = String(dockThreadId);
+    const listed =
+      subagentWaitRead.status === "ready"
+        ? [...subagentWaitRead.requests, ...subagentWaitRead.asks].filter(
+            (item) => item.mode === activeMode && String(item.threadId) === id,
+          ).length
+        : 0;
+    return Math.max(
+      listed,
+      navigationModel.needsPersonThreadIds.has(id) ? 1 : 0,
+      activeMode === "code" ? (codeProviderRequestsByThreadId[id]?.length ?? 0) : 0,
+    );
+  }, [
+    activeMode,
+    codeProviderRequestsByThreadId,
+    dockEnvironmentOpen,
+    dockThreadId,
+    navigationModel.needsPersonThreadIds,
+    subagentWaitRead,
+  ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
@@ -8495,6 +8512,8 @@ function LaunchedShell(
       ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
+      pendingSidePanelFocus: dockToggleHeldFocus,
+      pendingCount,
       // Maximized, the bottom panel is covered, so its button offers to show it.
       ...(bottomPanelToggled
         ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
@@ -8530,6 +8549,7 @@ function LaunchedShell(
       bottomPanelPresentedOpen,
       bottomPanelToggled,
       dockColumnOpen,
+      pendingCount,
       maximizeKey,
       dockToolButtons,
       isNarrow,

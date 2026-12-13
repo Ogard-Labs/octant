@@ -3,6 +3,7 @@
    danger washes, and in the light theme the success wash is an opaque
    surface: an added line read about twice as heavy as a removed one. */
 .unified-diff {
+  container: unified-diff / inline-size;
   --unified-diff-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
   --unified-diff-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
   display: flex;
@@ -39,8 +40,9 @@
   top: 0;
   display: flex;
   min-height: 36px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
   padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
   background: var(--oct-surface-warm);
@@ -49,7 +51,7 @@
 
 .unified-diff__path {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 20ch;
   margin: 0;
   overflow: hidden;
   font-family: var(--oct-font-mono);
@@ -59,7 +61,14 @@
   white-space: nowrap;
 }
 
-.unified-diff__renamed,
+.unified-diff__renamed {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--oct-space-1);
+  color: var(--oct-muted);
+}
+
 .unified-diff__mode,
 .unified-diff__change {
   flex: none;
@@ -142,6 +151,20 @@
   padding: 0 var(--oct-space-3) 0 var(--oct-space-2);
   white-space: pre;
   tab-size: 4;
+}
+
+@container unified-diff (max-width: 519px) {
+  .unified-diff__code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container unified-diff (max-width: 399px) {
+  .unified-diff__path {
+    flex-basis: 100%;
+    padding-top: var(--oct-space-1);
+  }
 }
 
 .unified-diff__line[data-kind="added"] {

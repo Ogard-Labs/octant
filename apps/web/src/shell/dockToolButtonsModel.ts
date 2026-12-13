@@ -18,7 +18,7 @@ export type DockToolPress =
   | { readonly kind: "open-dock" }
   /** The tool is shown in the bottom panel while a reader hides it: leave the reader. */
   | { readonly kind: "reveal" }
-  /** Environment, over the thread: the card opens and no tab changes. */
+  /** Environment opens without changing the selected tool. */
   | { readonly kind: "open-section" }
   /** The tool has no tab yet: it opens as a tab in front. */
   | { readonly kind: "open" }
@@ -65,13 +65,7 @@ export interface DockToolButtonsModel {
   readonly buttons: ReadonlyArray<DockToolButton>;
   /** Every other tool the thread can use, in catalogue order, for the More menu. */
   readonly more: ReadonlyArray<DockToolButton>;
-  /**
-   * Environment while it is a card over the thread: the thread's own button at
-   * the end of its header, apart from the row. In the row it stood at the
-   * sheet's corner, over the dock once a tool was open, and its card floated
-   * over the tool rather than over the thread it describes (maintainer
-   * request, 2026-12-05). In a narrow window's drawer it is one of the row's.
-   */
+  /** The inspector's own button in the thread header, including at sheet widths. */
   readonly environment?: DockToolButton;
 }
 
@@ -103,7 +97,7 @@ export interface DockToolButtonsInput {
   readonly activeTabId?: string | undefined;
   /** The dock is open for this thread, even if a reader is hiding it. */
   readonly dockOpen: boolean;
-  /** The panel is the narrow window's sheet, which holds Environment as a tab. */
+  /** The panel is the narrow window's sheet. */
   readonly narrow?: boolean;
   /** The dock is on screen. */
   readonly dockPresentedOpen: boolean;
@@ -119,11 +113,7 @@ export interface DockToolButtonsInput {
   readonly bottomPresentedOpen: boolean;
   /** The tool the bottom panel shows; it holds others behind it as tabs. */
   readonly bottomActive?: RightUtilityDockSurfaceId | undefined;
-  /**
-   * Environment is a card of its own over the thread (every dock but the
-   * drawer): its button, apart from the row, opens and closes the card and
-   * arranges nothing, since it is never a tile.
-   */
+  /** Keep inspection independent of the selected tool and any split. */
   readonly environmentSection?: boolean;
 }
 
@@ -133,7 +123,6 @@ function describeButton(
 ): DockToolButton {
   const tabs = input.tabs.filter((tab) => tab.surface === tool.id);
   const tabIds = tabs.map((tab) => tab.id);
-  const narrow = input.narrow === true;
   const shown = tabs.find((tab) => input.shownTabIds.includes(tab.id));
   const tabId =
     shown?.id ??
@@ -145,7 +134,7 @@ function describeButton(
     tabIds,
     ...(tabId === undefined ? {} : { tabId }),
   };
-  if (tool.id === "environment" && input.environmentSection === true && !narrow) {
+  if (tool.id === "environment" && input.environmentSection === true) {
     const [section] = tabs;
     if (section === undefined) {
       return { ...base, pressed: false, open: false, menu: [], press: { kind: "open-section" } };
@@ -264,7 +253,7 @@ export function buildDockToolButtons(input: DockToolButtonsInput): DockToolButto
     (button) => button.pressed && button.tabIds.some((id) => id === input.activeTabId),
   )?.id;
   const environment =
-    input.environmentSection === true && input.narrow !== true
+    input.environmentSection === true
       ? dedicated.find((button) => button.id === "environment")
       : undefined;
   if (environment === undefined) return { buttons: dedicated, more, activeTool };
