@@ -84,11 +84,10 @@ keeps each message as sent. Pi passes an agent's text on as sent.
 
 ## ACP agents run as themselves
 
-Under the 2026-12-11 provider tiering decision, ACP agents run cleanly on the
-shared ACP contract and the person's own native setup without chasing bespoke
-per-CLI parity with Tier-1 providers (Claude Code, Codex, Octant Harness).
-Protocol ceilings are documented plainly as upstream limits below rather than
-unfinished Octant work. Every ACP agent's account and thread switches work as
+The 2026-12-11 provider policy keeps ACP agents on the shared bridge with
+their native setup. The [Mistral Vibe profile](provider-runtimes.md#mistral-vibe-surface)
+also uses its own versioned command, session and review behavior on that bridge.
+Every ACP agent's account and thread switches work as
 the other providers' do, and a trusted Project loads that Project's own files
 in Work and Code outside Plan. Every Project the person added is trusted
 outside Strict; under Strict only one whose code the person allowed (maintainer
@@ -220,7 +219,7 @@ and class 4 a store whose place is not confirmed.
 | OpenCode 2 (ACP)                                     | `$XDG_DATA_HOME/opencode/opencode.db`                                 | `XDG_DATA_HOME`; the profile sets neither it nor `HOME`                                           | Installed binary 2.4.1                              | 1     | Yes                          |
 | Kilo                                                 | Under `$XDG_DATA_HOME/kilo` (database location inferred, unconfirmed) | `XDG_DATA_HOME`; the profile sets no home variable                                                | Vendor source on main, read 2026-11-25              | 1     | Yes                          |
 | Devin                                                | `$XDG_DATA_HOME/devin/cli/sessions.db`                                | Follows `HOME`; `DEVIN_SESSIONS_DIR` exists from 3000.11.92, layout unconfirmed                   | `devin acp --help` 3000.14.30821; vendor changelog  | 3     | No                           |
-| Mistral Vibe                                         | `$VIBE_HOME/logs/session`                                             | `VIBE_HOME`, set to the real `~/.vibe` on every launch                                            | Installed source 3.1.4                              | 1     | Yes                          |
+| Mistral Vibe                                         | `$VIBE_HOME/logs/session`                                             | `VIBE_HOME` points to a private config from 3.2.0. Sessions stay in the original profile          | Installed source 3.1.4 and 3.2.0                    | 1     | Yes                          |
 | Kimi Code                                            | `$KIMI_CODE_HOME/sessions/...`                                        | `KIMI_CODE_HOME`, set to the real `~/.kimi-code`                                                  | Vendor "Data locations" page, read 2026-11-25       | 1     | Yes                          |
 | Grok Build                                           | `~/.grok/sessions`                                                    | `GROK_HOME`, set to the real `~/.grok`                                                            | Bundled guide, 1.0.92                               | 1     | Yes                          |
 | Goose                                                | `$XDG_DATA_HOME/goose/sessions/sessions.db`                           | Follows `XDG_DATA_HOME` and `HOME`; only `GOOSE_PATH_ROOT` moves it, with configuration and state | Vendor source on main, read 2026-11-25              | 3     | No                           |
@@ -490,11 +489,10 @@ These are upstream ACP protocol or agent ceilings — Octant reports them as
 absent or unsupported honestly rather than imitating them or tracking them as
 unfinished Octant work (maintainer decision, 2026-12-11):
 
-- **No compaction request.** The driver declares no `sessionCompaction`, so
-  the host refuses compaction as `runtime-cannot-compact`. The runtime card
-  reads **Compaction: Not available**, and the context popover and inspector
-  show a line saying Octant has no compaction request for it where the
-  **Compact session** button would be.
+- **Requested compaction depends on the profile.** ACP has no shared
+  compaction method. [Vibe 3.2.0 and later](provider-runtimes.md#mistral-vibe-surface)
+  can run its advertised `/compact` command. Other agents report
+  `runtime-cannot-compact` and the thread explains why the action is absent.
 - **Opaque history.** The agent keeps its own conversation and says nothing
   about what it keeps or drops, so `promptRetention` is absent and Octant
   never estimates the window. Resume is `precise` only where the agent
@@ -1224,7 +1222,8 @@ ACP agent.
 A profile states compatibility as a range, not as exact releases
 (maintainer decision, 2026-11-21; built). A feature a profile reviewed on
 named releases (`usageVersions`, `elicitationVersions`,
-`compactionVersions`, `fileReviewVersions`, `retainedSessionVersions`,
+`compactionVersions`, `fileReviewVersions`, `modelSwitchVersions`,
+`forkVersions`, `retainedSessionVersions`,
 `unadvertisedHttpMcpVersions`; `acpReleaseClaim` in
 `apps/server/src/providers/acpProfiles.ts`) is kept, at every level alike,
 on each of those releases and on every later one; a later release that is
@@ -1232,9 +1231,9 @@ not one of them keeps it unverified, and the probe's runtime card names
 what it keeps that way ("Mistral Vibe 3.0.4 keeps usage, forms, Octant's
 tools, its process open between turns, unverified: Octant reviewed them on
 another release."). A release older than the earliest of them, or one whose
-version cannot be read, never inherits newer evidence. Compaction and file
-review stay limited to Mistral Vibe, the one agent whose dialect for them
-was read. Capabilities carry no separate Full access value for such a
+version cannot be read, never inherits newer evidence. The Vibe profile alone
+uses its release-specific compaction, review, fork and model behavior.
+Capabilities carry no separate Full access value for such a
 release, since every level reads the same one, so a spend ceiling counts
 such a release's turns as measured at every level.
 

@@ -14,10 +14,10 @@ import {
 import { decodeCodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
 import type { CodeBranchesToPushReadOutcome } from "./code/codeBranchesToPushService";
 import {
-  decodeCodeProviderFileReviewRequest,
-  decodeCodeProviderFileReviewRead,
-  type CodeProviderFileReviewRequest,
-  type CodeProviderFileReviewRead,
+  decodeCodeProviderFileReviewCall,
+  decodeCodeProviderFileReviewResult,
+  type CodeProviderFileReviewCall,
+  type CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
 import type { CodeReviewFinding } from "@octant/contracts";
 import type { CodeOperationExecuteOptions } from "./code/codeOperationService";
@@ -357,12 +357,12 @@ export interface CodeRouteService {
   readonly startProjectThread?: CodeService["startProjectThread"];
   /** Running Code threads for lightweight fleet/status polling; see `CodeService`. */
   readonly runningThreads?: CodeService["runningThreads"];
-  readonly readProviderFileReview?: (
+  readonly providerFileReview?: (
     windowId: WindowId,
-    request: CodeProviderFileReviewRequest,
+    request: CodeProviderFileReviewCall,
     current: () => boolean,
     signal?: AbortSignal,
-  ) => Promise<CodeProviderFileReviewRead>;
+  ) => Promise<CodeProviderFileReviewResult>;
   readonly readGitHistory?: (
     windowId: WindowId,
     query: GitHistoryQuery,
@@ -1645,12 +1645,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
-          let read: CodeProviderFileReviewRequest;
+          let review: CodeProviderFileReviewCall;
           try {
-            read = decodeCodeProviderFileReviewRequest(value);
+            review = decodeCodeProviderFileReviewCall(value);
           } catch {
-            throw new CodeRouteRejected("Code provider file read is invalid.", 400);
+            throw new CodeRouteRejected("Code provider file review is invalid.", 400);
           }
+          const canDecide = callerKind === "local-window" && !agentGrantSession;
+          if (review.kind === "decide" && !canDecide)
+            throw new CodeRouteRejected("Only a local window can decide a provider edit.", 403);
           let active = true;
           const current = () => {
             if (!active || request.signal.aborted || principalAbortSignal?.aborted) return false;
@@ -1670,19 +1673,26 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           };
           try {
             if (!current())
-              throw new CodeRouteRejected("Code provider file read is unauthorized.", 401);
+              throw new CodeRouteRejected("Code provider file review is unauthorized.", 401);
             const answer =
-              dependencies.service.readProviderFileReview === undefined
+              dependencies.service.providerFileReview === undefined
                 ? ({ status: "refused", reason: "unsupported" } as const)
-                : await dependencies.service.readProviderFileReview(
+                : await dependencies.service.providerFileReview(
                     authenticatedWindowId,
-                    read,
+                    review,
                     current,
                     request.signal,
                   );
             if (!current())
-              throw new CodeRouteRejected("Code provider file read is unauthorized.", 401);
-            return jsonResponse(decodeCodeProviderFileReviewRead(answer), 200, origin);
+              throw new CodeRouteRejected("Code provider file review is unauthorized.", 401);
+            const result = decodeCodeProviderFileReviewResult(answer);
+            return jsonResponse(
+              result.status === "ready" && !canDecide
+                ? { status: "ready", file: result.file }
+                : result,
+              200,
+              origin,
+            );
           } finally {
             active = false;
           }

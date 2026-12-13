@@ -250,6 +250,138 @@ afterAll(() => {
   }
 });
 
+it("checks the companion identity, fork lineage and folder before moving a Vibe session", async () => {
+  const fixtureRoot = fixture(vibe).root;
+  const managedHome = join(fixtureRoot, "managed");
+  const sourceRoot = join(fixtureRoot, "source");
+  const root = join(fixtureRoot, "target");
+  for (const folder of [managedHome, sourceRoot, root]) mkdirSync(folder);
+  const binaryPath = join(fixtureRoot, "vibe-acp");
+  const companion = join(fixtureRoot, "vibe-app-server");
+  writeFileSync(binaryPath, "#!/bin/sh\necho vibe-acp 3.2.0\n", { mode: 0o700 });
+  const launcher = port();
+  const relocate = launcher.relocateVibeSession;
+  if (!relocate) throw new Error("Missing local Vibe relocation port");
+  const request = {
+    profile: vibe,
+    managedHome,
+    binaryPath,
+    root,
+    readOnlyFolders: [sourceRoot],
+    executionPolicy: "plan" as const,
+    mode: "code" as const,
+    purpose: "session" as const,
+    move: {
+      version: "3.2.0",
+      sourceRoot,
+      sourceSessionId: "source",
+      childSessionId: "child",
+      current: () => true,
+    },
+  };
+  for (const problem of ["release", "lineage", "busy", "wrong-result", "ok"]) {
+    const log = join(fixtureRoot, problem + ".log");
+    writeFileSync(
+      companion,
+      `#!/usr/bin/python3
+import json,sys
+log=open(${JSON.stringify(log)},"w")
+for line in sys.stdin:
+  msg=json.loads(line)
+  method=msg["method"]
+  print(method,file=log,flush=True)
+  if method=="initialized":continue
+  if method=="initialize":result={"serverInfo":{"name":"vibe-app-server","version":"${problem === "release" ? "3.1.0" : "3.2.0"}"}}
+  else:
+    assert msg["params"]["sessionId"]=="child"
+    cwd=${JSON.stringify(sourceRoot)}
+    if method=="session/relocate" and "${problem}"!="wrong-result":cwd=msg["params"]["cwd"]
+    result={"state":{"session":{"id":"child","parentSessionId":"${problem === "lineage" ? "other" : "source"}","cwd":cwd,"workspaceRoots":[],"status":{"type":"${problem === "busy" ? "running" : "idle"}"}}}}
+  print(json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":result}),flush=True)
+`,
+      { mode: 0o700 },
+    );
+    const moved = await Effect.runPromise(Effect.scoped(relocate(request)));
+    expect(moved).toBe(problem === "ok");
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls.includes("session/relocate")).toBe(["wrong-result", "ok"].includes(problem));
+    if (moved)
+      expect(calls.slice(0, 4)).toEqual([
+        "initialize",
+        "initialized",
+        "session/read",
+        "session/relocate",
+      ]);
+  }
+});
+
+it("isolates concurrent Vibe model writes but keeps sign-in, setup and native session storage", async () => {
+  const target = fixture(vibe);
+  const host = join(target.root, "profile");
+  const managedHome = join(target.root, "managed");
+  mkdirSync(host);
+  mkdirSync(managedHome);
+  mkdirSync(join(host, "skills"));
+  mkdirSync(join(host, "locks"));
+  writeFileSync(join(host, "config.toml"), 'active_model = "personal"');
+  writeFileSync(join(host, ".env"), "EXAMPLE=fixture");
+  writeFileSync(
+    target.binaryPath,
+    readFileSync(target.binaryPath, "utf8").replace(
+      versionOutputs["mistral-vibe"][0],
+      "vibe-acp 3.2.0",
+    ),
+  );
+  const launcher = port({
+    confinement: {
+      prepare: (input) =>
+        Effect.succeed({
+          command: input.binaryPath,
+          args: [],
+          cwd: input.root,
+          environment: { ...input.environment, VIBE_HOME: host },
+        }),
+    },
+  });
+  const start = (purpose: "probe" | "session") =>
+    launcher.start({
+      profile: vibe,
+      purpose,
+      binaryPath: target.binaryPath,
+      root: target.root,
+      managedHome,
+      mode: "code",
+      executionPolicy: "approval-gated",
+    });
+  const homes = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* start("probe");
+        yield* start("session");
+        const homes = records(target.root)
+          .filter((record) => record.kind === "spawn")
+          .map((record) => (record.environment as Record<string, string>).VIBE_HOME!);
+        expect(new Set(homes).size).toBe(2);
+        for (const home of homes) {
+          expect(home).not.toBe(host);
+          expect(existsSync(join(home, "locks"))).toBe(false);
+          expect(readFileSync(join(home, "config.toml"), "utf8")).toBe('active_model = "personal"');
+          writeFileSync(join(home, "config.toml"), 'active_model = "session"');
+          expect(readFileSync(join(home, ".env"), "utf8")).toBe("EXAMPLE=fixture");
+          expect(realpathSync(join(home, "skills"))).toBe(realpathSync(join(host, "skills")));
+          expect(realpathSync(join(home, "logs"))).toBe(realpathSync(join(host, "logs")));
+        }
+        writeFileSync(join(homes[0]!, "logs", "native"), "saved");
+        expect(readFileSync(join(homes[1]!, "logs", "native"), "utf8")).toBe("saved");
+        return homes;
+      }),
+    ),
+  );
+  for (const home of homes) expect(existsSync(home)).toBe(false);
+  expect(readFileSync(join(host, "config.toml"), "utf8")).toBe('active_model = "personal"');
+  expect(readFileSync(join(host, "logs", "native"), "utf8")).toBe("saved");
+});
+
 describe.each(profiles)("ACP process boundary ($displayName)", (profile) => {
   it("outside Strict passes the host's environment, the person's own tool credentials and another model provider's key included, less Octant's variables and the host names the profile withholds, and lifts only channel guards once the person turns provider telemetry on", () => {
     const host = {

@@ -401,6 +401,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
   return {
     kind: "pi",
     conversationOwnership: "provider",
+    forkRequiresSameModel: true,
     forkSession: (input) => Effect.sync(() => forkPiDriverSession(options, input)),
     nativeSessions: makePiNativeSessions({
       instanceId: options.instanceId,

@@ -32,6 +32,8 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
+  linkSync,
+  symlinkSync,
   renameSync,
   statSync,
   realpathSync,
@@ -2565,7 +2567,7 @@ describe("CodeOperationRuntime", () => {
       checkoutRoot: root,
       projectAccess: () => allowed,
     });
-    const reader = fixture.runtime.readProviderFileReview;
+    const reader = fixture.runtime.providerFileReview;
     if (reader === undefined) throw new Error("Code file reader missing");
     const request = {
       kind: "file" as const,
@@ -2640,6 +2642,139 @@ describe("CodeOperationRuntime", () => {
       finish?.();
       fixture.close();
       applyProtectedFilesChoice(protectedFiles);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("binds decisions to the exact provider snapshot and current unlinked file in a writable thread", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-provider-decision-")));
+    const path = join(root, "sample.txt");
+    writeFileSync(path, "after");
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const resumeCursor = {
+      driverKind: "codex" as const,
+      value: "host-recorded",
+      binding: {
+        instanceId: thread().providerInstanceId,
+        sessionId,
+        projectRoot: root,
+        mode: "code" as const,
+        modelId: thread().modelId,
+      },
+    };
+    vi.mocked(connection.start).mockImplementation((input) =>
+      Effect.succeed({ sessionId: input.sessionId, resumeCursor }),
+    );
+    const scopeId = "native-turn:1";
+    let source: "provider-turn" | "manual-edit" = "provider-turn";
+    let checkpoint = "before";
+    let pending = true;
+    const snapshot = () => ({
+      path: "sample.txt",
+      checkpoint,
+      anchors: [],
+      scopes: [{ id: scopeId, label: "Provider turn 1", source }],
+      comparison: { scopeId, change: "modified" as const, before: "before", after: "after" },
+    });
+    const readFileReview = () =>
+      Effect.succeed({
+        status: "ready" as const,
+        file: snapshot(),
+        ...(pending ? { decidable: true as const } : {}),
+      });
+    const decideFileReview = vi.fn<NonNullable<ProviderConnection["decideFileReview"]>>((input) =>
+      Effect.sync(() => {
+        if (input.decision === "revert") writeFileSync(path, "before");
+        pending = false;
+        return { status: "applied" as const };
+      }),
+    );
+    const fixture = runtimeFixture({
+      provider: {
+        ...providerDriver(connection),
+        kind: "codex",
+        fileReviewReads: true,
+        fileReview: { read: readFileReview, decide: decideFileReview },
+        acquire: () => Effect.succeed(connection),
+      },
+      checkoutRoot: root,
+    });
+    const review = fixture.runtime.providerFileReview;
+    if (review === undefined) throw new Error("Code file review missing");
+    const request = {
+      kind: "file" as const,
+      threadId,
+      checkoutId,
+      path: decodeCodeRelativePath("sample.txt"),
+    };
+    const read = () => review(windowId, request, () => true);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(31),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+      );
+      const ready = await read();
+      if (ready.status !== "ready" || ready.revision === undefined)
+        throw new Error("Expected revision");
+      const decide = (decision: "approve" | "revert", revision = ready.revision ?? "") =>
+        review(windowId, { ...request, kind: "decide", decision, scopeId, revision }, () => true);
+      expect(await decide("approve", "f".repeat(64))).toMatchObject({ status: "refused" });
+      checkpoint = "new";
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      checkpoint = "before";
+      source = "manual-edit";
+      expect(await read()).not.toHaveProperty("revision");
+      source = "provider-turn";
+      fixture.setThread({ ...thread(), executionPolicy: "plan" });
+      expect(await read()).not.toHaveProperty("revision");
+      expect(await decide("approve")).toMatchObject({ status: "refused" });
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      fixture.setThread(thread());
+      writeFileSync(path, "later");
+      expect(await decide("revert")).toMatchObject({ status: "refused" });
+      expect(await read()).not.toHaveProperty("revision");
+      writeFileSync(path, "after");
+      const other = join(root, "other.txt");
+      linkSync(path, other);
+      expect(await read()).not.toHaveProperty("revision");
+      rmSync(path);
+      symlinkSync(other, path);
+      expect(await read()).not.toHaveProperty("revision");
+      expect(decideFileReview).not.toHaveBeenCalled();
+      rmSync(path);
+      renameSync(other, path);
+      const latest = await read();
+      if (latest.status !== "ready" || latest.revision === undefined)
+        throw new Error("Expected revision");
+      expect(await decide("approve", latest.revision)).toEqual({ status: "applied" });
+      expect(await decide("approve", latest.revision)).toMatchObject({ status: "refused" });
+      pending = true;
+      expect(await decide("revert", latest.revision)).toEqual({ status: "applied" });
+      expect(decideFileReview).toHaveBeenCalledTimes(2);
+      expect(decideFileReview).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sessionId,
+          decision: "revert",
+          path: "sample.txt",
+          scopeId,
+          expected: snapshot(),
+        }),
+      );
+      expect(readFileSync(path, "utf8")).toBe("before");
+      expect(connection.resume).not.toHaveBeenCalled();
+      expect(connection.send).toHaveBeenCalledOnce();
+    } finally {
+      fixture.close();
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -14741,6 +14876,57 @@ describe("provider switch handoff", () => {
     }
   });
 
+  it.each([
+    ["fixed model", "handoff"],
+    ["switchable model", "native"],
+    ["unavailable driver", "handoff"],
+  ] as const)("previews a rewind after a model switch with a %s", async (scenario, expected) => {
+    const drivers = twoHarnesses();
+    const original = onProvider(providerInstance, "model-a");
+    vi.mocked(drivers.provider.start).mockImplementationOnce((input) =>
+      Effect.succeed<ProviderSessionHandle>({
+        sessionId: input.sessionId,
+        resumeCursor: {
+          driverKind: "mistral-vibe",
+          value: "source",
+          binding: {
+            instanceId: providerInstance,
+            sessionId: input.sessionId,
+            projectRoot: "/private/exact",
+            mode: "code",
+            modelId: original.modelId,
+          },
+        },
+      }),
+    );
+    const forkSession = vi.fn(() => Effect.succeed(undefined));
+    let available = true;
+    const fixture = runtimeFixture({
+      resolveProviderDriver: async (current) =>
+        available
+          ? {
+              ...(await drivers.resolveProviderDriver(current)),
+              kind: "mistral-vibe",
+              forkSession,
+              ...(scenario === "fixed model" ? { forkRequiresSameModel: true as const } : {}),
+            }
+          : undefined,
+      supportsSessionRollback: () => true,
+    });
+    fixture.setThread(original);
+    try {
+      await finishFirstTurn(fixture, drivers, providerInstance, "assistant-message-1");
+      await finishSecondTurn(fixture, drivers, providerInstance);
+      fixture.setThread(onProvider(providerInstance, "model-b", 2));
+      available = scenario !== "unavailable driver";
+      expect(await previewRollback(fixture, 85)).toBe(expected);
+      expect(forkSession).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("continues the runtime's own session copied at the last kept turn's anchor after a rewind", async () => {
     const drivers = twoHarnesses();
     const forkSession = vi.fn((_input: ProviderSessionForkRequest) =>
@@ -15753,6 +15939,89 @@ describe("provider switch handoff", () => {
         }
       },
     );
+
+    it("grants a session move only while both linked checkouts remain bound to the fork", async () => {
+      const drivers = twoHarnesses();
+      const targetId = decodeCodeCheckoutId("90000000-0000-4000-8000-000000000095");
+      const sourceRoot = "/private/exact";
+      const destination = "/private/linked";
+      vi.mocked(drivers.provider.start).mockImplementationOnce((request) =>
+        Effect.succeed<ProviderSessionHandle>({
+          sessionId,
+          resumeCursor: {
+            driverKind: "codex",
+            value: "native-code-session",
+            binding: {
+              instanceId: providerInstance,
+              sessionId,
+              projectRoot: sourceRoot,
+              mode: "code",
+              modelId: request.modelId,
+            },
+          },
+        }),
+      );
+      let sourceCurrent = true;
+      const granted: boolean[] = [];
+      const forkNative = vi.fn((request: ProviderSessionForkRequest) => {
+        if (request.worktree?.sourceRoot === sourceRoot) {
+          granted.push(request.worktree.current());
+          sourceCurrent = false;
+          granted.push(request.worktree.current());
+        }
+        return Effect.succeed(undefined);
+      });
+      const fixture = runtimeFixture({
+        movedCheckout: decodeCodeCheckoutIdentity({
+          id: targetId,
+          repositoryId: thread().repositoryId,
+          kind: "managed-worktree",
+          availability: "available",
+          head: { kind: "branch", name: "octant/other", oid: "a".repeat(40) },
+          ownershipReceiptId: "90000000-0000-4000-8000-000000000096",
+          observedAt: now,
+        }),
+        resolveProviderDriver: async (current) => ({
+          ...(await drivers.resolveProviderDriver(current)),
+          forkSession: forkNative,
+        }),
+        resolveCheckoutRoot: async (_w, t) => ({
+          checkoutRoot: t.checkoutId === checkoutId ? sourceRoot : destination,
+          rootCurrent: () => t.checkoutId !== checkoutId || sourceCurrent,
+          shell: "/bin/zsh",
+          credentialReferences: [],
+          environment: {},
+        }),
+      });
+      try {
+        await finishFirstTurn(fixture, drivers, providerInstance, "assistant-message-1");
+        fixture.setOtherThread(
+          decodeCodeThread({ ...forkOn(providerInstance, "model-a"), checkoutId: targetId }),
+        );
+        const prompt = storedEvidence(91, "Try another approach.");
+        fixture.evidenceValues.set(prompt.contentId, "Try another approach.");
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(90),
+          threadId: forkThreadId,
+          checkoutId: targetId,
+          sessionId: forkSession,
+          prompt,
+        });
+        expect(forkNative).toHaveBeenCalledWith(
+          expect.objectContaining({ projectRoot: destination }),
+        );
+        expect(granted).toEqual([true, false]);
+        await vi.waitFor(() => expect(drivers.provider.send).toHaveBeenCalledTimes(2));
+        const blocks = vi.mocked(drivers.provider.send).mock.calls[1]?.[0].context ?? [];
+        expect(blocks[0]?.text).toContain("Continue in the destination worktree");
+        expect(blocks[0]?.text).not.toContain(sourceRoot);
+        expect(blocks.some((block) => block.text.includes("First reply."))).toBe(true);
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    });
 
     it("resumes the source's own session on the same provider and hands over no text", async () => {
       const drivers = twoHarnesses();
@@ -22043,6 +22312,113 @@ it("keeps a turn that entered Plan in place at Plan when the person raises the l
         expect.objectContaining({ requestId: "terminal-write", isError: true }),
       ),
     );
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
+
+it("reviews saved checkout edits without a native checkpoint and protects subsequent changes", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-saved-review-")));
+  directories.push(root);
+  const confinement = createFakeSandboxConfinement("octant-live-review-confinement-");
+  directories.push(confinement.root);
+  const gitExecutable = (process.env.PATH ?? "")
+    .split(delimiter)
+    .map((entry) => resolve(entry, "git"))
+    .find((candidate) => existsSync(candidate));
+  if (gitExecutable === undefined) throw new Error("Configured Git is unavailable.");
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 5_000 });
+  git("init", "-b", "main");
+  git("config", "user.name", "Review fixture");
+  git("config", "user.email", "review@example.invalid");
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "src/app.ts"), "original boundary\n");
+  git("add", ".");
+  git("-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "commit", "-m", "baseline");
+
+  const options = {
+    confinement: confinement.confinement,
+    temporaryDirectory: confinement.temporaryDirectory,
+    gitExecutable,
+  };
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const provider = providerConnection(queue);
+  const f = runtimeFixture({
+    checkoutRoot: root,
+    provider: providerDriver(provider),
+
+    liveGit: {
+      observation: new GitObservationPort(options),
+      mutation: new GitMutationPort(undefined, options),
+    },
+  });
+  f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+  const turn = operationId(1700);
+  try {
+    await f.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: turn,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: f.prompt,
+    });
+    await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
+    const file = join(root, "src/app.ts");
+    writeFileSync(file, "during turn\n");
+    writeFileSync(join(root, "created.txt"), "new\n");
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await vi.waitFor(() => expect(f.runtime.turnInProgress?.(String(threadId))).toBe(false), {
+      timeout: 8000,
+    });
+    const review = f.runtime.providerFileReview;
+    if (!review) throw new Error("Missing review reader");
+    const read = async (path: string) => {
+      const target = { threadId, checkoutId, path: decodeCodeRelativePath(path) };
+      const result = await review(windowId, { kind: "file", ...target }, () => true);
+      if (result.status !== "ready" || !result.file.comparison || !result.revision)
+        throw new Error("No saved comparison: " + JSON.stringify(result));
+      const {
+        revision,
+        file: { comparison },
+      } = result;
+      return {
+        comparison,
+        decide: (decision: "approve" | "revert") =>
+          review(
+            windowId,
+            { kind: "decide", ...target, decision, revision, scopeId: comparison.scopeId },
+            () => true,
+          ),
+      };
+    };
+    const first = await read("src/app.ts");
+    expect(first.comparison).toMatchObject({
+      before: "original boundary\n",
+      after: "during turn\n",
+    });
+    writeFileSync(file, "later\n");
+    expect(await first.decide("revert")).toMatchObject({ status: "refused" });
+    expect(readFileSync(file, "utf8")).toBe("later\n");
+    writeFileSync(file, "during turn\n");
+    expect(await first.decide("revert")).toMatchObject({ status: "refused" });
+    const next = await read("src/app.ts");
+    expect(await next.decide("revert")).toMatchObject({ status: "applied" });
+    expect(readFileSync(file, "utf8")).toBe("original boundary\n");
+    expect(git("diff", "--cached", "--name-only")).toBe("");
+    const created = await read("created.txt");
+    expect(await created.decide("approve")).toMatchObject({ status: "applied" });
+    expect(
+      await review(
+        windowId,
+        { kind: "file", threadId, checkoutId, path: decodeCodeRelativePath("created.txt") },
+        () => true,
+      ),
+    ).toMatchObject({ status: "ready", reviewed: true });
+    expect(await created.decide("revert")).toMatchObject({ status: "refused" });
+    expect(readFileSync(join(root, "created.txt"), "utf8")).toBe("new\n");
   } finally {
     await f.runtime.close();
     f.close();

@@ -308,9 +308,9 @@ export function withCodeOperationRuntime(
       service.execute(windowId, command, signal, context),
     executeOperation: (windowId, command, options) => runtime.execute(windowId, command, options),
     inspectTerminal: (windowId, input) => runtime.inspectTerminal(windowId, input),
-    ...(runtime.readProviderFileReview === undefined
+    ...(runtime.providerFileReview === undefined
       ? {}
-      : { readProviderFileReview: runtime.readProviderFileReview.bind(runtime) }),
+      : { providerFileReview: runtime.providerFileReview.bind(runtime) }),
     watchTerminal: (windowId, input) => runtime.watchTerminal(windowId, input),
     subscribe: (windowId, threadId, afterSequence, signal) =>
       service.subscribe(windowId, threadId, afterSequence, signal),
@@ -2914,6 +2914,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? project.binding.canonicalRoot
             : undefined;
         },
+        forkGoal: (id) => goalService.read(String(id)).goal ?? undefined,
         forkContext: ({ source, throughOperationId, targetContextLimitTokens }) =>
           selectCodeConversation(source.id, {
             purpose: "fork",

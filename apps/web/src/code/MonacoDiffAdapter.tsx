@@ -15,6 +15,7 @@ export interface MonacoDiffAdapterProps {
   readonly original: string;
   readonly renderSideBySide: boolean;
   readonly ignoreTrimWhitespace?: boolean;
+  readonly onReadyChange?: (ready: boolean) => void;
   readonly onSelectLine?: (selection: {
     readonly side: "original" | "modified";
     readonly line: number;
@@ -75,6 +76,7 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
         else {
           session.current = mounted;
           mounted.setLineAttribution?.(latestProps.current.lineAttribution ?? []);
+          latestProps.current.onReadyChange?.(true);
         }
       })
       .catch(() => {
@@ -82,6 +84,7 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
       });
     return () => {
       disposed = true;
+      latestProps.current.onReadyChange?.(false);
       session.current?.dispose();
       session.current = undefined;
     };

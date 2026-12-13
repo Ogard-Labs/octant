@@ -8,7 +8,15 @@ import {
   type AcpSessionLister,
 } from "./acpNativeSessions";
 import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
-import { readAcpFileReview } from "./acpFileReview";
+import { decideAcpFileReview, readAcpFileReview, type AcpFileReviewRead } from "./acpFileReview";
+import {
+  canForkVibeSource,
+  forkVibeSession,
+  verifyVibeWorktree,
+  vibeCopyCursor,
+  vibeForkAvailable,
+  vibeId,
+} from "./acpVibeFork";
 import { isAbsolute, resolve } from "node:path";
 import { providerCommandOf } from "@octant/domain";
 import { advertisedSlashCommands } from "./providerSlashCommands";
@@ -47,8 +55,11 @@ import { attachedFileText } from "../attachments/attachedFiles";
 import type {
   ProviderConnection,
   ProviderDriver,
+  ProviderFileReview,
+  ProviderSessionResume,
   ProviderOwnChannels,
   ProviderSessionOwnership,
+  ProviderSessionForkRequest,
 } from "@octant/provider-sdk/driver";
 import { launchOwnChannels } from "./providerOwnChannels";
 import {
@@ -249,8 +260,12 @@ interface AcpRetainedRuntime {
   /** The prompt blocks this process's `initialize` reply advertised beyond text. */
   readonly promptInputs: AcpPromptInputs;
   readonly version: string;
+  readonly forkable: boolean;
   readonly commands: Set<string>;
+  readonly commandsReady: Promise<void>;
+  readonly onCommands: () => void;
   readonly compatibility: string;
+  readonly reviewIdentity: string;
   readonly history: AcpEventContext["tools"];
   readonly close: () => Promise<void>;
   readonly idle: () => void;
@@ -301,6 +316,7 @@ interface SessionState {
   readonly appManagedTools: ProviderCapabilitySupport;
   managedTools: AcpManagedToolsLease | undefined;
   promptActive: boolean;
+  nativeAnchor?: string | undefined;
   /** The turn's prompts the agent has not answered: more than one once steered. */
   openPrompts: number;
   compacting: boolean;
@@ -331,7 +347,7 @@ interface Factories {
 }
 
 function hasVerifiedCompaction(profile: AcpProviderProfile): boolean {
-  return profile.kind === "mistral-vibe" && profile.compactionVersions?.includes("3.0.3") === true;
+  return profile.kind === "mistral-vibe" && (profile.compactionVersions?.length ?? 0) > 0;
 }
 
 /**
@@ -343,12 +359,13 @@ function baseCapabilities(
   profile: AcpProviderProfile,
   appManagedTools: ProviderCapabilitySupport = "unsupported",
   version?: string,
+  compactListed = true,
 ) {
   const claims = (reviewed: ReadonlyArray<string> | undefined) =>
     acpReleaseClaim(reviewed, version) !== "absent";
   const compaction: ProviderCapabilitySupport = !hasVerifiedCompaction(profile)
     ? "unsupported"
-    : claims(profile.compactionVersions)
+    : compactListed && claims(profile.compactionVersions)
       ? "supported"
       : "unavailable";
   return {
@@ -601,10 +618,10 @@ function normalizeModels(
   // The config option and the session's model state are two ACP spellings of
   // the same list. Reading only the first reported an agent that speaks the
   // second as having nothing selectable, which left it unusable in every mode.
-  const selectable =
-    model !== undefined
-      ? model.options.map((item) => ({ value: item.value, name: item.name }))
-      : (models?.availableModels.map((item) => ({ value: item.modelId, name: item.name })) ?? []);
+  const selectable: AcpSessionConfigOption["options"] =
+    model?.options ??
+    models?.availableModels.map((item) => ({ value: item.modelId, name: item.name })) ??
+    [];
   if (selectable.length === 0) return [];
 
   const modelMeta = new Map(
@@ -629,7 +646,16 @@ function normalizeModels(
     // every one of its models as unable to reason.
     const declaredLevels =
       profile.sessionMetaReasoning?.levelsOf(modelMeta.get(item.value) ?? {}) ?? [];
-    const levels = reasoningValues.length > 0 ? reasoningValues : declaredLevels;
+    // Vibe's session-wide thinking selector describes only the active model.
+    // An explicitly empty per-model list means this model has no levels.
+    const advertised =
+      profile.kind === "mistral-vibe" ? item._meta?.["thinking_levels"] : undefined;
+    const perModel = Array.isArray(advertised)
+      ? advertised.flatMap((level) =>
+          typeof level === "string" && level.trim().length > 0 ? [level.trim()] : [],
+        )
+      : undefined;
+    const levels = perModel ?? (reasoningValues.length > 0 ? reasoningValues : declaredLevels);
     return {
       id: decodeProviderModelId(item.value),
       displayName: item.name,
@@ -637,7 +663,7 @@ function normalizeModels(
       source: "discovered" as const,
       verification: "verified" as const,
       reasoning:
-        reasoning !== undefined || declaredLevels.length > 0
+        (perModel === undefined && reasoning !== undefined) || levels.length > 0
           ? ("supported" as const)
           : ("unavailable" as const),
       // ACP advertises prompt blocks for the agent, not per model, so every
@@ -715,6 +741,7 @@ function normalizeProbe(
   options: ReadonlyArray<AcpSessionConfigOption>,
   sessionModels: AcpSessionModelState | undefined,
   observedAt: string,
+  compactListed: boolean,
   credentialStatus?: "stored",
   optionsByModel?: ReadonlyMap<string, ReadonlyArray<AcpSessionConfigOption>>,
 ): ProviderProbeResult {
@@ -731,8 +758,17 @@ function normalizeProbe(
       ? ("supported" as const)
       : ("unsupported" as const);
   const appManagedTools = negotiatedAppManagedTools(initialized, profile, version);
-  const capabilities = baseCapabilities(profile, appManagedTools, version);
+  const modelSwitch =
+    acpReleaseClaim(profile.modelSwitchVersions, version) !== "absent" &&
+    initialized.agentCapabilities.loadSession === true &&
+    options.some((option) => option.id === "model" && option.options.length > 0);
+  const rollback = vibeForkAvailable(profile, version, initialized);
+  const capabilities = baseCapabilities(profile, appManagedTools, version, compactListed);
   const unverified = unverifiedFeatures(profile, version, initialized, capabilities);
+  if (modelSwitch && acpReleaseClaim(profile.modelSwitchVersions, version) === "unverified")
+    unverified.push("model switching");
+  if (rollback && acpReleaseClaim(profile.forkVersions, version) === "unverified")
+    unverified.push("fork and rewind");
   return decodeProviderProbeResult({
     instanceId,
     readiness: models.length === 0 ? "degraded" : "ready",
@@ -742,6 +778,10 @@ function normalizeProbe(
     models,
     capabilities: {
       ...capabilities,
+      ...(profile.forkVersions === undefined
+        ? {}
+        : { sessionRollback: rollback ? "supported" : "unsupported" }),
+      ...(modelSwitch ? { modelSwitch: "supported" as const } : {}),
       nativeAttachments:
         promptInputs.image || promptInputs.embeddedContext || promptInputs.audio
           ? "supported"
@@ -771,7 +811,7 @@ function unverifiedFeatures(
   version: string,
   initialized: AcpConnection["initialized"],
   capabilities: ReturnType<typeof baseCapabilities>,
-): ReadonlyArray<string> {
+): string[] {
   const unverified = (reviewed: ReadonlyArray<string> | undefined) =>
     acpReleaseClaim(reviewed, version) === "unverified";
   return [
@@ -910,7 +950,133 @@ function selectSignIn(
 }
 
 function hasVerifiedFileReview(profile: AcpProviderProfile): boolean {
-  return profile.kind === "mistral-vibe" && profile.fileReviewVersions?.includes("3.0.3") === true;
+  return profile.kind === "mistral-vibe" && (profile.fileReviewVersions?.length ?? 0) > 0;
+}
+
+// Checkpoint access cannot start a turn, attach tools or change settings.
+// Bind it to the original launch and its current host authority.
+function reviewIdentity(
+  options: AcpDriverOptions,
+  root: string,
+  extra: ReadonlyArray<string>,
+  mode: AcpSessionMode,
+  input: Pick<
+    ProviderSessionResume,
+    | "sessionId"
+    | "modelOptionValues"
+    | "executionPolicy"
+    | "fullAccessSandbox"
+    | "strict"
+    | "ownChannels"
+    | "autoApprove"
+    | "nativeSetup"
+  > & { readonly modelId?: string },
+) {
+  return JSON.stringify([
+    options.instanceId,
+    options.binaryPath,
+    options.managedHome,
+    options.authentication,
+    input.sessionId,
+    root,
+    extra,
+    mode,
+    input.modelId,
+    input.modelOptionValues ?? {},
+    input.executionPolicy,
+    input.executionPolicy === "full-access" && input.fullAccessSandbox === true,
+    input.strict !== false,
+    launchOwnChannels(input.strict !== false, input.ownChannels),
+    input.autoApprove === true,
+    input.nativeSetup ?? null,
+  ]);
+}
+
+function retainedFileReview(options: AcpDriverOptions): ProviderFileReview {
+  const { profile, instanceId, runtimeRegistry } = options;
+  const use = <T>(
+    input: Parameters<ProviderFileReview["read"]>[0],
+    run: (read: AcpFileReviewRead) => Promise<T>,
+  ) =>
+    Effect.tryPromise({
+      try: async () => {
+        const { acquire, resume } = input;
+        const cursor = resume.resumeCursor;
+        const binding = cursor.binding;
+        if (
+          acquire.instanceId !== instanceId ||
+          acquire.mode !== "code" ||
+          resume.sessionId !== input.sessionId ||
+          cursor.driverKind !== profile.kind ||
+          binding?.instanceId !== instanceId ||
+          binding.mode !== acquire.mode ||
+          binding.projectRoot !== acquire.projectRoot ||
+          binding.sessionId !== input.sessionId ||
+          binding.modelId !== resume.modelId ||
+          !input.current()
+        )
+          return { status: "refused", reason: "stale" } as const;
+        const identity = reviewIdentity(
+          options,
+          acquire.projectRoot,
+          acquire.extraFolders ?? [],
+          acquire.mode,
+          resume,
+        );
+        const key = JSON.stringify(["acp-native", profile.kind, cursor.value]);
+        const lease = await runtimeRegistry.takeNativeSessionRuntime<AcpRetainedRuntime>(
+          instanceId,
+          key,
+          (idle) =>
+            idle.reviewIdentity === identity &&
+            idle.source.sessionId === cursor.value &&
+            !idle.isClosed(),
+        );
+        if (!lease) return { status: "refused", reason: "cold-unavailable" } as const;
+        const runtime = lease.value;
+        try {
+          if (acpReleaseClaim(profile.fileReviewVersions, runtime.version) === "absent")
+            return { status: "refused", reason: "unsupported" } as const;
+          return await run({
+            sourceSessionId: cursor.value,
+            root: acquire.projectRoot,
+            path: input.path,
+            ...(input.scopeId === undefined ? {} : { scopeId: input.scopeId }),
+            ...(input.signal === undefined ? {} : { signal: input.signal }),
+            current: () => input.current() && !runtime.isClosed(),
+            call: (method, params) => runtime.client.call(method, { ...params }),
+          });
+        } finally {
+          if (runtime.isClosed()) await runtime.close();
+          else await runtimeRegistry.retainNativeSessionRuntime(instanceId, key, lease);
+        }
+      },
+      catch: (error) => providerFailure(profile, error),
+    });
+  return {
+    available: (cursor) =>
+      cursor.driverKind === profile.kind &&
+      cursor.binding?.instanceId === instanceId &&
+      runtimeRegistry.hasIdleNativeSession<AcpRetainedRuntime>(
+        instanceId,
+        JSON.stringify(["acp-native", profile.kind, cursor.value]),
+        (runtime) =>
+          !runtime.isClosed() &&
+          acpReleaseClaim(profile.fileReviewVersions, runtime.version) !== "absent",
+      ),
+    read: (input) => use(input, readAcpFileReview),
+    decide: (input) =>
+      input.resume.executionPolicy === "plan"
+        ? Effect.succeed({ status: "refused", reason: "unauthorized" } as const)
+        : use(input, (read) =>
+            decideAcpFileReview({
+              ...read,
+              decision: input.decision,
+              scopeId: input.scopeId,
+              expected: input.expected,
+            }),
+          ),
+  };
 }
 
 export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
@@ -934,32 +1100,38 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
       catch: (error) => providerFailure(profile, error, processContext),
     });
 
-  /** A managed-home process used for probing and delegated authentication. */
-  const managedHomeClient = Effect.gen(function* () {
-    const apiKey = yield* resolveApiKey(options);
-    let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
-    const connection = yield* options.process.start({
-      profile,
-      binaryPath: options.binaryPath,
-      root: options.managedHome,
-      managedHome: options.managedHome,
-      mode: "chat",
-      executionPolicy: "approval-gated",
-      purpose: "probe",
-      ...(apiKey === undefined ? {} : { apiKey }),
-      ...(options.googleCloud === undefined ? {} : { googleCloud: options.googleCloud }),
-      onProcessStarted: async (process) => {
-        receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
-        return receipt;
-      },
+  // A fork needs the Project as its read-only root so the same workspace
+  // guards apply on load as during a turn. Probes stay in the managed home.
+  const readOnlyClient = (project?: Pick<ProviderSessionForkRequest, "projectRoot" | "mode">) =>
+    Effect.gen(function* () {
+      const apiKey = yield* resolveApiKey(options);
+      let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
+      const connection = yield* options.process.start({
+        profile,
+        binaryPath: options.binaryPath,
+        root: project?.projectRoot ?? options.managedHome,
+        managedHome: options.managedHome,
+        mode: project?.mode ?? "chat",
+        executionPolicy: project === undefined ? "approval-gated" : "plan",
+        purpose: project === undefined ? "probe" : "session",
+        ...(project === undefined || options.sandboxPolicy === undefined
+          ? {}
+          : { sandboxPolicy: options.sandboxPolicy }),
+        ...(apiKey === undefined ? {} : { apiKey }),
+        ...(options.googleCloud === undefined ? {} : { googleCloud: options.googleCloud }),
+        onProcessStarted: async (process) => {
+          receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
+          return receipt;
+        },
+      });
+      if (receipt === undefined) {
+        yield* trackProviderProcess(options.runtimeRegistry, options.instanceId, connection);
+      }
+      const client = factories.clientFactory(connection);
+      yield* selectSignIn(options, client, connection);
+      return { connection, client };
     });
-    if (receipt === undefined) {
-      yield* trackProviderProcess(options.runtimeRegistry, options.instanceId, connection);
-    }
-    const client = factories.clientFactory(connection);
-    yield* selectSignIn(options, client, connection);
-    return { connection, client };
-  });
+  const managedHomeClient = readOnlyClient();
 
   const validateAuthenticationInput = (instanceId: ProviderInstanceId) => {
     if (instanceId !== options.instanceId) {
@@ -1092,7 +1264,96 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           }),
         }
       : {}),
-    ...(hasVerifiedFileReview(profile) ? { fileReviewReads: true as const } : {}),
+    ...(profile.kind === "mistral-vibe" && profile.forkVersions !== undefined
+      ? {
+          forkRequiresSameModel: true as const,
+          forkSession: (input: ProviderSessionForkRequest) =>
+            Effect.scoped(
+              Effect.gen(function* () {
+                if (!canForkVibeSource(options.instanceId, input)) return undefined;
+                const identity = JSON.stringify(["acp-native", profile.kind, input.source.value]);
+                // A warm Vibe process holds the session lease. Retire it before
+                // the isolated read, but leave an active owner's session alone.
+                const registry = options.runtimeRegistry;
+                yield* request(() =>
+                  registry.takeNativeSessionRuntime(options.instanceId, identity, "fork"),
+                );
+                const claim = yield* Effect.acquireRelease(
+                  Effect.sync(() => registry.claimNativeSession(options.instanceId, identity)),
+                  (owned) =>
+                    Effect.sync(() => {
+                      if (owned.status === "claimed") owned.release();
+                    }),
+                );
+                if (claim.status === "refused") return undefined;
+                const grant = input.worktree;
+                const relocate = options.process.relocateVibeSession;
+                if (grant && (!relocate || !grant.current())) return undefined;
+                // Close the isolated source process before the companion takes
+                // the child lease. A second process must see the moved copy.
+                const verified = yield* Effect.scoped(
+                  Effect.gen(function* () {
+                    const { client, connection } = yield* readOnlyClient({
+                      mode: input.mode,
+                      projectRoot: grant?.sourceRoot ?? input.projectRoot,
+                    });
+                    if (!vibeForkAvailable(profile, connection.version, connection.initialized))
+                      return undefined;
+                    if (
+                      grant &&
+                      (connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                        undefined ||
+                        acpReleaseClaim(profile.forkVersions, connection.version) !== "reviewed")
+                    )
+                      return undefined;
+                    const copy = yield* request(() => forkVibeSession(client, input));
+                    return copy && { copy, version: connection.version };
+                  }),
+                );
+                if (!verified) return undefined;
+                const { copy, version } = verified;
+                if (!grant) return vibeCopyCursor(input, copy);
+                if (!relocate || !grant.current()) return undefined;
+                const apiKey = yield* resolveApiKey(options);
+                const moved = yield* relocate({
+                  profile,
+                  binaryPath: options.binaryPath,
+                  managedHome: options.managedHome,
+                  mode: "code",
+                  executionPolicy: "plan",
+                  purpose: "session",
+                  root: input.projectRoot,
+                  readOnlyFolders: [grant.sourceRoot],
+                  ...(options.sandboxPolicy === undefined
+                    ? {}
+                    : { sandboxPolicy: options.sandboxPolicy }),
+                  ...(apiKey === undefined ? {} : { apiKey }),
+                  onProcessStarted: (process) => registry.trackProcess(options.instanceId, process),
+                  move: {
+                    version,
+                    childSessionId: copy.child,
+                    sourceSessionId: input.source.value,
+                    ...grant,
+                  },
+                });
+                if (!moved || !grant.current()) return undefined;
+                const { client, connection } = yield* readOnlyClient(input);
+                if (
+                  connection.version !== version ||
+                  !vibeForkAvailable(profile, version, connection.initialized) ||
+                  connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                    undefined ||
+                  !(yield* request(() => verifyVibeWorktree(client, input, copy)))
+                )
+                  return undefined;
+                return vibeCopyCursor(input, copy);
+              }),
+            ),
+        }
+      : {}),
+    ...(hasVerifiedFileReview(profile)
+      ? { fileReviewReads: true as const, fileReview: retainedFileReview(options) }
+      : {}),
     ...(profile.authentication.kind === "delegated-browser"
       ? {
           beginAuthentication: ({ instanceId }) => {
@@ -1138,9 +1399,15 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
         // The agent lists its commands after `session/new`; the probe's
         // client closes with its scope, and the listener with it.
         let advertised: ReadonlyArray<ProviderSlashCommand> = [];
+        let commandSession: string | undefined;
+        let compactListed = false;
         client.onNotification((notification) => {
           const commands = advertisedCommandsOf(notification);
-          if (commands !== undefined) advertised = commands;
+          if (commands !== undefined) {
+            advertised = commands;
+            commandSession = notification.params.sessionId;
+            compactListed = commandInventory(notification)?.includes("compact") === true;
+          }
         });
         if (profile.authenticateOnProbe) {
           yield* request(() => client.authenticate(), {
@@ -1149,7 +1416,8 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           });
         }
         const scratch =
-          profile.listedCommandsOnly !== true
+          profile.listedCommandsOnly !== true &&
+          acpReleaseClaim(profile.compactionVersions, connection.version) === "absent"
             ? yield* request(() => client.newSession(connection.root), {
                 stage: "model-discovery",
                 detectedVersion: connection.version,
@@ -1196,10 +1464,14 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           scratch.configOptions ?? [],
           scratch.models,
           factories.clock(),
+          commandSession === scratch.sessionId && compactListed,
           options.authentication === "api-key" ? "stored" : undefined,
           profile.discoverModelOptions === true ? optionsByModel : undefined,
         );
-        const listed = advertised.length === 0 ? observed : { ...observed, commands: advertised };
+        const listed =
+          advertised.length === 0 || commandSession !== scratch.sessionId
+            ? observed
+            : { ...observed, commands: advertised };
         const stored = options.runtimeRegistry.setObservedState(listed);
         return stored.processState === listed.processState
           ? listed
@@ -1487,6 +1759,7 @@ function makeConnection(
       }
       const commands = commandInventory(notification);
       if (notification.params.sessionId === state.sourceSessionId && commands !== undefined) {
+        state.runtime.onCommands();
         state.runtime.commands.clear();
         for (const command of commands) state.runtime.commands.add(command);
         options.runtimeRegistry.setObservedCommands(
@@ -1521,6 +1794,15 @@ function makeConnection(
       // trailing updates are known to be harmless keeps its process, as it
       // does while parked.
       const update = notification.params.update.sessionUpdate;
+      if (
+        state.runtime.forkable &&
+        state.promptActive &&
+        !state.context.terminal &&
+        notification.params.sessionId === state.sourceSessionId &&
+        update === "agent_message_chunk"
+      ) {
+        state.nativeAnchor = vibeId(notification.params.update.messageId);
+      }
       if (
         state.context.terminal &&
         profile.toleratesStrayUpdates !== true &&
@@ -1907,6 +2189,7 @@ function makeConnection(
       readonly autoApprove?: boolean;
       readonly nativeSetup?: ProviderNativeSetup;
       readonly sourceSessionId?: string;
+      readonly switchingModel?: boolean;
       readonly tools: ReadonlyArray<ProviderToolDefinition>;
       readonly current?: () => boolean;
     }) =>
@@ -2119,6 +2402,12 @@ function makeConnection(
             scope = started.scope;
             assertCurrent();
             const { client, connection } = started;
+            // Recheck the actual binary, which may have changed since the probe.
+            const canSwitch =
+              acpReleaseClaim(profile.modelSwitchVersions, connection.version) !== "absent" &&
+              connection.initialized.agentCapabilities.loadSession === true;
+            if (input.switchingModel && !canSwitch)
+              throw failure("unsupported", `${name} cannot change models on this release.`);
             let connectionExited = false;
             void connection.exited.then(
               () => {
@@ -2128,6 +2417,10 @@ function makeConnection(
                 connectionExited = true;
               },
             );
+            let onCommands = () => {};
+            const commandsReady = new Promise<void>((resolve) => {
+              onCommands = resolve;
+            });
             let commandSessionId: string | undefined;
             let startupCommands: ReadonlyArray<string> = [];
             let commandsMismatch = false;
@@ -2137,6 +2430,7 @@ function makeConnection(
               commandSessionId ??= notification.params.sessionId;
               if (commandSessionId !== notification.params.sessionId) commandsMismatch = true;
               startupCommands = commands;
+              onCommands();
               options.runtimeRegistry.setObservedCommands(
                 options.instanceId,
                 advertisedCommandsOf(notification) ?? [],
@@ -2266,12 +2560,27 @@ function makeConnection(
             // the reply to each standard call carries the current set; keep the
             // newest one rather than the session's original list.
             let configOptions = source.configOptions ?? [];
+            if (
+              input.switchingModel &&
+              !configOptions.some(
+                (option) =>
+                  option.id === "model" &&
+                  option.options.some((choice) => choice.value === input.modelId),
+              )
+            )
+              throw failure("invalid-configuration", `${name} no longer offers that model.`);
             if (!modelOpenedWithSession) {
               if (setModelCall === undefined) {
                 const result = await awaitStartup(() =>
                   client.setConfigOption(source.sessionId, "model", input.modelId),
                 );
                 configOptions = result.configOptions;
+                if (
+                  canSwitch &&
+                  configOptions.find((option) => option.id === "model")?.currentValue !==
+                    input.modelId
+                )
+                  throw failure("invalid-configuration", `${name} did not select that model.`);
               } else {
                 await awaitStartup(() => client.call(setModelCall.method, setModelCall.params));
               }
@@ -2310,6 +2619,8 @@ function makeConnection(
             // selected session's fresh choices before it can send; apply effort
             // first because dependent controls can change with it.
             const reasoningId = resolveReasoningOption(profile, configOptions)?.id;
+            const confirmSettings =
+              profile.discoverModelOptions === true || (canSwitch && sourceSessionId !== undefined);
             const requestedSettings = Object.entries(input.modelOptionValues ?? {}).sort(
               ([left], [right]) => Number(right === reasoningId) - Number(left === reasoningId),
             );
@@ -2326,7 +2637,7 @@ function makeConnection(
                 option === undefined ||
                 !option.options.some((choice) => choice.value === value)
               ) {
-                if (profile.discoverModelOptions === true)
+                if (confirmSettings)
                   throw failure(
                     "invalid-configuration",
                     `${name} no longer offers the selected model setting.`,
@@ -2338,7 +2649,7 @@ function makeConnection(
               );
               configOptions = result.configOptions;
               if (
-                profile.discoverModelOptions === true &&
+                confirmSettings &&
                 result.configOptions.find((candidate) => candidate.id === id)?.currentValue !==
                   value
               )
@@ -2348,7 +2659,12 @@ function makeConnection(
                 );
             }
             if (
-              profile.discoverModelOptions === true &&
+              canSwitch &&
+              configOptions.find((option) => option.id === "model")?.currentValue !== input.modelId
+            )
+              throw failure("invalid-configuration", `${name} did not retain the selected model.`);
+            if (
+              confirmSettings &&
               requestedSettings.some(
                 ([id, value]) =>
                   configOptions.find((option) => option.id === id)?.currentValue !== value,
@@ -2416,10 +2732,14 @@ function makeConnection(
               promptInputs: acceptedPromptInputs(connection.initialized),
               promptSuggestions: advertiseSuggestions,
               version: connection.version,
+              forkable: vibeForkAvailable(profile, connection.version, connection.initialized),
+              commandsReady,
+              onCommands,
               commands: new Set(
                 !commandsMismatch && commandSessionId === source.sessionId ? startupCommands : [],
               ),
               compatibility,
+              reviewIdentity: reviewIdentity(options, projectRoot, extraFolders, mode, input),
               history: new Map(),
               close,
               isClosed: () => closed || connectionExited,
@@ -2440,6 +2760,14 @@ function makeConnection(
                 // launch. Its updates are dropped while parked; a request,
                 // which needs an answer no turn is there to give, still closes.
                 const removeNotification = client.onNotification((message) => {
+                  // Vibe finishes title generation after the turn. It may deliver
+                  // the title while the checkpoint is on screen.
+                  if (
+                    profile.kind === "mistral-vibe" &&
+                    message.params.sessionId === source.sessionId &&
+                    message.params.update.sessionUpdate === "session_info_update"
+                  )
+                    return;
                   if (profile.toleratesStrayUpdates === true && message.method === "session/update")
                     return;
                   // Predictions can arrive after completion. They never
@@ -2583,6 +2911,7 @@ function makeConnection(
           offer(
             eventFor(state, factories.clock, {
               kind: "completed",
+              ...(state.nativeAnchor === undefined ? {} : { nativeAnchor: state.nativeAnchor }),
               resumeCursor: {
                 driverKind: profile.kind,
                 value: state.sourceSessionId,
@@ -2639,11 +2968,29 @@ function makeConnection(
                     return { kind: "refused", reason: "no-session" } as const;
                   if (state.promptActive || state.compacting)
                     return { kind: "refused", reason: "turn-running" } as const;
+                  // Vibe may list commands just after replying to session/load.
                   if (
-                    acpReleaseClaim(profile.compactionVersions, state.runtime.version) ===
-                      "absent" ||
-                    !state.runtime.commands.has("compact")
+                    acpReleaseClaim(profile.compactionVersions, state.runtime.version) === "absent"
                   )
+                    return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                  if (!state.runtime.commands.has("compact")) {
+                    let timer: ReturnType<typeof setTimeout> | undefined;
+                    try {
+                      await Promise.race([
+                        state.runtime.commandsReady,
+                        new Promise<void>((resolve) => {
+                          timer = setTimeout(resolve, 1000);
+                        }),
+                      ]);
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                    if (state.closed || state.runtime.isClosed() || signal.aborted)
+                      return { kind: "refused", reason: "no-session" } as const;
+                    if (state.promptActive || state.compacting)
+                      return { kind: "refused", reason: "turn-running" } as const;
+                  }
+                  if (!state.runtime.commands.has("compact"))
                     return { kind: "refused", reason: "runtime-version-unsupported" } as const;
                   // This private connection stays quarantined until the host
                   // closes its scope; later turns resume the saved history.
@@ -2791,9 +3138,14 @@ function makeConnection(
             failure("stale-resume", `${name} resume identity does not match this Project.`),
           );
         }
+        const changedModel =
+          profile.modelSwitchVersions !== undefined && input.modelId !== identity.modelId
+            ? input.modelId
+            : undefined;
         return createState({
           sessionId: input.sessionId,
-          modelId: identity.modelId,
+          modelId: changedModel ?? identity.modelId,
+          switchingModel: changedModel !== undefined,
           executionPolicy: input.executionPolicy,
           ...(input.answersOncePerCall === true ? { answersOncePerCall: true } : {}),
           ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
@@ -2809,12 +3161,29 @@ function makeConnection(
             ? {}
             : { modelOptionValues: input.modelOptionValues }),
         }).pipe(
-          Effect.map(() => ({ sessionId: input.sessionId, resumeCursor: input.resumeCursor })),
+          Effect.map(() => ({
+            sessionId: input.sessionId,
+            resumeCursor:
+              changedModel === undefined
+                ? input.resumeCursor
+                : {
+                    ...input.resumeCursor,
+                    binding: {
+                      instanceId: options.instanceId,
+                      sessionId: input.sessionId,
+                      projectRoot,
+                      mode,
+                      modelId: changedModel,
+                    },
+                  },
+          })),
           // A refusal outlives resume: fx still cannot serve Chat or Plan on an
           // existing session, and reporting that as a stale cursor would hide
           // the reason and invite a pointless retry.
           Effect.mapError((error) =>
-            error.category === "incompatible" || error.category === "unsupported"
+            error.category === "incompatible" ||
+            error.category === "unsupported" ||
+            (changedModel !== undefined && error.category === "invalid-configuration")
               ? error
               : failure("stale-resume", `${name} session could not be resumed.`),
           ),
@@ -2912,6 +3281,7 @@ function makeConnection(
                 if (state.runtime.reported !== undefined)
                   beginAcpReportedTurn(state.runtime.reported);
                 state.promptActive = true;
+                state.nativeAnchor = undefined;
                 state.openPrompts = 1;
                 void state.client.prompt(state.sourceSessionId, promptBlocks, attachments).then(
                   (result) => settlePrompt(state, { status: "answered", result }),

@@ -17,8 +17,8 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { MAX_PROVIDER_ATTACHMENTS, personalSignInRefusals } from "@octant/contracts";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
 import type {
-  CodeProviderFileReviewRequest,
-  CodeProviderFileReviewRead,
+  CodeProviderFileReviewCall,
+  CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
 import { createCodeProviderFileReview } from "./codeProviderFileReview";
 import type {
@@ -249,6 +249,7 @@ import {
   decodeAgentRunAdmittedContext,
   MAX_SHIELD_REASON_LENGTH,
   type ProviderContextBlock,
+  type ThreadGoal,
 } from "@octant/contracts";
 import type {
   AgentRunParentContextSelection,
@@ -257,6 +258,7 @@ import type {
 import {
   CODE_FORK_HANDOFF_REFUSALS,
   selectCodeForkHandoff,
+  worktreeHandoff,
   type CodeForkConversationReader,
   type CodeForkHandoffRefusal,
 } from "./codeForkHandoff";
@@ -738,6 +740,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
+    Partial<Pick<GitObservationPort, "readCapturedFile">> &
     Partial<
       Pick<
         GitObservationPort,
@@ -1344,6 +1347,7 @@ export interface CodeOperationRuntimeOptions {
    * cannot take up the source's own session is refused, naming that reason.
    */
   readonly forkContext?: CodeForkConversationReader;
+  readonly forkGoal?: (id: CodeThreadId) => ThreadGoal | undefined;
   /**
    * Reads a fork's own turns for a merge back into the thread it was forked
    * from, through the same selector. Absent means this host cannot merge a
@@ -1394,12 +1398,12 @@ export interface CodeOperationRuntimeOptions {
 
 export interface CodeOperationRuntime {
   readonly ownerApprovals?: () => ReadonlyArray<RuntimeApprovalRecovery>;
-  readProviderFileReview?(
+  providerFileReview?(
     windowId: WindowId,
-    request: CodeProviderFileReviewRequest,
+    request: CodeProviderFileReviewCall,
     current: () => boolean,
     signal?: AbortSignal,
-  ): Promise<CodeProviderFileReviewRead>;
+  ): Promise<CodeProviderFileReviewResult>;
   execute(
     windowId: WindowId,
     command: unknown,
@@ -2204,7 +2208,8 @@ export function createCodeOperationRuntime(
             const driver = await Promise.resolve(options.resolveProviderDriver(thread)).catch(
               () => undefined,
             );
-            if (driver?.forkSession === undefined) return true;
+            if (driver === undefined) return false;
+            if (driver.forkSession === undefined) return true;
             const anchor = options.nativeTurnAnchor?.(thread.id, String(lastKeptTurn));
             if (
               anchor === undefined ||
@@ -2213,6 +2218,8 @@ export function createCodeOperationRuntime(
             )
               return false;
             const binding = anchor.resumeCursor.binding;
+            if (driver.forkRequiresSameModel === true && binding?.modelId !== thread.modelId)
+              return false;
             if (binding !== undefined) {
               if (
                 String(binding.instanceId) !== String(thread.providerInstanceId) ||
@@ -2420,9 +2427,12 @@ export function createCodeOperationRuntime(
       nativeSessions: driver.nativeSessions,
     };
   };
-  const readProviderFileReview = createCodeProviderFileReview({
+  const providerFileReview = createCodeProviderFileReview({
     host: options,
     source: compactableSession,
+    saved: { git: gitService, events },
+    extraFoldersForThread,
+    harnessAutoReview: (thread) => turns.resolveHarnessAutoReview(thread),
     busy: (threadId) =>
       startingTurns.has(threadId) ||
       turns.holdsTurn(threadId) ||
@@ -2657,7 +2667,7 @@ export function createCodeOperationRuntime(
       };
     },
     terminals: terminal,
-    readProviderFileReview,
+    providerFileReview,
     prepareApproval: async (windowId, rawRequest) => {
       if (approvalStore === undefined) return undefined;
       const request = decodeCodeOperationApprovalRequest(rawRequest);
@@ -4957,6 +4967,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       const seeded = await this.#forkSession(driver, {
         fork: input.thread,
         origin: forkOrigin,
+        worktreeAuthority: {
+          windowId: input.windowId,
+          current: () => input.folderCurrent?.() !== false && input.admissionCurrent?.() !== false,
+        },
         sessionId: decodeProviderSessionId(input.sessionId),
         checkoutRoot: input.providerRoot ?? input.checkoutRoot,
         secrets,
@@ -5963,6 +5977,60 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       : undefined;
   }
 
+  /** A different folder in a saved cursor is not permission to read it.
+   * Resolve both current checkouts through the Project and carry the proof
+   * only for a managed worktree made from that same repository. */
+  async #forkWorktree(
+    fork: CodeThread,
+    origin: NonNullable<CodeThread["forkedFrom"]>,
+    sourceRoot: string,
+    targetRoot: string,
+    windowId: WindowId,
+    admitted: () => boolean,
+  ) {
+    const { persistence, windowAccess, resolveCheckoutRoot } = this.#options;
+    const access = windowAccess.currentProjectAccess;
+    if (!access || !admitted() || fork.workingFolderId !== undefined) return undefined;
+    const readable = await this.#readableForkSource(fork, origin, windowId);
+    if (readable.status !== "readable") return undefined;
+    const { source } = readable;
+    if (
+      source.id !== origin.threadId ||
+      source.workingFolderId !== undefined ||
+      source.repositoryId !== fork.repositoryId ||
+      source.checkoutId === fork.checkoutId ||
+      source.bindingRevisionId !== fork.bindingRevisionId
+    )
+      return undefined;
+    const from = persistence.readCodeCheckout(source.checkoutId);
+    const to = persistence.readCodeCheckout(fork.checkoutId);
+    if (
+      !from ||
+      (from.kind !== "managed-worktree" && from.kind !== "existing-worktree") ||
+      to?.kind !== "managed-worktree" ||
+      from.repositoryId !== source.repositoryId ||
+      to.repositoryId !== fork.repositoryId ||
+      from.availability !== "available" ||
+      to.availability !== "available" ||
+      !admitted()
+    )
+      return undefined;
+    const original = await resolveCheckoutRoot(windowId, source, from);
+    if (original?.checkoutRoot !== sourceRoot || !admitted()) return undefined;
+    const target = await resolveCheckoutRoot(windowId, fork, to);
+    if (target?.checkoutRoot !== targetRoot) return undefined;
+    const current = () =>
+      admitted() &&
+      access(windowId, fork.projectId) &&
+      original.rootCurrent?.() === true &&
+      target.rootCurrent?.() === true &&
+      persistence.readCodeThread(source.id)?.version === source.version &&
+      persistence.readCodeThread(fork.id)?.version === fork.version &&
+      JSON.stringify(persistence.readCodeCheckout(source.checkoutId)) === JSON.stringify(from) &&
+      JSON.stringify(persistence.readCodeCheckout(fork.checkoutId)) === JSON.stringify(to);
+    return current() ? { sourceRoot, current } : undefined;
+  }
+
   /**
    * A copy of a session cut back at a kept turn, for a fork's first session
    * or a rewound thread's next one. A runtime that copies its own session
@@ -5975,6 +6043,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     driver: ProviderDriver,
     input: {
       readonly fork: CodeThread;
+      readonly worktreeAuthority?: { readonly windowId: WindowId; readonly current: () => boolean };
       readonly origin: NonNullable<CodeThread["forkedFrom"]>;
       readonly sessionId: ProviderSessionId;
       readonly checkoutRoot: string;
@@ -5991,9 +6060,24 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         anchor !== undefined &&
         String(anchor.providerInstanceId) === String(input.fork.providerInstanceId)
       ) {
+        const sourceRoot = anchor.resumeCursor.binding?.projectRoot;
+        const authority = input.worktreeAuthority;
+        const worktree =
+          authority && sourceRoot !== undefined && sourceRoot !== input.checkoutRoot
+            ? await this.#forkWorktree(
+                input.fork,
+                input.origin,
+                sourceRoot,
+                input.checkoutRoot,
+                authority.windowId,
+                authority.current,
+              ).catch(() => undefined)
+            : undefined;
+        if (authority?.current() === false) return undefined;
         const copied = await Effect.runPromise(
           copySession({
             instanceId: input.fork.providerInstanceId,
+            ...(worktree === undefined ? {} : { worktree }),
             sessionId: input.sessionId,
             source: anchor.resumeCursor,
             anchor: anchor.anchor,
@@ -6002,10 +6086,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             modelId: input.fork.modelId,
           }),
         ).catch(() => undefined);
-        if (copied !== undefined) return copied;
+        if (copied !== undefined && worktree?.current() !== false) return copied;
       }
     }
-    return this.#options.forkProviderSession?.(input).catch(() => undefined);
+    const { worktreeAuthority: _authority, ...fallback } = input;
+    return this.#options.forkProviderSession?.(fallback).catch(() => undefined);
   }
 
   /** A fork's text handoff: the source's conversation through the fork point. */
@@ -6055,7 +6140,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(targetContextLimitTokens === undefined ? {} : { targetContextLimitTokens }),
     });
     if (selected.status === "refused") return selected;
-    const { selection } = selected;
+    let selection = selected.selection;
+    if (readable.source.checkoutId !== thread.checkoutId) {
+      const point = codeThreadTurns(
+        (page) => this.#events.conversation(page),
+        origin.threadId,
+      )?.find(
+        (turn) =>
+          turn.operationId === origin.throughOperationId &&
+          turn.checkoutId === readable.source.checkoutId,
+      );
+      selection = worktreeHandoff(selection, point, this.#options.forkGoal?.(origin.threadId));
+    }
+
     const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
       this.#options.connectorHistory,
       connectorTarget,
@@ -8904,7 +9001,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const heldKeys = new Set(delivery.held.map((block) => `${block.kind}\u0000${block.text}`));
     const sentNow = (blocks: ReadonlyArray<ProviderContextBlock>) =>
       blocks.filter((block) => !heldKeys.has(`${block.kind}\u0000${block.text}`));
-    const harnessAutoReviewEnabled = this.#resolveHarnessAutoReview(active.thread);
+    const harnessAutoReviewEnabled = this.resolveHarnessAutoReview(active.thread);
     const nativeSetup = this.#options.resolveProviderNativeSetup?.(active.thread);
     const wakeups = this.#options.resolveThreadWakeups?.(active.thread);
     // Read once as the turn launches: the session starts with it, and the
@@ -9512,7 +9609,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * ingested untrusted content, when the provider does not advertise the
    * capability, or when the posture produces no prompts.
    */
-  #resolveHarnessAutoReview(thread: CodeThread): boolean {
+  resolveHarnessAutoReview(thread: CodeThread): boolean {
     if (thread.autoApprove !== true) return false;
     if (this.#options.chosenAutoReviewer?.(thread) === "octant-shield") return false;
     const capabilities = this.#options.resolveProviderCapabilities?.(thread);

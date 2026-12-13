@@ -108,8 +108,7 @@ describe("ACP protocol boundary", () => {
   });
 
   it("accepts the handshake vibe-acp 2.16.1 sends, keeping only the fields Octant reads", async () => {
-    // Captured over stdio from `vibe-acp` 2.16.1: session capabilities Octant
-    // does not consume (`close`, `fork`), a titled agentInfo, described auth
+    // Captured over stdio from `vibe-acp` 2.16.1: session capabilities, a titled agentInfo, described auth
     // methods, and a session/new that spells its models three ways at once.
     const { client, stdin, stdout } = transport();
     const written = lines(stdin);
@@ -170,6 +169,7 @@ describe("ACP protocol boundary", () => {
                   description: "mistral-vibe-cli-latest",
                   name: "mistral-medium-3.5",
                   value: "mistral-medium-3.5",
+                  _meta: { thinking_levels: ["low", "high"] },
                 },
                 { description: "devstral", name: "local", value: "local" },
               ],
@@ -198,12 +198,18 @@ describe("ACP protocol boundary", () => {
     );
     await expect(initialized).resolves.toMatchObject({
       agentInfo: { name: "@mistralai/mistral-vibe", version: "2.16.1" },
-      agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } },
+      agentCapabilities: {
+        loadSession: true,
+        sessionCapabilities: { close: {}, fork: {}, list: {} },
+      },
       authMethods: [{ id: "browser-auth" }],
     });
     const opened = await session;
     expect(opened.sessionId).toBe("90efe725-aba2-551f-5fc4-f75c8319c110");
     expect(opened.configOptions?.map((option) => option.id)).toEqual(["mode", "model"]);
+    expect(opened.configOptions?.[1]?.options[0]?._meta).toEqual({
+      thinking_levels: ["low", "high"],
+    });
     expect(opened.models?.availableModels.map((model) => model.modelId)).toEqual([
       "mistral-medium-3.5",
       "local",

@@ -48,7 +48,7 @@ function fixture() {
     answerTool: forbidden,
   };
   const driver: ProviderDriver = {
-    kind: "mistral-vibe",
+    kind: "codex",
     fileReviewReads: true,
     probe: forbidden,
     acquire: (input) =>
@@ -74,7 +74,7 @@ function fixture() {
       acquire: { instanceId, projectRoot: "/fixture", mode: "code" as const },
       resume: {
         sessionId,
-        resumeCursor: { driverKind: "mistral-vibe" as const, value: "host-recorded" },
+        resumeCursor: { driverKind: "codex" as const, value: "host-recorded" },
         modelId: decodeProviderModelId("model"),
         executionPolicy: "approval-gated" as const,
         tools: [],
@@ -86,6 +86,16 @@ function fixture() {
 }
 
 describe("Code supplementary provider reads", () => {
+  it("never reopens a cold Vibe session to ask about a memory-only checkpoint", async () => {
+    const f = fixture();
+    expect(
+      await readCodeProviderFileReviewSession({
+        ...f.input,
+        driver: { ...f.driver, kind: "mistral-vibe" },
+      }),
+    ).toEqual({ status: "refused", reason: "cold-unavailable" });
+    expect(f.calls).toEqual([]);
+  });
   it("confines a read below the task's Full native setup and extra-folder authority", async () => {
     const f = fixture();
     const original = {

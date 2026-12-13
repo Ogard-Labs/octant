@@ -19,22 +19,31 @@ export class NativeSessionRuntimePool {
   readonly #closing = new Set<Promise<void>>();
   #closed = false;
 
-  has(instanceId: ProviderInstanceId, identity: string): boolean {
-    return this.#idle.has(JSON.stringify([instanceId, identity]));
+  has<T>(
+    instanceId: ProviderInstanceId,
+    identity: string,
+    matches?: (idle: T) => boolean,
+  ): boolean {
+    const entry = this.#idle.get(JSON.stringify([instanceId, identity]));
+    return entry !== undefined && (matches === undefined || matches(entry.resource.value as T));
   }
 
   async take<T>(
     instanceId: ProviderInstanceId,
     identity: string,
-    compatibility: string,
+    compatibility: string | ((idle: T) => boolean),
   ): Promise<RetainedNativeRuntime<T> | undefined> {
     if (this.#closed) return undefined;
     const key = JSON.stringify([instanceId, identity]);
     const entry = this.#idle.get(key);
     if (entry === undefined) return undefined;
+    // A checkpoint read borrows a matching idle process, without evicting
+    // another session or relaunching a process when the identity is stale.
+    if (typeof compatibility === "function" && !compatibility(entry.resource.value as T))
+      return undefined;
     this.#idle.delete(key);
     clearTimeout(entry.timer);
-    if (entry.resource.compatibility !== compatibility) {
+    if (typeof compatibility === "string" && entry.resource.compatibility !== compatibility) {
       await this.#close(entry.resource);
       return undefined;
     }

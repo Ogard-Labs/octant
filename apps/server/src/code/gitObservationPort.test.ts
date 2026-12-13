@@ -35,6 +35,36 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("reads a single saved edit from immutable trees after subsequent changes and rejects links and path patterns", async () => {
+    const checkoutRoot = createRepository();
+    const from = gitOutput(checkoutRoot, "write-tree").trim();
+    writeFileSync(join(checkoutRoot, "README.md"), "captured");
+    writeFileSync(join(checkoutRoot, "empty"), "");
+    writeFileSync(join(checkoutRoot, "binary"), "a\0b");
+    symlinkSync("README.md", join(checkoutRoot, "link"));
+    git(checkoutRoot, "add", "-A");
+    const to = gitOutput(checkoutRoot, "write-tree").trim();
+    writeFileSync(join(checkoutRoot, "README.md"), "later");
+    const port = new GitObservationPort(confinedOptions());
+    const read = (path: string, reverse = false) =>
+      port.readCapturedFile({
+        checkoutRoot,
+        path,
+        from: reverse ? to : from,
+        to: reverse ? from : to,
+      });
+    expect(await read("README.md")).toMatchObject({
+      before: "test\n",
+      after: "captured",
+      change: "modified",
+      patch: expect.stringContaining("+captured"),
+    });
+    expect(await read("empty")).toMatchObject({ before: "", after: "", change: "created" });
+    expect(await read("empty", true)).toMatchObject({ change: "deleted" });
+    for (const path of ["link", "binary", "*", ":(glob)*", "../README.md"])
+      expect(await read(path)).toBeUndefined();
+  });
+
   it("reads the Windows patch and totals together and preserves the observed checkout state", async () => {
     const repository = createRepository();
     git(repository, "mv", "README.md", "Renamed note.md");
