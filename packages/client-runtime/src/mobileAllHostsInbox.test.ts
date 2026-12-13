@@ -190,6 +190,16 @@ function hostWithArchivedThreads(input: {
 }
 
 describe("listAllHostsMobileInbox", () => {
+  it("lists a computer without the navigation read from its Code bootstrap, with no failure", async () => {
+    const host = hostWithArchivedThreads({});
+    const result = await listAllHostsMobileInbox([host]);
+    const paths = vi.mocked(host.authenticatedFetch).mock.calls.map(([request]) => request.path);
+    expect(paths).toContain("/api/code/navigation");
+    expect(paths).toContain("/api/code/bootstrap");
+    expect(result.failures).toEqual([]);
+    expect(result.rows.map((row) => row.title)).toContain("Code active");
+  });
+
   it("does not list an archived Code or Work thread a computer reports", async () => {
     const result = await listAllHostsMobileInbox([hostWithArchivedThreads({})]);
     expect(result.rows.map((row) => row.title).sort()).toEqual(["Code active", "Work active"]);

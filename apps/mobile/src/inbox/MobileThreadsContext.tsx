@@ -282,13 +282,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     open.current = row;
     if (row !== undefined) setCursors((current) => markRead(current, row));
   }, []);
-  const readThrough = useCallback((result: ReadonlyArray<MobileInboxRow>) => {
+  const readThrough = useCallback((result: ReadonlyArray<MobileInboxRow>, final = true) => {
     const seen = new Set(
       [open.current, ...left.current].flatMap((entry) =>
         entry === undefined ? [] : [rowKey(entry)],
       ),
     );
-    left.current = [];
+    // One computer's answer settles only the threads it listed; the rest wait
+    // for their own computer.
+    const listed = new Set(result.map(rowKey));
+    left.current = final ? [] : left.current.filter((entry) => !listed.has(rowKey(entry)));
     setCursors((current) =>
       result.filter((row) => seen.has(rowKey(row))).reduce(markRead, seedRead(current, result)),
     );
@@ -326,6 +329,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             if (!requestGuard.isCurrent(request)) return;
             const answered = answeredBy(answer.failure);
             if (answered) answeredHosts.current.add(answer.hostId);
+            // The open thread is read as soon as its own computer answers, not
+            // after a sleeping one has timed out.
+            readThrough(answer.rows, false);
             setRows((current) => {
               const mine = current.filter((row) => row.hostId === answer.hostId);
               const others = current.filter((row) => row.hostId !== answer.hostId);

@@ -77,15 +77,18 @@ export function InboxScreen(props: {
   const listItems = useMemo(
     () =>
       flattenThreadGroups(
-        [
-          {
-            id: "needs-attention",
-            label: MOBILE_COPY.needsAttention,
-            rows: shown,
-            folded: false,
-            foldable: false,
-          },
-        ],
+        // A heading over nothing would follow the empty message.
+        shown.length === 0
+          ? []
+          : [
+              {
+                id: "needs-attention",
+                label: MOBILE_COPY.needsAttention,
+                rows: shown,
+                folded: false,
+                foldable: false,
+              },
+            ],
         props.selectedKey,
       ),
     [props.selectedKey, shown],
