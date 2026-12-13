@@ -2913,7 +2913,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           ))}
           <SettingRow
             description="Settles a thread that has had no activity for this long."
-            more="A queued follow-up, a wake-up or a routine that waits on the thread keeps it open. Settled threads are archived by the setting below."
+            more="A queued follow-up, a wake-up or an automation that waits on the thread keeps it open. Settled threads are archived by the setting below."
             focused={focusedSetting === settingId("put-away-when-inactive")}
             label="Settle after no activity"
             scope="host"

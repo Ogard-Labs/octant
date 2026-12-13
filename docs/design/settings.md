@@ -127,7 +127,7 @@ merges** (all on by default), **When its pull request closes without merging** a
 that have an open pull request** (off by default), then **Settle after no activity** (a select,
 setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on a store saved
 before the rule (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; its help text
-says a queued follow-up, a wake-up or a routine waiting on the thread keeps it open and that
+says a queued follow-up, a wake-up or an automation waiting on the thread keeps it open and that
 settled threads are archived by the setting after it), then **Archive settled threads**. The rule
 switches are disabled, with their choices kept, while the master switch is off; each saves the
 whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules

@@ -105,43 +105,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Settle threads automatically",
           scope: "host",
           keywords:
-            "settle threads when they're done finished merged pull request settle automatically mark shelf sidebar hide",
-        },
-        {
-          id: settingId("put-away-on-done"),
-          label: "When you mark it Done",
-          scope: "host",
-          keywords: "settle automatically mark done complete thread rule",
-        },
-        {
-          id: settingId("put-away-on-report"),
-          label: "When its agent reports it finished",
-          scope: "host",
-          keywords: "settle automatically finished report agent turn complete rule",
-        },
-        {
-          id: settingId("put-away-on-merge"),
-          label: "When its pull request merges",
-          scope: "host",
-          keywords: "settle automatically merged merge pull request pr rule",
-        },
-        {
-          id: settingId("put-away-on-pr-closed"),
-          label: "When its pull request closes without merging",
-          scope: "host",
-          keywords: "settle automatically closed abandoned pull request pr rule",
-        },
-        {
-          id: settingId("keep-with-open-pr"),
-          label: "Keep threads that have an open pull request",
-          scope: "host",
-          keywords: "settle automatically keep open pull request pr hold rule",
-        },
-        {
-          id: settingId("put-away-when-inactive"),
-          label: "Settle after no activity",
-          scope: "host",
-          keywords: "settle automatically inactive inactivity idle quiet stale days rule",
+            "settle threads when they're done finished merged pull request settle automatically mark shelf sidebar hide mark done report closed abandoned keep open inactive inactivity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),
