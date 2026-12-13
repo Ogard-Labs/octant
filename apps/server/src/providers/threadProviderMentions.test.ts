@@ -198,7 +198,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       modelsFor: destination,
     });
     expect(listProjectModels).toHaveBeenCalledWith(
-      expect.objectContaining({ instanceId: destination }),
+      expect.objectContaining({ instanceId: destination, strict: false }),
     );
     expect(f.listMentions).not.toHaveBeenCalled();
   });

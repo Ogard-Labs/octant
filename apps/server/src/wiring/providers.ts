@@ -179,6 +179,7 @@ import {
   type ProjectModelSelection,
   createThreadProviderMentionsAccess,
   readThreadProviderMentions,
+  withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
@@ -2577,7 +2578,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         selection.strict,
       );
       if (scoped.status !== "ok" || scoped.models === undefined) return account;
-      return { ...account, models: [...account.models, ...scoped.models] };
+      return withVerifiedProjectModel(account, scoped.models, selection.modelId);
     };
     // Where a turn starts: a direct-endpoint model used for the first time
     // has its tools verified by the host itself. The check updates the

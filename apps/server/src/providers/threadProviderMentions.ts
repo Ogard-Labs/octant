@@ -13,6 +13,7 @@ import {
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderModel,
+  type ProviderProbeResult,
   type ProviderMention,
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
@@ -41,6 +42,24 @@ export interface ProjectModelSelection {
   readonly request: ThreadProviderMentionsRequest;
   readonly modelId: ProviderModel["id"];
   readonly strict?: boolean | undefined;
+}
+
+/** Only the selecting thread sees this verified model. The account observation is unchanged. */
+export function withVerifiedProjectModel(
+  account: ProviderProbeResult,
+  models: readonly ProviderModel[],
+  selected: ProviderModel["id"],
+): ProviderProbeResult {
+  const verified = models.find(
+    (model) => model.id === selected && model.verification === "verified",
+  );
+  if (!verified) return account;
+  if (account.readiness === "unauthenticated") {
+    const { message: _message, unauthenticatedReason: _reason, ...rest } = account;
+    return { ...rest, readiness: "ready", models: [...account.models, verified] };
+  }
+  if (account.readiness !== "ready" && account.readiness !== "degraded") return account;
+  return { ...account, models: [...account.models, verified] };
 }
 
 export type ThreadProviderMentionsOutcome =
@@ -345,6 +364,10 @@ export async function readThreadProviderMentions(
         instanceId,
         projectRoot,
         nativeSetup,
+        strict:
+          request.kind === "draft-mentions"
+            ? (sources.readDraftStrict?.() ?? true)
+            : (sources.readStrict?.(request.threadId) ?? true),
         ...(verifyModelId === undefined ? {} : { verifyModelId }),
       }),
     ).catch(() => []);

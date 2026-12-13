@@ -563,7 +563,10 @@ entries under `providers` or the legacy `provider` key in regular
 under `.opencode/`. It skips links and files over 2 MiB and runs no Project
 code for the picker. Extra rows marked **Project** are unverified. Admission
 checks the selected model against OpenCode's connected providers for that
-folder. No Project row enters the account catalogue or another Project.
+folder. On Windows this check requires a non-Strict launch and keeps all tools denied.
+A verified model can make the selection ready even when the account has no
+connected models outside the Project. No Project row enters the account
+catalogue or another Project.
 
 **External servers.** A separate account can connect to an existing OpenCode
 2.x server from 2.4.1. Its fixed address is an HTTPS origin or HTTP on

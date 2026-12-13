@@ -730,6 +730,8 @@ export interface ProviderDriver {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;
     readonly nativeSetup: ProviderNativeSetup;
+    /** The same thread or draft policy that allowed this Project configuration. */
+    readonly strict?: boolean;
     /** Present only when the host is admitting a selected model, never on picker reads. */
     readonly verifyModelId?: ProviderModelId;
   }) => Effect.Effect<ReadonlyArray<ProviderModel>, ProviderFailure>;

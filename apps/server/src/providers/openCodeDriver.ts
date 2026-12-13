@@ -2133,7 +2133,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
     ...(options.external === true
       ? {}
       : {
-          listProjectModels: ({ projectRoot, nativeSetup, verifyModelId }) =>
+          listProjectModels: ({ projectRoot, nativeSetup, verifyModelId, strict }) =>
             Effect.scoped(
               Effect.gen(function* () {
                 if (!nativeSetup.projectCode) return [];
@@ -2148,7 +2148,10 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                   cwd: projectRoot,
                   mode: "work",
                   executionPolicy: "approval-gated",
-                  strict: true,
+                  // Windows cannot start a Strict Work process. Only use its
+                  // regular launch for a non-Strict selection. No session is
+                  // opened and the default deny-all permissions still apply.
+                  strict: platform !== "win32" || strict !== false,
                   projectConfig: true,
                   onProcessStarted: (process) =>
                     options.runtimeRegistry.trackProcess(options.instanceId, process),
