@@ -159,7 +159,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   display: flex;
   flex: none;
   align-items: center;
-  height: 42px;
+  height: var(--oct-pane-header-h);
   gap: 2px;
   padding-inline: var(--oct-space-5) var(--oct-space-4);
   background: var(--workspace-tool-chrome);
@@ -933,12 +933,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-/* Keep the native window and conversation headers independent of tool tabs. */
+/* Share the pane centerline across conversation, inspector and tools. */
 .side-panel-bar {
   container: side-panel-bar / inline-size;
   position: relative;
   display: flex;
-  height: 42px;
+  height: var(--oct-pane-header-h);
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);

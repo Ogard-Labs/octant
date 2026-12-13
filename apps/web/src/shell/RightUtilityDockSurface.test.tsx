@@ -704,7 +704,7 @@ describe("the Environment card", () => {
 describe("the side panel's stylesheet", () => {
   it("separates tool selection from the page strip and keeps the rule inside the bar", () => {
     const body = ruleBody(dockStylesheet, ".side-panel-bar");
-    expect(body).toContain("height: 42px;");
+    expect(body).toContain("height: var(--oct-pane-header-h);");
     expect(body).toContain("background: var(--workspace-tool-chrome);");
     const tabs = ruleBody(dockStylesheet, ".side-panel-bar__tabs");
     expect(tabs).toMatch(/background:\s*transparent/);
@@ -739,7 +739,7 @@ describe("the side panel's stylesheet", () => {
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 
-  it("distinguishes tool tabs from thread tabs while reserving room for the close button", () => {
+  it("aligns tool and thread tabs while reserving room for the close button", () => {
     const selected = ruleBody(
       sharedStylesheet,
       '.content-tab:has([role="tab"][aria-selected="true"])',
@@ -748,16 +748,20 @@ describe("the side panel's stylesheet", () => {
     expect(selected).not.toMatch(/box-shadow/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    // Both rows leave room for the kind icon, title and close. The side
-    // panel keeps its taller hit area and its own narrow layout.
+    // Browser pages keep the smaller tab. Only the two top strips align.
     const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+216px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toContain("max-width: 216px;");
-    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*88px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-pane-header-h);");
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
     expect(sidePanelTab).toContain("width: 216px;");
-    expect(sidePanelTab).toContain("height: 32px;");
+    expect(
+      ruleBody(
+        sharedStylesheet,
+        '.workspace-content-tabs .content-tab:has([aria-selected="true"])',
+      ),
+    ).toContain("flex-shrink: 0.25;");
     expect(
       ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab > .content-tab__close"),
     ).toContain("width: 24px;");

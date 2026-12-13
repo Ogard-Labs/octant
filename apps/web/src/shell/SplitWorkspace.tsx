@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useContext, useMemo } from "react";
 import { isThreadPullRequestTab, type WorkspaceContentTabs } from "./workspaceContentTabs";
 import { WorkspaceContentViewContext } from "./WorkspaceContentView";
+import { useSelectedTabStrip } from "./PanelTabs";
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import type {
   LayoutNodeId,
@@ -607,6 +608,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     localViews.length > 0 ||
     ["code-file", "preview", "canvas"].includes(surface.kind) ||
     isThreadPullRequestTab(surface);
+  const selectedTab = activeLocalView ?? surface.id;
+  const tabStrip = useSelectedTabStrip(showTabs ? selectedTab : undefined);
   // A Canvas often inherits the thread's title. Keep the full title visible
   // and add the kind to the tooltip and accessible names only on collision.
   const sharedTitles = new Set<string>();
@@ -1021,7 +1024,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                 {showTabs ? (
                   <OctantTabs
                     className="workspace-content-tabs"
-                    value={activeLocalView ?? surface.id}
+                    ref={tabStrip}
+                    value={selectedTab}
                     onValueChange={(value) => {
                       if (typeof value !== "string") return;
                       if (localViews.some((view) => view.key === value)) {

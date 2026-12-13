@@ -462,13 +462,15 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
         <OctantButton
           aria-label="Set up a provider"
           variant={props.setupVariant ?? "default"}
-          className="window-no-drag"
+          className="window-no-drag composer-model-picker__setup"
           disabled={controlsDisabled}
           onClick={props.onOpenSettings}
           size="sm"
           type="button"
         >
-          Set up a provider
+          <span className="composer-model-picker__trigger-label">
+            Set up<span className="composer-model-picker__setup-detail"> a provider</span>
+          </span>
         </OctantButton>
       </div>
     );
@@ -1254,7 +1256,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
                 signal-bar indicator so the reasoning depth reads at a glance. */}
             {triggerLevel === undefined ? null : (
               <span className="composer-model-picker__trigger-level">
-                {` · ${triggerLevel}`}
+                <span className="composer-model-picker__level-label">{` · ${triggerLevel}`}</span>
                 {(() => {
                   const bars = effortSignalBars(triggerLevel);
                   if (bars === undefined) return null;
