@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGitCheckout } from "./code/gitCheckoutFixture.testing";
+import { createGitCheckout, linkInCheckout } from "./code/gitCheckoutFixture.testing";
 import { createFileMentionIo, pinFileMentionRoot } from "./fileMentionIo";
 
 describe("pinFileMentionRoot", () => {
@@ -117,3 +118,27 @@ it("lists a Git checkout by what Git tracks or leaves unignored, so ignored buil
     await made.remove();
   }
 }, 30_000);
+
+it("does not offer a link that leaves the checkout, a missing file or a folder as a file", async () => {
+  const made = await createGitCheckout(
+    { "kept.ts": "x", "gone.ts": "y", "vendor/lib/inner.ts": "z" },
+    { tracked: ["kept.ts", "gone.ts"] },
+  );
+  try {
+    await linkInCheckout(made.root, "hosts", "/etc/hosts");
+    await rm(join(made.root, "gone.ts"));
+    // A bare path naming a folder is how Git prints a submodule.
+    execFileSync("git", ["-C", made.root, "add", "-f", "hosts"], { stdio: "ignore" });
+    const pinned = await pinFileMentionRoot(made.root);
+    if (pinned.kind !== "ok") throw new Error("root should pin");
+
+    const listed = await createFileMentionIo().list(made.root, pinned.rootIdentity);
+
+    const files = listed
+      .filter((entry) => entry.kind === "file")
+      .map((entry) => String(entry.path));
+    expect(files.sort()).toEqual(["kept.ts", "vendor/lib/inner.ts"]);
+  } finally {
+    await made.remove();
+  }
+});

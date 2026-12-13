@@ -181,6 +181,7 @@ export class CodeSearchService {
     const signal = state.signal ?? new AbortController().signal;
     const consider = async (
       path: string,
+      refuseLinks: boolean,
     ): Promise<
       | { readonly path: CodeRelativePath; readonly fileId: ReturnType<typeof deriveCodeFileId> }
       | undefined
@@ -197,8 +198,12 @@ export class CodeSearchService {
       const absolute = joinCodePath(canonicalRoot, path);
       const resolved = await resolveContainedPath(this.#directory, canonicalRoot, absolute);
       if (resolved === undefined || !resolved.stat.isFile) return undefined;
-      const link = await this.#directory.lstat(absolute).catch(() => undefined);
-      if (link === undefined || link.isSymbolicLink) return undefined;
+      if (refuseLinks) {
+        // Only a content read refuses a linked final component; a contained
+        // link is still a file the person can name by path, as the walk offered.
+        const link = await this.#directory.lstat(absolute).catch(() => undefined);
+        if (link === undefined || link.isSymbolicLink) return undefined;
+      }
       return {
         path: relativePath,
         fileId: deriveCodeFileId(String(state.threadId), String(state.checkoutId), path),
@@ -212,7 +217,7 @@ export class CodeSearchService {
       for (const path of candidates.paths) {
         if (this.#exhausted(state)) break;
         if (!path.toLowerCase().includes(state.needle)) continue;
-        const found = await consider(path);
+        const found = await consider(path, false);
         if (found === undefined) continue;
         state.matches.push({ scope: "path", fileId: found.fileId, path: found.path });
       }
@@ -225,7 +230,7 @@ export class CodeSearchService {
     for (const hit of grep.matches) {
       if (this.#exhausted(state)) break;
       if (secretGuardRefusal(joinCodePath(canonicalRoot, hit.path)) !== undefined) continue;
-      const found = await consider(hit.path);
+      const found = await consider(hit.path, true);
       if (found === undefined) continue;
       state.matches.push({
         scope: "content",

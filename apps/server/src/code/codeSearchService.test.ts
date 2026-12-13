@@ -473,6 +473,23 @@ describe("CodeSearchService in a Git checkout", () => {
     expect(result.search.matches).toEqual([]);
   });
 
+  it("finds a tracked link that resolves inside the checkout when searching by path", async () => {
+    const root = await repository({ "AGENTS.md": "rules\n" }, ["AGENTS.md"]);
+    await linkInCheckout(root, "CLAUDE.md", "AGENTS.md");
+
+    const result = await live().search({
+      threadId,
+      checkoutId,
+      rootPath: root,
+      scope: "path",
+      query: "claude",
+    });
+
+    expect(result.status).toBe("searched");
+    if (result.status !== "searched") return;
+    expect(result.search.matches.map((match) => String(match.path))).toEqual(["CLAUDE.md"]);
+  });
+
   it("never shows a preview from a protected file", async () => {
     const root = await repository(
       {

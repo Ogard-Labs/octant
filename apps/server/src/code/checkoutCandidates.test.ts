@@ -64,6 +64,26 @@ describe("readCheckoutCandidates", () => {
     });
   });
 
+  it("lists a checkout whose names pass any fixed read buffer instead of falling back to a walk", async () => {
+    const root = await checkout({}, []);
+    const names = Array.from({ length: 50_000 }, (_, index) => `d${index}/${"x".repeat(190)}`);
+    const entries = names.map((name) => `100644 ${"1".repeat(40)} 0\t${name}`).join("\n");
+    execFileSync("git", ["-C", root, "update-index", "--add", "--index-info"], {
+      input: entries,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    execFileSync("git", ["-C", root, "update-index", "--skip-worktree", "--stdin"], {
+      input: names.join("\n"),
+      maxBuffer: 64 * 1024 * 1024,
+    });
+
+    const result = await readCheckoutCandidates(root, new AbortController().signal);
+
+    expect(result).toMatchObject({ status: "listed", truncated: false });
+    if (result.status !== "listed") return;
+    expect(result.paths).toHaveLength(50_000);
+  }, 60_000);
+
   it("says the list is incomplete when it passes the name cap", async () => {
     const root = await checkout({ "a.ts": "a", "b.ts": "b", "c.ts": "c" }, []);
 

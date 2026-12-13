@@ -12,10 +12,14 @@ export async function createGitCheckout(
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, ...args], { stdio: "ignore", env: gitEnvironment() });
   git("init", "-q");
-  for (const [path, text] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), text);
-  }
+  // Written together: thousands of sequential file writes outlast a test's
+  // timeout on a busy machine.
+  await Promise.all(
+    Object.entries(files).map(async ([path, text]) => {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), text);
+    }),
+  );
   if (options.tracked !== undefined && options.tracked.length > 0) {
     git("add", "-f", "--", ...options.tracked);
   }

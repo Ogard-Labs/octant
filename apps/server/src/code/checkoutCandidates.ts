@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { hostGitReadEnvironment, runHostGit } from "./hostGitReads";
+import { hostGitReadEnvironment } from "./hostGitReads";
 
 /**
  * Past this many names the list says it is incomplete. A monorepo's own source
@@ -7,6 +7,9 @@ import { hostGitReadEnvironment, runHostGit } from "./hostGitReads";
  * answer would read as "this repository does not contain that".
  */
 export const MAX_CHECKOUT_CANDIDATES = 100_000;
+
+/** How long one listing may run before it is treated as not answered. */
+const LIST_TIME_LIMIT_MS = 30_000;
 
 /** How long one content search may run before it stops and says so. */
 const GREP_TIME_LIMIT_MS = 20_000;
@@ -33,35 +36,98 @@ export async function readCheckoutCandidates(
   options: { readonly maxNames?: number } = {},
 ): Promise<CheckoutCandidates> {
   const maxNames = options.maxNames ?? MAX_CHECKOUT_CANDIDATES;
-  const [listed, deleted] = await Promise.all([
-    runHostGit(
-      ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      signal,
-      30_000,
-    ),
-    runHostGit(["-C", root, "ls-files", "-z", "--deleted"], signal, 30_000),
-  ]);
-  if (listed.exitCode !== 0 || deleted.exitCode !== 0) return { status: "not-git" };
-  const gone = new Set(splitNames(deleted.stdout));
+  // Both lists are streamed: a monorepo's listing passes any fixed read buffer,
+  // and a failed read would send the caller back to the walk this replaces.
+  const gone = new Set<string>();
+  const deleted = await streamGitNames(root, ["ls-files", "-z", "--deleted"], signal, (name) => {
+    gone.add(name);
+    return gone.size <= maxNames;
+  });
+  if (deleted === "failed") return { status: "not-git" };
   const seen = new Set<string>();
   const paths: string[] = [];
-  let truncated = false;
-  for (const name of splitNames(listed.stdout)) {
-    // A trailing slash is a nested checkout (a managed worktree), not a file.
-    if (name.endsWith("/") || gone.has(name) || seen.has(name)) continue;
-    if (name === ".git" || name.startsWith(".git/")) continue;
-    if (paths.length >= maxNames) {
-      truncated = true;
-      break;
-    }
-    seen.add(name);
-    paths.push(name);
-  }
+  let truncated = deleted === "stopped";
+  const listed = await streamGitNames(
+    root,
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    signal,
+    (name) => {
+      // A trailing slash is a nested checkout (a managed worktree), not a file.
+      if (name.endsWith("/") || gone.has(name) || seen.has(name)) return true;
+      if (name === ".git" || name.startsWith(".git/")) return true;
+      if (paths.length >= maxNames) {
+        truncated = true;
+        return false;
+      }
+      seen.add(name);
+      paths.push(name);
+      return true;
+    },
+  );
+  if (listed === "failed") return { status: "not-git" };
   return { status: "listed", paths, truncated };
 }
 
-function splitNames(output: string): ReadonlyArray<string> {
-  return output.split("\0").filter((name) => name.length > 0);
+/**
+ * Reads NUL-separated names as Git prints them and stops the child when
+ * `accept` returns false. `stopped` means names were left unread.
+ */
+async function streamGitNames(
+  root: string,
+  args: ReadonlyArray<string>,
+  signal: AbortSignal,
+  accept: (name: string) => boolean,
+): Promise<"done" | "stopped" | "failed"> {
+  if (signal.aborted) return "failed";
+  return await new Promise((resolve) => {
+    const child = spawn("git", ["--no-pager", "-C", root, ...args], {
+      env: hostGitReadEnvironment(process.env),
+      shell: false,
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      detached: process.platform !== "win32",
+    });
+    let pending = "";
+    let stoppedEarly = false;
+    let settled = false;
+    const stop = () => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    };
+    const finish = (result: "done" | "stopped" | "failed") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      resolve(result);
+    };
+    const timer = setTimeout(stop, LIST_TIME_LIMIT_MS);
+    signal.addEventListener("abort", stop, { once: true });
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      if (stoppedEarly) return;
+      pending += chunk;
+      for (let end = pending.indexOf("\0"); end !== -1; end = pending.indexOf("\0")) {
+        const name = pending.slice(0, end);
+        pending = pending.slice(end + 1);
+        if (name.length > 0 && !accept(name)) {
+          stoppedEarly = true;
+          stop();
+          return;
+        }
+      }
+    });
+    child.once("error", () => finish("failed"));
+    child.once("close", (code) => {
+      if (stoppedEarly) finish("stopped");
+      else if (code === 0 && !signal.aborted) finish("done");
+      else finish("failed");
+    });
+  });
 }
 
 export interface CheckoutGrepMatch {

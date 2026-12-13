@@ -18,6 +18,8 @@ import { readCheckoutCandidates } from "./code/checkoutCandidates";
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
 const MAX_LISTING_ENTRIES = 1_000;
 const MAX_LISTING_DEPTH = 12;
+/** Files checked for containment at once, so a 100,000-name listing never opens that many handles together. */
+const CONTAINMENT_BATCH = 64;
 
 export type FileMentionLocation =
   | {
@@ -178,7 +180,9 @@ export function createFileMentionIo(
       // output and nested worktrees no longer spend the 1,000-entry budget
       // that real source files then fell past.
       const candidates = await readCheckoutCandidates(root.canonical, new AbortController().signal);
-      if (candidates.status === "listed") return candidateEntries(candidates.paths);
+      if (candidates.status === "listed") {
+        return candidateEntries(await containedFiles(directory, root.canonical, candidates.paths));
+      }
       const entries: FileMentionCandidate[] = [];
       await walk({
         directory,
@@ -193,6 +197,36 @@ export function createFileMentionIo(
       return entries;
     },
   };
+}
+
+/**
+ * Git names submodules, links that leave the checkout and files missing from
+ * disk as plain paths; the walk offered only contained regular files, and so
+ * does this.
+ */
+async function containedFiles(
+  directory: CodeDirectoryPort,
+  canonicalRoot: string,
+  paths: ReadonlyArray<string>,
+): Promise<ReadonlyArray<string>> {
+  const kept: string[] = [];
+  for (let start = 0; start < paths.length; start += CONTAINMENT_BATCH) {
+    const batch = paths.slice(start, start + CONTAINMENT_BATCH);
+    const checked = await Promise.all(
+      batch.map(async (name) => {
+        const resolved = await resolveContainedPath(
+          directory,
+          canonicalRoot,
+          joinCodePath(canonicalRoot, name),
+        );
+        return resolved?.stat.isFile === true;
+      }),
+    );
+    batch.forEach((name, index) => {
+      if (checked[index] === true) kept.push(name);
+    });
+  }
+  return kept;
 }
 
 /** Files as Git names them, plus the folders their paths pass through. */

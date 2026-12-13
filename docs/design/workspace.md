@@ -3493,8 +3493,11 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   case-insensitive, stopped at the match cap and labelled incomplete when it
   stops; a match whose file is a link or a protected file is dropped. The Code
   picker shows the host's ranked checkout hits, not only the loaded Files
-  listing. A folder that is not a Git checkout, and each extra folder, keep the
-  bounded directory walk. The Files tree still lists ignored folders, drawn muted.
+  listing. The `@file` picker lists an extra folder the same way when it is a Git
+  checkout; Code search walks each extra folder. A folder that is not a Git
+  checkout keeps the bounded directory walk. The `@file` listing keeps only
+  files that resolve inside the folder, so a submodule or an escaping link is
+  not offered. The Files tree still lists ignored folders, drawn muted.
 
 ## Zen assistant tool
 
