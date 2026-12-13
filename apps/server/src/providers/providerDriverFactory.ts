@@ -80,7 +80,7 @@ export interface ProviderDriverFactoryOptions {
   readonly hasPendingAcpInstallScripts?: (
     instance: Extract<ProviderInstance, { readonly driverKind: "acp-agent" }>,
   ) => Promise<boolean>;
-  readonly ohMyPiProcess?: import("./ohMyPiProcess").OhMyPiProcessPort;
+  readonly ohMyPiProcess?: PiProcessPort;
   readonly ohMyPiHome?: (instanceId: ProviderInstance["id"]) => string;
   readonly piProcess?: PiProcessPort;
   readonly piHome?: (instanceId: ProviderInstance["id"]) => string;
@@ -540,6 +540,7 @@ export function makeProviderDriver(
         managedHome: options.ohMyPiHome(instance.id),
         supportedVersion: instance.configuration.supportedVersion,
         process: options.ohMyPiProcess,
+        runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
         runtimeRegistry: options.runtimeRegistry,
       });
     case "ollama":

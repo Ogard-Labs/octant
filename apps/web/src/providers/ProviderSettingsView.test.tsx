@@ -1533,14 +1533,14 @@ describe("ProviderSettingsView", () => {
     expect(card.textContent).not.toMatch(/auth\.json|oauth token|raw rpc/i);
   });
 
-  it("renders Oh My Pi identity as distinct from Pi with pinned version and no secrets", () => {
+  it("renders Oh My Pi identity as distinct from Pi with the current minimum even on a saved discovery-only configuration", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
           instance: ohMyPiProvider(),
           observed: observation({
             readiness: "unavailable",
-            message: "Oh My Pi reported 1 model, but Octant cannot start turns on it yet.",
+            message: "Oh My Pi did not confirm the selected tools.",
           }),
         })}
       />,
@@ -1549,14 +1549,14 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Oh My Pi local" });
     expect(within(card).getByText("Oh My Pi RPC")).toBeVisible();
     expect(card.querySelector(".prov-state")).toHaveTextContent("Unavailable");
-    expect(within(card).getByText(/cannot start turns on it yet/i)).toBeVisible();
+    expect(within(card).getByText(/did not confirm the selected tools/i)).toBeVisible();
     expect(card.textContent).not.toMatch(/verify the binary path/i);
     expect(within(card).getByRole("button", { name: "Connection details" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     expect(within(card).getByText(/provider-owned Oh My Pi credentials/i)).toBeVisible();
-    expect(within(card).getByText(/Supported version: 17.2.1/)).toBeVisible();
+    expect(within(card).getByText(/Minimum version: 19.5.1/)).toBeVisible();
     expect(within(card).getByLabelText("Binary path for Oh My Pi local")).toHaveValue(
       "/Users/example/.bun/bin/omp",
     );

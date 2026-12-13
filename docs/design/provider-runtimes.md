@@ -1356,6 +1356,53 @@ Windows, so outside Strict the wall below Full access only added a limit of
 Octant's own ([Architecture: Octant adds no restrictions of its own unless
 Strict is on](approvals.md#approval-policies)).
 
+## Oh My Pi
+
+Oh My Pi (`omp`) runs Chat, Work and Code over its own RPC connection.
+The compatibility baseline is 19.5.1. A later release keeps the capabilities
+it demonstrates, marked unverified. The connection check reads the version,
+models and session state. Octant sends images only to models that advertise
+image input. A saved thread resumes with the same runtime, folder, mode and model.
+
+A signed-in launch shares the profile's SQLite database and its write-ahead
+log with the CLI. On Linux a read-only host connection keeps the log and its
+shared-memory index available throughout a confined launch. Only the database
+and its sidecars get write access in the personal profile. On Windows the
+runtime opens the original profile directory directly so SQLite uses one
+database path. The session directory and tool selection remain explicit.
+A managed launch before sign-in uses a separate account directory.
+
+The host registers the session's permitted Octant tools with
+`set_host_tools` on the existing standard input and output streams. The
+session confirms the exact host and built-in tool names with `get_state`.
+When approvals apply, the host also checks its extension's registration.
+The session cannot run with a missing or unexpected tool. A reply
+belongs to the originating call, and cancellation ends that wait. No
+loopback server or persistent change to the person's MCP settings is needed.
+The runtime has no native question callback in this integration.
+
+The launch selects the built-in tools for the mode. Chat has none. Plan
+keeps `read`, `grep` and `glob`. Work and Code outside Plan also have
+`write`, `edit` and `bash`. Octant's own extension forwards approval
+requests under the thread's access level. Work and Code load the person's
+skills, prompt templates and global instructions. When native tools are
+available, Octant trusts its approval extension. With prompt prediction
+enabled, reusable sessions outside Plan can also load Octant's prediction
+extension. A session without native tools loads neither extension.
+Automatic issue reporting is off so it cannot introduce another tool.
+Tool activity, streamed replies,
+interruptions and completed-message usage feed the shared Pi turn handling.
+An intermediate `agent_end` does not settle the turn. Its prompt result
+must say the session has settled or a matching `session_settled` must
+follow. A rejected prompt fails the turn.
+
+A running turn can take a steering message. An idle session accepts
+requested compaction. An empty Work or Code thread can adopt a copy of a
+session from the same folder. Sessions are read under `~/.omp/agent/sessions` or
+the selected profile's session folder. A Code fork or rewind copies the session
+through the kept turn's recorded entry. The source remains untouched.
+See [native session anchors](provider-sessions.md#native-session-anchors).
+
 ## ACP agents
 
 The shared ACP runtime stack, registry coverage, Google Antigravity profile,
@@ -1914,6 +1961,7 @@ through the transport its adapter verified:
 | OpenCode                            | A connection-private loopback MCP endpoint, registered through OpenCode's own server API                                                                                                                                                            |
 | ACP runtimes                        | An HTTP MCP bridge when the runtime advertises and accepts it; ACP client file and terminal capabilities are separate                                                                                                                               |
 | Pi                                  | Octant's own Pi extension, calling a token-authenticated loopback bridge                                                                                                                                                                            |
+| Oh My Pi                            | Session host tools over standard input and output with `set_host_tools`                                                                                                                                                                             |
 | Native harness and direct endpoints | Definitions in the request, for models with verified tool support                                                                                                                                                                                   |
 | Typed CLI in a thread terminal      | Browser only, on a loopback MCP endpoint per grant, reached through `octant mcp`; the person adds that command to their CLI, and Octant writes no provider configuration. The macOS app ships the command too ([detail](terminal-browser-grant.md)) |
 

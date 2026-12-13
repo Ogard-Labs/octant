@@ -322,7 +322,7 @@
   | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork                                                                                                                                                                                             |
   | Claude Agent SDK (`claudeProcess.ts`)                                     | Wrapped; Chat children run here                                             | Unwrapped; under Strict the runtime's own sandbox, project root only; outside Strict no Octant-configured sandbox in Work and Code | `allow` on Plan; commands `proxied` on macOS         | Octant sandbox: project and checkout read-only; write only `sessions/` and this session's own transcript and folder; on macOS exec only zsh and listed read-only tools, which get no network and write only the launch temporary directory |
   | Codex app-server (`codexProcess.ts`)                                      | Wrapped                                                                     | Wrapped under Strict; outside Strict unwrapped in Codex's own workspace-write sandbox                                              | `proxied` on macOS; `allow` on Linux                 | Octant sandbox: root read-only; writes only the account home (not its configuration) and a private temporary directory; Codex's own sandbox set to external                                                                                |
-  | Oh My Pi (`ohMyPiProcess.ts`), readiness probe only                       | Account-read wrapper                                                        | Account-read wrapper                                                                                                               | No network                                           | No turn runs; only its isolated account and private temporary state are available                                                                                                                                                          |
+  | Oh My Pi (`piProcess.ts`, `ohMyPiLaunch.ts`)                              | Wrapped                                                                     | Wrapped under Strict. Work and Code outside Strict use the thread’s approvals.                                                     | As for Pi                                            | Read-only tools and the Octant sandbox                                                                                                                                                                                                     |
   | Codex on a server Project's server (`codexServerProcess.ts`)              | Codex's own read-only sandbox on the server; Strict refuses it              | Codex's own workspace-write sandbox on the server; Strict refuses it                                                               | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
   | Claude Code on a server Project's server (`claudeServerProcess.ts`)       | Claude Code's own plan mode on the server, with no shell; Strict refuses it | Claude Code's own permission modes and sandbox settings on the server; Strict refuses it                                           | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
 
@@ -490,8 +490,9 @@
   stand-in (described below). On Linux, where one exec cannot be granted
   alone, an OpenCode 2 Chat or Plan launch may start processes inside its
   read-only capsule, with the same stand-in first on its `PATH`
-  ([Plan and Chat tool parity](approvals.md#approval-policies)). Oh My Pi's probe is a held gap, not
-  an exception. Octant-owned tools those threads reach stay confined either
+  ([Plan and Chat tool parity](approvals.md#approval-policies)). The
+  [Oh My Pi](provider-runtimes.md#oh-my-pi) readiness probe is separate
+  from its turn launch. Octant-owned tools those threads reach stay confined either
   way. A runtime's own built-in tools run under the sandbox its row names:
   Codex's shell under Octant's, Claude's Bash on the postures that write under
   Claude's own.
@@ -833,9 +834,11 @@
   also read the one login Keychain file and reach the two security services,
   preserving native Keychain interaction without a whole-home grant. These
   probes may exec and fork for installed launchers and `security`, but their
-  descendants inherit the same file boundary and no network. Oh My Pi's
-  declaration probe reads only its isolated account directory, with its
-  existing no-tools, no-extensions, no-skills and no-session switches. Only
+  descendants inherit the same file boundary and no network. Oh My Pi uses its
+  confined Chat launch for the RPC check with no native tools, no extensions,
+  no skills and no saved session. The provider's SQLite account database and
+  its journal files remain writable for sign-in, and the model catalog is
+  read-only. For the standalone status checks above, only
   the private scratch directory is writable. Scratch outlives the owned
   process and is released on completion or cancellation. A missing sandbox
   refuses the probe rather than running it unconfined; a discovery timeout,

@@ -350,10 +350,6 @@ describe("provider catalog state", () => {
       agentLoop: "octant-harness",
       sandbox: "not-applicable",
     });
-    expect(providerCatalogCapabilities("oh-my-pi")).toEqual({
-      modes: { chat: "no", work: "no", code: "no" },
-      agentLoop: "none",
-      sandbox: "not-applicable",
-    });
+    expect(providerCatalogCapabilities("oh-my-pi")).toEqual(providerCatalogCapabilities("pi"));
   });
 });

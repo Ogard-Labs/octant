@@ -1,3 +1,4 @@
+import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import type { VideoProviderConfiguration } from "./configuration/configurationValues";
 import {
   acpAgentChangeCommandKind,
@@ -531,8 +532,8 @@ export function useProviderController(options: ProviderControllerOptions) {
             configuration: {
               kind: "oh-my-pi-rpc",
               binaryPath,
-              // Discovery and create share the pinned version used by the fail-closed probe.
-              supportedVersion: "17.2.1",
+              // Manual setup and discovery use the same minimum for turn execution.
+              supportedVersion: OH_MY_PI_MINIMUM_VERSION,
             },
           };
         }

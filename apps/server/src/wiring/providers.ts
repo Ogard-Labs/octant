@@ -171,7 +171,6 @@ import {
   type NativeHarnessTranscriptStore,
 } from "../harness/nativeHarnessTranscriptStore";
 import { makeOpenCodeProcessLive, type OpenCodeProcessPort } from "../providers/openCodeProcess";
-import { makeOhMyPiProcessLive, type OhMyPiProcessPort } from "../providers/ohMyPiProcess";
 import { makePiProcessLive, type PiProcessPort } from "../providers/piProcess";
 import { createProviderRouteHandler } from "../providers/providerRoutes";
 import { ThreadNativeSetupStore } from "../providers/threadNativeSetupStore";
@@ -236,7 +235,10 @@ import {
   localUsageHistorySourceKey,
 } from "../providers/providerUsageHistorySources";
 import { openCodeDataDirectory } from "../providers/openCodeUsageHistory";
-import { piPersonSessionDirectory } from "../providers/piNativeSessions";
+import {
+  ohMyPiPersonSessionDirectory,
+  piPersonSessionDirectory,
+} from "../providers/piNativeSessions";
 import { BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS } from "../providers/providerFolderDiscoveryAdapters";
 import { createExtensionRouteHandler } from "../extensionRoutes";
 import { createProviderToolingRouteHandler } from "../providerToolingRoutes";
@@ -363,7 +365,7 @@ export interface ConfiguredProviderDriverOptions {
   ) => Promise<boolean>;
   readonly piProcess?: PiProcessPort;
   readonly piHome?: (instanceId: ProviderInstance["id"]) => string;
-  readonly ohMyPiProcess?: OhMyPiProcessPort;
+  readonly ohMyPiProcess?: PiProcessPort;
   readonly ohMyPiHome?: (instanceId: ProviderInstance["id"]) => string;
   readonly claudeProcess?: ClaudeProcessPort;
   readonly claudeSdk?: ClaudeAgentSdkPort;
@@ -1042,7 +1044,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       options.acpProcess ??
       makeAcpProcessLive({ runtimeNetwork, serverAccess, windowsCatalogUnconfined });
     const piProcess = options.piProcess ?? makePiProcessLive({ runtimeNetwork, serverAccess });
-    const ohMyPiProcess = options.ohMyPiProcess ?? makeOhMyPiProcessLive();
+    const ohMyPiProcess = options.ohMyPiProcess ?? piProcess;
     // An outside driver runs on the runtime that runs this server and on
     // nothing else: Bun in development, Electron's Node in the packaged app.
     // A server on any other runtime authorizes and starts no driver.
@@ -2814,6 +2816,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           ...(instance.driverKind === "codex" && instance.configuration.codexHome !== undefined
             ? { codexHome: instance.configuration.codexHome }
             : {}),
+          ...(instance.driverKind === "oh-my-pi"
+            ? { piRoots: [ohMyPiPersonSessionDirectory(), dirname(ohMyPiHome(instance.id))] }
+            : {}),
           ...(instance.driverKind === "pi"
             ? { piRoots: [piPersonSessionDirectory(), dirname(piHome(instance.id))] }
             : {}),
@@ -3334,7 +3339,11 @@ export type ProvidersWiring = Effect.Success<ReturnType<typeof wireProviders>>;
 
 /** The Settings key for a driver whose tools a person may block, if it is one. */
 function blockableToolProvider(kind: ProviderDriverKind): BlockableToolProvider | undefined {
-  return kind === "claude" || kind === "codex" || kind === "opencode" || kind === "pi"
+  return kind === "claude" ||
+    kind === "codex" ||
+    kind === "opencode" ||
+    kind === "pi" ||
+    kind === "oh-my-pi"
     ? kind
     : undefined;
 }

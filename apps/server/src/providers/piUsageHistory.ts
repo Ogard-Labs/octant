@@ -1,10 +1,10 @@
 /**
- * Pi's own usage history, read from the session files Pi already writes.
+ * Pi and Oh My Pi usage history, read from their respective session files.
  *
  * Pi stores each response as a `message` entry whose assistant message names
  * its `model` and carries `usage` (`input`, `output`, `cacheRead`,
  * `cacheWrite`, `cost.total`), and model work outside the conversation as a
- * `usage` entry with the same fields (Pi's session file format reference).
+ * `usage` entry with the same fields. Oh My Pi calls the latter `model_usage`.
  *
  * The person's sessions and Octant's managed Pi homes are read together.
  * Adopting a session, a Code fork and a rewind each copy entries into a new
@@ -23,20 +23,25 @@ import {
   readLocalUsageHistory,
   stableUsageId,
   type LocalUsageHistoryReaderOptions,
+  type LocalUsageHistoryLineParser,
 } from "./localUsageHistoryReader";
 import { mergeLocalUsageHistoryReads } from "./localUsageHistoryMerge";
 
-/** One value for every Pi root, so a copied entry is one record, not one per folder. */
-const PI_INSTALLATION_ID = stableUsageId("pi", "local-installation");
+type PiSource = "pi" | "oh-my-pi";
 
 export function createPiLocalUsageHistorySource(
   options: Omit<LocalUsageHistoryReaderOptions, "sourceKind" | "providerKey" | "root"> & {
+    readonly driverKind?: PiSource;
     readonly roots: ReadonlyArray<string>;
   },
 ): ProviderLocalUsageHistorySource {
-  const { roots, ...readerOptions } = options;
+  const { roots, driverKind: sourceKind = "pi", ...readerOptions } = options;
+  // One installation per runtime across all roots, so forks and adoptions count once.
+  const installationId = stableUsageId(sourceKind, "local-installation");
+  const parse: LocalUsageHistoryLineParser = (input) =>
+    parsePiLine(input, sourceKind, installationId);
   return {
-    sourceKind: "pi",
+    sourceKind,
     read: (request: LocalUsageHistoryRequest) =>
       Effect.tryPromise({
         try: async (effectSignal) => {
@@ -44,27 +49,34 @@ export function createPiLocalUsageHistorySource(
           for (const root of roots) {
             reads.push(
               await readLocalUsageHistory(
-                { ...readerOptions, root, sourceKind: "pi", providerKey: "pi" },
+                { ...readerOptions, root, sourceKind, providerKey: sourceKind },
                 request,
-                parsePiLine,
+                parse,
                 effectSignal,
               ),
             );
           }
-          return mergeLocalUsageHistoryReads("pi", PI_INSTALLATION_ID, reads);
+          return mergeLocalUsageHistoryReads(sourceKind, installationId, reads);
         },
         catch: (): ProviderFailure => ({
           category: "provider-failed",
-          message: "Pi local usage history could not be read.",
+          message:
+            sourceKind === "pi"
+              ? "Pi local usage history could not be read."
+              : "Oh My Pi local usage history could not be read.",
         }),
       }),
   };
 }
 
-function parsePiLine(input: {
-  readonly line: string;
-  readonly sourceSessionIdHint: string;
-}): LocalUsageHistoryRecord | undefined {
+function parsePiLine(
+  input: {
+    readonly line: string;
+    readonly sourceSessionIdHint: string;
+  },
+  sourceKind: PiSource,
+  installationId: string,
+): LocalUsageHistoryRecord | undefined {
   const entry = record(parseJson(input.line));
   if (entry === undefined) return undefined;
   let holder: Record<string, unknown> | undefined;
@@ -72,7 +84,7 @@ function parsePiLine(input: {
     const message = record(entry.message);
     if (message?.role !== "assistant") return undefined;
     holder = message;
-  } else if (entry.type === "usage") {
+  } else if (entry.type === (sourceKind === "pi" ? "usage" : "model_usage")) {
     holder = entry;
   } else {
     return undefined;
@@ -101,11 +113,11 @@ function parsePiLine(input: {
   if (!Number.isSafeInteger(inputTokens)) throw new Error("malformed Pi usage entry");
   const costUsd = nonNegativeNumber(record(usage.cost)?.total);
   return {
-    sourceKind: "pi",
-    sourceInstallationId: PI_INSTALLATION_ID,
+    sourceKind,
+    sourceInstallationId: installationId,
     sourceSessionId: piSessionId(input.sourceSessionIdHint),
     sourceEventId: stableUsageId(
-      "pi",
+      sourceKind,
       text(entry.id) ?? "",
       observedAt,
       modelId,
@@ -114,7 +126,7 @@ function parsePiLine(input: {
       String(cacheReadInputTokens ?? ""),
       String(cacheWriteInputTokens ?? ""),
     ),
-    providerKey: "pi",
+    providerKey: sourceKind,
     modelId,
     observedAt,
     inputTokens,

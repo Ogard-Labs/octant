@@ -299,8 +299,8 @@ revision. Forgetting retires the marker and leaves it readable.
   Agent SDK copies a session through a message (`forkSession` with
   `upToMessageId`); Codex from `0.143.0`, whose `thread/fork` with `lastTurnId`
   runs on a short-lived process of its own that closes before the next turn
-  resumes the copy; OpenCode, through its own fork route; and Pi, whose
-  session file is copied through the anchor entry as its own fork copies one.
+  resumes the copy. OpenCode uses its own fork route. Pi and Oh My Pi
+  copy the session file through the anchor entry.
   Each cuts at the anchor the kept turn's completion journaled (see
   [native session anchors](provider-sessions.md#native-session-anchors)) and leaves the source
   session and the files alone. Every other provider
@@ -405,10 +405,8 @@ the copy, because Codex leaves the copy loaded in the app-server that made it
 and another app-server's resume refuses a loaded thread; older releases, a
 changed folder or mode, a missing anchor, and copy failures keep the text
 handoff. OpenCode's copy ends at the last assistant message the kept turn
-reported, through its own fork route, and Pi's at the last entry it wrote,
-copied into a new session file; both leave the source untouched, and neither
-uses the runtime's own in-place way back (OpenCode's revert also puts files
-back from its own snapshots). ACP agents report no anchor and keep the
+reported. Pi and Oh My Pi copy through the last entry they wrote for that
+turn. Each leaves the source untouched. ACP agents report no anchor and keep the
 handoff. Rewinding only the
 conversation changes nothing but the thread's own record, so it is gated as a
 read (it runs in Plan and asks for no approval); any rewind that puts files

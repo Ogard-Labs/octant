@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -16,7 +16,14 @@ import {
 } from "@octant/contracts";
 import { Effect, Exit } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { makePiNativeSessions, piSessionFolderName } from "./piNativeSessions";
+import {
+  forkPiSession,
+  makePiNativeSessions,
+  ohMyPiPersonSessionDirectory,
+  piSessionFolderName,
+  piSessionLastEntryId,
+  readPiSessionHeader,
+} from "./piNativeSessions";
 
 // The copy's write is the only write to an open descriptor in this suite; a
 // test makes the next one fail as a full disk would.
@@ -78,6 +85,134 @@ function piSessions() {
     }),
   };
 }
+
+describe("Oh My Pi native sessions", () => {
+  it("lists a titled session, imports only its active branch and rewinds a copy without editing the original", async () => {
+    const { person, octant } = piSessions();
+    const root = mkdtempSync(join(tmpdir(), "octant-omp-project-"));
+    const folder = join(person, "-tmp-" + basename(root));
+    mkdirSync(folder, { recursive: true });
+    const session = makePiNativeSessions({
+      driverKind: "oh-my-pi",
+      instanceId,
+      octantSessionDirectory: octant,
+      personSessionDirectory: person,
+    });
+    const title = JSON.stringify({
+      type: "title",
+      v: 1,
+      title: "Release plan",
+      updatedAt: "2026-11-01T10:00:00.000Z",
+      pad: "",
+    });
+    const lines = [
+      title,
+      JSON.stringify({
+        type: "session",
+        version: 3,
+        id: "mine",
+        cwd: root,
+        additionalDirectories: ["/another/project"],
+      }),
+      JSON.stringify({
+        type: "message",
+        id: "a",
+        parentId: null,
+        message: { role: "user", content: "Plan" },
+      }),
+      JSON.stringify({
+        type: "message",
+        id: "b",
+        parentId: "a",
+        message: { role: "assistant", content: "Ready" },
+      }),
+      JSON.stringify({
+        type: "message",
+        id: "c",
+        parentId: "a",
+        activeLeafId: "b",
+        message: { role: "assistant", content: "Other branch" },
+      }),
+    ];
+    const file = join(folder, "2026-11-01T10-00-00-000Z_mine.jsonl");
+    const original = lines.join("\n") + "\n";
+    writeFileSync(file, original);
+    const scope = { instanceId, projectRoot: root };
+    expect((await Effect.runPromise(session.list(scope))).sessions).toMatchObject([
+      { nativeSessionId: "mine", title: "Release plan" },
+    ]);
+    if (!session.history) throw new Error("Expected to read Oh My Pi history.");
+    const request = { ...scope, nativeSessionId: "mine" };
+    expect(await Effect.runPromise(session.history(request))).toEqual({
+      status: "read",
+      messages: [
+        { role: "person", text: "Plan" },
+        { role: "agent", text: "Ready" },
+      ],
+    });
+    const cursor = await Effect.runPromise(
+      session.adopt({ ...request, sessionId, mode: "code", modelId }),
+    );
+    expect(cursor).toMatchObject({ driverKind: "oh-my-pi", value: sessionId });
+    expect((await Effect.runPromise(session.list(scope))).sessions).toEqual([]);
+    expect(piSessionLastEntryId(octant, String(sessionId))).toBe("c");
+    expect(
+      forkPiSession({
+        octantSessionDirectory: octant,
+        sourceSessionId: sessionId,
+        sessionId: otherSessionId,
+        anchor: "a",
+        projectRoot: root,
+      }),
+    ).toBe("forked");
+    const copy = readFileSync(
+      join(octant, "2026-11-01T10-00-00-000Z_" + otherSessionId + ".jsonl"),
+      "utf8",
+    );
+    expect(copy.split("\n")[0]).toEqual(title);
+    expect(readPiSessionHeader(copy)).toMatchObject({ cwd: root, id: otherSessionId });
+    expect(readPiSessionHeader(copy)).not.toHaveProperty("additionalDirectories");
+    expect(copy.split("\n").slice(2)).toEqual([lines[2], ""]);
+    expect(readFileSync(file, "utf8")).toEqual(original);
+  });
+
+  it("checks the session header against the folder even in an explicit flat directory", async () => {
+    const { person, octant } = piSessions();
+    mkdirSync(person);
+    const file = join(person, "2026-11-01T10-00-00-000Z_mine.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "session", id: "mine", cwd: projectRoot }) + "\n");
+    vi.stubEnv("PI_CODING_AGENT_SESSION_DIR", person);
+    try {
+      const session = makePiNativeSessions({
+        driverKind: "oh-my-pi",
+        instanceId,
+        octantSessionDirectory: octant,
+      });
+      expect(
+        (await Effect.runPromise(session.list({ instanceId, projectRoot }))).sessions,
+      ).toMatchObject([{ nativeSessionId: "mine" }]);
+      expect(
+        (await Effect.runPromise(session.list({ instanceId, projectRoot: "/other" }))).sessions,
+      ).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("looks for native sessions in the chosen Oh My Pi profile", () => {
+    const home = mkdtempSync(join(tmpdir(), "octant-omp-home-"));
+    expect(
+      ohMyPiPersonSessionDirectory({
+        HOME: home,
+        OMP_PROFILE: "work",
+        PI_CODING_AGENT_DIR: "other",
+      }),
+    ).toEqual(join(home, ".omp", "profiles", "work", "agent", "sessions"));
+    expect(ohMyPiPersonSessionDirectory({ HOME: home })).toEqual(
+      join(home, ".omp", "agent", "sessions"),
+    );
+  });
+});
 
 describe("Pi native sessions", () => {
   it("offers the person's own Pi sessions in this folder, newest first and named, and none from another folder", async () => {

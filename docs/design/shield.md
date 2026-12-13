@@ -14,8 +14,8 @@ approval prompts
 that would otherwise go to the person, for every runtime that routes
 approvals through Octant: Octant Harness, Claude Code (`canUseTool`), Codex
 (app-server approval requests), OpenCode (`permission.asked`), ACP agents
-(`session/request_permission`, Mistral Vibe included), and Pi (through its
-extension). It is the model-reviewed approval reviewer first planned for the
+(`session/request_permission`, Mistral Vibe included), Pi and Oh My Pi
+(through Octant's extension in each runtime). It is the model-reviewed approval reviewer first planned for the
 harness, extended to every runtime. Shield has two parts that never share
 input: the Watcher reads outside content and the Judge answers approvals.
 

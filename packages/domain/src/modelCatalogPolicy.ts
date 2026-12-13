@@ -100,6 +100,7 @@ const nativeToolRuntimeDrivers: ReadonlySet<ProviderDriverKind> = new Set([
   "claude",
   "opencode",
   "pi",
+  "oh-my-pi",
   ...ACP_AGENT_KINDS,
   "acp-agent",
 ]);
@@ -265,6 +266,7 @@ function binaryOf(instance: ProviderInstance): string | undefined {
     case "opencode-cli":
     case "codex-cli":
     case "pi-rpc":
+    case "oh-my-pi-rpc":
     case "claude-agent-sdk":
       return instance.configuration.binaryPath;
     case "acp-agent":

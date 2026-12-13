@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { decodeProviderInstanceId } from "@octant/contracts";
 import { makeOhMyPiDriver } from "./ohMyPiDriver";
-import type { OhMyPiProcessPort } from "./ohMyPiProcess";
+import type { PiProcessPort } from "./piProcess";
 import type { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000480");
 
 describe("Oh My Pi driver probe", () => {
-  it("reports discovered models without claiming the provider can run a turn", async () => {
+  it("offers checked models for sessions and preserves their image support", async () => {
     const request = vi
       .fn()
       .mockResolvedValueOnce({
@@ -21,6 +21,7 @@ describe("Oh My Pi driver probe", () => {
               id: "gpt-test",
               name: "GPT Test",
               provider: "openai",
+              input: ["text", "image"],
               reasoning: true,
               contextWindow: 128000,
             },
@@ -32,14 +33,14 @@ describe("Oh My Pi driver probe", () => {
         command: "get_state",
         success: true,
         data: { sessionId: "probe", isStreaming: false },
-      });
-    const processPort: OhMyPiProcessPort = {
-      startProbe: (input) => {
+      })
+      .mockResolvedValueOnce({ data: { commands: [] } });
+    const processPort: PiProcessPort = {
+      start: (input) => {
         startInput = input;
         return Effect.succeed({
-          version: "17.2.1",
-          protocolVersion: 1,
-          supportedProtocolVersions: [1, 2],
+          version: "19.5.1",
+          root: input.root,
           pid: 123,
           rpc: {
             request,
@@ -53,15 +54,16 @@ describe("Oh My Pi driver probe", () => {
         });
       },
     };
-    let startInput: Parameters<OhMyPiProcessPort["startProbe"]>[0] | undefined;
+    let startInput: Parameters<PiProcessPort["start"]>[0] | undefined;
     const runtimeRegistry = {
-      setObservedState: vi.fn(),
+      trackProcess: vi.fn(async () => undefined),
+      setObservedState: vi.fn((state) => state),
     } as unknown as ProviderRuntimeRegistry;
     const driver = makeOhMyPiDriver({
       instanceId,
       binaryPath: "/Users/example/.bun/bin/omp",
       managedHome: "/tmp/octant-omp",
-      supportedVersion: "17.2.1",
+      supportedVersion: "19.5.1",
       process: processPort,
       runtimeRegistry,
       clock: () => "2026-08-01T00:00:00.000Z",
@@ -70,27 +72,22 @@ describe("Oh My Pi driver probe", () => {
     const result = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
     expect(result).toMatchObject({
       instanceId,
-      readiness: "unavailable",
-      detectedVersion: "17.2.1",
-      models: [expect.objectContaining({ id: "openai/gpt-test" })],
-      message: expect.stringMatching(/turn/i),
+      readiness: "ready",
+      capabilities: {
+        streaming: "supported",
+        resume: "supported",
+        approvals: "supported",
+        usage: "supported",
+        nativeAttachments: "supported",
+        sessionRollback: "supported",
+        appManagedTools: "unsupported",
+      },
+      models: [{ id: "openai/gpt-test", inputModalities: expect.arrayContaining(["image"]) }],
     });
-    expect(request.mock.calls.map((call) => call[0])).toEqual([
-      "get_available_models",
-      "get_state",
-    ]);
     expect(startInput?.onProcessStarted).toEqual(expect.any(Function));
     expect(runtimeRegistry.setObservedState).toHaveBeenCalledOnce();
-
-    const acquire = await Effect.runPromiseExit(
-      Effect.scoped(
-        driver.acquire({
-          instanceId,
-          projectRoot: "/tmp/project",
-          mode: "code",
-        }),
-      ),
-    );
-    expect(Exit.isFailure(acquire)).toBe(true);
+    expect(driver.kind).toBe("oh-my-pi");
+    expect(driver.nativeSessions).toBeDefined();
+    expect(driver.forkSession).toBeDefined();
   });
 });

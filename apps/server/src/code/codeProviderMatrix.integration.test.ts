@@ -33,7 +33,7 @@ const CODE_OUTCOMES = {
   antigravity: "complete",
   devin: "complete",
   pi: "complete",
-  "oh-my-pi": "unavailable",
+  "oh-my-pi": "complete",
   ollama: "downgraded",
   "openai-compatible": "downgraded",
   "anthropic-compatible": "downgraded",
@@ -64,7 +64,6 @@ describe("Code provider matrix", () => {
     >) {
       if (outcome === "unavailable") {
         expect([
-          "oh-my-pi",
           "openai-image",
           "gemini-native-image",
           "bfl-image",

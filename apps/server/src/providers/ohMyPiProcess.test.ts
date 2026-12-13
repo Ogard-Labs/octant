@@ -4,11 +4,12 @@ import { delimiter, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Effect, Exit } from "effect";
 import {
-  makeOhMyPiProcessLive,
-  ohMyPiProbeArguments,
-  ohMyPiProcessEnvironment,
-  sanitizeOhMyPiEnvironment,
-} from "./ohMyPiProcess";
+  makePiProcessLive,
+  piProcessEnvironment,
+  sanitizePiEnvironment,
+  type PiProcessPort,
+} from "./piProcess";
+import { ohMyPiLaunch, checkOhMyPiVersion } from "./ohMyPiLaunch";
 import type { ProcessConfinementPort } from "../process/seatbeltProfile";
 
 /**
@@ -22,16 +23,38 @@ const passthroughConfinement: ProcessConfinementPort = {
   prepare: (input) => ({ command: input.executable, args: input.args }),
 };
 
-function port(overrides: Parameters<typeof makeOhMyPiProcessLive>[0] = {}) {
-  return makeOhMyPiProcessLive({
+function port(overrides: Parameters<typeof makePiProcessLive>[0] = {}) {
+  return makePiProcessLive({
     versionProbeConfinement: passthroughConfinement,
+    confinement: {
+      prepare: (input) =>
+        Effect.succeed({
+          command: input.binaryPath,
+          args: [],
+          cwd: input.root,
+          environment: input.environment,
+        }),
+    },
     ...overrides,
   });
 }
 
+function probe(binaryPath: string, root: string): Parameters<PiProcessPort["start"]>[0] {
+  return {
+    binaryPath,
+    root,
+    piHome: root,
+    sessionDirectory: join(root, "sessions"),
+    sessionId: "probe",
+    mode: "chat",
+    executionPolicy: "approval-gated",
+    ohMyPi: { supportedVersion: "17.2.1", probe: true },
+  };
+}
+
 describe("Oh My Pi process probe", () => {
   it("prepends the binary directory and approved home bins so env-shebang runtimes resolve", () => {
-    const environment = ohMyPiProcessEnvironment(
+    const environment = piProcessEnvironment(
       "/Users/test/.bun/bin/omp",
       { HOME: "/Users/test", PATH: ["/usr/bin", "/bin"].join(delimiter) },
       "/tmp/omp-home",
@@ -50,21 +73,68 @@ describe("Oh My Pi process probe", () => {
   });
 
   it("keeps probe args fail-closed without tools/extensions/skills/session", () => {
-    expect(ohMyPiProbeArguments()).toEqual([
-      "--mode",
-      "rpc",
-      "--no-session",
-      "--no-extensions",
-      "--no-skills",
-      "--no-tools",
-      "--no-lsp",
-      "--profile",
-      "octant-oh-my-pi-probe",
-    ]);
+    const launch = ohMyPiLaunch(probe("/tmp/omp", "/tmp/home"), "/tmp/sessions", undefined, "");
+    expect(launch.args).toEqual(
+      expect.arrayContaining([
+        "--mode",
+        "rpc",
+        "--no-session",
+        "--allow-home",
+        "--no-extensions",
+        "--no-skills",
+        "--no-tools",
+        "--no-lsp",
+        "--no-context-files",
+      ]),
+    );
+    expect(launch.extension).toBeUndefined();
+  });
+
+  it.each([
+    ["plan", "read,grep,glob"],
+    ["approval-gated", "read,grep,glob,edit,write,bash"],
+  ] as const)(
+    "limits native tools under %s and resumes the verified file",
+    (executionPolicy, expected) => {
+      const input = {
+        ...probe("/tmp/omp", "/tmp/home"),
+        mode: "work" as const,
+        ohMyPi: { supportedVersion: "19.5.1", model: "a/b" },
+        executionPolicy,
+      };
+      const launch = ohMyPiLaunch(input, "/tmp/sessions", "/tmp/existing.jsonl", "");
+      expect(launch.args).toEqual(
+        expect.arrayContaining([
+          "--tools",
+          expected,
+          "--session",
+          "/tmp/existing.jsonl",
+          "--model",
+          "a/b",
+          "--trusted-extension",
+          launch.extension?.path,
+        ]),
+      );
+      expect(launch.extension?.source).toContain("ctx.ui.confirm");
+      const blocked = ohMyPiLaunch(
+        { ...input, blockedTools: expected.split(",") },
+        "/tmp/sessions",
+        undefined,
+        "",
+      );
+      expect(blocked.args).toContain("--no-tools");
+      expect(blocked.args).not.toContain("--trusted-extension");
+    },
+  );
+
+  it("accepts legacy discovery pins only on turn-capable releases", () => {
+    expect(checkOhMyPiVersion("19.5.1", "17.2.1")).toBeUndefined();
+    expect(checkOhMyPiVersion("19.5.1", "19.6.0")?.category).toBe("incompatible");
+    expect(checkOhMyPiVersion("19.5.1", "19")?.category).toBe("invalid-configuration");
   });
 
   it("sanitizes environment without leaking host secrets into the probe", () => {
-    const env = sanitizeOhMyPiEnvironment(
+    const env = sanitizePiEnvironment(
       {
         PATH: "/usr/bin",
         HOME: "/Users/someone",
@@ -75,7 +145,7 @@ describe("Oh My Pi process probe", () => {
       "/tmp/octant-omp-home",
     );
     expect(env.HOME).toBe("/tmp/octant-omp-home");
-    expect(env.OMP_HOME).toBe("/tmp/octant-omp-home");
+    expect(env.PI_CODING_AGENT_DIR).toBe("/tmp/octant-omp-home");
     expect(env).not.toHaveProperty("OPENAI_API_KEY");
     expect(env).not.toHaveProperty("OCTANT_DESKTOP_BRIDGE_SECRET");
   });
@@ -83,13 +153,7 @@ describe("Oh My Pi process probe", () => {
   it("rejects relative binaries before spawn", async () => {
     const processPort = port();
     const exit = await Effect.runPromiseExit(
-      Effect.scoped(
-        processPort.startProbe({
-          binaryPath: "omp",
-          managedHome: "/tmp/octant-omp",
-          supportedVersion: "17.2.1",
-        }),
-      ),
+      Effect.scoped(processPort.start(probe("omp", "/tmp/octant-omp"))),
     );
     expect(Exit.isFailure(exit)).toBe(true);
   });
@@ -104,15 +168,7 @@ describe("Oh My Pi process probe", () => {
     chmodSync(binaryPath, 0o755);
     try {
       const failure = await Effect.runPromise(
-        Effect.flip(
-          Effect.scoped(
-            port().startProbe({
-              binaryPath,
-              managedHome: root,
-              supportedVersion: "17.2.1",
-            }),
-          ),
-        ),
+        Effect.flip(Effect.scoped(port().start(probe(binaryPath, root)))),
       );
       expect(failure).toMatchObject({
         category: "incompatible",
@@ -120,7 +176,7 @@ describe("Oh My Pi process probe", () => {
           stage: "version-check",
           kind: "version-mismatch",
           detectedVersion: "18.0.10",
-          supportedVersion: "17.2.1",
+          supportedVersion: "19.5.1",
         },
       });
     } finally {
@@ -128,12 +184,12 @@ describe("Oh My Pi process probe", () => {
     }
   });
 
-  it("waits for ownership persistence before awaiting the ready frame", async () => {
+  it("waits for ownership persistence before handing back the process", async () => {
     const root = mkdtempSync(join(tmpdir(), "octant-omp-"));
     const binaryPath = join(root, "omp");
     writeFileSync(
       binaryPath,
-      '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then printf "17.2.1\\n"; exit 0; fi\nprintf \'{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1]}\\n\'\ncat >/dev/null\n',
+      '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then printf "omp/19.5.1\\n"; exit 0; fi\nprintf \'{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1]}\\n\'\ncat >/dev/null\n',
     );
     chmodSync(binaryPath, 0o755);
     let releaseOwnership!: () => void;
@@ -147,12 +203,10 @@ describe("Oh My Pi process probe", () => {
       Effect.scoped(
         port({
           versionTimeoutMs: 2_000,
-          readyTimeoutMs: 2_000,
+
           shutdownTimeoutMs: 100,
-        }).startProbe({
-          binaryPath,
-          managedHome: root,
-          supportedVersion: "17.2.1",
+        }).start({
+          ...probe(binaryPath, root),
           onProcessStarted: async () => {
             ownershipStarted = true;
             await ownershipReady;
@@ -174,7 +228,7 @@ describe("Oh My Pi process probe", () => {
       expect(settled).toBe(false);
       releaseOwnership();
       await expect(connectionPromise).resolves.toMatchObject({
-        protocolVersion: 1,
+        version: "19.5.1",
       });
     } finally {
       releaseOwnership();
@@ -228,7 +282,7 @@ describe("Oh My Pi process probe", () => {
         binaryPath,
         [
           "#!/bin/sh",
-          'if [ "${1:-}" = "--version" ]; then printf "17.2.1\\n"; exit 0; fi',
+          'if [ "${1:-}" = "--version" ]; then printf "omp/19.5.1\\n"; exit 0; fi',
           `exec ${quote(process.execPath)} ${quote(leaderScriptPath)} ${quote(descendantPidPath)}`,
           "",
         ].join("\n"),
@@ -253,18 +307,22 @@ describe("Oh My Pi process probe", () => {
       try {
         const connection = await Effect.runPromise(
           Effect.scoped(
-            port({
-              versionTimeoutMs: 2_000,
-              readyTimeoutMs: 2_000,
-              shutdownTimeoutMs: 100,
-            }).startProbe({
-              binaryPath,
-              managedHome: root,
-              supportedVersion: "17.2.1",
+            Effect.gen(function* () {
+              const result = yield* port({
+                versionTimeoutMs: 2_000,
+
+                shutdownTimeoutMs: 100,
+              }).start(probe(binaryPath, root));
+              yield* Effect.promise(() =>
+                vi.waitFor(() => expect(readFileSync(descendantPidPath, "utf8")).toMatch(/^\d+/), {
+                  timeout: 5000,
+                }),
+              );
+              return result;
             }),
           ),
         );
-        expect(connection.protocolVersion).toBe(1);
+        expect(connection.version).toBe("19.5.1");
         descendantPid = Number(readFileSync(descendantPidPath, "utf8").trim());
         expect(Number.isInteger(descendantPid) && descendantPid > 0).toBe(true);
         const targetPid = descendantPid;

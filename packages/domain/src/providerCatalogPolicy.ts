@@ -117,8 +117,7 @@ export interface ProviderCatalogState {
  * What a driver can do in each mode, mirroring the gates the host applies to
  * a send: agent runtimes carry Work and Code tools for the models their
  * connection check reports, Octant Harness endpoints only for models a person
- * verified (Ollama included), and Oh My Pi lists models but refuses to start a
- * session.
+ * verified (Ollama included).
  */
 export function providerCatalogCapabilities(
   driverKind: ProviderDriverKind,

@@ -142,6 +142,7 @@ export function fullAccessSandboxSupported(driverKind: ProviderDriverKind): bool
     driverKind === "codex" ||
     driverKind === "claude" ||
     driverKind === "pi" ||
+    driverKind === "oh-my-pi" ||
     driverKind === "opencode" ||
     isAcpAgentKind(driverKind) ||
     driverKind === "acp-agent" ||
@@ -227,6 +228,7 @@ function windowsStrictRuntimeLabel(driverKind: ProviderDriverKind | undefined): 
   if (driverKind === "claude") return "Claude Code";
   if (driverKind === "opencode") return "OpenCode";
   if (driverKind === "pi") return "Pi";
+  if (driverKind === "oh-my-pi") return "Oh My Pi";
   if (driverKind === "acp-agent" || isAcpAgentKind(driverKind)) return "ACP agents";
   if (isNativeHarnessDriverKind(driverKind)) return "Octant Harness";
   return "This runtime";
@@ -715,7 +717,8 @@ export function shieldRoutesApprovals(driverKind: ProviderDriverKind): boolean {
     driverKind === "claude" ||
     driverKind === "codex" ||
     driverKind === "opencode" ||
-    driverKind === "pi"
+    driverKind === "pi" ||
+    driverKind === "oh-my-pi"
   );
 }
 

@@ -145,7 +145,7 @@ mechanisms are:
     own apps (maintainer decision, 2026-10-31). Per runtime: Claude Code
     runs `permissionMode: "bypassPermissions"`; Codex runs
     `danger-full-access` with approval policy `never`; OpenCode, ACP agents
-    (Mistral Vibe included), Pi, and the Octant Harness run without Octant's
+    (Mistral Vibe included), Pi, Oh My Pi and the Octant Harness run without Octant's
     OS sandbox, and Octant answers each of their approval requests allow.
     The network is open. No class still prompts at this level, irreversible
     actions and publishing to an outside target included, apart from the
@@ -289,9 +289,9 @@ mechanisms are:
       both its process and command sandbox resolve guarded egress when Network
       limits are on. The admitted session keeps this choice until it ends,
       including when resumed. Plan and credential confirmation are unchanged.
-      Pi launches inside the wall Accept edits has (writes held to the
+      Pi and Oh My Pi launch inside the wall Accept edits has (writes held to the
       Project and its extra folders, shell allowed, guarded network and
-      server access) with its approvals still off and its Full access tools,
+      server access) with approvals still off and their Full access tools,
       so nothing prompts (`piWallPolicy`); a runtime started open never
       serves a sandboxed session, nor the reverse. Verified by a process test
       that the sandboxed launch is wrapped and the open one is not; a real
@@ -473,7 +473,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     | Codex, Plan                                           | Native read-only, restated on every turn/resume                                                                               | Read-only Octant profile                                                                               | Native Plan allowed; Strict refused                       |
     | Claude, Ask first / Accept edits / Auto / Full access | Person's native sandbox settings; no custom policy activation                                                                 | Configured native command sandbox, file-tool gate and owned CLI lifetime; every escape asks the person | Ordinary native launch allowed; Strict refused            |
     | Claude, Plan                                          | Read-only Plan boundary, provider-native on Windows                                                                           | Outer read-only wall; no escape                                                                        | Native Plan allowed; Strict refused                       |
-    | OpenCode / Pi / ACP                                   | Work and Code: the provider's own approvals, no Octant sandbox, as on Windows; Chat and Plan: Octant's sandbox on macOS/Linux | Supported outer wall and inherited descendant scope; named route refusals                              | Ordinary guarded/native approvals allowed; Strict refused |
+    | OpenCode / Pi / Oh My Pi / ACP                        | Work and Code: the provider's own approvals, no Octant sandbox, as on Windows; Chat and Plan: Octant's sandbox on macOS/Linux | Supported outer wall and inherited descendant scope; named route refusals                              | Ordinary guarded/native approvals allowed; Strict refused |
     | Full access, other providers                          | No added custom enforcement or asks                                                                                           | Supported Strict boundary and its required asks                                                        | Native Full access allowed; Strict refused                |
     | Chat                                                  | No filesystem or shell                                                                                                        | No filesystem or shell                                                                                 | Same tool boundary                                        |
 
@@ -1223,7 +1223,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Opt-in extras.** A per-person list of provider tools to block, and in
     Strict a notice saying what Strict withheld. Built: Settings ›
     Permissions › Blocked tools holds the list, empty by default, per
-    provider (Claude Code, Codex, OpenCode, Pi: the providers with a way to
+    provider (Claude Code, Codex, OpenCode, Pi and Oh My Pi: the providers with a way to
     keep a named tool from their runtime) and per tool, by the runtime's own
     name or `server__tool` for a tool of the provider's own MCP server. Each
     change is journaled (`blocked-tools.tool-set@1`) and is the person's act
@@ -1237,7 +1237,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     session rules and its 2.x process configuration; Codex switches off its
     shell, image view or web search, or names the tool in that MCP server's
     `disabled_tools`; Pi leaves it out of its tool list and its approval
-    bridge refuses it before any other rule. Codex has no switch for its
+    bridge refuses it before any other rule. Oh My Pi omits blocked native and host tools and verifies the live list. Codex has no switch for its
     other built-ins, so Settings refuses those names and a launch that
     carries one fails rather than run it. Each Strict launch journals what
     Strict kept for it (`strictKept` on a Code turn's

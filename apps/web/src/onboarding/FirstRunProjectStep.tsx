@@ -58,6 +58,7 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   codex: "Codex",
   opencode: "OpenCode",
   pi: "Pi",
+  "oh-my-pi": "Oh My Pi",
 };
 
 type ScanState =

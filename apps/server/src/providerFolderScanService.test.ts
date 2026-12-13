@@ -656,6 +656,55 @@ describe("ProviderFolderScanService", () => {
     expect(result.groups[2]?.providers).toEqual(["pi"]);
   });
 
+  it.each(["default", "profile", "shared", "flat"])(
+    "discovers Oh My Pi's %s sessions without attributing Pi sessions twice",
+    async (layout) => {
+      const home = makeTempDir("octant-omp-folders-");
+      const cwd = join(home, "code", "widget");
+      createGitRepo(cwd);
+      const env: NodeJS.ProcessEnv = {};
+      let root = join(home, ".omp", "agent", "sessions");
+      if (layout === "profile") {
+        env.OMP_PROFILE = "work";
+        root = join(home, ".omp", "profiles", "work", "agent", "sessions");
+      } else if (layout === "shared") {
+        env.PI_CODING_AGENT_DIR = join(home, "shared");
+        root = join(env.PI_CODING_AGENT_DIR, "sessions");
+      } else if (layout === "flat") {
+        root = join(home, "custom-sessions");
+        env.PI_CODING_AGENT_SESSION_DIR = root;
+      }
+      const piRoot =
+        layout === "shared" || layout === "flat" ? root : join(home, ".pi", "agent", "sessions");
+      writePiSession(piRoot, cwd, "pi-1", "2026-11-21T08:00:00.000Z");
+      const dir = layout === "flat" ? root : join(root, "-code-widget");
+      mkdirSync(dir, { recursive: true });
+      const title = JSON.stringify({ type: "title", v: 1, title: "Private title" });
+      const header = JSON.stringify({ type: "session", id: "omp-1", cwd });
+      writeFileSync(join(dir, "2026-11-21T09-00-00_omp-1.jsonl"), [title, header, ""].join("\n"));
+
+      const receipts = new BindingReceiptStore();
+      const scanner = new ProviderFolderScanService({
+        homeDirectory: home,
+        env,
+        discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
+        readProviderInstances: () => [],
+        readActiveCodeProjects: () => [],
+        isHostStrict: () => false,
+        bindingReceiptStore: receipts,
+        projectRootPort: new ProjectRootPort(),
+        projectService: createFakeProjectService(receipts).service,
+      });
+      const result = await scanner.scan(decodeWindowId(randomUUID()));
+      expect(result).toMatchObject({
+        status: "ready",
+        stoppedEarly: false,
+        groups: [{ label: "widget", providers: ["pi", "oh-my-pi"], sessionCount: 2 }],
+      });
+      expect(JSON.stringify(result)).not.toContain("Private title");
+    },
+  );
+
   it("refuses importing plain non-Git folders when Code requires Git and allows them when Git is optional", async () => {
     const home = makeTempDir("octant-plain-git-");
     const plainDir = join(home, "notes");

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { ProviderExecutionPolicy, ProviderToolDefinition } from "@octant/contracts";
 import { Effect } from "effect";
+import { openSqlite } from "../persistence/sqlitePort";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_STRICT_CHAT_REFUSAL,
@@ -96,6 +97,113 @@ describe("Pi process boundary", () => {
       ].join(delimiter),
     );
   });
+
+  it("keeps Plan on the selected tools and picks up a later Oh My Pi sign-in", async () => {
+    const { base, root, home, binary, sandbox } = fixture();
+    const credentialPath = join(base, "agent.db");
+    mkdirSync(join(base, "skills"));
+    mkdirSync(join(base, "prompts"));
+    writeFileSync(join(base, "AGENTS.md"), "Project guidance");
+    mkdirSync(join(base, "extensions"));
+    writeFileSync(join(base, "extensions", "local.ts"), "export default function run() {}");
+    const confinement = makePiConfinementLive({
+      platform: "darwin",
+      sandboxPath: sandbox,
+      ownSetupPath: base,
+    });
+    const launch = () =>
+      Effect.runPromise(
+        confinement.prepare({
+          binaryPath: binary,
+          root,
+          piHome: home,
+          sessionDirectory: join(home, "sessions"),
+          sessionId: "plan",
+          ohMyPi: { supportedVersion: "19.5.1" },
+          mode: "work",
+          executionPolicy: "plan",
+          environment: { PI_CODING_AGENT_DIR: home },
+        }),
+      );
+    const before = await launch();
+    expect(before.environment.PI_AUTO_QA).toBe("0");
+    expect(before.args).toContain("read,grep,glob");
+    expect(before.args).toContain("--skill");
+    expect(before.args).toContain(join(base, "skills"));
+    expect(before.args).not.toContain(join(base, "extensions", "local.ts"));
+    const anonymous = String(before.environment.PI_CODING_AGENT_DIR);
+    expect(realpathSync(join(anonymous, "prompts"))).toBe(join(base, "prompts"));
+    expect(readFileSync(join(anonymous, "AGENTS.md"), "utf8")).toBe("Project guidance");
+    writeFileSync(join(anonymous, "agent.db"), "anonymous");
+    writeFileSync(credentialPath, "signed-in");
+    const after = await launch();
+    const linked = join(String(after.environment.PI_CODING_AGENT_DIR), "agent.db");
+    expect(realpathSync(linked)).toBe(realpathSync(credentialPath));
+    expect(readFileSync(join(anonymous, "agent.db"), "utf8")).toBe("anonymous");
+  });
+
+  it.each(["linux", "win32"] as const)(
+    "keeps one SQLite account and its sidecars across Oh My Pi launches on %s",
+    async (platform) => {
+      const f = fixture();
+      const ownSetupPath = join(f.base, "personal");
+      mkdirSync(ownSetupPath);
+      const account = join(ownSetupPath, "agent.db");
+      const original = openSqlite(account);
+      original.exec("CREATE TABLE fixture(value INTEGER)");
+      original.close();
+      expect(existsSync(account + "-wal")).toBe(false);
+      const port = makePiConfinementLive({
+        platform,
+        ownSetupPath,
+        sandboxPath: f.bwrap,
+        temporaryDirectory: join(f.base, "runtime"),
+      });
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const scope = yield* Effect.scope;
+            const launch = yield* port.prepare({
+              processScope: scope,
+              binaryPath: f.binary,
+              root: f.root,
+              piHome: f.home,
+              sessionDirectory: join(f.home, "sessions"),
+              sessionId: "signed",
+              mode: "code",
+              executionPolicy: platform === "linux" ? "approval-gated" : "plan",
+              strict: platform === "linux",
+              ohMyPi: { supportedVersion: "19.5.1" },
+              environment: { PI_CODING_AGENT_DIR: f.home },
+            });
+            const selected = join(String(launch.environment.PI_CODING_AGENT_DIR), "agent.db");
+            if (platform === "win32") {
+              expect(selected).toBe(account);
+              expect(existsSync(join(f.home, "agent.db"))).toBe(false);
+            } else {
+              expect(realpathSync(selected)).toBe(account);
+              const mounts = launch.args.filter((_, i) => launch.args[i - 1] === "--bind");
+              expect(mounts).toEqual(
+                expect.arrayContaining([account, account + "-wal", account + "-shm"]),
+              );
+              expect(mounts).not.toContain(ownSetupPath);
+              const peer = openSqlite(account);
+              peer.exec("INSERT INTO fixture VALUES (1)");
+              peer.close();
+              expect(existsSync(account + "-wal")).toBe(true);
+              expect(existsSync(account + "-shm")).toBe(true);
+            }
+            expect(launch.args).toContain(join(f.home, "sessions"));
+          }),
+        ),
+      );
+      // After shutdown the last writer can remove the sidecars again.
+      const finalWriter = openSqlite(account);
+      finalWriter.close();
+      expect(existsSync(account + "-wal")).toBe(false);
+      expect(existsSync(account + "-shm")).toBe(false);
+    },
+  );
 
   it("gives a Pi process only the credentials its model provider reads", () => {
     const host = {
@@ -502,10 +610,14 @@ describe("Pi process boundary", () => {
           strict: false,
           environment: {},
           nativePromptPrediction: true,
+          ...(runtime === "oh-my-pi" ? { ohMyPi: { supportedVersion: "19.5.1" } } : {}),
         }),
       );
       const path = launch.args.find((value) => value.includes("octant-predict-"));
       if (path === undefined) throw new Error("Expected the prompt prediction extension");
+      expect(launch.args[launch.args.indexOf(path) - 1]).toBe(
+        runtime === "oh-my-pi" ? "--trusted-extension" : "--extension",
+      );
       const source = readFileSync(path, "utf8");
       const hooks = new Map<string, (event: object, ctx: object) => void>();
       new Function(

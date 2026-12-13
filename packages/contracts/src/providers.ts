@@ -637,6 +637,9 @@ export const PiProviderConfiguration = Schema.Struct({
 });
 export type PiProviderConfiguration = typeof PiProviderConfiguration.Type;
 
+/** The first reviewed RPC dialect with explicit session identity and prompt settlement. */
+export const OH_MY_PI_MINIMUM_VERSION = "19.5.1";
+
 export const OhMyPiProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("oh-my-pi-rpc"),
   binaryPath: AbsoluteBinaryPath,
@@ -2346,7 +2349,7 @@ export type ProviderRefusalReason = typeof ProviderRefusalReason.Type;
  *   it starts.
  * - `session-mcp-bridge`: a loopback HTTP MCP server registered with one
  *   session.
- * - `session-tool-bridge`: a loopback bridge the runtime's own extension calls
+ * - `session-tool-bridge`: a bridge scoped to the active session
  *   for one session.
  */
 export const ProviderToolTransport = Schema.Literals([

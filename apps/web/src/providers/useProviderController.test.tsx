@@ -118,7 +118,7 @@ describe("useProviderController", () => {
     expect(JSON.stringify(vi.mocked(api.execute).mock.calls)).not.toMatch(/apiKey|oauthToken/);
   });
 
-  it("creates Oh My Pi through a strict non-secret RPC configuration with pinned version", async () => {
+  it("creates Oh My Pi through a provider-owned RPC configuration with the supported release floor", async () => {
     const api = client();
     vi.mocked(api.execute).mockImplementationOnce(async (command) => ({
       kind: "provider-created",
@@ -140,7 +140,7 @@ describe("useProviderController", () => {
         configuration: {
           kind: "oh-my-pi-rpc",
           binaryPath: "/Users/example/.bun/bin/omp",
-          supportedVersion: "17.2.1",
+          supportedVersion: "19.5.1",
         },
       }),
     );

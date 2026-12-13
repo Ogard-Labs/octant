@@ -618,9 +618,10 @@ describe("hasWorkToolAuthority", () => {
     expect(hasWorkToolAuthority("grok", runtimeModel)).toBe(true);
   });
 
-  it("rejects probe-only Oh My Pi models without an executable turn runtime", () => {
+  it("admits Oh My Pi models through the same Work authority as Pi", () => {
     const runtimeModel = model({ id: "runtime", displayName: "Runtime model" });
-    expect(hasWorkToolAuthority("oh-my-pi", runtimeModel)).toBe(false);
+    expect(hasWorkToolAuthority("oh-my-pi", runtimeModel)).toBe(true);
+    expect(hasWorkToolAuthority("pi", runtimeModel)).toBe(true);
   });
 
   it("admits only explicitly verified Azure Foundry deployments", () => {

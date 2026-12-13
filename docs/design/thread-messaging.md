@@ -629,7 +629,8 @@ worker thread under the rules in
   reaches the provider on the transport that runtime already uses for every
   app-managed tool: an in-process MCP server for Claude, dynamic tools for
   Codex, a loopback MCP bridge for ACP agents and OpenCode, a loopback
-  custom-tool bridge for Pi, and function calling for direct endpoints. A thread whose runtime carries no
+  custom-tool bridge for Pi, session RPC for Oh My Pi, and function calling
+  for direct endpoints. A thread whose runtime carries no
   app-managed tools (OpenCode without Octant's isolated
   configuration, an ACP agent that does not take the bridge, a direct-endpoint
   or Ollama model nobody verified for tools) is offered none, this one included. Child

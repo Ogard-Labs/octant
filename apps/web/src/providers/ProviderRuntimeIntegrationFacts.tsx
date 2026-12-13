@@ -73,7 +73,7 @@ const TRANSPORT_LABELS: Readonly<Record<ProviderToolTransport, string>> = {
   "sdk-tool-server": "a tool server inside the SDK connection",
   "app-server-dynamic-tools": "dynamic tools on the app-server thread",
   "session-mcp-bridge": "a loopback MCP server registered for each session",
-  "session-tool-bridge": "a loopback bridge the runtime’s extension calls for each session",
+  "session-tool-bridge": "a tool bridge for each session",
 };
 
 const UNAVAILABLE_REASONS: Readonly<Record<ProviderToolsUnavailableReason, string>> = {
