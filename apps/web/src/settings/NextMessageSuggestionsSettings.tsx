@@ -39,8 +39,8 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="“Prefer provider” can use an extra request from your Claude Code or Codex plan."
-        more="In reply works with every provider and is the fallback. Tab or Right Arrow fills your draft without sending. Escape hides the suggestion."
+        description="“Prefer provider” may use an extra request that counts toward your plan or API usage."
+        more="In reply works with every provider and stays available as a fallback. Use Alt or Option with Up or Down to switch suggestions. Tab or Right Arrow fills your draft without sending. Escape hides the suggestions."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"

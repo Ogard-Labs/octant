@@ -10925,7 +10925,8 @@ describe("CodeOperationRuntime", () => {
   it.each([
     ["Test /private/exact again", undefined],
     ["Use apricot", undefined],
-    ["Test again", "Test again"],
+    ["Test again", ["Test again"]],
+    [["Use apricot", "Retest", "Print /private/exact", "Continue"], ["Retest"]],
   ] as const)(
     "filters a native Code prediction before recording it (%s)",
     async (guess, expected) => {
@@ -10962,7 +10963,7 @@ describe("CodeOperationRuntime", () => {
         );
         await vi.waitFor(() =>
           expect(turnCompleted).toHaveBeenCalledWith(
-            expect.objectContaining({ text: "Done.", nativeNextMessage: expected }),
+            expect.objectContaining({ text: "Done.", nativeNextMessages: expected }),
           ),
         );
         expect(predictNextMessage).toHaveBeenCalledOnce();

@@ -78,6 +78,14 @@ async function failureOf(effect: Effect.Effect<unknown, ProviderFailure>) {
 }
 
 describe("sendResponsesTurn", () => {
+  it("bounds the output of a suggestion request without retaining the response", async () => {
+    const fetch = vi.fn(async () =>
+      sse(created(10), completed(20, { input_tokens: 3, output_tokens: 2, total_tokens: 5 })),
+    );
+    await Effect.runPromise(sendResponsesTurn(input(fetch, { maxOutputTokens: 96 })));
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({ max_output_tokens: 96, store: false });
+  });
   it("disables provider storage and sends only normalized complete local history", async () => {
     const fetch = vi.fn(async () =>
       sse(created(10), completed(20, { input_tokens: 3, output_tokens: 2, total_tokens: 5 })),

@@ -4088,6 +4088,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 onPaste={(event) => {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
+                aria-description={suggestionInput.hint}
+                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}

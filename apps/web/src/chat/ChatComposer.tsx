@@ -732,6 +732,8 @@ export function ChatComposer(props: ChatComposerProps) {
       onKeyDown={onDraftKeyDown}
       onKeyUp={onDraftKeyUp}
       onPaste={onDraftPaste}
+      aria-description={suggestionInput.hint}
+      title={suggestionInput.hint}
       data-suggested={suggestionInput.suggested ? "true" : undefined}
       placeholder={suggestionInput.placeholder}
       ref={messageRef}

@@ -1141,6 +1141,12 @@ the full list.
 
 ## Suggested follow-ups
 
+When the empty composer has several predicted messages, it shows the current
+position and up to three choices in rank order, one at a time. Alt or Option
+with Down or Up cycles forward or backward. Tab or Right Arrow copies only the
+chosen text. Escape hides the set for this reply in this pane. These shortcuts
+yield to composition, open pickers and typed drafts.
+
 A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
 Each card is the radius-md bordered card on the surface fill: a small meta line
@@ -1233,8 +1239,8 @@ step here" suggestion marks it used. Escape hides the placeholder for this
 reply in the current pane and leaves the action cards alone. The prediction
 leads when there are both, because it is written as the person would type it.
 It has no card and leaves the composer once the person sends anything.
-Open pickers take precedence. With text in the draft, a modifier held, or an
-input method composing, the keys keep their ordinary meaning. Settings ›
+Open pickers take precedence. With text in the draft or an input method composing, the keys keep their
+ordinary meaning. Only Alt or Option with Up or Down cycles through choices. Settings ›
 General › Composer turns this off everywhere or per mode
 ([Settings](settings.md)). When off, the composer says "Reply…" and the
 suggestion cards stay.
@@ -2403,7 +2409,8 @@ thread's authority, level or Done.
   said nothing to someone who did not. When the latest reply predicted the
   person's next message, or suggested a next message for this thread, the
   empty composer shows it instead. Tab or Right Arrow takes it, Escape
-  hides it, and none of those keys sends. The prediction leads and is gone
+  hides it, and none of those keys sends. When several predictions are available,
+  Alt or Option with Up or Down cycles through them. The set is gone
   once the person sends anything. Turning off Suggest my next message
   removes both offers from the placeholder. A start screen's composer asks "Ask anything…" in every mode, because a
   first-time person has not started a conversation to reply to. Neither

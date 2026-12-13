@@ -110,7 +110,7 @@ export type WorkTurnRuntimeOutcome =
       readonly kind: "completed";
       readonly response: string;
       readonly outputLimited?: true;
-      readonly nativeNextMessage?: string | undefined;
+      readonly nativeNextMessages?: readonly string[] | undefined;
     }
   | { readonly kind: "cancelled" }
   | { readonly kind: "waiting"; readonly failure: WorkTurnFailure }
@@ -1289,10 +1289,10 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       const prediction = input.prediction;
       if (outcome.kind !== "completed" || outcome.outputLimited || prediction === undefined)
         return outcome;
-      const nativeNextMessage = yield* Effect.promise(() =>
+      const nativeNextMessages = yield* Effect.promise(() =>
         prediction.read(connection, input.providerSessionId),
       );
-      return { ...outcome, nativeNextMessage };
+      return { ...outcome, nativeNextMessages };
     });
   }
 }

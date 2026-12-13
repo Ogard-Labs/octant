@@ -46,6 +46,7 @@ import {
 } from "./piProcess";
 import { forkPiSession, makePiNativeSessions, piSessionLastEntryId } from "./piNativeSessions";
 import { PiRpcFailure, type PiRpcEvent, type PiRpcResponse } from "./piRpcClient";
+import { PiPromptPrediction } from "./piPromptPrediction";
 import { outputStopReason } from "./outputStopReason";
 import { providerApprovalCall } from "./providerApprovalCall";
 import { releaseAtLeast } from "./acpProfiles";
@@ -127,6 +128,7 @@ interface PiRuntime {
 }
 
 interface SessionState {
+  readonly prediction?: PiPromptPrediction;
   readonly sessionId: ProviderSessionId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly modelId: string;
@@ -268,6 +270,49 @@ function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Readonly<Record<string, unknown>>)
     : undefined;
+}
+
+/** The completion API and streamed assistant messages use the same token counts. */
+function piUsage(value: unknown, previous?: SessionState["usage"]) {
+  const usage = record(value);
+  if (!usage) return;
+  const { input, output, cacheRead: read, cacheWrite: write } = usage;
+  if (
+    typeof input !== "number" ||
+    typeof output !== "number" ||
+    typeof read !== "number" ||
+    typeof write !== "number" ||
+    ![input, output, read, write].every((n) => Number.isSafeInteger(n) && n >= 0)
+  )
+    return;
+  const inputTokens = (previous?.inputTokens ?? 0) + input + read + write;
+  const outputTokens = (previous?.outputTokens ?? 0) + output;
+  const cacheReadInputTokens = (previous?.cacheReadInputTokens ?? 0) + read;
+  const cacheWriteInputTokens = (previous?.cacheWriteInputTokens ?? 0) + write;
+  const contextTokens = input + read + write + output;
+  if (
+    ![inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens, contextTokens].every(
+      Number.isSafeInteger,
+    )
+  ) {
+    return;
+  }
+  const cost = record(usage.cost)?.total;
+  const costUsd =
+    typeof cost === "number" &&
+    Number.isFinite(cost) &&
+    cost >= 0 &&
+    (previous === undefined || previous.costUsd !== undefined)
+      ? (previous?.costUsd ?? 0) + cost
+      : undefined;
+  return {
+    inputTokens,
+    outputTokens,
+    cacheReadInputTokens,
+    cacheWriteInputTokens,
+    contextTokens,
+    ...(costUsd !== undefined && Number.isFinite(costUsd) ? { costUsd } : {}),
+  };
 }
 
 function bounded(value: unknown, maximum = 1024): string | undefined {
@@ -611,6 +656,7 @@ function makeConnection(
     const closeState = async (state: SessionState) => {
       if (state.closed) return;
       state.closed = true;
+      state.prediction?.close();
       state.removeEvent();
       for (const approval of state.approvals.values()) {
         await state.client.respondToUi(approval.uiId, { confirmed: false }).catch(() => undefined);
@@ -722,65 +768,9 @@ function makeConnection(
           typeof message.stopReason === "string" ? message.stopReason : undefined,
         );
         if (stop !== undefined) state.outputStopReason = stop;
-        if (usage === undefined) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const counts = [usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
-        if (
-          !counts.every(
-            (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0,
-          )
-        ) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const input = usage.input;
-        const output = usage.output;
-        const read = usage.cacheRead;
-        const write = usage.cacheWrite;
-        if (
-          typeof input !== "number" ||
-          typeof output !== "number" ||
-          typeof read !== "number" ||
-          typeof write !== "number"
-        )
-          return;
-        const previous = state.usage;
-        const inputTokens = (previous?.inputTokens ?? 0) + input + read + write;
-        const outputTokens = (previous?.outputTokens ?? 0) + output;
-        const cacheReadInputTokens = (previous?.cacheReadInputTokens ?? 0) + read;
-        const cacheWriteInputTokens = (previous?.cacheWriteInputTokens ?? 0) + write;
-        const contextTokens = input + read + write + output;
-        if (
-          ![
-            inputTokens,
-            outputTokens,
-            cacheReadInputTokens,
-            cacheWriteInputTokens,
-            contextTokens,
-          ].every(Number.isSafeInteger)
-        ) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const cost = record(usage.cost)?.total;
-        const costUsd =
-          typeof cost === "number" &&
-          Number.isFinite(cost) &&
-          cost >= 0 &&
-          (previous === undefined || previous.costUsd !== undefined)
-            ? (previous?.costUsd ?? 0) + cost
-            : undefined;
-        state.usage = {
-          kind: "usage",
-          inputTokens,
-          outputTokens,
-          cacheReadInputTokens,
-          cacheWriteInputTokens,
-          contextTokens,
-          ...(costUsd !== undefined && Number.isFinite(costUsd) ? { costUsd } : {}),
-        };
+        const total = piUsage(usage, state.usage);
+        if (total === undefined) state.usageIncomplete = true;
+        else state.usage = { kind: "usage", ...total };
         return;
       }
       if (event.type === "message_update") {
@@ -831,6 +821,7 @@ function makeConnection(
         return;
       }
       if (event.type === "extension_ui_request") {
+        if (state.prediction?.observe(event, state.promptActive && !state.terminal)) return;
         const uiId = bounded(event.id, 256);
         const title = bounded(event.title, 1024);
         const match = title?.match(/^Octant approval:([^:]+):([^:]+)$/);
@@ -973,6 +964,8 @@ function makeConnection(
     };
 
     const createState = (input: {
+      readonly nativePromptPrediction?: true;
+      readonly singleUse?: boolean;
       readonly resume?: boolean;
       readonly sessionId: ProviderSessionId;
       readonly modelId: string;
@@ -996,6 +989,10 @@ function makeConnection(
             await closeState(previous);
             sessions.delete(input.sessionId);
           }
+          const predict =
+            input.nativePromptPrediction === true &&
+            input.executionPolicy !== "plan" &&
+            input.singleUse !== true;
           // Plan carries the tools it is handed: the server offers a Plan turn
           // only the read tools and refuses a write call, and Pi's own built-ins
           // are already narrowed to read-only. Dropping them here left the
@@ -1019,6 +1016,7 @@ function makeConnection(
             // Strict changes the launch's environment, channels and protected
             // files, so a warm runtime never crosses a change of it.
             input.strict,
+            predict,
             // Its telemetry and release-check guards are fixed at start too.
             launchOwnChannels(input.strict !== false, input.ownChannels),
             tools,
@@ -1099,6 +1097,7 @@ function makeConnection(
                     piHome: options.piHome,
                     sessionDirectory: join(options.piHome, "sessions"),
                     sessionId: input.sessionId,
+                    ...(predict ? { nativePromptPrediction: true as const } : {}),
                     ...(input.resume === true ? { resume: true } : {}),
                     mode,
                     executionPolicy: input.executionPolicy,
@@ -1202,6 +1201,13 @@ function makeConnection(
               scope: acquiredRuntime.scope,
               client: acquiredRuntime.client,
               runtime: acquiredRuntime,
+              ...(predict
+                ? {
+                    prediction: new PiPromptPrediction(input.modelId, (id, response) =>
+                      acquiredRuntime.client.respondToUi(id, response),
+                    ),
+                  }
+                : {}),
               activeSession,
               removeEvent: acquiredRuntime.detach,
               approvals: new Map(),
@@ -1263,6 +1269,16 @@ function makeConnection(
       });
 
     return {
+      predictNextMessage: async (sessionId, signal, onUsage) => {
+        const state = sessions.get(sessionId);
+        if (!state?.completed || state.closed || state.runtime.isClosed()) return;
+        return state.prediction?.read(signal, (raw) => {
+          const usage = piUsage(raw);
+          if (!usage) return onUsage?.();
+          const { contextTokens: _contextTokens, ...counts } = usage;
+          onUsage?.(counts);
+        });
+      },
       toolRequestSignal: ({ sessionId, requestId }) =>
         sessions.get(sessionId)?.pendingTools.get(requestId)?.controller.signal ??
         AbortSignal.abort(),
@@ -1324,6 +1340,9 @@ function makeConnection(
         }
         return createState({
           resume: true,
+          ...(input.nativePromptPrediction === true
+            ? { nativePromptPrediction: true as const }
+            : {}),
           sessionId: input.sessionId,
           modelId: identity.modelId,
           executionPolicy: input.executionPolicy,
@@ -1506,6 +1525,7 @@ function makeConnection(
                 !state.runtime.isClosed()
               ) {
                 state.closed = true;
+                state.prediction?.close();
                 state.runtime.detach();
                 state.runtime.history.clear();
                 for (const [id, tool] of [...state.tools].slice(-MAX_REMEMBERED_TOOL_CALLS))

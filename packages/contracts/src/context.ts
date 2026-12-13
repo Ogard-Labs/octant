@@ -533,6 +533,10 @@ export const IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE = "image-description-usage";
 export const WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE = "worktree-branch-suggestion";
 export const WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE = "worktree-branch-suggestion-usage";
 
+/** A separate opt-in next-message prediction is thread spend without a context plan. */
+export const PROMPT_PREDICTION_REQUEST_SHAPE = "prompt-prediction";
+export const PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE = "prompt-prediction-usage";
+
 export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
@@ -589,6 +593,7 @@ export const UsageReconciliation = Schema.Struct({
       reconciliation.requestShape === PERSON_MEMORY_REQUEST_SHAPE ||
       reconciliation.requestShape === DECISION_REVIEW_REQUEST_SHAPE ||
       reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
+      reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
       reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
       reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE ||

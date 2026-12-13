@@ -222,10 +222,12 @@ export class ThreadFollowUpSuggestionStore {
   read(threadId: string): ThreadFollowUpSuggestions | undefined {
     const record = this.#records.get(threadId);
     if (record === undefined) return undefined;
-    const { nextMessage, ...current } = record.current;
+    const { nextMessage, nextMessageAlternatives, ...current } = record.current;
     return decodeThreadFollowUpSuggestions({
       ...current,
-      ...(nextMessage === undefined || record.nextMessageSpent ? {} : { nextMessage }),
+      ...(nextMessage === undefined || record.nextMessageSpent
+        ? {}
+        : { nextMessage, ...(nextMessageAlternatives ? { nextMessageAlternatives } : {}) }),
       activatedFollowUpIds: record.activated,
       ...(record.dismissedIds.length === 0 ? {} : { dismissedFollowUpIds: record.dismissedIds }),
       ...(record.dismissed ? { dismissed: true } : {}),
@@ -313,6 +315,7 @@ export class ThreadFollowUpSuggestionStore {
     readonly suggestedBy: FollowUpSuggestedBy;
     readonly followUps: NativeHarnessFollowUpSet | undefined;
     readonly nextMessage?: FollowUpNextMessage | undefined;
+    readonly nextMessageAlternatives?: readonly FollowUpNextMessage[] | undefined;
   }): void {
     const record = this.#records.get(input.threadId);
     if (input.followUps === undefined && input.nextMessage === undefined) {
@@ -331,7 +334,14 @@ export class ThreadFollowUpSuggestionStore {
         turnId: decodeNativeHarnessTurnId(this.#uuid()),
         suggestions: [],
       },
-      ...(input.nextMessage === undefined ? {} : { nextMessage: input.nextMessage }),
+      ...(input.nextMessage === undefined
+        ? {}
+        : {
+            nextMessage: input.nextMessage,
+            ...(input.nextMessageAlternatives?.length
+              ? { nextMessageAlternatives: input.nextMessageAlternatives }
+              : {}),
+          }),
     });
     const version = record?.version ?? 0;
     this.#append(

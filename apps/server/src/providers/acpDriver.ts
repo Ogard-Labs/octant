@@ -18,6 +18,7 @@ import {
   decodeProviderAuthenticationAttempt,
   decodeProviderFailure,
   decodeProviderModelId,
+  MAX_NATIVE_HARNESS_FOLLOW_UPS,
   decodeProviderProbeResult,
   acpAgentProfile,
   isAcpAgentKind,
@@ -56,6 +57,7 @@ import {
   type AcpElicitation,
 } from "./acpElicitation";
 import { outputStopReason } from "./outputStopReason";
+import { readNextMessage } from "../followUps/followUpSuggestionParsing";
 import {
   acpReportedUsageState,
   beginAcpReportedTurn,
@@ -105,6 +107,7 @@ import {
 import { createAcpManagedToolsBridge, type AcpManagedToolsBridge } from "./acpManagedTools";
 import {
   AcpFailure,
+  isAcpTextSuggestion,
   type AcpBrowserAuthenticationAttempt,
   type AcpConfigOptionsResult,
   type AcpMcpHttpServer,
@@ -242,6 +245,7 @@ interface AcpRetainedRuntime {
   readonly client: AcpClientPort;
   readonly managedTools: AcpManagedToolsLease | undefined;
   readonly appManagedTools: ProviderCapabilitySupport;
+  readonly promptSuggestions: boolean;
   /** The prompt blocks this process's `initialize` reply advertised beyond text. */
   readonly promptInputs: AcpPromptInputs;
   readonly version: string;
@@ -254,8 +258,26 @@ interface AcpRetainedRuntime {
   readonly isClosed: () => boolean;
 }
 
+/** A session update replaces the whole list. A prompt containing an
+ * unrenderable part is skipped while the following choices keep their rank. */
+function promptSuggestions(raw: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(raw)) return [];
+  const candidates: readonly unknown[] = raw;
+  const choices = new Set<string>();
+  for (const candidate of candidates) {
+    if (!isAcpTextSuggestion(candidate)) continue;
+    const text = readNextMessage(candidate.prompt.map((part) => part.text).join(""));
+    if (text !== undefined) choices.add(text);
+    if (choices.size === MAX_NATIVE_HARNESS_FOLLOW_UPS) break;
+  }
+  return [...choices];
+}
+
 interface SessionState {
   readonly runtime: AcpRetainedRuntime;
+  suggestions?: ReadonlyArray<string>;
+  predictionRead?: boolean;
+  finishPrediction?: () => void;
   readonly activeSession: ProviderActiveSessionHandle | undefined;
   completed: boolean;
   readonly releaseOwnership: () => void;
@@ -296,6 +318,7 @@ interface AcpManagedToolsLease {
 }
 
 interface Factories {
+  promptSuggestionsObserved: boolean;
   readonly clientFactory: (connection: AcpAgentConnection) => AcpClientPort;
   readonly clock: () => string;
   readonly makeCorrelation: () => string;
@@ -894,6 +917,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
   const { profile } = options;
   const name = profile.displayName;
   const factories: Factories = {
+    promptSuggestionsObserved: false,
     clientFactory: options.clientFactory ?? makeClient,
     clock: options.clock ?? (() => new Date().toISOString()),
     makeCorrelation: options.correlationId ?? (() => crypto.randomUUID()),
@@ -1269,6 +1293,7 @@ function makeConnection(
         return;
       }
       state.closed = true;
+      state.finishPrediction?.();
       state.removeNotification();
       state.removeRequest();
       for (const pending of state.approvals.values()) {
@@ -1446,6 +1471,20 @@ function makeConnection(
     };
 
     const handleNotification = (state: SessionState, notification: AcpServerNotification) => {
+      if (notification.params.update.sessionUpdate === "prompt_suggestions_update") {
+        if (
+          state.runtime.promptSuggestions &&
+          notification.params.sessionId === state.sourceSessionId &&
+          (state.promptActive || state.completed) &&
+          !state.compacting &&
+          !state.closed
+        ) {
+          factories.promptSuggestionsObserved = true;
+          state.suggestions = promptSuggestions(notification.params.update.suggestions);
+          if (state.suggestions.length) state.finishPrediction?.();
+        }
+        return;
+      }
       const commands = commandInventory(notification);
       if (notification.params.sessionId === state.sourceSessionId && commands !== undefined) {
         state.runtime.commands.clear();
@@ -1756,6 +1795,7 @@ function makeConnection(
       loopbackPorts: ReadonlyArray<number> = [],
       tools: ReadonlyArray<ProviderToolDefinition> = [],
       nativeSetup?: ProviderNativeSetup,
+      advertiseSuggestions = false,
       signal?: AbortSignal,
     ): Promise<{
       readonly scope: Scope.Closeable;
@@ -1763,6 +1803,7 @@ function makeConnection(
       readonly connection: AcpAgentConnection;
     }> => {
       const clientCapabilities = {
+        ...(advertiseSuggestions ? { promptSuggestions: true } : {}),
         readTextFile: tools.some((tool) => tool.name === ACP_CLIENT_TOOL_NAMES.readTextFile),
         writeTextFile:
           profile.withholdsClientWrites !== true &&
@@ -1857,6 +1898,7 @@ function makeConnection(
       readonly modelId: string;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly singleUse?: boolean;
+      readonly nativePromptPrediction?: true;
       readonly answersOncePerCall?: boolean;
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
@@ -1937,7 +1979,14 @@ function makeConnection(
           let removeUsage = () => {};
           let removeCommands = () => {};
           let runtime: AcpRetainedRuntime | undefined;
+          const advertiseSuggestions =
+            input.nativePromptPrediction === true &&
+            input.executionPolicy !== "plan" &&
+            input.singleUse !== true;
           const compatibility = JSON.stringify([
+            // This capability is negotiated once at launch. Opting out must
+            // retire a process that can still make predictions.
+            advertiseSuggestions,
             options.sandboxPolicy ?? null,
             profile.kind,
             input.sessionId,
@@ -2064,6 +2113,7 @@ function makeConnection(
               managedTools?.bridge.port === undefined ? [] : [managedTools.bridge.port],
               input.tools,
               input.nativeSetup,
+              advertiseSuggestions,
               signal,
             );
             scope = started.scope;
@@ -2364,6 +2414,7 @@ function makeConnection(
               managedTools: runtimeTools,
               appManagedTools,
               promptInputs: acceptedPromptInputs(connection.initialized),
+              promptSuggestions: advertiseSuggestions,
               version: connection.version,
               commands: new Set(
                 !commandsMismatch && commandSessionId === source.sessionId ? startupCommands : [],
@@ -2391,6 +2442,9 @@ function makeConnection(
                 const removeNotification = client.onNotification((message) => {
                   if (profile.toleratesStrayUpdates === true && message.method === "session/update")
                     return;
+                  // Predictions can arrive after completion. They never
+                  // belong to the next turn or invalidate a parked process.
+                  if (message.params.update.sessionUpdate === "prompt_suggestions_update") return;
                   refuse();
                 });
                 const removeRequest = client.onRequest(refuse);
@@ -2510,6 +2564,7 @@ function makeConnection(
           outputStopReason(result.stopReason) !== undefined
         ) {
           const stop = outputStopReason(result.stopReason);
+          if (stop !== undefined) state.predictionRead = true;
           state.completed = true;
           // A call the agent never finished (a subagent's read)
           // is done once its turn is.
@@ -2654,6 +2709,41 @@ function makeConnection(
         sessions.get(sessionId)?.pendingToolAnswers.get(requestId)?.controller.signal ??
         AbortSignal.abort(),
       subscribe: Effect.map(PubSub.subscribe(queue), Stream.fromSubscription),
+      predictNextMessage: async (sessionId, signal) => {
+        const state = sessions.get(sessionId);
+        if (
+          !state?.runtime.promptSuggestions ||
+          !state.completed ||
+          state.closed ||
+          state.predictionRead ||
+          signal.aborted
+        )
+          return;
+        state.predictionRead = true;
+        // ACP has no server acknowledgement and most agents send nothing.
+        // After even a withdrawal, allow the full prediction window for a
+        // replacement. Silent agents only get a short initial grace period.
+        if (!state.suggestions?.length) {
+          await new Promise<void>((resolve) => {
+            const finish = () => {
+              clearTimeout(timer);
+              clearTimeout(deadline);
+              signal.removeEventListener("abort", finish);
+              delete state.finishPrediction;
+              resolve();
+            };
+            const timer = setTimeout(() => {
+              if (!factories.promptSuggestionsObserved) finish();
+            }, 200);
+            const deadline = setTimeout(finish, 2000);
+            signal.addEventListener("abort", finish, { once: true });
+            state.finishPrediction = finish;
+          });
+        }
+        if (signal.aborted || state.closed || !state.completed || !state.suggestions?.length)
+          return;
+        return state.suggestions;
+      },
       start: (input) =>
         createState({ ...input, tools: input.tools ?? [] }).pipe(
           Effect.map((state) => ({
@@ -2709,6 +2799,7 @@ function makeConnection(
           ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
           ...(input.strict === false ? { strict: false } : {}),
           ...(input.ownChannels === undefined ? {} : { ownChannels: input.ownChannels }),
+          ...(input.nativePromptPrediction === true ? { nativePromptPrediction: true } : {}),
           sourceSessionId: input.resumeCursor.value,
           ...(input.current === undefined ? {} : { current: input.current }),
           ...(input.autoApprove === undefined ? {} : { autoApprove: input.autoApprove }),
@@ -2853,6 +2944,7 @@ function makeConnection(
                   input.message.trimStart().startsWith("/")
                 )
                   return "unsupported" as const;
+                delete state.suggestions;
                 state.openPrompts += 1;
                 void state.client.prompt(state.sourceSessionId, [input.message]).then(
                   (result) => settlePrompt(state, { status: "answered", result }),
@@ -2893,6 +2985,7 @@ function makeConnection(
                 !state.runtime.isClosed()
               ) {
                 state.closed = true;
+                state.finishPrediction?.();
                 state.removeNotification();
                 state.removeRequest();
                 state.runtime.history.clear();

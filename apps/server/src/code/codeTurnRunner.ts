@@ -387,7 +387,7 @@ export interface CodeTurnRunnerInput {
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
   readonly onTurnCompleted?: (input: {
     readonly text: string;
-    readonly nativeNextMessage?: string | undefined;
+    readonly nativeNextMessages?: readonly string[] | undefined;
     readonly toolCalls: number;
     readonly turn: TurnEndSummary;
   }) => Promise<void>;
@@ -907,7 +907,7 @@ export class CodeTurnRunner {
                   }
                   if (sanitizedEvent.stopReason === "max-tokens") outputLimited = true;
                   const prediction = input.prediction;
-                  const nativeNextMessage =
+                  const nativeNextMessages =
                     !outputLimited && prediction !== undefined
                       ? yield* Effect.promise(() => prediction.read(connection, input.sessionId))
                       : undefined;
@@ -917,7 +917,7 @@ export class CodeTurnRunner {
                     yield* Effect.promise(() =>
                       input.onTurnCompleted!({
                         text: responseText,
-                        nativeNextMessage,
+                        nativeNextMessages,
                         toolCalls: answeredToolRequests.count,
                         turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
                       }).catch(() => undefined),

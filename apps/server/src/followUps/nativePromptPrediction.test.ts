@@ -10,11 +10,27 @@ describe("an extra next message prediction", () => {
     const prediction = new NativePromptPrediction(() => allowed);
     const read = vi.fn(async () => "  Test this on mobile  ");
     const connection = { predictNextMessage: read };
-    expect(await prediction.read(connection, sessionId)).toBe("Test this on mobile");
-    expect(await prediction.read(connection, sessionId)).toBe("Test this on mobile");
+    expect(await prediction.read(connection, sessionId)).toEqual(["Test this on mobile"]);
+    expect(await prediction.read(connection, sessionId)).toEqual(["Test this on mobile"]);
     expect(read).toHaveBeenCalledOnce();
     allowed = false;
     expect(await prediction.read(connection, sessionId)).toBeUndefined();
+  });
+
+  it("retains at most three different plain predictions in order and skips malformed entries", async () => {
+    const prediction = new NativePromptPrediction(() => true);
+    const connection = {
+      predictNextMessage: async () => [
+        "",
+        "Test",
+        " Test ",
+        "two\nlines",
+        "Review",
+        "Ship",
+        "More",
+      ],
+    };
+    expect(await prediction.read(connection, sessionId)).toEqual(["Test", "Review", "Ship"]);
   });
 
   it("skips a request after opt-out and ignores an answer crossing an opt-out", async () => {

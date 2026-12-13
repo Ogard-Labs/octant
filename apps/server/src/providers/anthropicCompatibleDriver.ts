@@ -312,6 +312,9 @@ function sessionOver(
             prompt: "",
             ...(request.system === undefined ? {} : { system: request.system }),
             tools: request.tools,
+            ...(request.maxOutputTokens === undefined
+              ? {}
+              : { maxTokens: request.maxOutputTokens }),
             toolAnswers: [],
             // Only Anthropic's own API runs a search whose terms Octant knows;
             // anywhere else the request leaves the tool out.
@@ -595,6 +598,7 @@ function requestFits(
       prompt: "",
       ...(request.system === undefined ? {} : { system: request.system }),
       tools: request.tools,
+      ...(request.maxOutputTokens === undefined ? {} : { maxTokens: request.maxOutputTokens }),
       toolAnswers: [],
     }),
   );

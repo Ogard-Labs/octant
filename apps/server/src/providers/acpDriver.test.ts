@@ -349,6 +349,104 @@ async function collectTerminal(
   );
 }
 
+describe("ACP prompt suggestions", () => {
+  const text = (value: string) => ({ type: "text", text: value });
+  const update = (client: FakeClient, suggestions: unknown, source = "agent-session-1") =>
+    client.emit({
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId: source,
+        update: { sessionUpdate: "prompt_suggestions_update", suggestions },
+      },
+    });
+
+  it.each(["ordered", "withdrawn", "cancelled"] as const)(
+    "takes a single list from the completed turn without sending a prompt (%s)",
+    async (scenario) => {
+      const { client, driver, starts } = fixture(vibe);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, mode: "code", projectRoot });
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              nativePromptPrediction: true,
+            });
+            expect(starts.at(-1)?.clientCapabilities).toMatchObject({ promptSuggestions: true });
+            // A loaded session can emit updates before the first user input.
+            update(client, [{ prompt: [text("old")] }]);
+            // Accepting a new prompt withdraws the previous list. It does
+            // not prevent the agent from offering another after the reply.
+            client.prompt.mockImplementationOnce(async () => {
+              update(client, []);
+              return { stopReason: "end_turn" };
+            });
+            const events = yield* connection.subscribe;
+            const terminal = yield* Effect.forkChild(Effect.promise(() => collectTerminal(events)));
+            yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+            expect((yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
+            const controller = new AbortController();
+            const read = connection.predictNextMessage;
+            if (!read) throw new Error("Missing prompt reader");
+            const answer = read(sessionId, controller.signal);
+            if (scenario === "ordered") {
+              update(client, []);
+              yield* Effect.promise(() => new Promise<void>((done) => setTimeout(done, 250)));
+            }
+            update(client, [{ prompt: [text("other session")] }], "child");
+            if (scenario === "cancelled") controller.abort();
+            update(client, [
+              { prompt: [text("Run "), text("tests")] },
+              {
+                prompt: [
+                  text("Read "),
+                  { type: "resource_link", uri: "file:///note", name: "note" },
+                ],
+              },
+              { prompt: [null] },
+              { prompt: [text("   ")] },
+              { prompt: [text("Explain")] },
+              { prompt: [text("Review")] },
+              { prompt: [text("Extra")] },
+            ]);
+            if (scenario === "withdrawn") update(client, []);
+            expect(yield* Effect.promise(() => answer)).toEqual(
+              scenario === "ordered" ? ["Run tests", "Explain", "Review"] : undefined,
+            );
+            expect(yield* Effect.promise(() => read(sessionId, controller.signal))).toBeUndefined();
+            expect(client.prompt).toHaveBeenCalledTimes(1);
+            yield* connection.stop(sessionId);
+          }),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    { executionPolicy: "approval-gated" },
+    { executionPolicy: "plan", nativePromptPrediction: true },
+    { executionPolicy: "approval-gated", nativePromptPrediction: true, singleUse: true },
+  ] as const)(
+    "does not negotiate predictions outside an opted-in interactive turn (%j)",
+    async (input) => {
+      const { driver, starts } = fixture(vibe);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, mode: "code", projectRoot });
+            yield* connection.start({ sessionId, modelId, ...input });
+            expect(starts.at(-1)?.clientCapabilities).not.toHaveProperty("promptSuggestions");
+            yield* connection.stop(sessionId);
+          }),
+        ),
+      );
+    },
+  );
+});
+
 describe("requested ACP compaction capability", () => {
   it("keeps production Vibe compaction unadvertised and omits the command port", async () => {
     const f = fixture(vibe, { runtimeVersion: "3.0.3" });
@@ -4173,6 +4271,8 @@ it("never takes up a retained session opened under another reviewer or another o
     { first: { autoApprove: false }, second: { autoApprove: true }, mode: "auto-approve" },
     { first: { nativeSetup: own }, second: {}, mode: "ask" },
     { first: {}, second: { nativeSetup: own }, mode: "ask" },
+    { first: { nativePromptPrediction: true }, second: {}, mode: "ask" },
+    { first: {}, second: { nativePromptPrediction: true }, mode: "ask" },
   ] as const;
   for (const { first, second, mode } of cases) {
     const { driver, client, starts } = fixture(vibe, { runtimeVersion: "2.25.0" });

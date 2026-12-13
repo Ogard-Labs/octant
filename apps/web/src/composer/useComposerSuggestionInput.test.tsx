@@ -62,10 +62,14 @@ function renderComposer(
   target: "same-thread" | "new-thread",
   nextMessage?: string,
   setting?: { enabled: boolean; modes: ReadonlyArray<"chat" | "work" | "code"> },
+  nextMessageAlternatives?: readonly string[],
 ) {
   let activated: ReadonlyArray<string> = [];
   const client = {
-    suggestions: vi.fn(async () => suggestions(target, activated, nextMessage)),
+    suggestions: vi.fn(async () => ({
+      ...suggestions(target, activated, nextMessage),
+      nextMessageAlternatives,
+    })),
     preview: vi.fn(),
     activate: vi.fn(async () => {
       activated = [suggestionId];
@@ -106,6 +110,26 @@ describe("useComposerSuggestionInput", () => {
         send: false,
       }),
     );
+  });
+
+  it("cycles ranked predictions only in an empty draft and takes the selected text without the hint", async () => {
+    const client = renderComposer("same-thread", "Run tests", undefined, [
+      "Review the diff",
+      "Check CI",
+    ]);
+    const input = screen.getByRole("textbox", { name: "Message" });
+    await waitFor(() =>
+      expect(input).toHaveAttribute("placeholder", expect.stringContaining("1/3")),
+    );
+    input.focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(input).toHaveAttribute("placeholder", expect.stringContaining("Check CI"));
+    await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowDown}{/Alt}");
+    expect(input).toHaveAttribute("placeholder", expect.stringContaining("2/3"));
+    expect(input).toHaveValue("");
+    await userEvent.keyboard("{Tab}{Alt>}{ArrowUp}{/Alt}");
+    expect(input).toHaveValue("Review the diff");
+    expect(client.activate).not.toHaveBeenCalled();
   });
 
   it("accepts the whole prediction with Right Arrow without activating a task", async () => {

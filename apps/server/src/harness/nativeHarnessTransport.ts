@@ -30,6 +30,8 @@ export type NativeHarnessTransport = HarnessEndpointTransport;
 /** Host retries check grants on the live handle even when it resumed an older transcript. */
 export type NativeHarnessSendContext = Parameters<HarnessEndpointSession["send"]>[1] & {
   readonly liveSessionId?: ProviderSessionId;
+  /** Background suggestions get one attempt, outside the conversational retry loop. */
+  readonly prediction?: true;
 };
 
 /**

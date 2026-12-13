@@ -161,6 +161,14 @@ export type AcpConfigOptionsResult = typeof ConfigOptionsResult.Type;
 
 const EmptyResult = Schema.Record(Schema.String, Schema.Unknown);
 
+// Accept the whole suggestion or skip it. Omitting a linked file or media
+// from an otherwise valid prompt could change what the user is proposing.
+export const isAcpTextSuggestion = Schema.is(
+  Schema.Struct({
+    prompt: Schema.Array(Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })),
+  }),
+);
+
 const SessionUpdateParams = Schema.Struct({
   sessionId: Schema.Trimmed.check(Schema.isNonEmpty()),
   update: Schema.Record(Schema.String, Schema.Unknown),
@@ -348,6 +356,7 @@ export interface AcpClientCapabilities {
   readonly writeTextFile: boolean;
   readonly terminal: boolean;
   readonly elicitationForm?: boolean;
+  readonly promptSuggestions?: boolean;
 }
 
 type FailureKind = "capacity" | "closed" | "protocol" | "remote" | "timeout";
@@ -1101,6 +1110,9 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
             },
             terminal: capabilities.terminal,
             ...(capabilities.elicitationForm === true ? { elicitation: { form: {} } } : {}),
+            ...(capabilities.promptSuggestions === true
+              ? { session: { promptSuggestions: {} } }
+              : {}),
             ...(resolvedMetadata === undefined ? {} : { _meta: resolvedMetadata }),
           },
           clientInfo: { name: "Octant", version: "1" },

@@ -134,6 +134,11 @@ export function PaneSideTasks(props: {
 export interface ComposerSuggestion {
   readonly dismiss: () => void;
   readonly prompt: string;
+  readonly choices?: {
+    readonly index: number;
+    readonly count: number;
+    readonly cycle: (delta: number) => void;
+  };
   /**
    * Marks the suggestion used, so its card leaves the foot of the thread. A
    * predicted next message has no card; the host spends it when the person
@@ -158,6 +163,7 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   const context = useContext(FollowUpSuggestionContext);
   const setting = useContext(NextMessageSuggestionsContext);
   const [hiddenTurn, hideTurn] = useState<string>();
+  const [selection, select] = useState<{ turnId: string; index: number }>();
   const client = context?.client;
   const threadId = context?.threadId;
   const revision = useThreadActivityRevision("threadFollowUps");
@@ -194,7 +200,21 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   // stay available, and a poll of the same reply cannot bring it back.
   const dismiss = () => hideTurn(turnId);
   if (suggestions.nextMessage !== undefined) {
-    return { prompt: suggestions.nextMessage, dismiss, markUsed: () => undefined };
+    const alternatives = suggestions.nextMessageAlternatives;
+    const first = { prompt: suggestions.nextMessage, dismiss, markUsed: () => undefined };
+    if (!alternatives?.length) return first;
+    const prompts = [first.prompt, ...alternatives];
+    const count = prompts.length;
+    const index = selection?.turnId === turnId ? selection.index % count : 0;
+    return {
+      ...first,
+      prompt: prompts[index] ?? first.prompt,
+      choices: {
+        index,
+        count,
+        cycle: (delta) => select({ turnId, index: (index + delta + count) % count }),
+      },
+    };
   }
   const next = suggestions.followUps.suggestions.find(
     (suggestion) =>

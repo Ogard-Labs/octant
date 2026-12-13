@@ -19,6 +19,7 @@ import type {
   ProviderSessionId,
   ProviderToolDefinition,
   ShieldDecision,
+  TurnUsage,
   WorkThreadId,
   ProviderToolAnswer,
   ProviderTurnInput,
@@ -840,11 +841,12 @@ export interface ProviderConnection {
     input: ProviderSessionResume,
   ) => Effect.Effect<ProviderSessionHandle, ProviderFailure>;
   readonly send: (input: ProviderTurnInput) => Effect.Effect<void, ProviderFailure>;
-  /** A single read after success, while the session is still held. Never sends a turn. */
+  /** Read once after success in rank order. Never send another conversation turn. */
   readonly predictNextMessage?: (
     sessionId: ProviderSessionId,
     signal: AbortSignal,
-  ) => Promise<string | undefined>;
+    onUsage?: (usage?: TurnUsage) => void,
+  ) => Promise<string | ReadonlyArray<string> | undefined>;
   /**
    * Delivers a note to the current turn without starting another turn. The
    * note is person-authored unless `source` says it is a finished subagent's

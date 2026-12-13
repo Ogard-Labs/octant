@@ -992,7 +992,7 @@ export interface ChatServiceOptions {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
-        readonly nativeNextMessage?: string | undefined;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
         readonly contextSubject?: ContextSubjectRef;

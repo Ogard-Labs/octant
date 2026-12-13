@@ -751,7 +751,7 @@ export interface WorkTurnServiceDependencies {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
-        readonly nativeNextMessage?: string | undefined;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
       },
@@ -4201,7 +4201,7 @@ export class WorkTurnService {
           .turnCompleted({
             ...harnessScope,
             text: outcome.response,
-            nativeNextMessage: outcome.nativeNextMessage,
+            nativeNextMessages: outcome.nativeNextMessages,
             toolCalls: 0,
             ...(endedTurn === undefined ? {} : { turn: endedTurn }),
           })

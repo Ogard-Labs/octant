@@ -1,3 +1,4 @@
+import { piPredictionSource } from "./piPromptPrediction";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash } from "node:crypto";
@@ -100,6 +101,7 @@ export interface PiConfinementPort {
     readonly readOnlyFolders?: ReadonlyArray<string>;
     readonly piHome: string;
     readonly sessionDirectory: string;
+    readonly nativePromptPrediction?: true;
     readonly sessionId: string;
     readonly resume?: boolean;
     readonly mode: PiSessionMode;
@@ -146,6 +148,7 @@ export interface PiProcessPort {
     readonly readOnlyFolders?: ReadonlyArray<string>;
     readonly piHome: string;
     readonly sessionDirectory: string;
+    readonly nativePromptPrediction?: true;
     readonly sessionId: string;
     readonly resume?: boolean;
     readonly mode: PiSessionMode;
@@ -977,6 +980,28 @@ function packageRootAbove(directory: string): string | undefined {
   }
 }
 
+/** Retain the existing extension policy. In particular, a no-tools OMP
+ * launch refuses all extensions and must never be widened for a suggestion. */
+function withPredictionExtension(args: readonly string[], home: string): readonly string[] {
+  const flag = args.includes("--trusted-extension")
+    ? "--trusted-extension"
+    : args.includes("--extension")
+      ? "--extension"
+      : undefined;
+  if (flag === undefined) return args;
+  const source = piPredictionSource();
+  const digest = createHash("sha256").update(source).digest("hex").slice(0, 32);
+  const path = join(home, "octant-predict-" + digest + ".ts");
+  try {
+    // The same managed home may be starting another thread in parallel.
+    if (!lstatExists(path)) writeFileSync(path, source, { mode: 0o600, flag: "wx" });
+    else if (!lstatSync(path).isFile() || readFileSync(path, "utf8") !== source) return args;
+    return [...args, flag, path];
+  } catch {
+    return args;
+  }
+}
+
 export function makePiConfinementLive(options: PiConfinementOptions = {}): PiConfinementPort {
   const platform = options.platform ?? process.platform;
   const sandboxPath =
@@ -1086,6 +1111,10 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           piRunsOnOwnHome(input),
         );
         const wall = piWallPolicy(input);
+        const launchArgs =
+          input.nativePromptPrediction && input.executionPolicy !== "plan"
+            ? withPredictionExtension(args, piHome)
+            : args;
         if (platform === "win32") {
           // Windows has no Octant sandbox: Full access, or a level below it
           // outside Strict, where Pi's approval bridge still asks Octant for
@@ -1098,7 +1127,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           const program = resolveWindowsProviderProgram({
             displayName: "Pi",
             executable: input.binaryPath,
-            args,
+            args: launchArgs,
             environment,
           });
           if (program.status === "refused") {
@@ -1120,7 +1149,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           });
           return {
             command: input.binaryPath,
-            args,
+            args: launchArgs,
             cwd: root,
             environment: { ...environment, OCTANT_PI_READ_ROOTS: JSON.stringify(readRoots) },
           };
@@ -1186,7 +1215,7 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
           try: () =>
             confinement.prepare({
               executable: input.binaryPath,
-              args,
+              args: launchArgs,
               boundRoot: root,
               sandboxProviderChannel: true,
               ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),

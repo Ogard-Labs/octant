@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
   decodeProviderFailure,
   decodeProviderSessionId,
+  FOLLOW_UP_BLOCK_LANGUAGE,
+  MAX_FOLLOW_UP_NEXT_MESSAGE_LENGTH,
   NativeHarnessTodoWriteArguments,
   OUTSIDE_CONTENT_RESULT_MAX_CHARACTERS,
   WEB_SEARCH_TOOL_DEFINITION,
@@ -30,6 +32,7 @@ import type {
 import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
 import { renderProviderTurnPrompt } from "@octant/provider-sdk/chat-conformance";
 import { Effect, Option, PubSub, Schema, Stream, type Scope } from "effect";
+import { PREDICT_NEXT_MESSAGE } from "../followUps/nativePromptPrediction";
 import { isContextOverflowFailure } from "../providers/contextOverflowRefusal";
 import { isEndpointRetriesExhausted } from "../providers/endpointRetry";
 import type { ObservedRateLimitBucket } from "../providers/rateLimitHeaders";
@@ -236,6 +239,9 @@ interface ProviderSearchRecord {
 }
 
 interface SessionState {
+  readonly predictionsEnabled: boolean;
+  /** Present only after a successful lead reply. A new turn invalidates an outstanding read. */
+  prediction?: "ready" | AbortController;
   readonly sessionId: ProviderSessionId;
   /** The journal aggregate this session appends to; a resumed session keeps its original one. */
   readonly transcriptId: ProviderSessionId;
@@ -472,10 +478,16 @@ export function createNativeHarnessConnection(
       value: String(state.transcriptId),
     });
 
+    const retirePrediction = (state: SessionState) => {
+      if (state.prediction instanceof AbortController) state.prediction.abort();
+      delete state.prediction;
+    };
+
     // Frees the live session only; its conversation stays in the journal for a resume.
     const release = (state: SessionState) => {
       if (state.stopped) return;
       state.stopped = true;
+      retirePrediction(state);
       state.acceptingSteering = false;
       for (const note of state.steering.splice(0)) note.resolve("unsupported");
       state.fallback?.endpoint.release();
@@ -520,6 +532,7 @@ export function createNativeHarnessConnection(
     };
 
     const newState = (input: {
+      readonly predictionsEnabled: boolean;
       readonly sessionId: ProviderSessionId;
       readonly transcriptId: ProviderSessionId;
       readonly transcripts: NativeHarnessTranscriptStore;
@@ -531,6 +544,9 @@ export function createNativeHarnessConnection(
       readonly journalOffset?: number;
       readonly compactionPoint?: ProviderCompactionPoint | undefined;
     }): SessionState => ({
+      // The outside driver wire cannot carry the output bound.
+      predictionsEnabled:
+        input.predictionsEnabled && options.driverKind !== "outside-harness-endpoint",
       sessionId: input.sessionId,
       transcriptId: input.transcriptId,
       transcripts: input.transcripts,
@@ -1083,6 +1099,13 @@ export function createNativeHarnessConnection(
       state.acceptingSteering = false;
       state.inFlight = undefined;
       state.abortController = undefined;
+      // Never send the backup model's answer to the original account.
+      if (
+        state.predictionsEnabled &&
+        state.fallback === undefined &&
+        response.outputStopReason === undefined
+      )
+        state.prediction = "ready";
       emit(state, {
         kind: "completed",
         resumeCursor: cursorFor(state),
@@ -1483,6 +1506,78 @@ export function createNativeHarnessConnection(
 
     return {
       subscribe: Effect.map(PubSub.subscribe(events), Stream.fromSubscription),
+      predictNextMessage: async (sessionId, signal, onUsage) => {
+        const state = sessions.get(String(sessionId));
+        if (state?.prediction !== "ready" || signal.aborted) return;
+        const lifetime = new AbortController();
+        state.prediction = lifetime;
+        const current = AbortSignal.any([signal, lifetime.signal]);
+        let outstanding = false;
+        let usage: NativeHarnessUsage | undefined;
+        // An endpoint can finish late or ignore abort. Count the request once,
+        // with the latest available usage, even when the host times out.
+        const report = () => {
+          if (!outstanding) return;
+          outstanding = false;
+          onUsage?.(usage);
+        };
+        try {
+          const last = state.messages.at(-1);
+          if (last?.role !== "assistant" || !state.turn) return;
+          // Only the latest exchange. Never resend attachments, tool results, system
+          // instructions or a previous prediction. Only usage is journaled.
+          const reply = last.text.split("```" + FOLLOW_UP_BLOCK_LANGUAGE, 1)[0]?.trim();
+          if (!reply) return;
+          const text = JSON.stringify({
+            message: state.turn.prompt.slice(-2048),
+            reply: reply.slice(-4096),
+          });
+          const request: NativeHarnessRequest = {
+            sessionId: state.transcriptId,
+            modelId: state.modelId,
+            system: PREDICT_NEXT_MESSAGE,
+            history: [{ role: "user", text }],
+            tools: [],
+            maxOutputTokens: 96,
+          };
+          if (!state.endpoint.fits(request)) return;
+          let length = 0;
+          const stream: NativeHarnessSendContext = {
+            signal: current,
+            prediction: true,
+            onEvent: (event) => {
+              if (event.kind === "usage") {
+                const { kind: _kind, ...reported } = event;
+                usage = reported;
+              }
+              if (event.kind === "text-delta") length += event.text.length;
+              if (
+                event.kind === "provider-web-search" ||
+                length > MAX_FOLLOW_UP_NEXT_MESSAGE_LENGTH
+              )
+                lifetime.abort();
+            },
+          };
+          current.addEventListener("abort", report, { once: true });
+          outstanding = true;
+          const response = await state.endpoint.send(request, stream);
+          usage = response.usage ?? usage;
+          if (
+            current.aborted ||
+            response.toolCalls.length ||
+            response.outputStopReason !== undefined ||
+            response.text.length > MAX_FOLLOW_UP_NEXT_MESSAGE_LENGTH
+          )
+            return;
+          return response.text;
+        } catch {
+          return undefined;
+        } finally {
+          current.removeEventListener("abort", report);
+          if (state.prediction === lifetime) retirePrediction(state);
+          report();
+        }
+      },
       start: (input) =>
         Effect.tryPromise({
           try: async (signal) => {
@@ -1508,6 +1603,10 @@ export function createNativeHarnessConnection(
               throw error;
             }
             const state = newState({
+              predictionsEnabled:
+                input.nativePromptPrediction === true &&
+                input.executionPolicy !== "plan" &&
+                input.singleUse !== true,
               sessionId: input.sessionId,
               transcriptId: input.sessionId,
               transcripts,
@@ -1570,6 +1669,8 @@ export function createNativeHarnessConnection(
               options.mode,
             );
             const state = newState({
+              predictionsEnabled:
+                input.nativePromptPrediction === true && input.executionPolicy !== "plan",
               sessionId: input.sessionId,
               transcriptId,
               transcripts: options.transcripts,
@@ -1594,6 +1695,7 @@ export function createNativeHarnessConnection(
             if (state.inFlight !== undefined) {
               throw failure("protocol", "Provider session already has an in-flight turn.");
             }
+            retirePrediction(state);
             const rejected = options.admitTurn(input, state.modelId);
             if (rejected !== undefined) throw rejected;
             const { system, rest } = splitInstructions(input.context);

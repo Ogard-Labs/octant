@@ -428,7 +428,7 @@ export interface ChatTurnRunnerInput {
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
   readonly onTurnCompleted?: (input: {
     readonly text: string;
-    readonly nativeNextMessage?: string | undefined;
+    readonly nativeNextMessages?: readonly string[] | undefined;
     readonly toolCalls: number;
     readonly turn: TurnEndSummary;
   }) => Promise<void>;
@@ -600,13 +600,13 @@ export class ChatTurnRunner {
       let responseText = "";
       let parkedQuestionRequestId: string | undefined;
       const updatedAt = () => decodeTimestamp(clock());
-      const observeCompleted = (nativeNextMessage?: string) =>
+      const observeCompleted = (nativeNextMessages?: readonly string[]) =>
         input.onTurnCompleted === undefined
           ? Effect.void
           : Effect.promise(() =>
               input.onTurnCompleted!({
                 text: responseText,
-                nativeNextMessage,
+                nativeNextMessages,
                 toolCalls: answeredToolRequests.count,
                 turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
               }).catch(() => undefined),
@@ -1966,7 +1966,7 @@ export class ChatTurnRunner {
                   };
                   if (event.stopReason === "max-tokens") outputLimited = true;
                   const prediction = input.prediction;
-                  const nativeNextMessage =
+                  const nativeNextMessages =
                     !outputLimited && prediction !== undefined
                       ? yield* Effect.promise(() =>
                           prediction.read(connection, input.attempt.providerSessionId),
@@ -1975,7 +1975,7 @@ export class ChatTurnRunner {
                   yield* input.persistAttempt(currentAttempt);
                   terminalOutcome = "completed";
                   providerEndedTurn = true;
-                  yield* observeCompleted(nativeNextMessage);
+                  yield* observeCompleted(nativeNextMessages);
                   return;
                 }
                 if (event.kind === "interrupted") {

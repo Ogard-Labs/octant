@@ -80,7 +80,7 @@ export interface NativeHarnessTurnObserverOptions {
 }
 
 interface CompletedHarnessResponse extends NativeHarnessTurnScope {
-  readonly nativeNextMessage?: string | undefined;
+  readonly nativeNextMessages?: readonly string[] | undefined;
   readonly text: string;
   readonly toolCalls: number;
   readonly turn?: TurnEndSummary | undefined;

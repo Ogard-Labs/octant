@@ -93,6 +93,20 @@ describe("ACP protocol boundary", () => {
     await client.close();
   });
 
+  it("opts in to draft prompt suggestions without advertising support for media", async () => {
+    const { client, stdin, stdout } = transport();
+    const written = lines(stdin);
+    const initialized = client.initialize({ ...noClientCapabilities, promptSuggestions: true });
+    await tick();
+    expect(written.values[0]).toMatchObject({
+      params: { clientCapabilities: { session: { promptSuggestions: {} } } },
+    });
+    stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, result: initializeResult })}\n`);
+    await initialized;
+    written.dispose();
+    await client.close();
+  });
+
   it("accepts the handshake vibe-acp 2.16.1 sends, keeping only the fields Octant reads", async () => {
     // Captured over stdio from `vibe-acp` 2.16.1: session capabilities Octant
     // does not consume (`close`, `fork`), a titled agentInfo, described auth

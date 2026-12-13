@@ -1166,7 +1166,7 @@ export interface CodeOperationRuntimeOptions {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
-        readonly nativeNextMessage?: string | undefined;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
       },
@@ -9081,15 +9081,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   this.settleSpendReservation(active.operationId);
                   // A native prediction arrives outside the event stream.
                   // If Code would redact it, keep the reply's own offer.
-                  const guess = completed.nativeNextMessage;
+                  const safe = completed.nativeNextMessages?.filter(
+                    (guess) =>
+                      sanitizeProviderText(guess, active.checkoutRoot, active.secrets) === guess,
+                  );
                   return this.#options.nativeHarness!.turnCompleted({
                     ...harnessScope,
                     ...completed,
-                    nativeNextMessage:
-                      guess !== undefined &&
-                      sanitizeProviderText(guess, active.checkoutRoot, active.secrets) === guess
-                        ? guess
-                        : undefined,
+                    nativeNextMessages: safe?.length ? safe : undefined,
                   });
                 },
               }),

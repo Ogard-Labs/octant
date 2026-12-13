@@ -5,6 +5,7 @@ import {
   type ProviderModelId,
   type ProviderRuntimeEvent,
   type ProviderToolDefinition,
+  type TurnUsage,
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import type {
@@ -125,6 +126,115 @@ function runTurn(
 }
 
 describe("native harness endpoint port", () => {
+  it("offers one transient prediction on the same model after starting and resuming a conversation", async () => {
+    const { driver, requests } = portDriver([
+      { text: "Done.\n```octant-follow-ups\n{}\n```", toolCalls: [] },
+      { text: "Check it", toolCalls: [], usage: { inputTokens: 35, outputTokens: 3 } },
+      { text: "Fixed.", toolCalls: [] },
+      { category: "unavailable", message: "The prediction is unavailable." },
+    ]);
+    const charges: Array<TurnUsage | undefined> = [];
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const composed = runOnNativeHarness(driver, host(transcripts));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "chat" });
+          const input = {
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          } as const;
+          const handle = yield* connection.start(input);
+          const read = () =>
+            Effect.promise(async () =>
+              connection.predictNextMessage?.(sessionId, new AbortController().signal, (usage) =>
+                charges.push(usage),
+              ),
+            );
+          expect(yield* read()).toBeUndefined();
+          yield* runTurn(connection, []);
+          expect(yield* read()).toBe("Check it");
+          expect(yield* read()).toBeUndefined();
+          expect(transcripts.load(sessionId)?.messages).toHaveLength(2);
+          yield* connection.stop(sessionId);
+          if (!handle.resumeCursor) throw new Error("No resume cursor");
+          yield* connection.resume({ ...input, resumeCursor: handle.resumeCursor });
+          expect(yield* read()).toBeUndefined();
+          yield* runTurn(connection, []);
+          expect(yield* read()).toBeUndefined();
+        }),
+      ),
+    );
+    // A failed prediction is never retried. It leaves the normal answer intact.
+    expect(charges).toEqual([{ inputTokens: 35, outputTokens: 3 }, undefined]);
+    expect(requests).toHaveLength(4);
+    expect(requests[1]).toMatchObject({ modelId, tools: [], maxOutputTokens: 96 });
+    expect(requests[1]?.history).toHaveLength(1);
+    expect(requests[1]?.history[0]?.text).toContain("Say hello");
+    expect(requests[1]?.history[0]?.text).toContain("Done.");
+    expect(requests[1]?.history[0]?.text).not.toContain("octant-follow-ups");
+    expect(requests[1]?.providerWebSearch).toBeUndefined();
+    expect(requests[3]?.history[0]?.text).not.toContain("Done.");
+    expect(transcripts.load(sessionId)?.messages).toHaveLength(4);
+    expect(JSON.stringify(transcripts.load(sessionId))).not.toContain("Check it");
+  });
+
+  it("accounts once for a canceled prediction, even when its response arrives late", async () => {
+    const { driver } = portDriver([
+      { text: "Done.", toolCalls: [] },
+      { text: "Late.", toolCalls: [], usage: { inputTokens: 34, outputTokens: 2 } },
+    ]);
+    const charges: Array<TurnUsage | undefined> = [];
+    const composed = runOnNativeHarness(driver, host(new MemoryNativeHarnessTranscriptStore()));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "chat" });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          });
+          yield* runTurn(connection, []);
+          yield* Effect.promise(async () => {
+            const timeout = new AbortController();
+            const response = connection.predictNextMessage?.(sessionId, timeout.signal, (usage) =>
+              charges.push(usage),
+            );
+            timeout.abort();
+            expect(charges).toEqual([undefined]);
+            expect(await response).toBeUndefined();
+          });
+        }),
+      ),
+    );
+    expect(charges).toEqual([undefined]);
+  });
+
+  it.each([
+    { executionPolicy: "approval-gated" },
+    { executionPolicy: "plan", nativePromptPrediction: true },
+    { executionPolicy: "approval-gated", nativePromptPrediction: true, singleUse: true },
+  ] as const)("keeps the in-reply suggestion without another request for %j", async (policy) => {
+    const { driver, requests } = portDriver([{ text: "Done.", toolCalls: [] }]);
+    const composed = runOnNativeHarness(driver, host(new MemoryNativeHarnessTranscriptStore()));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "chat" });
+          yield* connection.start({ sessionId, modelId, ...policy });
+          yield* runTurn(connection, []);
+          yield* Effect.promise(async () =>
+            connection.predictNextMessage?.(sessionId, new AbortController().signal),
+          );
+        }),
+      ),
+    );
+    expect(requests).toHaveLength(1);
+  });
   it("runs a port driver's turn on the host loop, retrying a failure that usually passes and journaling the conversation", async () => {
     const { driver, requests } = portDriver([
       { category: "unavailable", message: "The endpoint is warming up." },
