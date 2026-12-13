@@ -67,7 +67,7 @@ import {
   materializeOsNetworkEgress,
   resolveProviderRuntimeEgressPolicy,
 } from "../process/threadEgressPolicy";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderRuntimeScratch, ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import { canonicalClaudeAccountDirectory } from "./claudeAccountIsolation";
 import { REQUIRED_GUARDS, sanitizeClaudeEnvironment } from "./claudeEnvironment";
 import {
@@ -118,6 +118,12 @@ export interface ClaudeRuntimeConfinement {
    * reach that listener and nothing else. Absent keeps open network.
    */
   readonly network?: ProviderRuntimeProxiedNetwork;
+  /**
+   * Where the runtime keeps its own scratch (`CLAUDE_CODE_TMPDIR`), never the
+   * commands' `TMPDIR`. A launch the host wraps itself keeps the private
+   * folder of that launch instead, and Windows keeps the runtime's default.
+   */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /**
    * The server a server Project's thread runs on. The runtime then starts
    * there through the host's connection, and nothing of this host's launch
@@ -1502,6 +1508,67 @@ function confineClaudeLaunch(
   }
 }
 
+/**
+ * The scratch variable for a launch Octant does not wrap. A wrapped launch
+ * (Plan, or a kept sandbox policy with Strict off) is granted its own
+ * temporary folder and nothing else, so it sets its own, and moving its
+ * scratch elsewhere would take a new grant.
+ */
+function claudeRuntimeScratch(
+  confinement: ClaudeRuntimeConfinement,
+  platform: NodeJS.Platform,
+  environment: NodeJS.ProcessEnv,
+  onDiagnostic: ((message: string) => void) | undefined,
+): { readonly environment: Readonly<Record<string, string>>; readonly release: () => void } {
+  const unchanged = { environment: {}, release: () => undefined };
+  const scratch = confinement.runtimeScratch;
+  const wrapped =
+    CONFINED_CLAUDE_EXECUTION_POLICIES.has(confinement.executionPolicy) ||
+    (confinement.sandboxPolicy !== undefined && confinement.strict !== true);
+  if (scratch === undefined || wrapped || platform === "win32") return unchanged;
+  if (scratch.kind === "thread") {
+    // Checked again here: the folder was made before the turn's setup, and the
+    // runtime writes command output into whatever this names.
+    try {
+      const found = lstatSync(scratch.folder);
+      if (found.isDirectory() && found.uid === process.getuid?.() && (found.mode & 0o077) === 0) {
+        return {
+          environment: { CLAUDE_CODE_TMPDIR: scratch.folder },
+          release: () => undefined,
+        };
+      }
+    } catch {
+      // A missing folder is reported below.
+    }
+    safeDiagnostic(
+      onDiagnostic,
+      "Claude runtime scratch folder is missing or not private; the runtime keeps its default.",
+    );
+    return unchanged;
+  }
+  let directory: string;
+  try {
+    const temporaryRoot = realpathSync(environment.TMPDIR ?? tmpdir());
+    directory = realpathSync(mkdtempSync(join(temporaryRoot, "octant-claude-scratch-")));
+  } catch {
+    safeDiagnostic(
+      onDiagnostic,
+      "Claude runtime scratch for this launch could not be made; the runtime keeps its default.",
+    );
+    return unchanged;
+  }
+  return {
+    environment: { CLAUDE_CODE_TMPDIR: directory },
+    release: () => {
+      try {
+        rmSync(directory, { recursive: true, force: true });
+      } catch {
+        // An entry the operating system holds open is left to it.
+      }
+    },
+  };
+}
+
 function spawnOwnedClaudeProcess(
   spawnOptions: SpawnOptions,
   options: ResolvedClaudeProcessOptions,
@@ -1724,16 +1791,36 @@ export function makeClaudeProcessLive(options: ClaudeProcessOptions = {}): Claud
           onDiagnostic: resolved.onDiagnostic,
         });
       }
-      const confined = confineClaudeLaunch(spawnOptions, confinement, resolved);
+      const scratch = claudeRuntimeScratch(
+        confinement,
+        resolved.platform,
+        spawnOptions.env,
+        resolved.onDiagnostic,
+      );
+      let confined: ReturnType<typeof confineClaudeLaunch>;
+      try {
+        confined = confineClaudeLaunch(
+          { ...spawnOptions, env: { ...spawnOptions.env, ...scratch.environment } },
+          confinement,
+          resolved,
+        );
+      } catch (error) {
+        scratch.release();
+        throw error;
+      }
+      const release = () => {
+        confined.release();
+        scratch.release();
+      };
       try {
         return spawnOwnedClaudeProcess(
           confined.spawnOptions,
           resolved,
-          confined.release,
+          release,
           confinement?.sandboxPolicy,
         );
       } catch (error) {
-        confined.release();
+        release();
         throw error;
       }
     },

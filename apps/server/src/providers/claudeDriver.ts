@@ -55,6 +55,7 @@ import type {
   ProviderNativeSessionCarry,
   ProviderNativeSessions,
   ProviderOwnChannels,
+  ProviderRuntimeScratch,
   ProviderServerPlacement,
 } from "@octant/provider-sdk/driver";
 import { launchOwnChannels } from "./providerOwnChannels";
@@ -3394,6 +3395,7 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
       workRequest,
       sandboxPolicy,
       serverPlacement,
+      runtimeScratch,
     }) => {
       if (instanceId !== options.instanceId) {
         return Effect.fail(
@@ -3410,6 +3412,9 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
           projectRoot,
           ...extraFolders,
           ...(attachmentsFolder === undefined ? [] : [attachmentsFolder]),
+          ...(runtimeScratch?.kind === "thread" && serverPlacement === undefined
+            ? [runtimeScratch.folder]
+            : []),
         ].some((root) => !normalized(root))
       ) {
         return Effect.fail(
@@ -3438,6 +3443,8 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
         workRequest === undefined ? undefined : String(workRequest.threadId),
         attachmentsFolder,
         serverPlacement,
+        // A folder on this host means nothing to a session on a server.
+        serverPlacement === undefined ? runtimeScratch : undefined,
       );
     },
   };
@@ -3460,6 +3467,8 @@ function makeConnection(
    * instruction files or its folders for a path that names the server.
    */
   serverPlacement?: ProviderServerPlacement,
+  /** Where each session's runtime keeps its own scratch. */
+  runtimeScratch?: ProviderRuntimeScratch,
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return Effect.gen(function* () {
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
@@ -5815,6 +5824,11 @@ function makeConnection(
               projectRoot,
               ...(extraFolders.length === 0 ? {} : { additionalDirectories: extraFolders }),
               ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
+              // Nothing resumes a single-use session, so nothing of its
+              // scratch is worth keeping.
+              ...(runtimeScratch === undefined || input.singleUse === true
+                ? {}
+                : { runtimeScratch }),
               authEnvironment: withServerAccess(
                 claudeNativeLaunchEnvironment(
                   keepsOwnMemory

@@ -717,6 +717,150 @@ describe("Claude runtime confinement", () => {
     expect(readdirSync(ambient)).toEqual(["neighbour.txt"]);
   });
 
+  /**
+   * Runs a launch whose program reports the two temporary folders it was
+   * given, and leaves a file in its scratch folder while it is there.
+   */
+  async function reportScratch(
+    target: ReturnType<typeof fixture>,
+    confinement: ClaudeRuntimeConfinement,
+    options: Omit<ClaudeProcessOptions, "inheritedEnvironment"> = {},
+  ): Promise<{ readonly tmpdir: string; readonly scratch: string; readonly ambient: string }> {
+    const ambient = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-ambient-")));
+    directories.push(ambient);
+    const reporter = join(target.root, "report-scratch.sh");
+    writeFileSync(
+      reporter,
+      '#!/bin/sh\nprintf \'tmpdir=%s\\n\' "$TMPDIR"\nprintf \'scratch=%s\\n\' "$CLAUDE_CODE_TMPDIR"\n[ -d "$CLAUDE_CODE_TMPDIR" ] && : > "$CLAUDE_CODE_TMPDIR/written"\nexit 0\n',
+    );
+    chmodSync(reporter, 0o755);
+    const environment: NodeJS.ProcessEnv = { ...target.environment, TMPDIR: ambient };
+    delete environment.CLAUDE_CODE_TMPDIR;
+    const child = makePort(target, options).spawn(confinement)({
+      command: reporter,
+      args: [],
+      cwd: target.root,
+      env: environment,
+      signal: new AbortController().signal,
+    });
+    let output = "";
+    child.stdout.on("data", (chunk: Buffer | string) => {
+      output += chunk.toString();
+    });
+    await waitForExit(child);
+    const reported = new Map(
+      output
+        .split("\n")
+        .filter((line) => line.includes("="))
+        .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+    );
+    return {
+      tmpdir: reported.get("tmpdir") ?? "",
+      scratch: reported.get("scratch") ?? "",
+      ambient,
+    };
+  }
+
+  function threadScratchFolder(): string {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-thread-")));
+    directories.push(folder);
+    return folder;
+  }
+
+  it("points the runtime's own scratch at the thread's folder outside Plan and leaves TMPDIR as it was", async () => {
+    const target = fixture();
+    const folder = threadScratchFolder();
+
+    for (const executionPolicy of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
+      const reported = await reportScratch(target, {
+        projectRoot: target.root,
+        executionPolicy,
+        runtimeScratch: { kind: "thread", folder },
+      });
+      expect(reported.scratch).toBe(folder);
+      expect(reported.tmpdir).toBe(reported.ambient);
+    }
+    // The host owns the folder, so it and its files stay when the runtime exits.
+    expect(existsSync(join(folder, "written"))).toBe(true);
+  });
+
+  it("keeps a Plan turn's private temporary folder even when the thread has a scratch folder", async () => {
+    const target = fixture();
+    const folder = threadScratchFolder();
+    const confinement = recordingConfinement();
+
+    const reported = await reportScratch(
+      target,
+      {
+        projectRoot: target.root,
+        executionPolicy: "plan",
+        runtimeScratch: { kind: "thread", folder },
+      },
+      { confinement: confinement.port },
+    );
+
+    const launch = confinement.prepared[0];
+    if (launch === undefined) throw new Error("Expected the Plan launch to be confined.");
+    expect(basename(launch.temporaryDirectory ?? "")).toMatch(/^octant-claude-plan-/);
+    expect(reported.tmpdir).toBe(launch.temporaryDirectory);
+    expect(reported.scratch).toBe(launch.temporaryDirectory);
+    expect(readdirSync(folder)).toEqual([]);
+    expect(existsSync(launch.temporaryDirectory ?? "")).toBe(false);
+  });
+
+  it("gives a Leave no trace launch its own scratch folder and removes it when the runtime exits", async () => {
+    const target = fixture();
+
+    const reported = await reportScratch(target, {
+      projectRoot: target.root,
+      executionPolicy: "approval-gated",
+      runtimeScratch: { kind: "launch" },
+    });
+
+    expect(dirname(reported.scratch)).toBe(reported.ambient);
+    expect(basename(reported.scratch)).toMatch(/^octant-claude-scratch-/);
+    expect(reported.tmpdir).toBe(reported.ambient);
+    expect(readdirSync(reported.ambient)).toEqual([]);
+  });
+
+  it("runs with the runtime's default scratch when the thread's folder is missing or not private", async () => {
+    const target = fixture();
+    const shared = threadScratchFolder();
+    chmodSync(shared, 0o755);
+    const linked = join(threadScratchFolder(), "link");
+    symlinkSync(threadScratchFolder(), linked);
+    const diagnostics: string[] = [];
+
+    for (const folder of [join(target.root, "missing"), shared, linked]) {
+      const reported = await reportScratch(
+        target,
+        {
+          projectRoot: target.root,
+          executionPolicy: "approval-gated",
+          runtimeScratch: { kind: "thread", folder },
+        },
+        { onDiagnostic: (message) => diagnostics.push(message) },
+      );
+      expect(reported.scratch).toBe("");
+    }
+    expect(diagnostics.filter((message) => message.includes("runtime scratch"))).toHaveLength(3);
+  });
+
+  it("sets no runtime scratch on Windows", async () => {
+    const target = fixture();
+    const folder = threadScratchFolder();
+
+    for (const runtimeScratch of [{ kind: "thread", folder }, { kind: "launch" }] as const) {
+      const reported = await reportScratch(
+        target,
+        { projectRoot: target.root, executionPolicy: "approval-gated", runtimeScratch },
+        { platform: "win32" },
+      );
+      expect(reported.scratch).toBe("");
+      expect(readdirSync(reported.ambient)).toEqual([]);
+    }
+  });
+
   it("removes a Plan turn's temporary directory when the launch is refused", () => {
     const target = fixture();
     const ambient = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-ambient-")));

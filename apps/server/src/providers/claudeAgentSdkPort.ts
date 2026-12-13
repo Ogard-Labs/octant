@@ -44,7 +44,7 @@ import {
 import { BoundedAsyncInput, makeClaudeCloseCoordinator } from "./claudeAgentSdkLifecycle";
 import type { ClaudeProcessPort, SpawnClaudeCodeProcess } from "./claudeProcess";
 import { CLAUDE_SERVER_PROGRAM } from "./claudeServerProcess";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderRuntimeScratch, ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import type { ClaudeTaskToolOutput } from "./claudeTaskList";
 import type { ProviderRuntimeProxiedNetwork } from "../network/providerRuntimeNetwork";
 
@@ -315,6 +315,8 @@ export interface ClaudeOpenQueryInput {
    * read-only, as the command sandbox reads it below Full access.
    */
   readonly attachmentsFolder?: string;
+  /** Where this launch's runtime keeps its own scratch; see the acquire input. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /**
    * The account's own MCP servers this Plan session starts, the person's
    * marks (`planReadOnlyToolServers`); absent or empty starts none.
@@ -1831,6 +1833,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             runsCommands: input.tools.includes("Bash"),
             ...(input.network === undefined ? {} : { network: input.network }),
             ...(input.serverPlacement === undefined ? {} : { server: input.serverPlacement }),
+            ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
           });
           // The runtime process this query's launch produced, kept so a stuck
           // turn can be killed without the graceful close that waits on it.
