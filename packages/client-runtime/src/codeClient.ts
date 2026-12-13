@@ -5,14 +5,12 @@ import {
 } from "@octant/contracts/code-operations";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
-import {
+import type {
   CodeProviderFileReviewRead,
-  decodeCodeProviderFileReviewDecisionRequest,
-  type CodeProviderFileReviewDecisionRequest,
-  decodeCodeProviderFileReviewRequest,
-  type CodeProviderFileReviewRequest,
+  CodeProviderFileReviewDecisionRequest,
+  CodeProviderFileReviewRequest,
 } from "@octant/contracts/code-provider-file-review";
-import { ProviderFileReviewDecision } from "@octant/contracts/provider-file-review";
+import type { ProviderFileReviewDecision } from "@octant/contracts/provider-file-review";
 import {
   createProviderCloudSessionClient,
   type ProviderCloudSessionClient,
@@ -1302,6 +1300,8 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     async readProviderFileReview(input, signal) {
+      const { decodeCodeProviderFileReviewRequest, CodeProviderFileReviewRead } =
+        await import("@octant/contracts/code-provider-file-review");
       const validated = decodeCodeProviderFileReviewRequest(input);
       return request(
         fetch,
@@ -1316,6 +1316,11 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     async decideProviderFileReview(input, signal) {
+      const [{ decodeCodeProviderFileReviewDecisionRequest }, { ProviderFileReviewDecision }] =
+        await Promise.all([
+          import("@octant/contracts/code-provider-file-review"),
+          import("@octant/contracts/provider-file-review"),
+        ]);
       const validated = decodeCodeProviderFileReviewDecisionRequest(input);
       return request(
         fetch,
