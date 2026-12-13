@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadToolStep, UtcTimestamp } from "@octant/contracts";
 import {
-  alwaysVisibleActivityRows,
+  settledActivityRuns,
   groupActivityRows,
   runningStepTitle,
   settledTurnActivitySummary,
@@ -56,8 +56,9 @@ describe("turn activity", () => {
         },
       ],
     };
-    expect(alwaysVisibleActivityRows(activity)).toEqual([
-      { kind: "task", id: "t1", state: "waiting", summary: "Apply the edit" },
+    expect(settledActivityRuns(activity.rows)).toMatchObject([
+      { kind: "fold", rows: [activity.rows[0]] },
+      { kind: "row", row: activity.rows[1] },
     ]);
   });
 

@@ -93,9 +93,9 @@ describe("SidebarRowLayoutDialog", () => {
     );
 
     const preview = screen.getByRole("region", { name: "Row preview" });
-    expect(within(preview).queryByText("My actual sidebar thread")).toBeNull();
+    expect(preview).not.toHaveTextContent("My actual sidebar thread");
     await user.click(screen.getByRole("button", { name: "Your threads" }));
-    expect(within(preview).getByText("My actual sidebar thread")).toBeInTheDocument();
+    expect(preview).toHaveTextContent("My actual sidebar thread");
     await user.click(screen.getByRole("button", { name: "Sample" }));
 
     // Edit Environment display while it is hidden, then reveal it and verify Icon only persists.

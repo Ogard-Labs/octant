@@ -631,9 +631,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --sidebar-rail-fill: var(--oct-wash-pressed);
 }
 
-/* A face whose menu is open or that names the current place lifts to strong
-   ink with the borderless selected wash shared across the sidebar. */
-.sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
+/* An open panel can coexist with the current destination. Only that
+   destination gets the selected face and solid glyph. */
+.sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face {
+  --sidebar-rail-fill: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
@@ -2073,6 +2077,33 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
+.sidebar-navigation__thread-title:has(> .middle-truncated-text__tail) {
+  display: inline-flex;
+  white-space: pre;
+}
+
+.sidebar-navigation__thread-title > .middle-truncated-text__tail {
+  text-overflow: clip;
+}
+
+/* The metadata already has one line. Reserve the measured word and mark
+   before its wrapping chips, leaving the age in its original trailing slot. */
+.sidebar-navigation__thread-copy[data-status-below] {
+  position: relative;
+}
+
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-word {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  line-height: var(--thread-line-context);
+}
+
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-context {
+  padding-inline-start: calc(var(--thread-state-width) + var(--oct-space-2));
+  min-block-size: var(--thread-line-context);
+}
+
 /* Idle thread titles stay in the crisp reading ink so the list remains
    scannable; the selected thread lifts to strong ink at medium weight. */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
@@ -2338,7 +2369,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   :is(
     .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
       :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-    .sidebar-navigation__thread-copy[data-custom-layout="true"]
+    .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-time,
+    .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
       .sidebar-navigation__thread-main
       > :is(
         .sidebar-navigation__thread-when,
@@ -2444,7 +2476,11 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   }
 
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
+    :is(
+      .sidebar-navigation__thread-when,
+      .sidebar-navigation__thread-state,
+      .sidebar-navigation__thread-state-time
+    ) {
     opacity: 1;
   }
 

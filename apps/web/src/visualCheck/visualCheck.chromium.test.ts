@@ -334,6 +334,35 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                 });
               await loading.quiet(shot.name);
               const actual = await page.screenshot({ animations: "disabled", caret: "hide" });
+              // Pictures use reduced transparency for stable rasterisation.
+              // Exercise live blur separately, after capturing the opaque state.
+              if (shot.scene === "composer-attachments" || shot.scene === "code-transcript") {
+                const glass = await page.evaluate(() => {
+                  const field = document.querySelector(".thread-composer__surface");
+                  const transcript = document.querySelector(".transcript-scroll");
+                  if (!field || !transcript) throw new Error("Missing thread or composer");
+                  const measure = () => ({
+                    filter: getComputedStyle(field).backdropFilter,
+                    overlap:
+                      transcript.getBoundingClientRect().bottom - field.getBoundingClientRect().top,
+                  });
+                  const opaque = measure();
+                  document.documentElement.dataset.octantReducedTransparency = "false";
+                  return { opaque, clear: measure() };
+                });
+                expect(glass.opaque.filter).toBe("none");
+                expect(glass.opaque.overlap).toBeLessThanOrEqual(0);
+                expect(glass.clear.filter).toContain("blur(");
+                expect(glass.clear.overlap).toBeGreaterThan(0);
+              }
+              if (shot.scene === "thread-ground-everywhere") {
+                const controls = await page.evaluate(() => {
+                  const field = document.querySelector(".thread-composer__surface");
+                  if (!field) throw new Error("Missing composer over artwork");
+                  return getComputedStyle(field).backgroundImage;
+                });
+                expect(controls).toContain("linear-gradient(");
+              }
               const baselinePath = resolve(baselineDir, `${shot.name}.png`);
               const actualPath = resolve(artifacts, `${shot.name}.actual.png`);
               const baseline = existsSync(baselinePath) ? await readFile(baselinePath) : undefined;

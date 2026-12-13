@@ -116,7 +116,7 @@ export interface SidebarThreadRowState {
   readonly status: SidebarThreadStatus;
   /** The state in words, such as "Working 14m" or "Permission", for the tooltip. */
   readonly text: string;
-  /** The word the row draws, such as "Working", "Permission" or "Ready". */
+  /** The word the row draws, such as "Working", "Needs you" or "Ready". */
   readonly word: string;
   /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;
@@ -188,6 +188,64 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
   middle: "sidebar-navigation__thread-context",
   bottom: "sidebar-navigation__thread-detail",
 };
+
+/** Keep the last words of similar titles. Both parts are still in the row's
+ * text, and the browser only elides the middle when the line runs out of room. */
+function oneLineTitle(title: string): ReactNode {
+  if (title.length < 20) return title;
+  const lastSpace = title.lastIndexOf(" ");
+  const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
+  const split = previousSpace >= title.length / 2 ? previousSpace : lastSpace;
+  const suffix =
+    split >= title.length / 2 && split < title.length - 1
+      ? title.slice(split + 1)
+      : Array.from(title).slice(-8).join("");
+  return (
+    <>
+      <span className="middle-truncated-text__head">{title.slice(0, -suffix.length)}</span>
+      <span className="middle-truncated-text__tail">
+        <bdi>{suffix}</bdi>
+      </span>
+    </>
+  );
+}
+
+/** Only a compact title + status row with an existing metadata line can move
+ * its status. Measure the full inline combination even while the mark and
+ * word are below, so a resize back to the wider layout cannot oscillate. */
+function fitThreadStatus(copy: HTMLSpanElement | null) {
+  if (copy === null || typeof ResizeObserver === "undefined") return;
+  const title = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
+  const word = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-state-word");
+  const top = title?.parentElement;
+  const state = word?.parentElement;
+  if (!title || !word || !top || !state) return;
+  const observer = new ResizeObserver(() => {
+    const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
+    const titleWidth =
+      title.children.length === 0
+        ? title.scrollWidth
+        : [...title.children].reduce((width, part) => width + part.scrollWidth, 0);
+    const wordWidth = word.offsetWidth;
+    const stateWidth =
+      wordWidth +
+      (age ? age.offsetWidth + Number.parseFloat(getComputedStyle(state).columnGap) : 0);
+    const required =
+      titleWidth + stateWidth + 2 * Number.parseFloat(getComputedStyle(top).columnGap);
+    const crowded = required > top.clientWidth;
+    copy.toggleAttribute("data-status-below", crowded);
+    if (crowded) copy.style.setProperty("--thread-state-width", `${wordWidth}px`);
+  });
+  observer.observe(top);
+  observer.observe(title);
+  observer.observe(word);
+  observer.observe(state);
+  return () => {
+    observer.disconnect();
+    copy.removeAttribute("data-status-below");
+    copy.style.removeProperty("--thread-state-width");
+  };
+}
 
 /**
  * What a sidebar thread row shows, shared by the Project tree, Activity feed,
@@ -280,7 +338,11 @@ export function SidebarThreadRowContent(props: {
       <>
         <span
           className="sidebar-navigation__thread-state"
-          title={time === undefined ? props.state.text : `${props.state.word} ${time}`}
+          title={
+            time === undefined
+              ? props.state.text
+              : `${props.state.status === "attention" ? props.state.text : props.state.word} ${time}`
+          }
         >
           <span
             className="sidebar-navigation__thread-state-word"
@@ -577,7 +639,7 @@ export function SidebarThreadRowContent(props: {
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
               >
-                {props.title}
+                {item.display === "one-line" ? oneLineTitle(props.title) : props.title}
               </span>
               {props.workerCounts}
             </Fragment>
@@ -747,6 +809,22 @@ export function SidebarThreadRowContent(props: {
     // a line, so rested or urgent work is never silently invisible.
     const pinnedStatusOnTop = !showsTimeAndStatus && whenNode !== null;
 
+    const canMoveStatus =
+      props.state !== undefined &&
+      labelsState &&
+      props.age?.wakes !== true &&
+      !props.workerCounts &&
+      prunedTop.length === 3 &&
+      prunedTop[0]?.kind === "field" &&
+      prunedTop[0].field === "title" &&
+      prunedTop[0].display === "one-line" &&
+      prunedTop[1]?.kind === "spacer" &&
+      prunedTop[2]?.kind === "field" &&
+      prunedTop[2].field === "time-and-status" &&
+      prunedMiddle.length > 0 &&
+      !foldProviderOntoTop &&
+      prunedBottom.length === 0;
+
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
       readonly configured: ReadonlyArray<SidebarRowSlotItem>;
@@ -766,6 +844,7 @@ export function SidebarThreadRowContent(props: {
         className="sidebar-navigation__thread-copy"
         data-custom-layout="true"
         data-row-height={layout.rowHeight}
+        ref={canMoveStatus ? fitThreadStatus : undefined}
       >
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
@@ -819,7 +898,9 @@ export function SidebarThreadRowContent(props: {
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
-        <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
+        <span className="oct-nav-name sidebar-navigation__thread-title">
+          {oneLineTitle(props.title)}
+        </span>
         {props.workerCounts}
         {whenNode}
         {hasQuietLine ? null : (statusWordNode ?? provider)}

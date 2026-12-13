@@ -27,7 +27,7 @@ describe("SidebarRail", () => {
     const rail = (activity = quietActivity, open = false) => (
       <SidebarRail
         destinations={[]}
-        home={{ onOpen: vi.fn(), active: false }}
+        home={{ onOpen: vi.fn(), active: true }}
         navigator={{ onToggle, open, activity }}
         onOpenSettings={vi.fn()}
         placement="beside"
@@ -50,7 +50,9 @@ describe("SidebarRail", () => {
     rerender(rail({ ...quietActivity, asks: 2, replying: true }, true));
     const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
     expect(asking).toHaveTextContent("2");
-    expect(asking).toHaveAttribute("aria-current", "page");
+    expect(asking).toHaveAttribute("aria-expanded", "true");
+    expect(asking).not.toHaveAttribute("aria-current");
+    expect(screen.getAllByRole("button", { current: "page" })).toEqual([home]);
 
     rerender(rail({ ...quietActivity, replying: true }));
     expect(screen.getByRole("button", { name: "Navigator, replying" })).toBeInTheDocument();
@@ -168,7 +170,7 @@ describe("SidebarRail", () => {
     expect(document.querySelector("[data-tile]")).toBeNull();
   });
 
-  it("shows how many to-dos are open on the To-dos icon", () => {
+  it("names the number of open to-dos without marking them as new", () => {
     render(
       <SidebarRail
         destinations={[
@@ -179,7 +181,9 @@ describe("SidebarRail", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "To-dos, 3 open" })).toHaveTextContent("3");
+    expect(
+      screen.getByRole("button", { name: "To-dos, 3 open" }).querySelector(".sidebar-rail__badge"),
+    ).toBeNull();
   });
 
   it("draws the selected destination Filled at 24 and the others Regular at 24", () => {

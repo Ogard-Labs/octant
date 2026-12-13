@@ -2873,6 +2873,10 @@ function LaunchedShell(
   const [updateReadyNotice, dismissUpdateReadyNotice] = useAppUpdateReadyNotice(
     props.hostBridge?.subscribeAppUpdateState,
   );
+  const viewUpdate = () => {
+    dismissUpdateReadyNotice();
+    void controller.openSettings({ section: "general", setting: "app-updates" });
+  };
   const threadExportClient = useMemo(
     () =>
       resolveThreadExportClient({
@@ -11972,6 +11976,12 @@ function LaunchedShell(
           workspace={
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>
               <ThreadNotesProvider services={launchedClients.threadNotesClient}>
+                <HostConnectionNotice
+                  lost={hostConnection.lost}
+                  onRetry={hostConnection.retry}
+                  onViewUpdate={updateReadyNotice ? viewUpdate : undefined}
+                  recoveries={hostConnection.recoveries}
+                />
                 <div className="primary-workspace-layer" inert={sidePanelMaximized || undefined}>
                   {navigatorAvailable ? (
                     <NavigatorSidePanel
@@ -12788,11 +12798,6 @@ function LaunchedShell(
             </Suspense>
           </LazyPartBoundary>
         ) : null}
-        <HostConnectionNotice
-          lost={hostConnection.lost}
-          onRetry={hostConnection.retry}
-          recoveries={hostConnection.recoveries}
-        />
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
             <LazyHostNoticeToasts
@@ -12818,12 +12823,11 @@ function LaunchedShell(
             })
           }
         />
-        {updateReadyNotice ? (
+        {updateReadyNotice && !hostConnection.lost ? (
           <OctantToast
             action={{
               label: "View update",
-              onSelect: () =>
-                void controller.openSettings({ section: "general", setting: "app-updates" }),
+              onSelect: viewUpdate,
             }}
             detail="Use Relaunch to update in Settings to install it."
             onDismiss={dismissUpdateReadyNotice}

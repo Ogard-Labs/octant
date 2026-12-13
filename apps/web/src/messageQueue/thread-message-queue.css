@@ -53,8 +53,7 @@
   overflow: auto;
 }
 /* Under the bubble at its trailing edge: what the message waits on, then
-   Send now in words and the rest as icons. The queue's own line sits the same
-   way: why it is held, then its one pause or resume. */
+   Send now when available and the rest as icons. */
 .thread-message-queue__actions,
 .thread-message-queue__state {
   display: flex;
@@ -84,9 +83,23 @@
   margin: 0;
 }
 .thread-message-queue__state {
-  gap: 0 var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
-.thread-message-queue__state p,
+.thread-message-queue__state p {
+  flex: 1 1 16em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.thread-message-queue__state strong {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+/* Reserve the controls' space so focusing Edit never moves the row. */
+@media (hover: hover) and (pointer: fine) {
+  .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__move {
+    opacity: 0;
+  }
+}
 .thread-message-queue__note {
   margin: 0;
   color: var(--octant-text-muted);

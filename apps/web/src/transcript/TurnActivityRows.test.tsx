@@ -155,7 +155,7 @@ describe("TurnActivityRows", () => {
     expect(screen.queryByRole("button", { name: "Browser, running" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Browser, unfinished" })).toBeInTheDocument();
   });
-  it("renders each tool as its own collapsed row naming the tool and outcome", () => {
+  it("names each tool and opens failures beside collapsed successes", () => {
     render(<TurnActivityRows activity={mixed} running={false} />);
 
     const bash = disclosure("Bash, done");
@@ -167,7 +167,7 @@ describe("TurnActivityRows", () => {
       "aria-expanded",
       "false",
     );
-    expect(read.open).toBe(false);
+    expect(read.open).toBe(true);
     expect(thinking.open).toBe(false);
     expect(bash).toHaveTextContent("Bash");
     expect(bash).toHaveTextContent("done");
@@ -178,13 +178,14 @@ describe("TurnActivityRows", () => {
     // Collapsed bodies stay in the document so in-page find can match them.
     expect(screen.getByText("exit 0")).not.toBeVisible();
     expect(screen.getByText("Check the failing suite first.")).not.toBeVisible();
-    expect(screen.getByText("Path is outside the checkout.")).not.toBeVisible();
+    expect(screen.getByText("Path is outside the checkout.")).toBeVisible();
   });
 
-  it("keeps a failed call obviously not-ok while it is still collapsed", () => {
+  it("keeps a failed call marked after the person closes it", async () => {
     render(<TurnActivityRows activity={mixed} running={false} />);
 
     const read = disclosure("Read, failed");
+    await userEvent.click(screen.getByRole("button", { name: "Read, failed" }));
     expect(read.open).toBe(false);
     expect(within(read).getByText("failed")).toBeVisible();
     expect(read.querySelector(".turn-activity__status-icon")).not.toBeNull();
@@ -248,7 +249,7 @@ describe("TurnActivityRows", () => {
     expect(within(bash).queryByText("Arguments")).not.toBeInTheDocument();
     expect(within(bash).queryByText("Output")).not.toBeInTheDocument();
 
-    expect(disclosure("Read, failed").open).toBe(false);
+    expect(disclosure("Read, failed").open).toBe(true);
     expect(disclosure("Thinking").open).toBe(false);
     expect(screen.getByText("Check the failing suite first.")).not.toBeVisible();
   });
@@ -424,6 +425,59 @@ describe("TurnActivityRows", () => {
     );
     expect(screen.getByText("exit 0")).not.toBeVisible();
     expect(screen.getByText("Check the failing suite first.")).not.toBeVisible();
+  });
+
+  it("summarizes adjacent successes by count and filename without folding through a failure", async () => {
+    const user = userEvent.setup();
+    render(
+      <TurnActivityRows
+        running={false}
+        settled
+        workedFor="Worked for 5s"
+        activity={{
+          reasoning: "",
+          rows: [
+            { kind: "tool", id: "1", toolName: "Read", state: "completed", summary: "src/page.ts" },
+            {
+              kind: "tool",
+              id: "2",
+              toolName: "Edit",
+              state: "completed",
+              argument: "src/page.ts",
+              summary: "Updated the page",
+            },
+            {
+              kind: "tool",
+              id: "3",
+              toolName: "Read",
+              state: "failed",
+              summary: "File unavailable",
+            },
+            {
+              kind: "tool",
+              id: "4",
+              toolName: "Read",
+              state: "completed",
+              summary: "src/button.ts",
+            },
+          ],
+        }}
+      />,
+    );
+    const first = screen.getByRole("button", { name: /2 tool calls/ });
+    const failure = screen.getByRole("button", { name: "Read, failed" });
+    const last = screen.getByRole("button", { name: "1 tool call: 1 read" });
+    expect(first).toHaveTextContent("2 tool calls");
+    expect(first).toHaveAccessibleDescription("page.ts");
+    expect(first.compareDocumentPosition(failure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(failure.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("File unavailable")).toBeVisible();
+    expect(last).toHaveAccessibleDescription("button.ts");
+    expect(screen.getAllByText("Worked for 5s")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /2 tool calls/ }));
+    await user.click(screen.getByRole("button", { name: "Edit, done" }));
+    expect(screen.getByText("Updated the page")).toBeVisible();
+    expect(last).toHaveAttribute("aria-expanded", "false");
   });
 
   it("keeps expanded reasoning visible when a tool turn finishes", async () => {
@@ -879,6 +933,34 @@ describe("a run of reads and searches", () => {
     expect(within(group).getAllByRole("button", { name: /^(Read|Grep), done$/ })).toHaveLength(3);
   });
 
+  it("leaves a running search visible beside completed reads", () => {
+    render(
+      <TurnActivityRows
+        running
+        activity={{
+          reasoning: "",
+          rows: [
+            ...looks.rows.slice(0, 2),
+            {
+              kind: "tool",
+              id: "next",
+              toolName: "Grep",
+              state: "running",
+              argument: "focus",
+              summary: "Searching",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Grep, running" })).toBeVisible();
+    expect(disclosure("Grep, running").querySelector("[data-preview]")).toHaveAttribute(
+      "data-preview",
+      "focus",
+    );
+    expect(disclosure("Read 2 files, done").open).toBe(false);
+  });
+
   it("reads unfinished in a settled turn when its calls never ended", () => {
     const cut: TurnActivity = {
       reasoning: "",
@@ -888,9 +970,8 @@ describe("a run of reads and searches", () => {
       ],
     };
     render(<TurnActivityRows activity={cut} running={false} settled />);
-    expect(
-      screen.getByRole("button", { name: "Read 1 file, searched 1 time, unfinished" }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Read, unfinished" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Grep, unfinished" })).toBeVisible();
   });
 
   it("stays open while one of its calls failed", () => {
@@ -902,7 +983,7 @@ describe("a run of reads and searches", () => {
       ],
     };
     render(<TurnActivityRows activity={failedLook} running={false} />);
-    expect(disclosure("Read 2 files, 1 failed").open).toBe(true);
+    expect(disclosure("Read, failed").open).toBe(true);
   });
 
   it("keeps the open state a lone read had when a second look joins it", async () => {
@@ -922,7 +1003,8 @@ describe("a run of reads and searches", () => {
         running
       />,
     );
-    expect(disclosure("Read 1 file, searched 1 time, running").open).toBe(true);
+    expect(disclosure("Read, done").open).toBe(true);
+    expect(screen.getByRole("button", { name: "Grep, running" })).toBeVisible();
   });
 
   it("lists its rows at medium", () => {

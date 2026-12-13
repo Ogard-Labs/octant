@@ -1374,6 +1374,38 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   max-width: 45%;
 }
 
+/* Keep the current action and its argument distinct from completed work. */
+.turn-activity__disclosure:is([data-state="running"], [data-state="started"])
+  > summary
+  :is(.turn-activity__name, .turn-activity__preview) {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.turn-activity__count {
+  flex: none;
+  color: var(--oct-fg);
+}
+
+.turn-activity__files {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.turn-activity__disclosure--toolchain > summary {
+  column-gap: var(--oct-space-2);
+}
+
+.turn-activity__disclosure--toolchain .turn-activity__kinds {
+  flex-wrap: wrap;
+  max-height: max(16px, 1lh);
+  align-content: start;
+  row-gap: var(--oct-space-2);
+}
+
 /* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
    any other, in the name's own muted ink; the rows it opens onto indent along
    a quiet hairline guide instead of stacking boxed frames inside the thread. */

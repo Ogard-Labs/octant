@@ -115,8 +115,8 @@ describe("message queue controls", () => {
     expect(await screen.findByRole("button", { name: "Pause queue" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove queued message 2" }));
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
-    // One waiting message is its bubble and its own controls: no order to
-    // change and no line for the queue.
+    // One waiting message still has a count, but no order to change.
+    expect(screen.getByText("1 message in queue")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Move queued message/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pause queue" })).not.toBeInTheDocument();
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual([
@@ -412,6 +412,110 @@ describe("message queue controls", () => {
     expect(await screen.findByText(/The last turn was stopped/)).toBeVisible();
     expect(screen.getByText("Waiting")).toBeVisible();
     expect(screen.getByRole("button", { name: "Resume queue" })).toBeEnabled();
+  });
+
+  it("explains a stopped queue and offers recovery before its messages without repeating blocked actions", async () => {
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "code", threadId },
+        version: 2,
+        paused: false,
+        holdReason: "binding-changed",
+        items: ["First", "Second"].map((prompt) => ({
+          messageId: crypto.randomUUID(),
+          status: "queued",
+          revision: 0,
+          createdAt: "2026-10-03T10:00:00.000Z",
+          payload: { mode: "code", prompt },
+        })),
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          interrupted
+          queue={useThreadMessageQueue({ mode: "code", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    const list = await screen.findByRole("list");
+    const reason = screen.getByRole("status");
+    expect(reason).toHaveTextContent(/Interrupted.*2 messages.*Thread settings changed.*Send now/i);
+    expect(reason.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const resume = screen.getByRole("button", { name: "Resume queue" });
+    expect(resume.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Send queued message/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Move queued message 2 up" })).toBeEnabled();
+  });
+
+  it("keeps removal available before resuming a hold for unreadable content", async () => {
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "work", threadId },
+        version: 1,
+        paused: false,
+        holdReason: "content-unavailable",
+        items: [
+          {
+            messageId: crypto.randomUUID(),
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "work", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    await screen.findByText(/A queued message cannot be read/);
+    expect(screen.queryByRole("button", { name: "Resume queue" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Remove queued message 1" }));
+    expect(await screen.findByRole("button", { name: "Resume queue" })).toBeEnabled();
+    expect(screen.queryByText(/Remove it and write it again/)).toBeNull();
+  });
+
+  it("checks an unconfirmed delivery before offering to resume", async () => {
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "work", threadId },
+        version: 1,
+        paused: false,
+        holdReason: "delivery-unknown",
+        items: [
+          {
+            messageId: crypto.randomUUID(),
+            status: "dispatching",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "work", prompt: "Waiting" },
+          },
+        ],
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "work", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    await screen.findByText(/It will not be sent twice/);
+    expect(screen.queryByRole("button", { name: "Resume queue" })).toBeNull();
+    host.read.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Check queue" }));
+    expect(host.read).toHaveBeenCalled();
+    expect(host.execute).not.toHaveBeenCalled();
   });
 
   it("renders nothing for an empty unheld queue", () => {

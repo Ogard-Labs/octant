@@ -259,8 +259,12 @@ attention.
    counts sit beside the computer. The provider mark ends the line when enabled.
 
 Working, Snoozed and Settled use the same layout in Activity. Status keeps the
-title, state and age together above the 12px Project mark, name and details.
-Projects keeps the same compact layout under each Project heading and omits
+title, state and age above the 12px Project mark, name and details when they fit.
+When that line runs out of room, the state word and mark move together to the
+start of the existing metadata line. The age stays at the title's trailing edge.
+The row keeps its height. Long single-line titles lose text in the middle so
+that similar titles retain their different endings. The accessible name keeps
+the entire title. Projects keeps the same compact layout under each Project heading and omits
 the repeated Project name. Both name only remote computers. Activity and
 Status share a saved layout. Custom arrangements keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.
@@ -283,9 +287,10 @@ provider mark ends the last line. The provider mark and the title's truncation
 never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three lines (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
-the row. How the thread stands is said once, at the end of the first line: the
-state's word and mark (Working, Permission, Input, Limited, Ready, Waiting,
-Snooze ended; maintainer decision, 2026-12-04) and after them a short age in
+the row. Each row says its state once with a mark and a label (Working,
+Needs you, Limited, Ready, Waiting or Snooze ended). Needs you matches the
+thread and group heading. Its glyph, tooltip and accessible name distinguish
+Permission from Input. The short age stays in
 the meta ink (how long a turn has run, "9m"; how long it has waited on the
 person, "5m"; the time until a usage limit resets, "2h"), or, with no state to
 report, how long ago it moved. The row draws no second mark for the state
@@ -487,11 +492,14 @@ read. The phone drawer paints the opaque sidebar surface in every material,
 since it overlays the page and a transparent drawer let the page's text show
 through it.
 
-**The list's order.** Status, the default arrangement, is one flat run of rows
-with no headings: the rows that wait on the person first, then the pinned ones,
-then the rest by activity, newest first. Working rows stand at the list's foot,
-then Snoozed, then Settled. **Settings › Sidebar › Headings in the thread list**
-groups Status under its headings (Needs you, Idle and the rest, each with its
+**The list's order.** The upper part of Status, the default arrangement, is a
+flat list. The rows that wait on the person come first, then the pinned ones,
+then the rest by activity, newest first. Working, Snoozed and Settled stay
+pinned at the foot, each with a count and a fold whenever populated. In Status
+and Activity the up and down arrows move focus between rows and folds across
+both parts of the list. Home and End reach the first and last visible controls
+in that sequence. **Settings › Sidebar › Headings in the thread list**
+groups the upper list under its headings (Needs you, Idle and the rest, each with its
 count and its fold) for a person who wants them (maintainer decision,
 2026-12-07). Keyboard order, the drop regions a dragged row can reach (Pinned
 and Settled among them, which stand in as slots while a row is dragged) and
@@ -502,8 +510,8 @@ Unpin stays on the row's menu and in the palette, and a drop on Settled or a
 pane works as for any row. The Activity feed keeps its day headings.
 
 **One selected look.** A selected thread row, a selected destination row, the
-active Project's row, an open row in the foot, a rail face and Navigator's
-face take one look: the neutral selected wash, a hairline edge and the strong
+active Project's row, an open row in the foot and the current destination's
+rail face take one look: the neutral selected wash, a hairline edge and the strong
 ink, rows at the small corner and faces on their own shape, under Increased
 contrast too (maintainer decision, 2026-12-07).
 
@@ -675,9 +683,10 @@ decision, 2026-12-09).
 Navigator, the first bot, stands at the rail's foot
 in both states, over a divider above plan usage and the account face, in every
 window that has a Navigator (maintainer decision, 2026-12-07): its
-icon opens and closes Navigator, shows as pressed while Navigator is open (it
-is not a place, so the current place stays marked), and focus goes back to
-where the person was when Navigator closes. Its face is round, as the person's
+icon opens and closes Navigator. While open it shows the hover wash and
+reports its expanded state. The current destination alone keeps the selected
+wash and filled silhouette. When Navigator closes, focus goes back to
+where the person was. Its face is round, as the person's
 own at the rail's foot is, and says what Navigator is doing in the words of
 [Bots](bots.md), one at a time in this order: the count of asks waiting on the
 person as its badge ("Navigator, 2 waiting for you"), a breathing dot while
@@ -708,7 +717,7 @@ views, the quiet Projects section header carries Collapse/Expand all, Sort &
 Filter, and Add folder inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A
@@ -719,8 +728,8 @@ have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, Artifacts layers, Image generator images,
 and Plugins a puzzle piece.
-To-dos is a checked box, so it does not read as the ticked circle a finished
-state draws ([To-dos](todos.md#the-to-dos-destination)).
+To-dos is a checked box. Its open total stays in the tooltip and accessible
+name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 
 **Sidebar head width.** The head keeps its rows at every sidebar width. The
 mode switch keeps its own width at the start of its row. The search field takes

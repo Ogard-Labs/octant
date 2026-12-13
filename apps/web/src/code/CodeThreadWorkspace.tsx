@@ -3796,6 +3796,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   }
                 />
                 <ThreadMessageQueue
+                  interrupted={props.controller.turnStatus === "interrupted"}
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}

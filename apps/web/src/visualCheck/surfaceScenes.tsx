@@ -537,7 +537,7 @@ function MessageQueueScene() {
           />
         }
         notices={[]}
-        queue={<ThreadMessageQueue queue={HELD_QUEUE} />}
+        queue={<ThreadMessageQueue interrupted queue={HELD_QUEUE} />}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,

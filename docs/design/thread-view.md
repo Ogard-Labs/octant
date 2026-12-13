@@ -347,8 +347,8 @@ name at the body size and the state at the right as detail text with a 12px
 mark (spinner, check, cross), indented together and parted by their height
 alone, with no line between them (a hairline under every row made a turn's
 steps read as a table); at
-the default Reply detail (below) a settled turn folds them behind "N tool
-calls". An approval Octant Shield
+the default Reply detail (below) a settled turn folds consecutive successful
+calls behind "N tool calls". An approval Octant Shield
 answered is a 28px line among them, not a disclosure: a 14px shield mark
 (check, alert, or cross, the cross in the danger ink), "Octant Shield
 allowed", "asked you", or "denied", the call in detail-size mono, the
@@ -470,20 +470,20 @@ folded as at Low, and at Answers only a turn's whole task list is drawn open
 and nothing hidden is lost.
 
 - **Low** (default): "Thinking stays folded, and a finished turn's tool calls
-  fold behind one line." Thinking is shut, tool rows are listed while the turn
-  runs and fold behind "N tool calls" once it settles, and each row's detail is
-  shut. A run of two or more consecutive reads, searches, and folder listings
-  (recognised by tool name; a call carrying a published page, an automation, or
-  an outside-content tag stays its own row) is one row such as "Read 4 files,
-  searched 2 times", shut at Low and listed at Medium and High, in running and
-  settled turns; any other row ends the run, and a lone look stays a plain row.
-  The settled fold's line leads with the turn's duration: "Worked for 1m 5s · 12
-  tool calls · 4 files edited". This is the transcript as it was before the setting.
+  fold behind one line." Thinking starts shut. During a turn, consecutive
+  completed reads, searches and folder listings can share a disclosure. A
+  running action, a failure or a row carrying a receipt, app or outside-content
+  tag ends that run. When the turn settles, each run of successful steps folds
+  in place. The first summary carries the duration once. Opening a summary
+  reveals the individual steps for inspection and copying in one level.
+  Failed calls and waiting tasks start expanded and can be closed by hand.
+  Unfinished steps, reviewer decisions and outside-content marks keep their
+  own rows. These exceptions hold at Medium and High as well.
 - **Medium**: "Thinking stays folded with its first line showing, and tool
   calls stay listed." A shut Thinking row carries the reasoning's first line
   after its name, as plain words in the muted ink, clipped to the row with an
   ellipsis; it goes away while Thinking is open. A settled turn's "N tool
-  calls" fold starts open, and each row's detail stays shut.
+  calls" fold starts open, with successful calls’ details shut.
 - **High**: "Thinking, tool calls, and each call's recorded result stay open."
   Thinking, the fold and every row start open on the summary the transcript
   already holds, still clipped behind Show all past 1,200 characters. While a
@@ -516,8 +516,12 @@ opens nothing. The phone draws one Thinking row in Chat, Work and Code: a bulb
 in the marks' column, the name, and a chevron only where there is thinking
 text to open.
 
-The folded "tool calls" group says what ran in marks, not only a count: an icon
-and a number per kind, most frequent first ("terminal 4, file 5, pencil 2"), at
+A running action's name and preview use the reading ink at medium weight.
+When available the preview uses the recorded argument, so a progress message
+cannot displace the command or file. A folded group shows its count and up to
+two distinct filenames from recorded reads and edits, then a count of the
+remaining names. Where space allows, an icon and number per kind follow,
+most frequent first ("terminal 4, file 5, pencil 2"), at
 most four kinds and then "+n" for the rest. Its accessible name carries the
 total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
 each call is one row of fixed height: the kind icon, the name, a one-line
@@ -534,7 +538,7 @@ does not end the wait; it runs on to the person's next answer. A
 call still running, and any call whose bounds are missing or cannot be
 trusted, shows no time rather than an invented one. The preview is drawn, not read: the detail under the row
 stays the one place the summary's words are, and clicking the row opens it as
-before. A call that finishes changes its mark only.
+before. A completed call returns to the meta ink.
 
 A Code turn's checkout capture notes are one quiet, closed line below the
 reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
@@ -1876,13 +1880,19 @@ its last line). Each waiting message is drawn where it will be sent: a
 person's bubble at the trailing edge, at the sent bubble's measure and type,
 with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
-and holds its controls: **Send now** in words with the send arrow (Work and
-Code), then Edit, Move up, Move down and Remove as icon buttons, each with its
-label and tooltip; the move controls show only when more than one message
-waits. Edit turns the bubble into a field in place with **Save message** and
-**Cancel edit**. Below the bubbles one quiet line speaks for the queue as a
-whole: the reason it is held, ending in **Resume queue**, or **Pause queue**
-when more than one message waits; a single unheld message has no such line.
+and holds its controls. Work and Code offer **Send now** with the send arrow
+when the queue is free. Edit, Move up, Move down and Remove are icon buttons
+with labels and tooltips. For multiple messages the move controls appear on
+hover and keyboard focus, and stay visible on touch. Edit turns the bubble
+into a field in place with **Save message** and **Cancel edit**.
+
+The count precedes the bubbles. A held queue groups the latest turn's
+interruption, if any, with the host's reason, why **Send now** is unavailable
+and one **Resume queue** action. While a delivery is being confirmed the
+person can **Check queue** instead. If the host cannot read a message, the
+person can check the queue or remove the unreadable message. Resume becomes
+available once the host can read every remaining item. A hold remains visible
+even with no messages. An unheld queue offers **Pause queue** for multiple movable messages.
 The waiting messages scroll in place past about 40% of the window's height.
 The thread's waiting line and its saved-session row stand above them, and all
 of it above any notice card. Controls operate on the
@@ -2352,12 +2362,13 @@ answer and the entries it reads are in
 
 ## When the host is out of reach
 
-A lost connection to this computer's host is said once, by the window, in its
-notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
-drafts are kept.", with **Retry now**, which tries the host through every open
-pane (maintainer request, 2026-12-10). The thread panes dim and stay as
-interactive as they were; no pane repeats the sentence. When the host answers,
-the stack says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
+A lost connection to this computer's host gets one persistent row at the
+foot of the workspace, clear of the thread, search and dock. It names this
+computer, reassures the person that drafts are kept and offers **Retry now**
+through every affected pane. A downloaded update stays available from an icon
+beside Retry while its ordinary notice waits for the outage to end. Other
+failures and requests stay visible. The thread panes dim and stay interactive.
+When the host answers, the row says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
 withdraws without that message, since the host has not answered. A thread on
 another computer, including one on a paired computer, says its own loss in its pane, as one notice above the transcript with **Retry
 now**; Chat, Code and Work each offer it (Work's restarts its transcript read).

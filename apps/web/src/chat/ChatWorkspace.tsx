@@ -2443,6 +2443,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             threadBusy={threadBusy}
             queue={
               <ThreadMessageQueue
+                interrupted={stoppedAttempt?.outcome === "interrupted"}
                 connectionLost={connectionLost}
                 queue={messageQueue}
                 showUnavailable={queueFollowUp}

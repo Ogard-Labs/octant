@@ -25,22 +25,22 @@ describe("a sidebar row stopped on a usage limit", () => {
     ).toEqual({});
   });
 
-  it("says Input with its own mark when the thread waits on an answer, and Permission with a shield for an approval", () => {
+  it("says Needs you for both kinds of request and keeps their different marks and names", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
       text: "Input",
-      word: "Input",
+      word: "Needs you",
       tone: "held",
       glyph: "question",
     });
     expect(
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
-    ).toMatchObject({ text: "Permission", word: "Permission", tone: "held", glyph: "shield" });
+    ).toMatchObject({ text: "Permission", word: "Needs you", tone: "held", glyph: "shield" });
   });
 
-  it("says Permission first when the thread also waits on the person, and when the host named no kind", () => {
-    expect(threadRowState({ ...row, activity: "attention", limited: {} }).state?.word).toBe(
+  it("names the permission when the host gave no kind and the thread also has a limit", () => {
+    expect(threadRowState({ ...row, activity: "attention", limited: {} }).state?.text).toBe(
       "Permission",
     );
   });

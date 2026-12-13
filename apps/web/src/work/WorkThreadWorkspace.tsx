@@ -4422,6 +4422,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   threadHasTurns={turns.length > 0}
                 />
                 <ThreadMessageQueue
+                  interrupted={
+                    latestTurn !== undefined && turnHeaderOutcome(latestTurn) === "interrupted"
+                  }
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
