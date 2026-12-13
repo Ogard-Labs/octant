@@ -299,12 +299,6 @@
   margin-top: var(--oct-space-2);
 }
 
-.browser-workspace__empty-hint {
-  margin-top: var(--oct-space-2);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 /* An empty state's title is a row label and its sentence is a detail. */
 .browser-workspace__empty h2 {
   color: var(--oct-fg);
@@ -669,8 +663,23 @@
 
 .browser-page-row .content-tab:has([role="tab"][aria-selected="true"]) {
   min-width: max(112px, calc(4em + 56px));
-  background: var(--workspace-tool-raised, var(--oct-fill-2));
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  background: var(--oct-fill-3);
+  box-shadow: inset 0 -2px var(--oct-muted);
+}
+
+.browser-page-row .panel-tabs__new {
+  color: var(--oct-muted);
+  font-size: var(--oct-type-meta);
+}
+
+@container browser-workspace (max-width: 399px) {
+  .browser-page-row .panel-tabs__new {
+    width: 28px;
+    padding-inline: 0;
+  }
+  .browser-page-row .panel-tabs__new > span {
+    display: none;
+  }
 }
 
 .browser-page-row .panel-tabs .content-tab > .content-tab__close {

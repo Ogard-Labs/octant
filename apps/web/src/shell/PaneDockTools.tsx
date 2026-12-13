@@ -35,6 +35,8 @@ export interface PaneDockTools {
   readonly narrow?: boolean;
   /** The side panel is on screen beside the focused thread. */
   readonly sidePanelShown: boolean;
+  /** Requests on the focused thread, announced while its conversation is out of view. */
+  readonly pendingCount?: number;
   /** The bottom panel is on screen; absent where the thread can have none. */
   readonly bottomPanelShown?: boolean;
   /**
@@ -171,7 +173,7 @@ function PanelToggleButtons(props: {
 
 /**
  * The controls at the end of a thread pane's header, in every pane of a split:
- * Environment, whose card floats over this thread, followed by the bottom-panel
+ * Environment, followed by the bottom-panel
  * toggle (left) and the side-panel toggle (right) while the side panel is
  * hidden (maintainer decision, 2026-12-06). Once the side panel expands on a
  * wide window, both panel toggles move to the far right of the side panel's own

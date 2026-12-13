@@ -1133,23 +1133,20 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("does not present a failed GitHub refresh as an empty zero-count snapshot", async () => {
+  it("offers a connection check without claiming that a disconnected CLI is signed out", async () => {
     const stale = view({
       rows: [],
       freshness: { status: "stale", staleReason: "disconnected" },
     });
     renderWorkspace({ load: async () => stale, refresh: async () => stale });
 
-    expect(
-      await screen.findByText(
-        "GitHub access is unavailable. Check the GitHub CLI connection, then refresh.",
-      ),
-    ).toBeVisible();
-    expect(screen.getByText("No cached pull requests")).toBeVisible();
+    expect(await screen.findByText(/Check the GitHub CLI connection to github.com/)).toBeVisible();
+    expect(screen.queryByText(/No cached pull requests/)).toBeNull();
     expect(screen.queryByText("0 pull requests")).not.toBeInTheDocument();
   });
 
-  it("names the sign-in command for a Project on a GitHub host gh is not signed in to", async () => {
+  it("offers one sign-in command and a manual retry for the signed-out host", async () => {
+    const user = userEvent.setup();
     const signedOut = view({
       projects: [
         {
@@ -1164,17 +1161,80 @@ describe("CodeProjectPullRequests", () => {
       rows: [],
       freshness: { status: "stale", staleReason: "disconnected" },
     });
-    renderWorkspace({ load: async () => signedOut, refresh: async () => signedOut });
+    const refresh = vi.fn(async () => view());
+    renderWorkspace({ load: async () => signedOut, refresh });
+    const command = "gh auth login --hostname github.acme.example";
+    expect(await screen.findByText(command)).toBeVisible();
+    expect(screen.getByText(/Sign in to github.acme.example/)).toBeVisible();
+    expect(screen.queryByText(/No cached pull requests|could not be refreshed/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy command" }));
+    expect(await navigator.clipboard.readText()).toBe(command);
+    expect(refresh).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({ kind: "refresh-all" });
+    expect(await screen.findByText("List active pull requests")).toBeVisible();
+    expect(screen.queryByText(command)).toBeNull();
+  });
 
-    expect(
-      await screen.findByText(
-        "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example, then refresh.",
-      ),
-    ).toBeVisible();
-    // Nothing is cached, so the board says so once and claims nothing is shown.
-    expect(screen.getAllByText(/No cached pull requests/)).toHaveLength(1);
-    expect(screen.getByRole("note")).toHaveTextContent(
-      /^1 Project repository could not be refreshed\.$/,
+  it("dates stale results and retries only the dock's Project even if copying fails", async () => {
+    const user = userEvent.setup();
+    const stale = view({
+      freshness: {
+        status: "stale",
+        staleReason: "disconnected",
+        lastSuccessfulRefreshAt: generatedAt,
+      },
+    });
+    const refresh = vi.fn(async () => stale);
+    render(
+      <CodeProjectPullRequests
+        presentation="dock"
+        projectId={projectAId}
+        load={async () => stale}
+        refresh={refresh}
+      />,
+    );
+    expect(await screen.findByText("List active pull requests")).toBeVisible();
+    expect(screen.getByText(/Last successful refresh/)).toHaveTextContent(
+      new Date(generatedAt).toLocaleString(),
+    );
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error());
+    await user.click(screen.getByRole("button", { name: "Copy command" }));
+    expect(await screen.findByText(/Could not copy/)).toBeVisible();
+    expect(screen.getByText("gh auth login --hostname github.com")).toBeVisible();
+    copy.mockRestore();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({
+      kind: "refresh-project",
+      projectId: projectAId,
+    });
+  });
+
+  it("names only the signed-out host and keeps the other host's rows and refresh failure", async () => {
+    const projects = threeRepositoryView().projects.map((project) =>
+      project.projectId === projectBId ? { ...project, host: "github.acme.example:8443" } : project,
+    );
+    const snapshot = view({
+      projects,
+      freshness: {
+        status: "stale",
+        staleReason: "rate-limited",
+        lastSuccessfulRefreshAt: generatedAt,
+      },
+      projectFreshness: [
+        { projectId: projectA, freshness: { status: "stale", staleReason: "rate-limited" } },
+        { projectId: projectB, freshness: { status: "stale", staleReason: "disconnected" } },
+      ],
+    });
+    renderWorkspace({
+      load: async () => snapshot,
+      storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
+    });
+    expect(await screen.findByText("List active pull requests")).toBeVisible();
+    expect(screen.getByText("gh auth login --hostname github.acme.example:8443")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Copy command" })).toHaveLength(1);
+    expect(screen.getByText(/GitHub rate-limited/)).toHaveTextContent(
+      new Date(generatedAt).toLocaleString(),
     );
   });
 
@@ -1916,6 +1976,10 @@ describe("CodeProjectPullRequests", () => {
     const bar = ruleBody(page, "\n.pr-detail__bar");
     expect(bar).not.toContain("sticky");
     expect(bar).not.toContain("background");
+    const tools = ruleBody(page, ".pr-detail__tabs .pr-detail__bar");
+    expect(tools).toContain("display: flex");
+    expect(tools).toContain("flex-wrap: wrap");
+    expect(ruleBody(page, ".pr-detail__bar-lead")).toContain("flex: 1 1 auto");
     // The body under the bar is what scrolls, and the status column pins in it.
     expect(page).toMatch(/\n\.pr-detail__body \{\n {2}overflow: hidden auto;/);
     expect(ruleBody(page, "\n.pr-detail__status")).toContain("top: var(--oct-space-4);");

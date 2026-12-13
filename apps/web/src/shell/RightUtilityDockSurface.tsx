@@ -46,7 +46,7 @@ export interface DockPanelControls {
   readonly split?: DockSplit;
   /** The Browser page that comes back when the Browser's tab is chosen again. */
   readonly browserPage?: string;
-  /** The narrow window's sheet: one tool at a time, Environment one of the tabs. */
+  /** A narrow window presents tools one at a time in a sheet. */
   readonly narrow: boolean;
   /** The panel's toggle asked for it, so it draws its bar beside Environment's card alone. */
   readonly asked?: boolean;
@@ -115,13 +115,7 @@ export interface RightUtilityDockSurfaceProps {
   readonly splitFits?: boolean;
 }
 
-/**
- * The side panel: one bar of tabs, every open tool a tab of its own, and under
- * it the tab in front or the two sides of a split. Environment is not a tab
- * here: it is a card over the thread, which the panel draws and the thread's
- * header opens. The narrow window's sheet draws the same bar, with Environment
- * one of its tabs and one tool shown at a time.
- */
+/** The panel owns Environment's content even when it stands in the thread pane. */
 export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const runningPrograms = useRunningPrograms();
   const programKey =
@@ -139,28 +133,46 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     ...(panel.split === undefined ? {} : { split: panel.split }),
     ...(panel.browserPage === undefined ? {} : { browserPage: panel.browserPage }),
   };
-  // Environment is a card of its own over the thread, never a tab beside the
-  // tools, so it keeps its width whatever opens or closes in the panel.
-  const environmentTab = narrow
-    ? undefined
-    : props.tabs.find((tab) => surfaceOf(tab) === "environment");
+  const environmentTab = props.tabs.find((tab) => surfaceOf(tab) === "environment");
   const toolTabs = props.tabs.filter((tab) => tab !== environmentTab);
   // The Browser is one tab of the bar however many pages it holds: it stands at
   // its first page's place and answers to the page that comes back with it.
   const browserPageId = browserPageOf(state);
   const pageTabs = toolTabs.filter((tab) => surfaceOf(tab) === "browser");
+  // A restored panel can contain several unstarted pages. Keep their stored
+  // identities intact and present one start page, preferring the one in front.
+  // A real page can call itself "New tab", so only an absent report is blank.
+  const pages = pageTabs.map((page) => ({ id: page.id, title: props.pageTitle?.(page.id) }));
+  const blanks = pages.filter((page) => page.title === undefined);
+  const blank = blanks.find((page) => page.id === browserPageId) ?? blanks[0];
+  function chooseTool(surface: RightUtilityDockSurfaceId) {
+    if (surface === "browser" && blank !== undefined) {
+      const tool = panel.add.tools.find((entry) => entry.id === surface);
+      if (
+        tool === undefined ||
+        tool.press.kind === "refused" ||
+        tool.disabledReason !== undefined ||
+        refused(surface)
+      )
+        return;
+      props.onSelectSurface(blank.id);
+      return;
+    }
+    panel.add.onChoose(surface);
+  }
   const barTabs = toolTabs.filter((tab) => surfaceOf(tab) !== "browser" || tab === pageTabs[0]);
   /** The bar entry's id: the Browser's is the page that stands for it. */
   const entryId = (tab: (typeof barTabs)[number]) =>
     surfaceOf(tab) === "browser" ? (browserPageId ?? tab.id) : tab.id;
   const keyboardInPageRow = useRef(false);
-  const displayed = narrow ? state : environmentApart(state);
+  const displayed = environmentApart(state);
   const front = displayed.active;
-  const shown = narrow
-    ? front === undefined
-      ? []
-      : [front]
-    : shownUtilityTabIds(displayed).filter((id) => id !== environmentTab?.id);
+  const shown =
+    narrow && environmentTab === undefined
+      ? front === undefined
+        ? []
+        : [front]
+      : shownUtilityTabIds(displayed).filter((id) => id !== environmentTab?.id);
   // Closing the tab that held the keyboard hands it to the tab now in front,
   // else to the + so the keyboard keeps its place in the bar.
   const [refocus, setRefocus] = useState(0);
@@ -207,7 +219,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   }
   /** What a Browser page shows: its title, else its host. */
   function pageLabelOf(tabId: string): string {
-    return props.pageTitle?.(tabId) ?? "New tab";
+    return pages.find((page) => page.id === tabId)?.title ?? "New tab";
   }
   function programOf(tabId: string): string | undefined {
     return runningPrograms.get(programKey(tabId));
@@ -324,15 +336,18 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         tool.id === "browser" ? (
           <BrowserPagesContext.Provider
             value={{
-              pages: pageTabs.map((page) => ({
-                id: page.id,
-                title: pageLabelOf(page.id),
-                icon: props.pageIcon?.(page.id),
-              })),
+              pages: pages
+                .filter((page) => page.title !== undefined || page === blank)
+                .map((page) => ({
+                  id: page.id,
+                  title: page.title ?? "New tab",
+                  icon: props.pageIcon?.(page.id),
+                })),
+              startPage: blank?.id,
               front: tab.id,
               onSelect: props.onSelectSurface,
               onClose: closeTab,
-              onNew: () => panel.add.onChoose("browser"),
+              onNew: () => chooseTool("browser"),
               keyboardInRow: keyboardInPageRow,
             }}
           >
@@ -347,6 +362,13 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const card =
     environmentTab === undefined ? null : (
       <FloatingEnvironment
+        tools={
+          narrow || panel.held || (barTabs.length === 0 && !panel.asked)
+            ? undefined
+            : barTabs.length === 0
+              ? "empty"
+              : "busy"
+        }
         onClose={() => {
           props.onCloseTab(environmentTab.id);
           handKeyboardToEnvironmentButton();
@@ -378,7 +400,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       {card}
       <SidePanelTabBar
         activeTabId={front}
-        add={panel.add}
+        add={{ ...panel.add, onChoose: chooseTool }}
         menuFor={menuFor}
         onClose={closeEntry}
         onMenu={runMenu}

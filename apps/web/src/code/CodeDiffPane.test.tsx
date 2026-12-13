@@ -582,6 +582,9 @@ describe("CodeDiffPane", () => {
     expect(table.slice(from, table.indexOf("}", from))).toMatch(
       /line-height:\s*var\(--oct-line-diff\)/,
     );
+    expect(table).toMatch(
+      /@container unified-diff [^{]+\{[^@]*\.unified-diff__code \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/,
+    );
     // The pull request's diff reads the same token; the description's original
     // source shares the wrapper and is left at the code block's reading size.
     expect(read("./project-pull-request-review.css")).toMatch(

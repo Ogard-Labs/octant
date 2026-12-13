@@ -460,6 +460,12 @@ describe("BrowserWorkspace", () => {
       expect.any(AbortSignal),
     );
     expect(screen.getByRole("button", { name: "Start browser" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start browser" })).toHaveAccessibleDescription(
+      /yours alone/,
+    );
+    expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveAccessibleDescription(
+      /yours alone/,
+    );
     expect(onContextCreated).not.toHaveBeenCalled();
     enterAddress("https://example.com");
     fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
@@ -3315,6 +3321,9 @@ describe("BrowserWorkspace", () => {
       expect(row?.querySelector(".browser-workspace__field [role=img]")).toBeNull();
       expect(row?.querySelector("[role=img]")).toBeNull();
       expect(screen.queryByRole("button", { name: "More Browser actions" })).toBeNull();
+      expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveAccessibleDescription(
+        /shared with its agent/,
+      );
       expect(profile).toBeVisible();
     });
 

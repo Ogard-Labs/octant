@@ -144,10 +144,9 @@ describe("the tool buttons at the sheet's corner", () => {
       "files",
     ]);
     expect(model.more.map((button) => button.id)).not.toContain("environment");
-    // The drawer of a narrow window has no card: Environment is one of its tools.
-    const drawer = buildDockToolButtons(input({ narrow: true, environmentSection: false }));
-    expect(drawer.environment).toBeUndefined();
-    expect(drawer.buttons[0]?.id).toBe("environment");
+    const drawer = buildDockToolButtons(input({ narrow: true, environmentSection: true }));
+    expect(drawer.environment?.press).toEqual({ kind: "open-section" });
+    expect(drawer.buttons.map((button) => button.id)).not.toContain("environment");
   });
 
   it("opens and closes Environment as a card of its own, with nothing to arrange", () => {
@@ -174,7 +173,7 @@ describe("the tool buttons at the sheet's corner", () => {
     expect(open?.menu).toEqual([{ value: "close", label: "Close Environment" }]);
   });
 
-  it("never refuses Environment for want of room: it floats over the stage and takes none", () => {
+  it("keeps Environment available when another tool is already open", () => {
     const beside = byId(
       buildDockToolButtons(
         input({

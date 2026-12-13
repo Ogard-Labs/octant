@@ -91,8 +91,8 @@ the two sides share the room there is, and once the person drags the panel's
 edge they follow that width, down to their floor (568px). A split kept in a
 window that has since narrowed stands one side above the other, neither
 shorter than 140px. The thread keeps its 560px minimum beside a split (from a
-1100px window up), so a split never takes the thread under it or moves
-Environment, which floats. A tool the bottom panel takes leaves the bar, and
+1100px window up). Environment can temporarily borrow the panel while
+both tools stay mounted. A tool the bottom panel takes leaves the bar, and
 one that becomes unavailable says so in its own pane while the other side
 stays. Opening a tool in the side panel leaves the bottom panel open; only a
 tool the bottom panel already shows leaves it for the side panel.
@@ -257,8 +257,11 @@ number, title, author, age, branches (head → base) and file and line counts.
 
 On Summary the description and Merge status begin together under the header.
 The reading column is at most 760px and the sticky status column at most
-316px. In panes 760px wide or narrower the actions wrap below the tabs and
-status folds between the header and description. Changes, Timeline and Guide
+316px. The toolbar keeps the actions beside the tabs while both groups fit at
+their actual widths, then wraps the actions below. The 36px Merge button and
+its method selector stay together, separate from More pull request actions.
+In panes 760px wide or narrower status folds between the header and description.
+Changes, Timeline and Guide
 keep the checks summary and Merge in the tab bar and omit the folded status
 section, so the content follows the header directly.
 
@@ -328,7 +331,7 @@ its top bar holds the **+** at the start and the bottom-panel and side-panel
 toggles at its trailing edge ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
 
 **The thread's header controls.** Each thread pane's header ends with
-**Environment**, whose card floats over that thread (see
+**Environment**, which opens that pane’s inspector (see
 [Right dock and bottom panel](workspace-presentation.md#right-dock-and-bottom-panel)). While the side
 panel is hidden, the focused thread header also ends with the bottom panel's
 toggle (**Show bottom panel** / **Hide bottom panel**, where the thread can have
@@ -350,7 +353,7 @@ side panel's visibility is the window's, so it holds across threads, and
 [Reserved keybindings](workspace-presentation.md#reserved-keybindings)) shows or hides it from anywhere a
 thread has one, a focused Browser page and a text field included. With only
 Environment's card open the panel is not drawn, so its toggle reads **Show side
-panel** and shows the panel, + and all, beside the card. That ask is the
+panel** and shows the picker beside the inspector where they fit. That ask is the
 thread's own: another thread with only its card open still shows the card alone.
 Environment's button never shows a panel the person hid: pressed while the side
 panel is hidden, it opens the card alone, though the panel holds tools, and the
@@ -377,9 +380,9 @@ open one as a tab, so the tools open from the panel's + alone and the header
 holds only the controls above (maintainer decision, 2026-12-05). Nothing stands
 at the corner now, so the pane headers and the side panel's tab bar run to the
 sheet's edge. At 960px and under the side panel is a sheet over an inert window
-that shows one tab at a time, with the same tab bar and +; Environment is one of
-its tabs there, since the sheet has no card, and Escape returns focus to the
-toggle. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,
+that shows one tab at a time, with the same tab bar and +. Escape returns
+focus to the toggle. Environment keeps its own button and uses the thread
+pane for inspection. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,
 Document, Canvas, artifact-gated Plan, conditional Delivery, Review, Terminal,
 Tests, Run and debug ([language services](debugger.md#debugger-panel-rules)),
 iOS Simulator, Android emulator, Desktop, and Vitals, as mode and capability allow. Chat

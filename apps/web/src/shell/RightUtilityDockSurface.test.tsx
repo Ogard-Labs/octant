@@ -308,15 +308,15 @@ describe("the side panel", () => {
     expect(within(launcher).queryByRole("button", { name: /^Environment/ })).toBeNull();
     await user.click(within(launcher).getByRole("button", { name: /^Terminal/ }));
     expect(onChoose).toHaveBeenCalledWith("terminal");
-    expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add tool" })).toBeVisible();
   });
 
   it("lists every tool from the + at the bar's end, grouped, with a letter for the tools reached for most", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     render(<SidePanel initial={opened("terminal")} onChoose={onChoose} />);
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
-    const menu = await screen.findByRole("menu", { name: "Open a tool" });
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = await screen.findByRole("menu", { name: "Add tool" });
     const groups = within(menu)
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-label"));
@@ -355,7 +355,7 @@ describe("the side panel", () => {
 
     await user.keyboard("b");
     expect(onChoose).toHaveBeenCalledWith("browser");
-    await waitFor(() => expect(screen.queryByRole("menu", { name: "Open a tool" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Add tool" })).toBeNull());
   });
 
   it("opens a tab to the side of the one in front, one on each side, and shows it alone again", async () => {
@@ -451,7 +451,7 @@ describe("the side panel", () => {
     await user.keyboard("{Delete}");
     // Closing the Browser closes every page, and the keyboard goes to the +.
     expect(within(bar()).queryAllByRole("tab")).toEqual([]);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Open a tool" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add tool" })).toHaveFocus());
   });
 
   it("closes every page at once when the Browser's tab closes from its menu", async () => {
@@ -494,17 +494,39 @@ describe("the side panel", () => {
     expect(screen.getByText("Live browser")).toBeVisible();
   });
 
-  it("opens a new page from the page row's +", async () => {
+  it("returns to the one unstarted page from New page or Add tool", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    const initial = addUtilityTabState(fourTabs(), "browser", "browser-3");
+    render(<SidePanel initial={initial} onChoose={onChoose} />);
+    const pages = () => within(screen.getByRole("tablist", { name: "Browser pages" }));
+    expect(pages().getAllByRole("tab")).toHaveLength(2);
+    expect(pages().getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
+    await user.click(pages().getByRole("tab", { name: "Octant docs" }));
+    await user.click(pages().getByRole("button", { name: "New page" }));
+    expect(pages().getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("Terminal"));
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Browser/ }));
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("keeps two live pages titled New tab distinct and offers another page", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     render(
-      <SidePanel initial={selectUtilityTabState(fourTabs(), "browser")} onChoose={onChoose} />,
+      <SidePanel
+        initial={selectUtilityTabState(fourTabs(), "browser")}
+        pageTitle={() => "New tab"}
+        onChoose={onChoose}
+      />,
     );
-    await user.click(
-      within(screen.getByRole("tablist", { name: "Browser pages" })).getByRole("button", {
-        name: "New page",
-      }),
-    );
+    const row = within(screen.getByRole("tablist", { name: "Browser pages" }));
+    expect(row.getAllByRole("tab", { name: "New tab" })).toHaveLength(2);
+    const add = row.getByRole("button", { name: "New page" });
+    expect(add).toHaveTextContent("New page");
+    await user.click(add);
     expect(onChoose).toHaveBeenCalledWith("browser");
   });
 
@@ -563,20 +585,20 @@ describe("the side panel", () => {
   });
 
   describe("in a narrow window's sheet", () => {
-    it("shows one tool at a time, with Environment one of the tabs and a Close for the sheet", async () => {
+    it("shows one tool at a time with a Close for the sheet", async () => {
       const user = userEvent.setup();
       const onClose = vi.fn();
       render(
         <SidePanel
-          initial={selectUtilityTabState(opened("files", "environment"), "files")}
+          initial={selectUtilityTabState(opened("files", "review"), "files")}
           narrow
           onClose={onClose}
         />,
       );
-      expect(tabNames()).toEqual(["Files", "Environment"]);
+      expect(tabNames()).toEqual(["Files", "Review"]);
       expect(screen.getAllByRole("region")).toHaveLength(1);
-      await user.click(tab("Environment"));
-      expect(screen.getByText("Live environment")).toBeVisible();
+      await user.click(tab("Review"));
+      expect(screen.getByText("Live review")).toBeVisible();
       expect(screen.queryByText("Live files")).toBeNull();
       expect(await menuOf(user, "Files")).not.toContain("Open to the side");
       await user.click(screen.getByRole("button", { name: "Close side panel" }));

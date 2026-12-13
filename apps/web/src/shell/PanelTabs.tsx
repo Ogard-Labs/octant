@@ -2,7 +2,6 @@ import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode 
 import { Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { moveWithinTabList } from "../ui/base/radioGroupKeys";
-import { IconButton } from "./IconButton";
 
 /**
  * The tab strip a panel draws: Files' open files, the Browser's pages. The
@@ -21,6 +20,7 @@ export function PanelTabStrip(props: {
   readonly onNewTab?: () => void;
 }) {
   const strip = useSelectedTabStrip(props.selectedId);
+  const newTabLabel = props.newTabLabel ?? "New tab";
   return (
     <div
       aria-label={props.label}
@@ -31,12 +31,18 @@ export function PanelTabStrip(props: {
     >
       {props.children}
       {props.onNewTab === undefined ? null : (
-        <IconButton
+        <OctantButton
           className="panel-tabs__new"
-          icon={Plus}
-          label={props.newTabLabel ?? "New tab"}
+          aria-label={newTabLabel}
+          title={newTabLabel}
           onClick={props.onNewTab}
-        />
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          <Plus aria-hidden="true" size={16} />
+          <span>{newTabLabel}</span>
+        </OctantButton>
       )}
     </div>
   );

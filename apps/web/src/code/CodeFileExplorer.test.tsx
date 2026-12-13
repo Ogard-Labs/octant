@@ -422,7 +422,8 @@ describe("CodeFileExplorer", () => {
 
     const row = screen.getByRole("treeitem", { name: path });
     expect(within(row).getByText("drivers")).toBeVisible();
-    expect(row).toHaveAttribute("title", path);
+    await userEvent.setup().hover(row);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(path);
   });
 
   it("labels a long file with its whole path so the truncated name can be resolved", () => {
@@ -430,8 +431,37 @@ describe("CodeFileExplorer", () => {
     render(<CodeFileExplorer entries={[file(path)]} onOpenFile={vi.fn()} />);
 
     const row = screen.getByRole("treeitem", { name: path });
-    expect(row).toHaveAttribute("title", path);
     expect(row).toHaveTextContent("normalized-runtime-event-adapter.ts");
+  });
+
+  it("shows Git letters and reveals the full path on keyboard focus without changing selection", async () => {
+    const user = userEvent.setup();
+    const onOpenFile = vi.fn();
+    const added = file("src/lib/format.ts");
+    const modified = file("src/index.ts");
+    render(
+      <CodeFileExplorer
+        entries={[modified, added]}
+        changes={
+          new Map([
+            ["src/index.ts", "modified"],
+            ["src/lib/format.ts", "added"],
+          ])
+        }
+        selectedPath={modified.path}
+        onOpenFile={onOpenFile}
+      />,
+    );
+    const selected = screen.getByRole("treeitem", { name: "src/index.ts (modified)" });
+    const other = screen.getByRole("treeitem", { name: "src/lib/format.ts (added)" });
+    expect(within(selected).getByText("M")).toBeVisible();
+    expect(within(other).getByText("A")).toBeVisible();
+    selected.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(other).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("src/lib/format.ts (added)");
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it("expands, collapses, and walks the tree from the arrow keys", async () => {

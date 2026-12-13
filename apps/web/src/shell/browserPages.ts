@@ -20,6 +20,8 @@ export interface BrowserPageEntry {
  */
 export interface BrowserPages {
   readonly pages: ReadonlyArray<BrowserPageEntry>;
+  /** The unstarted page, if one is waiting for an address. */
+  readonly startPage?: string | undefined;
   /** The page this pane shows. */
   readonly front: string;
   readonly onSelect: (pageId: string) => void;

@@ -266,19 +266,17 @@
   color: var(--oct-muted);
 }
 
-/* A changed file: one small dot at the row's end, in the status tokens the
-   review surfaces use. The row's title names the change in words. */
 .code-file-explorer__mark {
   flex: none;
-  width: 6px;
-  height: 6px;
   margin-inline-start: auto;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-meta);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 .code-file-explorer__mark[data-change="added"] {
-  background: var(--oct-success);
+  color: var(--oct-success-fg);
 }
 
 .code-file-explorer__chevron {

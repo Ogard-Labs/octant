@@ -108,7 +108,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
       />,
     );
     // The first shell opens from the side panel's +, which a wide window shows.
-    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     // The terminal pane and its engine are loaded on first use.
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 5_000 });
@@ -119,7 +119,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     expect(within(shownTerminal()).getByRole("textbox", { name: "Terminal caret" })).toHaveFocus();
 
     // Another shell opens from the panel's +, as a tab of its own.
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     const [first, second] = sessionTabs().map((tab) => tab.textContent ?? "");
@@ -160,7 +160,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     // The terminal pane and its engine are loaded on first use.
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
@@ -169,7 +169,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
       expect(reached("attach-terminal")).toEqual(new Set([String(codeThreadId)])),
     );
 
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     // The next is a new shell, not a second view of the first.
@@ -217,10 +217,10 @@ describe("cycling terminals from the keyboard in the shell", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Open a tool" }));
+    await user.click(await screen.findByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
-    await user.click(screen.getByRole("button", { name: "Open a tool" }));
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     const addedId = sessionTabs()[1]?.getAttribute("data-panel-tab");

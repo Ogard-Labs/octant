@@ -151,7 +151,7 @@ export const WORKBENCH_DOCK_WIDTH = 640;
  * - **Fixed** tools are panels of rows and figures (Vitals, Plan, Agents,
  *   Delivery and the rest). They always have the compact width and no resize
  *   handle, whatever opens or closes beside them. Environment is not one of them:
- *   it floats over the stage as a card of its own.
+ *   it has a place of its own beside the thread or takes the tool column temporarily.
  */
 export const FLEXIBLE_DOCK_SURFACES: ReadonlySet<string> = new Set([
   "browser",
@@ -218,12 +218,14 @@ const DOCK_EDGE_ALLOWANCE = 8;
  */
 export const TILED_DOCK_MIN_WIDTH = 2 * DOCK_COLUMN_MIN_WIDTH + DOCK_EDGE_ALLOWANCE;
 
-/**
- * The Environment card: it floats over the stage's top-right corner at one
- * width, with no handle, so nothing a tool does beside it moves it. It is not
- * part of the dock's width: the dock is exactly its tool columns.
- */
+/** A readable conversation, clearance and the inspector, at the default interface size. */
 export const ENVIRONMENT_CARD_WIDTH = 328;
+
+export function environmentWidths(fontSize: number) {
+  const scale = Math.max(1, fontSize / 13);
+  const inspector = Math.ceil(ENVIRONMENT_CARD_WIDTH * scale);
+  return { inspector, minimum: Math.ceil(480 * scale) + 12 + inspector };
+}
 
 /**
  * One width for the tool columns whatever the dock is showing, so a click inside
@@ -282,8 +284,7 @@ export function dockWidthCeiling(
   // What the thread's minimum leaves, the same for one column and two: the
   // primary minimum is the one the stylesheet's grid uses (560px from 1100px
   // up, 360px below), so the handle stops where the layout would. One column
-  // also stops at half the workspace. Environment floats over the stage and
-  // asks for none of it.
+  // also stops at half the workspace. An inspector can raise the primary minimum.
   const left =
     workspaceWidth -
     Math.max(
@@ -313,8 +314,7 @@ const WIDE_VIEWPORT = 1100;
  * 8px in, so nothing that opens, closes, stacks or moves beside the thread
  * moves the row: the tool region takes only the room past it. It is the
  * thread's own minimum, or what a tool region at its asked width (640px)
- * leaves where that is less. Environment floats over the stage and adds
- * nothing to it. The stylesheet mirrors it as `--octant-thread-box-min`.
+ * leaves where that is less. Environment has its own fit check. The stylesheet mirrors it as `--octant-thread-box-min`.
  */
 export function threadBoxMinimum(
   workspaceWidth: number,
