@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import type {
   ConnectorAppCapture,
@@ -1152,6 +1153,10 @@ export interface CodeOperationRuntimeOptions {
     /** Checked again right before a prepared turn is accepted; counts it until it starts or stops. */
     readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
+    readonly predictionFor?: (
+      scope: NativeHarnessTurnScope,
+      signal: AbortSignal,
+    ) => NativePromptPrediction | undefined;
     readonly hostRequestedInput?: (threadId: string) => boolean | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
@@ -1161,6 +1166,7 @@ export interface CodeOperationRuntimeOptions {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
       },
@@ -8758,6 +8764,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
     this.#options.nativeHarness?.turnStarted(harnessScope);
+    const prediction =
+      active.runtimeTurn !== true &&
+      active.routineRun === undefined &&
+      !isRoutineHostScope(active.windowId)
+        ? this.#options.nativeHarness?.predictionFor?.(harnessScope, active.abort.signal)
+        : undefined;
     delete active.releaseDrain;
     if (active.firstTurn && active.runtimeTurn !== true && !isRoutineHostScope(active.windowId)) {
       void this.#options.nativeHarness?.titleFirstTurn?.("code", String(active.thread.id), prompt);
@@ -9064,11 +9076,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.nativeHarness === undefined
             ? {}
             : {
+                prediction,
                 onTurnCompleted: (completed) => {
                   this.settleSpendReservation(active.operationId);
+                  // A native prediction arrives outside the event stream.
+                  // If Code would redact it, keep the reply's own offer.
+                  const safe = completed.nativeNextMessages?.filter(
+                    (guess) =>
+                      sanitizeProviderText(guess, active.checkoutRoot, active.secrets) === guess,
+                  );
                   return this.#options.nativeHarness!.turnCompleted({
                     ...harnessScope,
                     ...completed,
+                    nativeNextMessages: safe?.length ? safe : undefined,
                   });
                 },
               }),
@@ -9109,6 +9129,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                       active.driver.acquire(driverInput),
                       active.sessionTerms,
                       credentialPosture,
+                      active.runtimeTurn,
                     )
               ).pipe(
                 Effect.tap((connection) =>

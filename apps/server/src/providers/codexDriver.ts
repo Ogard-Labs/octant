@@ -145,6 +145,7 @@ import {
   isUnmodeledThreadItem,
 } from "./codexProtocol";
 import { CodexRpcClientFailure } from "./codexRpcClient";
+import { codexPromptPrediction } from "./codexPromptPrediction";
 import { modelEvidenceFromObservedState } from "./providerContextFacts";
 import type {
   ProviderDriverRuntimeRegistry,
@@ -649,6 +650,10 @@ export interface CodexApprovalResponse {
 }
 
 export interface CodexClientPort {
+  predictNextMessage?(
+    source: { readonly threadId: string; readonly sourceTurnId: string },
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   accountRead(): Promise<CodexAccountReadResult>;
   /**
    * Whether Codex's own Windows sandbox is set up. Optional: a client without
@@ -784,6 +789,8 @@ export interface CodexDriverOptions {
 }
 
 interface SessionState {
+  readonly nativePromptPrediction: boolean;
+  predictionSourceTurn?: string;
   readonly sessionId: ProviderSessionId;
   readonly projectRoot: string;
   readonly modelId: string;
@@ -1926,6 +1933,7 @@ function makeCodexContextFacts(
 export function makeCodexClient(connection: CodexAppServerConnection): CodexClientPort {
   const { rpc } = connection;
   return {
+    predictNextMessage: (source, signal) => codexPromptPrediction(rpc, source, signal),
     accountRead: () =>
       rpc.request("account/read", { refreshToken: false }, decodeAccountReadResult),
     windowsSandboxReadiness: () =>
@@ -3833,6 +3841,18 @@ function makeConnection(
           recordReview(state, item.event, reviewTarget, reviewFindings);
           return;
         }
+        if (
+          state.nativePromptPrediction &&
+          state.compaction === undefined &&
+          state.reviewThreadId === undefined &&
+          item.event.kind === "completed" &&
+          item.event.nativeAnchor !== undefined &&
+          message.kind === "notification" &&
+          message.method === "turn/completed" &&
+          message.params.turn.status === "completed"
+        ) {
+          state.predictionSourceTurn = item.event.nativeAnchor;
+        }
         offer(item.event);
         if (isTerminal(item.event)) {
           settleCompaction(state, item.event.kind === "failed" || item.event.kind === "completed");
@@ -4004,6 +4024,7 @@ function makeConnection(
     };
     const register = (
       input: {
+        readonly nativePromptPrediction?: true;
         readonly sessionId: ProviderSessionId;
         readonly executionPolicy: ProviderExecutionPolicy;
         readonly autoApprove?: boolean;
@@ -4032,6 +4053,10 @@ function makeConnection(
         turnOverrides,
       );
       const state: SessionState = {
+        nativePromptPrediction:
+          input.nativePromptPrediction === true &&
+          input.executionPolicy !== "plan" &&
+          isAtLeastRelease(version, [0, 165, 0]),
         sessionId: input.sessionId,
         projectRoot,
         modelId,
@@ -4063,6 +4088,13 @@ function makeConnection(
     };
 
     return {
+      predictNextMessage: async (sessionId, signal) => {
+        const state = sessions.get(sessionId);
+        const sourceTurnId = state?.predictionSourceTurn;
+        if (state === undefined || sourceTurnId === undefined || signal.aborted) return;
+        delete state.predictionSourceTurn;
+        return client.predictNextMessage?.({ threadId: state.threadId, sourceTurnId }, signal);
+      },
       toolRequestSignal: ({ sessionId, requestId }) => {
         const state = sessions.get(sessionId);
         return state?.pendingTools.get(requestId)?.controller.signal ?? abortedToolSignal;

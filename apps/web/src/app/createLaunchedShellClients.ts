@@ -7,7 +7,6 @@ import type { AccessActivityPort } from "@octant/client-runtime/access-activity-
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import {
   createAgentProfileClient,
-  createUsageDashboardClient,
   createRequestCoordinator,
   type AgentProfileClient,
 } from "@octant/client-runtime";
@@ -197,6 +196,10 @@ import { createPreviewClient } from "@octant/client-runtime/preview-client";
 import { createProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { createShipClient, type ShipClient } from "@octant/client-runtime/ship-client";
 import type { UsageClient, UsageClientOptions } from "@octant/client-runtime/usage-client";
+import type {
+  UsageDashboardClient,
+  UsageDashboardClientOptions,
+} from "@octant/client-runtime/usage-dashboard-client";
 import { createWorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import { createWorkOverviewClient } from "@octant/client-runtime/work-overview-client";
 import { createWorkRequestClient } from "@octant/client-runtime/work-request-client";
@@ -305,7 +308,7 @@ export interface LaunchedShellClients {
   readonly usageClient: UsageClient;
   readonly benchmarksClient: BenchmarksClient;
   readonly localUsageHistoryClient: LocalUsageHistoryClient | undefined;
-  readonly usageDashboardClient: ReturnType<typeof createUsageDashboardClient>;
+  readonly usageDashboardClient: UsageDashboardClient;
   readonly spendCeilingClient: SpendCeilingClient;
   readonly pullRequestReviewClient: PullRequestReviewClient;
   readonly agentGrantClient: AgentGrantClient;
@@ -497,7 +500,7 @@ export function createLaunchedShellClients(
     shipClient: options.shipClient ?? createShipClient(port),
     usageClient: createLazyUsageClient(port),
     benchmarksClient: createLazyBenchmarksClient(port),
-    usageDashboardClient: createUsageDashboardClient(port),
+    usageDashboardClient: createLazyUsageDashboardClient(port),
     spendCeilingClient: createLazySpendCeilingClient(port),
     pullRequestReviewClient: createLazyPullRequestReviewClient(port),
     agentGrantClient: createLazyAgentGrantClient(port),
@@ -943,6 +946,19 @@ function createLazyAutomationNotificationClient(
     status: () => load().then((client) => client.status()),
     deliveries: (input) => load().then((client) => client.deliveries(input)),
     update: (input) => load().then((client) => client.update(input)),
+  };
+}
+
+function createLazyUsageDashboardClient(
+  options: UsageDashboardClientOptions,
+): UsageDashboardClient {
+  const load = lazyClientLoader(() =>
+    import("@octant/client-runtime/usage-dashboard-client").then(({ createUsageDashboardClient }) =>
+      createUsageDashboardClient(options),
+    ),
+  );
+  return {
+    load: (request, signal) => load().then((client) => client.load(request, signal)),
   };
 }
 

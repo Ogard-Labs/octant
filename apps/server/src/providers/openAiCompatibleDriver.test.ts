@@ -32,6 +32,66 @@ const configuration: OpenAiCompatibleProviderConfiguration = {
 };
 
 describe("makeOpenAiCompatibleDriver", () => {
+  it.each(["auto", "chat-completions"] as const)(
+    "never retries a refused prediction on a different protocol or stream mode (%s)",
+    async (protocol) => {
+      const calls: string[] = [];
+      const fetch: CompatibleFetch = async (url) => {
+        if (String(url).endsWith("/models")) return modelsResponse(url);
+        calls.push(String(url));
+        if (calls.length === 1)
+          return protocol === "auto" ? responsesTextStream("Finished") : chatStream("Finished");
+        return protocol === "auto"
+          ? new Response(null, { status: 404 })
+          : Response.json(
+              {
+                error: {
+                  message: "unsupported",
+                  type: "invalid_request_error",
+                  param: "stream",
+                  code: "unsupported_parameter",
+                },
+              },
+              { status: 400 },
+            );
+      };
+      const driver = makeDriver({ fetch, configuration: { ...configuration, protocol } });
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({
+              instanceId,
+              projectRoot: "/tmp/project",
+              mode: "chat",
+            });
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              nativePromptPrediction: true,
+            });
+            const events = yield* Effect.forkChild(
+              collectSessionEvents(yield* connection.subscribe, sessionId),
+            );
+            yield* connection.send({
+              sessionId,
+              prompt: "Run the check",
+              attachments: [],
+              tools: [],
+            });
+            expect(Array.from(yield* Fiber.join(events)).at(-1)?.kind).toBe("completed");
+            const prediction = yield* Effect.promise(async () =>
+              connection.predictNextMessage?.(sessionId, new AbortController().signal),
+            );
+            expect(prediction).toBeUndefined();
+          }),
+        ),
+      );
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toBe(calls[0]);
+    },
+  );
+
   it("resolves credentials for every probe and session while allowing no-auth loopback", async () => {
     const credentialResolver = resolver();
     const fetch = vi.fn(async (url: string | URL | Request) => modelsResponse(url));
@@ -1501,12 +1561,24 @@ describe("makeOpenAiCompatibleDriver under the ChatGPT plan profile", () => {
             projectRoot: "/tmp/project",
             mode: "chat",
           });
-          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          });
           const collected = yield* Effect.forkChild(
             collectSessionEvents(yield* connection.subscribe, sessionId),
           );
           yield* connection.send({ sessionId, prompt: "first", attachments: [], tools: [] });
-          return Array.from(yield* Fiber.join(collected));
+          const results = Array.from(yield* Fiber.join(collected));
+          // The preview forbids output caps. Skipping the prediction costs nothing.
+          const onUsage = vi.fn();
+          yield* Effect.promise(async () =>
+            connection.predictNextMessage?.(sessionId, new AbortController().signal, onUsage),
+          );
+          expect(onUsage).not.toHaveBeenCalled();
+          return results;
         }),
       ),
     );

@@ -26,6 +26,9 @@ import { outputStopReason } from "./outputStopReason";
 import { readOpenAiRateLimitBuckets, type ObservedRateLimitBucket } from "./rateLimitHeaders";
 
 export interface ChatCompletionsTurnInput {
+  readonly maxOutputTokens?: number;
+  /** Reuse a known transport mode without a second request on rejection. */
+  readonly fixedStreaming?: boolean;
   readonly endpoint: OpenAiCompatibleEndpoint;
   readonly modelId: string;
   readonly history: readonly ProtocolHistoryMessage[];
@@ -98,6 +101,7 @@ export function sendChatCompletionsTurn(
 }
 
 async function runChatTurn(input: ChatCompletionsTurnInput): Promise<ChatCompletionsTurnResult> {
+  if (input.fixedStreaming === false) return runNonStreamingChat(input);
   let streamUnsupported = false;
   try {
     const response = await requestGeneration(input.endpoint, {
@@ -117,9 +121,14 @@ async function runChatTurn(input: ChatCompletionsTurnInput): Promise<ChatComplet
     });
     return await normalizeStream(response, input);
   } catch (error) {
-    if (!streamUnsupported) throw error;
+    if (!streamUnsupported || input.fixedStreaming === true) throw error;
   }
+  return runNonStreamingChat(input);
+}
 
+async function runNonStreamingChat(
+  input: ChatCompletionsTurnInput,
+): Promise<ChatCompletionsTurnResult> {
   const response = await requestGeneration(input.endpoint, {
     path: "chat/completions",
     body: requestBody(input, false),
@@ -180,6 +189,9 @@ function requestBody(input: ChatCompletionsTurnInput, streaming: boolean): Recor
       ...(toolAnswers === undefined ? [] : toolAnswers),
     ],
     stream: streaming,
+    ...(input.maxOutputTokens === undefined
+      ? {}
+      : { max_completion_tokens: input.maxOutputTokens }),
     ...(streaming ? { stream_options: { include_usage: true } } : {}),
     ...(tools === undefined ? {} : { tools }),
     // Luna rejects function tools under its default reasoning mode on this protocol.

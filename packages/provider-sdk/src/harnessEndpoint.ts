@@ -110,6 +110,8 @@ export type HarnessEndpointStreamEvent =
 
 /** Everything one model request is made of. */
 export interface HarnessEndpointRequest {
+  /** A short background completion may have a smaller limit than an ordinary turn. */
+  readonly maxOutputTokens?: number;
   /**
    * The harness session's stable identity. A provider that caches by request
    * routes on it, so every step of one conversation reaches the same cache

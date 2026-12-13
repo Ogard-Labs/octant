@@ -1141,6 +1141,12 @@ the full list.
 
 ## Suggested follow-ups
 
+When the empty composer has several predicted messages, it shows the current
+position and up to three choices in rank order, one at a time. Alt or Option
+with Down or Up cycles forward or backward. Tab or Right Arrow copies only the
+chosen text. Escape hides the set for this reply in this pane. These shortcuts
+yield to composition, open pickers and typed drafts.
+
 A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
 Each card is the radius-md bordered card on the surface fill: a small meta line
@@ -1228,13 +1234,16 @@ follow-up composer says "Reply…" in Chat, Work, and Code, and shows no rotatin
 tip. When the latest reply predicted the person's next message, or suggested a
 next message for this thread ("Next step here"), the empty follow-up composer
 shows it in place of "Reply…", with a quiet Tab key cap at its top-right, and a
-bare Tab puts it in the draft (a "Next step here" suggestion is then marked
-used). The prediction leads when there are both, because it is written as the
-person would type it; it has no card, and it leaves the composer once the
-person sends anything. Once anything is typed, or with a modifier held, Tab
-keeps its ordinary meaning. Settings › General › Composer turns this off
-everywhere or per mode ([Settings](settings.md)); off, the composer says
-"Reply…" and Tab offers nothing, while the suggestion cards stay.
+bare Tab or Right Arrow puts it in the draft without sending. Taking a "Next
+step here" suggestion marks it used. Escape hides the placeholder for this
+reply in the current pane and leaves the action cards alone. The prediction
+leads when there are both, because it is written as the person would type it.
+It has no card and leaves the composer once the person sends anything.
+Open pickers take precedence. With text in the draft or an input method composing, the keys keep their
+ordinary meaning. Only Alt or Option with Up or Down cycles through choices. Settings ›
+General › Composer turns this off everywhere or per mode
+([Settings](settings.md)). When off, the composer says "Reply…" and the
+suggestion cards stay.
 
 Settings › Keybindings › Composer › **Send with** chooses, for this client only,
 which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
@@ -2399,9 +2408,11 @@ thread's authority, level or Done.
   place of a prompt read as noise to someone who already knew the feature and
   said nothing to someone who did not. When the latest reply predicted the
   person's next message, or suggested a next message for this thread, the
-  empty composer shows it instead and Tab takes it; the prediction leads,
-  and it is gone once the person sends anything. In a mode where Suggest my
-  next message is off, Tab offers neither. A start screen's composer asks "Ask anything…" in every mode, because a
+  empty composer shows it instead. Tab or Right Arrow takes it, Escape
+  hides it, and none of those keys sends. When several predictions are available,
+  Alt or Option with Up or Down cycles through them. The set is gone
+  once the person sends anything. Turning off Suggest my next message
+  removes both offers from the placeholder. A start screen's composer asks "Ask anything…" in every mode, because a
   first-time person has not started a conversation to reply to. Neither
   changes while a response runs, and accessible input labels remain stable.
 

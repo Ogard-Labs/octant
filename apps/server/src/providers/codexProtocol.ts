@@ -640,7 +640,17 @@ const AutoReviewCompletedNotification = Schema.Struct({
   }),
 });
 
+const ThreadPredictionUpdated = Schema.Struct({
+  threadId: Schema.String,
+  sourceTurnId: Schema.String,
+  result: Schema.Union([
+    Schema.Struct({ type: Schema.Literal("completed"), text: Schema.NullOr(Schema.String) }),
+    Schema.Struct({ type: Schema.Literal("failed") }),
+  ]),
+});
+
 const stableNotificationSchemas = {
+  "thread/prediction/updated": ThreadPredictionUpdated,
   "turn/started": TurnStartedNotification,
   "turn/completed": TurnCompletedNotification,
   "item/started": ItemStartedNotification,
@@ -685,6 +695,7 @@ const stableNotificationDecoders: Record<
   CodexStableNotificationMethod,
   (value: unknown) => unknown
 > = {
+  "thread/prediction/updated": decode(ThreadPredictionUpdated),
   "turn/started": decode(TurnStartedNotification),
   "turn/completed": decode(TurnCompletedNotification),
   "item/started": decode(ItemStartedNotification),

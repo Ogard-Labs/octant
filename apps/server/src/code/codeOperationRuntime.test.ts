@@ -1,4 +1,5 @@
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
+import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { ThreadPlanAggregate } from "@octant/domain";
 import { PlanService } from "../plan/planService";
 import { PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
@@ -10920,6 +10921,58 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     }
   });
+
+  it.each([
+    ["Test /private/exact again", undefined],
+    ["Use apricot", undefined],
+    ["Test again", ["Test again"]],
+    [["Use apricot", "Retest", "Print /private/exact", "Continue"], ["Retest"]],
+  ] as const)(
+    "filters a native Code prediction before recording it (%s)",
+    async (guess, expected) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      const predictNextMessage = vi.fn(async () => guess);
+      const turnCompleted = vi.fn(async () => undefined);
+      const fixture = runtimeFixture({
+        provider: providerDriver({ ...connection, predictNextMessage }),
+        credential: "apricot",
+        credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+        nativeHarness: {
+          contextFor: () => [],
+          turnStarted: () => undefined,
+          predictionFor: (_, signal) => new NativePromptPrediction(() => true, signal),
+          turnCompleted,
+        },
+      });
+      try {
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(20),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        await Effect.runPromise(
+          Queue.offerAll(queue, [
+            providerEvent({ kind: "text-delta", text: "Done." }),
+            providerEvent({ kind: "completed" }),
+          ]),
+        );
+        await vi.waitFor(() =>
+          expect(turnCompleted).toHaveBeenCalledWith(
+            expect.objectContaining({ text: "Done.", nativeNextMessages: expected }),
+          ),
+        );
+        expect(predictNextMessage).toHaveBeenCalledOnce();
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    },
+  );
 
   it("sanitizes provider claims before durable frames and authorizes subscriptions", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());

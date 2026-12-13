@@ -270,13 +270,18 @@ describe("thread follow-up suggestions", () => {
       suggestedBy: claude,
       followUps: { turnId: "00000000-0000-4000-8000-000000000031", suggestions: [] } as never,
       nextMessage: "yes, move them to the NAS",
+      nextMessageAlternatives: ["Leave them here"],
     });
     expect(storeOn(connection).read(threadId)?.nextMessage).toBe("yes, move them to the NAS");
 
+    expect(storeOn(connection).read(threadId)?.nextMessageAlternatives).toEqual([
+      "Leave them here",
+    ]);
     store.spendNextMessage(threadId);
     const restarted = storeOn(connection);
     expect(restarted.read(threadId)).toMatchObject({ followUps: { suggestions: [] } });
     expect(restarted.read(threadId)?.nextMessage).toBeUndefined();
+    expect(restarted.read(threadId)?.nextMessageAlternatives).toBeUndefined();
 
     // A later reply's prediction replaces the spent one.
     restarted.recordReply({

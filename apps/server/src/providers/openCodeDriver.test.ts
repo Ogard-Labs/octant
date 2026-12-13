@@ -54,6 +54,50 @@ const modelId = "anthropic/claude-sonnet" as ProviderModelId;
 const now = "2026-07-15T00:00:00.000Z";
 
 describe("OpenCode driver", () => {
+  it.each([
+    ["approval-gated", true, "Run the tests"],
+    ["approval-gated", false, undefined],
+    ["plan", true, undefined],
+  ] as const)(
+    "asks for a prediction once after success (%s, enabled %s)",
+    async (executionPolicy, enabled, expected) => {
+      const fixture = driverFixture({ eventsOnReply: () => [] });
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* fixture.driver.acquire({
+              instanceId,
+              projectRoot: "/tmp/project",
+            });
+            const stream = yield* connection.subscribe;
+            const collector = yield* Effect.forkChild(
+              Stream.runCollect(
+                stream.pipe(Stream.takeUntil((event) => event.kind === "completed")),
+              ),
+            );
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy,
+              ...(enabled ? { nativePromptPrediction: true as const } : {}),
+            });
+            yield* connection.send({ sessionId, prompt: "go", attachments: [], tools: [] });
+            fixture.push([idleEvent("provider-session")]);
+            yield* Fiber.join(collector);
+            const read = () =>
+              connection.predictNextMessage?.(sessionId, new AbortController().signal) ??
+              Promise.resolve(undefined);
+            expect(yield* Effect.promise(read)).toBe(expected);
+            expect(yield* Effect.promise(read)).toBeUndefined();
+            expect(fixture.calls.filter((call) => call.startsWith("predict:"))).toEqual(
+              expected ? ["predict:provider-session"] : [],
+            );
+          }),
+        ),
+      );
+    },
+  );
+
   it("does not start a provider process until the session supplies its execution policy", async () => {
     const fixture = driverFixture();
     await Effect.runPromise(
@@ -5864,6 +5908,10 @@ function driverFixture(
   const sessionRoots: string[] = [];
   const promptModels: string[] = [];
   const client: OpenCodeClientPort = {
+    predictNextMessage: async (id) => {
+      calls.push("predict:" + id);
+      return "Run the tests";
+    },
     health: async () => ({ healthy: true, version: options.healthVersion ?? "opencode v2.0.22" }),
     providers: async () => providerList(),
     subscribe: async (signal) => {

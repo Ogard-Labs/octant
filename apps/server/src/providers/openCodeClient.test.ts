@@ -6,6 +6,52 @@ afterEach(() => {
 });
 
 describe("official OpenCode client routing", () => {
+  it("generates a transient prediction for the same directory without sending a prompt turn", async () => {
+    const requests: Request[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      requests.push(new Request(url, init));
+      return Response.json({
+        data: {
+          text: "Try it on mobile",
+          tokens: { input: 13, output: 8, reasoning: 2, cache: { read: 20, write: 0 } },
+          cost: 0.002,
+        },
+      });
+    });
+    const client = makeOfficialOpenCodeClient(
+      {
+        authorization: "Basic redacted",
+        pid: 1,
+        version: "opencode v2.4.1",
+        url: new URL("http://127.0.0.1:41721/"),
+      },
+      "/tmp/my project",
+    );
+    const usage = vi.fn();
+    expect(await client.predictNextMessage?.("ses_one", new AbortController().signal, usage)).toBe(
+      "Try it on mobile",
+    );
+    expect(usage).toHaveBeenCalledExactlyOnceWith({
+      inputTokens: 33,
+      outputTokens: 10,
+      reasoningTokens: 2,
+      cacheReadInputTokens: 20,
+      cacheWriteInputTokens: 0,
+      costUsd: 0.002,
+    });
+    expect(requests).toHaveLength(1);
+    const request = requests[0];
+    expect(request?.method).toBe("POST");
+    expect(request?.url).toBe("http://127.0.0.1:41721/api/session/ses_one/generate");
+    expect(request?.headers.get("x-opencode-directory")).toBe("%2Ftmp%2Fmy%20project");
+    expect(request?.headers.get("authorization")).toBe("Basic redacted");
+    expect(await request?.json()).toEqual({ prompt: expect.stringContaining("next message") });
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    expect(
+      await client.predictNextMessage?.("ses_one", new AbortController().signal),
+    ).toBeUndefined();
+  });
+
   it("routes the health request through the API prefix", async () => {
     const requests: Request[] = [];
     vi.stubGlobal(

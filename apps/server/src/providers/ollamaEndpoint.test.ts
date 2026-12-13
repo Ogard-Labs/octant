@@ -187,6 +187,29 @@ describe("Ollama native endpoint", () => {
     });
   });
 
+  it("caps a prediction without changing the loaded model window", async () => {
+    const fetch = vi.fn<OllamaFetch>(async () =>
+      ndjson([
+        {
+          model: "qwen3:latest",
+          message: { role: "assistant", content: "Continue" },
+          done: true,
+          done_reason: "stop",
+        },
+      ]),
+    );
+    await sendOllamaChat(makeOllamaEndpoint({ baseUrl: "http://localhost:11434", fetch }), {
+      modelId: "qwen3:latest",
+      history: [{ role: "user", text: "Predict" }],
+      contextWindow: 32768,
+      maxOutputTokens: 96,
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).options).toEqual({
+      num_ctx: 32768,
+      num_predict: 96,
+    });
+  });
+
   it("sends the harness conversation with each tool result named for the call it answers", async () => {
     const fetch = vi.fn<OllamaFetch>(async () =>
       ndjson([

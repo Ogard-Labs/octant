@@ -16,6 +16,23 @@ function clientAnswering(status: number, body: unknown) {
   });
 }
 
+it("keeps ranked alternatives in order and accepts older hosts with a single prediction", async () => {
+  const base = {
+    threadId,
+    mode: "chat",
+    suggestedBy: { providerInstanceId: "00000000-0000-4000-8000-000000000001", modelId: "example" },
+    followUps: { turnId, suggestions: [] },
+    nextMessage: "Run the tests",
+    activatedFollowUpIds: [],
+  };
+  const ranked = { ...base, nextMessageAlternatives: ["Review the diff", "Summarize the change"] };
+  for (const suggestions of [base, ranked]) {
+    await expect(clientAnswering(200, { suggestions }).suggestions(threadId)).resolves.toEqual(
+      suggestions,
+    );
+  }
+});
+
 describe("follow-up suggestion client: dismissing a set", () => {
   it("says the set is dismissed when the host records it", async () => {
     await expect(

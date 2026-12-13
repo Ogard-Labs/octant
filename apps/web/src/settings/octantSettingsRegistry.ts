@@ -40,7 +40,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Suggest my next message",
           scope: "app",
           keywords:
-            "next message suggestion tab autocomplete complete predict composer placeholder",
+            "next message suggestion tab autocomplete complete predict composer placeholder native prompt claude codex opencode pi acp harness extra request alternatives",
         },
         {
           id: settingId("while-turn-runs"),

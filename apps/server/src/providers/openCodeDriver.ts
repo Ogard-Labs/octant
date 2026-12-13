@@ -6,6 +6,7 @@ import {
   providerRunsAsItself,
 } from "@octant/domain";
 import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
+import { PREDICT_NEXT_MESSAGE } from "../followUps/nativePromptPrediction";
 import { readBoundedResponseBody } from "../extensions/boundedResponseBody";
 import { advertisedSlashCommands } from "./providerSlashCommands";
 import { OpenCodeChildSessions } from "./openCodeChildSessions";
@@ -36,6 +37,7 @@ import {
   type ProviderOutputStopReason,
   type ProviderProbeResult,
   type ProviderRuntimeEvent,
+  type TurnUsage,
   type ProviderSessionId,
   type ProviderSlashCommand,
   type ProviderToolDefinition,
@@ -63,6 +65,7 @@ import type { PermissionV2Rule, PermissionV2Ruleset, Provider } from "@opencode-
 import { Cause, Effect, Exit, Option, PubSub, Scope, Stream } from "effect";
 import {
   mapOpenCodeEvent,
+  openCodeUsage,
   openCodeApprovalCall,
   type OpenCodeEvent,
   type OutsideContentCall,
@@ -125,6 +128,11 @@ export interface OpenCodeListedSession {
 }
 
 export interface OpenCodeClientPort {
+  readonly predictNextMessage?: (
+    sessionId: string,
+    signal: AbortSignal,
+    onUsage?: (usage?: TurnUsage) => void,
+  ) => Promise<string | undefined>;
   readonly health: () => Promise<{ readonly healthy: true; readonly version: string }>;
   readonly providers: () => Promise<{
     readonly all: ReadonlyArray<Provider>;
@@ -399,6 +407,7 @@ interface SessionState {
   turnSent?: boolean;
   /** True only after a turn reached clean idle completion (`completed`). */
   completedCleanly?: boolean;
+  canPredict?: boolean;
   managedTools: ManagedToolsLease | undefined;
   readonly stopMemory: { current: ProviderOutputStopReason | undefined };
   /**
@@ -1751,6 +1760,41 @@ export function makeOfficialOpenCodeClient(
         throw new Error(`OpenCode 2 session fork failed with status ${response.status}.`);
       }
       return adaptSession(await response.json());
+    },
+    predictNextMessage: async (sessionId, signal, onUsage) => {
+      // session.generate uses this session's context and model without appending a turn.
+      const url = new URL(`/api/session/${encodeURIComponent(sessionId)}/generate`, server.url);
+      let usage: TurnUsage | undefined;
+      try {
+        const response = await fetch(url.toString(), {
+          method: "POST",
+          headers: {
+            authorization: server.authorization,
+            "content-type": "application/json",
+            "x-opencode-directory": encodeURIComponent(projectRoot),
+          },
+          redirect: "error",
+          body: JSON.stringify({ prompt: PREDICT_NEXT_MESSAGE }),
+          signal,
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          return;
+        }
+        const bytes = await readBoundedResponseBody(
+          response,
+          16 * 1024,
+          "OpenCode returned an oversized prediction.",
+        );
+        const result: unknown = JSON.parse(new TextDecoder().decode(bytes));
+        const data = asRecord(asRecord(result)?.data);
+        const tokens = asRecord(data?.tokens);
+        if (tokens !== undefined)
+          usage = openCodeUsage({ ...tokens, cache: asRecord(tokens.cache) }, data?.cost);
+        return typeof data?.text === "string" ? data.text : undefined;
+      } finally {
+        onUsage?.(usage);
+      }
     },
     prompt: async ({ sessionId, providerId, modelId, prompt, attachments = [] }) => {
       await (
@@ -3583,6 +3627,15 @@ function makeConnection(
       );
 
     return {
+      predictNextMessage: async (sessionId, signal, onUsage) => {
+        const source = sourceBySession.get(sessionId);
+        if (source === undefined || signal.aborted || streamFailure !== undefined) return;
+        const state = sessionsBySource.get(source);
+        if (state?.sessionId !== sessionId || !state.canPredict || !state.completedCleanly) return;
+        state.canPredict = false;
+        const text = await client?.predictNextMessage?.(source, signal, onUsage);
+        return !signal.aborted && sessionsBySource.get(source) === state ? text : undefined;
+      },
       toolRequestSignal: ({ sessionId, requestId }) => {
         const source = sourceBySession.get(sessionId);
         const state = source === undefined ? undefined : sessionsBySource.get(source);
@@ -3617,6 +3670,10 @@ function makeConnection(
             ),
             input.strict !== false,
           );
+          state.canPredict =
+            input.nativePromptPrediction === true &&
+            input.singleUse !== true &&
+            input.executionPolicy !== "plan";
           return prepareManagedTools(state, input.tools ?? []).pipe(
             Effect.flatMap(() =>
               ensureRuntime(
@@ -3788,6 +3845,8 @@ function makeConnection(
                 ),
                 resumeStrict,
               );
+              state.canPredict =
+                input.nativePromptPrediction === true && input.executionPolicy !== "plan";
               let reusedManagedTools = false;
               if (inheritedTools !== undefined) {
                 inheritedTools.owner.dispatch = (name, inputJson, signal, context) =>

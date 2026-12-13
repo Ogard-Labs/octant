@@ -5,6 +5,7 @@ import type {
   ProviderOutputStopReason,
   ProviderRuntimeEvent,
   ProviderSessionId,
+  TurnUsage,
   UtcTimestamp,
 } from "@octant/contracts";
 import { MAX_QUESTION_OPTIONS, OUTSIDE_CONTENT_RESULT_MAX_CHARACTERS } from "@octant/contracts";
@@ -91,12 +92,54 @@ function nonEmptyText(value: string): string | undefined {
   return value.length > 0 ? value : undefined;
 }
 
-function nonNegativeInteger(value: number): number | undefined {
-  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+function nonNegativeInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-function nonNegativeNumber(value: number): number | undefined {
-  return Number.isFinite(value) && value >= 0 ? value : undefined;
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/** A generation uses the same token and cost conventions as a normal session step. */
+export function openCodeUsage(
+  tokens: {
+    readonly input?: unknown;
+    readonly output?: unknown;
+    readonly reasoning?: unknown;
+    readonly cache?: { readonly read?: unknown; readonly write?: unknown } | undefined;
+  },
+  cost: unknown,
+): TurnUsage | undefined {
+  const inputTokens = nonNegativeInteger(tokens.input);
+  const outputTokens = nonNegativeInteger(tokens.output);
+  const reasoningTokens = nonNegativeInteger(tokens.reasoning);
+  const cacheReadInputTokens = nonNegativeInteger(tokens.cache?.read);
+  const cacheWriteInputTokens = nonNegativeInteger(tokens.cache?.write);
+  const costUsd = nonNegativeNumber(cost);
+  if (inputTokens === undefined || outputTokens === undefined) {
+    // Tolerate malformed usage telemetry without failing a completed step.
+    return undefined;
+  }
+  // OpenCode reports input apart from cache reads and writes. `inputTokens`
+  // is all input, cached or not, so context math and the cache hit rate
+  // never depend on whether a model caches.
+  const allInputTokens = inputTokens + (cacheReadInputTokens ?? 0) + (cacheWriteInputTokens ?? 0);
+  // OpenCode also reports output apart from reasoning (it prices the two
+  // separately), while `outputTokens` counts thinking and `reasoningTokens`
+  // is its part, as every other runtime reports them; a spend ceiling sums
+  // input and output only.
+  const allOutputTokens = outputTokens + (reasoningTokens ?? 0);
+  if (!Number.isSafeInteger(allInputTokens) || !Number.isSafeInteger(allOutputTokens)) {
+    return undefined;
+  }
+  return {
+    inputTokens: allInputTokens,
+    outputTokens: allOutputTokens,
+    ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
+    ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
+    ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
+    ...(costUsd === undefined ? {} : { costUsd }),
+  };
 }
 
 function mappedEvent(
@@ -411,40 +454,8 @@ export function mapOpenCodeEvent(
       if (context.stopMemory !== undefined && stop !== undefined) {
         context.stopMemory.current = stop;
       }
-      const inputTokens = nonNegativeInteger(event.properties.tokens.input);
-      const outputTokens = nonNegativeInteger(event.properties.tokens.output);
-      const reasoningTokens = nonNegativeInteger(event.properties.tokens.reasoning);
-      const cacheReadInputTokens = nonNegativeInteger(event.properties.tokens.cache.read);
-      const cacheWriteInputTokens = nonNegativeInteger(event.properties.tokens.cache.write);
-      const costUsd = nonNegativeNumber(event.properties.cost);
-      if (inputTokens === undefined || outputTokens === undefined) {
-        // Tolerate malformed usage telemetry without failing a completed step.
-        return [];
-      }
-      // OpenCode reports input apart from cache reads and writes. `inputTokens`
-      // is all input, cached or not, so context math and the cache hit rate
-      // never depend on whether a model caches.
-      const allInputTokens =
-        inputTokens + (cacheReadInputTokens ?? 0) + (cacheWriteInputTokens ?? 0);
-      // OpenCode also reports output apart from reasoning (it prices the two
-      // separately), while `outputTokens` counts thinking and `reasoningTokens`
-      // is its part, as every other runtime reports them; a spend ceiling sums
-      // input and output only.
-      const allOutputTokens = outputTokens + (reasoningTokens ?? 0);
-      if (!Number.isSafeInteger(allInputTokens) || !Number.isSafeInteger(allOutputTokens)) {
-        return [];
-      }
-      return [
-        mappedEvent(context, {
-          kind: "usage",
-          inputTokens: allInputTokens,
-          outputTokens: allOutputTokens,
-          ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
-          ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
-          ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
-          ...(costUsd === undefined ? {} : { costUsd }),
-        }),
-      ];
+      const usage = openCodeUsage(event.properties.tokens, event.properties.cost);
+      return usage ? [mappedEvent(context, { kind: "usage", ...usage })] : [];
     }
     case "session.next.step.failed":
       return [

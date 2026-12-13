@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import {
@@ -979,6 +980,10 @@ export interface ChatServiceOptions {
      */
     readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
+    readonly predictionFor?: (
+      scope: NativeHarnessTurnScope,
+      signal: AbortSignal,
+    ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
     /** The host's keyed prompt digest; absent when the host has no key. */
@@ -987,6 +992,7 @@ export interface ChatServiceOptions {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
         readonly contextSubject?: ContextSubjectRef;
@@ -8603,6 +8609,13 @@ export class ChatService {
         ...(input.thread.projectId === undefined ? {} : { projectId: input.thread.projectId }),
       };
       this.#nativeHarness?.turnStarted(harnessScope);
+      const prediction =
+        input.mode !== "resume" &&
+        input.turn.delivery === undefined &&
+        input.windowId !== undefined &&
+        !isRoutineHostScope(input.windowId)
+          ? this.#nativeHarness?.predictionFor?.(harnessScope, controller.signal)
+          : undefined;
       const toolEffects = this.#nativeHarness?.toolEffects?.({
         threadId: String(input.thread.id),
         turnId: String(input.attempt.id),
@@ -8623,6 +8636,7 @@ export class ChatService {
         await Effect.runPromise(
           Effect.scoped(
             this.#turnRunner.run({
+              prediction,
               thread: input.thread,
               attempt: input.attempt,
               prompt: input.prompt,
