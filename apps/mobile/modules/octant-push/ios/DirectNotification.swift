@@ -52,6 +52,10 @@ enum DirectNotificationParser {
     if kind == "move-waiting" {
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)/moves"
+    } else if kind == "test" {
+      // A test names no thread; it opens the computer's own page.
+      guard threadId == nil, mode == nil else { return nil }
+      deepLink = "octant://hosts/\(hostId)"
     } else if kind == "device-joined" {
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)/new-devices"

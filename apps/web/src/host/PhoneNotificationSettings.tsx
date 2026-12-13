@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
+import {
+  describePushTestResult,
+  pushFailureAdvice,
+} from "@octant/client-runtime/push-failure-advice";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
@@ -20,6 +24,12 @@ export const PHONE_NOTIFICATIONS_FACT =
 
 const PHONE_NOTIFICATIONS_MORE =
   "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known secrets on this computer before it leaves. Off by default.";
+
+/** The published app's own Bundle ID, which Apple takes as the topic of every notification. */
+const APP_BUNDLE_ID = "app.octant.mobile";
+
+/** The app's extensions have their own IDs; a notification sent to one is refused. A hint, not a refusal, so a fork may use another ID. */
+const EXTENSION_BUNDLE_ID = /\.(notification-service|status-widget|share)$/;
 
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "invalid-credential":
@@ -86,7 +96,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   const [appleDraft, setAppleDraft] = useState({
     keyId: "",
     teamId: "",
-    bundleId: "",
+    bundleId: APP_BUNDLE_ID,
     privateKey: "",
   });
   const [googleDraft, setGoogleDraft] = useState("");
@@ -191,7 +201,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   const storeAppleKey = async () => {
     const draft = appleDraft;
     // Cleared before the answer, so the key never waits in this window's memory for a reply.
-    setAppleDraft({ keyId: "", teamId: "", bundleId: "", privateKey: "" });
+    setAppleDraft({ keyId: "", teamId: "", bundleId: APP_BUNDLE_ID, privateKey: "" });
     const ok = await act(
       "direct-push-credential",
       {
@@ -333,10 +343,16 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               autoComplete="off"
               id={appleBundleIdId}
               onChange={(event) => setAppleDraft({ ...appleDraft, bundleId: event.target.value })}
-              placeholder="com.example.octant"
+              placeholder={APP_BUNDLE_ID}
               spellCheck={false}
               value={appleDraft.bundleId}
             />
+            {EXTENSION_BUNDLE_ID.test(appleDraft.bundleId.trim()) ? (
+              <p className="settings-section-line">
+                Use the app's own Bundle ID, not an extension's. Apple refuses every notification
+                sent to an extension's ID.
+              </p>
+            ) : null}
           </OctantField>
           <OctantField>
             <OctantFieldLabel htmlFor={applePrivateKeyId}>Private key (.p8 file)</OctantFieldLabel>
@@ -413,6 +429,154 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       {body}
       {message === undefined ? null : <SettingsState kind="success">{message}</SettingsState>}
       {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+    </SettingsSection>
+  );
+}
+
+interface ReceivingDeviceView {
+  readonly deviceId: string;
+  readonly label: string;
+  readonly lastOutcome?: string;
+  readonly lastFailureCategory?: string;
+}
+
+function readReceivingDevices(body: unknown): ReadonlyArray<ReceivingDeviceView> | undefined {
+  const devices = field(body, "devices");
+  if (!Array.isArray(devices)) return undefined;
+  const views: ReceivingDeviceView[] = [];
+  for (const entry of devices) {
+    const deviceId = field(entry, "deviceId");
+    const label = field(entry, "label");
+    if (typeof deviceId !== "string" || typeof label !== "string") return undefined;
+    const outcome = field(entry, "lastOutcome");
+    const category = field(entry, "lastFailureCategory");
+    views.push({
+      deviceId,
+      label,
+      ...(typeof outcome === "string" ? { lastOutcome: outcome } : {}),
+      ...(typeof category === "string" ? { lastFailureCategory: category } : {}),
+    });
+  }
+  return views;
+}
+
+/**
+ * Settings › Remote access: each phone that receives this computer's
+ * notifications, how its last one ended, what to change when it failed, and a
+ * way to stop one or send it a test. Present only in a local desktop window.
+ */
+export function PhoneNotificationDevices(props: {
+  readonly hub?: HubAdministrationBridge | undefined;
+}) {
+  const { hub } = props;
+  const [devices, setDevices] = useState<ReadonlyArray<ReceivingDeviceView> | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+
+  const refresh = useCallback(async () => {
+    if (hub === undefined) return;
+    try {
+      const reply = await hub.hubAdministrationRequest("push-sender-deliveries");
+      setDevices(reply?.status === 200 ? readReceivingDevices(reply.body) : undefined);
+    } catch {
+      setDevices(undefined);
+    }
+  }, [hub]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  if (hub === undefined || devices === undefined) return null;
+
+  const note = (deviceId: string, text: string) =>
+    setNotes((current) => ({ ...current, [deviceId]: text }));
+
+  const sendTest = async (deviceId: string) => {
+    setBusy(true);
+    try {
+      const reply = await hub.hubAdministrationRequest("push-sender-test", { deviceId });
+      const outcome = field(reply?.body, "outcome");
+      const category = field(reply?.body, "failureCategory");
+      note(
+        deviceId,
+        reply?.status === 200 && typeof outcome === "string"
+          ? describePushTestResult({
+              outcome: outcome as "delivered" | "failed" | "rate-limited" | "destination-gone",
+              ...(typeof category === "string" ? { failureCategory: category } : {}),
+            })
+          : "Octant could not send the test notification.",
+      );
+    } catch (error) {
+      note(deviceId, failureMessage(error, "Octant could not send the test notification."));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  };
+
+  const stop = async (deviceId: string) => {
+    setBusy(true);
+    try {
+      const reply = await hub.hubAdministrationRequest("push-sender-device-stop", { deviceId });
+      if (reply?.status !== 200)
+        note(deviceId, "Octant could not stop notifications for this device.");
+    } catch (error) {
+      note(deviceId, failureMessage(error, "Octant could not stop notifications for this device."));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  };
+
+  return (
+    <SettingsSection
+      description="The phones that receive this computer's notifications, and how the last one ended."
+      title="Phones receiving notifications"
+    >
+      {devices.length === 0 ? (
+        <p className="settings-section-line">
+          No phone receives notifications from this computer. A phone turns them on for itself.
+        </p>
+      ) : (
+        <div className="settings-panel__stack">
+          {devices.map((device) => (
+            <SettingRow
+              description={
+                device.lastOutcome === undefined
+                  ? "No notification sent yet."
+                  : device.lastOutcome === "failed"
+                    ? pushFailureAdvice(device.lastFailureCategory)
+                    : device.lastOutcome === "delivered"
+                      ? "The last notification was delivered."
+                      : "The last notification was held back by the rate limit."
+              }
+              key={device.deviceId}
+              label={device.label}
+              scope="host"
+              settingId={`host-push-device-${device.deviceId}`}
+            >
+              <OctantButton
+                disabled={busy}
+                onClick={() => void sendTest(device.deviceId)}
+                variant="secondary"
+              >
+                Send a test notification
+              </OctantButton>
+              <OctantButton
+                disabled={busy}
+                onClick={() => void stop(device.deviceId)}
+                variant="secondary"
+              >
+                Stop notifications
+              </OctantButton>
+              {notes[device.deviceId] === undefined ? null : (
+                <p className="settings-section-line">{notes[device.deviceId]}</p>
+              )}
+            </SettingRow>
+          ))}
+        </div>
+      )}
     </SettingsSection>
   );
 }

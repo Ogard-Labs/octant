@@ -5,6 +5,8 @@ import {
   clearMobileLiveStatusToken,
   MobileInboxFailure,
   readMobilePushStatus,
+  sendMobilePushTest,
+  describePushTestResult,
   registerMobileLiveStatusToken,
   type MobilePushStatusResult,
   type MobileRemoteTransport,
@@ -296,6 +298,24 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     }
   };
 
+  const sendTest = async () => {
+    if (props.transport === undefined) return;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const answer = await sendMobilePushTest(props.transport);
+      setMessage(
+        answer.status === "sent"
+          ? describePushTestResult(answer.result)
+          : answer.status === "update-host"
+            ? `Update Octant on ${props.hostLabel} to send a test notification.`
+            : "The test notification could not be sent. Check the connection to this computer.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const disable = async () => {
     if (props.transport === undefined) {
       setMessage("Connect to a computer before clearing notifications.");
@@ -567,6 +587,16 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
         </>
       )}
+      {props.transport !== undefined && registered !== undefined && props.permission.available ? (
+        <Pressable
+          disabled={busy}
+          onPress={() => void sendTest()}
+          style={styles.secondary}
+          testID="mobile-push-test"
+        >
+          <Text style={styles.secondaryLabel}>Send a test notification</Text>
+        </Pressable>
+      ) : null}
       {props.transport !== undefined ? (
         <Pressable
           disabled={busy}

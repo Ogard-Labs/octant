@@ -39,6 +39,11 @@ object DirectNotificationParser {
           if (threadId != null || mode != null) return null
           "octant://hosts/$hostId/moves"
         }
+        "test" -> {
+          // A test names no thread; it opens the computer's own page.
+          if (threadId != null || mode != null) return null
+          "octant://hosts/$hostId"
+        }
         "device-joined" -> {
           if (threadId != null || mode != null) return null
           "octant://hosts/$hostId/new-devices"

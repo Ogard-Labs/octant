@@ -368,7 +368,9 @@ its acceptance.
   checks `GET /api/remote/auth/push-token`, and registers directly with each
   paired computer it chooses.
 - The host owner sees, in Settings › Remote access, which paired devices receive
-  notifications and can turn any of them off. A device can change only its own
+  notifications, how the last one ended with a plain fix for a failure, and can
+  turn any of them off with **Stop notifications** or send one a test
+  (`GET /api/desktop/push-sender/deliveries`, window only). A device can change only its own
   preferences. Preferences are per device and per kind: approval needed,
   waiting, failed, completed, opt-in "Show thread names" (off by default), and
   "New devices" (on by default).
@@ -396,8 +398,15 @@ its acceptance.
   presence journal `host.push-sender-changed@1` without any credential value.
 - The journal records that a device's push registration was added, changed, or
   cleared, and one delivery receipt per notification (`remote.push-delivery-recorded@1`:
-  kind, device id, thread id, outcome, time). It records no token, credential,
-  or notification text. Tokens and credentials never appear in logs, responses,
+  kind, device id, thread id, outcome, time, and for a failure a closed reason).
+  The reasons are `apns-wrong-environment`, `apns-wrong-topic`,
+  `apns-key-refused`, `apns-key-unreadable`, `fcm-token-refused`,
+  `fcm-sender-mismatch`, `fcm-auth-refused`, `platform-throttled`,
+  `platform-unreachable`, and `platform-failed`; each is chosen from Apple's
+  status and reason word or Google's `error.status` and never stores their
+  text. A test notification has no thread, so its receipt is its own event
+  (`remote.push-test-delivery-recorded@1`) that the phone's Inbox read never
+  lists. It records no token, credential, or notification text. Tokens and credentials never appear in logs, responses,
   diagnostics, or receipts.
 - `remote/push-registrations.json` and `remote/push-sender-setting.json`
   (directory `0700`, files `0600`) are written by atomic rename and deleted when
@@ -424,7 +433,8 @@ one nominal branded domain builder (`CheckedPushMessageV2` in
 accepts no other type.
 
 - **Allowed fields.** Closed status words ("Approval needed", "Waiting for you",
-  "Thread failed", "Thread completed", "Move waiting", "New device"), counts,
+  "Thread failed", "Thread completed", "Move waiting", "New device",
+  "Test notification"), counts,
   opaque IDs (`hostId`, optional `threadId`, `mode`), transport fields
   (`version: 2`, `collapseId`, `urgency`), and the computer's label. Thread
   titles, project names, and automation names are included **only** when that
@@ -434,6 +444,14 @@ accepts no other type.
   `device-joined`, outside-agent name prefixes are dropped from thread alerts,
   and `alertId`, `automationId`, and `automationRunId` never leave in push
   payloads.
+- **Test notification.** The `test` alert kind carries the closed word "Test
+  notification" and the computer's label, and nothing else: no thread, mode or
+  person. A phone may send one only to its own registration
+  (`POST /api/remote/auth/push-token/test`), a local window to any receiving
+  device (`POST /api/desktop/push-sender/test`), and each device is limited to
+  one in thirty seconds. It is not part of the thread kinds the Inbox reads, so
+  an older phone's deliveries list still decodes; an older phone that receives
+  one shows its generic placeholder.
 - **Never sent.** Prompts, transcript text, diffs, file paths, tool arguments,
   private addresses, and secrets never enter the builder.
 - **Host-side secret check.** Before shortening or sending, every free-text

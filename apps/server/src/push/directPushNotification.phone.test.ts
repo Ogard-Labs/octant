@@ -182,6 +182,39 @@ describe("phone native direct v2 push parsers", () => {
           body: "To Studio Mac",
         }),
       ).toMatchObject({ status: "parsed", deepLink: `octant://hosts/${hostId}/moves` });
+
+      // A test notification opens the computer's page and names no thread.
+      const testMessage = buildPushAlert({
+        source: "test",
+        hostId,
+        computerLabel: "Studio Mac",
+        collapseId,
+        sequence: 3,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (testMessage.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId },
+          title: testMessage.alert.title,
+          body: testMessage.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "test",
+        title: "Test notification",
+        body: "On Studio Mac",
+        deepLink: `octant://hosts/${hostId}`,
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId, threadId },
+          title: "Test notification",
+          body: "On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
     },
   );
 

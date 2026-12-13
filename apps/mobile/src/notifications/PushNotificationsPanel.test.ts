@@ -116,6 +116,54 @@ describe("mobile notification settings", () => {
     expect(render(false)).not.toContain("Turn on for this computer");
   });
 
+  it("shows Apple's refusal in plain words when a test notification fails", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    await book.record({
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      tokenDigest: "a",
+    });
+    const asked: string[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        asked.push(`${method} ${path}`);
+        if (path === "/api/remote/auth/push-token/test") {
+          return Response.json({ outcome: "failed", failureCategory: "apns-wrong-environment" });
+        }
+        return Response.json({ status: "available", platforms: { ios: true, android: true } });
+      },
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: { ...createUnavailableNotificationPermissionPort("ios"), available: true },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    const button = container.querySelector('[data-testid="mobile-push-test"]');
+    expect(button).toBeInstanceOf(HTMLElement);
+    await act(async () => {
+      (button as HTMLElement).click();
+    });
+    expect(asked).toContain("POST /api/remote/auth/push-token/test");
+    expect(container.textContent).toContain("turn Development build off");
+    container.remove();
+  });
+
   it("updates the host live-status registration immediately when Show thread names turns off on a live-only Android device", async () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
     const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
