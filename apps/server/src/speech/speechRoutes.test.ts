@@ -8,9 +8,15 @@ import {
   type ProviderInstance,
   type VoiceSettings,
 } from "@octant/contracts";
-import { LOCAL_SPEECH_PAIRED_REASON, REMOTE_TRANSCRIPTION_BUDGET } from "@octant/domain";
+import {
+  LOCAL_SPEECH_PAIRED_REASON,
+  PAIRED_READ_ALOUD_REASON,
+  REMOTE_SYNTHESIS_BUDGET,
+  REMOTE_TRANSCRIPTION_BUDGET,
+} from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
+import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { AppleSpeechEngine } from "./appleSpeechEngine";
 import type { SpeechAdapter } from "./speechAdapter";
@@ -157,6 +163,9 @@ function pairedRequest(
     readonly body?: BodyInit;
     readonly headers?: Record<string, string>;
     readonly deviceId?: string;
+    readonly admittedBy?: "host-person" | "hub-roster";
+    readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+    readonly agentGrant?: boolean;
   } = {},
 ): Request {
   const deviceId = options.deviceId ?? pairedDeviceId;
@@ -171,10 +180,12 @@ function pairedRequest(
       hostId: "11111111-1111-4111-8111-111111111111",
       deviceId,
       credentialGeneration: 1,
-      origin: "https://remote.example",
+      origin: options.agentGrant === true ? AGENT_ACCESS_ORIGIN : "https://remote.example",
       protocolVersion: 1,
       capabilityDigest: "a".repeat(64),
       sessionId: "55000000-0000-4000-8000-0000000000aa",
+      ...(options.admittedBy === undefined ? {} : { admittedBy: options.admittedBy }),
+      ...(options.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
     } as never,
     scopeId: deviceId as never,
   });
@@ -182,18 +193,38 @@ function pairedRequest(
 }
 
 describe("speech routes for a paired device", () => {
-  it("reports transcription readiness and keeps read-aloud on the computer", async () => {
+  it("reports read-aloud ready to a device the person paired at Full and unavailable to every other device", async () => {
     const { handler } = setup();
-    const response = await handler(pairedRequest("/api/speech/status"));
-    expect(response?.status).toBe(200);
-    expect(decodeSpeechStatusResponse(await response!.json())).toEqual({
+    const full = await handler(
+      pairedRequest("/api/speech/status", { admittedBy: "host-person", accessLevel: "full" }),
+    );
+    expect(decodeSpeechStatusResponse(await full!.json())).toEqual({
       transcription: { status: "ready", providerInstanceId: compatibleId, modelId: "whisper-1" },
       synthesis: {
-        status: "unavailable",
-        reason: "Read-aloud is available only on the computer itself.",
-        settingsTarget: { section: "voice", setting: "synthesis" },
+        status: "ready",
+        providerInstanceId: compatibleId,
+        modelId: "gpt-4o-mini-tts",
+        voice: "alloy",
       },
     });
+    for (const device of [
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+      { admittedBy: "host-person", accessLevel: "read-only" },
+      { admittedBy: "hub-roster" },
+      { admittedBy: "host-person", agentGrant: true },
+      {},
+    ] as const) {
+      const response = await handler(pairedRequest("/api/speech/status", device));
+      expect(response?.status).toBe(200);
+      expect(decodeSpeechStatusResponse(await response!.json())).toEqual({
+        transcription: { status: "ready", providerInstanceId: compatibleId, modelId: "whisper-1" },
+        synthesis: {
+          status: "unavailable",
+          reason: PAIRED_READ_ALOUD_REASON,
+          settingsTarget: { section: "voice", setting: "synthesis" },
+        },
+      });
+    }
   });
 
   it("transcribes a sniffed clip on the host's endpoint and returns only the text, uncached", async () => {
@@ -235,17 +266,127 @@ describe("speech routes for a paired device", () => {
     expect(disabled.transcribe).not.toHaveBeenCalled();
   });
 
-  it("refuses read-aloud even when synthesis is configured", async () => {
+  const fullDevice = { admittedBy: "host-person", accessLevel: "full" } as const;
+  const speak = (text: string) => ({
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text, format: "mp3" }),
+  });
+
+  it("reads a reply aloud for a device the person paired at Full and returns the audio uncached", async () => {
     const { handler, synthesize } = setup();
     const response = await handler(
+      pairedRequest("/api/speech/synthesis", { ...speak("Read this aloud"), ...fullDevice }),
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("audio/mpeg");
+    expect(response?.headers.get("cache-control")).toBe("private, max-age=0, no-store");
+    expect([...new Uint8Array(await response!.arrayBuffer())]).toEqual([9, 8, 7]);
+    expect(synthesize).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Read this aloud", voice: "alloy", format: "mp3" }),
+    );
+  });
+
+  it("refuses read-aloud to a device paired below Full, one the hub introduced, and an agent grant before the provider is called", async () => {
+    const { handler, synthesize } = setup();
+    for (const device of [
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+      { admittedBy: "host-person", accessLevel: "read-only" },
+      { admittedBy: "hub-roster" },
+      { admittedBy: "host-person", agentGrant: true },
+      {},
+    ] as const) {
+      const response = await handler(
+        pairedRequest("/api/speech/synthesis", { ...speak("Read this aloud"), ...device }),
+      );
+      expect(response?.status).toBe(403);
+      expect(decodeSpeechFailureResponse(await response!.json()).error).toBe(
+        PAIRED_READ_ALOUD_REASON,
+      );
+    }
+    expect(synthesize).not.toHaveBeenCalled();
+  });
+
+  it("refuses read-aloud to a device past its hourly characters with the time until room frees, and leaves the computer's own read-aloud alone", async () => {
+    let clock = nowMs;
+    const { handler, synthesize } = setup({ now: () => clock });
+    const text = "a".repeat(4_000);
+    const requests = REMOTE_SYNTHESIS_BUDGET.maxCharacters / 4_000;
+    for (let index = 0; index < requests; index += 1) {
+      const admitted = await handler(
+        pairedRequest("/api/speech/synthesis", { ...speak(text), ...fullDevice }),
+      );
+      expect(admitted?.status).toBe(200);
+      clock += 1_000;
+    }
+    const refused = await handler(
+      pairedRequest("/api/speech/synthesis", { ...speak("one more"), ...fullDevice }),
+    );
+    expect(refused?.status).toBe(429);
+    expect(decodeSpeechFailureResponse(await refused!.json())).toEqual({
+      error: "This device has used its read-aloud allowance for now. Try again later.",
+      category: "rate-limited",
+      retryAfterMs: REMOTE_SYNTHESIS_BUDGET.windowMs - requests * 1_000,
+    });
+    expect(synthesize).toHaveBeenCalledTimes(requests);
+
+    const computer = await handler(request("/api/speech/synthesis", speak(text)));
+    expect(computer?.status).toBe(200);
+    const otherDevice = await handler(
       pairedRequest("/api/speech/synthesis", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: "Read this aloud" }),
+        ...speak(text),
+        ...fullDevice,
+        deviceId: otherDeviceId,
       }),
     );
-    expect(response?.status).toBe(403);
-    expect(synthesize).not.toHaveBeenCalled();
+    expect(otherDevice?.status).toBe(200);
+  });
+
+  it("reads one piece at a time per device and keeps a synthesis slot for the computer's own windows", async () => {
+    let release: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { handler, synthesize } = setup({
+      adapter: {
+        synthesize: async () => {
+          await blocked;
+          return { status: "completed", bytes: Uint8Array.from([1]), mediaType: "audio/mpeg" };
+        },
+      },
+    });
+    const first = handler(
+      pairedRequest("/api/speech/synthesis", { ...speak("first"), ...fullDevice }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = await handler(
+      pairedRequest("/api/speech/synthesis", { ...speak("second"), ...fullDevice }),
+    );
+    expect(second?.status).toBe(503);
+    const otherDeviceRequest = pairedRequest("/api/speech/synthesis", {
+      ...speak("other"),
+      ...fullDevice,
+      deviceId: otherDeviceId,
+    });
+    const otherDevice = await handler(otherDeviceRequest);
+    expect(otherDevice?.status).toBe(503);
+    expect(otherDeviceRequest.bodyUsed).toBe(false);
+    const computer = handler(request("/api/speech/synthesis", speak("computer")));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    expect((await first)?.status).toBe(200);
+    expect((await computer)?.status).toBe(200);
+    expect(synthesize).toHaveBeenCalledTimes(2);
+
+    // The busy refusal spent none of the other device's budget.
+    const retried = await handler(
+      pairedRequest("/api/speech/synthesis", {
+        ...speak("a".repeat(4_000)),
+        ...fullDevice,
+        deviceId: otherDeviceId,
+      }),
+    );
+    expect(retried?.status).toBe(200);
   });
 
   it("refuses a clip larger than a phone clip may be", async () => {

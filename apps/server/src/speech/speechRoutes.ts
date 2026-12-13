@@ -18,9 +18,11 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  admitRemoteSynthesis,
   admitRemoteTranscription,
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
+  PAIRED_READ_ALOUD_REASON,
   pairedDeviceSpeechStatusOf,
   REMOTE_TRANSCRIPTION_MAX_AUDIO_BYTES,
   resolveSpeechEndpoint,
@@ -28,11 +30,16 @@ import {
   speechStatusOf,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
+  type RemoteSynthesisEntry,
   type SpeechEndpointResolution,
 } from "@octant/domain";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
-import type { ClientPrincipal } from "../clientPrincipal";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  type ClientPrincipal,
+} from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -85,11 +92,13 @@ export interface SpeechRouteDependencies {
  * do with a transcript, and a composer that receives one still needs the
  * person to send it.
  *
- * A paired device reaches status and transcription only. Each device sends one
- * clip at a time within its own budget, counted in memory from admission, and
- * paired devices together leave one host slot for the computer's own windows,
- * so phones cannot crowd out local dictation or run up the owner's endpoint;
- * a device is told read-aloud is unavailable and refused it if it asks anyway.
+ * A paired device reaches status and transcription, and a device the host's own
+ * person paired at Full also reaches read-aloud; every other device is told
+ * read-aloud is unavailable and refused it if it asks anyway. Each device sends
+ * one clip or one reply piece at a time within its own budget, counted in
+ * memory from admission, and paired devices together leave one host slot per
+ * direction for the computer's own windows, so phones cannot crowd out local
+ * dictation or read-aloud or run up the owner's endpoint.
  *
  * With the on-device engine chosen in Voice settings, dictation in this
  * computer's own windows runs there and no endpoint is called for anyone: a
@@ -104,6 +113,10 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
   // process: a restart is the owner's act and starts every budget afresh.
   const pairedClipAdmissions = new Map<string, ReadonlyArray<number>>();
   const pairedClipsInFlight = new Set<string>();
+  // The same for read-aloud, counted in characters because synthesis is billed
+  // by them.
+  const pairedSynthesisAdmissions = new Map<string, ReadonlyArray<RemoteSynthesisEntry>>();
+  const pairedSynthesesInFlight = new Set<string>();
   const adapterFor =
     dependencies.makeAdapter ??
     ((resolution) =>
@@ -148,11 +161,18 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     const pairedDeviceId =
       principal.kind === "remote-device" ? String(principal.deviceId) : undefined;
 
+    // A device the host's own person paired at Full is judged as the person.
+    // An agent grant never is: its session carries the person's level but not
+    // the person's seat at the computer.
+    const mayReadAloud = principalActsAsHostPerson(principal) && !isAgentGrantSession(principal);
+
     if (url.pathname === STATUS_PATH && request.method === "GET") {
       const settings = dependencies.readVoiceSettings();
       const status =
         pairedDeviceId !== undefined
-          ? pairedDeviceSpeechStatusOf(settings, dependencies.listInstances())
+          ? pairedDeviceSpeechStatusOf(settings, dependencies.listInstances(), {
+              actsAsHostPerson: mayReadAloud,
+            })
           : speechStatusOf(
               settings,
               dependencies.listInstances(),
@@ -193,15 +213,10 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     }
 
     if (url.pathname === SYNTHESIS_PATH && request.method === "POST") {
-      if (pairedDeviceId !== undefined) {
-        return refuse(
-          "Read-aloud is available only on the computer itself.",
-          "unsupported",
-          403,
-          origin,
-        );
+      if (!mayReadAloud) {
+        return refuse(PAIRED_READ_ALOUD_REASON, "unsupported", 403, origin);
       }
-      return synthesize(request, origin);
+      return synthesize(request, origin, pairedDeviceId);
     }
 
     return refuse("Speech request is invalid.", "invalid", 405, origin);
@@ -369,7 +384,11 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     });
   }
 
-  async function synthesize(request: Request, origin: string | null): Promise<Response> {
+  async function synthesize(
+    request: Request,
+    origin: string | null,
+    pairedDeviceId: string | undefined,
+  ): Promise<Response> {
     const resolution = resolve(dependencies.readVoiceSettings().synthesis);
     if (resolution.status !== "ready") {
       return refuseEndpoint(resolution, VOICE_SYNTHESIS_TARGET, origin);
@@ -381,7 +400,16 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
         origin,
       );
     }
-    const release = gates.synthesis.tryAcquire("local");
+    if (pairedDeviceId !== undefined && pairedSynthesesInFlight.has(pairedDeviceId)) {
+      return refuse(
+        "This device is already reading a reply aloud. Try again when it finishes.",
+        "unavailable",
+        503,
+        origin,
+      );
+    }
+    // Checked before admission so a busy refusal spends none of the budget.
+    const release = gates.synthesis.tryAcquire(pairedDeviceId === undefined ? "local" : "shared");
     if (release === null) return busy(origin);
     try {
       const decoded = await readJson(request, SYNTHESIS_BODY_LIMIT);
@@ -396,6 +424,26 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
         body = decodeSpeechSynthesisRequest(decoded.value);
       } catch {
         return refuse("Speech synthesis request is invalid.", "invalid", 400, origin);
+      }
+      if (pairedDeviceId !== undefined) {
+        const admission = admitRemoteSynthesis({
+          recent: pairedSynthesisAdmissions.get(pairedDeviceId) ?? [],
+          characters: body.text.length,
+          now: now(),
+        });
+        pairedSynthesisAdmissions.set(pairedDeviceId, admission.recent);
+        if (admission.kind === "over-budget") {
+          return json(
+            decodeSpeechFailureResponse({
+              error: "This device has used its read-aloud allowance for now. Try again later.",
+              category: "rate-limited",
+              retryAfterMs: admission.retryAfterMs,
+            } satisfies SpeechFailureResponse),
+            429,
+            origin,
+          );
+        }
+        pairedSynthesesInFlight.add(pairedDeviceId);
       }
       const result = await adapterFor(resolution).synthesize({
         text: body.text,
@@ -417,6 +465,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       });
     } finally {
       release();
+      if (pairedDeviceId !== undefined) pairedSynthesesInFlight.delete(pairedDeviceId);
     }
   }
 
