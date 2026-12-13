@@ -115,6 +115,7 @@ export function SavedPullRequestViewsMenu(props: {
           </OctantButton>
         ) : (
           <form
+            className="code-project-pull-requests__view-form"
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
@@ -135,22 +136,24 @@ export function SavedPullRequestViewsMenu(props: {
                   : "Another view already has this name."}
               </p>
             )}
-            <OctantButton
-              disabled={trimmed === "" || (mode.kind === "rename" && clash !== undefined)}
-              size="sm"
-              type="submit"
-              variant="secondary"
-            >
-              {mode.kind === "save" ? "Save view" : "Rename view"}
-            </OctantButton>
-            <OctantButton
-              onClick={() => setMode({ kind: "list" })}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
-            </OctantButton>
+            <div className="code-project-pull-requests__view-form-actions">
+              <OctantButton
+                disabled={trimmed === "" || (mode.kind === "rename" && clash !== undefined)}
+                size="sm"
+                type="submit"
+                variant="secondary"
+              >
+                {mode.kind === "save" ? "Save view" : "Rename view"}
+              </OctantButton>
+              <OctantButton
+                onClick={() => setMode({ kind: "list" })}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Cancel
+              </OctantButton>
+            </div>
           </form>
         )}
       </div>

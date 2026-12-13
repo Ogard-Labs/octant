@@ -1912,3 +1912,14 @@
   justify-content: flex-start;
   min-width: 0;
 }
+
+.code-project-pull-requests__view-form {
+  display: grid;
+  gap: 8px;
+}
+
+.code-project-pull-requests__view-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

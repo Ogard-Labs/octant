@@ -395,7 +395,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
           {currentDrafts.length === 0 && outdatedDrafts.length === 0 ? null : (
             <div className="code-pr-actions__drafts">
               {currentDrafts.length === 0 ? null : (
-                <>
+                <div className="code-pr-actions__draft-group">
                   <p className="code-pr-actions__note">
                     {currentDrafts.length === 1
                       ? "1 line comment for GitHub"
@@ -410,10 +410,10 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                       />
                     ))}
                   </ul>
-                </>
+                </div>
               )}
               {outdatedDrafts.length === 0 ? null : (
-                <>
+                <div className="code-pr-actions__draft-group">
                   <p className="code-pr-actions__note">
                     {`Outdated, not sent: written on an older commit than ${props.headSha.slice(0, 7)}.`}
                   </p>
@@ -426,7 +426,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                       />
                     ))}
                   </ul>
-                </>
+                </div>
               )}
             </div>
           )}
@@ -435,18 +435,40 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
               Recorded under your name on {props.headSha.slice(0, 7)}. GitHub does not let you
               approve your own pull request.
             </span>
-            {lineComments.length === 0 ? null : (
+            <div className="code-pr-actions__buttons">
+              {lineComments.length === 0 ? null : (
+                <OctantButton
+                  disabled={pending}
+                  onClick={() =>
+                    void run(
+                      {
+                        kind: "review-comment",
+                        headSha: props.headSha,
+                        ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
+                        comments: lineComments,
+                      },
+                      "Submitted your review comments.",
+                      reviewSent,
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Submit review comments
+                </OctantButton>
+              )}
               <OctantButton
                 disabled={pending}
                 onClick={() =>
                   void run(
                     {
-                      kind: "review-comment",
+                      kind: "approve",
                       headSha: props.headSha,
                       ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
-                      comments: lineComments,
+                      ...carried,
                     },
-                    "Submitted your review comments.",
+                    "Approved the pull request.",
                     reviewSent,
                   )
                 }
@@ -454,49 +476,29 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                 type="button"
                 variant="secondary"
               >
-                Submit review comments
+                Approve
               </OctantButton>
-            )}
-            <OctantButton
-              disabled={pending}
-              onClick={() =>
-                void run(
-                  {
-                    kind: "approve",
-                    headSha: props.headSha,
-                    ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
-                    ...carried,
-                  },
-                  "Approved the pull request.",
-                  reviewSent,
-                )
-              }
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Approve
-            </OctantButton>
-            <OctantButton
-              disabled={pending || (reviewNote.trim() === "" && lineComments.length === 0)}
-              onClick={() =>
-                void run(
-                  {
-                    kind: "request-changes",
-                    headSha: props.headSha,
-                    ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
-                    ...carried,
-                  },
-                  "Requested changes.",
-                  reviewSent,
-                )
-              }
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Request changes
-            </OctantButton>
+              <OctantButton
+                disabled={pending || (reviewNote.trim() === "" && lineComments.length === 0)}
+                onClick={() =>
+                  void run(
+                    {
+                      kind: "request-changes",
+                      headSha: props.headSha,
+                      ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
+                      ...carried,
+                    },
+                    "Requested changes.",
+                    reviewSent,
+                  )
+                }
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Request changes
+              </OctantButton>
+            </div>
           </div>
         </form>
       )}
