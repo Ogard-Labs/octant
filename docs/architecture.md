@@ -453,7 +453,8 @@ so engineering effort matches real protocol depth:
   the person's own native setup enabled by default, reporting their real
   capabilities per installation. The [Mistral Vibe profile](design/provider-runtimes.md#mistral-vibe-surface)
   adds model selection, requested compaction, session copies and file review
-  on the same bridge from `vibe-acp` 3.2.0.
+  through `vibe-acp` 3.2.0. Moving a verified child between worktrees also
+  uses that release's local companion.
 - **Upstream limits are not Octant defects.** Third-party SDK and protocol
   ceilings — such as shared-process runtimes declining single-turn force stop
   (Codex, OpenCode), ACP lacking a built-in search toggle or `stopChildAgent`

@@ -2,6 +2,25 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
+## Saved file review
+
+From a file in current Changes a person can inspect retained final turn
+comparisons across providers. A live provider checkpoint takes precedence.
+The fallback uses the recorded Git baseline and final tree on the same thread
+and checkout. It includes other writers. The host offers up to 64 recent
+visible turns with the selected path in their bounded change records. It
+reads only exact regular text blobs up to 256 KiB per side and verifies the
+object hashes. Missing objects, aliases and protected paths cannot supply
+a writable comparison.
+
+A local window with write access can mark the comparison reviewed in
+Octant's journal or confirm reversal of just that file. A decision is bound
+to the window, turn, checkout, policy and file revision. The checkout queue
+revalidates the path, file identity and contents before applying the host's
+reverse patch. A changed file requires fresh review. The index is untouched.
+These actions do not restore native approval state. Historical review views
+stay read-only.
+
 ## Code line attribution
 
 - **Code line attribution.** A checkout-bound read reuses that thread's final

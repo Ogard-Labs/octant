@@ -24,14 +24,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   AcpAgentGoogleCloud,
   ProviderExecutionPolicy,
   ProviderFailure,
   ProviderNativeSetup,
 } from "@octant/contracts";
-import { Effect, type Scope } from "effect";
+import { Effect, Schema, type Scope } from "effect";
 import {
   HOST_PASSTHROUGH_VARIABLES,
   PROTOCOL_STREAM_GUARDS,
@@ -260,7 +260,19 @@ export interface AcpProcessStartInput {
   readonly onProcessStarted?: ProviderProcessStartedListener;
 }
 
+interface VibeRelocation {
+  readonly sourceRoot: string;
+  readonly sourceSessionId: string;
+  readonly childSessionId: string;
+  readonly version: string;
+  readonly current: () => boolean;
+}
+
 export interface AcpProcessPort {
+  /** Only a local Vibe installation can offer the sibling app server. */
+  readonly relocateVibeSession?: (
+    input: AcpProcessStartInput & { readonly move: VibeRelocation },
+  ) => Effect.Effect<boolean, ProviderFailure>;
   readonly start: (
     input: AcpProcessStartInput,
   ) => Effect.Effect<AcpConnection, ProviderFailure, Scope.Scope>;
@@ -1688,8 +1700,68 @@ export function acpRunsOnOwnHome(input: {
   );
 }
 
+// This entry point belongs to the same resolved installation. Never search
+// PATH or a checkout for a program to receive the provider's environment.
+function vibeCompanion(binaryPath: string): string | undefined {
+  try {
+    const entry = realpathSync(binaryPath);
+    const ext = process.platform === "win32" ? ".exe" : "";
+    if (basename(entry) !== "vibe-acp" + ext) return;
+    const companion = join(dirname(entry), "vibe-app-server" + ext);
+    const file = lstatSync(companion);
+    if (!file.isFile() || file.uid !== statSync(entry).uid) return;
+    return companion;
+  } catch {
+    return;
+  }
+}
+
+// session/relocate belongs to Vibe's local app server. It shares the
+// bounded JSON-RPC transport and the Plan launch, never an ACP session.
+async function moveVibeChild(
+  client: AcpClient,
+  move: VibeRelocation,
+  cwd: string,
+): Promise<boolean> {
+  if (!move.current() || move.childSessionId === move.sourceSessionId) return false;
+  const initialized = await client.call("initialize", {
+    clientInfo: { name: "octant", version: "1" },
+  });
+  if (
+    !Schema.is(
+      Schema.Struct({
+        serverInfo: Schema.Struct({
+          name: Schema.Literal("vibe-app-server"),
+          version: Schema.Literal(move.version),
+        }),
+      }),
+    )(initialized)
+  )
+    return false;
+  await client.notify("initialized", {});
+  const sessionId = move.childSessionId;
+  const matches = (root: string, value: unknown) =>
+    Schema.is(
+      Schema.Struct({
+        state: Schema.Struct({
+          session: Schema.Struct({
+            id: Schema.Literal(sessionId),
+            parentSessionId: Schema.Literal(move.sourceSessionId),
+            cwd: Schema.Literal(root),
+            status: Schema.Struct({ type: Schema.Literal("idle") }),
+            workspaceRoots: Schema.Array(Schema.String).check(Schema.isMaxLength(0)),
+          }),
+        }),
+      }),
+    )(value);
+  const saved = await client.call("session/read", { sessionId, history: null, turns: null });
+  if (!matches(move.sourceRoot, saved) || !move.current()) return false;
+  const relocated = await client.call("session/relocate", { sessionId, cwd });
+  return matches(cwd, relocated) && move.current();
+}
+
 interface ManagedConnection {
-  readonly connection: AcpConnection;
+  readonly connection: AcpConnection | boolean;
   readonly terminate: () => Promise<void>;
 }
 
@@ -1704,6 +1776,7 @@ function acquireConnection(
   ownCleanup: (cleanup: () => Promise<void>) => void,
   onProcessStarted?: ProviderProcessStartedListener,
   sandboxPolicy?: SandboxPolicySelection,
+  move?: VibeRelocation,
 ): Effect.Effect<ManagedConnection, ProviderFailure> {
   const name = profile.displayName;
   return Effect.callback<ManagedConnection, ProviderFailure>((resume) => {
@@ -1800,24 +1873,30 @@ function acquireConnection(
     child.once("error", onError);
     child.once("close", onEarlyExit);
     const initialize = () =>
-      acp.initialize(
-        {
-          ...(clientCapabilities ?? { readTextFile: false, writeTextFile: false, terminal: false }),
-          ...(profile.kind === "mistral-vibe" &&
-          acpReleaseClaim(profile.elicitationVersions, version) !== "absent"
-            ? { elicitationForm: true }
-            : {}),
-        },
-        profile.authentication.kind === "delegated-browser"
-          ? { "browser-auth-delegated": true, "terminal-auth": false }
-          : undefined,
-      );
+      move
+        ? moveVibeChild(acp, move, launch.cwd)
+        : acp.initialize(
+            {
+              ...(clientCapabilities ?? {
+                readTextFile: false,
+                writeTextFile: false,
+                terminal: false,
+              }),
+              ...(profile.kind === "mistral-vibe" &&
+              acpReleaseClaim(profile.elicitationVersions, version) !== "absent"
+                ? { elicitationForm: true }
+                : {}),
+            },
+            profile.authentication.kind === "delegated-browser"
+              ? { "browser-auth-delegated": true, "terminal-auth": false }
+              : undefined,
+          );
     void ownershipReady.then(
       () =>
         initialize().then(
           (initialized) => {
             if (settled || child.pid === undefined) return;
-            if (!acpNegotiationAccepted(profile, initialized)) {
+            if (typeof initialized !== "boolean" && !acpNegotiationAccepted(profile, initialized)) {
               finishFailure({
                 ...failure("incompatible", `${name} ACP negotiation was incompatible.`),
                 diagnostic: {
@@ -1833,17 +1912,20 @@ function acquireConnection(
             child.off("close", onEarlyExit);
             resume(
               Effect.succeed({
-                connection: {
-                  version:
-                    version === UNKNOWN_ACP_VERSION
-                      ? (initialized.agentInfo?.version ?? version)
-                      : version,
-                  pid: child.pid,
-                  root: launch.cwd,
-                  initialized,
-                  acp,
-                  exited,
-                },
+                connection:
+                  typeof initialized === "boolean"
+                    ? initialized
+                    : {
+                        version:
+                          version === UNKNOWN_ACP_VERSION
+                            ? (initialized.agentInfo?.version ?? version)
+                            : version,
+                        pid: child.pid,
+                        root: launch.cwd,
+                        initialized,
+                        acp,
+                        exited,
+                      },
                 terminate: cleanup,
               }),
             );
@@ -1955,8 +2037,8 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
   const inheritedEnvironment = options.inheritedEnvironment ?? process.env;
   const startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS;
   const shutdownTimeoutMs = options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
-  return {
-    start: (input) =>
+  const local = {
+    start: (input: AcpProcessStartInput, move?: VibeRelocation) =>
       Effect.gen(function* () {
         const { profile } = input;
         // On Windows the launch is decided from its own authority before
@@ -2043,9 +2125,22 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
                   executionPolicy: wall,
                 },
               );
+        const binaryPath = move === undefined ? input.binaryPath : vibeCompanion(input.binaryPath);
+        if (
+          binaryPath === undefined ||
+          (move &&
+            (profile.kind !== "mistral-vibe" ||
+              input.mode !== "code" ||
+              input.executionPolicy !== "plan" ||
+              input.purpose !== "session" ||
+              probe.version !== move.version ||
+              acpReleaseClaim(profile.forkVersions, probe.version) !== "reviewed" ||
+              !move.current()))
+        )
+          return false;
         const launch = yield* confinement.prepare({
           profile,
-          binaryPath: input.binaryPath,
+          binaryPath,
           root: input.root,
           ...(input.extraFolders === undefined ? {} : { extraFolders: input.extraFolders }),
           ...(input.readOnlyFolders === undefined
@@ -2094,6 +2189,7 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
             },
             input.onProcessStarted,
             input.sandboxPolicy,
+            move,
           ),
           () =>
             terminate === undefined ? Effect.void : cleanupEffect(profile.displayName, terminate),
@@ -2101,6 +2197,23 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
         );
         return managed.connection;
       }),
+  };
+  return {
+    start: (input) =>
+      local
+        .start(input)
+        .pipe(
+          Effect.flatMap((result) =>
+            typeof result === "boolean"
+              ? Effect.fail(failure("incompatible", "Expected an ACP connection."))
+              : Effect.succeed(result),
+          ),
+        ),
+    relocateVibeSession: (input) =>
+      Effect.scoped(local.start(input, input.move)).pipe(
+        Effect.map((result) => result === true),
+        Effect.catch(() => Effect.succeed(false)),
+      ),
   };
 }
 

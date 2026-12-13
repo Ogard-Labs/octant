@@ -808,6 +808,9 @@ export interface ProviderSessionForkRequest {
   /** The source session, as its turn's `provider-session-ready` recorded it. */
   readonly source: ProviderResumeCursor;
   readonly anchor: string;
+  /** Host-verified linked checkout for an authorized Code fork, never a rewind.
+   * Recheck before copying, retargeting or returning a session. */
+  readonly worktree?: { readonly sourceRoot: string; readonly current: () => boolean };
   readonly projectRoot: string;
   readonly mode: "work" | "code";
   readonly modelId: ProviderModelId;

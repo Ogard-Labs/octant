@@ -9,7 +9,14 @@ import {
 } from "./acpNativeSessions";
 import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
 import { decideAcpFileReview, readAcpFileReview, type AcpFileReviewRead } from "./acpFileReview";
-import { canForkAcpSource, forkAcpSession, acpForkAvailable, acpMessageId } from "./acpSessionFork";
+import {
+  canForkAcpSource,
+  forkAcpSession,
+  acpForkAvailable,
+  acpMessageId,
+  verifyVibeWorktree,
+  acpCopyCursor,
+} from "./acpSessionFork";
 import { isAbsolute, resolve } from "node:path";
 import { providerCommandOf } from "@octant/domain";
 import { advertisedSlashCommands } from "./providerSlashCommands";
@@ -1276,10 +1283,67 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
                     }),
                 );
                 if (claim.status === "refused") return undefined;
+                const grant = input.worktree;
+                const relocate = options.process.relocateVibeSession;
+                if (grant && (!relocate || !grant.current())) return undefined;
+                // Close the isolated source process before the companion takes
+                // the child lease. A second process must see the moved copy.
+                const verified = yield* Effect.scoped(
+                  Effect.gen(function* () {
+                    const { client, connection } = yield* readOnlyClient({
+                      mode: input.mode,
+                      projectRoot: grant?.sourceRoot ?? input.projectRoot,
+                    });
+                    if (!acpForkAvailable(profile, connection.version, connection.initialized))
+                      return undefined;
+                    if (
+                      grant &&
+                      (connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                        undefined ||
+                        acpReleaseClaim(profile.forkVersions, connection.version) !== "reviewed")
+                    )
+                      return undefined;
+                    const copy = yield* request(() => forkAcpSession(client, input));
+                    return copy && { copy, version: connection.version };
+                  }),
+                );
+                if (!verified) return undefined;
+                const { copy, version } = verified;
+                if (!grant) return acpCopyCursor(input, copy);
+                if (!relocate || !grant.current()) return undefined;
+                const apiKey = yield* resolveApiKey(options);
+                const moved = yield* relocate({
+                  profile,
+                  binaryPath: options.binaryPath,
+                  managedHome: options.managedHome,
+                  mode: "code",
+                  executionPolicy: "plan",
+                  purpose: "session",
+                  root: input.projectRoot,
+                  readOnlyFolders: [grant.sourceRoot],
+                  ...(options.sandboxPolicy === undefined
+                    ? {}
+                    : { sandboxPolicy: options.sandboxPolicy }),
+                  ...(apiKey === undefined ? {} : { apiKey }),
+                  onProcessStarted: (process) => registry.trackProcess(options.instanceId, process),
+                  move: {
+                    version,
+                    childSessionId: copy.child,
+                    sourceSessionId: input.source.value,
+                    ...grant,
+                  },
+                });
+                if (!moved || !grant.current()) return undefined;
                 const { client, connection } = yield* readOnlyClient(input);
-                if (!acpForkAvailable(profile, connection.version, connection.initialized))
+                if (
+                  connection.version !== version ||
+                  !acpForkAvailable(profile, version, connection.initialized) ||
+                  connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                    undefined ||
+                  !(yield* request(() => verifyVibeWorktree(client, input, copy)))
+                )
                   return undefined;
-                return yield* request(() => forkAcpSession(client, input));
+                return acpCopyCursor(input, copy);
               }),
             ),
         }

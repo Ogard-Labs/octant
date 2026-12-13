@@ -275,7 +275,9 @@ denial for any other reason is ignored. Mistral Vibe's
 
 Mistral Vibe uses `vibe-acp`. Its second stdio interface, `vibe-app-server`,
 has no negotiated protocol version and expects its client to ship with the
-server. The shared ACP driver handles Vibe's extensions within its profile.
+server. Octant uses that companion only for a verified worktree move,
+with both executables pinned to the reviewed release. The shared ACP
+driver handles Vibe's other extensions within its profile.
 The 2026-12-11 general ACP policy still applies to other profiles.
 
 Usage, context and forms start at 3.0.3. The model, compaction, session copy
@@ -324,8 +326,15 @@ and assistant content through the selected answer. Vibe renumbers the copied
 messages. The original conversation and workspace stay untouched. A missing
 or ambiguous anchor, busy source, changed instance, folder, mode or model, or
 unverified copy uses the [text handoff](provider-sessions.md#native-session-anchors).
-This includes a Code fork into its own worktree, since Vibe pins the original
-working folder. File restoration stays with Octant's separate checkpoint action.
+For a new managed worktree of the same bound repository, Octant can move
+a verified child. It rechecks access and both checkout roots and closes the
+copy before starting the same installation's local `vibe-app-server` under
+Plan. Both entry points must report 3.2.0. The companion must confirm an
+idle child of the recorded source in its original folder with no extra roots.
+Only that child's ID goes to `session/relocate`. Its response, the destination
+session list and a fresh ACP replay must agree on the copy and its history.
+A failed check uses the [worktree handoff](provider-sessions.md#native-session-anchors).
+An unused copy may remain. No direct session-file edits or trust changes occur.
 
 **Requested compaction.** The probe and the session must advertise `compact`.
 The host calls the provider SDK's `compact` port for the existing session.
@@ -353,7 +362,8 @@ and holds at most four across providers. Eviction, another turn or process
 exit can end availability earlier. Processes bound to a per-turn sandbox
 policy end with that turn and offer no idle checkpoint. Vibe 3.2.0 loses the review checkpoint on
 cold load. Octant never recreates it from Git, starts a new session or sends
-a prompt for review.
+a prompt for review. After eviction, [saved checkout comparisons](code-worktrees.md#saved-file-review)
+remain available independently of Vibe's decisions.
 
 Only a person in a local window with write access to Code can approve or
 revert an eligible pending text edit for the selected file and provider

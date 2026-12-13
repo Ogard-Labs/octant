@@ -472,6 +472,109 @@ export class GitObservationPort {
     }
   }
 
+  /** Reopen only the exact regular text file captured in the two host-owned trees.
+   * No checkout filters, path patterns, symlinks, external diff drivers or replace refs. */
+  async readCapturedFile(
+    input: {
+      readonly checkoutRoot: string;
+      readonly path: string;
+      readonly from: string;
+      readonly to: string;
+    },
+    signal?: AbortSignal,
+  ) {
+    const { path, from, to } = input;
+    if (
+      !OBJECT_ID_PATTERN.test(from) ||
+      !OBJECT_ID_PATTERN.test(to) ||
+      from === to ||
+      path.includes("\\") ||
+      path.includes("\0") ||
+      path
+        .split("/")
+        .some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")
+    )
+      return;
+    try {
+      const root = await this.#dependencies.realpath(input.checkoutRoot);
+      const run = (...args: ReadonlyArray<string>) =>
+        this.#run(["-C", root, "--no-replace-objects", "--literal-pathspecs", ...args], signal);
+      const read = async (tree: string) => {
+        const listed = await run("ls-tree", "-lz", tree, "--", path);
+        if (listed.exitCode !== 0) return;
+        if (listed.stdout === "") return { mode: "", text: "" };
+        const match = /^(100644|100755) blob ([a-f0-9]+) +([0-9]+)\t([^\0]+)\0$/.exec(
+          listed.stdout,
+        );
+        if (
+          !match ||
+          match[4] !== path ||
+          !match[2] ||
+          !OBJECT_ID_PATTERN.test(match[2]) ||
+          Number(match[3]) > DEFAULT_MAX_GIT_DIFF_BYTES
+        )
+          return;
+        const blob = await run("cat-file", "blob", match[2]);
+        if (
+          blob.exitCode !== 0 ||
+          blob.stdout.includes("\0") ||
+          Buffer.byteLength(blob.stdout) !== Number(match[3])
+        )
+          return;
+        const hash = createHash(match[2].length === 64 ? "sha256" : "sha1")
+          .update("blob " + match[3] + "\0")
+          .update(blob.stdout)
+          .digest("hex");
+        if (hash !== match[2]) return;
+        return { mode: match[1], text: blob.stdout };
+      };
+      const before = await read(from);
+      if (!before) return;
+      const after = await read(to);
+      if (
+        !after ||
+        (!before.mode && !after.mode) ||
+        (before.mode && after.mode && (before.mode !== after.mode || before.text === after.text))
+      )
+        return;
+      const patch = await run(
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--no-relative",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        from,
+        to,
+        "--",
+        path,
+      );
+      if (
+        patch.exitCode !== 0 ||
+        !patch.stdout.startsWith("diff --git ") ||
+        patch.stdout.includes("\ndiff --git ") ||
+        patch.stdout.includes("\nBinary files ")
+      )
+        return;
+      const change = !before.mode
+        ? ("created" as const)
+        : !after.mode
+          ? ("deleted" as const)
+          : ("modified" as const);
+      return {
+        before: before.text,
+        after: after.text,
+        change,
+        patch: patch.stdout,
+        executable: after.mode === "100755",
+      };
+    } catch {
+      return;
+    }
+  }
+
   /** Reads immutable trees without invoking external diff programs or text conversion. */
   async readTreeDiff(
     input: { readonly checkoutRoot: string; readonly from: string; readonly to: string },

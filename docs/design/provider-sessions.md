@@ -1116,9 +1116,15 @@ its model) ([detail](provider-runtimes.md#opencode-subagents-strict-and-sessions
 [Antigravity](runtime-acp.md#google-antigravity) uses the same folder and
 mode and also binds the model and account before copying.
 [Mistral Vibe](provider-runtimes.md#mistral-vibe-surface) also requires the
-same instance, folder, mode and model. The rewind preview checks the kept
-turn's model for drivers declaring `forkRequiresSameModel`. A new worktree
-uses a text handoff with Vibe because it pins the session's original folder.
+same instance, mode and model. It can relocate a verified child into a new
+managed worktree in the same repository using the matching 3.2.0 companion.
+The rewind preview checks the kept turn's model for drivers declaring
+`forkRequiresSameModel`. A cross-checkout text handoff keeps the selected
+messages and adds bounded context in the framing block. This can include
+relative file names and change counts at that reply and an active objective
+and unmet criteria last updated by the start of the selected turn. It sends
+no later objective, check commands, tool output, new grants or file contents
+from the checkout. Paths must be resolved again at the destination.
 The copy is made before the prompt is sent, so any refusal or failure falls back
 to the text handoff, and the journal, file checkpoints and transcript are
 the same either way: the rewind's own record still removes the turns, and

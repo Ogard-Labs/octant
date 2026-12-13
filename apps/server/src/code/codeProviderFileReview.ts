@@ -12,6 +12,8 @@ import type {
   CodeProviderFileReviewDecisionRequest,
   CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
+import type { GitService } from "./gitService";
+import type { CodeOperationEventStore } from "./codeOperationEventStore";
 import type { CodeOperationRuntimeOptions } from "./codeOperationRuntime";
 import { liveCodeTestSourcePort } from "./codeDirectoryPort";
 import { joinCodePath, parentCodePath, resolveContainedPath } from "./codePathConfinement";
@@ -58,12 +60,16 @@ function fileVersion(path: string, deleted: boolean): string | undefined {
   }
 }
 
-async function matchingFile(path: string, file: ProviderFileReviewSnapshot) {
+async function matchingFile(
+  path: string,
+  file: ProviderFileReviewSnapshot,
+  source: "provider-turn" | "checkout-turn" = "provider-turn",
+) {
   const edit = file.comparison;
   if (
     !edit ||
     edit.change === "opaque" ||
-    !file.scopes.some((scope) => scope.id === edit.scopeId && scope.source === "provider-turn")
+    !file.scopes.some((scope) => scope.id === edit.scopeId && scope.source === source)
   )
     return;
   const deleted = edit.change === "deleted";
@@ -102,6 +108,7 @@ export function createCodeProviderFileReview(options: {
     | "resolveStrict"
     | "sessionAuthority"
   >;
+  readonly saved?: { readonly git: GitService; readonly events: CodeOperationEventStore };
   readonly source: (threadId: CodeThread["id"]) => Source | undefined;
   readonly busy: (threadId: CodeThread["id"]) => boolean;
   readonly leases: Set<string>;
@@ -165,20 +172,23 @@ export function createCodeProviderFileReview(options: {
       return refused("stale");
     const driver = await wait(host.resolveProviderDriver(thread)).catch(() => undefined);
     if (!current()) return refused("stale");
-    if (
-      driver === undefined ||
-      (driver.fileReviewReads !== true && driver.fileReview === undefined)
-    )
-      return refused("unsupported");
+    const cursor = options.source(thread.id)?.resumeCursor;
+    const native =
+      driver !== undefined &&
+      (driver.fileReviewReads === true || driver.fileReview !== undefined) &&
+      (!driver.fileReview?.available || (!!cursor && driver.fileReview.available(cursor)));
+    const saved = options.saved;
+    const snapshots = () => saved?.events.finalReviewCaptures(thread.id, thread.checkoutId) ?? [];
+    const missing = () =>
+      refused(driver?.fileReview?.available ? "cold-unavailable" : "unsupported");
     if (request.kind === "decide" && effective().executionPolicy === "plan")
       return refused("unauthorized");
-    if (request.kind === "availability") {
-      if (driver.fileReview?.available) {
-        const cursor = options.source(thread.id)?.resumeCursor;
-        if (!cursor || !driver.fileReview.available(cursor)) return refused("cold-unavailable");
-      }
-      return { status: "available" };
-    }
+    if (request.kind === "availability")
+      return native || snapshots().some(({ capture }) => capture.changedFiles.total > 0)
+        ? { status: "available" }
+        : missing();
+    const useSaved = !native || request.scopeId?.startsWith("checkout:") === true;
+    if (useSaved && !saved) return missing();
     if (!Schema.is(ProviderFileReviewPath)(request.path)) return refused("path-refused");
     if (options.busy(thread.id) || options.leases.has(String(thread.id)))
       return refused("turn-running");
@@ -186,7 +196,7 @@ export function createCodeProviderFileReview(options: {
     try {
       const found = options.source(thread.id);
       const binding = found?.resumeCursor.binding;
-      if (found === undefined || binding === undefined) return refused("no-session");
+      if (!useSaved && (!found || !binding)) return refused("no-session");
       const checkout = host.persistence.readCodeCheckout(request.checkoutId);
       if (
         checkout === undefined ||
@@ -213,12 +223,16 @@ export function createCodeProviderFileReview(options: {
         thread.workingFolderId === undefined ? root.checkoutRoot : root.workingDirectory;
       if (
         providerRoot === undefined ||
-        binding.projectRoot !== providerRoot ||
-        binding.mode !== "code" ||
-        String(binding.instanceId) !== String(thread.providerInstanceId) ||
-        String(binding.sessionId) !== String(found.sessionId) ||
-        String(binding.modelId) !== String(thread.modelId) ||
-        found.resumeCursor.driverKind !== driver.kind
+        (!useSaved &&
+          (!driver ||
+            !binding ||
+            !found ||
+            binding.projectRoot !== providerRoot ||
+            binding.mode !== "code" ||
+            String(binding.instanceId) !== String(thread.providerInstanceId) ||
+            String(binding.sessionId) !== String(found.sessionId) ||
+            String(binding.modelId) !== String(thread.modelId) ||
+            found.resumeCursor.driverKind !== driver.kind))
       )
         return refused("stale");
       const paths = host.acpPathPort ?? liveCodeTestSourcePort;
@@ -281,6 +295,121 @@ export function createCodeProviderFileReview(options: {
         !absolute.startsWith(`${canonicalRoot}/`)
       )
         return refused("path-refused");
+      if (useSaved && saved) {
+        const scopesForFile = () =>
+          snapshots()
+            .reverse()
+            .filter(({ capture }) =>
+              capture.changedFiles.files.some(
+                (file) =>
+                  file.path === request.path && !file.binary && file.repository === undefined,
+              ),
+            )
+            .slice(0, 64);
+        const turns = scopesForFile();
+        const scopes = turns.map(({ operationId, at }) => ({
+          id: "checkout:" + operationId,
+          label: "Checkout · " + new Date(at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+          source: "checkout-turn" as const,
+        }));
+        const index =
+          request.scopeId === undefined
+            ? 0
+            : scopes.findIndex((scope) => scope.id === request.scopeId);
+        const turn = turns[index];
+        const scope = scopes[index];
+        if (!turn || !scope) return missing();
+        const { capture, operationId } = turn;
+        const snapshot = await wait(
+          saved.git.readCapturedFile(
+            {
+              checkoutRoot: root.checkoutRoot,
+              path: request.path,
+              from: capture.baseline,
+              to: capture.tree,
+            },
+            signal,
+          ),
+        );
+        if (!snapshot || !identityCurrent() || (await pathProof()) !== proof)
+          return refused("unavailable");
+        const { before, after, change } = snapshot;
+        const file: ProviderFileReviewSnapshot = {
+          path: request.path,
+          scopes,
+          checkpoint: before,
+          anchors: [],
+          comparison: { scopeId: scope.id, change, before, after },
+        };
+        const disk = await matchingFile(absolute, file, "checkout-turn").catch(() => undefined);
+        const reviewed = turn.reviewed.has(request.path);
+        const policy = effective().executionPolicy;
+        const modeMatches = () =>
+          change === "deleted" || Boolean(lstatSync(absolute).mode & 0o111) === snapshot.executable;
+        const stillCurrent = () =>
+          identityCurrent() &&
+          root.rootCurrent?.() !== false &&
+          secretGuardRefusal(absolute) === undefined &&
+          effective().executionPolicy === policy;
+        if (!stillCurrent() || (await pathProof()) !== proof || !stillCurrent())
+          return refused("stale");
+        const revision =
+          disk && modeMatches() && policy !== "plan" && !reviewed
+            ? createHmac("sha256", revisionKey)
+                .update(
+                  JSON.stringify([
+                    windowId,
+                    threadIdentity,
+                    checkoutIdentity,
+                    operationId,
+                    capture,
+                    absolute,
+                    proof,
+                    disk.stamp,
+                    policy,
+                    snapshot,
+                  ]),
+                )
+                .digest("hex")
+            : undefined;
+        if (request.kind !== "decide")
+          return {
+            status: "ready",
+            file,
+            ...(reviewed ? { reviewed: true as const } : {}),
+            ...(revision ? { revision } : {}),
+          };
+        const valid = () =>
+          stillCurrent() &&
+          disk?.current() === true &&
+          modeMatches() &&
+          scopesForFile().some((t) => t.operationId === operationId && t.cursor === turn.cursor);
+        if (!revision || revision !== request.revision || !valid()) return refused("stale");
+        if (request.decision === "approve") {
+          saved.events.append({
+            threadId: thread.id,
+            operationId,
+            expectedCursor: turn.cursor,
+            journaledAs: "host",
+            event: { kind: "conversation-turn-file-reviewed", path: request.path },
+          });
+          return { status: "applied" };
+        }
+        const result = await saved.git.reverseCapturedFile(
+          String(thread.checkoutId),
+          {
+            checkoutRoot: root.checkoutRoot,
+            executionPolicy: policy,
+            action: "reverse",
+            patch: snapshot.patch,
+            current: valid,
+            beforeApply: async () => valid() && (await pathProof()) === proof && valid(),
+          },
+          signal,
+        );
+        return result?.status === "applied" ? { status: "applied" } : refused("stale");
+      }
+      if (!driver || !found || !binding) return refused("no-session");
       const posture = () => {
         const active = effective();
         // Match CodeTurnRunner even on legacy sandbox settings. A legacy

@@ -134,14 +134,14 @@ describe("CodeDiffPane", () => {
     expect(open).toHaveFocus();
   });
 
-  it.each(["approve", "revert", "unavailable"] as const)(
+  it.each(["approve", "revert", "unavailable", "saved"] as const)(
     "requires a visible provider comparison for a review action (%s)",
     async (decision) => {
       const code = client();
       const user = userEvent.setup();
       const onRefresh = vi.fn();
       const revision = "f".repeat(64);
-      const scopeId = "native-turn:1";
+      const scopeId = decision === "saved" ? "checkout:1" : "native-turn:1";
       const decide = vi.fn<NonNullable<CodeClient["decideProviderFileReview"]>>(async () => ({
         status: "applied",
       }));
@@ -156,7 +156,13 @@ describe("CodeDiffPane", () => {
                 path: input.path,
                 checkpoint: "before",
                 anchors: [],
-                scopes: [{ id: scopeId, label: "Provider turn 1", source: "provider-turn" }],
+                scopes: [
+                  {
+                    id: scopeId,
+                    label: "Provider turn 1",
+                    source: decision === "saved" ? "checkout-turn" : "provider-turn",
+                  },
+                ],
                 comparison: { scopeId, change: "modified", before: "before", after: "after" },
               },
             };
@@ -189,7 +195,12 @@ describe("CodeDiffPane", () => {
         return;
       }
       const action = await screen.findByRole("button", {
-        name: decision === "approve" ? "Approve edit" : "Revert edit",
+        name:
+          decision === "saved"
+            ? "Mark reviewed"
+            : decision === "approve"
+              ? "Approve edit"
+              : "Revert edit",
       });
       await user.click(action);
       if (decision === "revert") {
@@ -209,10 +220,12 @@ describe("CodeDiffPane", () => {
           path: "src/index.ts",
           scopeId,
           revision,
-          decision,
+          decision: decision === "saved" ? "approve" : decision,
         },
         expect.any(AbortSignal),
       );
+      if (decision === "saved")
+        expect(await screen.findByText("Marked reviewed in Octant.")).toBeVisible();
       expect(code.executeOperation).not.toHaveBeenCalled();
       expect(onRefresh).toHaveBeenCalledTimes(decision === "revert" ? 1 : 0);
     },

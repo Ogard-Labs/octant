@@ -250,6 +250,71 @@ afterAll(() => {
   }
 });
 
+it("checks the companion identity, fork lineage and folder before moving a Vibe session", async () => {
+  const fixtureRoot = fixture(vibe).root;
+  const managedHome = join(fixtureRoot, "managed");
+  const sourceRoot = join(fixtureRoot, "source");
+  const root = join(fixtureRoot, "target");
+  for (const folder of [managedHome, sourceRoot, root]) mkdirSync(folder);
+  const binaryPath = join(fixtureRoot, "vibe-acp");
+  const companion = join(fixtureRoot, "vibe-app-server");
+  writeFileSync(binaryPath, "#!/bin/sh\necho vibe-acp 3.2.0\n", { mode: 0o700 });
+  const launcher = port();
+  const relocate = launcher.relocateVibeSession;
+  if (!relocate) throw new Error("Missing local Vibe relocation port");
+  const request = {
+    profile: vibe,
+    managedHome,
+    binaryPath,
+    root,
+    readOnlyFolders: [sourceRoot],
+    executionPolicy: "plan" as const,
+    mode: "code" as const,
+    purpose: "session" as const,
+    move: {
+      version: "3.2.0",
+      sourceRoot,
+      sourceSessionId: "source",
+      childSessionId: "child",
+      current: () => true,
+    },
+  };
+  for (const problem of ["release", "lineage", "busy", "wrong-result", "ok"]) {
+    const log = join(fixtureRoot, problem + ".log");
+    writeFileSync(
+      companion,
+      `#!/usr/bin/python3
+import json,sys
+log=open(${JSON.stringify(log)},"w")
+for line in sys.stdin:
+  msg=json.loads(line)
+  method=msg["method"]
+  print(method,file=log,flush=True)
+  if method=="initialized":continue
+  if method=="initialize":result={"serverInfo":{"name":"vibe-app-server","version":"${problem === "release" ? "3.1.0" : "3.2.0"}"}}
+  else:
+    assert msg["params"]["sessionId"]=="child"
+    cwd=${JSON.stringify(sourceRoot)}
+    if method=="session/relocate" and "${problem}"!="wrong-result":cwd=msg["params"]["cwd"]
+    result={"state":{"session":{"id":"child","parentSessionId":"${problem === "lineage" ? "other" : "source"}","cwd":cwd,"workspaceRoots":[],"status":{"type":"${problem === "busy" ? "running" : "idle"}"}}}}
+  print(json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":result}),flush=True)
+`,
+      { mode: 0o700 },
+    );
+    const moved = await Effect.runPromise(Effect.scoped(relocate(request)));
+    expect(moved).toBe(problem === "ok");
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls.includes("session/relocate")).toBe(["wrong-result", "ok"].includes(problem));
+    if (moved)
+      expect(calls.slice(0, 4)).toEqual([
+        "initialize",
+        "initialized",
+        "session/read",
+        "session/relocate",
+      ]);
+  }
+});
+
 it("isolates concurrent Vibe model writes but keeps sign-in, setup and native session storage", async () => {
   const target = fixture(vibe);
   const host = join(target.root, "profile");

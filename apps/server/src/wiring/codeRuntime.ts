@@ -2909,6 +2909,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? project.binding.canonicalRoot
             : undefined;
         },
+        forkGoal: (id) => goalService.read(String(id)).goal ?? undefined,
         forkContext: ({ source, throughOperationId, targetContextLimitTokens }) =>
           selectCodeConversation(source.id, {
             purpose: "fork",

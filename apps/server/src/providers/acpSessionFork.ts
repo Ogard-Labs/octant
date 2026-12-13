@@ -2,7 +2,7 @@ import type { ProviderInstanceId, ProviderResumeCursor } from "@octant/contracts
 import type { ProviderSessionForkRequest } from "@octant/provider-sdk/driver";
 import { createHash } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
-import { MAX_ACP_REPLAYED_UPDATES } from "./acpNativeSessions";
+import { MAX_ACP_REPLAYED_UPDATES, readAcpSessionPages } from "./acpNativeSessions";
 import { acpReleaseClaim, type AcpProviderProfile } from "./acpProfiles";
 import type { AcpClient, AcpInitializeResult } from "./acpProtocol";
 import { providerResumeBinding } from "./resumeBinding";
@@ -40,7 +40,14 @@ export function canForkAcpSource(
     input.instanceId === instanceId &&
     source.driverKind === profile.kind &&
     source.binding?.instanceId === instanceId &&
-    source.binding.projectRoot === projectRoot &&
+    (input.worktree === undefined
+      ? source.binding.projectRoot === projectRoot
+      : profile.kind === "mistral-vibe" &&
+        input.mode === "code" &&
+        input.worktree?.sourceRoot === source.binding.projectRoot &&
+        isAbsolute(input.worktree.sourceRoot) &&
+        resolve(input.worktree.sourceRoot) === input.worktree.sourceRoot &&
+        input.worktree.current()) &&
     source.binding.mode === input.mode &&
     source.binding.modelId === input.modelId &&
     isAbsolute(projectRoot) &&
@@ -119,15 +126,21 @@ async function replay(
   }
 }
 
+interface AcpCopy {
+  readonly child: string;
+  readonly digest: string;
+}
+
 export async function forkAcpSession(
   client: ForkClient,
   input: ProviderSessionForkRequest,
-): Promise<ProviderResumeCursor | undefined> {
+): Promise<AcpCopy | undefined> {
   const sessionId = input.source.value;
-  const cwd = input.projectRoot;
+  const cwd = input.source.binding?.projectRoot;
+  if (cwd === undefined || input.worktree?.current() === false) return undefined;
   const agentAnchor = input.source.driverKind === "antigravity";
   const source = await replay(client, cwd, sessionId, agentAnchor, input.anchor);
-  if (source?.user === undefined) return undefined;
+  if (source?.user === undefined || input.worktree?.current() === false) return undefined;
   // Both agents silently copy later turns for an unrecognised extension.
   // Use the exact fork-point dialect, then verify the copy by replaying it.
   const reply = await client.call("session/fork", {
@@ -143,10 +156,35 @@ export async function forkAcpSession(
   if (child === undefined || child === sessionId) return undefined;
   await client.closeSession(child);
   const copy = await replay(client, cwd, child, agentAnchor);
-  if (copy?.digest !== source.digest) return undefined;
+  if (copy?.digest !== source.digest || input.worktree?.current() === false) return undefined;
+  if (input.worktree) await client.closeSession(child);
+  return { child, digest: source.digest };
+}
+
+/** Loading a session at a requested cwd doesn't prove where Vibe saved it. */
+export async function verifyVibeWorktree(
+  client: ForkClient,
+  input: ProviderSessionForkRequest,
+  copy: AcpCopy,
+): Promise<boolean> {
+  if (!input.worktree?.current()) return false;
+  const cwd = input.projectRoot;
+  const listed = await readAcpSessionPages((cursor) =>
+    client.call("session/list", cursor === undefined ? { cwd } : { cwd, cursor }),
+  );
+  const children = listed?.sessions.filter((entry) => entry.sessionId === copy.child);
+  if (children?.length !== 1 || children[0]?.cwd !== cwd || !input.worktree.current()) return false;
+  const loaded = await replay(client, cwd, copy.child, false);
+  return loaded?.digest === copy.digest && input.worktree.current();
+}
+
+export function acpCopyCursor(
+  input: ProviderSessionForkRequest,
+  copy: AcpCopy,
+): ProviderResumeCursor {
   return {
     driverKind: input.source.driverKind,
-    value: child,
+    value: copy.child,
     binding: providerResumeBinding(input),
   };
 }

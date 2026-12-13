@@ -324,6 +324,7 @@ function fixture(
     starts,
     credentialResolver,
     active: () => active,
+    processPort,
     peakActive: () => peakActive,
     released: () => released,
   };
@@ -439,7 +440,13 @@ describe("Google Antigravity session controls", () => {
     for (const f of [session("1.5.27"), session()]) {
       if (f.driver.forkSession === undefined) throw new Error("Missing Antigravity fork port");
       const request =
-        f.connection.version === "1.5.27" ? input : { ...input, projectRoot: "/other" };
+        f.connection.version === "1.5.27"
+          ? input
+          : {
+              ...input,
+              projectRoot: "/other",
+              worktree: { sourceRoot: projectRoot, current: () => true },
+            };
       expect(await Effect.runPromise(f.driver.forkSession(request))).toBeUndefined();
       expect(f.client.loadSession).not.toHaveBeenCalled();
     }
@@ -5887,6 +5894,91 @@ describe("Vibe's native fork and rewind", () => {
     expect(f.client.loadSession).toHaveBeenLastCalledWith("child", projectRoot);
     expect(f.active()).toBe(0);
     expect(f.client.notifications.size).toBe(0);
+  });
+
+  it("moves only a closed child to the authorized worktree and verifies a fresh replay", async () => {
+    const f = setup();
+    const destination = "/tmp/octant-worktree";
+    const move = vi.fn(() => {
+      expect(f.active()).toBe(0);
+      expect(f.client.closeSession).toHaveBeenCalledWith("child");
+      return Effect.succeed(true);
+    });
+    Object.assign(f.processPort, { relocateVibeSession: move });
+    const request = {
+      ...input,
+      projectRoot: destination,
+      worktree: { sourceRoot: projectRoot, current: () => true },
+    };
+    vi.mocked(f.client.call)
+      .mockResolvedValueOnce({ sessionId: "child" })
+      .mockResolvedValueOnce({
+        sessions: [
+          { sessionId: input.source.value, cwd: projectRoot },
+          { sessionId: "child", cwd: destination },
+        ],
+      });
+    expect(await Effect.runPromise(f.fork(request))).toMatchObject({
+      value: "child",
+      binding: { projectRoot: destination, sessionId: target },
+    });
+    expect(f.starts.map((start) => start.root)).toEqual([projectRoot, destination]);
+    expect(move).toHaveBeenCalledWith(
+      expect.objectContaining({
+        executionPolicy: "plan",
+        mode: "code",
+        root: destination,
+        readOnlyFolders: [projectRoot],
+        move: expect.objectContaining({
+          childSessionId: "child",
+          sourceSessionId: input.source.value,
+          sourceRoot: projectRoot,
+        }),
+      }),
+    );
+    expect(f.client.loadSession).toHaveBeenLastCalledWith("child", destination);
+    expect(f.active()).toBe(0);
+  });
+
+  it("requires a current worktree grant, a confirmed move, the saved folder and exact history", async () => {
+    const destination = "/tmp/octant-worktree";
+    for (const problem of [
+      "revoked",
+      "different-source",
+      "missing-runtime",
+      "move-failed",
+      "wrong-cwd",
+      "extra-turn",
+    ]) {
+      const f = setup();
+      const move = vi.fn(() => Effect.succeed(problem !== "move-failed"));
+      if (problem !== "missing-runtime")
+        Object.assign(f.processPort, { relocateVibeSession: move });
+      const request = {
+        ...input,
+        projectRoot: destination,
+        worktree: {
+          sourceRoot: problem === "different-source" ? "/another" : projectRoot,
+          current: () => problem !== "revoked",
+        },
+      };
+      vi.mocked(f.client.call)
+        .mockResolvedValueOnce({ sessionId: "child" })
+        .mockResolvedValueOnce({
+          sessions: [
+            { sessionId: "child", cwd: problem === "wrong-cwd" ? projectRoot : destination },
+          ],
+        });
+      f.client.loadSession.mockImplementation(async (id) =>
+        f.replay(id, problem === "extra-turn" && f.starts.length === 2),
+      );
+      expect(await Effect.runPromise(f.fork(request))).toBeUndefined();
+      if (["different-source", "revoked", "missing-runtime"].includes(problem)) {
+        expect(f.client.call).not.toHaveBeenCalled();
+        expect(move).not.toHaveBeenCalled();
+      }
+      expect(f.active()).toBe(0);
+    }
   });
 
   it("declines other profiles, mismatched bindings, older releases and absent advertisements", async () => {
