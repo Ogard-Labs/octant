@@ -989,7 +989,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       : {
                           githubDrafts: {
                             headSha: detail.headSha,
-                            count: lineDrafts.drafts.length,
+                            count: lineDrafts.drafts.filter(
+                              (draft) => draft.headSha === detail.headSha,
+                            ).length,
                             onAdd: lineDrafts.add,
                           },
                         })}

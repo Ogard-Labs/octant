@@ -99,7 +99,11 @@ export function usePullRequestLineDrafts(key: string) {
   const add = useCallback(
     (draft: PullRequestLineDraft) =>
       update((drafts) =>
-        drafts.length >= MAX_PULL_REQUEST_LINE_DRAFTS ? drafts : [...drafts, draft],
+        // Outdated drafts are never sent, so only the head's own drafts fill a review.
+        drafts.filter((entry) => entry.headSha === draft.headSha).length >=
+        MAX_PULL_REQUEST_LINE_DRAFTS
+          ? drafts
+          : [...drafts, draft],
       ),
     [update],
   );

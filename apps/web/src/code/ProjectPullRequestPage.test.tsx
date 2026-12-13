@@ -19,7 +19,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary } from "./ProjectPullRequestSupport";
-import { pullRequestLineDraftsKey } from "./pullRequestLineDrafts";
+import { MAX_PULL_REQUEST_LINE_DRAFTS, pullRequestLineDraftsKey } from "./pullRequestLineDrafts";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
@@ -591,6 +591,70 @@ describe("the pull-request reading pane", () => {
     await waitFor(() =>
       expect(within(review).queryByText("2 line comments for GitHub")).not.toBeInTheDocument(),
     );
+  });
+
+  it("refuses to draft a GitHub comment whose through line leaves the hunk", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act: async () => ({ status: "done" as const }),
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 11" }),
+    );
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.type(within(notes).getByLabelText("Through line (optional)"), "40");
+    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeDisabled();
+    expect(
+      within(notes).getByText(/GitHub only takes lines inside this hunk, up to 12/),
+    ).toBeVisible();
+
+    await user.clear(within(notes).getByLabelText("Through line (optional)"));
+    await user.type(within(notes).getByLabelText("Through line (optional)"), "12");
+    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
+  });
+
+  it("does not count outdated drafts toward the line comment cap", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    globalThis.sessionStorage.setItem(
+      pullRequestLineDraftsKey("octant/octant", 12),
+      JSON.stringify(
+        Array.from({ length: MAX_PULL_REQUEST_LINE_DRAFTS }, (_, index) => ({
+          id: `old-${String(index)}`,
+          headSha: "8".repeat(40),
+          path: "src/refresh.ts",
+          side: "RIGHT",
+          line: 12,
+          excerpt: "const answer = 42;",
+          body: "Written before the push",
+        })),
+      ),
+    );
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act: async () => ({ status: "done" as const }),
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    expect(within(notes).getByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this pull request" });
+    expect(within(review).getByText("1 line comment for GitHub")).toBeVisible();
   });
 
   it("keeps the drafted line comments when the review is refused because the head moved", async () => {

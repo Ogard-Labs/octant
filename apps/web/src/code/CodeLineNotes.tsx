@@ -90,6 +90,12 @@ export function CodeLineNotes(props: {
    * list at once, so "Send notes" never carries it.
    */
   readonly onCommentOnGitHub?: (note: Omit<CodeLineNote, "id">) => void;
+  /**
+   * The last line a GitHub comment starting at this anchor may run through (the
+   * end of its hunk). A "through" line past it is refused before drafting,
+   * because GitHub would refuse the whole review for one such comment.
+   */
+  readonly githubThroughLimit?: (anchor: Draft["anchor"]) => number | undefined;
   /** Why drafting for GitHub is not possible right now, shown beside the button. */
   readonly commentOnGitHubUnavailable?: string;
 }) {
@@ -139,6 +145,13 @@ export function CodeLineNotes(props: {
     (draft.through.trim().length === 0 ||
       (through !== undefined && Number.isInteger(through) && through >= draft.anchor.startLine));
 
+  const githubLimit =
+    draft === undefined || through === undefined || draft.through.trim().length === 0
+      ? undefined
+      : props.githubThroughLimit?.(draft.anchor);
+  const throughOutsideHunk =
+    githubLimit !== undefined && through !== undefined && through > githubLimit;
+
   function saveDraft() {
     if (draft === undefined || draft.text.trim().length === 0 || !throughValid) return;
     const endLine =
@@ -159,6 +172,7 @@ export function CodeLineNotes(props: {
 
   function commentOnGitHub() {
     if (draft === undefined || draft.text.trim().length === 0 || !throughValid) return;
+    if (throughOutsideHunk) return;
     props.onCommentOnGitHub?.({
       ...draft.anchor,
       endLine: draft.through.trim().length === 0 ? draft.anchor.startLine : Number(draft.through),
@@ -304,6 +318,7 @@ export function CodeLineNotes(props: {
                 disabled={
                   draft.text.trim().length === 0 ||
                   !throughValid ||
+                  throughOutsideHunk ||
                   props.commentOnGitHubUnavailable !== undefined
                 }
                 onClick={commentOnGitHub}
@@ -315,6 +330,9 @@ export function CodeLineNotes(props: {
           {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
             <p className="code-line-notes__hint" role="status">
               {props.commentOnGitHubUnavailable ??
+                (throughOutsideHunk
+                  ? `GitHub only takes lines inside this hunk, up to ${String(githubLimit)}. Add note still keeps it for a thread.`
+                  : null) ??
                 "Add note keeps it for a thread. Comment on GitHub drafts it for your review."}
             </p>
           )}

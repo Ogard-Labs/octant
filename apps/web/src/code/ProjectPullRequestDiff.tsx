@@ -12,8 +12,28 @@ import {
   type CodeLineNotesSendResult,
 } from "./CodeLineNotes";
 import { MAX_PULL_REQUEST_LINE_DRAFTS, type PullRequestLineDraft } from "./pullRequestLineDrafts";
-import { parseUnifiedDiff } from "./unifiedDiff";
+import { parseUnifiedDiff, type ParsedDiffFile } from "./unifiedDiff";
 import { UnifiedDiffList } from "./UnifiedDiffList";
+
+/**
+ * The last line of the hunk that holds the anchor, on the anchor's side. GitHub
+ * refuses a line comment whose range leaves the hunk, and one refused comment
+ * fails the whole review, so a range may not run past this line.
+ */
+function lastLineInHunk(
+  files: ReadonlyArray<ParsedDiffFile>,
+  anchor: Pick<CodeLineNoteAnchor, "path" | "side"> & { readonly startLine: number },
+): number | undefined {
+  const file = files.find((entry) => entry.path === anchor.path);
+  for (const hunk of file?.hunks ?? []) {
+    const numbers = hunk.lines.flatMap((line) => {
+      const number = anchor.side === "original" ? line.oldNumber : line.newNumber;
+      return number === undefined ? [] : [number];
+    });
+    if (numbers.includes(anchor.startLine)) return Math.max(...numbers);
+  }
+  return undefined;
+}
 
 export interface PullRequestDiffWithNotesProps {
   readonly diff: string;
@@ -109,6 +129,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
         {...(githubDrafts === undefined
           ? {}
           : {
+              githubThroughLimit: (anchor) => lastLineInHunk(files, anchor),
               onCommentOnGitHub: (note) =>
                 githubDrafts.onAdd({
                   id: globalThis.crypto.randomUUID(),

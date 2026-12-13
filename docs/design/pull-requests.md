@@ -627,8 +627,10 @@ request again after the post and answers `stale` instead of `done` if the head
 moved in between; the review then stays on the commit the person read. A request for changes
 needs a note or at least one line comment; an approval may carry a note and
 line comments, and a comment-only review carries one or more line comments and
-an optional note. Line comments are anchored to the same `headSha`, so the whole
-review is refused `stale`, and nothing is posted, when the head moved. GitHub refuses a review of the
+an optional note. Line comments are anchored to the same `headSha`: when the
+head had already moved, the whole review is refused `stale` and nothing is
+posted, and a review that races a push may land on the older commit and still
+answer `stale`, with its line comments already on GitHub. GitHub refuses a review of the
 person's own pull request, which Octant reports as `own-pull-request`. No agent
 or routine reaches this route; an agent's review goes through its own
 pull-request tool under the rule in "Merging on the person's say". A device
@@ -646,14 +648,17 @@ as buttons to add (a free-text label is not offered, because the host never
 creates one), a comment box, a reply box on each open review thread, a Review
 box with **Approve**, **Request changes** (the latter needs a note or a line
 comment) and, once a line comment is drafted, **Submit review comments**
-(none is offered once the pull request is closed or merged). On the desktop
-the person drafts line comments from the diff with **Comment on GitHub**: they
-stay in this window's session storage, keyed by the pull request and the head
-they were written on, and the Review box counts them. A refused submit keeps
-them. A draft written on an older head is listed as outdated, can be removed,
-and is never sent. The journal records how many line comments went, never
-their text, and Close or Reopen
-pull request (neither is offered once merged). A comment or reply
+and Close or Reopen pull request (none is offered once the pull request is
+closed or merged). On the desktop the person drafts line comments from the diff
+with **Comment on GitHub**: they stay in this window's session storage, keyed by
+the pull request and the head they were written on, and the Review box counts
+them. A line comment may span lines only inside one hunk on one side of the
+diff, because GitHub refuses a range that leaves the hunk and with it the whole
+review; **Comment on GitHub** stays off, with the reason, for a "through" line
+outside the hunk. A refused submit keeps the drafts. Only drafts on the current
+head count toward the 50-comment cap. A draft written on an older head is
+listed as outdated, can be removed, and is never sent. The journal records how
+many line comments went, never their text. A comment or reply
 says it posts under the person's name. What the controls name comes from
 `POST /api/code/project-pull-requests/action-context`, a read-only query with
 the same Project check and never journaled:
