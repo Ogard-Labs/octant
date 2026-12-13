@@ -79,6 +79,7 @@ describe("the phone's Browser approval", () => {
       approval({ signIn: { reason: "Log in to the vendor portal" } }),
       { actsAsHostPerson: true },
     );
+    expect(signIn.detail).not.toContain("Sign in on the Browser page");
     expect(signIn).toMatchObject({ kind: "sign-in", reason: "Log in to the vendor portal" });
     expect(labels(signIn)).toEqual(["Continue", "Cancel"]);
     const script = browserApprovalView(approval({ script: { source: "document.title" } }), {

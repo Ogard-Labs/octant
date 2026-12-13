@@ -540,7 +540,7 @@ describe("the public-block visual language", () => {
         /(?:min-)?height:\s*var\(--oct-pane-header-h\)/,
       );
     }
-    expect(rule(dock, ".side-panel-bar")).toContain("height: 42px;");
+    expect(rule(dock, ".side-panel-bar")).toContain("height: var(--oct-pane-header-h);");
     expect(rule(browser, ".browser-workspace__chrome")).toContain("44px");
     const barRule = rule(
       dock,
@@ -548,7 +548,9 @@ describe("the public-block visual language", () => {
     );
     expect(barRule).toMatch(/bottom: 0;/);
     expect(barRule).toMatch(/border-bottom: 1px solid var\(--octant-pane-line\);/);
-    expect(rule(dock, ".floating-environment__controls")).toContain("height: 42px;");
+    expect(rule(dock, ".floating-environment__controls")).toContain(
+      "height: var(--oct-pane-header-h);",
+    );
     expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A

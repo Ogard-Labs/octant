@@ -54,6 +54,7 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/octant.css .h2", "a page's second heading, 30px and up"],
   ["styles/octant.css .h3", "a 22px heading"],
   ["styles/octant.css .quote", "a pulled quote, 24px and up"],
+  ["onboarding/first-run.css .first-run__step-title", "the setup step heading, 20px and up"],
   // Headings of 22px that open a page, a pane or a reply.
   ["styles/chat.css .chat-rich-text h1", "a reply's first heading, 22px"],
   ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],

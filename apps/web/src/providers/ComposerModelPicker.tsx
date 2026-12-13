@@ -102,6 +102,7 @@ export interface ComposerModelPickerProps {
   readonly onShiftSelect?: (selection: ModelPickerSelection) => void;
   readonly alsoSelected?: ReadonlyArray<ModelPickerSelection>;
   readonly onOpenSettings?: () => void;
+  readonly setupVariant?: "default" | "secondary";
   /**
    * Empty `groups` can mean no instance is ready, or a Project policy hid
    * every ready one. Setup is only the first of those; pass true when ready
@@ -460,13 +461,16 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
       <div className="composer-model-picker composer-model-picker--empty">
         <OctantButton
           aria-label="Set up a provider"
-          className="window-no-drag"
+          variant={props.setupVariant ?? "default"}
+          className="window-no-drag composer-model-picker__setup"
           disabled={controlsDisabled}
           onClick={props.onOpenSettings}
           size="sm"
           type="button"
         >
-          Set up a provider
+          <span className="composer-model-picker__trigger-label">
+            Set up<span className="composer-model-picker__setup-detail"> a provider</span>
+          </span>
         </OctantButton>
       </div>
     );
@@ -1252,7 +1256,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
                 signal-bar indicator so the reasoning depth reads at a glance. */}
             {triggerLevel === undefined ? null : (
               <span className="composer-model-picker__trigger-level">
-                {` · ${triggerLevel}`}
+                <span className="composer-model-picker__level-label">{` · ${triggerLevel}`}</span>
                 {(() => {
                   const bars = effortSignalBars(triggerLevel);
                   if (bars === undefined) return null;

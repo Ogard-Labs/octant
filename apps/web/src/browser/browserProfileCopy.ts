@@ -71,8 +71,14 @@ export function browserApprovalSummary(approval: {
   if (approval.pageTool !== undefined) {
     return `Let the agent call ${approval.origin}'s tool “${approval.pageTool.name}” once?`;
   }
+  const profile =
+    approval.profile === undefined
+      ? undefined
+      : approval.profile.kind === "account"
+        ? `${approval.profileLabel ?? "Account"} (${String(approval.profile.profileId).slice(0, 8)})`
+        : BROWSER_PROFILE_LABELS[approval.profile.kind];
   if (approval.signIn !== undefined) {
-    return `The agent asks you to sign in on ${approval.origin}`;
+    return `The agent asks you to sign in on ${approval.origin}${profile === undefined ? "" : ` using the ${profile} profile`}`;
   }
   if (approval.download !== undefined) {
     return browserDownloadQuestion(approval.origin, approval.download);
@@ -83,8 +89,8 @@ export function browserApprovalSummary(approval: {
       .join(", ");
     return `Let the agent upload ${named} to ${approval.origin}?`;
   }
-  if (approval.profile === undefined) return `Allow Browser to open ${approval.origin}?`;
-  return `Let the agent use ${approval.origin} in the ${approval.profile.kind === "account" ? `${approval.profileLabel ?? "Account"} (${String(approval.profile.profileId).slice(0, 8)})` : BROWSER_PROFILE_LABELS[approval.profile.kind]} profile?`;
+  if (profile === undefined) return `Allow Browser to open ${approval.origin}?`;
+  return `Let the agent use ${approval.origin} in the ${profile} profile?`;
 }
 
 export function browserApprovalDetail(approval: {
@@ -124,7 +130,7 @@ export function browserApprovalDetail(approval: {
   }
   if (approval.signIn !== undefined) {
     const reason = approval.signIn.reason === undefined ? "" : `“${approval.signIn.reason}” `;
-    return `${reason}Sign in on the Browser page yourself, then press Continue. The agent waits and never sees what you type`;
+    return `${reason}When you finish signing in, press Continue. The agent waits and never sees what you type`;
   }
   if (approval.upload !== undefined) {
     return "The files leave this computer for that site. This answer covers these files once";

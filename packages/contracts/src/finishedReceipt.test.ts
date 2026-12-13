@@ -19,6 +19,22 @@ const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
 const RECORDED_AT = "2026-11-19T12:00:00.000Z";
 
 describe("finished receipt contracts", () => {
+  it("accepts a bounded scenario but refuses a provider's own claim of screenshot or failure evidence", () => {
+    const endToEnd = { command: "test-search", scenario: "Search and open a result", ui: true };
+    const input = { summary: "Search", endToEnd };
+    expect(decodeReportFinishedInput(input)).toEqual(input);
+    for (const invalid of [
+      { scenario: " " },
+      { scenario: "x".repeat(301) },
+      { screenshot: "octant_browser" },
+      { reproducedFailure: true },
+    ]) {
+      expect(() =>
+        decodeReportFinishedInput({ ...input, endToEnd: { ...endToEnd, ...invalid } }),
+      ).toThrow();
+    }
+  });
+
   it("accepts report-finished input at the exact summary, check count, and command length bounds", () => {
     const input = {
       summary: "x".repeat(MAX_FINISHED_SUMMARY_LENGTH),

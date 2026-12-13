@@ -21,6 +21,10 @@ import { ConversationInputTransfer } from "../attachments/conversationInputTrans
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
 import { withCodeOperationRuntime } from "../wiring/codeRuntime";
+import { waitingAsksForTurns } from "../wiring/authority";
+import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
+import { ServiceOfferService } from "../offers/serviceOfferService";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import { createCodeRouteHandler } from "../codeRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -800,9 +804,21 @@ describe("CodeOperationRuntime", () => {
     const connection = providerConnection(queue);
     const acquire = vi.fn(() => Effect.succeed(connection));
     let current = true;
+    let verification: (() => Promise<{ readonly paths: ReadonlyArray<string> }>) | undefined;
     const fixture = runtimeFixture({
       provider: { ...providerDriver(connection), acquire },
       approvalValidator: false,
+      supportsAppManagedTools: true,
+      contributedTools: (input) => {
+        verification = input.verificationScope;
+        return undefined;
+      },
+      gitObservationAt: (root) => {
+        const observed = readyGitObservation([]);
+        return observed.status === "ready"
+          ? { ...observed, checkoutRoot: root, changedPaths: [root + "/Panel.tsx"] }
+          : observed;
+      },
       resolveCheckoutRoot: async () => ({
         checkoutRoot: "/private/exact",
         workingDirectory: "/approved/notes",
@@ -832,6 +848,10 @@ describe("CodeOperationRuntime", () => {
           projectRoot: "/approved/notes",
           extraFolders: expect.arrayContaining(["/private/exact"]),
         }),
+      );
+      await vi.waitFor(() => expect(verification).toBeDefined());
+      expect((await verification?.())?.paths).toEqual(
+        expect.arrayContaining(["/private/exact/Panel.tsx", "/approved/notes/Panel.tsx"]),
       );
       current = false;
       await vi.waitFor(() => expect(fixture.conversation().turns[0]?.status).toBe("interrupted"), {
@@ -7308,6 +7328,97 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it.each(["child sign-in", "service offer", "another thread", "unmeasured turn"] as const)(
+    "attributes an outside prompt only to the running turn that receives it (%s)",
+    async (target) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      const activeTurns: CodeActiveTurns = new Map();
+      const { onWaitingAsk } = waitingAsksForTurns(activeTurns);
+      const approvals = new BrowserToolApprovalService({
+        uuid: randomUUID,
+        now: Date.now,
+        authorityIsCurrent: () => true,
+        onAsked: onWaitingAsk,
+      });
+      const ended: TurnEndSummary[] = [];
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        activeTurns,
+        approvalValidator: false,
+        nativeHarness: {
+          contextFor: () => [],
+          turnStarted: () => undefined,
+          turnCompleted: async () => undefined,
+          hostRequestedInput: () => false,
+          ...(target === "unmeasured turn"
+            ? {}
+            : { toolEffects: () => ({ tools: (set) => set, observe: () => undefined }) }),
+          turnEnded: (_, turn) => {
+            if (turn !== undefined) ended.push(turn);
+          },
+        },
+      });
+      try {
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(1492),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        const abort = new AbortController();
+        if (target === "service offer") {
+          const offers = new ServiceOfferService(1, {
+            uuid: randomUUID,
+            now: Date.now,
+            onAsked: onWaitingAsk,
+          });
+          const offer = offers.wait({
+            windowId,
+            signal: abort.signal,
+            stamp: (offerId) => ({ offerId, threadKind: "code-thread", scopeId: String(threadId) }),
+          });
+          abort.abort();
+          expect(await offer).toEqual({ status: "cancelled" });
+        } else {
+          // A child or terminal raises this ask outside the parent's tool execution.
+          const answer = approvals.request({
+            windowId: ROUTINE_HOST_SCOPE_ID,
+            threadId: target === "child sign-in" ? String(threadId) : randomUUID(),
+            authority: decodeToolActionAuthority({
+              hostId: "90000000-0000-4000-8000-000000000010",
+              mode: "code",
+              projectId: thread().projectId,
+              rootId: randomUUID(),
+              worktreeId: checkoutId,
+              providerInstanceId: thread().providerInstanceId,
+              extension: { kind: "core" },
+            }),
+            origin: "https://example.com",
+            profile: { kind: "personal" },
+            signIn: {},
+            signal: abort.signal,
+          });
+          abort.abort();
+          expect(await answer).toBe("cancelled");
+        }
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(ended).toHaveLength(1));
+        expect(ended[0]?.diagnostics).toBeDefined();
+        expect(ended[0]?.diagnostics?.hostRequestedInput).toBe(
+          target === "unmeasured turn" ? undefined : target !== "another thread",
+        );
+      } finally {
+        approvals.close();
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    },
+  );
+
   it("charges a host ask inside a recorded call's execution to the call's wait, not its run", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -7339,6 +7450,7 @@ describe("CodeOperationRuntime", () => {
         NonNullable<Parameters<typeof createCodeOperationRuntime>[0]["computerUseTools"]>
       >[0]
     > = [];
+    const turnEnded = vi.fn();
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
@@ -7346,6 +7458,8 @@ describe("CodeOperationRuntime", () => {
       nativeHarness: {
         contextFor: () => [],
         turnStarted: () => undefined,
+        hostRequestedInput: () => false,
+        turnEnded,
         turnCompleted: async () => undefined,
         toolEffects: (turn) => ledger.forTurn(turn),
       },
@@ -7424,6 +7538,15 @@ describe("CodeOperationRuntime", () => {
           },
         });
       });
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(turnEnded).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            diagnostics: expect.objectContaining({ hostRequestedInput: true }),
+          }),
+        ),
+      );
     } finally {
       await fixture.runtime.close();
       fixture.close();

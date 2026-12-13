@@ -114,6 +114,10 @@ describe("finished receipt policy", () => {
       outcome: { status: "unavailable", reason: "This thread has no folder." },
     });
     expect(unavailable.status).toBe("unavailable");
+    expect(evaluateFinishedReport([]).accepted).toBe(false);
+    expect(evaluateFinishedReport([unavailable]).accepted).toBe(false);
+    expect(evaluateFinishedReport([proven, unavailable]).accepted).toBe(false);
+    expect(evaluateFinishedReport([proven]).accepted).toBe(true);
 
     const claimed = deriveClaimedGoalCriterionItem({
       id: "c1" as ThreadGoalCriterionId,

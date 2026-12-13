@@ -1008,6 +1008,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         </CoordinatorDraftSettings>
       );
     const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
+    const canAddFolder = props.onCreateProject !== undefined || props.onAttachFolder !== undefined;
     const composer = (
       <CodeComposerAdapter
         suggestions={CODE_SUGGESTIONS}
@@ -1046,12 +1047,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : { onPermissionModeChange: props.onPermissionModeChange })}
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
+        folderSetupPrimary={needsProjectSetup && canAddFolder}
         projectSetup={
           needsProjectSetup ? (
             <div aria-label="Set up a Code project" className="code-home__project-setup">
               <div className="code-home__project-setup-copy">
                 <p className="code-home__project-setup-title">
-                  Add a folder to choose where this thread will work.
+                  Choose where this thread will work.
                 </p>
                 {defaultFolderEntry?.disabled === true ? (
                   <p className="code-home__project-setup-note">
@@ -1071,18 +1073,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                     Open Code settings
                   </OctantButton>
                 ) : null}
-                {props.onCreateProject === undefined &&
-                props.onAttachFolder === undefined ? null : (
-                  <OctantButton
-                    onClick={addFolder}
-                    disabled={props.creating}
-                    size="sm"
-                    variant="default"
-                  >
+                {canAddFolder ? (
+                  <OctantButton onClick={addFolder} disabled={props.creating} variant="default">
                     <FolderOpen aria-hidden="true" size={16} />
                     Add a folder
                   </OctantButton>
-                )}
+                ) : null}
               </div>
             </div>
           ) : undefined

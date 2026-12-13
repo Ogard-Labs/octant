@@ -218,9 +218,15 @@ describe("starting a run with Code cases", () => {
 });
 
 describe("a run journaled with an upper-case id", () => {
-  it("is read, rated and purged by either case, also after the projection is rebuilt from the journal", async () => {
+  it.each([true, false])("replays ratings with a command check present: %s", async (checked) => {
     const ctx = setup();
-    const base = sampleRun({ suite: suite() });
+    const base = sampleRun({
+      suite: suite(
+        checked
+          ? [{ kind: "command-exits-zero", command: "bun run test", timeoutSeconds: 60 }]
+          : [],
+      ),
+    });
     const upper = benchmarkIds.run.toUpperCase();
     const run = decodeBenchmarkRun({ ...base, runId: upper });
     ctx.store.runStarted({ run });
@@ -259,8 +265,27 @@ describe("a run journaled with an upper-case id", () => {
         runId: decodeBenchmarkRunId(id),
         cellId: cell.cellId,
         stars: 4,
+        handoff: "necessary",
       });
+      if (!checked) {
+        expect(rated.status).toBe("refused");
+        expect(
+          ctx.service.rateCell({ runId: run.runId, cellId: cell.cellId, stars: 4 }).status,
+        ).toBe("ok");
+        continue;
+      }
       expect(rated.status).toBe("ok");
+      expect(ctx.service.readRun({ runId: run.runId })).toMatchObject({
+        value: {
+          run: {
+            cells: expect.arrayContaining([
+              expect.objectContaining({
+                rating: expect.objectContaining({ handoff: "necessary" }),
+              }),
+            ]),
+          },
+        },
+      });
     }
     expect(
       (await ctx.service.purgeRun({ runId: decodeBenchmarkRunId(upper.toLowerCase()) })).status,

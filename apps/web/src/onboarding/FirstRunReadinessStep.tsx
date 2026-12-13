@@ -62,8 +62,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        Your first thread starts in {MODE_COPY[props.handoff.mode]}, in a Project, with a provider
-        and a model that mode can actually use. Nothing here is assumed ready.
+        Review the provider, Project and model for your first {MODE_COPY[props.handoff.mode]}{" "}
+        thread.
       </p>
 
       <section aria-label={heading} className="settings-card-section settings-card-section--open">
@@ -138,8 +138,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
 
       {props.handoff.ready ? null : (
         <p className="first-run__caveat" role="note">
-          Skip setup leaves these answers as they are. It does not mark this computer ready or start
-          a thread.
+          Skipping setup keeps your choices without starting a thread.
         </p>
       )}
     </div>

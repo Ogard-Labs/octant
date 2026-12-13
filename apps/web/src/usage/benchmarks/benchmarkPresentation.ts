@@ -120,6 +120,8 @@ export function contenderKey(instanceId: string, modelId: string): string {
 
 export type LeaderboardColumn =
   | "contender"
+  | "autonomousCompletionRate"
+  | "avoidableHandoffRate"
   | "checkPassRate"
   | "meanJudgeScore"
   | "meanStars"
@@ -137,6 +139,8 @@ export type SortDirection = "ascending" | "descending";
 /** Which way is better for a column, so its first click puts the best contender on top. */
 export const COLUMN_BEST_FIRST: Readonly<Record<LeaderboardColumn, SortDirection>> = {
   contender: "ascending",
+  autonomousCompletionRate: "descending",
+  avoidableHandoffRate: "ascending",
   checkPassRate: "descending",
   meanJudgeScore: "descending",
   meanStars: "descending",

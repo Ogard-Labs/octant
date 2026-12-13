@@ -462,14 +462,45 @@ the host kept never changes that. Failing a check whose exit status the host
 could not read applies with Strict off; it holds the
 [hard line](../architecture.md#hard-lines) "Providers report capabilities
 honestly and fail closed": the receipt is the host's proof of what the
-provider's agent claims, and a result the host never saw is not proof. A check is `unavailable`, which does not stop
-the report and is never counted as proven, only when it never started: the
-thread has no folder, the host has no way to run it, or Octant refused it on
-purpose. If any check
-fails, nothing is recorded as finished and each failed check returns with the
+provider's agent claims, and a result the host never saw is not proof.
+The same hard line requires at least one command to run and every command to
+pass. A check that never started is `unavailable` and prevents a new receipt.
+Earlier receipts remain readable. Reporting an obstacle in an ordinary reply
+and the person's ability to mark Done stay available.
+
+For Code changes the lead supplies `endToEnd` with a scenario (steps and
+expected result, up to 300 characters) and the exact command from the check or
+goal list. That command has ten minutes, other commands two. Known changes
+confined to documentation, fixtures or tests can use a focused check. An empty
+or incomplete Code comparison still needs a scenario. The host verifies the
+exit status. The agent is responsible for choosing a relevant test.
+
+For UI work in either mode the lead sets `endToEnd.ui`, reproduces a reported
+failure first where possible, exercises the flow and inspects a fresh capture.
+The host also recognizes common view, component, layout and stylesheet paths
+from the available Git changes and Code turn comparison. A successful Browser,
+computer or device tool must have returned an image this turn. Git state must
+match before and after capture and before and after the checks in the working
+folder and every extra folder, including the checkout and individual files
+inside untracked directories. A working subdirectory uses an already observed
+checkout's token only when Git confirms that checkout is its top level. A
+separate nested repository needs its own observation. An unreadable folder
+leaves the revision unknown.
+The receipt stores the source, never image data, and makes no claim about the
+contents.
+
+A nonzero exit, timeout or unconfirmed result requires another run of that
+scenario command before a receipt in this turn. A missing command (exit 127)
+can be replaced directly. For another typo, the lead names the failed command
+in `endToEnd.correctsCommand` and keeps the scenario unchanged. Only a
+confirmed nonzero exit followed by a passing rerun of that command can claim a
+reproduced failure. A recorded receipt clears the retry requirement for
+subsequent work.
+
+If any check fails, nothing is recorded as finished and each failed check returns with the
 last 2,000 characters of its output in the same turn so the agent can fix and
 report again; outside Strict Octant adds no retry cap and never starts a new
-turn on its own. When no check fails, the host journals
+turn on its own. When the evidence is complete, the host journals
 `thread.finished-receipt-recorded@1` (`thread-finished-receipt` aggregate).
 The receipt appears at the end of the turn, grouped with matching file changes
 for a complete, verified Code result as specified in [Thread view](thread-view.md).

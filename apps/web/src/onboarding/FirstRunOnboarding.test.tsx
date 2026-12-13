@@ -317,7 +317,9 @@ describe("FirstRunOnboarding", () => {
     expect(railStep("Mode")).toBeVisible();
     expect(screen.queryByRole("button", { name: /About you|Workspace|Navigator/ })).toBeNull();
     expect(screen.queryByLabelText("Name")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Providers" })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Choose your providers" })).toHaveFocus(),
+    );
     await userEvent.setup().tab();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveFocus();
   });
@@ -327,18 +329,18 @@ describe("FirstRunOnboarding", () => {
     mount();
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: "Project" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: "Model" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Pick a starting model" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: "Mode" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Set the default mode" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("heading", { name: "Project" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
   });
 
   it("lets setup be skipped from the first step without starting work", async () => {
@@ -916,7 +918,7 @@ describe("FirstRunOnboarding", () => {
     const project = railStep("Project");
     expect(providers).toHaveAttribute("data-progress", "current");
     expect(providers).toHaveAttribute("aria-current", "step");
-    expect(providers.querySelector(".sr-only")).toBeNull();
+    expect(providers).not.toHaveAccessibleName(/Configured/);
 
     await user.click(project);
 
@@ -924,7 +926,7 @@ describe("FirstRunOnboarding", () => {
     expect(project).toHaveAttribute("data-progress", "current");
     expect(project).toHaveAttribute("aria-current", "step");
     expect(providers).not.toHaveAttribute("aria-current");
-    expect(providers.querySelector(".sr-only")).toHaveTextContent("Configured");
+    expect(providers).toHaveAccessibleName(/Configured/);
   });
 
   it("reports provider, Project, and model separately on a clean host", async () => {
@@ -940,7 +942,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Project" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
     await user.click(screen.getByRole("button", { name: "Model" }));
-    expect(screen.getByRole("heading", { name: "Model" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Pick a starting model" })).toBeVisible();
     expect(props.controller.complete).not.toHaveBeenCalled();
     expect(props.onStartThread).not.toHaveBeenCalled();
   });

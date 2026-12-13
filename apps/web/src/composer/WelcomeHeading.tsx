@@ -7,7 +7,8 @@ import "./welcome-heading.css";
 export const WELCOME_QUESTION = "What are we building today?";
 
 /** The start screen's question when a Project is chosen; the name follows. */
-const WELCOME_PROJECT_LEAD = "What should we build in ";
+const PROJECT_INTRO = "What should we ";
+const PROJECT_ACTION = "build in ";
 
 /**
  * Opens the list of Projects from the question. A draft provides it, and the
@@ -47,10 +48,13 @@ export function WelcomeHeading(props: {
         // place and nothing below the heading moves. A long name gives way
         // to an ellipsis; the full name stays in the title.
         <h1
-          aria-label={`${WELCOME_PROJECT_LEAD}${projectName}?`}
+          aria-label={`${PROJECT_INTRO}${PROJECT_ACTION}${projectName}?`}
           className="oct-title oct-title--hero welcome__question welcome__question--project"
         >
-          <span className="welcome__question-lead">{WELCOME_PROJECT_LEAD}</span>
+          <span className="welcome__question-lead">
+            <span className="welcome__question-intro">{PROJECT_INTRO}</span>
+            {PROJECT_ACTION}
+          </span>
           {pickProject === undefined ? (
             <span className="welcome__project" title={projectName}>
               {projectName}

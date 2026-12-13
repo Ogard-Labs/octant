@@ -1,136 +1,93 @@
-/*
- * First-run onboarding.
- *
- * Status is carried by an icon and a status word in the markup; colour here is
- * reinforcement only, so the surface stays readable under Increased Contrast
- * and for colour-blind users. Sizes use relative units so the dialog survives
- * larger text and 200% zoom.
- *
- * The look comes from Settings' own blocks: a group of answers is a
- * `.settings-card-section` holding a `.setgroup` of `.setrow`s, notices are
- * `.callout`, and buttons use the owned shadcn recipe. `FirstRunOnboarding`
- * imports `styles/settings.css` so those blocks mean here what they mean
- * there. The rules below own only wizard layout: the step rail, the panel,
- * and the two places a first-run row holds more than a label and a control.
- */
-
-/*
- * First run carries two columns and several steps' worth of content, so it asks
- * the dialog for more than the default confirm-sized popup. It is also its own
- * query container: the rail collapses when *this dialog* is narrow, which is
- * not the same question as whether the window is — the popup stops growing
- * long before the viewport does.
- */
-.first-run {
-  --octant-dialog-width: 54rem;
-  --octant-dialog-height: min(90vh, 45rem);
-
-  container-type: inline-size;
-  container-name: first-run;
-}
-
-/*
- * One height for every step. A wizard that resizes as the user moves through it
- * makes the footer jump out from under the pointer, so the dialog holds its
- * size. It draws to its edges and its body is the only thing that scrolls; the
- * popup's own class is repeated so the shared dialog sheet, whichever order the
- * two load in, does not add a second inset and a second scroller around it.
- */
+/* The rail stays in the dialog's left margin. In a narrow window it
+   scrolls with the answers to leave room for navigation and save failures. */
 .octant-dialog__popup.first-run {
+  --octant-dialog-width: 58rem;
+  --octant-dialog-height: min(92dvh, 48rem);
+  --setup-inset: var(--oct-space-8);
+  --setup-rail-width: 15.5rem;
+  container: first-run / inline-size;
   display: flex;
   flex-direction: column;
   block-size: var(--octant-dialog-height);
   padding: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  background: var(--oct-bg);
 }
 
-/*
- * Two columns: a subtly recessed step rail on the left and an airy content
- * canvas on the right. The rail collapses above the panel on a narrow dialog
- * or at large text sizes, so it stays usable at 200% zoom instead of squeezing
- * both columns.
- */
 .first-run__body {
-  display: grid;
-  grid-template-columns: minmax(13rem, 15.25rem) minmax(0, 1fr);
-  grid-template-areas:
-    "rail panel"
-    "notice notice";
-  /* The one scroller. A panel that scrolled inside the card drew a second
-     scrollbar and cut its rows in half at an edge in the middle of the dialog.
-     The footer stands below it, outside: inside, a long step (the Model step,
-     the summary) carried Back and Continue out of the dialog. */
-  grid-template-rows: minmax(max-content, 1fr) auto;
+  flex: 1 1 auto;
+  min-height: min(100%, 8rem);
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: 0;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
-  padding: 0;
-}
-
-@container first-run (max-width: 40rem) {
-  .first-run__body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "rail" "panel" "notice";
-
-    /* Stacked, every row takes its own height. */
-    grid-template-rows: auto auto auto;
-  }
+  scroll-padding-block: var(--oct-space-4);
 }
 
 .first-run__rail {
-  grid-area: rail;
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: var(--setup-rail-width);
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-4);
-  min-width: 0;
-  padding: var(--oct-space-6) var(--oct-space-4);
+  gap: var(--oct-space-8);
+  padding: var(--oct-space-8) var(--oct-space-3) 0;
   background: var(--oct-settings-card-fill);
   border-inline-end: 1px solid var(--oct-hairline);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.first-run__title {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
+  padding-inline: var(--oct-space-3);
+  margin: 0;
+  font: var(--oct-weight-strong) var(--oct-text-xl) / 1.12 var(--oct-font-display);
+  color: var(--oct-fg);
+}
+
+.first-run__title > svg {
+  flex: none;
+  fill: currentColor;
+}
+
+.first-run__welcome {
+  display: block;
+  color: var(--oct-muted);
+  font: var(--oct-weight-medium) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-display);
+  letter-spacing: normal;
 }
 
 .first-run__rail-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Layout only. Ghost and secondary variants own hover and the current-step
-   fill; this sheet must not repaint the adapter. */
 .first-run__rail-step {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  column-gap: var(--oct-space-3);
-  row-gap: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-3);
   inline-size: 100%;
-  min-block-size: 3.25rem;
-  block-size: auto;
-  height: auto;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  white-space: normal;
-  text-align: start;
+  block-size: 3rem;
+  padding-inline: var(--oct-space-3);
 }
 
-/* One mark set, one circle: the current step's number filled, a passed step's
-   check, and a pending step's number in a hairline ring. */
 .first-run__rail-marker {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  margin-block-start: 1px;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
   border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-pill);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-medium);
 }
 
@@ -141,8 +98,8 @@
 }
 
 .first-run__rail-step[data-progress="completed"] .first-run__rail-marker {
-  border-color: var(--oct-hairline-strong);
   color: var(--oct-fg);
+  background: var(--oct-wash-hover);
 }
 
 .first-run__rail-title {
@@ -150,45 +107,55 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.first-run__rail-summary {
-  grid-column: 2;
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-snug);
-  color: var(--oct-muted);
-  overflow-wrap: anywhere;
+.first-run__rail-step[data-progress="pending"] .first-run__rail-title {
+  color: var(--oct-fg-2);
+}
+
+.first-run__landscape {
+  margin-block-start: auto;
+  inline-size: calc(100% + 2 * var(--oct-space-3));
+  max-inline-size: none;
+  margin-inline: calc(-1 * var(--oct-space-3));
+  color: var(--oct-fg-2);
+  opacity: 0.2;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.first-run__panel,
+.first-run__actions {
+  margin-inline-start: var(--setup-rail-width);
+  padding-inline: var(--setup-inset);
 }
 
 .first-run__panel {
-  grid-area: panel;
-  min-width: 0;
-  padding: var(--oct-space-6) var(--oct-space-8) var(--oct-space-8);
-  scroll-padding-bottom: var(--oct-space-8);
+  padding-block: var(--oct-space-8) var(--oct-space-4);
 }
 
 .first-run__step-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--oct-space-3);
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
   margin-block-end: var(--oct-space-2);
 }
 
 .first-run__step-title {
   margin: 0;
   color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
+  font: var(--oct-weight-strong) var(--oct-text-2xl) / 1.2 var(--oct-font-display);
+  letter-spacing: var(--oct-tracking-tight);
+  text-wrap: balance;
 }
 
 .first-run__step-count {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Sections read as separate objects at 16px; more pushes the footer below the
-   fold of a window 800px tall. */
 .first-run__step {
   display: flex;
   flex-direction: column;
@@ -196,32 +163,102 @@
   min-width: 0;
 }
 
-.first-run__step .profile-editor {
-  gap: var(--oct-space-3);
-}
-
-@container first-run (max-width: 40rem) {
+@container first-run (width < 46rem) {
   .first-run__rail {
-    padding: var(--oct-space-4) var(--oct-space-5);
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--oct-hairline);
+    position: static;
+    flex: none;
+    inline-size: auto;
+    padding: var(--oct-space-3);
+    gap: var(--oct-space-3);
+    border: 0;
+    border-bottom: 1px solid var(--oct-hairline);
+  }
+
+  .first-run__title {
+    padding-inline: var(--oct-space-1);
+    gap: var(--oct-space-2);
+    font-size: var(--oct-text-base);
+    letter-spacing: normal;
+  }
+
+  .first-run__title > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .first-run__welcome {
+    display: inline;
+    color: inherit;
+    font: inherit;
+  }
+
+  .first-run__landscape {
+    display: none;
+  }
+
+  .first-run__rail-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .first-run__rail-step {
+    justify-content: center;
+    padding-inline: 0;
+    gap: var(--oct-space-1);
+  }
+
+  .first-run__panel,
+  .first-run__actions,
+  .octant-dialog__popup.first-run > .first-run__notice {
+    --setup-inset: var(--oct-space-5);
+    --setup-rail-width: 0px;
   }
 
   .first-run__panel {
-    padding: var(--oct-space-5) var(--oct-space-5) var(--oct-space-6);
+    padding-block-start: var(--oct-space-5);
+  }
+
+  .first-run__step-title {
+    font-size: var(--oct-text-xl);
   }
 }
 
-.first-run__title {
-  margin: 0;
-  padding-inline: var(--oct-space-2);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
+@container first-run (width < 32rem) {
+  .first-run__rail-step {
+    flex-direction: column;
+    block-size: auto;
+    padding-block: var(--oct-space-2);
+  }
+
+  .first-run__rail-title {
+    font-size: var(--oct-text-xs);
+  }
+}
+
+@container first-run (width < 20rem) {
+  .first-run__rail-title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .first-run__intro {
   font-size: var(--oct-text-sm);
   color: var(--oct-fg-2);
+  line-height: var(--oct-leading-body);
+}
+
+.first-run__intro:has(.setrow-more) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+.first-run__intro .setrow-more {
+  margin-top: 0;
 }
 
 .first-run__intro p {
@@ -297,15 +334,15 @@
   display: grid;
   align-items: center;
   row-gap: 2px;
-  min-height: 3.5rem;
-  padding: var(--oct-space-3) var(--oct-space-2);
+  min-height: 3.75rem;
+  padding: var(--oct-space-2);
   margin-inline: calc(-1 * var(--oct-space-2));
   border-bottom: 1px solid var(--oct-hairline);
   border-radius: 0;
 }
 
 .first-run__providers--flat > .first-run__provider--with-glyph {
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   column-gap: var(--oct-space-3);
 }
 
@@ -315,7 +352,7 @@
 
 .first-run__fold {
   justify-self: start;
-  margin-block: var(--oct-space-1) var(--oct-space-2);
+  margin-block: 0;
   margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
@@ -325,7 +362,7 @@
 }
 
 .first-run .settings-card-section--open > .setgroup > .first-run__provider--with-glyph {
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   column-gap: var(--oct-space-3);
 }
 
@@ -335,12 +372,12 @@
 
 .first-run__provider-glyph {
   grid-column: 1;
-  grid-row: 1 / -1;
+  grid-row: 1 / 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   color: var(--oct-fg-2);
 }
 
@@ -356,6 +393,7 @@
 .first-run__provider--with-glyph > .setrow-label {
   grid-column: 2;
   grid-row: 1;
+  font-weight: var(--oct-weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -370,6 +408,7 @@
 .first-run__provider--with-glyph > .first-run__install {
   grid-column: 2;
   grid-row: 3;
+  grid-column-end: -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -384,7 +423,7 @@
 
 .first-run__provider--with-glyph > .setrow-control {
   grid-column: 3;
-  grid-row: 1 / -1;
+  grid-row: 1 / 3;
   margin: 0;
 }
 
@@ -417,37 +456,33 @@ button.first-run__fact-action {
 }
 
 .first-run__notice {
-  grid-area: notice;
   margin: 0;
 }
 
 .octant-dialog__popup.first-run > .first-run__notice {
-  margin: 0 var(--oct-space-6) var(--oct-space-3);
+  margin-inline-start: calc(var(--setup-rail-width) + var(--setup-inset));
+  margin-inline-end: var(--setup-inset);
+  padding-inline: var(--oct-space-3);
 }
 
 .first-run__empty {
   align-items: flex-start;
 }
 
-/* Borderless dialog footer: sits directly on the dialog surface without a
-   heavy banded top rule. */
 .first-run__actions {
-  display: flex;
   flex: none;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  margin-inline: 0;
-  padding: var(--oct-space-3) var(--oct-space-8) var(--oct-space-5);
+  padding-block: var(--oct-space-4) var(--oct-space-5);
 }
 
-@container first-run (max-width: 40rem) {
-  .first-run__actions {
-    padding: var(--oct-space-3) var(--oct-space-5) var(--oct-space-4);
-  }
+.first-run__discovered-footer > button,
+.first-run__button-row > button {
+  min-height: 28px;
+  padding-inline: var(--oct-space-3);
+}
 
-  .octant-dialog__popup.first-run > .first-run__notice {
-    margin: 0 var(--oct-space-5) var(--oct-space-3);
-  }
+.first-run__buttons > button {
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
 }
 
 .first-run__button-row,
@@ -464,6 +499,15 @@ button.first-run__fact-action {
 
 .first-run__back {
   margin-inline-end: auto;
+}
+
+@container first-run (width < 22rem) {
+  .first-run__buttons > button {
+    padding-inline: var(--oct-space-2);
+  }
+  .first-run__buttons > button > svg {
+    display: none;
+  }
 }
 
 /* The mode question is one Settings-framed radio card; each row carries its
@@ -605,6 +649,7 @@ button.first-run__fact-action {
 }
 
 .first-run__discovered-footer {
+  margin-block-start: var(--oct-space-3);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

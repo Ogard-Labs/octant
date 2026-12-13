@@ -147,6 +147,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-characters-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-characters-everywhere-strong-tint", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-start", narrow: true, tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-ridges-pixelate-everywhere", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-burst-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-picture-subtle", tolerance: GROUND_TOLERANCE },

@@ -54,11 +54,10 @@ without a photo draws Drift too. Every scene is generated in code from a fixed
 seed, so it looks the same each time, and none ships an image. Each scene is laid
 out for what the window shows (a start screen that scrolls makes the ground as
 tall as its content) and dimmed behind the start screen's content column, across its
-full width and height, to a third of its strength (a quarter on a light page, where dark ink reads louder), back to full 140px past the
-column's edge, so the brightest cells stay away from text. Ridges is the bold scene, so
-it runs at full strength outside the text: its own sky is empty behind the heading and
-subtitle, and the column calms it (to a fifth) only at the foot of the window, where the
-composer and its chips sit. Under the sidebar, where a
+full width and height, to a fifth of its strength (a sixth on a light page),
+back to full 140px past the column's edge. Ridges dims each cell after printing
+so even a two-shade crest stays faint behind the centred prompt and its
+suggestions. Under the sidebar, where a
 ground runs there, every scene keeps a third, before the window's own ground lies
 over it (below). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar

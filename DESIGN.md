@@ -737,9 +737,10 @@ line is centred on a half pixel.
 
 **A window that is not in front.** In the desktop app a window steps back while
 another window or app has the keyboard, as a Mac window does: the toolbar's ink
-(the window's controls beside the window buttons, the actions at the sheet's
-corner, each pane's title row, and the sidebar's header) drops to
-`--oct-window-inactive-opacity` (0.55), and the accent gives way to the neutral
+(window controls and sheet corner actions) drops to
+`--oct-window-inactive-opacity` (0.55). The sidebar header and pane title rows
+use 0.86 so their secondary labels stay legible beside the thread list. They
+keep full opacity with increased contrast. The accent gives way to the neutral
 control (a checked box, accent text and glyphs). Rows, the thread and the
 composer keep their ink. The change is
 immediate in both directions and nothing moves. The desktop host says which
@@ -767,7 +768,7 @@ interface size.
 | Navigation group | 12                          | 500                         | 14px                        | muted                                               | `oct-nav-group`, the section head role (`--oct-type-section-head`)                                                                                               |
 | Menu option      | 14                          | 400                         | 17px                        | primary                                             | `oct-menu-option`                                                                                                                                                |
 | Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px         | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                                          |
-| Tab label        | 14                          | 400                         | one line in a 28px tab      | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                                        |
+| Tab label        | 14                          | 400                         | 32px top or 28px inner tab  | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                                        |
 | Body             | 14                          | 400                         | 1.5                         | primary                                             | Running interface text                                                                                                                                           |
 | Reply text       | transcript size (15)        | 400                         | 1.6, in whole pixels (24px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                                        |
 | Activity line    | 13                          | 400                         | 1.4                         | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                                        |
@@ -1277,10 +1278,9 @@ transparency and increased contrast).
 - The application ground lies on the sheet under its content, in the sheet's own
   box and shape ([Application ground](docs/design/application-ground.md)).
 
-**Headers on the sheet.** The window controls, thread title and Navigator
-keep their 32px row, centred 18px from the top of the window. The right side
-has a 42px row of its own. The pinned Environment title lines up with the side
-panel tabs. A split between tools starts below that strip. Lower tiles and the
+**Headers on the sheet.** The window controls, Navigator, thread title or tabs,
+pinned Environment title and side panel tabs share a 32px row centred 18px
+from the top of the window. A split between tools starts below that strip. Lower tiles and the
 bottom panel keep their 32px toolbars. Browser has a 44px navigation row and,
 when several pages are open, a 36px page strip.
 
@@ -1474,7 +1474,10 @@ has saved custom Project views, the scope row surfaces the view switcher
 no custom Project views, the scope row stays hidden in Project tree view and the
 quiet **Projects** header (**Activity** in the feed) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add folder controls
-directly. The Work and Code switch is 54px wide. While the sidebar is hidden,
+directly. The heading and its controls share secondary ink at rest. The
+trailing glyphs of Search, New thread and Add folder line up. The Work and
+Code switch is 54px wide, with a 6% ink tray and a 12% selected face so the
+current mode stays distinct even over glass. While the sidebar is hidden,
 the window controls use the compact outline split button in Code and reserve its
 full width before the first pane title. The other header icon buttons have 28px
 faces. All use 16px drawings. While the person is using the search (a press on
@@ -2419,7 +2422,7 @@ in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.
 
 ### One pane bar
 
-The side panel has a 42px tool strip and an **Open a tool** control.
+The side panel has a 32px tool strip and an **Open a tool** control.
 Each tool's own controls follow in a 32px row when needed, with the Browser
 navigation row described [separately](docs/design/workspace-presentation.md#browser-toolbar).
 The bar
@@ -2449,7 +2452,12 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
 The tool tabs share the available width up to 216px each, stand 32px high
-and reserve their close target. A selected tab has a quiet fill, an inset
+and reserve their close target. Pane content tabs use the same height, maximum
+width, leading 16px mark and left-aligned text. In a crowded pane the current
+tab keeps up to 152px of minimum space while its neighbours can narrow to
+88px. The strip scrolls to keep the selected tab in view. The selected mark
+uses the accent in Colour and neutral ink in Mono. Provider marks keep their
+own appearance. A selected tab has a quiet fill, an inset
 hairline and a medium label. In a narrow panel inactive tabs show their icons
 and expose their names to assistive technology. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. The dark
@@ -2534,6 +2542,10 @@ narrowest pane's width.
   (`--octant-text-strong`) with the page colour as its arrow, resting at a quiet
   ink-8% fill with secondary ink while nothing is ready to send, and growing to
   106% on hover (not under reduced motion); Stop takes the same 8px corner shape.
+  - In a narrow composer, shorten the model name before moving Send. Keep
+    the effort bars in place of the level name when space is tight. The
+    provider setup label can shorten to **Set up** while its accessible name
+    stays **Set up a provider**. Wrap controls when their targets no longer fit.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
     when selectable, and "Create from…"); the model, approval mode, voice, Save
@@ -3114,14 +3126,14 @@ reading veil.
   decision 2026-11-28).
 - **The grounds.**
 
-  | Ground                | What it draws                                                                                                                                                                                                                                                                  | Home readability                                                                                                                                                                                                                                                                                                                               |
-  | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | ASCII field (default) | `A-Z a-z 0-9` in a 10px monospace face on 7 by 13px cells, primary ink at most 15%, only in drifting patches (smoothstep 0.52 to 0.82); three patterns every 20 seconds with a 4-second cross-fade; a click sends a ring, now and then a heart, through it                     | Dims itself to a fifth (a sixth on a light page) behind the start screen's content column (its full width and height) and under the sidebar when it runs there (on a start screen the one ground runs on under the sidebar panel as the same picture, so its 94% fill shows it faintly), full strength 140px past their edges; no ellipse mask |
-  | Pixel ground          | Square cells through the 4×4 ordered dither in the ink (at most half opaque in dark, two-fifths in light) with the accent as one glow. Scenes: Ridges, Burst, Drift, and a person's photo printed in the same two tones; Still, or Wave for a slow drift and a ring on a click | The same column rule: a fifth of its strength (a sixth on a light page) behind the content column, a third behind the sidebar (Ridges runs at full strength outside the text, and calmed to a fifth only at the foot where the composer sits), back to full 140px past them                                                                    |
-  | Dithered picture      | A first-party picture or the person's photo, `effect: dither` (or pixelate), cell 2 to 16px, 2 to 16 tones                                                                                                                                                                     | The 560 by 240px ellipse behind the question and the foot fade (full to 55% of the height, nothing at the foot)                                                                                                                                                                                                                                |
-  | Flowing colour        | Soft colour from four accent stops, half resolution, 30 fps, a static grain                                                                                                                                                                                                    | Ellipse and foot fade; light stops clear AA against primary text                                                                                                                                                                                                                                                                               |
-  | Picture               | A first-party picture (the three Gradient pictures carry a light and a dark print) or a photo, shown plain                                                                                                                                                                     | Ellipse and foot fade                                                                                                                                                                                                                                                                                                                          |
-  | Plain page            | Nothing                                                                                                                                                                                                                                                                        |                                                                                                                                                                                                                                                                                                                                                |
+  | Ground                | What it draws                                                                                                                                                                                                                                              | Home readability                                                                                                                                                                                                                                                                                                                               |
+  | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | ASCII field (default) | `A-Z a-z 0-9` in a 10px monospace face on 7 by 13px cells, primary ink at most 15%, only in drifting patches (smoothstep 0.52 to 0.82); three patterns every 20 seconds with a 4-second cross-fade; a click sends a ring, now and then a heart, through it | Dims itself to a fifth (a sixth on a light page) behind the start screen's content column (its full width and height) and under the sidebar when it runs there (on a start screen the one ground runs on under the sidebar panel as the same picture, so its 94% fill shows it faintly), full strength 140px past their edges; no ellipse mask |
+  | Pixel ground          | Square cells through the 4×4 ordered dither in the ink with the accent as one glow. Scenes include Ridges, Burst, Drift, and a person's photo printed in the same two tones. Still, or Wave for a slow drift and a ring on a click                         | A fifth of its strength (a sixth on a light page) behind the full content column, a third behind the sidebar, back to full 140px past them. Ridges dims after printing to keep the brightest cells away from the prompt at every shade count.                                                                                                  |
+  | Dithered picture      | A first-party picture or the person's photo, `effect: dither` (or pixelate), cell 2 to 16px, 2 to 16 tones                                                                                                                                                 | The 560 by 240px ellipse behind the question and the foot fade (full to 55% of the height, nothing at the foot)                                                                                                                                                                                                                                |
+  | Flowing colour        | Soft colour from four accent stops, half resolution, 30 fps, a static grain                                                                                                                                                                                | Ellipse and foot fade; light stops clear AA against primary text                                                                                                                                                                                                                                                                               |
+  | Picture               | A first-party picture (the three Gradient pictures carry a light and a dark print) or a photo, shown plain                                                                                                                                                 | Ellipse and foot fade                                                                                                                                                                                                                                                                                                                          |
+  | Plain page            | Nothing                                                                                                                                                                                                                                                    |                                                                                                                                                                                                                                                                                                                                                |
 
 - **Rules for every ground.** It is drawn on a canvas behind the content, with no
   pointer events except a wave a moving print sends from a click on empty

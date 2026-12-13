@@ -881,6 +881,55 @@ describe("createAgentRunSessionRuntime", () => {
     }
   });
 
+  it("does not charge a Browser sign-in wait to the child's working time", async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = fakeProvider();
+      let resume = () => {};
+      const runtime = createAgentRunSessionRuntime(
+        runtimeOptions(provider, {
+          timeoutMs: 1000,
+          appManagedTools: () => ({
+            definitions: [{ name: "octant_browser", description: "Browser", inputSchema: {} }],
+            execute: async (call) => {
+              call.onApprovalWaitStarted?.();
+              await new Promise<void>((resolve) => {
+                resume = resolve;
+              });
+              call.onApprovalWait?.(2000);
+              return { result: { status: "continued" } };
+            },
+          }),
+        }),
+      );
+      let outcome: AgentRunSessionOutcome | undefined;
+      runtime.start(agentRun()).onSettled((value) => {
+        outcome = value;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await provider.emit({
+        kind: "tool-request",
+        sessionId,
+        instanceId: providerInstanceId,
+        sequence: 1,
+        requestId: "sign-in",
+        toolName: "octant_browser",
+        inputJson: "{}",
+        occurredAt: now,
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(outcome).toBeUndefined();
+      resume();
+      await vi.advanceTimersByTimeAsync(0);
+      await provider.emit({ kind: "text-delta", sessionId, text: "Verified." });
+      await provider.emit({ kind: "completed", sessionId });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcome?.kind).toBe("completed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("still cuts off a child that works past the deadline", async () => {
     vi.useFakeTimers();
     try {
