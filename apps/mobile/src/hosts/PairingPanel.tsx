@@ -42,6 +42,12 @@ export interface PairingPanelProps {
   readonly deviceLabel?: string;
   readonly onPaired?: () => void;
   /**
+   * Runs once the computer is connected, before the notifications step is
+   * shown, so that step can reach the new computer; `onPaired` still waits for
+   * Continue.
+   */
+  readonly onApproved?: () => void;
+  /**
    * What to offer for notifications once a computer is paired. Absent in a
    * build that cannot receive push, so pairing then ends as it always did.
    * The step is optional: Continue skips it.
@@ -371,6 +377,7 @@ export function PairingPanel(props: PairingPanelProps) {
         kind: "approved",
         message: `Paired with ${current.claim.hostDisplayName}.`,
       });
+      props.onApproved?.();
       // The list waits behind the notifications step, so the choice is made
       // where the person already is rather than found later in Settings.
       if (props.notificationStep === undefined) props.onPaired?.();

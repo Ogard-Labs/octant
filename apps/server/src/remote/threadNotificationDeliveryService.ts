@@ -512,8 +512,9 @@ export class ThreadNotificationDeliveryService {
 
   /**
    * A test notification to one device's own registration, for a person who
-   * wants to see that delivery works. It skips the per-minute thread budget
-   * (a separate decision) and takes its own: one per thirty seconds per device.
+   * wants to see that delivery works. It takes one per thirty seconds per
+   * device and also counts in the device's shared windows, so the twelve-a-minute
+   * hard line holds for tests too.
    * Its receipt is its own event, so the phone's Inbox never lists it.
    */
   async sendTest(input: {
@@ -534,6 +535,9 @@ export class ThreadNotificationDeliveryService {
     const key = `${destination.hostId}\0${destination.deviceId}`;
     const last = this.#lastTestAt.get(key);
     if (last !== undefined && Date.parse(recordedAt) - last < TEST_NOTIFICATION_INTERVAL_MS) {
+      return { outcome: "rate-limited" };
+    }
+    if (this.#rateWindows.admit(key, "test", Date.parse(recordedAt)) === "rate-limited") {
       return { outcome: "rate-limited" };
     }
     this.#lastTestAt.set(key, Date.parse(recordedAt));

@@ -57,6 +57,19 @@ jobs:
           eas-version: 24.7.0
           packager: bun
           token: ${{ secrets.EXPO_TOKEN }}
+      # EAS reuses a stored profile without checking its entitlements, and a
+      # non-interactive run cannot create targets, so a missing push-on setup
+      # only surfaces minutes into the build. The maintainer sets this variable
+      # in the mobile-testflight environment after running the interactive
+      # setup with push on, and clears it when the targets or capabilities change.
+      - name: Require the push-on credentials
+        env:
+          PUSH_CREDENTIALS_CONFIRMED: ${{ vars.MOBILE_PUSH_CREDENTIALS_CONFIRMED }}
+        run: |
+          if [ "$PUSH_CREDENTIALS_CONFIRMED" != "true" ]; then
+            echo "::error::The production build ships push, so it needs credentials for all four targets (app, share extension, notification service, status widget) and an app profile that carries the Push Notifications capability. A profile made with push off lacks it. Run 'OCTANT_MOBILE_PUSH=1 eas credentials -p ios' interactively and let EAS regenerate the app profile (docs/mobile-testflight.md, one-time setup, step 2), then set MOBILE_PUSH_CREDENTIALS_CONFIRMED=true in the mobile-testflight environment and run this workflow again."
+            exit 1
+          fi
       - name: Build the App Store artifact
         working-directory: apps/mobile
         env:
@@ -71,8 +84,9 @@ jobs:
           status=${PIPESTATUS[0]}
           # The production profile builds with push on, which adds two App IDs
           # and their profiles. A non-interactive run cannot create them, and
-          # EAS then stops with only "Credentials are not set up".
-          if [ "$status" -ne 0 ] && grep -q "Credentials are not set up" "$RUNNER_TEMP/eas-build.log"; then
+          # EAS then stops with only "Credentials are not set up". A stale
+          # push-off app profile instead fails at signing on its entitlements.
+          if [ "$status" -ne 0 ] && grep -qiE "Credentials are not set up|Push Notifications|aps-environment" "$RUNNER_TEMP/eas-build.log"; then
             echo "::error::The push-on production build needs the notification-service and status-widget credentials. Run 'OCTANT_MOBILE_PUSH=1 eas credentials -p ios' interactively once (docs/mobile-testflight.md, one-time setup, step 2), then run this workflow again."
           fi
           exit "$status"

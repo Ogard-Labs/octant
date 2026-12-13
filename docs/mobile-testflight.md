@@ -57,6 +57,11 @@ review of whether broader permission is required.
      is enabled and the group is created or linked for both bundle IDs. EAS
      should end with one Apple Distribution certificate and two App Store
      provisioning profiles, one per target (four with push on).
+   - Once EAS has ended with all four profiles, set the variable
+     `MOBILE_PUSH_CREDENTIALS_CONFIRMED=true` in the GitHub `mobile-testflight`
+     environment. The workflow stops before building, with this step named,
+     until it is set. Clear it again whenever the targets or capabilities
+     change.
    - A profile made for `app.octant.mobile` before the share extension existed
      lacks the App Groups entitlement. EAS reuses it without checking
      entitlements, and signing then fails. Let EAS regenerate it.

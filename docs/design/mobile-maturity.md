@@ -427,6 +427,9 @@ its acceptance.
   a listener stop. A reason the host does not name clears it as a revoke. When
   the remote gateway is enabled, any registration whose device is not active is
   cleared (`device-without-standing`).
+- An owner's Stop notifications from the desktop clears the registration with
+  the reason `owner-stopped`, journaled as the host's act, so the journal tells
+  it apart from the phone turning itself off (`device-cleared`).
 - A clear removes the token before journaling it, so a failed append still
   leaves it gone and is reported. A registration writes the file inside the
   journal's transaction and restores the previous file if the append fails, so
@@ -458,7 +461,9 @@ accepts no other type.
   person. A phone may send one only to its own registration
   (`POST /api/remote/auth/push-token/test`), a local window to any receiving
   device (`POST /api/desktop/push-sender/test`), and each device is limited to
-  one in thirty seconds. It is not part of the thread kinds the Inbox reads, so
+  one in thirty seconds. A test also spends the device's shared windows, so the
+  twelve-alerts-a-minute hard line below holds for it too (a full minute
+  answers "rate-limited"). It is not part of the thread kinds the Inbox reads, so
   an older phone's deliveries list still decodes; an older phone that receives
   one shows its generic placeholder.
 - **Category.** The host adds one closed `category` to an alert and changes

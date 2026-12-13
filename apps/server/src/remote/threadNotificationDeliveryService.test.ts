@@ -688,6 +688,32 @@ describe("test notifications", () => {
     expect(failing.sent).toHaveLength(1);
   });
 
+  it("shares the device's twelve-a-minute window, so a full minute turns a test away without sending", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service, transport } = host({ rateWindows });
+    register(phone);
+    const at = Date.parse(now);
+    for (let sent = 0; sent < 6; sent += 1) {
+      rateWindows.admit(`${hostId}\0${phone}`, "approval-needed", at);
+      rateWindows.admit(`${hostId}\0${phone}`, "completion", at);
+    }
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "rate-limited" });
+    expect(transport?.sent).toHaveLength(0);
+  });
+
+  it("counts a test in the device's window so thread alerts cannot push it past twelve", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service } = host({ rateWindows });
+    register(phone);
+    await service.sendTest({ deviceId: phone });
+    const key = `${hostId}\0${phone}`;
+    const at = Date.parse(now);
+    for (let sent = 0; sent < 6; sent += 1) rateWindows.admit(key, "approval-needed", at);
+    expect(rateWindows.wouldAdmit(key, "completion", at)).toBe(true);
+    for (let sent = 0; sent < 5; sent += 1) rateWindows.admit(key, "completion", at);
+    expect(rateWindows.wouldAdmit(key, "completion", at)).toBe(false);
+  });
+
   it("answers that nothing was sent when the device has no registration", async () => {
     const { service, transport } = host();
     expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "destination-gone" });

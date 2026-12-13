@@ -122,7 +122,8 @@ export const RemotePushRegistrationRecordedV1 = Schema.Struct({
 export type RemotePushRegistrationRecordedV1 = typeof RemotePushRegistrationRecordedV1.Type;
 
 /**
- * Why a registration went: the phone cleared it, its session signed out, the
+ * Why a registration went: the phone cleared it, the owner stopped it from the
+ * desktop, its session signed out, the
  * device lost its standing (revoked by the host or by itself, abandoned
  * mid-pairing, expired, or found without an active device record at startup),
  * or the delivery path refused the destination as gone (including legacy v1
@@ -130,6 +131,7 @@ export type RemotePushRegistrationRecordedV1 = typeof RemotePushRegistrationReco
  */
 export const RemotePushRegistrationClearReason = Schema.Literals([
   "device-cleared",
+  "owner-stopped",
   "signed-out",
   "self-revoked",
   "device-revoked",
@@ -477,6 +479,8 @@ export const RemotePushTestResultV1 = Schema.Struct({
   failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
 });
 export type RemotePushTestResultV1 = typeof RemotePushTestResultV1.Type;
+/** Lenient on purpose: a reader of a newer host's answer ignores fields it does not know. */
+export const decodeRemotePushTestResultV1 = Schema.decodeUnknownSync(RemotePushTestResultV1);
 
 /** A desktop window's request about one receiving device: stop it, or send it a test. */
 export const HostPushDeviceRequestV1 = Schema.Struct({ deviceId: DeviceId });

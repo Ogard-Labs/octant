@@ -3,6 +3,7 @@ import {
   describePushTestResult,
   pushFailureAdvice,
 } from "@octant/client-runtime/push-failure-advice";
+import { decodeRemotePushTestResultV1, type RemotePushTestResultV1 } from "@octant/contracts";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
@@ -48,6 +49,14 @@ function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null && key in value
     ? (value as Record<string, unknown>)[key]
     : undefined;
+}
+
+function readPushTestResult(body: unknown): RemotePushTestResultV1 | undefined {
+  try {
+    return decodeRemotePushTestResultV1(body);
+  } catch {
+    return undefined;
+  }
 }
 
 function readPushSenderStatus(body: unknown): PushSenderView | undefined {
@@ -496,16 +505,12 @@ export function PhoneNotificationDevices(props: {
     setBusy(true);
     try {
       const reply = await hub.hubAdministrationRequest("push-sender-test", { deviceId });
-      const outcome = field(reply?.body, "outcome");
-      const category = field(reply?.body, "failureCategory");
+      const result = reply?.status === 200 ? readPushTestResult(reply.body) : undefined;
       note(
         deviceId,
-        reply?.status === 200 && typeof outcome === "string"
-          ? describePushTestResult({
-              outcome: outcome as "delivered" | "failed" | "rate-limited" | "destination-gone",
-              ...(typeof category === "string" ? { failureCategory: category } : {}),
-            })
-          : "Octant could not send the test notification.",
+        result === undefined
+          ? "Octant could not send the test notification."
+          : describePushTestResult(result),
       );
     } catch (error) {
       note(deviceId, failureMessage(error, "Octant could not send the test notification."));

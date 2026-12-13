@@ -235,4 +235,98 @@ describe("push deliveries and live-status token route policy", () => {
     expect(registerCalled).toBe(false);
     expect(testSent).toBe(false);
   });
+
+  it("tests only the signed-in device's own registration even when the body names another device", async () => {
+    const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    const sessionId = "device_session_id_0123456789abcdefghij";
+    const csrfToken = "device_csrf_token_0123456789abcdefghij";
+    const proofService = {
+      describeSession: () => ({
+        hostId,
+        deviceId,
+        credentialGeneration: 1,
+        origin,
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        idleExpiresAt: "2026-11-29T00:00:00.000Z",
+        absoluteExpiresAt: "2026-11-29T00:00:00.000Z",
+      }),
+      verifyRequest: () => ({
+        hostId,
+        deviceId,
+        sessionId,
+        credentialGeneration: 1,
+        origin,
+        protocolVersion: 1,
+      }),
+    } as unknown as RemoteRequestProofService;
+    const tested: Array<{ readonly hostId: string; readonly deviceId: string }> = [];
+    const auth = createRemoteHttpAuthentication({
+      proofService,
+      signNegotiationMetadata: (payload) =>
+        createHash("sha256").update(payload, "utf8").digest("hex"),
+      sendPushTest: async (input) => {
+        tested.push(input);
+        return { outcome: "delivered" };
+      },
+    });
+    const transport: RequestTransportFacts = {
+      listenerTrust: "remote",
+      sourceClass: "lan-private",
+      sourceKey: "lan_client_1",
+    };
+    const path = "/api/remote/auth/push-token/test";
+    const post = (body: string, nonceSeed: string) => {
+      const inspected = policy.inspect(
+        makeRequest(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+        }),
+      );
+      if (inspected.kind !== "allow") throw new Error("expected route allow");
+      const proof = Buffer.from(
+        JSON.stringify({
+          method: "POST",
+          canonicalPathQuery: path,
+          bodyDigest: createHash("sha256").update(body, "utf8").digest("hex"),
+          csrfDigest: createHash("sha256").update(csrfToken, "utf8").digest("hex"),
+          timestamp: "2026-11-28T12:00:00.000Z",
+          nonce: `nonce_${nonceSeed}_${"a".repeat(24)}`,
+          signature: "s".repeat(86),
+        }),
+        "utf8",
+      ).toString("base64url");
+      const request = new Request(`${origin}${path}`, {
+        method: "POST",
+        headers: new Headers({
+          host: authority,
+          origin,
+          "sec-fetch-site": "same-origin",
+          cookie: `${REMOTE_SESSION_COOKIE}=${sessionId}`,
+          "x-octant-device-proof": proof,
+          "x-octant-csrf": csrfToken,
+          "x-octant-command-id": "66666666-6666-4666-8666-666666666666",
+          "content-type": "application/json",
+        }),
+        body,
+      });
+      return auth.handleAuthenticated(request, transport, inspected.route);
+    };
+
+    // The ids come from the authenticated principal alone; a body naming
+    // another device is never read for them.
+    const naming = await post(JSON.stringify({ deviceId: "other" }), "other");
+    expect(naming.status).toBe(200);
+    expect(tested).toEqual([{ hostId, deviceId }]);
+
+    const own = await post("{}", "own");
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ outcome: "delivered" });
+    expect(tested).toEqual([
+      { hostId, deviceId },
+      { hostId, deviceId },
+    ]);
+  });
 });

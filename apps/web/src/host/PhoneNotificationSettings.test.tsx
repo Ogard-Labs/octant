@@ -157,6 +157,17 @@ describe("PhoneNotificationDevices", () => {
     );
   });
 
+  it("shows the fallback sentence when the host answers a test with an outcome it does not know", async () => {
+    const user = userEvent.setup();
+    const { hub } = makeHub({
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "queued-for-later" } },
+    });
+    render(<PhoneNotificationDevices hub={hub} />);
+    await user.click(await screen.findByRole("button", { name: "Send a test notification" }));
+    expect(await screen.findByText("Octant could not send the test notification.")).toBeTruthy();
+  });
+
   it("lists nothing when no device receives notifications", async () => {
     const { hub } = makeHub({ "push-sender-deliveries": { status: 200, body: { devices: [] } } });
     render(<PhoneNotificationDevices hub={hub} />);

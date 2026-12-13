@@ -420,6 +420,9 @@ export function HostsScreen(props: {
                       ),
                     }
                   : {})}
+                onApproved={() => {
+                  void refreshHosts();
+                }}
                 onPaired={() => {
                   void refreshHosts();
                   props.onPaired();

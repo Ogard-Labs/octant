@@ -553,7 +553,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         return pushNotificationTokenStore.clear({
           hostId: entry.hostId,
           deviceId,
-          reason: "device-cleared",
+          reason: "owner-stopped",
           now: new Date().toISOString(),
         });
       },
