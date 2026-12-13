@@ -375,7 +375,7 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
     default: return
     }
     guard let link = response.notification.request.content.userInfo["url"] as? String,
-      link.hasPrefix("octant://hosts/"), !link.contains("?"),
+      link.hasPrefix("octant://hosts/") || link == "octant://inbox", !link.contains("?"),
       let url = URL(string: link + focus)
     else { return }
     DispatchQueue.main.async { UIApplication.shared.open(url) }

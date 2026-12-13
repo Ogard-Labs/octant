@@ -175,6 +175,8 @@ export const RemotePushAlertKind = Schema.Literals([
   // Only an alert carries it. The Inbox receipts' `RemotePushNotificationKind`
   // stays as it was, so an older phone still decodes its deliveries list.
   "test",
+  // The one alert that stands for completions the rate budget held back.
+  "held-summary",
 ]);
 export type RemotePushAlertKind = typeof RemotePushAlertKind.Type;
 
@@ -449,6 +451,25 @@ export const RemotePushTestDeliveryRecordedV1 = Schema.Struct({
 });
 export type RemotePushTestDeliveryRecordedV1 = typeof RemotePushTestDeliveryRecordedV1.Type;
 
+/**
+ * One receipt for the "More threads finished" summary sent to a device after
+ * its completions and failures went over their budget. It names no thread: it
+ * carries how many were held back, and stays out of the phone's Inbox read.
+ */
+export const REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES = {
+  recorded: "remote.push-summary-delivery-recorded@1",
+} as const;
+
+export const RemotePushSummaryDeliveryRecordedV1 = Schema.Struct({
+  hostId: StableHostId,
+  deviceId: DeviceId,
+  heldCount: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000 })),
+  outcome: RemotePushDeliveryOutcome,
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+  recordedAt: UtcTimestamp,
+});
+export type RemotePushSummaryDeliveryRecordedV1 = typeof RemotePushSummaryDeliveryRecordedV1.Type;
+
 /** What a test notification answers, to the phone that asked or to the desktop window. */
 export const RemotePushTestResultV1 = Schema.Struct({
   outcome: Schema.Literals(["delivered", "failed", "rate-limited", "destination-gone"]),
@@ -487,6 +508,10 @@ export const decodeHostPushReceivingDevicesV1 = Schema.decodeUnknownSync(
 );
 export const decodeHostPushDeviceRequestV1 = Schema.decodeUnknownSync(
   HostPushDeviceRequestV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemotePushSummaryDeliveryRecordedV1 = Schema.decodeUnknownSync(
+  RemotePushSummaryDeliveryRecordedV1,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeRemotePushTestDeliveryRecordedV1 = Schema.decodeUnknownSync(

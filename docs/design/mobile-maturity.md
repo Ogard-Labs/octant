@@ -443,7 +443,7 @@ accepts no other type.
 
 - **Allowed fields.** Closed status words ("Approval needed", "Waiting for you",
   "Thread failed", "Thread completed", "Move waiting", "New device",
-  "Test notification"), counts,
+  "Test notification", "More threads finished"), counts,
   opaque IDs (`hostId`, optional `threadId`, `mode`), transport fields
   (`version: 2`, `collapseId`, `urgency`), and the computer's label. Thread
   titles, project names, and automation names are included **only** when that
@@ -469,6 +469,10 @@ accepts no other type.
   for a computer the phone forgot offers none. Both actions only open the thread
   with `?focus=card` or `?focus=composer` on its link; "A notification is
   awareness, never authority" is unchanged.
+- **Held summary.** The `held-summary` kind carries the closed word "More
+  threads finished", a count in its body ("7 more · On Studio Mac") and the
+  computer's label, and no thread or mode. An older phone that does not know the
+  kind shows its generic placeholder.
 - **Never sent.** Prompts, transcript text, diffs, file paths, tool arguments,
   private addresses, and secrets never enter the builder.
 - **Host-side secret check.** Before shortening or sending, every free-text
@@ -512,8 +516,19 @@ accepts no other type.
 
 - Ordinary threads in every mode notify on the four kinds (`approval-needed`,
   `waiting`, `failure`, `completion`), observed from journal lifecycle facts,
-  deduplicated per thread, kind, and run, and rate limited per device (at most
-  six notifications in any sixty seconds). Automation runs share the same
+  deduplicated per thread, kind, and run, and rate limited per device
+  (maintainer decision, 2026-12-13): approval-needed and waiting alerts have
+  their own budget of six in any sixty seconds, so a burst of completions cannot
+  hide a question; completions, failures and every other alert share a second
+  budget of six; and a device never receives more than twelve alerts in any
+  sixty seconds. Thread and automation alerts spend the same windows. The
+  bound protects the person's phone from spam or phishing through a leaked
+  platform token (hard line: threat model P4). What the second budget turns away
+  is counted and sent once, when its window frees, as one "More threads
+  finished" summary carrying only the count (kind `held-summary`, its own
+  receipt `remote.push-summary-delivery-recorded@1`); it opens the Inbox. The
+  counts and windows live in memory and reset when the host restarts. Automation
+  runs share the same
   builder, secret check, per-device rate limit, and transport, deliver to all
   standing devices whose preferences allow the kind, and write
   `remote.push-delivery-recorded@1` per device for runs with a `threadId`.
@@ -921,7 +936,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P1 | Apple, Google, or a forwarding hub read what a thread is about | By default notifications carry only closed status words, counts, IDs, and computer label (no prompts, transcripts, diffs, paths, tool input, or private addresses); thread/project/automation names are opt-in per phone ("Show thread names", off by default); every free-text field is checked on the host (and re-checked on a forwarding hub) against secret patterns and exact held host secrets, failing closed to a generic placeholder when the check cannot run |
 | P2 | Lock-screen bystander reads thread detail | Default text is closed status word and computer label; thread/project/automation names opt-in per phone; host-side secret check + display text stripping as guards |
 | P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push); phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows, and marks the computer forgotten so the keyless iOS extension hides late alerts behind a generic placeholder and Android drops them |
-| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert rate limit (6/min) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
+| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
 | P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Inbox, or New chat composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |
 | P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; foreground only; 60-second clip cap; audio not persisted on phone or host |

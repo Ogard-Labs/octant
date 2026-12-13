@@ -135,6 +135,7 @@ import { createHubPushDeliveryTransport, createHubPushHandoffSlot } from "../hub
 import { privateListenerDisplayName } from "../remote/privateListenerHostIdentity";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { createHeldSecretValuesReader, type StoredSecretNamespace } from "../push/heldSecretValues";
 import {
   createPushReceivingDevicesSlot,
@@ -470,7 +471,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
+  // One set of per-device send windows for thread and automation alerts alike.
+  const pushRateWindows = new RemotePushRateWindows();
   const automationNotificationDelivery = new AutomationNotificationDeliveryService({
+    rateWindows: pushRateWindows,
     preferences: automationNotificationPreferencesStore,
     deliveries: automationNotificationDeliveryStore,
     tokens: pushNotificationTokenStore,
@@ -2359,6 +2363,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,
+    pushRateWindows,
     pushSenderRoutes,
     pushReceivingDevicesSlot,
     pushSenderService,

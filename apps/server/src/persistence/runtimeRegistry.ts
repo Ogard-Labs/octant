@@ -301,6 +301,8 @@ import {
   RemotePushDeviceJoinedDeliveryRecordedV1,
   RemotePushTestDeliveryRecordedV1,
   REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
+  RemotePushSummaryDeliveryRecordedV1,
+  REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
   RemotePushRegistrationClearedV1,
   RemotePushRegistrationRecordedV1,
   RemotePortForwardClosedPayload,
@@ -1088,6 +1090,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       RemotePushDeviceJoinedDeliveryRecordedV1,
     )
     .register(REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded, 1, RemotePushTestDeliveryRecordedV1)
+    .register(
+      REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES.recorded,
+      1,
+      RemotePushSummaryDeliveryRecordedV1,
+    )
     .register(PRODUCT_FEEDBACK_CAPTURED, 1, ProductFeedbackCaptured)
     .register(PRODUCT_FEEDBACK_DISCARDED, 1, ProductFeedbackDiscarded)
     .register(PRODUCT_FEEDBACK_DELIVERED, 1, ProductFeedbackDelivered)

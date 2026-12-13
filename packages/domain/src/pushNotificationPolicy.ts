@@ -88,6 +88,8 @@ const AUTOMATION_KIND_TITLE: Readonly<Record<AutomationNotificationKind, string>
 };
 
 const MOVE_WAITING_TITLE = "A move is waiting for your phone";
+/** The closed word the catch-up alert carries; the count rides in the body. */
+const HELD_SUMMARY_TITLE = "More threads finished";
 /** The closed word a test notification carries; nothing of any thread or person. */
 const TEST_TITLE = "Test notification";
 
@@ -166,6 +168,12 @@ export type PushAlertBuildInput = PushAlertCommonInput &
         readonly source: "test";
         readonly computerLabel: string;
       }
+    | {
+        /** Completions and failures held back by the rate budget, as one count. */
+        readonly source: "held-summary";
+        readonly count: number;
+        readonly computerLabel: string;
+      }
   );
 
 /**
@@ -187,7 +195,9 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
         ? "device-joined"
         : input.source === "test"
           ? "test"
-          : input.kind;
+          : input.source === "held-summary"
+            ? "held-summary"
+            : input.kind;
   const urgency = remotePushUrgency(kind);
   const routing =
     input.source === "thread"
@@ -253,6 +263,13 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
     case "test":
       title = TEST_TITLE;
       body = checkedComputerBody(input.computerLabel, held);
+      break;
+    case "held-summary":
+      title = HELD_SUMMARY_TITLE;
+      body = clampBytes(
+        `${String(input.count)} more · On ${checkedComputerName(input.computerLabel, held)}`,
+        MAX_BODY_BYTES,
+      );
       break;
     case "device-joined": {
       // Private addresses are deliberately excluded from readable push payloads.
@@ -387,6 +404,8 @@ function fallbackAlertTitleForKind(kind: RemotePushAlertKind): string {
   switch (kind) {
     case "test":
       return TEST_TITLE;
+    case "held-summary":
+      return HELD_SUMMARY_TITLE;
     case "move-waiting":
       return MOVE_WAITING_TITLE;
     case "device-joined":
@@ -557,26 +576,71 @@ export function remotePushDedupeKey(input: {
 }
 
 /**
- * At most six notifications per device in any sixty seconds. A burst of
- * threads finishing together reaches the phone as the first few; the rest are
- * journaled as rate-limited and the person sees them on the thread list.
+ * Per-device budgets, each over any sixty seconds. What waits on the person
+ * (approval-needed, waiting) has its own budget of six, so a burst of
+ * completions cannot hide it; everything else shares another six. A device
+ * never gets more than twelve in any sixty seconds. The bound protects the
+ * person's phone from spam or phishing through a leaked platform token
+ * (threat model P4). What the normal budget turns away is counted and sent
+ * once as a "More threads finished" summary. (maintainer decision, 2026-12-13)
  */
-export const REMOTE_PUSH_RATE_LIMIT = { maximum: 6, windowMs: 60_000 } as const;
+export const REMOTE_PUSH_RATE_LIMITS = {
+  urgent: { maximum: 6, windowMs: 60_000 },
+  normal: { maximum: 6, windowMs: 60_000 },
+  device: { maximum: 12, windowMs: 60_000 },
+} as const;
+
+export type RemotePushRateBucket = "urgent" | "normal";
+
+/** Approval-needed and waiting alerts have their own budget; every other kind shares one. */
+export function remotePushRateBucket(kind: RemotePushAlertKind): RemotePushRateBucket {
+  return kind === "approval-needed" || kind === "waiting" ? "urgent" : "normal";
+}
+
+/** A device's send times (ms) in each budget, as last admitted. */
+export interface RemotePushRateState {
+  readonly urgent: ReadonlyArray<number>;
+  readonly normal: ReadonlyArray<number>;
+}
 
 export type RemotePushRateAdmission =
-  | { readonly kind: "admit"; readonly recent: ReadonlyArray<number> }
-  | { readonly kind: "rate-limited"; readonly recent: ReadonlyArray<number> };
+  | {
+      readonly kind: "admit";
+      readonly bucket: RemotePushRateBucket;
+      readonly recent: RemotePushRateState;
+    }
+  | {
+      readonly kind: "rate-limited";
+      readonly bucket: RemotePushRateBucket;
+      readonly recent: RemotePushRateState;
+    };
 
-/** `recent` holds the device's send times (ms) still inside the window. */
 export function admitRemotePushByRate(input: {
-  readonly recent: ReadonlyArray<number>;
+  readonly recent: RemotePushRateState;
+  readonly kind: RemotePushAlertKind;
   readonly now: number;
 }): RemotePushRateAdmission {
-  const recent = input.recent.filter(
-    (sentAt) => sentAt > input.now - REMOTE_PUSH_RATE_LIMIT.windowMs,
-  );
-  if (recent.length >= REMOTE_PUSH_RATE_LIMIT.maximum) return { kind: "rate-limited", recent };
-  return { kind: "admit", recent: [...recent, input.now] };
+  const bucket = remotePushRateBucket(input.kind);
+  const live = (times: ReadonlyArray<number>, windowMs: number) =>
+    times.filter((sentAt) => sentAt > input.now - windowMs);
+  const recent: RemotePushRateState = {
+    urgent: live(input.recent.urgent, REMOTE_PUSH_RATE_LIMITS.urgent.windowMs),
+    normal: live(input.recent.normal, REMOTE_PUSH_RATE_LIMITS.normal.windowMs),
+  };
+  const inDeviceWindow =
+    live(recent.urgent, REMOTE_PUSH_RATE_LIMITS.device.windowMs).length +
+    live(recent.normal, REMOTE_PUSH_RATE_LIMITS.device.windowMs).length;
+  if (
+    recent[bucket].length >= REMOTE_PUSH_RATE_LIMITS[bucket].maximum ||
+    inDeviceWindow >= REMOTE_PUSH_RATE_LIMITS.device.maximum
+  ) {
+    return { kind: "rate-limited", bucket, recent };
+  }
+  return {
+    kind: "admit",
+    bucket,
+    recent: { ...recent, [bucket]: [...recent[bucket], input.now] },
+  };
 }
 
 /** What waits on the person goes at high urgency; the rest at normal. */

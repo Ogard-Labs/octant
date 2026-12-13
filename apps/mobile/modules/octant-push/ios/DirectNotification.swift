@@ -60,6 +60,10 @@ enum DirectNotificationParser {
       // A test names no thread; it opens the computer's own page.
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)"
+    } else if kind == "held-summary" {
+      // Completions the host held back are counted, not named; the Inbox shows them.
+      guard threadId == nil, mode == nil else { return nil }
+      deepLink = "octant://inbox"
     } else if kind == "device-joined" {
       guard threadId == nil, mode == nil else { return nil }
       deepLink = "octant://hosts/\(hostId)/new-devices"

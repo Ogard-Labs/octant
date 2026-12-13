@@ -50,6 +50,11 @@ object DirectNotificationParser {
           if (threadId != null || mode != null) return null
           "octant://hosts/$hostId"
         }
+        "held-summary" -> {
+          // Completions the host held back are counted, not named; the Inbox shows them.
+          if (threadId != null || mode != null) return null
+          "octant://inbox"
+        }
         "device-joined" -> {
           if (threadId != null || mode != null) return null
           "octant://hosts/$hostId/new-devices"

@@ -7,6 +7,7 @@ import {
   decodePushMessageV2,
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
+  decodeRemotePushSummaryDeliveryRecordedV1,
   decodeRemotePushTestDeliveryRecordedV1,
   RemotePushAlertKind,
   RemotePushNotificationKind,
@@ -225,6 +226,19 @@ describe("an older phone's reads stay decodable", () => {
     const decodesInboxKind = Schema.is(RemotePushNotificationKind);
     expect(decodesAlert("test")).toBe(true);
     expect(decodesInboxKind("test")).toBe(false);
+    // The held-completions summary is an alert and its receipt its own event,
+    // so the Inbox kinds an older phone decodes do not grow.
+    expect(decodesAlert("held-summary")).toBe(true);
+    expect(decodesInboxKind("held-summary")).toBe(false);
+    expect(
+      decodeRemotePushSummaryDeliveryRecordedV1({
+        hostId,
+        deviceId: "22222222-2222-4222-8222-222222222222",
+        heldCount: 3,
+        outcome: "delivered",
+        recordedAt: "2026-11-28T12:00:00.000Z",
+      }),
+    ).toMatchObject({ heldCount: 3 });
     expect(Schema.is(RemotePushFailureReason)("apns-wrong-environment")).toBe(true);
     expect(Schema.is(RemotePushFailureReason)("Apple said BadDeviceToken")).toBe(false);
   });

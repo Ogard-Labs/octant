@@ -219,6 +219,41 @@ describe("phone native direct v2 push parsers", () => {
         }),
       ).toEqual({ status: "placeholder" });
 
+      // The held-completions summary opens the Inbox and names no thread.
+      const summary = buildPushAlert({
+        source: "held-summary",
+        hostId,
+        computerLabel: "Studio Mac",
+        count: 7,
+        collapseId,
+        sequence: 5,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (summary.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId },
+          title: summary.alert.title,
+          body: summary.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "held-summary",
+        title: "More threads finished",
+        body: "7 more · On Studio Mac",
+        deepLink: "octant://inbox",
+        category: "",
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId, threadId },
+          title: "More threads finished",
+          body: "7 more · On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
+
       // Waiting and completed alerts offer Reply, a failure offers nothing, and
       // the phone knows an alert is about the thread already on screen.
       const categoryOf = (kind: string) =>

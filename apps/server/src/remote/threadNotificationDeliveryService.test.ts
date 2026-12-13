@@ -12,7 +12,8 @@ import type {
   WorkRequestFrame,
   WorkTurnUpdated,
 } from "@octant/contracts";
-import { REMOTE_PUSH_RATE_LIMIT } from "@octant/domain/push-notification-policy";
+import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliverySendResult } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { Journal } from "../persistence/journal";
@@ -377,19 +378,95 @@ describe("ordinary-thread notifications", () => {
   it("holds back a device's notifications past the rate limit and journals each one it held", async () => {
     const { register, service, transport, receipts } = host();
     register(phone);
-    const sent = REMOTE_PUSH_RATE_LIMIT.maximum + 2;
+    const sent = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 2;
     for (let index = 0; index < sent; index += 1) {
       service.onCommittedAppend(
         facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
       );
     }
     await vi.waitFor(() => expect(receipts()).toHaveLength(sent));
-    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMIT.maximum);
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum);
     expect(receipts().map((receipt) => receipt.outcome)).toEqual([
-      ...Array.from({ length: REMOTE_PUSH_RATE_LIMIT.maximum }, () => "delivered"),
+      ...Array.from({ length: REMOTE_PUSH_RATE_LIMITS.normal.maximum }, () => "delivered"),
       "rate-limited",
       "rate-limited",
     ]);
+  });
+
+  it("still sends an approval after six completions went out in the same minute", async () => {
+    const { register, service, transport, receipts } = host();
+    register(phone);
+    const completions = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1;
+    for (let index = 0; index < completions; index += 1) {
+      service.onCommittedAppend(
+        facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
+      );
+    }
+    service.onCommittedAppend(facts.codeApproval());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(completions + 1));
+    expect(
+      receipts()
+        .map((receipt) => [receipt.kind, receipt.outcome])
+        .at(-1),
+    ).toEqual(["approval-needed", "delivered"]);
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1);
+  });
+
+  it("sends the completions it held back as one More threads finished summary with their count once the minute passes", async () => {
+    let at = Date.parse(now);
+    const scheduled: Array<{ readonly run: () => void; readonly delayMs: number }> = [];
+    const { register, service, transport, connection } = host({
+      clock: () => new Date(at).toISOString(),
+      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+    });
+    register(phone);
+    const total = REMOTE_PUSH_RATE_LIMITS.normal.maximum + 3;
+    for (let index = 0; index < total; index += 1) {
+      service.onCommittedAppend(
+        facts.chatCompleted(`a0000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`),
+      );
+    }
+    await vi.waitFor(() => expect(scheduled).toHaveLength(1));
+    expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum);
+
+    at += scheduled[0]?.delayMs ?? 0;
+    scheduled[0]?.run();
+    await vi.waitFor(() =>
+      expect(transport?.sent).toHaveLength(REMOTE_PUSH_RATE_LIMITS.normal.maximum + 1),
+    );
+    expect(transport?.sent.at(-1)?.message).toMatchObject({
+      type: "alert",
+      alert: {
+        kind: "held-summary",
+        title: "More threads finished",
+        body: "3 more · On Studio Mac",
+      },
+    });
+    const summaryReceipts = (
+      connection
+        .prepare(
+          "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-summary-delivery-recorded@1'",
+        )
+        .all() as ReadonlyArray<{ readonly payload_json: string }>
+    ).map((row) => JSON.parse(row.payload_json) as Record<string, unknown>);
+    expect(summaryReceipts).toMatchObject([
+      { deviceId: phone, heldCount: 3, outcome: "delivered" },
+    ]);
+    expect(scheduled).toHaveLength(1);
+  });
+
+  it("spends one window per device on thread and automation alerts together", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const { register, service, transport, receipts } = host({ rateWindows });
+    register(phone);
+    // Automation alerts spend the same window the thread alerts do.
+    for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1) {
+      rateWindows.admit(`${hostId}\0${phone}`, "completion", Date.parse(now));
+    }
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(1));
+    expect(receipts()[0]?.outcome).toBe("rate-limited");
+    expect(transport?.sent).toHaveLength(0);
   });
 
   it("sends each phone only the kinds it asked for, and thread/project names only to a phone that opted in", async () => {

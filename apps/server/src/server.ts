@@ -2590,6 +2590,7 @@ export function startOctantServer(
       pushComputerLabel,
       pushDeliveryTransport,
       pushNotificationTokenStore,
+      pushRateWindows,
       pushReceivingDevicesSlot,
       pushSenderRoutes,
       pushSenderService,
@@ -2689,6 +2690,7 @@ export function startOctantServer(
         pushComputerLabel,
         pushDeliveryTransport,
         pushNotificationTokenStore,
+        pushRateWindows,
         pushReceivingDevicesSlot,
         workThreadProjection,
       });

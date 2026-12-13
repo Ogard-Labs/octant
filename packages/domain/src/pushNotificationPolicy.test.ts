@@ -16,11 +16,13 @@ import {
   isLiveStatusRowOutOfDate,
   liveStatusStateFingerprint,
   recheckHubPushMessage,
-  REMOTE_PUSH_RATE_LIMIT,
+  REMOTE_PUSH_RATE_LIMITS,
+  remotePushRateBucket,
   remotePushDedupeKey,
   remotePushPreferenceAllows,
   remotePushUrgency,
   remotePushWantsNewDevices,
+  type RemotePushRateState,
 } from "./pushNotificationPolicy";
 import {
   admitAutomationNotification,
@@ -504,23 +506,90 @@ describe("remote push delivery policy", () => {
     expect(key).not.toBe(remotePushDedupeKey({ threadId, kind: "failure", runId: "run-1" }));
   });
 
-  it("refuses a device's sends beyond the limit inside the window and admits again once it passes", () => {
-    let recent: ReadonlyArray<number> = [];
+  it("refuses a device's completions beyond the limit inside the window and admits again once it passes", () => {
+    let recent: RemotePushRateState = { urgent: [], normal: [] };
     const start = 1_000_000;
-    for (let index = 0; index < REMOTE_PUSH_RATE_LIMIT.maximum; index += 1) {
-      const admitted = admitRemotePushByRate({ recent, now: start + index });
+    const { maximum, windowMs } = REMOTE_PUSH_RATE_LIMITS.normal;
+    for (let index = 0; index < maximum; index += 1) {
+      const admitted = admitRemotePushByRate({ recent, kind: "completion", now: start + index });
       expect(admitted.kind).toBe("admit");
       recent = admitted.recent;
     }
-    const refused = admitRemotePushByRate({ recent, now: start + 10 });
+    const refused = admitRemotePushByRate({ recent, kind: "completion", now: start + 10 });
     expect(refused.kind).toBe("rate-limited");
-    expect(refused.recent).toHaveLength(REMOTE_PUSH_RATE_LIMIT.maximum);
+    expect(refused.recent.normal).toHaveLength(maximum);
     const later = admitRemotePushByRate({
       recent: refused.recent,
-      now: start + REMOTE_PUSH_RATE_LIMIT.windowMs + REMOTE_PUSH_RATE_LIMIT.maximum,
+      kind: "completion",
+      now: start + windowMs + maximum,
     });
     expect(later.kind).toBe("admit");
-    expect(later.recent).toHaveLength(1);
+    expect(later.recent.normal).toHaveLength(1);
+  });
+
+  it("still admits an approval-needed alert after six completions in the same minute", () => {
+    let recent: RemotePushRateState = { urgent: [], normal: [] };
+    const start = 1_000_000;
+    for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1) {
+      recent = admitRemotePushByRate({ recent, kind: "completion", now: start + index }).recent;
+    }
+    expect(admitRemotePushByRate({ recent, kind: "completion", now: start + 20 }).kind).toBe(
+      "rate-limited",
+    );
+    const approval = admitRemotePushByRate({ recent, kind: "approval-needed", now: start + 20 });
+    expect(approval.kind).toBe("admit");
+    expect(admitRemotePushByRate({ recent, kind: "waiting", now: start + 20 }).kind).toBe("admit");
+  });
+
+  it("never admits more than twelve alerts to one device in any sixty seconds", () => {
+    let recent: RemotePushRateState = { urgent: [], normal: [] };
+    const start = 1_000_000;
+    let admitted = 0;
+    for (let index = 0; index < 40; index += 1) {
+      const kind = index % 2 === 0 ? "approval-needed" : "failure";
+      const result = admitRemotePushByRate({ recent, kind, now: start + index });
+      recent = result.recent;
+      if (result.kind === "admit") admitted += 1;
+    }
+    expect(admitted).toBe(REMOTE_PUSH_RATE_LIMITS.device.maximum);
+    expect(recent.urgent.length + recent.normal.length).toBe(
+      REMOTE_PUSH_RATE_LIMITS.device.maximum,
+    );
+  });
+
+  it("budgets only approval-needed and waiting alerts as urgent", () => {
+    expect(remotePushRateBucket("approval-needed")).toBe("urgent");
+    expect(remotePushRateBucket("waiting")).toBe("urgent");
+    for (const kind of ["completion", "failure", "move-waiting", "device-joined"] as const) {
+      expect(remotePushRateBucket(kind)).toBe("normal");
+    }
+  });
+
+  it("builds the summary of held completions from the closed word, a count and the computer name", () => {
+    const summary = buildPushAlert({
+      source: "held-summary",
+      hostId,
+      computerLabel: "Studio Mac",
+      count: 7,
+      collapseId,
+      sequence: 4,
+      occurredAt,
+      heldSecrets: readyEmpty,
+    });
+    expect(summary).toEqual({
+      type: "alert",
+      alert: {
+        version: 2,
+        kind: "held-summary",
+        hostId,
+        title: "More threads finished",
+        body: "7 more · On Studio Mac",
+        collapseId,
+        urgency: "normal",
+        sequence: 4,
+        occurredAt,
+      },
+    });
   });
 
   it("sends what waits on the person at high urgency and the rest at normal", () => {

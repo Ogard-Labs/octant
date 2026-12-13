@@ -27,19 +27,21 @@ import { Option, Schema } from "effect";
 import {
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
+  decodeRemotePushSummaryDeliveryRecordedV1,
   decodeRemotePushTestDeliveryRecordedV1,
+  REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
   type RemotePushTestResultV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
   type OctantMode,
+  type RemotePushAlertKind,
   type RemotePushDeliveryOutcome,
   type RemotePushNotificationKind,
   type StableHostId,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  admitRemotePushByRate,
   buildPushAlert,
   remotePushDedupeKey,
   remotePushPreferenceAllows,
@@ -49,6 +51,7 @@ import {
 } from "@octant/domain/push-notification-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import type { Journal } from "../persistence/journal";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushNotificationTokenStore, PushTokenRecord } from "./pushNotificationTokenStore";
 
 /** Each notification to one device is one aggregate holding its one receipt. */
@@ -80,6 +83,14 @@ export interface ThreadNotificationDeliveryOptions {
   readonly hostActorId: string;
   /** Told a fixed sentence when delivery fails; never content, a token, or a secret. */
   readonly onError?: (message: string) => void;
+  /**
+   * Each device's send windows, shared with automation alerts so one device
+   * has one budget however its alerts arise. A host that sends nothing else
+   * gets its own.
+   */
+  readonly rateWindows?: RemotePushRateWindows;
+  /** Runs the held-completions summary later; a timer that never keeps the host alive by default. */
+  readonly schedule?: (run: () => void, delayMs: number) => void;
 }
 
 interface ThreadNotificationFact {
@@ -108,6 +119,8 @@ interface DeliveryResult {
 /** One notification for one device, whatever it is about. */
 interface Delivery {
   readonly destination: PushTokenRecord;
+  /** Which budget it spends, and whether a refusal is counted for the summary. */
+  readonly kind: RemotePushAlertKind;
   readonly receiptId: string;
   readonly collapseOn: string;
   readonly buildMessage: (input: {
@@ -328,8 +341,8 @@ export class ThreadNotificationDeliveryService {
   readonly #uuid: () => string;
   readonly #hostActorId: string;
   readonly #onError: ((message: string) => void) | undefined;
-  /** Each device's recent send times, for its rate limit. */
-  readonly #recentSends = new Map<string, ReadonlyArray<number>>();
+  readonly #rateWindows: RemotePushRateWindows;
+  readonly #schedule: (run: () => void, delayMs: number) => void;
   readonly #lastTestAt = new Map<string, number>();
   /** Notifications go out one at a time, in commit order. */
   #queue: Promise<void> = Promise.resolve();
@@ -347,6 +360,14 @@ export class ThreadNotificationDeliveryService {
     this.#uuid = options.uuid;
     this.#hostActorId = options.hostActorId;
     this.#onError = options.onError;
+    this.#rateWindows = options.rateWindows ?? new RemotePushRateWindows();
+    this.#schedule =
+      options.schedule ??
+      ((run, delayMs) => {
+        setTimeout(run, delayMs).unref();
+      });
+    // The first completion a device's budget turns away starts one summary for it.
+    this.#rateWindows.onFirstHold((deviceKey) => this.#scheduleSummary(deviceKey));
   }
 
   /** The single entry point `journal.subscribeCommitted` feeds. */
@@ -393,6 +414,7 @@ export class ThreadNotificationDeliveryService {
       if (!remotePushWantsNewDevices(destination.preferences)) continue;
       await this.#deliver({
         destination,
+        kind: "device-joined",
         receiptId: receiptAggregateId(destination, `device-joined:${fact.alertId}`),
         collapseOn: `device-joined:${fact.alertId}`,
         buildMessage: ({ collapseId, sequence, occurredAt, heldSecrets }) =>
@@ -441,6 +463,7 @@ export class ThreadNotificationDeliveryService {
     if (!remotePushPreferenceAllows(destination.preferences, observed.kind)) return;
     await this.#deliver({
       destination,
+      kind: observed.kind,
       receiptId: receiptAggregateId(destination, remotePushDedupeKey(observed)),
       collapseOn: observed.threadId,
       buildMessage: ({ collapseId, sequence, occurredAt, heldSecrets }) =>
@@ -603,12 +626,11 @@ export class ThreadNotificationDeliveryService {
 
     const recordedAt = this.#clock();
     const deviceKey = `${destination.hostId}\0${destination.deviceId}`;
-    const rate = admitRemotePushByRate({
-      recent: this.#recentSends.get(deviceKey) ?? [],
-      now: Date.parse(recordedAt),
-    });
-    this.#recentSends.set(deviceKey, rate.recent);
-    if (rate.kind === "rate-limited") {
+    // A completion or failure over its budget is counted by the windows and
+    // told later as one summary; an approval or waiting alert has its own budget.
+    if (
+      this.#rateWindows.admit(deviceKey, delivery.kind, Date.parse(recordedAt)) === "rate-limited"
+    ) {
       this.#receipt(delivery, { outcome: "rate-limited" });
       return;
     }
@@ -661,6 +683,122 @@ export class ThreadNotificationDeliveryService {
             : "transport-error",
         });
         return;
+    }
+  }
+
+  #scheduleSummary(deviceKey: string): void {
+    const now = Date.parse(this.#clock());
+    const delayMs = Math.max(0, this.#rateWindows.nextNormalSlotAt(deviceKey, now) - now);
+    this.#schedule(() => {
+      this.#queue = this.#queue
+        .then(() => this.#sendSummary(deviceKey))
+        .catch(() => this.#report("A held-notifications summary stopped on an unexpected error."));
+    }, delayMs);
+  }
+
+  /**
+   * Once a device's window frees, the completions and failures it held back
+   * arrive as one alert with their count, so a burst is never silently lost.
+   */
+  async #sendSummary(deviceKey: string): Promise<void> {
+    if (this.#rateWindows.heldCount(deviceKey) === 0) return;
+    const listed = this.#registrations
+      .listDestinations()
+      .find((entry) => `${entry.hostId}\0${entry.deviceId}` === deviceKey);
+    const destination = listed === undefined ? undefined : this.#current(listed);
+    if (destination === undefined || this.#transport.providerDelivery() !== "available") {
+      this.#rateWindows.takeHeld(deviceKey);
+      return;
+    }
+    const recordedAt = this.#clock();
+    if (!this.#rateWindows.wouldAdmit(deviceKey, "held-summary", Date.parse(recordedAt))) {
+      this.#scheduleSummary(deviceKey);
+      return;
+    }
+    this.#rateWindows.admit(deviceKey, "held-summary", Date.parse(recordedAt));
+    const count = this.#rateWindows.takeHeld(deviceKey);
+    let heldSecrets: HeldSecretSnapshot;
+    try {
+      heldSecrets = await this.#readHeldSecrets();
+    } catch {
+      heldSecrets = { status: "unavailable" };
+    }
+    this.#sequence += 1;
+    const message = buildPushAlert({
+      source: "held-summary",
+      hostId: destination.hostId as StableHostId,
+      computerLabel: this.#computerLabel(),
+      count,
+      collapseId: derivePushCollapseId(destination.collapseKey, "held-summary"),
+      sequence: this.#sequence,
+      occurredAt: recordedAt as UtcTimestamp,
+      heldSecrets,
+    });
+    let sent: Awaited<ReturnType<PushDeliveryTransport["send"]>>;
+    try {
+      sent = await this.#transport.send({
+        destination: {
+          deviceId: destination.deviceId,
+          platform: destination.platform,
+          token: destination.token,
+        },
+        message,
+      });
+    } catch {
+      this.#report("A held-notifications summary failed in the push transport.");
+      sent = { kind: "failed", retryable: false, category: "transport-error" };
+    }
+    let outcome: RemotePushDeliveryOutcome;
+    let failureCategory: string | undefined;
+    switch (sent.kind) {
+      case "delivered":
+        outcome = "delivered";
+        break;
+      case "destination-gone":
+        this.#clearGone(destination);
+        outcome = "destination-gone";
+        break;
+      case "failed":
+        outcome = "failed";
+        failureCategory = FAILURE_CATEGORY.test(sent.category) ? sent.category : "transport-error";
+        break;
+    }
+    this.#recordSummary(destination, count, outcome, failureCategory);
+  }
+
+  #recordSummary(
+    destination: PushTokenRecord,
+    heldCount: number,
+    outcome: RemotePushDeliveryOutcome,
+    failureCategory: string | undefined,
+  ): void {
+    const occurredAt = this.#clock();
+    try {
+      const eventId = this.#uuid();
+      this.#journal.append({
+        aggregate: { aggregateType: PUSH_DELIVERY_AGGREGATE, aggregateId: eventId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId,
+            eventName: REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES.recorded,
+            eventVersion: 1,
+            correlationId: eventId,
+            actor: { kind: "system", actorId: this.#hostActorId },
+            occurredAt,
+            payload: decodeRemotePushSummaryDeliveryRecordedV1({
+              hostId: destination.hostId,
+              deviceId: destination.deviceId,
+              heldCount,
+              outcome,
+              ...(failureCategory === undefined ? {} : { failureCategory }),
+              recordedAt: occurredAt,
+            }),
+          },
+        ],
+      });
+    } catch {
+      this.#report("A held-notifications summary receipt could not be journaled.");
     }
   }
 

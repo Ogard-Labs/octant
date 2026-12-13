@@ -36,6 +36,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushComputerLabel"
     | "pushDeliveryTransport"
     | "pushNotificationTokenStore"
+    | "pushRateWindows"
     | "pushReceivingDevicesSlot"
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
@@ -69,6 +70,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,
+    pushRateWindows,
     pushReceivingDevicesSlot,
     workThreadProjection,
   } = deps;
@@ -494,6 +496,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       journal: persistence.journal,
       registrations: pushNotificationTokenStore,
       transport: pushDeliveryTransport,
+      rateWindows: pushRateWindows,
       hasStanding: hasPushStanding,
       readThread,
       computerLabel: pushComputerLabel,
