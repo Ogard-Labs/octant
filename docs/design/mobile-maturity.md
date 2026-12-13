@@ -93,7 +93,12 @@ These rules hold for every phase and are not reopened by any slice:
   rather than on the phone.
 - A notification is awareness, never authority. It carries no action that
   approves, denies, sends, or mutates; opening it lands on the thread, where the
-  ordinary authenticated session and biometric gate apply.
+  ordinary authenticated session and biometric gate apply. Its two actions only
+  open (maintainer decision, 2026-12-13): **Review** on an approval opens the
+  thread scrolled to its card, and **Reply** on a waiting or completed alert
+  opens it with the composer focused, both after unlock. Nothing is approved or
+  sent from the notification, and scrolling to a card never changes the card's
+  surface or its answered state.
 - Revoking a device on the host ends its sessions, streams, and notifications
   together. Disconnected or stale hosts present read-only, and the phone holds
   nothing to do later, including through a notification path, with one
@@ -374,6 +379,10 @@ its acceptance.
   preferences. Preferences are per device and per kind: approval needed,
   waiting, failed, completed, opt-in "Show thread names" (off by default), and
   "New devices" (on by default).
+- Pairing ends with an optional notifications step for that computer: it offers
+  to turn notifications on, or says plainly what is missing (off on the
+  computer, or no Apple or Google key stored). The step is skipped where the
+  build has no push, and Continue skips it.
 - Disabling on the phone clears the registration on every host it can reach,
   clears delivered notifications, and marks the computer forgotten locally; a
   host it cannot reach drops the registration on its next delivery failure
@@ -452,6 +461,14 @@ accepts no other type.
   one in thirty seconds. It is not part of the thread kinds the Inbox reads, so
   an older phone's deliveries list still decodes; an older phone that receives
   one shows its generic placeholder.
+- **Category.** The host adds one closed `category` to an alert and changes
+  nothing else in the payload: `review` on `approval-needed`, `reply` on
+  `waiting` and `completion`, none on the rest (APNs `aps.category`, FCM data
+  `category`). The phone ignores a category it does not know, and it sets the
+  action from the checked kind rather than from the payload, so a placeholder
+  for a computer the phone forgot offers none. Both actions only open the thread
+  with `?focus=card` or `?focus=composer` on its link; "A notification is
+  awareness, never authority" is unchanged.
 - **Never sent.** Prompts, transcript text, diffs, file paths, tool arguments,
   private addresses, and secrets never enter the builder.
 - **Host-side secret check.** Before shortening or sending, every free-text
@@ -557,6 +574,10 @@ hands checked v2 messages to its hub:
   without `GOOGLE_SERVICES_JSON`, in Expo Go, and on web). A build without push
   names the reason (made without notifications, the Simulator, or no Firebase
   project) and what to install, never only "unavailable".
+- An alert about the thread already on screen is listed without a banner or
+  sound when it reports a completion or a failure; an approval or waiting alert
+  about it still shows a banner. The screen tells the module which thread is
+  open (`setForegroundThread`), and Android posts nothing in that case.
 - Turning notifications on asks the system for permission, takes the platform
   token, checks `GET /api/remote/auth/push-token`, and registers the platform
   token directly with the computer (`version: 2`, with `threadTitles: false` by

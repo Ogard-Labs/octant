@@ -24,6 +24,8 @@ export interface OctantPushNativeModule {
   readonly allowHost?: (hostId: string) => Promise<unknown>;
   /** Answers `true` once delivered notifications, Live Activities, and widget rows are cleared and the host is forgotten. */
   readonly forgetHost: (hostId: string) => Promise<unknown>;
+  /** Names the thread on screen so its completions are listed without a banner; empty strings clear it. */
+  readonly setForegroundThread?: (hostId: string, threadId: string) => Promise<unknown>;
   readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<unknown>;
   readonly endLiveStatus?: (hostId: string) => Promise<unknown>;
   readonly writeWidgetSnapshot?: (snapshotJson: string) => Promise<unknown>;
@@ -142,6 +144,14 @@ export function createNativeNotificationPermissionPort(
       if (native === null) return;
       if ((await native.forgetHost(hostId)) !== true) {
         throw new Error("The phone could not clear notifications for this computer.");
+      }
+    },
+    async setForegroundThread(hostId, threadId) {
+      if (native === null || native.setForegroundThread === undefined) return;
+      try {
+        await native.setForegroundThread(hostId ?? "", threadId ?? "");
+      } catch {
+        // A banner for the open thread is a nuisance, never a failure.
       }
     },
     async updateLiveStatus(hostId, payloadJson) {

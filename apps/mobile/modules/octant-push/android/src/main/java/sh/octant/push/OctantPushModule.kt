@@ -31,6 +31,13 @@ class OctantPushModule : Module() {
       if (FirebaseApp.getApps(context).isEmpty()) "no-firebase" else "unknown"
     }
 
+    // The thread on screen, so a completion about it posts no heads-up.
+    // Empty strings clear it.
+    AsyncFunction("setForegroundThread") { hostId: String, threadId: String ->
+      OctantMessagingService.setForegroundThread(hostId, threadId)
+      true
+    }
+
     // Ongoing notifications work on Android even when push credentials are absent.
     Function("isLiveStatusSupported") { true }
 

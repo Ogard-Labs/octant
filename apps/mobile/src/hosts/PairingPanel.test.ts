@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceKeyStore, RemoteSessionBridge } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileHostRegistry } from "./HostRegistry";
-import { PairingPanel } from "./PairingPanel";
+import { PairedNotificationsStep, PairingPanel } from "./PairingPanel";
 
 const system = vi.hoisted(() => ({
   openSettings: vi.fn(async () => undefined),
@@ -148,5 +148,37 @@ describe("the camera sheet", () => {
     await press(host, "mobile-pairing-scanner-settings");
     expect(system.openSettings).toHaveBeenCalledTimes(1);
     expect(find(host, "mobile-pairing-scanner-paste")).not.toBeNull();
+  });
+});
+
+describe("the notifications step right after pairing", () => {
+  it("offers the computer's notification choice and carries on only when the person does", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const done = vi.fn();
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(PairedNotificationsStep, {
+            label: "Studio Mac",
+            onDone: done,
+            children: createElement(
+              "span",
+              { "data-testid": "step-content" },
+              "Turn on notifications",
+            ),
+          }),
+        ),
+      ),
+    );
+    expect(find(host, "mobile-pairing-notifications")?.textContent).toContain("Studio Mac");
+    expect(find(host, "step-content")?.textContent).toBe("Turn on notifications");
+    expect(done).not.toHaveBeenCalled();
+    await press(host, "mobile-pairing-notifications-continue");
+    expect(done).toHaveBeenCalledTimes(1);
   });
 });

@@ -10,6 +10,7 @@ import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
   consumeMobileShareSignal,
+  noteThreadFocusFromLink,
   type MobileDeepLinkCaptureState,
 } from "./mobileDeepLinkCaptureState";
 
@@ -27,6 +28,7 @@ export function MobileDeepLinkCapture(props: {
   const [state, setState] = useState<MobileDeepLinkCaptureState>({});
   const openUrl = useCallback((url: string | null | undefined) => {
     if (url === null || url === undefined) return;
+    noteThreadFocusFromLink(url);
     setState((current) => captureMobileDeepLink(current, url));
   }, []);
 

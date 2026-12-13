@@ -31,9 +31,10 @@ describe("mobile deep links", () => {
       ...base,
       focus: "card",
     });
-    expect(parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=composer`)).toEqual(
-      { ...base, focus: "composer" },
-    );
+    expect(parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=composer`)).toEqual({
+      ...base,
+      focus: "composer",
+    });
     expect(buildMobileThreadDeepLink({ ...base, focus: "card" })).toBe(
       `${buildMobileThreadDeepLink(base)}?focus=card`,
     );

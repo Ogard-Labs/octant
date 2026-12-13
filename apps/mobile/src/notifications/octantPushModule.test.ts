@@ -173,3 +173,19 @@ describe("why the phone reports push unavailable", () => {
     expect(reasonOf("simulator", true)).toBeUndefined();
   });
 });
+
+describe("telling the push module which thread is on screen", () => {
+  it("passes the open thread to the module and clears it, and tolerates an older module", async () => {
+    const setForegroundThread = vi.fn(async () => true);
+    const port = createNativeNotificationPermissionPort(native({ setForegroundThread }), {
+      platform: "ios",
+    });
+    await port.setForegroundThread?.("host", "thread");
+    await port.setForegroundThread?.(null, null);
+    expect(setForegroundThread).toHaveBeenNthCalledWith(1, "host", "thread");
+    expect(setForegroundThread).toHaveBeenNthCalledWith(2, "", "");
+
+    const older = createNativeNotificationPermissionPort(native(), { platform: "ios" });
+    await expect(older.setForegroundThread?.("host", "thread")).resolves.toBeUndefined();
+  });
+});

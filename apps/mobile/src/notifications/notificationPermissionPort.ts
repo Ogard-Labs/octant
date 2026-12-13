@@ -36,6 +36,12 @@ export interface MobileNotificationPermissionPort {
    * notifications are turned off.
    */
   readonly forgetHost: (hostId: string) => Promise<void>;
+  /**
+   * Tells the module which thread is on screen (null clears it), so a
+   * completion or failure about it is listed without a banner or sound. An
+   * approval or waiting alert about it still shows a banner.
+   */
+  readonly setForegroundThread?: (hostId: string | null, threadId: string | null) => Promise<void>;
   /** Starts or updates the per-computer Live Activity (iOS) or ongoing notification (Android). */
   readonly updateLiveStatus?: (hostId: string, payloadJson: string) => Promise<boolean>;
   /** Ends the per-computer Live Activity (iOS) or cancels the ongoing notification (Android). */
@@ -70,6 +76,7 @@ export function createUnavailableNotificationPermissionPort(
     },
     async allowHost() {},
     async forgetHost() {},
+    async setForegroundThread() {},
     async updateLiveStatus() {
       return false;
     },
