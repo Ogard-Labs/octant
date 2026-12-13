@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChildProcess, type spawn } from "node:child_process";
+import { PassThrough } from "node:stream";
 import {
   decodeDesktopAgentWorkSnapshot,
   type DesktopAgentWorkSnapshot,
@@ -388,6 +390,36 @@ describe("the keep-awake inhibitor command", () => {
     });
     await expect(inhibitor.acquire(() => undefined)).resolves.toBeUndefined();
   });
+
+  it.each([true, false])(
+    "allows a cold PowerShell start but releases a silent child (ready %s)",
+    async (ready) => {
+      vi.useFakeTimers();
+      try {
+        const child = new ChildProcess();
+        const stdout = new PassThrough();
+        const kill = vi.fn();
+        Object.assign(child, { stdout, kill, pid: 42 });
+        const acquire = createProcessKeepAwakeInhibitor(
+          keepAwakeInhibitorCommand("win32", 4242, windowsEnvironment, false),
+          (() => child) as typeof spawn,
+        ).acquire(vi.fn());
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(kill).not.toHaveBeenCalled();
+        if (ready) stdout.write("held\n");
+        await vi.advanceTimersByTimeAsync(14_000);
+        const hold = await acquire;
+        if (ready) {
+          expect(hold?.pid).toBe(42);
+          expect(kill).not.toHaveBeenCalled();
+          hold?.release();
+        } else expect(hold).toBeUndefined();
+        expect(kill).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it.runIf(process.platform !== "win32")(
     "reports what a refused hold printed, so the refusal can be diagnosed",
