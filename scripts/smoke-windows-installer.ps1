@@ -41,8 +41,8 @@ if (-not $octantText.Contains('level="asInvoker"')) { throw 'The installer manif
 if ($octantText.Contains('level="requireAdministrator"') -or $octantText.Contains('level="highestAvailable"')) { throw 'The installer asks for elevation' }
 Write-Evidence @{ installerRunsAsInvoker = $true }
 
-function Invoke-OctantInstaller([string[]]$Arguments, [int]$TimeoutSeconds) {
-  $process = Start-Process -FilePath $octantInstaller -ArgumentList $Arguments -PassThru
+function Invoke-OctantInstaller([string[]]$Arguments, [int]$TimeoutSeconds, [string]$Program = $octantInstaller) {
+  $process = Start-Process -FilePath $Program -ArgumentList $Arguments -PassThru
   if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
     $process.Kill()
     throw 'The installer exceeded its deadline'
@@ -141,6 +141,20 @@ try {
     Set-Content -LiteralPath $sentinel -Value 'data the uninstaller must keep'
     $octantSentinels += $sentinel
   }
+
+  # Hold the shortcut without delete sharing. Run in place, as an update
+  # does, so the exit code comes from the actual uninstaller, not its stub.
+  $shortcutReader = [IO.File]::Open($octantShortcut, 'Open', 'Read', 'Read')
+  try {
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    $code = Invoke-OctantInstaller @('/S', "_?=$octantInstall") 90 $octantUninstaller
+    if ($code -ne 3) { throw "Uninstall with the shortcut in use exited $code, expected busy" }
+    if ($elapsed.Elapsed.TotalSeconds -lt 8) { throw 'The uninstaller did not wait for the shortcut' }
+  } finally {
+    $shortcutReader.Dispose()
+  }
+  Assert-Installed
+  Write-Evidence @{ uninstallWithBusyShortcutRefused = $true }
 
   Start-Process -FilePath $octantUninstaller -ArgumentList @('/S') -Wait
   # The uninstaller copies itself out of the folder and runs from there.

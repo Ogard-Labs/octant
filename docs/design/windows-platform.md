@@ -358,10 +358,13 @@ refuse by name on Windows.
   only while they still name this copy's program; it refuses to act from
   anywhere but the fixed location. An install or uninstall waits up to a
   minute for the installed program to stop running (a window or a host), then
-  refuses and changes nothing. Installing over an existing copy first runs
-  that copy's own uninstaller in update mode, which keeps the Start menu and
-  Apps list entries. A package path containing `$`, a quote, a control
-  character, or one that would pass 259 characters under the longest
+  refuses and changes nothing. On uninstall, if Windows holds the Start menu
+  shortcut open, Octant retries for up to ten seconds before removing any
+  installed files. If removal still fails, Octant leaves the application and
+  its Apps entry in place so the person can retry. Installing over an existing
+  copy first runs that copy's own uninstaller in update mode, which keeps the
+  Start menu and Apps list entries. A package path containing `$`, a quote,
+  a control character, or one that would pass 259 characters under the longest
   possible user profile refuses the build. NSIS 3.11 is fetched per job and
   pinned by SHA-256, because the hosted Windows images carry none.
 - **Signing.** Every Windows program in a release is signed with Authenticode
@@ -416,16 +419,17 @@ refuse by name on Windows.
   not been exercised on a person's machine. Installers carry NSIS's default
   icon.
 - **Evidence.** The hand-off's refusals, the file lists, the build commands
-  and the signing decisions are pure tests on Linux CI. The `Windows
-installer` workflow builds the package and both installer builds unsigned on
-  `windows-2025`, refuses that installer through the real signature check,
+  and the signing decisions are pure tests on Linux CI. The
+  `Windows desktop package` workflow builds both unsigned installer stages
+  on `windows-2025`, refuses that installer through the real signature check,
   installs it silently for the runner's user, starts the installed app (with
   a user-owned token, since the runner's elevated token is refused by the
   native profile) until it shows a window and creates its host profile,
   refuses an install while the installed program runs, installs over the
-  stopped copy, and uninstalls, keeping a file the person added and the data
-  folders. Signing runs only in a release run with the Azure federation
-  configured.
+  stopped copy and checks that a locked shortcut leaves the installation
+  intact. After the lock is released, uninstall keeps a file the person
+  added and the data folders. Signing runs only in a release run with the
+  Azure federation configured.
 
 ## Native Windows owner, profile, and credential storage
 
