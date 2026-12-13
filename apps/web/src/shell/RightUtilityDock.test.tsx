@@ -398,7 +398,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       expect(onCloseTab).toHaveBeenCalledWith("environment");
       expect(onClose).not.toHaveBeenCalled();
       await waitFor(() =>
-        expect(screen.getByRole("dialog")).toContainElement(document.activeElement),
+        expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
       );
       expect(within(screen.getByRole("dialog")).getByLabelText("Find file")).toBe(search);
       expect(search).toHaveValue("Thread.tsx");
