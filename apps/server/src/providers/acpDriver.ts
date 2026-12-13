@@ -75,6 +75,7 @@ import {
   finishAcpUsageTurn,
   observeAcpUsage,
   observeAcpUsageUpdate,
+  observeAcpContext,
   observedAcpUsageTurn,
   type AcpReportedUsageState,
   type AcpUsageState,
@@ -2742,9 +2743,18 @@ function makeConnection(
                 // Google Antigravity sends a finished turn's usage and trailing
                 // chunks after its prompt answered; closing on them threw away
                 // the warm process it keeps open precisely to avoid a cold
-                // launch. Its updates are dropped while parked; a request,
-                // which needs an answer no turn is there to give, still closes.
+                // launch. Keep only its latest context reading for compaction.
+                // A request still closes it because no turn can answer.
                 const removeNotification = client.onNotification((message) => {
+                  if (
+                    profile.kind === "antigravity" &&
+                    runtime?.reported &&
+                    message.params.sessionId === source.sessionId &&
+                    message.params.update.sessionUpdate === "usage_update"
+                  ) {
+                    observeAcpContext(runtime.reported, message.params.update);
+                    return;
+                  }
                   // Vibe finishes title generation after the turn. It may deliver
                   // the title while the checkpoint is on screen.
                   if (

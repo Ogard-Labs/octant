@@ -496,6 +496,69 @@ describe("Google Antigravity session controls", () => {
     ]);
   });
 
+  it.each([false, true])(
+    "compacts a warm session using the latest occupancy (late update %s)",
+    async (late) => {
+      const { driver, client, post, registry } = session();
+      const acquire = { instanceId, projectRoot, mode: "code" as const };
+      const start = { sessionId, modelId, executionPolicy: "approval-gated" as const };
+      client.prompt
+        .mockImplementationOnce(async (id) => {
+          post(id, {
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact" }],
+          });
+          post(id, { sessionUpdate: "usage_update", used: 1300, size: 10000 });
+          return { stopReason: "end_turn" };
+        })
+        .mockImplementationOnce(async (id) => {
+          post(id, { sessionUpdate: "usage_update", used: 900, size: 10000 });
+          return { stopReason: "end_turn" };
+        });
+      try {
+        const cursor = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              const opened = yield* connection.start(start);
+              const events = yield* connection.subscribe;
+              const terminal = yield* Effect.forkChild(
+                Effect.promise(() => collectTerminal(events)),
+              );
+              yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+              expect((yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
+              yield* connection.stop(sessionId);
+              return opened.resumeCursor;
+            }),
+          ),
+        );
+        if (!cursor) throw new Error("Missing resume cursor");
+        if (late)
+          post("agent-session-1", { sessionUpdate: "usage_update", used: 1400, size: 10000 });
+        post("unrelated", { sessionUpdate: "usage_update", used: 2000, size: 10000 });
+        const result = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              yield* connection.resume({ ...start, resumeCursor: cursor });
+              if (!connection.compact) throw new Error("Missing compaction");
+              return yield* connection.compact({ sessionId, compactionId: "host-operation" });
+            }),
+          ),
+        );
+        expect(client.resumeSession).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: "compacted",
+          tokensBefore: late ? 1400 : 1300,
+          tokensAfter: 900,
+        });
+        expect(client.prompt).toHaveBeenLastCalledWith("agent-session-1", "/compact");
+      } finally {
+        await registry.closeAll();
+      }
+    },
+  );
+
   it.each([true, false])(
     "compacts only after observing current context occupancy (baseline %s)",
     async (baseline) => {
