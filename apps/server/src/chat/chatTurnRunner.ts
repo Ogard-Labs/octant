@@ -1,11 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  prepareQuestionFiles,
-  questionToolResult,
-  type PreparedQuestionFiles,
-} from "../harness/questionFiles";
-import { recordShieldWatcherLabels, watchToolResult } from "../providers/appManagedToolTaint";
-import type { RecordExternalContentIngestion } from "../context/inheritedExternalContentMark";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import {
   MAX_QUESTION_OPTIONS,
@@ -15,6 +7,14 @@ import {
   type Questionnaire,
   type QuestionnaireResponse,
 } from "@octant/contracts";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  prepareQuestionFiles,
+  questionToolResult,
+  type PreparedQuestionFiles,
+} from "../harness/questionFiles";
+import { recordShieldWatcherLabels, watchToolResult } from "../providers/appManagedToolTaint";
+import type { RecordExternalContentIngestion } from "../context/inheritedExternalContentMark";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { recordProviderChildObservation } from "@octant/provider-sdk/child-observations";

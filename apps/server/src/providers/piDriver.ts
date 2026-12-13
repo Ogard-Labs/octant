@@ -46,7 +46,7 @@ import {
   type PiSessionMode,
 } from "./piProcess";
 import { forkPiSession, makePiNativeSessions, piSessionLastEntryId } from "./piNativeSessions";
-import { PiRpcFailure, type PiRpcClient, type PiRpcEvent, type PiRpcResponse } from "./piRpcClient";
+import { PiRpcFailure, type PiRpcEvent, type PiRpcResponse } from "./piRpcClient";
 import { outputStopReason } from "./outputStopReason";
 import { providerApprovalCall } from "./providerApprovalCall";
 import { releaseAtLeast } from "./acpProfiles";
@@ -62,7 +62,7 @@ import {
 } from "./providerRuntimeRegistry";
 
 export interface PiClientPort {
-  readonly noteToolAttachments?: PiRpcClient["noteToolAttachments"];
+  readonly noteToolAttachments?: PiRpcConnection["rpc"]["noteToolAttachments"];
   readonly request: (
     type: string,
     fields?: Readonly<Record<string, unknown>>,
