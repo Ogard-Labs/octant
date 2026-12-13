@@ -1,6 +1,8 @@
 import type { TurnMetricsSummary } from "@octant/contracts";
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -64,4 +66,20 @@ export function ThreadStatsProvider(props: ThreadStatsProviderProps) {
 
 export function useThreadStatsScope(): ThreadStatsScopeValue {
   return useContext(ThreadStatsScopeContext);
+}
+
+// The summary is visible in Thread info. Load the per-turn figures and
+// formatting only when the person asks to inspect an individual turn.
+const TurnStatistics = lazy(async () => ({
+  default: (await import("./ThreadStatsDetail")).ThreadStatsDetail,
+}));
+
+export function ThreadStatsDetailDialog() {
+  const { detailOpen, summary, closeDetail } = useThreadStatsScope();
+  if (!detailOpen || summary === undefined) return null;
+  return (
+    <Suspense fallback={null}>
+      <TurnStatistics onClose={closeDetail} summary={summary} />
+    </Suspense>
+  );
 }

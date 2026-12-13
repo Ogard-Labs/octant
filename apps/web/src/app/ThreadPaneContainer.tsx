@@ -57,8 +57,7 @@ import {
   type RevealedThreadTurn,
   type WorkspaceViewProps,
 } from "../shell/WorkspaceView";
-import { ThreadStatsDetailDialog } from "../threadStats/ThreadStatsDetail";
-import { ThreadStatsProvider } from "../threadStats/threadStatsScope";
+import { ThreadStatsDetailDialog, ThreadStatsProvider } from "../threadStats/threadStatsScope";
 import type { useThreadTurnMetrics } from "../threadStats/useThreadTurnMetrics";
 import { OutputLimitContinueProvider } from "../transcript/outputLimitNote";
 import type { useWorkPromotionController } from "../work/useWorkPromotionController";
