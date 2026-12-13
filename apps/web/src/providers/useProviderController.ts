@@ -501,7 +501,7 @@ export function useProviderController(options: ProviderControllerOptions) {
               if (mounted.current)
                 setMessage(
                   storeFailureMessage(
-                    "The server was added but its password could not be saved.",
+                    "Octant added the account but could not save the server password.",
                     error,
                   ),
                 );

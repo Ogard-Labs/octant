@@ -269,6 +269,12 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
         /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
+    // External OpenCode runs its own server, distinct from the computer running Octant.
+    {
+      where:
+        /^providers\/(ProviderSettingsList\.tsx|useProviderController\.ts|wizard\/((AddProviderWizard|WizardConnectSteps)\.tsx|addProviderWizardModel\.ts)):/,
+      text: /\b(OpenCode|external server|server password|server URL|on that server)\b|^Server$/i,
+    },
     // Model API endpoint servers.
     {
       where:

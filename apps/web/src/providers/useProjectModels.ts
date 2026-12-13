@@ -58,7 +58,9 @@ export function useProjectModels(
   const accounts = groups
     .filter(
       ({ instance }) =>
-        instance.driverKind === "opencode" && instance.configuration.serverUrl === undefined,
+        instance.driverKind === "opencode" &&
+        instance.configuration !== undefined &&
+        instance.configuration.serverUrl === undefined,
     )
     .map(({ instance }) => String(instance.id))
     .join(",");

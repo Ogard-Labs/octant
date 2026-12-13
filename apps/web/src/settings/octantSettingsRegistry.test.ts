@@ -845,6 +845,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-api-key": "provider-api-key",
   "provider-*-key-header": "provider-authentication",
   "provider-*-base-url": "provider-base-url",
+  "provider-*-server": "provider-base-url",
   "provider-*-protocol": "provider-protocol",
   "provider-*-protocol-version": "provider-protocol",
   "provider-*-manual-model-ids": "provider-manual-model-ids",

@@ -1443,7 +1443,7 @@ function ProviderRow(props: ProviderRowProps) {
                   settingId={`provider-${props.instance.id}-server`}
                   scope="host"
                   label="External server"
-                  description="Manage sign-ins and updates on the server. To replace its password use octant provider key set with this account’s name."
+                  description="To replace the server password, run octant provider key set with this account’s name."
                 >
                   <code>{props.instance.configuration.serverUrl}</code>
                 </SettingRow>

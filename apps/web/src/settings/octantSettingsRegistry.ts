@@ -1109,7 +1109,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("provider-base-url"),
           label: "Provider base URL",
           scope: "host",
-          keywords: "provider base url address endpoint",
+          keywords: "provider base url address endpoint opencode external server password",
         },
         {
           id: settingId("provider-protocol"),
