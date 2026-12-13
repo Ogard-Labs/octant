@@ -82,7 +82,12 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const [drawnWidth, setDrawnWidth] = useState<number>();
   const surfaces = props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id);
   const inspecting = surfaces.includes("environment");
-  const sheet = props.isNarrow && !inspecting;
+  // Inspection borrows the pane, not the sheet. Close the modal but keep
+  // its tools under the same React parent, including the open file tabs.
+  // A dock already inspecting when it narrows keeps its original parent too.
+  const [hadSheet, setHadSheet] = useState(false);
+  const sheet = props.isNarrow && (!inspecting || hadSheet);
+  if (hadSheet !== (sheet && props.open)) setHadSheet(sheet && props.open);
   // Stay mounted through a resize into a narrow inspection view. A native
   // Browser cannot draw over it, and its page and the split are still there
   // when the column returns.
@@ -224,11 +229,12 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
         {props.open ? (
           <OctantDialog
             initialFocus={closeButton}
+            keepMounted
             label={
               props.resolution.kind === "closed" ? "Side panel" : props.resolution.surface.label
             }
             onClose={props.onClose}
-            open
+            open={!inspecting}
             popupId="right-utility-dock"
             {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
           >

@@ -345,8 +345,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     }
   });
 
-  it("uses empty tool space first, then lends a busy column without replacing its running page", async () => {
-    const user = userEvent.setup();
+  function threadPane() {
     const pane = document.createElement("section");
     pane.className = "workspace-pane";
     const host = document.createElement("div");
@@ -354,8 +353,63 @@ describe("RightUtilityDock beside the Environment card", () => {
     pane.append(host);
     document.body.append(pane);
     const width = vi.spyOn(pane, "getBoundingClientRect");
-    width.mockReturnValue(new DOMRect(0, 0, 900, 640));
     act(() => setEnvironmentCardHost(host));
+    return {
+      host,
+      width,
+      release: () => {
+        act(() => setEnvironmentCardHost(null));
+        pane.remove();
+      },
+    };
+  }
+
+  it("returns to the same Files view after inspecting Environment from a narrow sheet", async () => {
+    const user = userEvent.setup();
+    const { width, release } = threadPane();
+    width.mockReturnValue(new DOMRect(0, 0, 560, 640));
+    const files = dockSurface("files");
+    const onCloseTab = vi.fn();
+    const onClose = vi.fn();
+    const view = (inspect: boolean) => (
+      <RightUtilityDock
+        {...props({
+          activeTabId: "files",
+          files: <input aria-label="Find file" />,
+          isNarrow: true,
+          onClose,
+          onCloseTab,
+          resolution: { kind: "surface", surface: files },
+          tabs: inspect ? [files, environment] : [files],
+        })}
+      />
+    );
+    try {
+      const { rerender } = render(view(false));
+      const search = within(screen.getByRole("dialog")).getByLabelText("Find file");
+      await user.type(search, "Thread.tsx");
+      rerender(view(true));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(search).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onCloseTab).toHaveBeenCalledWith("environment");
+      expect(onClose).not.toHaveBeenCalled();
+      rerender(view(false));
+      await waitFor(() => expect(search).toHaveFocus());
+      expect(within(screen.getByRole("dialog")).getByLabelText("Find file")).toBe(search);
+      expect(search).toHaveValue("Thread.tsx");
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
+  });
+
+  it("uses empty tool space first, then lends a busy column without replacing its running page", async () => {
+    const user = userEvent.setup();
+    const { host, width, release } = threadPane();
+    width.mockReturnValue(new DOMRect(0, 0, 900, 640));
     const onCloseTab = vi.fn();
     const view = (tools: boolean, inspect: boolean, narrow = false) => (
       <RightUtilityDock
@@ -396,8 +450,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       expect(within(inspector()).getByRole("button", { name: "Back to thread" })).toHaveFocus();
       expect(screen.getByLabelText("Running page")).toBe(page);
     } finally {
-      act(() => setEnvironmentCardHost(null));
-      pane.remove();
+      release();
     }
   });
 
