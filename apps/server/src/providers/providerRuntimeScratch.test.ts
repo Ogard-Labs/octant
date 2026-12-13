@@ -20,6 +20,7 @@ import { PERSON_MEMORY_THREAD_UNTRACED } from "@octant/contracts/person-memory";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  keepsThreadRuntimeScratch,
   RUNTIME_SCRATCH_DIRECTORY,
   runtimeScratchFolderPath,
   ThreadRuntimeScratch,
@@ -233,6 +234,47 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
 
     expect(readdirSync(join(data, RUNTIME_SCRATCH_DIRECTORY))).toEqual([]);
     expect(readFileSync(join(elsewhere, "keep.txt"), "utf8")).toBe("keep");
+  });
+
+  it("keeps the folder of a thread in any mode that is still in the lists and leaves a trace", () => {
+    const lifecycles = new Map<string, string>([
+      ["chat:active", "active"],
+      ["work:done", "completed"],
+      ["code:interrupted", "interrupted"],
+      ["code:archived", "archived"],
+      ["work:deleting", "deleting"],
+      ["chat:deleted", "deleted"],
+      ["work:untraced", "active"],
+    ]);
+    const read = (mode: string) => (threadId: string) => {
+      const lifecycle = lifecycles.get(`${mode}:${threadId}`);
+      return lifecycle === undefined ? undefined : { lifecycle };
+    };
+    const keeps = keepsThreadRuntimeScratch({
+      readThread: { chat: read("chat"), work: read("work"), code: read("code") },
+      leavesNoTrace: (thread) => thread.threadId === "untraced",
+    });
+
+    expect(["active", "done", "interrupted"].map(keeps)).toEqual([true, true, true]);
+    expect(["archived", "deleting", "deleted", "untraced", "unknown"].map(keeps)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("keeps a folder whose thread cannot be read", () => {
+    const unreadable = () => {
+      throw new Error("The projection is unreadable.");
+    };
+    const keeps = keepsThreadRuntimeScratch({
+      readThread: { chat: unreadable, work: unreadable, code: unreadable },
+      leavesNoTrace: () => false,
+    });
+
+    expect(keeps("any")).toBe(true);
   });
 
   it("sweeps nothing before any folder exists", async () => {

@@ -135,7 +135,11 @@ import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
-import { ThreadRuntimeScratch } from "./providers/providerRuntimeScratch";
+import {
+  keepsThreadRuntimeScratch,
+  ThreadRuntimeScratch,
+  watchThreadRuntimeScratch,
+} from "./providers/providerRuntimeScratch";
 import {
   agentShellCommandRunning,
   routineTargetsScratchProject,
@@ -448,7 +452,8 @@ export function startOctantServer(
       options,
       persistence,
     });
-    // Each thread's durable folder for its runtime's own scratch.
+    // Each thread's durable folder for its runtime's own scratch, removed with
+    // the thread.
     const threadRuntimeScratch = new ThreadRuntimeScratch({
       dataDirectory: persistence.dataDirectory,
       platform: process.platform,
@@ -457,6 +462,10 @@ export function startOctantServer(
       leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
       onDiagnostic: (message) => Effect.runSync(Effect.logWarning(message)),
     });
+    const unsubscribeRuntimeScratch = watchThreadRuntimeScratch(
+      persistence.journal,
+      threadRuntimeScratch,
+    );
     const {
       agentRunInteractions,
       cloudMachineServers,
@@ -2452,6 +2461,20 @@ export function startOctantServer(
       workTurnsCutOffByRestart,
       workTurnService,
     });
+    // Threads archived, deleted or marked while the host was down, and any
+    // removal that failed, are caught here.
+    void threadRuntimeScratch
+      .sweep(
+        keepsThreadRuntimeScratch({
+          readThread: {
+            chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
+            work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+          },
+          leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+        }),
+      )
+      .catch(() => undefined);
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
@@ -4285,6 +4308,7 @@ export function startOctantServer(
           try {
             unsubscribeMachineChanges();
             unsubscribeThreadArchivals();
+            unsubscribeRuntimeScratch();
             machineChangeFeed.close();
             workTurnService.closeLiveUpdates();
           } catch (error) {

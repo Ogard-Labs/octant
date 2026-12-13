@@ -10,7 +10,7 @@ import { prepareScratchRoot } from "@octant/host-runtime/paths";
 import type { ProviderRuntimeScratch } from "@octant/provider-sdk";
 import { Schema } from "effect";
 
-import { threadsArchivedBy } from "../threadArchiveWatch";
+import { threadLeftTheLists, threadsArchivedBy } from "../threadArchiveWatch";
 
 /** The host's folder, under its data directory, for runtimes' own scratch. */
 export const RUNTIME_SCRATCH_DIRECTORY = "runtime-scratch";
@@ -124,6 +124,31 @@ export class ThreadRuntimeScratch {
   #diagnose(message: string): void {
     this.#options.onDiagnostic?.(message);
   }
+}
+
+/**
+ * Which folders the sweep at host start keeps: a thread of some mode that is
+ * neither archived nor deleted and leaves a trace. A thread that cannot be read
+ * keeps its folder, because removing it cannot be undone.
+ */
+export function keepsThreadRuntimeScratch(input: {
+  readonly readThread: Readonly<
+    Record<OctantMode, (threadId: string) => { readonly lifecycle: string } | undefined>
+  >;
+  readonly leavesNoTrace: ThreadRuntimeScratchOptions["leavesNoTrace"];
+}): (threadId: string) => boolean {
+  return (threadId) => {
+    for (const mode of ["chat", "work", "code"] as const) {
+      try {
+        const thread = input.readThread[mode](threadId);
+        if (thread === undefined) continue;
+        return !threadLeftTheLists(thread.lifecycle) && !input.leavesNoTrace({ mode, threadId });
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  };
 }
 
 /**
