@@ -2028,7 +2028,9 @@ function PullRequestSignIn(props: {
         </OctantButton>
       </div>
       {copy === "failed" ? (
-        <span role="alert">Could not copy. Select the command above to copy it manually.</span>
+        <OctantAlert layout="row" tone="warning">
+          Could not copy. Select the command above to copy it manually.
+        </OctantAlert>
       ) : null}
     </section>
   );

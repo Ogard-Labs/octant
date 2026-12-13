@@ -645,6 +645,7 @@
   min-width: 0;
 }
 .browser-page-row > .panel-tabs {
+  color: var(--oct-muted);
   height: 36px;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
@@ -668,7 +669,6 @@
 }
 
 .browser-page-row .panel-tabs__new {
-  color: var(--oct-muted);
   font-size: var(--oct-type-meta);
 }
 
