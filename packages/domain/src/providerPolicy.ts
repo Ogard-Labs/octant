@@ -2,6 +2,7 @@ import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
   acpAgentChangeCommandKind,
   acpAgentCreateCommandKind,
+  OpenCodeServerUrl,
   CLAUDE_ACCOUNT_ACCENTS,
 } from "@octant/contracts/providers";
 import type {
@@ -806,11 +807,11 @@ interface CreateProviderInput {
   readonly enabled?: boolean;
 }
 
-function normalizeProviderCreation(input: CreateProviderInput) {
+function normalizeProviderCreation(input: CreateProviderInput, external = false) {
   return {
     id: input.id,
     displayName: normalizeName(input.displayName, input.existingInstances),
-    binaryPath: normalizeBinaryPath(input.binaryPath),
+    binaryPath: external ? "" : normalizeBinaryPath(input.binaryPath),
     enabled: input.enabled ?? true,
     environmentPolicy: "inherit-host" as const,
     version: nextVersion(input.expectedVersion),
@@ -2279,14 +2280,28 @@ export function changeGeminiVideoConfiguration(
   };
 }
 
-export function createOpenCodeProvider(input: CreateProviderInput): ProviderInstance {
-  const { binaryPath, ...normalized } = normalizeProviderCreation(input);
+export function createOpenCodeProvider(
+  input: CreateProviderInput & { readonly serverUrl?: string | undefined },
+): ProviderInstance {
+  if (
+    input.serverUrl !== undefined &&
+    (!Schema.is(OpenCodeServerUrl)(input.serverUrl) || input.binaryPath !== "")
+  )
+    reject(
+      "invalid-base-url",
+      "Use an HTTPS server origin or HTTP on this computer, without a password or path.",
+    );
+  const { binaryPath, ...normalized } = normalizeProviderCreation(
+    input,
+    input.serverUrl !== undefined,
+  );
   return {
     ...normalized,
     driverKind: "opencode",
     configuration: {
       kind: "opencode-cli",
       binaryPath,
+      ...(input.serverUrl === undefined ? {} : { serverUrl: input.serverUrl }),
     },
   };
 }
@@ -2344,6 +2359,8 @@ export function changeProviderBinary(
   const binaryPath = normalizeBinaryPath(input.binaryPath);
   switch (provider.driverKind) {
     case "opencode":
+      if (provider.configuration.serverUrl !== undefined)
+        reject("invalid-binary-path", "An external OpenCode server runs its own executable.");
       return {
         ...provider,
         configuration: { ...provider.configuration, binaryPath },

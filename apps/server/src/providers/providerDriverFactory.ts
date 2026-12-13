@@ -51,6 +51,7 @@ import {
 } from "./antigravityStatusLineUsage";
 import { makeDevinPlanUsageFacts } from "./devinPlanUsage";
 import { makeMistralVibeUsageFacts } from "./mistralVibeUsage";
+import { makeExternalOpenCodeProcess } from "./openCodeExternal";
 import { makeOpenCodeDriver, type OpenCodeProtectedPaths } from "./openCodeDriver";
 import { makeOpenCodeGoUsageFacts } from "./openCodeGoUsage";
 import type { OpenCodeProcessPort } from "./openCodeProcess";
@@ -250,6 +251,26 @@ export function makeProviderDriver(
   const readPlanMcpServers = options.planMcpServers;
   switch (instance.driverKind) {
     case "opencode":
+      if (instance.configuration.serverUrl !== undefined) {
+        const credentials = options.credentialResolver;
+        if (credentials === undefined)
+          throw new ProviderDriverConfigurationError(
+            "The OpenCode server password store is unavailable.",
+          );
+        return makeOpenCodeDriver({
+          instanceId: instance.id,
+          binaryPath: "",
+          external: true,
+          process: makeExternalOpenCodeProcess(instance.configuration.serverUrl, () =>
+            credentials.resolve(instance.id),
+          ),
+          runtimeRegistry: options.runtimeRegistry,
+          permissionPersistence: options.permissionPersistence,
+          ...(options.protectedPaths === undefined
+            ? {}
+            : { protectedPaths: options.protectedPaths }),
+        });
+      }
       // Compatibility follows the version the process reads, not the
       // binary's file name: an OpenCode 1 install shares the name `opencode`
       // and is reported incompatible by the launch.

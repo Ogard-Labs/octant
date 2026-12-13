@@ -1174,7 +1174,11 @@ export class ProviderService implements ProviderServiceApi {
             let instance: ProviderInstance;
             switch (command.kind) {
               case "create-opencode-provider":
-                instance = createOpenCodeProvider({ ...common, binaryPath: command.binaryPath });
+                instance = createOpenCodeProvider({
+                  ...common,
+                  binaryPath: command.binaryPath,
+                  serverUrl: command.serverUrl,
+                });
                 break;
               case "create-codex-provider": {
                 // The host profile goes to the first account, and again to a new
@@ -3636,6 +3640,8 @@ function providerBinaryPath(instance: ProviderInstance): string {
  * immediately, while authentication and catalog readiness remain probe facts.
  */
 export function isProviderExecutableAvailable(instance: ProviderInstance): boolean {
+  if (instance.driverKind === "opencode" && instance.configuration.serverUrl !== undefined)
+    return true;
   const executable = isAddedAcpAgentInstance(instance)
     ? instance.configuration.install?.executable
     : "binaryPath" in instance.configuration

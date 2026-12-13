@@ -4339,6 +4339,79 @@ describe("OpenCode driver", () => {
     expect(outcome.owned._tag).toBe("Some");
   });
 
+  it("keeps the turn open between goal rounds and preserves the provider's other tasks", async () => {
+    const goal = (status: string) => {
+      const event = adaptOpenCodeEvent({
+        type: "rpc.opencode.goal.changed",
+        data: {
+          sessionID: "provider-session",
+          goal: { id: "target", objective: "Fix tests", status, rounds: 1, maxRounds: 12 },
+        },
+      });
+      if (event === undefined) throw new Error("Missing goal event");
+      return event;
+    };
+    const events = await runTurn(
+      driverFixture({
+        events: [
+          goal("active"),
+          todoEvent("provider-session", ["Run checks"]),
+          idleEvent("provider-session"),
+          textEvent("provider-session", "A second round"),
+          goal("complete"),
+          idleEvent("provider-session"),
+        ],
+      }),
+    );
+    expect(events.map((event) => event.kind)).toEqual([
+      "task-progress",
+      "task-progress",
+      "task-list",
+      "text-delta",
+      "task-progress",
+      "completed",
+    ]);
+    expect(events[0]).toMatchObject({
+      taskId: "native-goal",
+      status: "in-progress",
+      summary: expect.stringContaining("Fix tests"),
+    });
+    expect(events[2]).toMatchObject({ taskIds: ["native-goal", "task-1"] });
+    expect(events[4]).toMatchObject({ taskId: "native-goal", status: "completed" });
+  });
+
+  it("ignores unreadable native goal updates and completes a waiting turn when a goal is cleared", async () => {
+    const changed = (goal: unknown) =>
+      adaptOpenCodeEvent({
+        type: "rpc.opencode.goal.changed",
+        data: { sessionID: "provider-session", goal },
+      });
+    expect(changed({ status: "active" })).toBeUndefined();
+    const active = changed({
+      id: "g",
+      objective: "Fix tests",
+      status: "active",
+      rounds: 0,
+      maxRounds: 10,
+    });
+    const cleared = changed(null);
+    if (active === undefined || cleared === undefined) throw new Error("Missing goal event");
+    const events = await runTurn(
+      driverFixture({
+        events: [
+          todoEvent("provider-session", ["First"]),
+          active,
+          idleEvent("provider-session"),
+          cleared,
+        ],
+      }),
+    );
+    expect(events.slice(-2)).toMatchObject([
+      { kind: "task-list", taskIds: ["task-1"] },
+      { kind: "completed" },
+    ]);
+  });
+
   it("keeps a 2.x turn running past an event it does not know", async () => {
     const fixture = launchDriver({
       events: [

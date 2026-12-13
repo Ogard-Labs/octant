@@ -412,10 +412,28 @@ export type ProviderReadiness = typeof ProviderReadiness.Type;
 export const ProviderProcessState = Schema.Literals(["stopped", "starting", "running", "stopping"]);
 export type ProviderProcessState = typeof ProviderProcessState.Type;
 
+/** Credentials belong to the account store. Root URLs keep every request on that origin. */
+export const OpenCodeServerUrl = NonEmptyTrimmedString.check(
+  Schema.makeFilter((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        (value === url.origin || value === url.origin + "/") &&
+        (url.protocol === "https:" ||
+          (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+      );
+    } catch {
+      return false;
+    }
+  }),
+);
 export const OpenCodeProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("opencode-cli"),
-  binaryPath: NonEmptyTrimmedString,
-});
+  binaryPath: Schema.Trimmed,
+  serverUrl: Schema.optional(OpenCodeServerUrl),
+}).check(
+  Schema.makeFilter((value) => (value.serverUrl === undefined) === value.binaryPath.length > 0),
+);
 export type OpenCodeProviderConfiguration = typeof OpenCodeProviderConfiguration.Type;
 
 const WINDOWS_DRIVE_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;

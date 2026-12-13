@@ -491,6 +491,7 @@ export function resolveInstance(
  * gateway account) a gateway token has a key to store.
  */
 export function usesStoredKey(instance: ProviderInstance): boolean {
+  if (instance.driverKind === "opencode") return instance.configuration.serverUrl !== undefined;
   const configuration: object = instance.configuration;
   if (!("authentication" in configuration)) return false;
   return (

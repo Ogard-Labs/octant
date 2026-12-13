@@ -38,6 +38,36 @@ describe("official OpenCode client routing", () => {
     expect(requests[0]!.headers.get("x-opencode-directory")).toBeNull();
   });
 
+  it("reads the native goal from the bound session and directory without following redirects", async () => {
+    const requests: Request[] = [];
+    const goal = { id: "g", status: "active", objective: "Fix tests", rounds: 1, maxRounds: 12 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        requests.push(new Request(url, init));
+        return Response.json({ output: goal });
+      }),
+    );
+    const client = makeOfficialOpenCodeClient(
+      {
+        authorization: "Basic redacted",
+        pid: 1,
+        version: "opencode v2.4.1",
+        url: new URL("http://127.0.0.1:41724/"),
+      },
+      "/tmp/project space",
+    );
+    await expect(client.readGoal?.("session-one")).resolves.toMatchObject(goal);
+    const req = requests[0];
+    if (req === undefined) throw new Error("No read");
+    expect(req.redirect).toBe("error");
+    expect(req.method).toBe("POST");
+    expect(new URL(req.url).pathname).toBe("/api/rpc/opencode.goal/get");
+    expect(new URL(req.url).searchParams.get("location[directory]")).toBe("/tmp/project space");
+    expect(req.headers.get("authorization")).toBe("Basic redacted");
+    await expect(req.json()).resolves.toEqual({ input: { sessionID: "session-one" } });
+  });
+
   it("lists providers and models from the recorded catalogue", async () => {
     const requests: Request[] = [];
     vi.stubGlobal(

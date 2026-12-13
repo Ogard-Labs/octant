@@ -21,6 +21,7 @@ import {
   readOpenCodeOwnSetup,
   type OpenCodeOwnSetup,
 } from "./openCodeOwnSetup";
+import { openCodeProjectModels } from "./openCodeProjectModels";
 import { OpenCodeMessageParts } from "./openCodeMessageParts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -64,6 +65,7 @@ import { Cause, Effect, Exit, Option, PubSub, Scope, Stream } from "effect";
 import {
   mapOpenCodeEvent,
   openCodeApprovalCall,
+  type OpenCodeGoal,
   type OpenCodeEvent,
   type OutsideContentCall,
 } from "./openCodeEventMapper";
@@ -80,6 +82,7 @@ import {
 } from "./openCodeManagedTools";
 import {
   openCodeChatPlanJailStartsProcesses,
+  openCodeServesGoals,
   openCodeServesNativeRoutes,
   openCodeServesOwnConfiguration,
   openCodeServesSteering,
@@ -134,6 +137,7 @@ export interface OpenCodeClientPort {
   readonly createSession: (input: {
     readonly model?: { readonly providerId: string; readonly modelId: string };
   }) => Promise<OpenCodeSessionRecord>;
+  readonly readGoal?: (sessionId: string) => Promise<OpenCodeGoal | null | undefined>;
   readonly getSession: (sessionId: string) => Promise<OpenCodeSessionRecord>;
   /** Removes a session and its history from the provider's own store. */
   readonly deleteSession: (sessionId: string) => Promise<void>;
@@ -290,6 +294,7 @@ export interface OpenCodeDriverOptions {
   readonly sandboxPolicy?: SandboxPolicySelection;
   readonly instanceId: ProviderInstanceId;
   readonly binaryPath: string;
+  readonly external?: boolean;
   readonly process: OpenCodeProcessPort;
   readonly runtimeRegistry: ProviderDriverRuntimeRegistry;
   readonly clientFactory?: (
@@ -335,6 +340,10 @@ interface SessionState {
   terminal: boolean;
   active: boolean;
   readonly taskIds: Map<string, string>;
+  currentTodos: ReadonlyArray<string>;
+  goal: OpenCodeGoal | null | undefined;
+  goalRevision: number;
+  goalIdle: boolean;
   readonly messageParts: OpenCodeMessageParts;
   readonly outsideContentCalls: Map<string, OutsideContentCall>;
   modelId: string;
@@ -1280,6 +1289,30 @@ function adaptOpenCode2022Event(
   }
 }
 
+function readOpenCodeGoal(value: unknown): OpenCodeGoal | null | undefined {
+  if (value === null) return null;
+  const goal = asRecord(value);
+  const id = nonEmptyString(goal?.id);
+  const objective = nonEmptyString(goal?.objective);
+  const status = goal?.status;
+  const rounds = goal?.rounds;
+  const maxRounds = goal?.maxRounds;
+  if (
+    id === undefined ||
+    objective === undefined ||
+    (status !== "active" && status !== "paused" && status !== "complete") ||
+    typeof rounds !== "number" ||
+    !Number.isSafeInteger(rounds) ||
+    rounds < 0 ||
+    typeof maxRounds !== "number" ||
+    !Number.isSafeInteger(maxRounds) ||
+    maxRounds <= 0
+  )
+    return undefined;
+  const reason = nonEmptyString(goal?.reason);
+  return { id, objective, status, rounds, maxRounds, ...(reason === undefined ? {} : { reason }) };
+}
+
 export function adaptOpenCodeEvent(
   value: unknown,
   calls?: Map<string, string>,
@@ -1290,6 +1323,23 @@ export function adaptOpenCodeEvent(
   const properties = nonEmptyRecord(record.properties) ?? asRecord(record.data);
   if (properties === undefined && record.properties !== undefined && record.data !== undefined) {
     return undefined;
+  }
+  if (type === "rpc.opencode.goal.changed") {
+    const sessionID = nonEmptyString(properties?.sessionID);
+    const goal = readOpenCodeGoal(properties?.goal);
+    return sessionID === undefined || goal === undefined
+      ? undefined
+      : { type, properties: { sessionID, goal } };
+  }
+  if (type === "session.execution.started") {
+    const sessionID = nonEmptyString(properties?.sessionID);
+    return sessionID === undefined
+      ? undefined
+      : {
+          id: nonEmptyString(record.id) ?? sessionID,
+          type: "session.status",
+          properties: { sessionID, status: { type: "busy" } },
+        };
   }
   // 2.0.22 publishes its permission events as `permission.asked` and
   // `permission.replied` with the 2.x payload (`action`, `resources`), not
@@ -1355,6 +1405,7 @@ async function registerMcpServer(
     // OpenCode's own `execute` tool; direct tools keep each call an action
     // named for this bridge, which the written posture allows by name.
     body: JSON.stringify({ config: { type: "remote", url, oauth: false, codemode: false } }),
+    redirect: "error",
     signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
   });
   if (!added.ok) {
@@ -1364,6 +1415,7 @@ async function registerMcpServer(
   for (;;) {
     const listed = await fetch(mcpRoute(server, projectRoot), {
       headers: serverHeaders(server, projectRoot),
+      redirect: "error",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     if (!listed.ok) {
@@ -1394,6 +1446,7 @@ async function listOwnCommands(
   url.searchParams.set("location[directory]", projectRoot);
   const response = await fetch(url.toString(), {
     headers: serverHeaders(server, projectRoot),
+    redirect: "error",
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (!response.ok) {
@@ -1440,6 +1493,7 @@ async function runSessionCommand(
         method: "POST",
         headers,
         body: JSON.stringify({ text: input.context, resume: false }),
+        redirect: "error",
         signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
       });
     } catch {
@@ -1465,6 +1519,7 @@ async function runSessionCommand(
         text: input.arguments,
         ...(files.length === 0 ? {} : { files }),
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
     });
   } catch {
@@ -1542,7 +1597,9 @@ function eventStreamFetch(signal: AbortSignal): typeof fetch {
     if (signal.aborted) stop();
     else signal.addEventListener("abort", stop, { once: true });
     try {
-      return await fetch(new Request(input, { ...init, signal: opening.signal }));
+      return await fetch(
+        new Request(input, { ...init, signal: opening.signal, redirect: "error" }),
+      );
     } finally {
       signal.removeEventListener("abort", stop);
     }
@@ -1561,6 +1618,7 @@ export function makeOfficialOpenCodeClient(
     (sdkClient ??= import("@opencode-ai/sdk/v2/client").then((sdk) =>
       sdk.createOpencodeClient({
         baseUrl: server.url.toString(),
+        redirect: "error",
         directory: projectRoot,
         headers: { authorization: server.authorization },
       }),
@@ -1571,6 +1629,7 @@ export function makeOfficialOpenCodeClient(
         authorization: server.authorization,
         "x-opencode-directory": encodeURIComponent(projectRoot),
       },
+      redirect: "error",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`OpenCode 2 read failed with status ${response.status}.`);
@@ -1646,6 +1705,7 @@ export function makeOfficialOpenCodeClient(
             authorization: server.authorization,
             "x-opencode-directory": encodeURIComponent(projectRoot),
           },
+          redirect: "error",
           signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
         },
       );
@@ -1744,6 +1804,7 @@ export function makeOfficialOpenCodeClient(
             "x-opencode-directory": encodeURIComponent(projectRoot),
           },
           body: JSON.stringify(before === undefined ? {} : { before }),
+          redirect: "error",
           signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
         },
       );
@@ -1777,6 +1838,7 @@ export function makeOfficialOpenCodeClient(
           ...(files.length === 0 ? {} : { files }),
           resume: true,
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
       });
       if (!response.ok) {
@@ -1788,6 +1850,7 @@ export function makeOfficialOpenCodeClient(
       const response = await fetch(mcpRoute(server, projectRoot, name), {
         method: "DELETE",
         headers: serverHeaders(server, projectRoot),
+        redirect: "error",
         signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
       });
       if (!response.ok) {
@@ -1809,6 +1872,7 @@ export function makeOfficialOpenCodeClient(
             "x-opencode-directory": encodeURIComponent(projectRoot),
           },
           body: JSON.stringify({ delivery: "queue" }),
+          redirect: "error",
           signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
         },
       );
@@ -1845,6 +1909,7 @@ export function makeOfficialOpenCodeClient(
             "x-opencode-directory": encodeURIComponent(projectRoot),
           },
           body: JSON.stringify({ decision: reply }),
+          redirect: "error",
           signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
         },
       );
@@ -1871,6 +1936,7 @@ export function makeOfficialOpenCodeClient(
           body: JSON.stringify({
             answer: Object.fromEntries(answers.map((answer, index) => [`q${index}`, answer])),
           }),
+          redirect: "error",
           signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
         },
       );
@@ -1894,6 +1960,7 @@ export function makeOfficialOpenCodeClient(
           authorization: server.authorization,
           "x-opencode-directory": encodeURIComponent(projectRoot),
         },
+        redirect: "error",
         signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
       });
       if (!response.ok) {
@@ -1920,6 +1987,7 @@ export function makeOfficialOpenCodeClient(
                   "x-opencode-directory": encodeURIComponent(projectRoot),
                 },
                 body: JSON.stringify({ permissions: rules }),
+                redirect: "error",
                 signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
               },
             );
@@ -1953,6 +2021,31 @@ export function makeOfficialOpenCodeClient(
           },
         }
       : {}),
+    ...(openCodeServesGoals(server.version)
+      ? {
+          readGoal: async (sessionID: string) => {
+            const url = new URL("/api/rpc/opencode.goal/get", server.url);
+            url.searchParams.set("location[directory]", projectRoot);
+            const response = await fetch(url.toString(), {
+              method: "POST",
+              redirect: "error",
+              headers: {
+                ...serverHeaders(server, projectRoot),
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({ input: { sessionID } }),
+              signal: AbortSignal.timeout(API_TIMEOUT_MS),
+            });
+            if (!response.ok) return undefined;
+            const bytes = await readBoundedResponseBody(
+              response,
+              64 * 1024,
+              "OpenCode returned an oversized goal.",
+            );
+            return readOpenCodeGoal(asRecord(JSON.parse(new TextDecoder().decode(bytes)))?.output);
+          },
+        }
+      : {}),
     ...(openCodeServesSteering(server.version)
       ? {
           // The prompt route takes `delivery: "steer"`, which hands the text
@@ -1974,6 +2067,7 @@ export function makeOfficialOpenCodeClient(
                   "x-opencode-directory": encodeURIComponent(projectRoot),
                 },
                 body: JSON.stringify({ text: message, delivery: "steer", resume: false }),
+                redirect: "error",
                 signal: AbortSignal.timeout(MUTATION_TIMEOUT_MS),
               },
             );
@@ -2036,6 +2130,39 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
   return {
     kind: "opencode",
     conversationOwnership: "provider",
+    ...(options.external === true
+      ? {}
+      : {
+          listProjectModels: ({ projectRoot, nativeSetup, verifyModelId }) =>
+            Effect.scoped(
+              Effect.gen(function* () {
+                if (!nativeSetup.projectCode) return [];
+                const listed = yield* Effect.promise(() => openCodeProjectModels(projectRoot));
+                if (verifyModelId === undefined) return listed;
+                if (!listed.some((model) => model.id === verifyModelId)) return [];
+                // First use requires a live model, separate from the static picker read.
+                // Run a scoped, deny-all server in the already trusted folder. Never
+                // save its catalogue as an account-wide observation.
+                const server = yield* options.process.start({
+                  binaryPath: options.binaryPath,
+                  cwd: projectRoot,
+                  mode: "work",
+                  executionPolicy: "approval-gated",
+                  strict: true,
+                  projectConfig: true,
+                  onProcessStarted: (process) =>
+                    options.runtimeRegistry.trackProcess(options.instanceId, process),
+                });
+                const catalogue = yield* request(clientFactory(server, projectRoot).providers);
+                return normalizeOpenCodeProbe(
+                  options.instanceId,
+                  { version: server.version ?? "unknown" },
+                  catalogue,
+                  clock(),
+                ).models.filter((model) => model.id === verifyModelId);
+              }),
+            ),
+        }),
     ...(sessionOwnership === undefined
       ? {}
       : {
@@ -2046,12 +2173,53 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             dataDirectory: options.dataDirectory ?? openCodeDataDirectory(),
           }),
         }),
-    forkSession: (input) =>
-      forkOpenCodeSession({ instanceId: options.instanceId, withClient: withSessionClient }, input),
+    ...(options.external === true
+      ? {}
+      : {
+          forkSession: (input) =>
+            forkOpenCodeSession(
+              { instanceId: options.instanceId, withClient: withSessionClient },
+              input,
+            ),
+        }),
     probe: ({ instanceId }) =>
       instanceId !== options.instanceId
         ? Effect.fail(fail("invalid-configuration", "Provider instance does not match driver."))
         : Effect.gen(function* () {
+            if (options.external === true) {
+              // No host directory, local MCP bridge, marker session or CLI account is
+              // involved in a remote readiness check.
+              const server = yield* options.process.start({
+                binaryPath: "",
+                cwd: "",
+                purpose: "probe",
+              });
+              const client = clientFactory(server, "");
+              const version = server.version ?? "unknown";
+              const normalized = normalizeOpenCodeProbe(
+                instanceId,
+                { version },
+                yield* request(client.providers),
+                clock(),
+              );
+              const available = openCodeCapabilities(normalized.capabilities, version, platform);
+              return decodeProviderProbeResult({
+                ...normalized,
+                commands: yield* Effect.promise(() => listedCommands(client)),
+                capabilities: {
+                  ...available,
+                  sessionRollback: "unsupported",
+                  sessionCompaction: { ...available.sessionCompaction, chat: "unavailable" },
+                  turnModes: {
+                    chat: "unsupported",
+                    plan: "unsupported",
+                    work: "supported",
+                    code: "supported",
+                    unsupportedReason: "host-confinement",
+                  },
+                },
+              });
+            }
             const projectRoot = resolve(process.cwd());
             // Probe the app-owned transport with an empty, private catalogue.
             // This is a non-generating declaration check: it does not send a
@@ -2355,7 +2523,10 @@ function makeConnection(
       executionPolicy: ProviderExecutionPolicy,
     ): ResolvedOwnSetup | undefined => {
       if (!providerRunsAsItself(setup) || setup === undefined) return undefined;
-      const own = (options.readOwnSetup ?? readOpenCodeOwnSetup)();
+      const own: OpenCodeOwnSetup =
+        options.external === true
+          ? { rules: [], mcp: {} }
+          : (options.readOwnSetup ?? readOpenCodeOwnSetup)();
       // Plan starts only the servers the person marked, and only those the
       // person's configuration still names.
       const planServers = setup.toolServers
@@ -2475,11 +2646,12 @@ function makeConnection(
       executionPolicy: ProviderExecutionPolicy,
       strict: boolean,
     ): boolean =>
-      runtimeIsolated ||
-      (!strict && (runtimePrivateConfig || runtimeUnsandboxed)) ||
-      runtimeProjectConfig ||
-      runtimeOwnConfig ||
-      executionPolicy === "full-access";
+      options.external !== true &&
+      (runtimeIsolated ||
+        (!strict && (runtimePrivateConfig || runtimeUnsandboxed)) ||
+        runtimeProjectConfig ||
+        runtimeOwnConfig ||
+        executionPolicy === "full-access");
     /**
      * Keeps a session's tool bridge unregistered when the launch does not
      * admit Octant's tools (a chosen sandbox on a release not proved
@@ -3070,7 +3242,7 @@ function makeConnection(
               );
             }
             const started = startedExit.value;
-            const monitor = monitorProcessExit(started.pid);
+            const monitor = options.external === true ? undefined : monitorProcessExit(started.pid);
             const nextClient = clientFactory(started, projectRoot);
             const generation = runtimeGeneration;
             runtimeScope = scope;
@@ -4038,44 +4210,145 @@ function makeConnection(
                     prepareManagedTools(state, turn.tools).pipe(
                       Effect.flatMap(() =>
                         Effect.gen(function* () {
+                          if (
+                            model === undefined &&
+                            observed !== undefined &&
+                            runtimeProjectConfig
+                          ) {
+                            const available = yield* request(runtimeClient.providers);
+                            if (
+                              !available.connected.includes(modelSelection.providerId) ||
+                              !available.all.some(
+                                (provider) =>
+                                  provider.id === modelSelection.providerId &&
+                                  Object.hasOwn(provider.models, modelSelection.modelId),
+                              )
+                            ) {
+                              return yield* Effect.fail(
+                                fail(
+                                  "unavailable",
+                                  "OpenCode no longer offers this model in this Project. Choose another model.",
+                                ),
+                              );
+                            }
+                          }
                           if (state.turnSent === true) state.usageTotals = undefined;
                           state.turnSent = true;
                           if (!state.terminal) state.completedCleanly = false;
+                          const syncGoal = async () => {
+                            const revision = state.goalRevision;
+                            const goal = await runtimeClient
+                              .readGoal?.(source)
+                              .catch(() => undefined);
+                            if (
+                              state.terminal ||
+                              state.goalRevision !== revision ||
+                              goal === undefined
+                            )
+                              return;
+                            mapAndOffer(
+                              state,
+                              {
+                                type: "rpc.opencode.goal.changed",
+                                properties: { sessionID: source, goal },
+                              },
+                              options.instanceId,
+                              clock,
+                              offer,
+                              retireState,
+                              enforcementFor(state),
+                            );
+                          };
+                          // Read after subscription so a newer changed event wins a race with get.
+                          if (runtimeClient.readGoal !== undefined) yield* Effect.promise(syncGoal);
                           if (command !== undefined && runCommand !== undefined) {
+                            const goalControl =
+                              command === "goal" && runtimeClient.readGoal !== undefined
+                                ? commandArguments(input.prompt).trim().toLowerCase()
+                                : undefined;
+                            // Status, pause and clear do not start an execution. Do not leave
+                            // Octant context queued for a later, unrelated prompt.
+                            const statusOnly =
+                              goalControl === "" ||
+                              goalControl === "pause" ||
+                              goalControl === "clear";
+                            if (statusOnly && turn.attachments.length > 0)
+                              return yield* Effect.fail(
+                                fail("unsupported", "OpenCode goal controls do not accept files."),
+                              );
                             const context =
-                              input.context === undefined || input.context.length === 0
+                              statusOnly ||
+                              input.context === undefined ||
+                              input.context.length === 0
                                 ? undefined
                                 : renderProviderContextSections(input.context);
-                            return yield* Effect.tryPromise({
-                              try: () =>
-                                runCommand({
-                                  sessionId: source,
-                                  providerId: modelSelection.providerId,
-                                  modelId: modelSelection.modelId,
-                                  name: command,
-                                  arguments: commandArguments(input.prompt),
-                                  ...(context === undefined ? {} : { context }),
-                                  attachments: input.attachments,
-                                }),
-                              catch: (error) => {
-                                if (!(error instanceof OpenCodeCommandNotRun)) {
-                                  return providerFailure(error);
-                                }
-                                if (!error.contextAdmitted) {
-                                  return fail(
-                                    "unavailable",
-                                    `/${command} did not run. ${error.message}`,
-                                  );
-                                }
-                                // The context is queued with no run to read it. The
-                                // session is retired and never resumed, so the next
-                                // turn does not carry it stale.
-                                retained.markStale(source);
-                                evictParkedSession(source);
-                                retireState(state);
-                                return fail("stale-resume", OPENCODE_STALE_CONTEXT_MESSAGE);
-                              },
-                            });
+                            if (goalControl === "" && state.goal === undefined)
+                              return yield* Effect.fail(
+                                fail("unavailable", "OpenCode did not return this session’s goal."),
+                              );
+                            if (goalControl !== "")
+                              yield* Effect.tryPromise({
+                                try: () =>
+                                  runCommand({
+                                    sessionId: source,
+                                    providerId: modelSelection.providerId,
+                                    modelId: modelSelection.modelId,
+                                    name: command,
+                                    arguments: commandArguments(input.prompt),
+                                    ...(context === undefined ? {} : { context }),
+                                    attachments: input.attachments,
+                                  }),
+                                catch: (error) => {
+                                  if (!(error instanceof OpenCodeCommandNotRun)) {
+                                    return providerFailure(error);
+                                  }
+                                  if (!error.contextAdmitted) {
+                                    return fail(
+                                      "unavailable",
+                                      `/${command} did not run. ${error.message}`,
+                                    );
+                                  }
+                                  // The context is queued with no run to read it. The
+                                  // session is retired and never resumed, so the next
+                                  // turn does not carry it stale.
+                                  retained.markStale(source);
+                                  evictParkedSession(source);
+                                  retireState(state);
+                                  return fail("stale-resume", OPENCODE_STALE_CONTEXT_MESSAGE);
+                                },
+                              });
+                            if (statusOnly && !state.terminal) {
+                              if (goalControl !== "") yield* Effect.promise(syncGoal);
+                              if (goalControl === "" && state.goal === null) {
+                                offer({
+                                  kind: "text-delta",
+                                  text: "No OpenCode goal is set.",
+                                  instanceId: options.instanceId,
+                                  sessionId: state.sessionId,
+                                  correlationId: state.correlationId,
+                                  occurredAt: clock() as UtcTimestamp,
+                                  sequence: state.nextSequence++,
+                                });
+                              }
+                              if (!state.terminal) {
+                                // A status query has no execution of its own to wait for.
+                                state.goal = undefined;
+                                mapAndOffer(
+                                  state,
+                                  {
+                                    id: source,
+                                    type: "session.idle",
+                                    properties: { sessionID: source },
+                                  },
+                                  options.instanceId,
+                                  clock,
+                                  offer,
+                                  retireState,
+                                  enforcementFor(state),
+                                );
+                              }
+                            }
+                            return;
                           }
                           return yield* request(() =>
                             runtimeClient.prompt({
@@ -4463,6 +4736,10 @@ function newSessionState(
     terminal: false,
     active: false,
     taskIds: new Map(),
+    currentTodos: [],
+    goal: undefined,
+    goalRevision: 0,
+    goalIdle: false,
     messageParts: new OpenCodeMessageParts(),
     outsideContentCalls: new Map(),
     modelId,
@@ -4622,6 +4899,56 @@ function mapAndOffer(
   },
 ): void {
   if (state.terminal) return;
+  // Native goals may have multiple executions. OpenCode goes idle while it waits
+  // for background work and can pause or clear the goal without a final execution.
+  if (event.type === "rpc.opencode.goal.changed") {
+    const { goal, sessionID } = event.properties;
+    const previous = state.goal;
+    state.goal = goal;
+    state.goalRevision += 1;
+    const envelope = {
+      instanceId,
+      sessionId: state.sessionId,
+      correlationId: state.correlationId,
+      occurredAt: clock() as UtcTimestamp,
+    };
+    if (goal !== null && JSON.stringify(goal) !== JSON.stringify(previous)) {
+      const status =
+        goal.status === "active"
+          ? "in-progress"
+          : goal.status === "complete"
+            ? "completed"
+            : "pending";
+      const reason = goal.reason === undefined ? "" : ` — ${goal.reason}`;
+      offer({
+        ...envelope,
+        sequence: state.nextSequence++,
+        kind: "task-progress",
+        taskId: "native-goal",
+        status,
+        summary: `OpenCode goal (${goal.status}, ${goal.rounds}/${goal.maxRounds}) · ${goal.objective}${reason}`,
+      });
+    } else if (goal === null && previous != null) {
+      offer({
+        ...envelope,
+        sequence: state.nextSequence++,
+        kind: "task-list",
+        taskIds: state.currentTodos,
+      });
+    }
+    if (!state.goalIdle || goal?.status === "active") return;
+    event = { id: sessionID, type: "session.idle", properties: { sessionID } };
+  }
+  if (
+    state.goal?.status === "active" &&
+    (event.type === "session.idle" ||
+      (event.type === "session.status" && event.properties.status.type === "idle"))
+  ) {
+    state.goalIdle = true;
+    return;
+  }
+  if (event.type === "session.status" && event.properties.status.type === "busy")
+    state.goalIdle = false;
   // OpenCode asks its questions through forms. A question form becomes the
   // thread's questionnaire. Any other form (a sign-in, a server's own
   // request) is one Octant cannot show, and a turn waiting on it would hang,
@@ -4817,12 +5144,13 @@ function mapAndOffer(
     }
     // The list names the same tasks as the items before it in this batch.
     if (normalized.kind === "task-list") {
+      state.currentTodos = normalized.taskIds.flatMap((taskId) => {
+        const stable = stableTaskIds.get(taskId);
+        return stable === undefined ? [] : [stable];
+      });
       normalized = {
         ...normalized,
-        taskIds: normalized.taskIds.flatMap((taskId) => {
-          const stable = stableTaskIds.get(taskId);
-          return stable === undefined ? [] : [stable];
-        }),
+        taskIds: state.goal == null ? state.currentTodos : ["native-goal", ...state.currentTodos],
       };
     }
     normalized = failClosedEvent(

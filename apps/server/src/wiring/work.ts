@@ -803,7 +803,7 @@ export function wireWork(deps: WorkDependencies) {
       clock: () => new Date().toISOString(),
       workingDirectories: { resolve: resolveBoundThreadWorkingDirectory },
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
-      probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
+      probeProvider: probeProviderForThreads,
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
       observeRuntime: (threadId) => ({
         ...observeWorkThreadRuntime(threadId),

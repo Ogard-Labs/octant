@@ -176,6 +176,7 @@ import { createProviderRouteHandler } from "../providers/providerRoutes";
 import { ThreadNativeSetupStore } from "../providers/threadNativeSetupStore";
 import { readThreadProjectCode } from "../providers/threadProjectCode";
 import {
+  type ProjectModelSelection,
   createThreadProviderMentionsAccess,
   readThreadProviderMentions,
 } from "../providers/threadProviderMentions";
@@ -2558,10 +2559,26 @@ export function wireProviders(deps: ProvidersDependencies) {
     // A host that stopped between a trust and the move it causes makes the
     // move now; with nothing to move this journals nothing and starts nothing.
     yield* Effect.promise(() => reconcileOutsideDriverState().catch(() => undefined));
-    const probeProviderForThreads: (
+    const probeProviderForThreads = async (
       providerInstanceId: ProviderInstance["id"],
-    ) => Promise<ProviderProbeResult> = (providerInstanceId) =>
-      providerService.probe(LOCAL_HOST_ID as never, providerInstanceId);
+      selection?: ProjectModelSelection,
+    ): Promise<ProviderProbeResult> => {
+      const account = await providerService.probe(LOCAL_HOST_ID as never, providerInstanceId);
+      if (
+        selection === undefined ||
+        selection.request.modelsFor !== providerInstanceId ||
+        account.models.some((model) => model.id === selection.modelId)
+      )
+        return account;
+      const scoped = await readScopedProviderData(
+        selection.windowId,
+        selection.request,
+        selection.modelId,
+        selection.strict,
+      );
+      if (scoped.status !== "ok" || scoped.models === undefined) return account;
+      return { ...account, models: [...account.models, ...scoped.models] };
+    };
     // Where a turn starts: a direct-endpoint model used for the first time
     // has its tools verified by the host itself. The check updates the
     // endpoint's last observation, so an endpoint the host has not looked at
@@ -2814,6 +2831,60 @@ export function wireProviders(deps: ProvidersDependencies) {
       approvedByPerson: deps.personDevices.isPersonDevice,
       isRestrictedDeviceScope,
     });
+    const readScopedProviderData = (
+      windowId: ProjectModelSelection["windowId"],
+      request: ProjectModelSelection["request"],
+      verifyModelId?: ProviderModelId,
+      strict?: boolean,
+    ) =>
+      readThreadProviderMentions(
+        {
+          canAccessProject: canAccessMentionProject,
+          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+          readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
+          readWorkThread: (threadId) => workThreadProjection.read(threadId),
+          readProject: (projectId) => persistence.readProject(projectId),
+          readProviderInstance: (id) => persistence.readProviderInstance(id),
+          readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
+          readStrict: (threadId) => deps.resolveThreadStrict(threadId),
+          readDraftStrict: () => strict ?? deps.resolveHostStrict(),
+          isServerProject: (projectId) =>
+            serverProjectStore.project(String(projectId)) !== undefined,
+          resolveCheckoutRoot: async (thread, checkout, project) =>
+            (
+              await resolveCodeCheckoutRoot({
+                project,
+                thread,
+                checkout,
+                loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+                loadManagedSetForThread: (threadId) =>
+                  managedWorktreeSetReceipts.loadSetForThread(threadId),
+                loadExternalLinkedWorktree: (checkoutId) =>
+                  externalLinkedWorktrees.load(checkoutId),
+                observeRepository: (repositoryRoot, signal) =>
+                  codeRepository.observe(repositoryRoot, signal),
+              })
+            )?.rootPath,
+          resolveManagedWorktreePath: async (receiptId) => {
+            const receipt = await managedWorktreeReceipts.load(receiptId);
+            return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;
+          },
+          observedMentions: (instanceId) =>
+            providerRuntimeRegistry.observedState(instanceId)?.mentions,
+          resolveDriver: (instanceId) => {
+            const instance = persistence.readProviderInstance(instanceId);
+            if (instance === undefined || !instance.enabled) return undefined;
+            try {
+              return makeConfiguredProviderDriver(instance, configuredDriverOptions);
+            } catch {
+              return undefined;
+            }
+          },
+        },
+        windowId,
+        request,
+        verifyModelId,
+      );
     const providerRoutes = createProviderRouteHandler({
       threadNativeSetup: {
         get: (threadId) => threadNativeSetupStore.get(threadId),
@@ -2835,53 +2906,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             },
             request,
           ),
-        mentions: (windowId, request) =>
-          readThreadProviderMentions(
-            {
-              canAccessProject: canAccessMentionProject,
-              readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-              readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-              readWorkThread: (threadId) => workThreadProjection.read(threadId),
-              readProject: (projectId) => persistence.readProject(projectId),
-              readProviderInstance: (id) => persistence.readProviderInstance(id),
-              readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
-              readStrict: (threadId) => deps.resolveThreadStrict(threadId),
-              isServerProject: (projectId) =>
-                serverProjectStore.project(String(projectId)) !== undefined,
-              resolveCheckoutRoot: async (thread, checkout, project) =>
-                (
-                  await resolveCodeCheckoutRoot({
-                    project,
-                    thread,
-                    checkout,
-                    loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
-                    loadManagedSetForThread: (threadId) =>
-                      managedWorktreeSetReceipts.loadSetForThread(threadId),
-                    loadExternalLinkedWorktree: (checkoutId) =>
-                      externalLinkedWorktrees.load(checkoutId),
-                    observeRepository: (repositoryRoot, signal) =>
-                      codeRepository.observe(repositoryRoot, signal),
-                  })
-                )?.rootPath,
-              resolveManagedWorktreePath: async (receiptId) => {
-                const receipt = await managedWorktreeReceipts.load(receiptId);
-                return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;
-              },
-              observedMentions: (instanceId) =>
-                providerRuntimeRegistry.observedState(instanceId)?.mentions,
-              resolveDriver: (instanceId) => {
-                const instance = persistence.readProviderInstance(instanceId);
-                if (instance === undefined || !instance.enabled) return undefined;
-                try {
-                  return makeConfiguredProviderDriver(instance, configuredDriverOptions);
-                } catch {
-                  return undefined;
-                }
-              },
-            },
-            windowId,
-            request,
-          ),
+        mentions: (windowId, request) => readScopedProviderData(windowId, request),
       },
       service: providerService,
       windowAuthorityStore,
