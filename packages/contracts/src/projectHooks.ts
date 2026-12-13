@@ -11,6 +11,22 @@ export type ProjectHookId = typeof ProjectHookId.Type;
 export const decodeProjectHookId = Schema.decodeUnknownSync(ProjectHookId);
 
 export const ProjectHookEvent = Schema.Literals(["after-turn", "before-commit", "manual"]);
+/** Which event, action and failure choices a hook may combine; shared by saved hooks and a repository's suggestions. */
+export const projectHookCombinationAllowed = ({
+  action,
+  event,
+  onFailure,
+}: {
+  readonly action: { readonly kind: "command" | "prompt" };
+  readonly event: typeof ProjectHookEvent.Type;
+  readonly onFailure: "report" | "ask-agent-to-fix" | "block-commit";
+}): boolean =>
+  action.kind === "prompt"
+    ? event === "after-turn" && onFailure === "report"
+    : onFailure === "report" ||
+      (event === "after-turn" && onFailure === "ask-agent-to-fix") ||
+      (event === "before-commit" && onFailure === "block-commit");
+
 export const ProjectHook = Schema.Struct({
   id: ProjectHookId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
@@ -34,15 +50,7 @@ export const ProjectHook = Schema.Struct({
     }),
   ]),
   onFailure: Schema.Literals(["report", "ask-agent-to-fix", "block-commit"]),
-}).check(
-  Schema.makeFilter(({ action, event, onFailure }) =>
-    action.kind === "prompt"
-      ? event === "after-turn" && onFailure === "report"
-      : onFailure === "report" ||
-        (event === "after-turn" && onFailure === "ask-agent-to-fix") ||
-        (event === "before-commit" && onFailure === "block-commit"),
-  ),
-);
+}).check(Schema.makeFilter(projectHookCombinationAllowed));
 export type ProjectHook = typeof ProjectHook.Type;
 
 export const ProjectHooks = Schema.Array(ProjectHook).check(
