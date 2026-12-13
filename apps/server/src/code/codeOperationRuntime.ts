@@ -734,11 +734,9 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
+    Partial<Pick<GitObservationPort, "readCapturedFile">> &
     Partial<
-      Pick<
-        GitObservationPort,
-        "observeRemotes" | "readDiff" | "readTreeChanges" | "readTreeDiff" | "readCapturedFile"
-      >
+      Pick<GitObservationPort, "observeRemotes" | "readDiff" | "readTreeChanges" | "readTreeDiff">
     >;
   readonly gitMutationPort?: Pick<
     GitMutationPort,
