@@ -334,6 +334,7 @@ export function HomeBoard(props: HomeBoardProps) {
                       id={placement.id}
                       key={placement.id}
                       name={homeWidgetName(widget, props.sources)}
+                      overview={props.overview === true}
                       view={view}
                       reading={tileReading(read)}
                       seeAll={homeReadSeeAll(read, props.sources, () =>

@@ -165,7 +165,13 @@ export function HomePage(props: HomePageProps) {
   return (
     <Surface
       ariaLabel="Home"
-      className={overview ? "home-page home-page--overview" : "home-page"}
+      className={
+        arranging
+          ? "home-page home-page--arranging"
+          : overview
+            ? "home-page home-page--overview"
+            : "home-page"
+      }
       header={
         arranging ? (
           <>

@@ -469,7 +469,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.home-figures__note {
+  grid-column: 1 / -1;
+  color: var(--oct-fg-2);
+  overflow-wrap: anywhere;
+}
+
 .home-figure {
+  align-content: start;
   display: grid;
   min-width: 0;
   gap: 2px;

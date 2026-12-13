@@ -222,6 +222,43 @@ describe("This week on Home", () => {
     expect(within(await figure("Successful runs")).getByText("0")).toBeVisible();
   });
 
+  it("explains missing totals once in the overview and names the reason on each affected figure", async () => {
+    const source = reads((query) =>
+      view({
+        source: "octant",
+        count: 0,
+        records: [],
+        ...(query.kind === "read" && query.card === "runs"
+          ? {}
+          : { fallback: "no-github-connection" }),
+      }),
+    );
+    render(
+      <HomePage
+        counts={{ needYou: 0, working: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onClose={() => undefined}
+        onCustomizationChange={() => undefined}
+        pullRequestsPart={false}
+        sources={{
+          ...BASE,
+          activity: {
+            read: source.read,
+            choice: DEFAULT_HOME_ACTIVITY,
+            onOpenThread: () => undefined,
+            weekStartsOn: 1,
+          },
+        }}
+      />,
+    );
+    const reason = "GitHub is not connected. Octant has no records for this period.";
+    const merged = await figure("Pull requests merged");
+    await waitFor(() => expect(merged).toHaveAccessibleDescription(reason));
+    expect(await figure("Issues closed")).toHaveAccessibleDescription(reason);
+    expect(await figure("Successful runs")).not.toHaveAccessibleDescription(reason);
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
   it("does not call a connected account's unread activity not connected", async () => {
     const source = reads(() =>
       view({ status: "unavailable", reason: "not-connected", records: [] }),

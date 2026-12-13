@@ -654,6 +654,8 @@ shows a dash because it cannot establish a zero. A complete read that
 found nothing shows **0**, including a run count whose failed or canceled runs
 can still be opened. Short labels such as **Unavailable**, **Rate limited**
 and **Sign-in required** keep the full reason on hover and for screen readers.
+When several missing totals share a reason, the overview shows it once above
+the figures. Each affected figure references the same description.
 A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which
@@ -850,7 +852,8 @@ thread. **See all** returns to the workspace and its sidebar.
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag
 a widget to move it, pick its size, or add one from the gallery.", **Done**,
-and **Reset** while the board is the person's own. Focus goes to Done on the
+and **Reset** while the board is the person's own. The instructions wrap
+below the title when space is tight. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
 - a **grip** before the glyph ("Arrange {name}"). A tile is dragged by it onto
