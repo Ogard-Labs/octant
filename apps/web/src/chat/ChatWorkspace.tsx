@@ -1766,6 +1766,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>
               <ChatThreadActionsMenu
+                {...(readOnly || !props.onOpenCanvas ? {} : { onOpenCanvas: props.onOpenCanvas })}
                 {...(readOnly || props.moveToProject === undefined
                   ? {}
                   : {

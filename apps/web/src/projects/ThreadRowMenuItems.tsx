@@ -29,6 +29,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Share2,
 } from "../ui/icons";
 import {
   OctantContextMenuContent,
@@ -440,6 +441,15 @@ export function ThreadRowMenu(props: {
                 }
               >
                 <MenuContent icon={FolderInput}>Move to Project…</MenuContent>
+              </OctantContextMenuItem>
+            )}
+            {props.actions.onShareThread === undefined ? null : (
+              <OctantContextMenuItem
+                className="thread-row-context-menu__item"
+                label="Share as link"
+                onClick={() => props.actions.onShareThread?.(String(props.thread.threadId))}
+              >
+                <MenuContent icon={Share2}>Share as link</MenuContent>
               </OctantContextMenuItem>
             )}
             {props.actions.onExportThread === undefined ? null : (

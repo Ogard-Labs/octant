@@ -10,10 +10,15 @@ import {
   FolderInput,
   Handshake,
   PanelsTopLeft,
+  Share2,
   UserRoundCog,
 } from "../ui/icons";
 import { useMemo, useState } from "react";
-import { exportThreadBundle, resolveThreadExportClient } from "../thread/threadExport";
+import {
+  prepareThreadLink,
+  exportThreadBundle,
+  resolveThreadExportClient,
+} from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import {
@@ -38,6 +43,9 @@ export interface ChatThreadActionsMenuProps {
   readonly connectionStatus?: "connected" | "disconnected";
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  readonly onOpenCanvas?: (
+    card: import("@octant/contracts/canvas-cards").CanvasThreadReferenceCard,
+  ) => void;
   readonly exportClient?: ThreadExportClient;
   readonly handOffClient?: ThreadHandOffClient;
   /** Told what the host wrote so the shell can open it beside the transcript. */
@@ -81,6 +89,7 @@ export interface ChatThreadActionsMenuProps {
  */
 export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
   const [status, setStatus] = useState<string | undefined>(undefined);
+  const [preparing, setPreparing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [archive, setArchive] = useState<ThreadVideoArchiveDownload>();
   const [handingOff, setHandingOff] = useState(false);
@@ -228,6 +237,15 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
             value: "export-thread",
           },
         ]),
+    ...(!exportClient?.shareSnapshot || !props.onOpenCanvas
+      ? []
+      : [
+          {
+            icon: <Share2 aria-hidden="true" size={16} />,
+            label: preparing ? "Preparing snapshot…" : "Share as link",
+            value: "share-thread",
+          },
+        ]),
     ...(handOffClient === undefined
       ? []
       : [
@@ -279,7 +297,22 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           if (value === "copy-conversation") copyConversation();
           else if (value === "save-markdown") saveConversation();
           else if (value === "export-thread") exportThread();
-          else if (value === "hand-off") handOff();
+          else if (
+            value === "share-thread" &&
+            !preparing &&
+            exportClient?.shareSnapshot &&
+            props.onOpenCanvas
+          ) {
+            setPreparing(true);
+            void prepareThreadLink(
+              exportClient.shareSnapshot,
+              "chat",
+              String(props.view.thread.id),
+              props.onOpenCanvas,
+            )
+              .then(setStatus)
+              .finally(() => setPreparing(false));
+          } else if (value === "hand-off") handOff();
           else if (value === "move-to-project") setMoveOpen(true);
           else if (value === "move-to-account") setAccountMoveOpen(true);
           else if (value === "canvas") props.canvas?.onToggle();

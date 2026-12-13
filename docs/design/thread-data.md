@@ -299,6 +299,10 @@
   of the journal — transcript, evidence, and provenance, named with the
   instant it was taken. A missing thread and one the caller cannot read get
   the same `not-found` refusal, so an export never reveals a hidden thread.
+  **Share as link** uses the same read grant and redaction to create a
+  [private Canvas snapshot](canvas-public-links.md#thread-snapshots).
+  The host reads the thread in the window's scope. A snapshot cannot use
+  the host-wide export port to reach an unopened or archived Project.
   Moving a thread to another hub member sends the same cut with the
   thread-owned parts it omits; the destination opens it as a new thread under
   its own journal and adopts nothing else

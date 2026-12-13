@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { Schema } from "effect";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { createHash } from "node:crypto";
 import {
   decodeThreadToolCallRecordsResult,
@@ -91,6 +93,55 @@ function makeRequest(
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
 }
+
+describe("private thread snapshot route", () => {
+  it("allows only local and Full person sessions and retains the paired actor", async () => {
+    const windowAuthorityStore = new WindowAuthorityStore();
+    const scopeId = decodeWindowId(windowId);
+    windowAuthorityStore.register({ windowId: scopeId, capability, now: nowMs });
+    const snapshot = vi.fn(
+      async () => ({ kind: "denied", denialCode: "unavailable", message: "Unavailable." }) as const,
+    );
+    const handler = createThreadExportRouteHandler({
+      windowAuthorityStore,
+      snapshot,
+      now: () => nowMs,
+      service: { exportThread: vi.fn(), readToolCallRecords: vi.fn() },
+    });
+    const path = "/api/threads/share-snapshot";
+    const body = { mode: "chat", threadId };
+    expect((await handler(makeRequest(path, { body })))?.status).toBe(401);
+    expect((await handler(makeRequest(path, { body, capability })))?.status).toBe(200);
+    const deviceId = Schema.decodeUnknownSync(DeviceId)(threadId);
+    const person = {
+      kind: "remote-device",
+      admittedBy: "host-person",
+      deviceId,
+      hostId: Schema.decodeUnknownSync(StableHostId)(windowId),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(windowId),
+      capabilityDigest: "a".repeat(64),
+      credentialGeneration: 1,
+      protocolVersion: 1,
+      origin: "https://device.test",
+    } as const;
+    for (const principal of [
+      person,
+      { ...person, admittedBy: "hub-roster" },
+      { ...person, accessLevel: "read-only" },
+      { ...person, accessLevel: "approve-and-steer" },
+    ] as const) {
+      const request = makeRequest(path, { body });
+      bindPrincipalRouteContext(request, { principal, scopeId });
+      expect((await handler(request))?.status).toBe(principal === person ? 200 : 401);
+    }
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    expect(snapshot).toHaveBeenLastCalledWith(
+      scopeId,
+      body,
+      expect.objectContaining({ kind: "remote-device", deviceId }),
+    );
+  });
+});
 
 describe("tool-call record route", () => {
   const body = { mode: "work", threadId, turnId: "00000000-0000-4000-8000-000000000a01" };
