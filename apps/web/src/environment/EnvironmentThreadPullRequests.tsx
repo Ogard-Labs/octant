@@ -165,6 +165,7 @@ function staleWord(summary: Summary): string | undefined {
 }
 
 function rowName(summary: Summary): string {
+  const review = reviewWord(summary);
   const state = stateWord(summary)?.toLowerCase() ?? "status unknown";
   const checks = checksWord(summary);
   const counts = checkCountWords(summary);
@@ -175,6 +176,7 @@ function rowName(summary: Summary): string {
     state,
     ...(checks === undefined ? [] : [`checks ${checksSaid(checks)}`]),
     ...(counts === undefined ? [] : [`checks ${counts.long}`]),
+    ...(review === undefined ? [] : [review.toLowerCase()]),
     ...(lines === undefined ? [] : [lines.spoken]),
     ...(summary.readyToMerge ? ["ready to merge"] : []),
     ...(summary.stack === undefined ? [] : [stackPlaceSentence(summary.stack).toLowerCase()]),
@@ -182,11 +184,6 @@ function rowName(summary: Summary): string {
   ].join(", ");
 }
 
-/**
- * Line two: the repository, which gives way first when the room is short, then
- * the number and words, then the line counts in the two inks the changes row
- * uses.
- */
 function reviewWord(summary: Summary): string | undefined {
   if (summary.state !== "open" && summary.state !== "draft") return undefined;
   return summary.review === "unknown" ? undefined : REVIEW_PRESENTATION[summary.review].label;
@@ -194,24 +191,12 @@ function reviewWord(summary: Summary): string | undefined {
 
 function RowMeta(props: { readonly summary: Summary }) {
   const summary = props.summary;
-  const checks = checksWord(summary);
-  const counts = checkCountWords(summary);
-  const checksLabel =
-    counts !== undefined
-      ? `${counts.short} checks`
-      : checks === undefined
-        ? undefined
-        : `Checks ${checksSaid(checks)}`;
-  const stackParent =
-    summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`;
   const words = [
-    summary.state === "open" && checksLabel !== undefined
-      ? mergingWord(summary)
-      : stateWord(summary),
-    checksLabel,
+    stateWord(summary) ?? "Status unknown",
+    summary.stack === undefined ? undefined : stackPlaceWords(summary.stack),
+    summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`,
     reviewWord(summary),
     summary.readyToMerge ? "Ready to merge" : undefined,
-    stackParent,
     staleWord(summary),
   ]
     .filter((part): part is string => part !== undefined)
@@ -219,14 +204,6 @@ function RowMeta(props: { readonly summary: Summary }) {
   const lines = lineCounts(summary);
   return (
     <span className="environment-thread-pr__meta">
-      {checks === undefined ? null : (
-        <span
-          aria-hidden="true"
-          className="environment-thread-pr__meta-dot"
-          data-checks={checks}
-          data-tone={CHECK_PRESENTATION[checks].tone}
-        />
-      )}
       <span className="environment-thread-pr__words">{words}</span>
       {lines === undefined ? null : (
         <>
@@ -257,9 +234,7 @@ const FOLDED_PULL_REQUESTS = 10;
 
 /**
  * The thread's own pull requests over its life (open, draft, merged, closed),
- * one two-line row each, inside the Changes section so the delivery history
- * sits beside the changes it came from. The Delivery section's Pull requests
- * group is the Project's open list; this is only what this thread produced.
+ * with a separate line for the checks and the next action when applicable.
  */
 export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullRequestsProps) {
   const captionId = useId();
@@ -381,60 +356,30 @@ function ThreadPullRequestRow(props: {
       </span>
     </>
   );
-  // Kept as a sibling of the open button, never inside it, so an interactive
-  // checks popover trigger never nests inside another button.
-  const checksEnd = (
-    <span
-      aria-hidden={checkInfo === undefined ? "true" : undefined}
-      className="environment-thread-pr__checks-end"
-      data-reserved={summary.state === "open" || summary.state === "draft" ? "true" : undefined}
-    >
-      {/* Above the checks, not on line two: that line gives way to the next
-          step, and the place was the first thing it cut. */}
-      {summary.stack === undefined ? null : (
-        <span className="environment-thread-pr__stack">{stackPlaceWords(summary.stack)}</span>
-      )}
-      {checkRuns !== undefined && checkInfo !== undefined ? (
-        <PullRequestChecksPopover
-          align="end"
-          allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
-          checkCounts={summary.checkCounts}
-          checks={checkRuns}
-          onOpenExternal={props.onOpenExternal}
-          side="bottom"
-          stale={summary.freshness !== "fresh"}
-          truncated={summary.checkRunsTruncated}
-          trigger={
-            <>
-              <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
-              <span>{checkInfo.pillLabel}</span>
-            </>
-          }
-          triggerClassName="pr-checks-trigger"
-          triggerDataAttributes={{ "data-tone": checkInfo.tone }}
-          triggerLabel={`Checks for pull request #${number}: ${checkInfo.summary}`}
-        />
-      ) : (
-        <span className="environment-thread-pr__checks-line">
-          {counts === undefined ? null : (
-            <span className="environment-thread-pr__check-count">{counts.short}</span>
-          )}
-          {checks === undefined ? null : (
-            <span
-              className="environment-thread-pr__checks"
-              data-checks={checks}
-              data-tone={CHECK_PRESENTATION[checks].tone}
-              title={
-                counts === undefined
-                  ? `Checks ${checksSaid(checks)}`
-                  : `Checks ${checksSaid(checks)}, ${counts.long}`
-              }
-            />
-          )}
-        </span>
-      )}
-    </span>
-  );
+  // A checks popover and the next step are independent of opening the PR.
+  // The rollup still names the result when the host sent no individual runs.
+  const checksLabel = checks === undefined ? checkInfo?.pillLabel : `Checks ${checksSaid(checks)}`;
+  const checkState =
+    checks === undefined
+      ? checkInfo?.triggerState
+      : checks === "passing"
+        ? "success"
+        : checks === "failing"
+          ? "failure"
+          : "pending";
+  const checksContent =
+    checkState === undefined ? null : (
+      <>
+        <PullRequestCheckStatusIcon size={16} state={checkState} />
+        <span>{checksLabel}</span>
+        {counts === undefined ? null : (
+          <span className="environment-thread-pr__check-count">{counts.short}</span>
+        )}
+      </>
+    );
+  const showStep =
+    step !== undefined &&
+    (step.kind === "merge" ? onOpen !== undefined : props.onOpenExternal !== undefined);
   const rowChildren = (
     <>
       {onOpen === undefined ? (
@@ -453,32 +398,57 @@ function ThreadPullRequestRow(props: {
           {content}
         </OctantButton>
       )}
-      {checksEnd}
-      {step === undefined ||
-      (step.kind !== "merge" && props.onOpenExternal === undefined) ||
-      (step.kind === "merge" && onOpen === undefined) ? null : (
-        <OctantButton
-          aria-label={`${NEXT_STEP_LABEL[step.kind]} pull request #${number}${step.kind === "merge" ? "" : " on GitHub"}`}
-          className="environment-thread-pr__step window-no-drag"
-          data-step={step.kind}
-          onClick={() => {
-            if (step.kind === "merge") onOpen?.(summary.identity);
-            else props.onOpenExternal?.(step.url);
-          }}
-          size="sm"
-          title={
-            step.kind === "resolve"
-              ? "Resolve the conflicts on GitHub"
-              : step.kind === "fix"
-                ? "See the failing checks on GitHub"
-                : "Open the pull request to merge it"
-          }
-          type="button"
-          variant="ghost"
-        >
-          {NEXT_STEP_LABEL[step.kind]}
-          {step.kind === "merge" ? null : <ArrowUpRight aria-hidden="true" size={12} />}
-        </OctantButton>
+      {checksContent === null && !showStep ? null : (
+        <div className="environment-thread-pr__readiness">
+          {checkRuns !== undefined && checkInfo !== undefined ? (
+            <PullRequestChecksPopover
+              align="start"
+              allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
+              checkCounts={summary.checkCounts}
+              checks={checkRuns}
+              onOpenExternal={props.onOpenExternal}
+              side="bottom"
+              stale={summary.freshness !== "fresh"}
+              truncated={summary.checkRunsTruncated}
+              trigger={checksContent}
+              triggerClassName="pr-checks-trigger"
+              triggerDataAttributes={{ "data-tone": checkInfo.tone }}
+              triggerLabel={`Checks for pull request #${number}: ${checkInfo.summary}`}
+            />
+          ) : checks === undefined ? null : (
+            <span
+              aria-hidden="true"
+              className="environment-thread-pr__checks"
+              data-tone={CHECK_PRESENTATION[checks].tone}
+            >
+              {checksContent}
+            </span>
+          )}
+          {!showStep ? null : (
+            <OctantButton
+              aria-label={`${NEXT_STEP_LABEL[step.kind]} pull request #${number}${step.kind === "merge" ? "" : " on GitHub"}`}
+              className="environment-thread-pr__step window-no-drag"
+              data-step={step.kind}
+              onClick={() => {
+                if (step.kind === "merge") onOpen?.(summary.identity);
+                else props.onOpenExternal?.(step.url);
+              }}
+              size="sm"
+              title={
+                step.kind === "resolve"
+                  ? "Resolve the conflicts on GitHub"
+                  : step.kind === "fix"
+                    ? "See the failing checks on GitHub"
+                    : "Open the pull request to merge it"
+              }
+              type="button"
+              variant="ghost"
+            >
+              {NEXT_STEP_LABEL[step.kind]}
+              {step.kind === "merge" ? null : <ArrowUpRight aria-hidden="true" size={12} />}
+            </OctantButton>
+          )}
+        </div>
       )}
       {/* A sibling of the row, never inside it: a control inside a button is
           not reachable as its own control. It keeps its room at rest. */}
@@ -512,16 +482,7 @@ function ThreadPullRequestRow(props: {
   );
   const liProps = {
     className: "environment-thread-pr",
-    "data-interactive-checks": checkInfo === undefined ? undefined : "true",
-    "data-stack-child": summary.stack?.parent === undefined ? undefined : "true",
-    "data-stacked": summary.stack === undefined ? undefined : "true",
     "data-stack-join": props.stackJoin,
-    "data-step":
-      step === undefined ||
-      (step.kind !== "merge" && props.onOpenExternal === undefined) ||
-      (step.kind === "merge" && onOpen === undefined)
-        ? undefined
-        : step.kind,
   };
   if (pullRequestActions === undefined) {
     return <li {...liProps}>{rowChildren}</li>;

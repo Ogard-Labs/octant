@@ -12,7 +12,7 @@
   margin: 0;
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-context__percent {
@@ -143,10 +143,8 @@
   font-size: var(--oct-type-meta);
 }
 
-.environment-subagents__previous {
-  display: grid;
-  min-width: 0;
-  margin-top: var(--oct-space-1);
+.environment-subagents .environment-group__body {
+  padding: 0;
 }
 
 .environment-subagents__subheading {
@@ -209,8 +207,7 @@
 
 .environment-subagents__more {
   justify-content: flex-start;
-  height: 28px;
-  min-height: 28px;
+  min-height: var(--environment-row-h);
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
@@ -228,12 +225,12 @@
   width: 100%;
   min-width: 0;
   height: auto;
-  min-height: 28px;
+  min-height: var(--environment-row-h);
   align-items: center;
   justify-content: flex-start;
   gap: var(--oct-space-2);
   padding: 0;
-  font-size: var(--oct-type-meta);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-align: left;
   text-decoration: none;
@@ -267,6 +264,9 @@
 
 .environment-subagents__state {
   flex: none;
+  min-width: 7ch;
+  font-size: var(--oct-type-meta);
+  text-align: right;
   color: var(--oct-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -378,14 +378,9 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The thread's own pull requests in the Changes card: two lines per row at one
-   fixed height, so a state, a check or a stale note arriving changes no row's
-   size. The row and its "…" are siblings; the row takes the room the "…"
-   leaves. */
+/* The title and menu share the first row. Checks and their action have
+   the whole width underneath, including on a narrow sheet. */
 .environment-thread-prs {
-  --environment-thread-pr-h: 52px;
-
-  container: environment-thread-prs / inline-size;
   display: grid;
   min-width: 0;
 }
@@ -398,26 +393,33 @@
   list-style: none;
 }
 
-/* A row is at least the old fixed height and grows for a title on two lines,
-   so a long title is read rather than cut at one line's width. */
 .environment-thread-pr {
-  display: flex;
-  min-height: var(--environment-thread-pr-h);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
-  align-items: center;
+  padding-block: var(--oct-space-1);
 }
 
 .environment-thread-pr > .environment-thread-pr__open {
   display: flex;
-  flex: 1 1 auto;
-  width: auto;
+  width: 100%;
   min-width: 0;
   height: auto;
-  min-height: var(--environment-thread-pr-h);
-  align-items: center;
+  min-height: var(--environment-row-h);
+  align-items: flex-start;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--environment-row-inset);
+  padding: var(--oct-space-1) var(--environment-row-inset);
   text-align: left;
+}
+
+.environment-thread-pr:has(.environment-thread-pr__more:not(:empty))
+  > .environment-thread-pr__open {
+  padding-inline-end: var(--oct-space-1);
+}
+
+.environment-thread-pr__state {
+  margin-block-start: 2px;
 }
 
 /* The state's colour is its token; the words carry it too, so colour is never
@@ -445,33 +447,21 @@
   min-width: 0;
 }
 
-.environment-thread-pr__title,
-.environment-thread-pr__meta,
-.environment-thread-pr__repository,
-.environment-thread-pr__words {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Line two is a row of three: the repository gives way first (it shrinks far
-   faster than the words), and the line counts never shrink. */
 .environment-thread-pr__meta {
   display: flex;
-  gap: var(--oct-space-1);
-}
-
-.environment-thread-pr__repository {
-  flex: 0 100 auto;
-}
-
-.environment-thread-pr__words {
-  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--oct-line-meta);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .environment-thread-pr__diffstat {
-  flex: none;
+  margin-inline-start: auto;
 }
 
 .environment-thread-pr__title-line {
@@ -496,43 +486,11 @@
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
   line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.environment-thread-pr__meta-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  align-self: center;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-meta);
-}
-
-.environment-thread-pr__meta-dot[data-tone="positive"] {
-  background: var(--oct-success-fg);
-}
-
-.environment-thread-pr__meta-dot[data-tone="negative"] {
-  background: var(--oct-danger-fg);
-}
-
-/* Checks running are work under way: the one progress blue, not amber. */
-.environment-thread-pr__meta-dot[data-tone="progress"] {
-  background: var(--oct-in-progress);
-}
-
-/* A stacked child is indented under its parent pull request. */
-.environment-thread-pr[data-stack-child="true"] > .environment-thread-pr__open {
-  padding-inline-start: calc(var(--environment-row-inset) + var(--oct-space-4));
-}
-
-/* The next step a pull request waits on sits at the end of the row's second
-   line, so the title keeps the row's width: beside the title it crushed both
-   lines to a few letters. It stays a sibling of the row's button, laid over
-   the meta line, which leaves it the room. */
-.environment-thread-pr {
-  position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A layer and the one it is based on are joined glyph to glyph. Each row draws
@@ -545,7 +503,6 @@
     var(--environment-row-inset) + (var(--environment-icon-size, 16px) - 1px) / 2
   );
   width: 1px;
-  height: calc(50% - 11px);
   background: var(--oct-hairline-strong);
   content: "";
   pointer-events: none;
@@ -553,126 +510,60 @@
 
 .environment-thread-pr::before {
   top: 0;
+  height: var(--oct-space-2);
 }
 
 .environment-thread-pr::after {
+  top: calc(var(--oct-space-3) + var(--environment-icon-size));
   bottom: 0;
 }
 
-.environment-thread-pr[data-step] .environment-thread-pr__meta {
-  padding-inline-end: 76px;
-}
-
-/* In a narrow strip the step leaves no room for both: the line counts go, in
-   words in the row's name still, rather than the number being cut to "#…". */
-@container environment-thread-prs (width < 360px) {
-  .environment-thread-pr[data-step] .environment-thread-pr__diffstat {
-    display: none;
-  }
-}
-
-.environment-thread-pr__step {
-  position: absolute;
-  inset-inline-end: calc(var(--oct-space-1) + 28px);
-  bottom: var(--oct-space-1);
-  gap: 2px;
-  height: 20px;
-  min-height: 20px;
-  padding: 0 var(--oct-space-2);
-  font-size: var(--oct-type-meta);
-}
-
-.environment-thread-pr__meta {
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-}
-
-/* The trailing cluster has one width on every row, whether it holds a count and
-   a dot, a dot, or nothing, so a count arriving moves nothing. Right-aligned so
-   the dots share one column. */
-.environment-thread-pr__checks-end {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-1);
-  margin-inline-end: var(--oct-space-1);
-}
-
-.environment-thread-pr[data-step][data-interactive-checks="true"] {
-  min-height: 54px;
-}
-
-.environment-thread-pr[data-step][data-interactive-checks="true"]
-  .environment-thread-pr__checks-end {
-  align-self: flex-start;
-  padding-top: var(--oct-space-1);
-}
-
-.environment-thread-pr__checks-line {
-  display: inline-flex;
+.environment-thread-pr__readiness {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
-}
-
-/* A layer's place stands beside the title's first line with the checks under
-   it, so the row's next step, at the foot of the row, has its room. */
-.environment-thread-pr[data-stacked] .environment-thread-pr__checks-end {
-  display: grid;
-  align-self: flex-start;
-  justify-items: end;
-}
-
-.environment-thread-pr[data-stacked] .environment-thread-pr__checks-line {
-  line-height: 1.2;
-}
-
-.environment-thread-pr__stack {
-  color: var(--oct-meta);
+  min-height: var(--environment-row-h);
+  padding-inline: calc(
+      var(--environment-row-inset) + var(--environment-icon-size) + var(--oct-space-2)
+    )
+    var(--environment-row-inset);
   font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-/* Room for "123/456" and the dot: 56px. */
-.environment-thread-pr__checks-end[data-reserved="true"] {
-  min-width: calc(var(--oct-space-12) + var(--oct-space-2));
+.environment-thread-pr__checks,
+.environment-thread-pr__readiness .pr-checks-trigger {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  height: auto;
+  white-space: normal;
 }
 
 .environment-thread-pr__check-count {
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-/* A small dot for the checks of a pull request that can still merge. It never
-   stands alone: the row's name says the same in words. */
-.environment-thread-pr__checks {
-  width: var(--oct-space-2);
-  height: var(--oct-space-2);
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-meta);
-}
-
-.environment-thread-pr__checks[data-tone="positive"] {
-  background: var(--oct-success-fg);
-}
-
-.environment-thread-pr__checks[data-tone="negative"] {
-  background: var(--oct-danger-fg);
-}
-
-/* Checks running are work under way: the one progress blue, not amber. */
-.environment-thread-pr__checks[data-tone="progress"] {
-  background: var(--oct-in-progress);
+.environment-thread-pr__step {
+  margin-inline-start: auto;
+  gap: 2px;
+  min-height: var(--oct-rail-button-h);
+  font-size: var(--oct-type-meta);
 }
 
 /* The "…" keeps its room always and shows on row hover or focus, and while its
    menu is open (focus is in the menu then). Opacity only: nothing moves. */
+.environment-thread-pr__more:empty {
+  display: none;
+}
+
 .environment-thread-pr__more {
+  grid-area: 1 / 2;
+  align-self: start;
   display: inline-flex;
   width: var(--oct-rail-button-h);
   flex: none;
@@ -697,8 +588,7 @@
 
 .environment-thread-prs__fold {
   justify-content: flex-start;
-  height: 28px;
-  min-height: 28px;
+  min-height: var(--environment-row-h);
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);

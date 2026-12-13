@@ -15,7 +15,7 @@
   gap: var(--oct-space-2);
   padding: 0 var(--environment-row-inset);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   text-align: left;
 }
 
@@ -36,7 +36,6 @@ button.environment-move__row:hover {
 .environment-move__name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

@@ -255,7 +255,7 @@ describe("interface typography contract", () => {
       "line-height: var(--oct-line-meta);",
     );
     expect(caption.map((block) => block.declarations).join("\n")).toContain(
-      "font-size: var(--oct-text-sm);",
+      "font-size: var(--oct-type-meta);",
     );
     const branch = cssBlocks(readFileSync(resolve(cssRoot, "shell.css"), "utf8")).find(
       (candidate) => candidate.selector.trim() === ".sidebar-navigation__thread-checkout",

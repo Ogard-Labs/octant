@@ -1,9 +1,8 @@
-import { Gauge } from "../ui/icons";
+import { ChartNoAxesColumn, ChevronRight } from "../ui/icons";
 import { EnvironmentGroup } from "../environment/EnvironmentGroup";
 import { compactTokenCount } from "../context/contextInspectorModel";
 import {
   decodeAggregateVersion,
-  type SpendCeilingRemaining,
   type SpendCeilingSnapshot,
   type SpendCeilingThreadType,
   type UsageQueryFilter,
@@ -22,7 +21,6 @@ import { useEffect, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { ChevronRight } from "../ui/icons";
 import { useUsageDashboardController } from "./useUsageDashboardController";
 import "./usageWorkspace.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -66,28 +64,23 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
   });
 
   const summary = controller.dashboard?.summary;
+  const incomplete =
+    controller.dashboard?.scanTruncated === true || (summary?.excludedRecordCount ?? 0) > 0;
+  // The query covers this thread's recorded requests across sessions. A
+  // truncated scan or a request without usage cannot give a complete total.
+  const reading =
+    summary === undefined
+      ? undefined
+      : incomplete
+        ? "Incomplete"
+        : summary.totals.totalRequests === 0
+          ? "No usage yet"
+          : summary.requestsWithUnavailableUsage > 0
+            ? undefined
+            : `${compactTokenCount(summary.totals.totalInputTokens + summary.totals.totalOutputTokens)} tokens`;
 
   return (
-    // A section of the Environment rail like any other: it folds, its title
-    // lines up with theirs, and the way to the full dashboard sits on its
-    // head. It had its own heading and a centred link between the numbers and
-    // the ceiling, belonging to neither.
-    <EnvironmentGroup
-      icon={Gauge}
-      title="Usage"
-      // The row's own value says the state, so the body has no sentence for
-      // it. A request with no reported usage is not zero usage, so a total that
-      // leaves some out is not shown folded, where the caveat is hidden.
-      {...(summary === undefined
-        ? {}
-        : summary.totals.totalRequests === 0
-          ? { summary: "No usage yet" }
-          : summary.requestsWithUnavailableUsage > 0
-            ? {}
-            : {
-                summary: `${compactTokens(summary.totals.totalInputTokens + summary.totals.totalOutputTokens)} tokens`,
-              })}
-    >
+    <EnvironmentGroup icon={ChartNoAxesColumn} title="Thread usage" summary={reading}>
       <section aria-label="Thread usage" className="thread-usage">
         {controller.status === "loading" ? (
           <p className="thread-usage__status" role="status">
@@ -103,6 +96,11 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
           </OctantAlert>
         ) : null}
 
+        {incomplete ? (
+          <p className="thread-usage__status">
+            Only part of this thread&apos;s usage could be read.
+          </p>
+        ) : null}
         {summary === undefined || summary.totals.totalRequests === 0 ? null : (
           // The head already says the token total, so the body keeps only what
           // the head cannot: how many requests, and how many left no usage. The
@@ -146,11 +144,6 @@ function requestsReading(requests: number, withoutUsage: number): string {
   return withoutUsage === 0
     ? count
     : `${count} · ${withoutUsage.toLocaleString("en")} without usage`;
-}
-
-/** "29.9k" for a head that has room for one short figure. */
-function compactTokens(count: number): string {
-  return compactTokenCount(count);
 }
 
 function isThreadType(value: string): value is SpendCeilingThreadType {

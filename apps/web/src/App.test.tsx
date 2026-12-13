@@ -5649,6 +5649,9 @@ describe("App", () => {
       await user.click(within(originalPane).getByRole("button", { name: "Environment" }));
       const environment = await screen.findByRole("region", { name: "Environment" });
       if (returnThrough === "its subagent tab") {
+        await user.click(
+          await within(environment).findByRole("button", { name: /^Previous agents/ }),
+        );
         // Opened from the subagent's own tab, the saved review's Back leaves
         // that tab in view, and on a wide window the dock stays as it was.
         await user.click(

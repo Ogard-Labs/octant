@@ -19,7 +19,8 @@
 
 .thread-environment-dock {
   --environment-row-h: var(--oct-nav-row-h);
-  --environment-row-inset: var(--oct-space-5);
+  --environment-row-inset: var(--oct-space-4);
+  --oct-type-meta: var(--oct-type-section-head);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
   /* The sheets and the move bar still paint a wash of the ink. */
@@ -59,7 +60,7 @@
   display: inline-flex;
   gap: var(--oct-space-2);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -108,29 +109,27 @@
   height: var(--environment-icon-size, 16px);
 }
 
-/* The sections. A hairline sets a section off from the one before it; rows
-   inside one have none. */
+/* Changes and the pull requests it leads to belong together. Only a new
+   purpose gets an inset separator. */
 .environment-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 0;
+  padding-block: var(--oct-space-2);
+  gap: var(--oct-space-2);
 }
 
 .environment-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding-top: var(--oct-space-4);
 }
 
-/* Keep the section rules on the same two edges as the icons and values. */
-.environment-list > .environment-card + .environment-card {
-  margin-top: var(--oct-space-5);
-  padding-top: 0;
-}
-
-.environment-list > .environment-card + .environment-card::before {
+.environment-list
+  > .environment-card
+  + .environment-card:not([data-environment-group="pull-requests"])::before {
   content: "";
-  margin: 0 var(--environment-row-inset) var(--oct-space-4);
+  margin: 0 var(--environment-row-inset) var(--oct-space-2);
   border-top: 1px solid var(--oct-hairline);
 }
 
@@ -155,7 +154,7 @@
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
 }
@@ -191,7 +190,6 @@
   display: flex;
   min-width: 0;
   min-height: var(--environment-row-h);
-  margin-bottom: var(--oct-space-1);
   align-items: center;
 }
 
@@ -331,8 +329,21 @@ button.environment-link:active {
   white-space: nowrap;
 }
 
+/* Long working directories and activity summaries must not displace a
+   row's label, even at the narrowest sheet width. */
 .environment-group__title {
+  flex: none;
+}
+
+.environment-group__summary,
+.environment-subagents .environment-row__detail {
   flex: 0 1 auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.environment-group__header[aria-expanded="true"] .octant-icon-chevron-right {
+  transform: rotate(90deg);
 }
 
 .environment-project {
@@ -348,7 +359,57 @@ button.environment-link:active {
 }
 
 .environment-project > .environment-row:not(:only-child) {
+  flex: 1 1 auto;
   padding-inline-end: var(--oct-space-1);
+}
+
+.environment-project .environment-row__title {
+  font-weight: var(--oct-weight-medium);
+}
+
+[data-environment-group="workspace"] > .environment-row .environment-row__title,
+.environment-project .environment-row__title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-environment-group="workspace"] > .environment-row .environment-row__title {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.environment-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-type-meta);
+}
+
+.environment-paths dt {
+  font-weight: var(--oct-weight-medium);
+}
+
+.environment-paths dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  margin: 0;
+  margin-inline-end: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
+}
+
+.environment-paths code,
+.environment-path-tooltip {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.environment-paths code {
+  font-family: var(--oct-font-mono);
+  color: var(--oct-meta);
+  font-size: inherit;
 }
 
 .environment-project > .shell-icon-button {
@@ -565,7 +626,7 @@ button.environment-link:active {
 html[data-octant-increased-contrast="true"]
   .environment-list
   > .environment-card
-  + .environment-card::before {
+  + .environment-card:not([data-environment-group="pull-requests"])::before {
   border-top-color: var(--octant-border-strong);
 }
 

@@ -35,7 +35,7 @@ function summaries(
   return decodeThreadBoardPullRequestSummaries({ items, hiddenCount });
 }
 
-/** Line two of a row, read as one string: its parts are separate boxes so the repository can give way first. */
+/** The state, review and changed lines read together, independently of checks. */
 function meta(text: string): HTMLElement {
   return screen.getByText(
     (_, element) =>
@@ -52,7 +52,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows each pull request's number, title and state across two lines", () => {
+  it("keeps each pull request's number and title together above its state", () => {
     const { rerender } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -93,7 +93,8 @@ describe("EnvironmentThreadPullRequests", () => {
         name: "Pull request 1, Change 1, open, checks passed, ready to merge",
       }),
     ).toBeVisible();
-    expect(meta("Checks passed · Ready to merge")).toBeVisible();
+    expect(screen.getByText("Checks passed")).toBeVisible();
+    expect(meta("Open · Ready to merge")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
     ).toBeVisible();
@@ -245,7 +246,7 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(screen.getByText("2 of 4")).toBeVisible();
+    expect(meta("Open · 2 of 4 · on top of #1")).toBeVisible();
     expect(
       screen.getByRole("button", {
         name: "Pull request 2, Change 2, open, layer 2 of 4 of a stack, on #1",
@@ -414,25 +415,27 @@ describe("EnvironmentThreadPullRequests", () => {
     ).toBeVisible();
   });
 
-  it("keeps one width at the end of every open row whether or not it holds a count or a dot, and none on a merged one", () => {
-    const { container } = render(
+  it("gives the checks and next step their own line without repeating status in the title", () => {
+    render(
       <EnvironmentThreadPullRequests
+        onOpen={vi.fn()}
+        onOpenExternal={vi.fn()}
+        repositoryHost="github.com"
         summaries={summaries([
           summary(1, { checks: "failing", checkCounts: { passed: 3, total: 9 } }),
-          summary(2, { checks: "passing" }),
-          summary(3, { state: "merged" }),
+          summary(2, { checks: "passing", readyToMerge: true }),
+          summary(3, { state: "merged", checks: "passing" }),
         ])}
       />,
     );
-    const ends = container.querySelectorAll(".environment-thread-pr__checks-end");
-    expect(ends).toHaveLength(3);
-    // The width is one CSS rule keyed on this mark: the two open rows carry
-    // it, with a count and with a dot alone, so a count arriving moves nothing.
-    expect([...ends].map((end) => end.getAttribute("data-reserved"))).toEqual([
-      "true",
-      "true",
-      null,
-    ]);
+    const failed = screen.getByText("Checks failing");
+    expect(failed.closest("button")).toBeNull();
+    expect(screen.getByText("3/9")).toBeVisible();
+    expect(screen.getAllByText("Checks passed")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Merge pull request #2" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Pull request 2,/ })).not.toHaveTextContent(
+      "Checks passed",
+    );
   });
 
   it("opens an inline checks popover with Details links without opening the pull request or nesting buttons", async () => {
@@ -472,6 +475,8 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(container.querySelectorAll("button button")).toHaveLength(0);
 
+    expect(screen.getByText("23/25")).toBeVisible();
+    expect(screen.getAllByText("Checks running")).toHaveLength(1);
     await user.click(
       screen.getByRole("button", { name: "Checks for pull request #431: 2 of 25 running" }),
     );

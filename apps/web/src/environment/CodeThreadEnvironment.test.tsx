@@ -1,9 +1,12 @@
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
+  decodeCodeAttachmentReference,
   decodeCodeProjectPullRequestView,
   decodeCodeOperationId,
   decodeCodeThreadId,
   decodeProjectId,
+  decodeProjectWorkingFolderId,
+  decodeThreadWorkingDirectory,
   decodeThreadBoardPullRequestSummaries,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
@@ -366,7 +369,7 @@ describe("CodeThreadEnvironment", () => {
       await Promise.resolve();
     });
     expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
-    expect(screen.getByText("Octant · feature/issue-204 · Dirty")).toBeVisible();
+    expect(screen.getByText("Octant · feature/issue-204 · Dirty · Worktree root")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
   });
 
@@ -599,27 +602,91 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
 
-  it("leads with the thread's place as rows: the Project with its folder, the branch with its checkout kind", async () => {
+  it("shows the command directory even without edit permission and copies each checkout location separately", async () => {
+    const user = userEvent.setup();
+    const observation = {
+      ...readyObservation(),
+      workingDirectory: decodeThreadWorkingDirectory("packages/app"),
+    };
     render(
       <CodeThreadEnvironment
         environmentOpen
         project={codeProject()}
-        projectClient={projectClient(readyObservation())}
+        projectClient={projectClient(observation)}
+        tab={codeTab()}
+        threadMove={{ hostName: "Build host", isThisComputer: false }}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    const header = screen.getByRole("group", { name: "Workspace" });
+    expect(header).toHaveTextContent(
+      /Octant.*feature\/issue-204.*Worktree.*Build host.*Working folder.*packages\/app/,
+    );
+    expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
+    expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    for (const [label, path] of [
+      ["Copy project path", observation.repositoryRoot],
+      ["Copy worktree path", observation.worktreeRoot],
+      ["Copy working directory", `${observation.worktreeRoot}/packages/app`],
+    ] as const) {
+      expect(within(header).getByText(path)).toBeVisible();
+      await user.click(within(header).getByRole("button", { name: label }));
+      expect(await navigator.clipboard.readText()).toBe(path);
+    }
+    expect(screen.queryByRole("button", { name: "Change working folder" })).toBeNull();
+  });
+
+  it("keeps a shared folder distinct from the Git worktree and never invents its absolute path", async () => {
+    const user = userEvent.setup();
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          workingFolder: {
+            id: decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`),
+            label: "Shared assets",
+            kind: "extra",
+          },
+          workingDirectory: decodeThreadWorkingDirectory("icons"),
+        })}
         tab={codeTab()}
       >
         <div />
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    const header = screen.getByRole("region", { name: "Environment details" });
-    // The card that holds the panel names Environment; the panel does not.
-    expect(within(header).queryByText("Environment")).toBeNull();
-    expect(within(header).getByText("~/Dev/Repos/octant/.worktrees/issue-204")).toBeVisible();
-    const branch = within(header).getByText("feature/issue-204").closest(".environment-row");
-    expect(branch).toHaveTextContent("feature/issue-204Worktree");
-    expect(screen.getByTitle(readyObservation().worktreeRoot)).toHaveTextContent(
-      "Worktree…/.worktrees/issue-204",
+    expect(screen.getByText("Shared assets / icons")).toBeVisible();
+    expect(screen.getByText(/outside this thread's worktree/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    expect(screen.queryByText(`${readyObservation().worktreeRoot}/icons`)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy working directory" })).toBeNull();
+  });
+
+  it("keeps a missing working folder visible without offering the checkout as a substitute", async () => {
+    const user = userEvent.setup();
+    const { workingDirectory: _directory, ...observation } = readyObservation();
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onExecute={vi.fn()}
+        project={codeProject()}
+        projectClient={projectClient({ ...observation, workingFolderUnavailable: true })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
     );
+    await openEnvironment();
+    await user.click(screen.getByRole("button", { name: "Working folder Unavailable" }));
+    expect(screen.getByText(/Restore its original binding/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Change working folder" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Checkout details" }));
+    expect(screen.queryByRole("button", { name: "Copy working directory" })).toBeNull();
   });
 
   it("names the working folder and the branch's checkout apart when the thread works in the Project's own checkout", async () => {
@@ -1396,7 +1463,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
   // is what differs — a <p> states, a <button> leads somewhere.
   function projectRowElement(container: HTMLElement): Element | undefined {
     return [...container.querySelectorAll(".environment-row")].find(
-      (row) => row.textContent?.includes(".worktrees/issue-204") === true,
+      (row) => row.textContent === "Octant",
     );
   }
 
@@ -1938,6 +2005,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     );
     await openEnvironment();
 
+    expect(screen.getByText("Worktree root")).toBeVisible();
     const groups = Array.from(container.querySelectorAll("[data-environment-group]")).map((el) =>
       el.getAttribute("data-environment-group"),
     );
@@ -1947,6 +2015,35 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(within(session).getByRole("meter")).toBeVisible();
     // Plain groups: no fold toggles on the four outer groups.
     expect(container.querySelectorAll(".environment-card__toggle")).toHaveLength(0);
+  });
+
+  it("summarizes sources until the reader opens them", async () => {
+    const user = userEvent.setup();
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        project={codeProject()}
+        projectClient={projectClient(readyObservation())}
+        sources={[
+          decodeCodeAttachmentReference({
+            attachmentId: "10000000-0000-4000-8000-000000000001",
+            displayName: "overview.png",
+            mediaType: "image/png",
+            digest: "a".repeat(64),
+            byteLength: 100,
+          }),
+        ]}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    const sources = screen.getByRole("button", { name: "Sources 1" });
+    expect(sources).toHaveAttribute("aria-expanded", "false");
+    await user.click(sources);
+    expect(sources).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /overview.png/ })).toBeVisible();
   });
 
   it("keeps every action the panel had", async () => {

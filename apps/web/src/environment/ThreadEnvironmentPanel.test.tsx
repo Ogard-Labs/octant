@@ -99,8 +99,22 @@ describe("the thread environment panel", () => {
     const user = userEvent.setup();
     const onProject = vi.fn();
     const path = "/Users/ada/Dev/Octant/.worktrees/blue";
-    render(<ThreadEnvironmentPanel open projectAction={onProject} summary={{ identity, path }} />);
-    expect(screen.getByText("~/Dev/Octant/.worktrees/blue")).toBeVisible();
+    render(
+      <ThreadEnvironmentPanel
+        computer={<span>Build host</span>}
+        open
+        openIn={<span>Open in editor</span>}
+        projectAction={onProject}
+        summary={{ identity, branch: "feature/name", path }}
+      />,
+    );
+    const workspace = screen.getByRole("group", { name: "Workspace" });
+    expect(within(workspace).queryByText("Workspace")).toBeNull();
+    expect(workspace).toHaveTextContent(/Octant.*feature\/name.*Build host.*Open in editor/);
+    expect(screen.queryByText("~/Dev/Octant/.worktrees/blue")).toBeNull();
+    await user.tab();
+    await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(path);
     await user.click(screen.getByRole("button", { name: "Copy checkout path" }));
     expect(await navigator.clipboard.readText()).toBe(path);
     expect(onProject).not.toHaveBeenCalled();

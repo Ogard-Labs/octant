@@ -679,10 +679,10 @@ Dock visibility and responsive presentation follow [Right dock and bottom panel]
 
 ## Routines
 
-Every Chat, Work and Code thread's Environment has a **Routines** row, because both
-ways to create one start there. Its body opens with two actions, **Follow up
-later** and **New routine**, and then lists every active and paused routine of
-the thread's Project, not only those this thread created, in this order: this
+In Chat, Work and Code, the Environment **Automations** row shows the count
+of active and paused routines for the thread's Project. The separate **Add an
+automation** (+) menu offers **Follow up later**, **Follow up when a thread
+finishes** and **New automation** even while folded. Open the row to see this
 thread's pending follow-ups, then routines created from this thread, then the
 rest of the Project's routines (another thread's follow-up among them); within
 each group, soonest next run first. The header shows the count. Each entry is
@@ -698,11 +698,10 @@ Automation commands. In Work the "+" menu also offers **Set a goal…** while th
 thread has no goal; Work's Goal group appears only once a goal exists or one is
 being set, and a thread without one re-reads it while the window is visible,
 stopping once a read is refused. Past five entries the row shows
-the first five and **Show all**. A Project with no routines shows only the two
-actions. The row reads the Project's whole list, page by page, so a busy
+the first five and **Show all**. The row reads the Project's whole list, page by page, so a busy
 Project cannot push this thread's older routine out of it.
 
-**New routine** opens a small form: a name, the task for each run, and the
+**New automation** opens a small form: a name, the task for each run, and the
 Automation Center editor's own schedule fields (once at a time, every N
 minutes, or weekly on chosen days at a time in a time zone, prefilled with
 weekdays at 9:00 in the person's zone), missed-run choice, and **Each run**:
@@ -762,9 +761,11 @@ Needs attention and the danger ink for Did not succeed; the latest-run line carr
 
 ## Subagents
 
-Environment belongs to a
-thread as a context-aware card opened from its button at the end of the thread's header. Its
-Running group holds the thread's **Agents** list of server-authored child AgentRuns — active runs first with status, task, run time, and `Stop` inside each active row's `…` menu, and finished or stopped runs folded under **Previous agents** (up to five visible with **Show N more**) — replacing the earlier collapsible tray above the composer (maintainer decision, 2026-12-06). A row opens that subagent in the Agents dock, where reading, steering, and every other AgentRun control stay. While a Chat thread's host connection is lost it dims and
+The [Environment Session group](workspace-presentation.md#environment-tool)
+leads with the thread's **Agents** list. Waiting runs appear first, then
+the other active runs, each with task, state, elapsed time and a menu with
+**Stop** where available. **Previous agents** folds finished and stopped
+runs behind a count. A row opens that subagent in the Agents dock, where reading, steering, and every other AgentRun control stay. While a Chat thread's host connection is lost it dims and
 withholds Stop without repeating the connection notice. Chat admits Agents, and Tasks while the
 thread shows a task list or its tab is retained
 ([Mode-specific utility chrome](workspace-presentation.md#mode-specific-utility-chrome)),
