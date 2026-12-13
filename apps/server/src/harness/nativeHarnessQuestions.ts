@@ -3,6 +3,7 @@ import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
   QuestionnaireAnswerText,
   type EventActor,
+  type HarnessQuestionFile,
   decodeNativeHarnessQuestion,
   decodeNativeHarnessQuestionId,
   decodeUtcTimestamp,
@@ -15,6 +16,7 @@ import {
   type NativeHarnessInteractionSource,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import { prepareQuestionFiles, type PreparedQuestionFiles } from "./questionFiles";
 import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
 
 const isAnswerText = Schema.is(QuestionnaireAnswerText);
@@ -31,7 +33,7 @@ export const MAX_WAITING_NATIVE_HARNESS_QUESTIONS = 32;
 
 /** How an asked, journaled question settles. */
 type SettledQuestionOutcome =
-  | { readonly status: "answered"; readonly answer: string }
+  | { readonly status: "answered"; readonly answer: string; readonly files?: PreparedQuestionFiles }
   | { readonly status: "cancelled" };
 
 /** A question refused before it was asked; nothing was journaled for it. */
@@ -42,6 +44,9 @@ export type NativeHarnessQuestionOutcome = SettledQuestionOutcome | RefusedQuest
 interface Waiter {
   readonly threadId: string;
   readonly questionnaire?: Questionnaire;
+  readonly imageMediaTypes?: readonly string[];
+  readonly filesCurrent?: () => boolean;
+  readonly readsImages?: () => boolean;
   /** The question asks for a secret; only a secret answer settles it. */
   readonly secret?: true;
   readonly resolve: (outcome: SettledQuestionOutcome, actor?: EventActor) => void;
@@ -107,6 +112,10 @@ export class NativeHarnessQuestionStore {
     readonly prompt: string;
     readonly questionnaire?: Questionnaire;
     readonly options: ReadonlyArray<string>;
+    /** File delivery is available only to a live managed question from a lead. */
+    readonly imageMediaTypes?: readonly string[];
+    readonly filesCurrent?: () => boolean;
+    readonly readsImages?: () => boolean;
     /**
      * A subagent's provider asks for a secret: the answer comes back to the
      * asker in memory and the journal records only that it was given.
@@ -132,7 +141,21 @@ export class NativeHarnessQuestionStore {
     });
     const questionId = decodeNativeHarnessQuestionId(this.#options.uuid());
     const askedAt = decodeUtcTimestamp(this.#options.clock());
+    const readsImages =
+      input.mode !== "chat" &&
+      input.source === undefined &&
+      input.secret !== true &&
+      input.questionnaire?.questions.some((question) => question.allowCustom !== false)
+        ? input.readsImages
+        : undefined;
+    const acceptsImages = readsImages?.() === true;
     const question = decodeNativeHarnessQuestion({
+      ...(readsImages === undefined
+        ? {}
+        : { attachmentKinds: acceptsImages ? ["text", "image"] : ["text"] }),
+      ...(acceptsImages && input.imageMediaTypes !== undefined
+        ? { imageMediaTypes: input.imageMediaTypes }
+        : {}),
       id: questionId,
       ...(input.source === undefined ? {} : { source: input.source }),
       prompt: input.prompt,
@@ -150,7 +173,13 @@ export class NativeHarnessQuestionStore {
     }
     // A question is the call's own ask and changes nothing, so while it waits
     // the call's record says nothing ran and a restart asks it again.
-    return whileAwaitingToolApproval(() => this.#wait(input, questionId));
+    return whileAwaitingToolApproval(() =>
+      this.#wait(
+        input,
+        questionId,
+        readsImages === undefined ? undefined : () => acceptsImages && readsImages(),
+      ),
+    );
   }
 
   #wait(
@@ -158,9 +187,12 @@ export class NativeHarnessQuestionStore {
       readonly threadId: string;
       readonly questionnaire?: Questionnaire;
       readonly secret?: true;
+      readonly imageMediaTypes?: readonly string[];
+      readonly filesCurrent?: () => boolean;
       readonly signal?: AbortSignal | undefined;
     },
     questionId: NativeHarnessQuestionId,
+    readsImages: (() => boolean) | undefined,
   ): Promise<SettledQuestionOutcome & { readonly questionId: NativeHarnessQuestionId }> {
     return new Promise((resolve) => {
       let settling = false;
@@ -176,9 +208,15 @@ export class NativeHarnessQuestionStore {
           this.#options.sessions.settleQuestion(
             input.threadId,
             questionId,
-            input.secret === true && outcome.status === "answered"
-              ? { status: "answered" }
-              : outcome,
+            outcome.status !== "answered"
+              ? outcome
+              : input.secret === true
+                ? { status: "answered" }
+                : {
+                    status: "answered",
+                    answer: outcome.answer,
+                    answerAttachments: outcome.files?.receipts,
+                  },
             actor,
           );
         } catch (error) {
@@ -203,6 +241,9 @@ export class NativeHarnessQuestionStore {
         threadId: input.threadId,
         ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
         ...(input.secret === true ? { secret: true } : {}),
+        ...(readsImages === undefined ? {} : { readsImages }),
+        ...(input.filesCurrent === undefined ? {} : { filesCurrent: input.filesCurrent }),
+        ...(input.imageMediaTypes === undefined ? {} : { imageMediaTypes: input.imageMediaTypes }),
         resolve: settle,
         release: () => settle({ status: "cancelled" }, undefined, true),
         onAbort: () => settle({ status: "cancelled" }, undefined, true),
@@ -245,6 +286,7 @@ export class NativeHarnessQuestionStore {
      * no other answer (`invalid-answer` either way).
      */
     secret?: true,
+    attachments?: readonly HarnessQuestionFile[],
   ): "answered" | "question-not-found" | "already-settled" | "invalid-answer" {
     // Decoded as the journal will decode it, before anything settles; a
     // secret is a plain string the asker checks.
@@ -267,6 +309,7 @@ export class NativeHarnessQuestionStore {
         (stored.questionnaire !== undefined || stored.secret === true)
       )
         return "question-not-found";
+      if (attachments !== undefined && stored?.status === "pending") return "invalid-answer";
       // No turn is waiting (a restart, say); the journaled question can still
       // take the answer, and that is an answer, not a refusal.
       const settled = this.#options.sessions.settleQuestion(
@@ -278,12 +321,31 @@ export class NativeHarnessQuestionStore {
       return typeof settled === "string" ? settled : "answered";
     }
     if ((waiter.secret === true) !== (secret === true)) return "invalid-answer";
-    if (
-      waiter.questionnaire !== undefined &&
-      validateQuestionnaireAnswer(waiter.questionnaire, answer).status === "invalid"
-    )
-      return "invalid-answer";
-    waiter.resolve({ status: "answered", answer }, actor);
+    const validated =
+      waiter.questionnaire === undefined
+        ? undefined
+        : validateQuestionnaireAnswer(waiter.questionnaire, answer);
+    if (validated?.status === "invalid") return "invalid-answer";
+    if (attachments !== undefined) {
+      if (
+        validated === undefined ||
+        waiter.readsImages === undefined ||
+        waiter.filesCurrent?.() === false
+      )
+        return "invalid-answer";
+      const files = prepareQuestionFiles(attachments, {
+        threadId,
+        requestId: questionId,
+        response: validated.response,
+        readsImages: waiter.readsImages,
+        imageMediaTypes: waiter.imageMediaTypes,
+        uuid: this.#options.uuid,
+      });
+      if (files === undefined) return "invalid-answer";
+      waiter.resolve({ status: "answered", answer, files }, actor);
+    } else {
+      waiter.resolve({ status: "answered", answer }, actor);
+    }
     return "answered";
   }
 

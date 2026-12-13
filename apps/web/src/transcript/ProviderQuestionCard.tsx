@@ -1,6 +1,6 @@
 import type { QuestionnaireDraftIdentity } from "./questionnaireDrafts";
 import type { Questionnaire } from "@octant/contracts";
-import { QuestionnaireCard } from "./QuestionnaireCard";
+import { QuestionnaireCard, type QuestionnaireCardProps } from "./QuestionnaireCard";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { Eye, EyeOff } from "../ui/icons";
@@ -31,7 +31,8 @@ export interface ProviderQuestionCardProps {
   /** Where this question sits in a set the provider asked at once. */
   readonly questionIndex?: number | undefined;
   readonly questionCount?: number | undefined;
-  readonly onAnswer: (response: string) => void | boolean | Promise<void | boolean>;
+  readonly fileTarget?: QuestionnaireCardProps["fileTarget"];
+  readonly onAnswer: QuestionnaireCardProps["onAnswer"];
   /** Ends the turn without answering; offered only when the host exposes one. */
   readonly onDismiss?: (() => void) | undefined;
   /** Extra class for the surface's own layout, e.g. a thread-column wrapper. */

@@ -490,6 +490,8 @@ export const PendingRequest = Schema.Union([
     projectId: Schema.optional(ProjectId),
     threadId: ChatThreadId,
     text: ChatAttemptQuestion.fields.prompt,
+    attachmentKinds: ChatAttemptQuestion.fields.attachmentKinds,
+    imageMediaTypes: ChatAttemptQuestion.fields.imageMediaTypes,
     options: ChatAttemptQuestion.fields.options,
     /** The whole set, when the agent asked several things at once. */
     questionnaire: Schema.optional(Questionnaire),
@@ -538,6 +540,10 @@ export const PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE =
  */
 export const PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE =
   "application/vnd.octant.approval-subjects+json";
+
+/** Includes approval subjects and available file formats on managed Chat questions. */
+export const PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE =
+  "application/vnd.octant.pending-question-files+json";
 
 /**
  * An ask a thread's agent raised outside its provider's own approvals and

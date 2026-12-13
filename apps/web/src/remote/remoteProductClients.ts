@@ -52,6 +52,10 @@ import {
 } from "@octant/client-runtime/image-generation-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { createLazyCanvasClient } from "../app/lazyCanvasClient";
+import {
+  createNativeHarnessClient,
+  type NativeHarnessClient,
+} from "@octant/client-runtime/native-harness-client";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   createFolderBrowseClient,
@@ -280,6 +284,7 @@ export interface RemoteProductClients {
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
   readonly code: CodeClient;
+  readonly harnessQuestions?: Pick<NativeHarnessClient, "session" | "answerQuestion">;
   /**
    * A Code thread's files, listed, searched and watched for the Files panel.
    * The host judges every read: its folder for any session that can open the
@@ -537,6 +542,7 @@ export function createRemoteProductClients(
     fetch: createRemoteProductFetch({ bridge }),
     windowCapability: NO_WINDOW_CAPABILITY,
   };
+  const { session, answerQuestion } = createNativeHarnessClient(port);
   const canvas = createLazyCanvasClient(port);
   const threadExport = createThreadExportClient(port);
   // A server Project's port forward listens on the loopback of the computer
@@ -548,6 +554,7 @@ export function createRemoteProductClients(
     ...serverProjects
   } = createServerProjectsClient(port);
   return {
+    harnessQuestions: { session, answerQuestion },
     conversationInputs: createConversationInputClient(port),
     serviceOffers: createServiceOfferClient(port),
     imageResults: createThreadImageResults(port),

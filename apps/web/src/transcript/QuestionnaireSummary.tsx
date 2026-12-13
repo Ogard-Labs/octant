@@ -11,6 +11,9 @@ export function QuestionnaireSummary(props: {
   readonly prompt: string;
   readonly questionnaire: Questionnaire;
   readonly answer: string;
+  readonly files?:
+    | ReadonlyArray<{ readonly questionId: string; readonly displayName: string }>
+    | undefined;
   readonly validateAnswer?: QuestionnaireAnswerRule | undefined;
 }) {
   const validated = (props.validateAnswer ?? validateQuestionnaireAnswer)(
@@ -41,6 +44,11 @@ export function QuestionnaireSummary(props: {
                 {question.prompt}
               </dt>
               <dd>{text || "None selected"}</dd>
+              {props.files
+                ?.filter((file) => file.questionId === question.id)
+                .map((file, index) => (
+                  <dd key={index}>{file.displayName}</dd>
+                ))}
             </div>
           );
         })}

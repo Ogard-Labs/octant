@@ -425,6 +425,19 @@ export const MOBILE_COPY = {
   questionRecommended: "Recommended",
   questionRecommendedOption: (label: string) => `${label}, recommended`,
   questionSendAnswer: "Send answer",
+  questionTextOnly: "This question accepts text only.",
+  questionSendTextOnly: "Send text only",
+  questionFileType: "Choose a supported image or UTF-8 text file for this answer.",
+  questionFileSize: (limit: string) => `Choose a smaller file (up to ${limit}).`,
+  questionFileLimit: (limit: number) => `These answers can include up to ${limit} files.`,
+  questionFileNeedsWords: "Write an answer for each file or send text only.",
+  questionFileUnavailable:
+    "Some files cannot be sent to this recipient. Remove them or send text only.",
+  questionFileAction: (action: string, name: string) => `${action} for ${name}`,
+  questionFileAttached: (file: string, name: string) => `${file} attached to ${name}`,
+  questionFileRemove: (file: string, name: string) => `Remove ${file} from ${name}`,
+  questionFileReceived: (name: string, file: string, bytes: number) =>
+    `Octant accepted ${name} · ${file} (${bytes} bytes)`,
   /** A set's title when the agent's own title only lists the questions' headers. */
   questionCount: (questions: number) => `${questions} questions`,
   questionLayoutLabel: "Show questions",

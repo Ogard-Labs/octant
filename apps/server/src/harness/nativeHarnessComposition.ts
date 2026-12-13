@@ -3,6 +3,7 @@ import { activeSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
   decodeNativeHarnessContextRemaining,
   WEB_SEARCH_TOOL_DEFINITION,
+  OCTANT_ASK_USER_TOOL,
   type AgentRun,
   type AgentRunAuthority,
   type ChatThread,
@@ -45,7 +46,7 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import type { GoalService } from "../goal/goalService";
-import type { AppManagedToolSet } from "../providers/appManagedToolSet";
+import type { AppManagedToolSet, QuestionFileSupport } from "../providers/appManagedToolSet";
 import { isProtectedPathOnServer } from "../process/secretGuard";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import type { NativeHarnessAuthority } from "./nativeHarnessAuthority";
@@ -87,7 +88,10 @@ interface SecretEgressTagScope {
 
 export interface NativeHarnessCompositionOptions {
   readonly authority: NativeHarnessAuthority;
-  /** Whether a provider instance is one the harness drives; others get no harness tools. */
+  /** External leads receive the question tool alone, through their own managed transport. */
+  readonly externalQuestionSupport?: (
+    thread: ChatThread | WorkThread | CodeThread,
+  ) => QuestionFileSupport | undefined;
   readonly isHarnessProvider: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * Whether a model takes image input, as its provider reports it. Absent, or
@@ -427,6 +431,8 @@ export interface NativeHarnessComposition {
     readonly extraFolders?: ReadonlyArray<string>;
     readonly windowId: string;
   }) => AppManagedToolSet | undefined;
+  /** A runtime running on the server gets only the managed question, with no local file tools. */
+  readonly forPlacedCode: (thread: CodeThread) => AppManagedToolSet | undefined;
   readonly forCode: (input: {
     readonly thread: CodeThread;
     readonly checkoutRoot: string;
@@ -712,6 +718,48 @@ export function createNativeHarnessComposition(
    */
   const connectedHosts = new Map<string, Set<string>>();
   const approvalStore = options.approvals;
+  // Reuse the same admitted ask, without exposing any of the harness's other
+  // tools. The external name also lets a resumed session keep its starting catalog.
+  const externalQuestion = (
+    thread: ChatThread | WorkThread | CodeThread,
+    mode: OctantMode,
+  ): AppManagedToolSet | undefined => {
+    const questions = options.questions;
+    const support = () => options.externalQuestionSupport?.(thread);
+    if (!questions || !support()) return undefined;
+    const tools = compose({
+      mode,
+      threadId: String(thread.id),
+      ports: {
+        askUser: (input) => {
+          const current = support();
+          if (current === undefined) return Promise.resolve({ status: "cancelled" as const });
+          return questions.ask({
+            ...input,
+            threadId: String(thread.id),
+            projectId: thread.projectId,
+            mode,
+            lead: leadOf(thread),
+            filesCurrent: () => support() !== undefined,
+            readsImages: () => support()?.readsImages === true,
+            ...(current.imageMediaTypes === undefined
+              ? {}
+              : { imageMediaTypes: current.imageMediaTypes }),
+          });
+        },
+      },
+    });
+    const ask = tools.definitions.find((tool) => tool.name === "ask-user");
+    if (ask === undefined) return undefined;
+    return {
+      definitions: [{ ...ask, name: OCTANT_ASK_USER_TOOL }],
+      questionFileSupport: support,
+      execute: (call) =>
+        call.name === OCTANT_ASK_USER_TOOL && support() !== undefined
+          ? tools.execute({ ...call, name: "ask-user" })
+          : Promise.resolve({ result: { error: "tool-unavailable" }, isError: true }),
+    };
+  };
   const askUserFor = (scope: {
     readonly parentThreadId: string;
     readonly mode: OctantMode;
@@ -750,6 +798,9 @@ export function createNativeHarnessComposition(
               lead: scope.lead,
               prompt: input.prompt,
               ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
+              ...(scope.mode === "chat"
+                ? {}
+                : { readsImages: () => options.readsImages?.(scope.lead) === true }),
               options: input.options,
               signal: input.signal,
             }),
@@ -1522,7 +1573,8 @@ export function createNativeHarnessComposition(
       };
     },
     forChat: ({ thread, sideChat = false }) => {
-      if (!options.isHarnessProvider(thread.providerInstanceId)) return undefined;
+      if (!options.isHarnessProvider(thread.providerInstanceId))
+        return sideChat ? undefined : externalQuestion(thread, "chat");
       const threadId = String(thread.id);
       const { askUser, ...approvalPorts } = askUserFor({
         parentThreadId: threadId,
@@ -1563,16 +1615,23 @@ export function createNativeHarnessComposition(
       // A Side Chat is not a lead and searches only as its source allows.
       return sideChat
         ? composed
-        : withProviderSearch(composed, {
-            providerInstanceId: thread.providerInstanceId,
-            threadId,
-            research: thread.researchEnabled,
-            routing: thread.researchRouting,
-            fullAccess: () => false,
-          });
+        : withProviderSearch(
+            {
+              ...composed,
+              questionFileSupport: () => ({ readsImages: options.readsImages?.(thread) === true }),
+            },
+            {
+              providerInstanceId: thread.providerInstanceId,
+              threadId,
+              research: thread.researchEnabled,
+              routing: thread.researchRouting,
+              fullAccess: () => false,
+            },
+          );
     },
     forWork: ({ thread, projectRoot, extraFolders }) => {
-      if (!options.isHarnessProvider(thread.providerInstanceId)) return undefined;
+      if (!options.isHarnessProvider(thread.providerInstanceId))
+        return externalQuestion(thread, "work");
       const threadId = String(thread.id);
       const shell = workShell({ threadId, projectId: String(thread.projectId) });
       const composed = compose({
@@ -1623,8 +1682,13 @@ export function createNativeHarnessComposition(
         fullAccess: () => options.readWorkExecutionPolicy?.(threadId) === "full-access",
       });
     },
+    forPlacedCode: (thread) =>
+      options.isHarnessProvider(thread.providerInstanceId)
+        ? undefined
+        : externalQuestion(thread, "code"),
     forCode: ({ thread, checkoutRoot, extraFolders, windowId, secrets, editDiagnostics }) => {
-      if (!options.isHarnessProvider(thread.providerInstanceId)) return undefined;
+      if (!options.isHarnessProvider(thread.providerInstanceId))
+        return externalQuestion(thread, "code");
       const threadId = String(thread.id);
       const shell = codeShell({ threadId, projectId: String(thread.projectId) }, windowId);
       // Plan is the floor: a thread stored as Plan, or a turn narrowed to it,

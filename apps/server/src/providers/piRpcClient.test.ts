@@ -105,6 +105,28 @@ describe("PiRpcClient", () => {
     await client.close();
   });
 
+  it("allows the current run's tool files in Pi's echo and drops the allowance after agent_end", async () => {
+    const { client, stdout } = transport({ lineBytes: 512 });
+    const events: string[] = [];
+    client.onEvent((event) => events.push(event.type));
+    const image = { type: "image", mimeType: "image/png", data: "A".repeat(2048) } as const;
+    const file = { attachmentId: "394cc25b-4377-41c0-88eb-ae652e8770ad", text: "\n".repeat(1024) };
+    client.noteToolAttachments({ images: [image] });
+    client.noteToolAttachments({ questionFiles: [file] });
+    const echo = JSON.stringify({
+      type: "agent_end",
+      messages: [
+        { role: "toolResult", content: [image] },
+        { role: "toolResult", content: [{ type: "text", text: JSON.stringify(file) }] },
+      ],
+    });
+    stdout.write(echo.slice(0, 1024));
+    stdout.write(echo.slice(1024) + "\n");
+    expect(events).toEqual(["agent_end"]);
+    stdout.write(echo + "\n");
+    await expect(client.exited).rejects.toMatchObject({ kind: "protocol" });
+  });
+
   it("fails a line larger than the bound and everything this host sent together", async () => {
     const { client, stdout } = transport({ lineBytes: 256 });
     void client.request("prompt", { message: "x".repeat(512) }).catch(() => undefined);

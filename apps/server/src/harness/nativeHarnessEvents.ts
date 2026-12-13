@@ -21,6 +21,8 @@ import {
   NativeHarnessApprovalId,
   NativeHarnessApprovalStatus,
   NativeHarnessQuestion,
+  HarnessQuestionFileReceipts,
+  QuestionnaireAnswerText,
   NativeHarnessQuestionId,
   NativeHarnessQuestionStatus,
   NativeHarnessRouteDecision,
@@ -74,9 +76,8 @@ export const NativeHarnessQuestionSettled = Schema.Struct({
   sessionId: NativeHarnessSessionId,
   questionId: NativeHarnessQuestionId,
   status: NativeHarnessQuestionStatus,
-  answer: Schema.optional(
-    Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(4_096))),
-  ),
+  answer: Schema.optional(QuestionnaireAnswerText),
+  answerAttachments: Schema.optional(HarnessQuestionFileReceipts),
   settledAt: UtcTimestamp,
 });
 

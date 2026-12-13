@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { QuestionnaireDraftsProvider } from "./questionnaireDrafts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AskStack } from "../ui/base/OctantApprovalCard";
@@ -68,6 +68,167 @@ afterEach(() => {
 });
 
 describe("inline questionnaires", () => {
+  it("keeps picked and pasted files with their own answers until the host accepts the set", async () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = vi.fn(() => "blob:preview");
+        static override revokeObjectURL = vi.fn();
+      },
+    );
+    const user = userEvent.setup();
+    const submit = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue({
+        acceptedFiles: [
+          { questionId: "formats", displayName: "approved.png" },
+          { questionId: "open", displayName: "steps.txt" },
+        ],
+      });
+    const card = (
+      <QuestionnaireCard
+        draftIdentity={{ scope: "harness:thread", requestId: "request" }}
+        fileTarget={{ threadId: "thread", kinds: ["image", "text"] }}
+        prompt="Choices"
+        questionnaire={questionnaire}
+        onAnswer={submit}
+      />
+    );
+    const { rerender } = render(wrap(card));
+    await user.click(screen.getByRole("button", { name: "One at a time" }));
+    const first = await openOther(user, screen.getByRole("form"));
+    await user.type(first, "Match this");
+    fireEvent.paste(first, {
+      clipboardData: { files: [new File(["png"], "chart.png", { type: "image/png" })] },
+    });
+    expect(screen.getByRole("button", { name: "Remove chart.png" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByText("chart.png")).not.toBeInTheDocument();
+    await user.type(await openOther(user, screen.getByRole("form")), "Follow these steps");
+    await user.upload(
+      screen.getByLabelText("Files for After exporting?"),
+      new File(["save"], "steps.txt", { type: "text/plain" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not accepted/);
+    rerender(wrap(null));
+    rerender(wrap(card));
+    expect(screen.getByText("chart.png")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("steps.txt")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    await user.click(await screen.findByText("Answers sent · Choices"));
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[0]).toEqual(submit.mock.calls[1]);
+    expect(submit).toHaveBeenLastCalledWith(
+      JSON.stringify({
+        version: 1,
+        answers: [
+          { questionId: "formats", selectedOptionIds: [], customAnswer: "Match this" },
+          { questionId: "open", selectedOptionIds: [], customAnswer: "Follow these steps" },
+        ],
+      }),
+      [
+        {
+          threadId: "thread",
+          requestId: "request",
+          questionId: "formats",
+          displayName: "chart.png",
+          mediaType: "image/png",
+          data: "cG5n",
+        },
+        {
+          threadId: "thread",
+          requestId: "request",
+          questionId: "open",
+          displayName: "steps.txt",
+          mediaType: "text/plain",
+          data: "c2F2ZQ==",
+        },
+      ],
+    );
+    expect(screen.getByText("Match this").parentElement).toHaveTextContent(/approved.png/);
+    expect(screen.getByText("Follow these steps").parentElement).toHaveTextContent(/steps.txt/);
+    rerender(wrap(null));
+    rerender(wrap(card));
+    expect(screen.queryByText("chart.png")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Other…" })).toBeVisible();
+  });
+
+  it("allows explicit text-only recovery and keeps older hosts text-only", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => true);
+    const card = (
+      <QuestionnaireCard
+        draftIdentity={draftIdentity}
+        prompt="Choices"
+        questionnaire={{ questions: [openQuestion] }}
+        onAnswer={submit}
+      />
+    );
+    const { rerender } = render(wrap(card));
+    expect(screen.queryByRole("button", { name: /Attach/ })).not.toBeInTheDocument();
+    rerender(
+      wrap(
+        <QuestionnaireCard {...card.props} fileTarget={{ threadId: "thread", kinds: ["text"] }} />,
+      ),
+    );
+    const answer = await openOther(user, screen.getByRole("form"));
+    await user.type(answer, "Ask me first");
+    const input = screen.getByLabelText("Files for After exporting?");
+    await user.upload(input, new File([" ".repeat(32769)], "large.txt", { type: "text/plain" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/large.txt/);
+    await user.upload(input, new File(["save"], "steps.txt", { type: "text/plain" }));
+    await user.click(screen.getByRole("button", { name: "Remove steps.txt" }));
+    expect(screen.queryByText("steps.txt")).not.toBeInTheDocument();
+    await user.upload(input, new File(["save"], "steps.txt", { type: "text/plain" }));
+    await user.click(screen.getByRole("button", { name: "Send text only" }));
+    expect(submit).toHaveBeenCalledExactlyOnceWith(expect.any(String));
+    await user.click(screen.getByText("Answers sent · Choices"));
+    expect(screen.getByText("Ask me first")).toBeVisible();
+    expect(screen.queryByText("steps.txt")).not.toBeInTheDocument();
+  });
+
+  it("keeps a disconnected answer and its files unchanged until the card reconnects", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => true);
+    const card = (disabled: boolean) =>
+      wrap(
+        <QuestionnaireCard
+          draftIdentity={draftIdentity}
+          disabled={disabled}
+          fileTarget={{ threadId: "thread", kinds: ["text"] }}
+          prompt="Choices"
+          questionnaire={{ questions: [openQuestion] }}
+          onAnswer={submit}
+        />,
+      );
+    const { rerender } = render(card(false));
+    await user.type(await openOther(user, screen.getByRole("form")), "Use the instructions");
+    await user.upload(
+      screen.getByLabelText("Files for After exporting?"),
+      new File(["save"], "steps.txt", { type: "text/plain" }),
+    );
+    rerender(card(true));
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send text only" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove steps.txt" })).toBeDisabled();
+    fireEvent.drop(screen.getByRole("group", { name: /After exporting/ }), {
+      dataTransfer: { files: [new File(["no"], "extra.txt", { type: "text/plain" })] },
+    });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(submit).not.toHaveBeenCalled();
+    rerender(card(false));
+    expect(screen.queryByText("extra.txt")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
+        expect.objectContaining({ displayName: "steps.txt", questionId: "open" }),
+      ]),
+    );
+  });
+
   it("leaves the answer alone when a disabled option's number is pressed", async () => {
     const user = userEvent.setup();
     render(

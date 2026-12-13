@@ -238,6 +238,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? ""
       : `${selectedHost?.hostKeyFingerprint ?? ""}:${selected.hostId}:${selected.mode}:${selected.threadId}`;
   const [prompt, setPrompt] = useState(() => drafts.read(draftKey));
+  const [harnessQuestionIds, setHarnessQuestionIds] = useState<ReadonlyArray<string>>([]);
   const [selectedFileMentions, setSelectedFileMentions] = useState<ReadonlyArray<string>>(() =>
     pruneFileMentionPaths(drafts.read(draftKey), drafts.readFileMentions(draftKey)),
   );
@@ -2138,7 +2139,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo || transport === undefined ? null : (
                       <NativeHarnessSessionPanel
+                        key={`harness:${draftKey}`}
                         mode={selected.mode}
+                        onCodeFileQuestions={setHarnessQuestionIds}
                         threadId={selected.threadId}
                         transport={transport}
                         watchingOnly={watchingOnly}
@@ -2177,6 +2180,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     transport === undefined ||
                     (selected.mode !== "chat" && selected.mode !== "code") ? null : (
                       <PendingQuestionCards
+                        harnessQuestionIds={harnessQuestionIds}
                         key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
                         mode={selected.mode}
                         threadId={selected.threadId}

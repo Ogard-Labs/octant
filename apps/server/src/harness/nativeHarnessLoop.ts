@@ -196,7 +196,7 @@ export interface NativeHarnessConnectionOptions {
 interface PendingStep {
   readonly calls: ReadonlyArray<NativeHarnessTranscriptToolCall>;
   readonly answers: Map<string, ProviderToolAnswer>;
-  /** Answers with images, journaled once the step knows whether their images fit. */
+  /** Answers with transient files, journaled once the step knows whether they fit. */
   readonly unsettled: Set<string>;
 }
 
@@ -212,7 +212,15 @@ function resultsMessage(pending: PendingStep): NativeHarnessMessage {
         : [
             {
               toolCallId: answer.requestId,
-              resultJson: answer.resultJson,
+              // Only the live lead receives file contents. The transcript, tool records and
+              // restored sessions keep the ordinary result and its host-issued receipts.
+              resultJson:
+                call.toolName === "ask-user" && answer.questionFiles?.length
+                  ? JSON.stringify({
+                      ...(JSON.parse(answer.resultJson) as object),
+                      files: answer.questionFiles,
+                    })
+                  : answer.resultJson,
               isError: answer.isError,
               ...(answer.images === undefined ? {} : { images: answer.images }),
             },
@@ -911,7 +919,7 @@ export function createNativeHarnessConnection(
     const closePendingStep = (state: SessionState): void => {
       const pending = state.pending;
       if (pending === undefined) return;
-      settleImageAnswers(state, pending);
+      settleFileAnswers(state, pending);
       const unanswered = pending.calls.filter((call) => !pending.answers.has(call.toolCallId));
       for (const result of interruptedResults(unanswered)) {
         state.transcripts.settle(state.transcriptId, result);
@@ -1347,14 +1355,13 @@ export function createNativeHarnessConnection(
 
     /**
      * A step's results are the latest message, which fitting never trims, so
-     * images too large for the endpoint's request would fail the whole turn
+     * files too large for the endpoint could fail the whole turn
      * ("The provider request exceeded the configured size limit"). Once every
      * result is in, the request they would go in is checked on every endpoint
-     * the turn may send it to; while it does not fit, the largest image answer
-     * is refused instead, with its images left out, and the turn goes on. A
-     * step that does not fit even without images fails as before.
+     * the turn may send it to. Omit the largest files first. A written answer
+     * still reaches the lead with an explicit note if its files did not fit.
      */
-    const refuseImagesThatDoNotFit = (state: SessionState, pending: PendingStep): void => {
+    const refuseFilesThatDoNotFit = (state: SessionState, pending: PendingStep): void => {
       // The same fitting the results go through: `requestFor` when they
       // advance, then the fallback's refit when `sendOnLead` sends them.
       const fits = () => {
@@ -1363,11 +1370,37 @@ export function createNativeHarnessConnection(
       };
       const imageCharacters = (answer: ProviderToolAnswer) =>
         (answer.images ?? []).reduce((total, image) => total + image.data.length, 0);
+      const fileCharacters = (answer: ProviderToolAnswer) =>
+        imageCharacters(answer) +
+        (answer.questionFiles ?? []).reduce((size, file) => size + file.text.length, 0);
       const largestFirst = [...pending.answers.values()]
-        .filter((answer) => imageCharacters(answer) > 0)
-        .sort((left, right) => imageCharacters(right) - imageCharacters(left));
+        .filter((answer) => fileCharacters(answer) > 0)
+        .sort((left, right) => fileCharacters(right) - fileCharacters(left));
       for (const answer of largestFirst) {
         if (fits()) return;
+        if (
+          pending.calls.some(
+            (call) => call.toolCallId === answer.requestId && call.toolName === "ask-user",
+          )
+        ) {
+          emit(state, {
+            kind: "tool-progress",
+            toolCallId: answer.requestId,
+            message:
+              "Only the written answer fits this model’s request limit. The attached files were left out.",
+          });
+          pending.answers.set(answer.requestId, {
+            sessionId: answer.sessionId,
+            requestId: answer.requestId,
+            resultJson: JSON.stringify({
+              ...(JSON.parse(answer.resultJson) as object),
+              attachmentsOmitted:
+                "The files exceed the endpoint request limit. Ask for smaller files if needed.",
+            }),
+            isError: answer.isError,
+          });
+          continue;
+        }
         pending.answers.set(answer.requestId, {
           sessionId: answer.sessionId,
           requestId: answer.requestId,
@@ -1381,10 +1414,9 @@ export function createNativeHarnessConnection(
     };
 
     /**
-     * An answer that carries images is journaled only once its step's images
-     * are settled, so the journal holds what the model was actually sent.
+     * Settle after fitting so the transcript records any omission without the bytes.
      */
-    const settleImageAnswers = (state: SessionState, pending: PendingStep): void => {
+    const settleFileAnswers = (state: SessionState, pending: PendingStep): void => {
       for (const answer of pending.answers.values()) {
         if (!pending.unsettled.has(answer.requestId)) continue;
         state.transcripts.settle(state.transcriptId, {
@@ -1858,7 +1890,7 @@ export function createNativeHarnessConnection(
             const call = pending.calls.find(
               (candidate) => candidate.toolCallId === input.requestId,
             );
-            if (input.images !== undefined && input.images.length > 0) {
+            if (input.images?.length || input.questionFiles?.length) {
               pending.unsettled.add(input.requestId);
             } else {
               // Persist the settled tool result before mutating in-memory
@@ -1875,8 +1907,8 @@ export function createNativeHarnessConnection(
             if (!pending.calls.every((call) => pending.answers.has(call.toolCallId))) {
               return undefined;
             }
-            refuseImagesThatDoNotFit(state, pending);
-            settleImageAnswers(state, pending);
+            refuseFilesThatDoNotFit(state, pending);
+            settleFileAnswers(state, pending);
             advanceAfterResults(state);
             return undefined;
           },

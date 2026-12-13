@@ -407,6 +407,78 @@ describe("native harness loop", () => {
     );
   });
 
+  it.each([true, false])(
+    "keeps private file text out of the transcript and reports delivery when it fits=%s",
+    async (fits) => {
+      const scripted = scriptedTransport(
+        [
+          {
+            text: "Checking",
+            toolCalls: [{ toolCallId: "ask-1", toolName: "ask-user", argumentsJson: "{}" }],
+          },
+          { text: "Noted", toolCalls: [] },
+        ],
+        (request) => fits || !JSON.stringify(request.history).includes("private layout notes"),
+      );
+      const transcripts = new MemoryNativeHarnessTranscriptStore();
+      const attachmentId = "dddddddd-dddd-4ddd-8ddd-000000000001";
+      const resultJson = JSON.stringify({ answer: "See notes", attachments: [{ attachmentId }] });
+      const files = [{ attachmentId, text: "private layout notes" }];
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(scripted.transport, transcripts);
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "plan",
+              tools: [tool("ask-user")],
+            });
+            yield* sendAndCollect(
+              connection,
+              "Check",
+              (event) => event.kind === "tool-request",
+              [],
+              [tool("ask-user")],
+            );
+            const terminal = yield* Effect.forkChild(
+              Stream.runCollect((yield* connection.subscribe).pipe(Stream.takeUntil(isTerminal))),
+            );
+            yield* connection.answerTool({
+              sessionId,
+              requestId: "ask-1",
+              resultJson,
+              isError: false,
+              questionFiles: files,
+            });
+            const events = Array.from(yield* Fiber.join(terminal));
+            expect(events.at(-1)?.kind).toBe("completed");
+            const sent = scripted.requests[1]?.history.at(-1)?.toolResults?.[0];
+            expect(JSON.parse(sent?.resultJson ?? "{}")).toMatchObject({
+              answer: "See notes",
+              ...(fits ? { files } : { attachmentsOmitted: expect.any(String) }),
+            });
+            if (!fits) {
+              expect(events).toContainEqual(
+                expect.objectContaining({
+                  kind: "tool-progress",
+                  toolCallId: "ask-1",
+                  message: expect.stringContaining("left out"),
+                }),
+              );
+              expect(sent?.resultJson).not.toContain("private layout notes");
+            }
+            const journaled = transcripts.load(sessionId)?.messages.at(-2)?.toolResults?.[0];
+            expect(journaled?.resultJson).toBe(fits ? resultJson : sent?.resultJson);
+            expect(JSON.stringify(transcripts.load(sessionId))).not.toContain(
+              "private layout notes",
+            );
+          }),
+        ),
+      );
+    },
+  );
+
   it("refuses a tool image the endpoint's request cannot carry and continues the turn", async () => {
     const image = { mimeType: "image/png" as const, data: "A".repeat(4_000) };
     const scripted = scriptedTransport(

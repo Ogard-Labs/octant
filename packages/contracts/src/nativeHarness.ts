@@ -21,6 +21,12 @@ import {
   Questionnaire,
   QuestionnaireAnswerText,
 } from "./questionnaire";
+import {
+  HarnessQuestionFile,
+  HarnessQuestionFileReceipts,
+  QuestionFileOfferFields,
+} from "./questionFiles";
+export * from "./questionFiles";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { personDecides } from "./hostAnswer";
@@ -44,7 +50,12 @@ import {
 } from "./nativeHarnessRouting";
 import { HarnessRetryNotice } from "./harnessRetry";
 import { ProjectId } from "./projects";
-import { ProviderInstanceId, ProviderModelId, type ProviderToolDefinition } from "./providers";
+import {
+  MAX_HARNESS_QUESTION_FILES,
+  ProviderInstanceId,
+  ProviderModelId,
+  type ProviderToolDefinition,
+} from "./providers";
 import { ShieldDecision } from "./shield";
 import { ThreadPlanStepId } from "./threadPlan";
 import { SessionMetrics, TurnMetrics, TurnUsage } from "./turnMetrics";
@@ -1168,6 +1179,8 @@ export type NativeHarnessInteractionSource = typeof NativeHarnessInteractionSour
 /** A question the lead or one of its children asked the person. */
 export const NativeHarnessQuestion = Schema.Struct({
   id: NativeHarnessQuestionId,
+  ...QuestionFileOfferFields,
+  answerAttachments: Schema.optional(HarnessQuestionFileReceipts),
   questionnaire: Schema.optional(Questionnaire),
   source: Schema.optional(NativeHarnessInteractionSource),
   prompt: Schema.Trimmed.pipe(
@@ -1197,6 +1210,14 @@ export const NativeHarnessQuestion = Schema.Struct({
         (question) =>
           (question.status === "answered" && question.secret !== true) ===
             (question.answer !== undefined) &&
+          (question.imageMediaTypes === undefined ||
+            question.attachmentKinds?.includes("image") === true) &&
+          (question.attachmentKinds === undefined ||
+            (question.questionnaire !== undefined &&
+              question.secret !== true &&
+              question.source === undefined)) &&
+          (question.answerAttachments === undefined ||
+            (question.status === "answered" && question.attachmentKinds !== undefined)) &&
           (question.status === "pending") === (question.settledAt === undefined),
       ),
     ),
@@ -1455,6 +1476,12 @@ export type NativeHarnessSteeringTaken = typeof NativeHarnessSteeringTaken.Type;
 
 export const AnswerNativeHarnessQuestion = Schema.Struct({
   questionId: NativeHarnessQuestionId,
+  attachments: Schema.optional(
+    Schema.Array(HarnessQuestionFile).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_HARNESS_QUESTION_FILES),
+    ),
+  ),
   /** The answer to every question but a secret one. */
   answer: Schema.optional(QuestionnaireAnswerText),
   /**

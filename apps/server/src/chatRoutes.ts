@@ -1,6 +1,9 @@
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
+  type ChatAttempt,
+  type ChatTurn,
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
   decodeChatCitedFileResultEnvelope,
@@ -179,7 +182,11 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const isNavigation = url.pathname === "/api/chat/navigation";
     const isSearch = url.pathname === "/api/chat/search";
     const isTranscriptSearch = url.pathname === "/api/chat/transcript-search";
-    const isCommands = url.pathname === "/api/chat/commands";
+    const fileAnswer = url.pathname === "/api/chat/question-files";
+    const readsFiles =
+      request.headers.get("accept") === HARNESS_QUESTION_FILES_MEDIA_TYPE &&
+      boundPrincipalIsThePerson(request);
+    const isCommands = fileAnswer || url.pathname === "/api/chat/commands";
     const isAttachments = url.pathname === "/api/chat/attachments";
     const isCitedFile = url.pathname === "/api/chat/cited-file";
     const citedFileContentMatch = /^\/api\/chat\/cited-file\/content\/([^/]+)$/.exec(url.pathname);
@@ -214,7 +221,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
 
     let commandBody: Awaited<ReturnType<typeof readJsonBody>> | undefined;
     if (isCommands || isCitedFile) {
-      commandBody = await readJsonBody(request, jsonLimit);
+      commandBody = await readJsonBody(request, fileAnswer ? 8 * 1_024 * 1_024 : jsonLimit);
       if (commandBody.kind === "too-large") {
         return failureResponse(
           { category: "invalid", message: "Request body is too large." },
@@ -343,7 +350,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        return jsonResponse(dependencies.service.read(threadId), 200, origin, {
+        const view = dependencies.service.read(threadId);
+        return jsonResponse(readsFiles ? view : legacyThread(view), 200, origin, {
           "cache-control": "no-store",
         });
       }
@@ -373,8 +381,11 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        const page = decodeChatThreadWindow(
+          dependencies.service.readWindow(threadId, windowRequest),
+        );
         return jsonResponse(
-          decodeChatThreadWindow(dependencies.service.readWindow(threadId, windowRequest)),
+          readsFiles ? page : { ...page, view: legacyThread(page.view) },
           200,
           origin,
           { "cache-control": "no-store" },
@@ -446,6 +457,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         return ndjsonStreamResponse(
           {
+            readsFiles,
             frames: (cursor, signal) =>
               dependencies.service.subscribe(threadId, cursor, signal, {
                 contents: contentsParam === "1",
@@ -478,6 +490,29 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           return failureResponse(
             { category: "invalid", message: "Chat command is invalid." },
             400,
+            origin,
+          );
+        }
+        if (
+          fileAnswer !==
+          (command.kind === "answer-chat-turn-question" && command.attachments !== undefined)
+        ) {
+          return failureResponse(
+            {
+              category: "invalid",
+              message: "Use the question file route only for answers with files.",
+            },
+            400,
+            origin,
+          );
+        }
+        if (fileAnswer && !boundPrincipalIsThePerson(request)) {
+          return failureResponse(
+            {
+              category: "unauthorized",
+              message: "Only a window or a device you paired may send question files.",
+            },
+            403,
             origin,
           );
         }
@@ -524,30 +559,27 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        return jsonResponse(
-          await dependencies.service.execute(command, {
-            windowId: authenticatedWindowId,
-            actor: eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
-            // The person: a window on this host or a device they paired. Any
-            // other device session is refused a secret answer by the service.
-            initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
-            ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
-            // Believed only from the person's own window or paired device.
-            ...(command.kind === "send-chat-turn" &&
-            command.typedByPerson === true &&
-            boundPrincipalIsThePerson(request)
-              ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
-              : {}),
-            // Only a turn may describe images; other commands carry no check.
-            ...(command.kind === "send-chat-turn" ||
-            command.kind === "retry-chat-turn" ||
-            command.kind === "resume-chat-turn"
-              ? imagesCurrentFor(request, dependencies.windowAuthorityStore, now)
-              : {}),
-          }),
-          200,
-          origin,
-        );
+        const result = await dependencies.service.execute(command, {
+          windowId: authenticatedWindowId,
+          actor: eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+          // The person: a window on this host or a device they paired. Any
+          // other device session is refused a secret answer by the service.
+          initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
+          ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
+          // Believed only from the person's own window or paired device.
+          ...(command.kind === "send-chat-turn" &&
+          command.typedByPerson === true &&
+          boundPrincipalIsThePerson(request)
+            ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
+            : {}),
+          // Only a turn may describe images; other commands carry no check.
+          ...(command.kind === "send-chat-turn" ||
+          command.kind === "retry-chat-turn" ||
+          command.kind === "resume-chat-turn"
+            ? imagesCurrentFor(request, dependencies.windowAuthorityStore, now)
+            : {}),
+        });
+        return jsonResponse(readsFiles ? result : legacyEvent(result), 200, origin);
       }
       if (isCitedFile) {
         if (request.method !== "POST" || url.search !== "" || commandBody?.kind !== "ok") {
@@ -1109,6 +1141,7 @@ function readThreadWindowRequest(url: URL): ChatThreadWindowRequest | undefined 
 
 function ndjsonStreamResponse(
   source: {
+    readonly readsFiles: boolean;
     readonly frames: (
       afterSequence: number,
       signal: AbortSignal,
@@ -1148,7 +1181,15 @@ function ndjsonStreamResponse(
                 break;
               }
               cursor = next.value.sequence;
-              controller.enqueue(encoder.encode(serializeNdjsonFrame(next.value)));
+              controller.enqueue(
+                encoder.encode(
+                  serializeNdjsonFrame(
+                    source.readsFiles
+                      ? next.value
+                      : { ...next.value, event: legacyEvent(next.value.event) },
+                  ),
+                ),
+              );
               emitted += 1;
             }
             await iterator.return?.();
@@ -1253,6 +1294,34 @@ function armChangeWait(
       }
     },
   };
+}
+
+/** A strict reader built before question files refuses the entire attempt on new fields. */
+function legacyAttempt(attempt: ChatAttempt): ChatAttempt {
+  let pendingQuestion = attempt.pendingQuestion;
+  if (pendingQuestion?.attachmentKinds !== undefined) {
+    const { attachmentKinds: _kinds, imageMediaTypes: _media, ...plain } = pendingQuestion;
+    pendingQuestion = plain;
+  }
+  const answeredQuestions = attempt.answeredQuestions?.map(
+    ({ answerAttachments: _files, ...plain }) => plain,
+  );
+  return {
+    ...attempt,
+    ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
+    ...(answeredQuestions === undefined ? {} : { answeredQuestions }),
+  };
+}
+function legacyTurn(turn: ChatTurn): ChatTurn {
+  return { ...turn, attempts: turn.attempts.map(legacyAttempt) };
+}
+function legacyThread(view: ChatThreadView): ChatThreadView {
+  return { ...view, turns: view.turns.map(legacyTurn) };
+}
+function legacyEvent(event: ChatEventFrame["event"]): ChatEventFrame["event"] {
+  if (event.kind === "attempt-updated") return { ...event, attempt: legacyAttempt(event.attempt) };
+  if (event.kind === "turn-created") return { ...event, turn: legacyTurn(event.turn) };
+  return event;
 }
 
 function serializeNdjsonFrame(frame: ChatEventFrame): string {

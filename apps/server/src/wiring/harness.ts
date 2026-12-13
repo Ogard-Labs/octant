@@ -128,8 +128,10 @@ import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { fetchPublicUrl, PublicFetchRefused } from "../harness/nativeHarnessWebFetch";
 import { harnessWebSearch } from "../harness/nativeHarnessWebSearch";
+import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { deriveToolHostId } from "../browser/browserAuthorityResolver";
 import {
+  browserToolTransport,
   isNativeHarnessDriverKind,
   providerOwnSearchOrigin,
   workThreadAccessOf,
@@ -975,8 +977,8 @@ export function wireHarness(deps: HarnessDependencies) {
       }),
     recoveryBlockers: ({ threadId }) => recoveryBlockers(threadId),
     followUps: followUpActions,
-    answerQuestion: ({ threadId, questionId, answer, secret, actor }) =>
-      nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret),
+    answerQuestion: ({ threadId, questionId, answer, secret, actor, attachments }) =>
+      nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret, attachments),
     decideApproval: ({ threadId, approvalId, decision, answer }) =>
       nativeHarnessApprovals.decide(threadId, approvalId, decision, answer),
     steer: ({ threadId, command, actor }) => {
@@ -1578,6 +1580,23 @@ export function wireHarness(deps: HarnessDependencies) {
         serverWorkProjectOf(serverProjectStore, thread) !== undefined,
     }),
     isHarnessProvider,
+    externalQuestionSupport: (thread) => {
+      const instance = persistence.readProviderInstance(thread.providerInstanceId);
+      if (!instance?.enabled) return undefined;
+      const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
+      const level =
+        "executionPolicy" in thread || "access" in thread
+          ? appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id)))
+          : undefined;
+      if (browserToolTransport(observed, String(thread.modelId), level) !== true) return undefined;
+      return {
+        readsImages:
+          observed?.models
+            .find((candidate) => String(candidate.id) === String(thread.modelId))
+            ?.inputModalities.includes("image") === true,
+        ...(instance.driverKind === "pi" ? { imageMediaTypes: ["image/png", "image/jpeg"] } : {}),
+      };
+    },
     tasks: nativeHarnessSessions,
     readsImages: ({ providerInstanceId, modelId }) =>
       providerRuntimeRegistry

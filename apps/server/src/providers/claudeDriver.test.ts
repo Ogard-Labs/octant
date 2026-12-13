@@ -1,3 +1,4 @@
+import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import {
@@ -657,18 +658,18 @@ describe("Claude file tools and the secret guard", () => {
 });
 
 describe("Claude execution policy", () => {
-  it("offers app-owned tools and resolves their answers through the provider connection", async () => {
+  it("returns file contents separately from receipt JSON and refuses a replayed answer", async () => {
     const f = harness();
     const acquired = await acquire(f.driver);
     try {
       await Effect.runPromise(
         acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
       );
-      const definition = { name: "octant_browser", inputSchema: { type: "object" } };
+      const definition = questionTool;
       await Effect.runPromise(
         acquired.connection.send({
           sessionId,
-          prompt: "Read the browser",
+          prompt: "Ask me.",
           attachments: [],
           tools: [definition],
         }),
@@ -687,11 +688,7 @@ describe("Claude execution policy", () => {
           acquired.connection.subscribe.pipe(Effect.provideService(Scope.Scope, subscriptionScope)),
         );
         const next = Effect.runPromise(Stream.runHead(stream));
-        const answer = call(
-          "octant_browser",
-          '{"operation":"read-page"}',
-          new AbortController().signal,
-        );
+        const answer = call(definition.name, "{}", new AbortController().signal);
         const received = await next;
         if (received._tag !== "Some" || received.value.kind !== "tool-request")
           throw new Error("Expected the app tool request");
@@ -699,14 +696,10 @@ describe("Claude execution policy", () => {
           acquired.connection.answerTool({
             sessionId,
             requestId: received.value.requestId,
-            resultJson: '{"heading":"Example Domain"}',
-            isError: false,
+            ...fileAnswer,
           }),
         );
-        expect(await answer).toEqual({
-          resultJson: '{"heading":"Example Domain"}',
-          isError: false,
-        });
+        expect(await answer).toEqual(fileAnswer);
         const replay = await Effect.runPromise(
           Effect.exit(
             acquired.connection.answerTool({

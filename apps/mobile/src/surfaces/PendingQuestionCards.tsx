@@ -12,7 +12,11 @@ import {
   questionnaireDraftKey,
 } from "../approvals/questionnaireDraft";
 import { usePolledResource } from "../runtime/usePolledResource";
-import { QuestionnaireCard, questionCardAnswerText } from "./QuestionnaireCard";
+import {
+  QuestionnaireCard,
+  questionCardAnswerText,
+  type QuestionCardAnswer,
+} from "./QuestionnaireCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
 
@@ -45,7 +49,7 @@ export async function listThreadPendingQuestions(
   mode: "chat" | "code",
   threadId: string,
 ): Promise<ThreadPendingQuestions> {
-  const { requests, incomplete } = await readThreadPendingRequests(transport, threadId);
+  const { requests, incomplete } = await readThreadPendingRequests(transport, threadId, mode);
   const questions: ThreadPendingQuestion[] = [];
   for (const request of requests) {
     if (
@@ -126,12 +130,16 @@ function codeRefusal(result: CodeOperationResult): string | undefined {
 async function answerThreadQuestion(
   transport: MobileRemoteTransport,
   request: ThreadPendingQuestion,
-  text: string,
+  answer: QuestionCardAnswer,
 ): Promise<string | undefined> {
+  const text = questionCardAnswerText(answer);
   if (request.mode === "chat") {
     const response = await transport.authenticatedFetch({
       method: "POST",
-      path: "/api/chat/commands",
+      path:
+        answer.kind === "questionnaire" && answer.attachments?.length
+          ? "/api/chat/question-files"
+          : "/api/chat/commands",
       body: JSON.stringify({
         kind: "answer-chat-turn-question",
         threadId: request.answer.threadId,
@@ -140,6 +148,9 @@ async function answerThreadQuestion(
         attemptId: request.answer.attemptId,
         requestId: request.answer.requestId,
         answer: text,
+        ...(answer.kind === "questionnaire" && answer.attachments !== undefined
+          ? { attachments: answer.attachments }
+          : {}),
       }),
     });
     return response.ok ? undefined : refusalOf(response, "The answer was refused.");
@@ -171,6 +182,7 @@ export interface PendingQuestionCardsProps {
   readonly transport: MobileRemoteTransport;
   readonly mode: "chat" | "code";
   readonly threadId: string;
+  readonly harnessQuestionIds?: ReadonlyArray<string>;
   readonly watchingOnly?: boolean;
   readonly refreshIntervalMs?: number;
 }
@@ -202,6 +214,11 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
   return (
     <>
       {questions.map((request) => {
+        if (
+          request.mode === "code" &&
+          props.harnessQuestionIds?.includes(String(request.answer.requestId))
+        )
+          return null;
         const key = draftKeyOf(props.transport, request);
         return (
           <AskSlot key={key}>
@@ -216,13 +233,19 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
                   : { kind: "questionnaire", questionnaire: request.questionnaire }
               }
               draftKey={key}
+              fileContext={
+                request.mode === "chat" && request.attachmentKinds !== undefined
+                  ? {
+                      threadId: String(request.threadId),
+                      requestId: request.answer.requestId,
+                      kinds: request.attachmentKinds,
+                      imageMediaTypes: request.imageMediaTypes,
+                    }
+                  : undefined
+              }
               onSend={async (answer) => {
                 try {
-                  return await answerThreadQuestion(
-                    props.transport,
-                    request,
-                    questionCardAnswerText(answer),
-                  );
+                  return await answerThreadQuestion(props.transport, request, answer);
                 } finally {
                   void resource.reload();
                 }

@@ -38,7 +38,11 @@ import {
   questionCardAnswerText,
   type QuestionCardAnswer,
 } from "./QuestionnaireCard";
-import { questionnaireDraftKey } from "../approvals/questionnaireDraft";
+import {
+  forgetSettledQuestionnaireDrafts,
+  heldQuestionnaireDraft,
+  questionnaireDraftKey,
+} from "../approvals/questionnaireDraft";
 
 function harnessDraftKey(
   transport: MobileRemoteTransport,
@@ -55,6 +59,7 @@ export interface NativeHarnessSessionPanelProps {
   /** The thread's mode, which decides whose questions this panel answers. */
   readonly mode?: "chat" | "work" | "code";
   readonly watchingOnly?: boolean;
+  readonly onCodeFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
   readonly refreshIntervalMs?: number;
   /** Confirms Allow on this phone; the device's own biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
@@ -132,14 +137,43 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
     return () => clearInterval(timer);
   }, [sessionView?.retrying]);
 
+  useEffect(() => {
+    if (view === undefined || view === null) return;
+    forgetSettledQuestionnaireDrafts(
+      questionnaireDraftKey(props.transport.hostId, "harness", props.threadId),
+      view.questions
+        .filter((question) => question.status === "pending")
+        .map((question) => harnessDraftKey(props.transport, props.threadId, String(question.id))),
+    );
+  }, [view, props.threadId, props.transport]);
+
+  // Code mirrors the lead's question as a provider request. Only take over
+  // that card for an advertised file capability, or to recover a held draft.
+  const questions = (view?.questions ?? []).filter((question) => {
+    if (question.status !== "pending") return false;
+    if (props.mode === undefined || props.mode === "work" || question.source !== undefined)
+      return true;
+    if (props.mode !== "code" || question.questionnaire === undefined || question.secret === true)
+      return false;
+    return (
+      (question.attachmentKinds?.length ?? 0) > 0 ||
+      heldQuestionnaireDraft(
+        harnessDraftKey(props.transport, props.threadId, String(question.id)),
+        question.questionnaire,
+      ) !== undefined
+    );
+  });
+  const mirrored = questions
+    .filter((question) => question.source === undefined)
+    .map((question) => String(question.id))
+    .join("\n");
+  const report = props.onCodeFileQuestions;
+  useEffect(() => {
+    if (props.mode === "code") report?.(mirrored === "" ? [] : mirrored.split("\n"));
+  }, [props.mode, report, mirrored]);
   if (view === undefined || view === null) return null;
-  // In Chat and Code the lead's own question is that mode's question, with its
-  // own answer handle, and is answered on the thread's question card; only a
-  // subagent's question is answered here.
-  const questions = view.questions.filter(
-    (question) =>
-      question.status === "pending" &&
-      (props.mode === undefined || props.mode === "work" || question.source !== undefined),
+  const delivered = view.questions.findLast(
+    (question) => question.status === "answered" && (question.answerAttachments?.length ?? 0) > 0,
   );
   const approvals = view.approvals?.filter((approval) => approval.status === "pending") ?? [];
   const pendingQuestion =
@@ -199,6 +233,9 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
         threadId: props.threadId,
         questionId,
         answer: questionCardAnswerText(reply),
+        ...(reply.kind === "questionnaire" && reply.attachments !== undefined
+          ? { attachments: reply.attachments }
+          : {}),
       });
       return result?.kind === "question-answered"
         ? undefined
@@ -379,6 +416,24 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
           )}
         </View>
       )}
+      {delivered?.answerAttachments?.map((receipt) => {
+        const question = delivered.questionnaire?.questions.find(
+          (item) => item.id === receipt.questionId,
+        );
+        return (
+          <Text
+            key={receipt.attachmentId}
+            accessibilityLiveRegion="polite"
+            style={[mobileTypography.caption, { color: colors.textSecondary }]}
+          >
+            {MOBILE_COPY.questionFileReceived(
+              question?.header ?? question?.prompt ?? delivered.prompt,
+              receipt.displayName,
+              receipt.byteLength,
+            )}
+          </Text>
+        );
+      })}
       {questions.length < 2 ? null : (
         <View style={styles.chips}>
           {questions.map((item, index) => (
@@ -400,6 +455,19 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
           }
           draftKey={harnessDraftKey(props.transport, props.threadId, String(pendingQuestion.id))}
           embedded
+          fileContext={
+            pendingQuestion.source === undefined &&
+            pendingQuestion.secret !== true &&
+            props.mode !== "chat" &&
+            pendingQuestion.questionnaire !== undefined
+              ? {
+                  threadId: props.threadId,
+                  requestId: String(pendingQuestion.id),
+                  kinds: pendingQuestion.attachmentKinds ?? [],
+                  imageMediaTypes: pendingQuestion.imageMediaTypes,
+                }
+              : undefined
+          }
           key={String(pendingQuestion.id)}
           onSend={(reply) => sendAnswer(String(pendingQuestion.id), reply)}
           source={

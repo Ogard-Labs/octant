@@ -1,4 +1,7 @@
-import { loadMobileNativeHarnessSession } from "./mobileNativeHarnessClient";
+import {
+  loadMobileNativeHarnessSession,
+  answerMobileNativeHarnessQuestion,
+} from "./mobileNativeHarnessClient";
 import { describe, expect, it } from "vitest";
 import { createNativeHarnessClient, NativeHarnessClientFailure } from "./nativeHarnessClient";
 
@@ -97,6 +100,60 @@ describe("native harness client", () => {
     expect(seen).toBe(
       `POST ${baseUrl}/api/native-harness/egress/threads/00000000-0000-4000-8000-000000000020`,
     );
+  });
+
+  it("opts into question files and submits the same scoped answer on web and mobile", async () => {
+    const threadId = "00000000-0000-4000-8000-000000000020";
+    const questionId = "00000000-0000-4000-8000-000000000021";
+    const input = {
+      questionId,
+      answer: "Written answer",
+      attachments: [
+        {
+          threadId,
+          requestId: questionId,
+          questionId: "layout",
+          displayName: "notes.txt",
+          mediaType: "text/plain",
+          data: "YQ==",
+        },
+      ],
+    };
+    const replies = [
+      { view: null },
+      {
+        kind: "question-refused",
+        reason: "already-settled",
+        questionId,
+        message: "Already answered.",
+      },
+    ];
+    const seen: unknown[] = [];
+    const subject = client(async (_url, init) => {
+      seen.push([new Headers(init?.headers).get("accept"), init?.body]);
+      return Response.json(replies[init?.method === "GET" ? 0 : 1]);
+    });
+    await subject.session(threadId);
+    await subject.answerQuestion(threadId, input);
+    const transport = {
+      hostId: "00000000-0000-4000-8000-000000000099",
+      authenticatedFetch: async (request: {
+        method: string;
+        headers?: Record<string, string>;
+        body?: unknown;
+      }) => {
+        seen.push([request.headers?.accept, request.body]);
+        return Response.json(replies[request.method === "GET" ? 0 : 1]);
+      },
+    };
+    await loadMobileNativeHarnessSession({ transport, threadId });
+    await answerMobileNativeHarnessQuestion({ transport, threadId, ...input });
+    const accept = "application/vnd.octant.question-files+json";
+    const pair = [
+      [accept, undefined],
+      [accept, JSON.stringify(input)],
+    ];
+    expect(seen).toEqual([...pair, ...pair]);
   });
 
   it("reads the restricted child request shape without exposing a parent session to either client", async () => {

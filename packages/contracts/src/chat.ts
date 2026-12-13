@@ -14,7 +14,12 @@ import {
   TurnLoopNoticeToolName,
   TurnStallNotice,
 } from "./turnLoopNotice";
-import { ProviderChildObservationState } from "./providers";
+import {
+  HarnessQuestionFile,
+  HarnessQuestionFileReceipts,
+  QuestionFileOfferFields,
+} from "./questionFiles";
+import { MAX_HARNESS_QUESTION_FILES, ProviderChildObservationState } from "./providers";
 import { Effect, Schema } from "effect";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
 export { NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES } from "./attachmentMediaType";
@@ -178,6 +183,7 @@ export type ChatQuestionOption = typeof ChatQuestionOption.Type;
  * each carrying its place in the set.
  */
 export const ChatAttemptQuestion = Schema.Struct({
+  ...QuestionFileOfferFields,
   questionnaire: Schema.optional(Questionnaire),
   requestId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   prompt: ChatQuestionText,
@@ -195,7 +201,11 @@ export const ChatAttemptQuestion = Schema.Struct({
   .check(
     Schema.makeFilter(
       (question) =>
-        (question.questionIndex === undefined) === (question.questionCount === undefined),
+        (question.questionIndex === undefined) === (question.questionCount === undefined) &&
+        (question.attachmentKinds === undefined ||
+          (question.questionnaire !== undefined && question.secret !== true)) &&
+        (question.imageMediaTypes === undefined ||
+          question.attachmentKinds?.includes("image") === true),
     ),
   )
   .annotate(personDecides);
@@ -203,6 +213,7 @@ export type ChatAttemptQuestion = typeof ChatAttemptQuestion.Type;
 
 /** A question the person answered, kept on the attempt that asked it. */
 export const ChatAttemptAnsweredQuestion = Schema.Struct({
+  answerAttachments: Schema.optional(HarnessQuestionFileReceipts),
   questionnaire: Schema.optional(Questionnaire),
   requestId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   prompt: ChatQuestionText,
@@ -220,7 +231,9 @@ export const ChatAttemptAnsweredQuestion = Schema.Struct({
     Schema.makeFilter(
       (question) =>
         (question.questionIndex === undefined) === (question.questionCount === undefined) &&
-        (question.secret === true) === (question.answer === undefined),
+        (question.secret === true) === (question.answer === undefined) &&
+        (question.answerAttachments === undefined ||
+          (question.questionnaire !== undefined && question.secret !== true)),
     ),
   );
 export type ChatAttemptAnsweredQuestion = typeof ChatAttemptAnsweredQuestion.Type;
@@ -946,6 +959,12 @@ export const CancelChatUsageResumeCommand = Schema.Struct({
  */
 export const AnswerChatTurnQuestionCommand = Schema.Struct({
   kind: Schema.Literal("answer-chat-turn-question"),
+  attachments: Schema.optional(
+    Schema.Array(HarnessQuestionFile).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_HARNESS_QUESTION_FILES),
+    ),
+  ),
   ...ChatThreadCommandFields,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,

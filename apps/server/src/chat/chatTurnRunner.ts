@@ -3,8 +3,19 @@ import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStor
 import {
   MAX_QUESTION_OPTIONS,
   NativeHarnessAskUserArguments,
+  OCTANT_ASK_USER_TOOL,
+  type HarnessQuestionFile,
   type Questionnaire,
+  type QuestionnaireResponse,
 } from "@octant/contracts";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  prepareQuestionFiles,
+  questionToolResult,
+  type PreparedQuestionFiles,
+} from "../harness/questionFiles";
+import { recordShieldWatcherLabels, watchToolResult } from "../providers/appManagedToolTaint";
+import type { RecordExternalContentIngestion } from "../context/inheritedExternalContentMark";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { recordProviderChildObservation } from "@octant/provider-sdk/child-observations";
@@ -322,6 +333,57 @@ export interface ChatTurnRunnerOptions {
   readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
+interface ChatQuestionReply {
+  readonly answer: string;
+  readonly files?: PreparedQuestionFiles;
+}
+
+/** Only a live app tool can consume file contents. A restored question can still take text. */
+function prepareChatQuestionFiles(
+  input: ChatTurnRunnerInput,
+  question: ChatAttemptQuestion,
+  response: QuestionnaireResponse,
+  attachments: readonly HarnessQuestionFile[],
+): PreparedQuestionFiles | undefined {
+  if (question.attachmentKinds === undefined || question.secret === true) return undefined;
+  const support = input.appManagedTools?.questionFileSupport?.();
+  if (support === undefined) return undefined;
+  const imageMediaTypes =
+    question.imageMediaTypes?.filter((type) => support.imageMediaTypes?.includes(type) !== false) ??
+    support.imageMediaTypes;
+  const files = prepareQuestionFiles(attachments, {
+    threadId: String(input.thread.id),
+    requestId: question.requestId,
+    response,
+    readsImages: () => question.attachmentKinds?.includes("image") === true && support.readsImages,
+    ...(imageMediaTypes === undefined ? {} : { imageMediaTypes }),
+    uuid: randomUUID,
+  });
+  if (files === undefined) return undefined;
+
+  // Chat parks directly on its attempt, outside the managed tool executor.
+  // Apply the same Watcher before resuming, while the person can still retry.
+  const labels = watchToolResult(
+    { inputJson: "{}" },
+    [response, files.receipts, files.texts],
+    undefined,
+  );
+  if (labels.length > 0) {
+    if (
+      input.recordExternalContentIngestion === undefined ||
+      !recordShieldWatcherLabels({
+        record: input.recordExternalContentIngestion,
+        threadId: String(input.thread.id),
+        uuid: randomUUID,
+        labels,
+        digest: createHash("sha256").update(JSON.stringify(files.receipts)).digest("hex"),
+      })
+    )
+      return undefined;
+  }
+  return files;
+}
+
 /**
  * One question a live attempt asked and is parked on, keyed by attempt id.
  * The answer command reaches the turn through this channel; the runner is the
@@ -332,7 +394,12 @@ interface OpenChatQuestion {
   readonly requestId: string;
   /** The question asks for a secret; only a secret answer reaches it. */
   readonly secret?: true;
-  readonly deliver: (answer: string) => void;
+  readonly signal?: AbortSignal;
+  readonly prepareFiles: (
+    response: QuestionnaireResponse,
+    files: readonly HarnessQuestionFile[],
+  ) => PreparedQuestionFiles | undefined;
+  readonly deliver: (reply: ChatQuestionReply) => void;
   readonly answered: Promise<ChatAttempt>;
 }
 
@@ -360,6 +427,7 @@ export interface ChatTurnRunnerInput {
   readonly strict?: boolean;
   readonly researchRoute: ResearchRouteDecision;
   readonly appManagedTools?: AppManagedToolSet;
+  readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
   /**
    * The turn's record of tool calls about to take effect: each call the host
    * runs is journaled before it runs and settled after, and the runtime's own
@@ -489,19 +557,27 @@ export class ChatTurnRunner {
     readonly attemptId: string;
     readonly requestId: string;
     readonly answer: string;
+    readonly attachments?: readonly HarnessQuestionFile[];
     /** The answer is a secret question's, held in memory only; see `ChatAttemptQuestion.secret`. */
     readonly secret?: true;
   }): Promise<ChatAttempt | undefined> {
     const question = this.#openQuestions.get(input.attemptId);
     if (question === undefined || question.requestId !== input.requestId) return undefined;
     if ((question.secret === true) !== (input.secret === true)) return undefined;
-    if (
-      question.questionnaire !== undefined &&
-      validateQuestionnaireAnswer(question.questionnaire, input.answer).status === "invalid"
-    )
-      return undefined;
+    if (question.signal?.aborted) return undefined;
+    const validated =
+      question.questionnaire === undefined
+        ? undefined
+        : validateQuestionnaireAnswer(question.questionnaire, input.answer);
+    if (validated?.status === "invalid") return undefined;
+    let files: PreparedQuestionFiles | undefined;
+    if (input.attachments !== undefined) {
+      if (validated === undefined) return undefined;
+      files = question.prepareFiles(validated.response, input.attachments);
+      if (files === undefined) return undefined;
+    }
     this.#openQuestions.delete(input.attemptId);
-    question.deliver(input.answer);
+    question.deliver({ answer: input.answer, ...(files === undefined ? {} : { files }) });
     return await question.answered;
   }
 
@@ -919,7 +995,10 @@ export class ChatTurnRunner {
        * transcript can show it again after a reload; the caller decides where
        * the answer goes (the provider session, or the tool result).
        */
-      const parkOnQuestion = (question: ChatAttemptQuestion): Effect.Effect<string, ChatFailure> =>
+      const parkOnQuestion = (
+        question: ChatAttemptQuestion,
+        signal?: AbortSignal,
+      ): Effect.Effect<ChatQuestionReply, ChatFailure> =>
         Effect.gen(function* () {
           currentAttempt = {
             ...transitionChatAttempt(currentAttempt, {
@@ -929,7 +1008,7 @@ export class ChatTurnRunner {
             pendingQuestion: question,
           };
           yield* input.persistAttempt(currentAttempt);
-          const answerDeferred = yield* Deferred.make<string>();
+          const answerDeferred = yield* Deferred.make<ChatQuestionReply>();
           let resolveAnswered!: (attempt: ChatAttempt) => void;
           let abandonAnswered!: (reason: string) => void;
           const answered = new Promise<ChatAttempt>((resolve, reject) => {
@@ -946,6 +1025,9 @@ export class ChatTurnRunner {
               : { questionnaire: question.questionnaire }),
             requestId: question.requestId,
             ...(question.secret === true ? { secret: true } : {}),
+            ...(signal === undefined ? {} : { signal }),
+            prepareFiles: (response, files) =>
+              prepareChatQuestionFiles(input, question, response, files),
             deliver: (answer) => {
               void Effect.runPromise(Deferred.succeed(answerDeferred, answer)).catch(
                 () => undefined,
@@ -959,7 +1041,33 @@ export class ChatTurnRunner {
           // The turn parks on the person here, so the idle timeout is
           // suspended for the wait: a question is the provider doing its job,
           // not silence. Only abort ends it otherwise.
-          const answer = yield* idle.during(Deferred.await(answerDeferred));
+          const reply = Deferred.await(answerDeferred);
+          // A runtime can withdraw its tool request independently of a turn abort.
+          const answer = yield* idle.during(
+            signal === undefined
+              ? reply
+              : Effect.raceFirst(
+                  reply,
+                  Effect.callback<void>((resume) => {
+                    const withdrawn = () => {
+                      if (!input.signal?.aborted) resume(Effect.void);
+                    };
+                    if (signal.aborted) withdrawn();
+                    else signal.addEventListener("abort", withdrawn, { once: true });
+                    return Effect.sync(() => signal.removeEventListener("abort", withdrawn));
+                  }).pipe(
+                    Effect.flatMap(() =>
+                      failTurn(
+                        { code: decodeDiagnosticFailureCode("unavailable") },
+                        decodeChatFailure({
+                          category: "unavailable",
+                          message: "The provider withdrew its question.",
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+          );
           // One answer only: the channel closes the moment it is read, so a
           // late or duplicated answer is refused upstream. The settle hooks
           // stay with the answer's caller until the attempt is journalled.
@@ -974,13 +1082,18 @@ export class ChatTurnRunner {
 
       // A secret question's answer is never recorded: the attempt keeps only
       // that one was given.
-      const settleAnsweredAttempt = (answer: string, requestId: string, secret?: true) =>
+      const settleAnsweredAttempt = (
+        { answer, files }: ChatQuestionReply,
+        requestId: string,
+        secret?: true,
+      ) =>
         Effect.gen(function* () {
           currentAttempt = answerChatTurnQuestion(currentAttempt, {
             turnId: input.attempt.turnId,
             attemptId: input.attempt.id,
             requestId,
             answer: secret === true ? { secret } : answer,
+            ...(files === undefined ? {} : { answerAttachments: files.receipts }),
             answeredAt: updatedAt(),
           });
           const persisted = yield* Effect.result(input.persistAttempt(currentAttempt));
@@ -1527,18 +1640,21 @@ export class ChatTurnRunner {
                         ? requestSignal
                         : AbortSignal.any([input.signal, requestSignal]);
                   if (executionSignal?.aborted) return;
-                  if (event.toolName === HARNESS_ASK_USER_TOOL_NAME) {
-                    // The harness's ask-user tool is the way a turn running on
-                    // a direct-API provider asks the person a question. It
-                    // parks the turn on the question like a provider-native
-                    // ask, and the answer rides back as the tool result, so
-                    // the model continues with it. No question can park
-                    // through a tool call the host did not offer.
+                  if (
+                    event.toolName === HARNESS_ASK_USER_TOOL_NAME ||
+                    event.toolName === OCTANT_ASK_USER_TOOL
+                  ) {
+                    // Both versions of the managed question return a tool result.
+                    // Never park through a tool the host did not offer.
                     const allowed =
                       input.appManagedTools?.definitions.some(
                         (definition) => definition.name === event.toolName,
                       ) === true;
-                    if (!allowed) {
+                    if (
+                      !allowed ||
+                      (event.toolName === OCTANT_ASK_USER_TOOL &&
+                        input.appManagedTools?.questionFileSupport?.() === undefined)
+                    ) {
                       yield* callProvider(
                         connection.answerTool({
                           sessionId: input.attempt.providerSessionId,
@@ -1614,25 +1730,45 @@ export class ChatTurnRunner {
                       );
                       return;
                     }
-                    const answer = yield* parkOnQuestion(
+                    const support = questionnaire?.questions.some(
+                      (item) => item.allowCustom !== false,
+                    )
+                      ? input.appManagedTools?.questionFileSupport?.()
+                      : undefined;
+                    const reply = yield* parkOnQuestion(
                       decodeChatAttemptQuestion({
                         requestId: event.requestId,
                         prompt,
                         options,
                         ...(questionnaire === undefined ? {} : { questionnaire }),
+                        ...(support === undefined
+                          ? {}
+                          : {
+                              attachmentKinds: support.readsImages ? ["text", "image"] : ["text"],
+                              ...(support.readsImages && support.imageMediaTypes !== undefined
+                                ? { imageMediaTypes: support.imageMediaTypes }
+                                : {}),
+                            }),
                       }),
+                      requestSignal,
+                    );
+                    const result = questionToolResult(
+                      questionnaire === undefined ? reply.answer : JSON.parse(reply.answer),
+                      reply.files,
                     );
                     yield* callProvider(
                       connection.answerTool({
                         sessionId: input.attempt.providerSessionId,
                         requestId: event.requestId,
-                        resultJson: JSON.stringify({
-                          answer: questionnaire === undefined ? answer : JSON.parse(answer),
-                        }),
+                        resultJson: JSON.stringify(result.result),
+                        ...(result.images === undefined ? {} : { images: result.images }),
+                        ...(result.questionFiles === undefined
+                          ? {}
+                          : { questionFiles: result.questionFiles }),
                         isError: false,
                       }),
                     );
-                    yield* settleAnsweredAttempt(answer, event.requestId);
+                    yield* settleAnsweredAttempt(reply, event.requestId);
                     return;
                   }
                   const toolSet = recordedToolSet(input.toolEffects, input.appManagedTools);
@@ -1898,7 +2034,7 @@ export class ChatTurnRunner {
                       .pipe(Effect.catch(() => Effect.void));
                     return;
                   }
-                  const answer = yield* parkOnQuestion(
+                  const reply = yield* parkOnQuestion(
                     decodeChatAttemptQuestion({
                       requestId: event.requestId,
                       prompt: withHiddenChoices(
@@ -1929,11 +2065,11 @@ export class ChatTurnRunner {
                     connection.answerUserInput({
                       sessionId: input.attempt.providerSessionId,
                       requestId: event.requestId,
-                      answer,
+                      answer: reply.answer,
                     }),
                   );
                   yield* settleAnsweredAttempt(
-                    answer,
+                    reply,
                     event.requestId,
                     event.secret === true ? true : undefined,
                   );

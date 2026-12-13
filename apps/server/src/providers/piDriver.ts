@@ -1,3 +1,4 @@
+import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
@@ -63,6 +64,7 @@ import {
 } from "./providerRuntimeRegistry";
 
 export interface PiClientPort {
+  readonly noteToolAttachments?: PiRpcConnection["rpc"]["noteToolAttachments"];
   readonly request: (
     type: string,
     fields?: Readonly<Record<string, unknown>>,
@@ -1647,11 +1649,9 @@ function makeConnection(
                 failure("protocol", `${runtimeName} app-managed tool request is not pending.`),
               );
             }
-            pending.resolve({
-              resultJson: input.resultJson,
-              isError: input.isError,
-              ...(input.images === undefined ? {} : { images: input.images }),
-            });
+            const answer = managedToolAnswer(input);
+            state.client.noteToolAttachments?.(answer);
+            pending.resolve(answer);
             return Effect.void;
           }),
         ),

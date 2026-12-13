@@ -51,6 +51,7 @@ import {
 } from "./remoteProductClients";
 import { NewDeviceAlerts } from "../host/NewDeviceAlerts";
 import { RemoteHostSettings } from "./RemoteHostSettings";
+import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { RemoteWorkspace } from "./RemoteWorkspace";
 import { usePairedComposerStashScope } from "./usePairedComposerStashScope";
 import { useRemoteSession } from "./useRemoteSession";
@@ -407,28 +408,33 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           origin,
         }}
       >
-        <RemoteWorkspace
-          actsAsHostPerson={standing.actsAsHostPerson}
-          canWatchVideoClips={
-            standing !== RESTRICTED_REMOTE_SESSION &&
-            (standing.actsAsHostPerson || standing.accessLevel !== undefined)
-          }
-          clients={clients}
-          confirmsOwnActions={
-            standing.actsAsHostPerson || standing.accessLevel === "approve-and-steer"
-          }
-          connected={connected}
-          extensionClient={extensionClient}
-          {...(openedThread === undefined
-            ? {}
-            : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
-          mode={activeMode}
-          hostName={remoteHostName}
-          {...(portForwards === undefined ? {} : { portForwards })}
-          {...(personPort === undefined ? {} : { worktreePort: personPort })}
-          readOnly={standing.accessLevel === "read-only"}
-          stashScope={stashScope}
-        />
+        <QuestionnaireDraftsProvider
+          serverUrl={origin}
+          windowId={hosts[0]?.hostId ?? "paired-browser"}
+        >
+          <RemoteWorkspace
+            actsAsHostPerson={standing.actsAsHostPerson}
+            canWatchVideoClips={
+              standing !== RESTRICTED_REMOTE_SESSION &&
+              (standing.actsAsHostPerson || standing.accessLevel !== undefined)
+            }
+            clients={clients}
+            confirmsOwnActions={
+              standing.actsAsHostPerson || standing.accessLevel === "approve-and-steer"
+            }
+            connected={connected}
+            extensionClient={extensionClient}
+            {...(openedThread === undefined
+              ? {}
+              : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
+            mode={activeMode}
+            hostName={remoteHostName}
+            {...(portForwards === undefined ? {} : { portForwards })}
+            {...(personPort === undefined ? {} : { worktreePort: personPort })}
+            readOnly={standing.accessLevel === "read-only"}
+            stashScope={stashScope}
+          />
+        </QuestionnaireDraftsProvider>
       </ContinuityScreenContext.Provider>
 
       <RemoteHostSettings

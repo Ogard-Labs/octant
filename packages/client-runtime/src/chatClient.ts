@@ -1,5 +1,6 @@
 import { sendWithTypedClaim } from "./typedClaim";
 import {
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatCitedFileRequest,
   decodeChatCommand,
   decodeChatThreadWindowRequest,
@@ -103,6 +104,7 @@ export class ChatClientFailure extends Error {
 export function createChatClient(options: ChatClientOptions): ChatClient {
   const fetch = bindFetchPort(options.fetch);
   const headers = { "x-octant-window-capability": options.windowCapability };
+  const questionHeaders = { ...headers, accept: HARNESS_QUESTION_FILES_MEDIA_TYPE };
   return {
     bootstrap() {
       return request(
@@ -139,7 +141,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       return request(
         fetch,
         new URL(`/api/chat/threads/${encodeURIComponent(threadId)}`, options.baseUrl).toString(),
-        { method: "GET", headers },
+        { method: "GET", headers: questionHeaders },
         decodeHostAnswer(ChatThreadView),
       );
     },
@@ -164,7 +166,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       }
       const response = await requestRaw(fetch, url.toString(), {
         method: "GET",
-        headers,
+        headers: questionHeaders,
         ...(signal === undefined ? {} : { signal }),
       });
       // An older host has no window route and answers its plain 404 page.
@@ -188,10 +190,15 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         (sent) =>
           request(
             fetch,
-            new URL("/api/chat/commands", options.baseUrl).toString(),
+            new URL(
+              sent.kind === "answer-chat-turn-question" && sent.attachments !== undefined
+                ? "/api/chat/question-files"
+                : "/api/chat/commands",
+              options.baseUrl,
+            ).toString(),
             {
               method: "POST",
-              headers: { ...headers, "content-type": "application/json" },
+              headers: { ...questionHeaders, "content-type": "application/json" },
               body: JSON.stringify(sent),
             },
             decodeHostAnswer(ChatCommandResult),
@@ -312,7 +319,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       // Take each tool event as the one step it changed, not the whole attempt.
       url.searchParams.set("toolSteps", "1");
       return parseNdjsonFrames(
-        requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
+        requestRaw(fetch, url.toString(), { method: "GET", headers: questionHeaders, signal }),
         threadId,
         afterSequence,
         signal,

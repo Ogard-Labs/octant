@@ -659,6 +659,77 @@ describe("Chat usage-limit strip", () => {
 });
 
 describe("Chat questions", () => {
+  it("routes a dropped file to its Chat question and honors the session's image formats", async () => {
+    const waiting = viewWithAttempt("waiting");
+    const view = decodeChatThreadView({
+      ...waiting,
+      turns: waiting.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) => ({
+          ...attempt,
+          pendingQuestion: {
+            requestId: "question-1",
+            prompt: "Export",
+            options: [],
+            attachmentKinds: ["text", "image"],
+            imageMediaTypes: ["image/png", "image/jpeg"],
+            questionnaire: {
+              questions: [
+                {
+                  id: "format",
+                  prompt: "Which format?",
+                  selection: "single",
+                  options: [{ id: "pdf", label: "PDF" }],
+                },
+              ],
+            },
+          },
+        })),
+      })),
+    });
+    const controller = controllerFixture({ activeView: view });
+    render(
+      <ChatWorkspace
+        messageQueueClient={queueTestHost()}
+        providerSnapshot={providerSnapshot()}
+        controller={controller}
+      />,
+    );
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText("Files for Which format?");
+    expect(input.getAttribute("accept")).toContain("image/png");
+    expect(input.getAttribute("accept")).not.toContain("image/gif");
+    await user.click(screen.getByRole("button", { name: "Other…" }));
+    const field = screen.getByRole("textbox", { name: "Your own answer" });
+    await user.type(field, "Follow this spec");
+    const drop = (file: File) => fireEvent.drop(field, { dataTransfer: { files: [file] } });
+    drop(new File(["gif"], "sample.gif", { type: "image/gif" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("sample.gif");
+    expect(drop(new File(["save"], "spec.txt", { type: "text/plain" }))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    await waitFor(() =>
+      expect(controller.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "answer-chat-turn-question",
+          threadId,
+          turnId,
+          attemptId,
+          requestId: "question-1",
+          attachments: [
+            {
+              threadId,
+              requestId: "question-1",
+              questionId: "format",
+              displayName: "spec.txt",
+              mediaType: "text/plain",
+              data: "c2F2ZQ==",
+            },
+          ],
+        }),
+      ),
+    );
+  });
+
   it("docks a reply's pending question directly above the composer, not inside the reply", async () => {
     const waiting = viewWithAttempt("waiting");
     const view = decodeChatThreadView({

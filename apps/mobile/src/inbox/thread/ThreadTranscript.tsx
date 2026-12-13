@@ -720,7 +720,7 @@ export function useThreadTranscriptRows(
                 <Text
                   key={`described-before-${String(content.contentId)}-${String(itemIndex)}`}
                   style={styles.metaText}
-                  testID={`mobile-chat-described-images-${String(content.contentId)}-${String(itemIndex)}`}
+                  testID={`mobile-chat-${annotation.kind}-${String(content.contentId)}-${String(itemIndex)}`}
                 >
                   {annotation.text}
                 </Text>
@@ -808,7 +808,7 @@ export function useThreadTranscriptRows(
                 <Text
                   key={`described-after-${String(content.contentId)}-${String(itemIndex)}`}
                   style={styles.metaText}
-                  testID={`mobile-chat-described-images-after-${String(content.contentId)}-${String(itemIndex)}`}
+                  testID={`mobile-chat-${annotation.kind}-after-${String(content.contentId)}-${String(itemIndex)}`}
                 >
                   {annotation.text}
                 </Text>
@@ -833,7 +833,7 @@ export function useThreadTranscriptRows(
                 <Text
                   key={`described-trailing-${String(itemIndex)}`}
                   style={styles.metaText}
-                  testID={`mobile-chat-described-images-trailing-${String(itemIndex)}`}
+                  testID={`mobile-chat-${annotation.kind}-trailing-${String(itemIndex)}`}
                 >
                   {annotation.text}
                 </Text>

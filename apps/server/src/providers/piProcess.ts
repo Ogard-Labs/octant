@@ -1,6 +1,10 @@
 import { piPredictionSource } from "./piPromptPrediction";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import {
+  MAX_HARNESS_QUESTION_FILES,
+  MAX_HARNESS_QUESTION_TEXT_BYTES,
+} from "@octant/contracts/providers";
 import { createHash } from "node:crypto";
 import { checkOhMyPiVersion, ohMyPiTools, ohMyPiLaunch, type OhMyPiLaunch } from "./ohMyPiLaunch";
 import { ohMyPiRpc } from "./ohMyPiRpc";
@@ -461,9 +465,18 @@ export default function octantManagedTools(pi: ExtensionAPI) {
             throw new Error("Octant tool bridge returned an invalid result.");
           }
           if (result.isError) throw new Error(result.resultJson);
+          const files = result.questionFiles === undefined ? [] : result.questionFiles;
+          if (!Array.isArray(files) || files.length > ${MAX_HARNESS_QUESTION_FILES} || files.some((file) => !isRecord(file) || typeof file.attachmentId !== "string" || typeof file.text !== "string" || file.text.length > ${MAX_HARNESS_QUESTION_TEXT_BYTES})) throw new Error("Octant answer files are invalid.");
           const images = result.images === undefined ? [] : result.images;
           if (!Array.isArray(images) || images.length > 4 || images.some((image) => !isRecord(image) || !["image/png", "image/jpeg"].includes(String(image.mimeType)) || typeof image.data !== "string" || image.data.length > 2097152)) throw new Error("Octant tool images are invalid.");
-          return { content: [{ type: "text", text: result.resultJson }, ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }))], details: {} };
+          return {
+            content: [
+              { type: "text", text: result.resultJson },
+              ...files.map((file) => ({ type: "text", text: JSON.stringify(file) })),
+              ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType })),
+            ],
+            details: {},
+          };
         },
       });
     }

@@ -1129,6 +1129,9 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                       requestId: event.requestId,
                       resultJson,
                       ...(execution.images === undefined ? {} : { images: execution.images }),
+                      ...(execution.questionFiles === undefined
+                        ? {}
+                        : { questionFiles: execution.questionFiles }),
                       isError: execution.isError === true,
                     })
                     .pipe(Effect.catch(() => Effect.void));

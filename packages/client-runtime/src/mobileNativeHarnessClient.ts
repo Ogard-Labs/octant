@@ -1,4 +1,6 @@
 import {
+  type HarnessQuestionFile,
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
   NativeHarnessApprovalDecisionResult,
@@ -21,6 +23,7 @@ export async function loadMobileNativeHarnessSession(input: {
   const response = await input.transport.authenticatedFetch({
     method: "GET",
     path: `/api/native-harness/sessions/${encodeURIComponent(input.threadId)}`,
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   if (!response.ok) throw new Error("The child requests could not be refreshed.");
@@ -76,11 +79,17 @@ export async function answerMobileNativeHarnessQuestion(input: {
   readonly threadId: string;
   readonly questionId: string;
   readonly answer: string;
+  readonly attachments?: readonly HarnessQuestionFile[];
 }): Promise<NativeHarnessQuestionAnswerResult | undefined> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: `/api/native-harness/sessions/${encodeURIComponent(input.threadId)}/questions`,
-    body: JSON.stringify({ questionId: input.questionId, answer: input.answer }),
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
+    body: JSON.stringify({
+      questionId: input.questionId,
+      answer: input.answer,
+      ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+    }),
     contentType: "application/json",
   });
   try {

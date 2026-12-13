@@ -1,3 +1,4 @@
+import { OCTANT_ASK_USER_TOOL } from "@octant/contracts/providers";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type {
@@ -1799,6 +1800,8 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
           let answerToolCall: ClaudeUserMessage["onAppToolCall"];
           const managedName = (name: string) => `mcp__octant__${name}`;
           const isManagedTool = (name: string) => offeredToolNames.includes(name);
+          const allowsSubagentTool = (name: unknown) =>
+            input.nativeSetup?.subagents === true && name !== managedName(OCTANT_ASK_USER_TOOL);
           const isWithdrawnTool = (name: string) =>
             !isManagedTool(name) && listedTools.some((tool) => managedName(tool.name) === name);
           const decodingInput = (): ClaudeOpenQueryInput => ({
@@ -1843,7 +1846,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               }
               // A subagent's call reaches the same gate as the parent's own, at the
               // parent's posture, once the person let Claude run its subagents.
-              if (callback.agentID !== undefined && input.nativeSetup?.subagents !== true) {
+              if (callback.agentID !== undefined && !allowsSubagentTool(toolName)) {
                 return { behavior: "deny", message: "Claude subagent tool use is unavailable." };
               }
               const backgroundRefusal = unavailableBackgroundWork(
@@ -1923,7 +1926,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             const preToolUse: ClaudeAgentSdkInvocationOptions["hooks"]["PreToolUse"][0]["hooks"][0] =
               async (hookInput, toolUseId, callback) => {
                 if (
-                  input.nativeSetup?.subagents !== true &&
+                  !allowsSubagentTool(hookInput.tool_name) &&
                   (hookInput.agent_id !== undefined || hookInput.agent_type !== undefined)
                 ) {
                   return {

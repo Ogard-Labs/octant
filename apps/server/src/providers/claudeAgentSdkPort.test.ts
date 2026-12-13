@@ -1,3 +1,4 @@
+import { questionTool } from "./managedQuestion.test-support";
 import type { ProviderFailure } from "@octant/contracts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -3735,6 +3736,63 @@ describe("Claude running as itself", () => {
     expect(claudeNativeQueryOptions({ ...ownSetup, hooks: false }, true).settings).toEqual({
       disableAllHooks: true,
     });
+  });
+
+  test("reserves the managed question tool for the lead when subagents are enabled", async () => {
+    const harness = makeHarness();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({ ...openInput, nativeSetup: ownSetup });
+          yield* Stream.runHead(query.messages);
+          yield* query.send({
+            text: "Ask me.",
+            appManagedTools: [questionTool],
+            onAppToolCall: async () => ({ resultJson: "{}", isError: false }),
+          });
+          const permission = harness.invocation?.options.canUseTool;
+          const preTool = harness.invocation?.options.hooks.PreToolUse[0]?.hooks[0];
+          if (!permission || !preTool) throw new Error("Expected injected callbacks.");
+          const signal = new AbortController().signal;
+          const name = `mcp__octant__${questionTool.name}`;
+          for (const child of [false, true]) {
+            const id = child ? "child-call" : "lead-call";
+            const expected = child ? "deny" : "allow";
+            expect(
+              yield* Effect.promise(() =>
+                permission(
+                  name,
+                  {},
+                  {
+                    signal,
+                    toolUseID: id,
+                    requestId: id,
+                    ...(child ? { agentID: "child" } : {}),
+                  },
+                ),
+              ),
+            ).toMatchObject({ behavior: expected });
+            expect(
+              yield* Effect.promise(() =>
+                preTool(
+                  {
+                    hook_event_name: "PreToolUse",
+                    session_id: "session-1",
+                    cwd: "/repo",
+                    tool_name: name,
+                    tool_input: {},
+                    tool_use_id: id,
+                    ...(child ? { agent_id: "child" } : {}),
+                  },
+                  id,
+                  { signal },
+                ),
+              ),
+            ).toMatchObject({ hookSpecificOutput: { permissionDecision: expected } });
+          }
+        }),
+      ),
+    );
   });
 
   test("opens the query with the person's own setup and a subagent's call reaches the gate", async () => {

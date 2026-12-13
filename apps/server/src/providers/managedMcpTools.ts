@@ -3,7 +3,7 @@ import {
   OCTANT_REQUEST_SECRET_TOOL,
 } from "@octant/contracts/credential-request";
 import type { ProviderToolDefinition } from "@octant/provider-sdk/driver";
-import type { ProviderToolImage } from "@octant/contracts/providers";
+import type { ManagedToolAnswer } from "./managedToolAnswer";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CallToolRequestSchema,
@@ -17,11 +17,7 @@ const ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([
   OCTANT_REQUEST_SECRET_TOOL.name,
 ]);
 
-export interface ManagedToolAnswer {
-  readonly resultJson: string;
-  readonly isError: boolean;
-  readonly images?: ReadonlyArray<ProviderToolImage>;
-}
+export type { ManagedToolAnswer } from "./managedToolAnswer";
 
 export interface ManagedToolCallContext {
   readonly metadata: Readonly<Record<string, unknown>>;
@@ -63,6 +59,10 @@ export function createManagedMcpTools(
     return {
       content: [
         { type: "text", text: answer.resultJson },
+        ...(answer.questionFiles ?? []).map((file) => ({
+          type: "text" as const,
+          text: JSON.stringify(file),
+        })),
         ...(answer.images ?? []).map((image) => ({ type: "image" as const, ...image })),
       ],
       isError: answer.isError,

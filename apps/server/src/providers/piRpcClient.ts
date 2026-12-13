@@ -1,4 +1,5 @@
 import type { Readable, Writable } from "node:stream";
+import type { ManagedToolAnswer } from "./managedToolAnswer";
 
 export type PiRpcFailureKind = "capacity" | "closed" | "protocol" | "remote" | "timeout";
 
@@ -43,6 +44,7 @@ export interface PiExtensionUiRequest extends PiRpcEvent {
 }
 
 export interface PiRpcClient {
+  noteToolAttachments(answer: Pick<ManagedToolAnswer, "images" | "questionFiles">): void;
   readonly exited: Promise<void>;
   request(
     type: string,
@@ -110,6 +112,9 @@ export function makePiRpcClient(options: Options): PiRpcClient {
    * stream and ended the session.
    */
   let largestSentBytes = 0;
+  // Tool replies travel over the extension's HTTP bridge, outside write().
+  // Pi echoes them individually and all together in the run's agent_end.
+  let toolAttachmentBytes = 0;
   let sequence = 0;
   let terminal = false;
   let writeQueue = Promise.resolve();
@@ -208,6 +213,7 @@ export function makePiRpcClient(options: Options): PiRpcClient {
         return protocol();
       }
     }
+    if (record.type === "agent_end" || record.type === "agent_settled") toolAttachmentBytes = 0;
     const event = record as PiRpcEvent;
     for (const listener of listeners) {
       try {
@@ -221,7 +227,7 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   function onData(chunk: Buffer | string): void {
     let rest = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     while (!terminal) {
-      const lineLimit = lineBytes + largestSentBytes;
+      const lineLimit = lineBytes + largestSentBytes + toolAttachmentBytes;
       const newline = rest.indexOf(0x0a);
       if (newline === -1) {
         if (rest.length > 0) {
@@ -309,6 +315,12 @@ export function makePiRpcClient(options: Options): PiRpcClient {
   return {
     exited,
     request,
+    noteToolAttachments: (answer) => {
+      for (const image of answer.images ?? []) toolAttachmentBytes += image.data.length;
+      // The extension wraps the file's JSON in a text block, escaped once more on the wire.
+      for (const file of answer.questionFiles ?? [])
+        toolAttachmentBytes += Buffer.byteLength(JSON.stringify(JSON.stringify(file)));
+    },
     send: (fields) => write(fields),
     respondToUi: (id, response) => write({ type: "extension_ui_response", id, ...response }),
     onEvent: (listener) => {

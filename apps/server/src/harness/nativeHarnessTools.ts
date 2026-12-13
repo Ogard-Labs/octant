@@ -44,6 +44,7 @@ import { Schema } from "effect";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
 import { runNativeHarnessDiagnostics } from "./nativeHarnessDiagnostics";
 import { redactHostSecrets, redactHostSecretsInValue } from "../process/secretRedaction";
+import { questionToolResult, type PreparedQuestionFiles } from "./questionFiles";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { ToolEgressCallConfirmation } from "./nativeHarnessEgressRules";
@@ -289,7 +290,11 @@ export interface NativeHarnessToolPorts {
     readonly options: ReadonlyArray<string>;
     readonly signal?: AbortSignal;
   }) => Promise<
-    | { readonly status: "answered"; readonly answer: string }
+    | {
+        readonly status: "answered";
+        readonly answer: string;
+        readonly files?: PreparedQuestionFiles;
+      }
     | { readonly status: "cancelled" }
     | { readonly status: "too-many-waiting" }
   >;
@@ -381,6 +386,7 @@ export function createNativeHarnessTools(
         result: redactedResult,
         ...(outcome.isError === undefined ? {} : { isError: outcome.isError }),
         ...(outcome.images === undefined ? {} : { images: outcome.images }),
+        ...(outcome.questionFiles === undefined ? {} : { questionFiles: outcome.questionFiles }),
         ...(outcome.outsideContent === undefined ? {} : { outsideContent: outcome.outsideContent }),
       };
     },
@@ -401,6 +407,7 @@ export function createNativeHarnessTools(
     readonly isError?: boolean;
     readonly refused?: boolean;
     readonly images?: ReadonlyArray<ProviderToolImage>;
+    readonly questionFiles?: PreparedQuestionFiles["texts"];
     readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
   }> {
     if (signal?.aborted) return refused("tool-interrupted");
@@ -484,6 +491,7 @@ export function createNativeHarnessTools(
       readonly isError?: boolean;
       readonly refused?: boolean;
       readonly images?: ReadonlyArray<ProviderToolImage>;
+      readonly questionFiles?: PreparedQuestionFiles["texts"];
       readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
     },
   >(outcome: T): T {
@@ -557,6 +565,7 @@ async function execute(
   readonly result: unknown;
   readonly isError?: boolean;
   readonly images?: ReadonlyArray<ProviderToolImage>;
+  readonly questionFiles?: PreparedQuestionFiles["texts"];
   readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
 }> {
   switch (name) {
@@ -697,9 +706,9 @@ async function execute(
       if (outcome.status === "answered") {
         if (input.questionnaire === undefined) return ok({ answer: outcome.answer });
         const validated = validateQuestionnaireAnswer(input.questionnaire, outcome.answer);
-        return validated.status === "valid"
-          ? ok({ answer: validated.response })
-          : refused("question-invalid-answer", validated.message);
+        if (validated.status !== "valid")
+          return refused("question-invalid-answer", validated.message);
+        return { ...questionToolResult(validated.response, outcome.files), isError: false };
       }
       if (outcome.status === "too-many-waiting") {
         return refused(

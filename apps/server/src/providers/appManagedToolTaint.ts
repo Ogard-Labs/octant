@@ -62,6 +62,9 @@ export function taintAppManagedToolResults(
 ): AppManagedToolSet {
   return {
     definitions: input.tools.definitions,
+    ...(input.tools.questionFileSupport === undefined
+      ? {}
+      : { questionFileSupport: input.tools.questionFileSupport }),
     ...(input.tools.providerWebSearch === undefined
       ? {}
       : { providerWebSearch: input.tools.providerWebSearch }),
@@ -69,7 +72,12 @@ export function taintAppManagedToolResults(
     execute: async (call) => {
       const outcome = await input.tools.execute(call);
       if (outcome.isError === true) return flagRefusedSecretRead(input, call, outcome);
-      const labels = watchToolResult(call, outcome.result, input.protectedSecretPath);
+      // Inspect the text the model will read, while keeping the transient files out of the record.
+      const watched =
+        outcome.questionFiles === undefined
+          ? outcome.result
+          : [outcome.result, outcome.questionFiles];
+      const labels = watchToolResult(call, watched, input.protectedSecretPath);
       const outside = input.resultTaintsThread?.(call, outcome.result) !== false;
       if (!outside && labels.length === 0) return outcome;
       return taintSuccessfulResult(input, call.name, outcome, { outside, labels });

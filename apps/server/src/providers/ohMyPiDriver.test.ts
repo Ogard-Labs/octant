@@ -45,6 +45,7 @@ describe("Oh My Pi driver probe", () => {
           rpc: {
             request,
             send: vi.fn(),
+            noteToolAttachments: vi.fn(),
             respondToUi: vi.fn(),
             onEvent: vi.fn(() => () => undefined),
             close: vi.fn(async () => undefined),

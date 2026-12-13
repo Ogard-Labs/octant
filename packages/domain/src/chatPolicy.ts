@@ -3,6 +3,7 @@ import {
   decodeChatThread,
   decodeChatTurn,
   type ChatAttempt,
+  type ChatAttemptAnsweredQuestion,
   type ChatAttemptFailure,
   type ChatAttemptOutcome,
   type ChatAttachmentId,
@@ -579,6 +580,7 @@ export interface AnswerChatTurnQuestionInput {
    * that it was given.
    */
   readonly answer: string | { readonly secret: true };
+  readonly answerAttachments?: ChatAttemptAnsweredQuestion["answerAttachments"];
   readonly answeredAt: UtcTimestamp;
 }
 
@@ -625,6 +627,9 @@ export function answerChatTurnQuestion(
         ? {}
         : { questionIndex: question.questionIndex, questionCount: question.questionCount }),
       ...(typeof input.answer === "string" ? { answer: input.answer } : { secret: true }),
+      ...(input.answerAttachments === undefined
+        ? {}
+        : { answerAttachments: input.answerAttachments }),
       answeredAt: input.answeredAt,
     },
   ].slice(-8);

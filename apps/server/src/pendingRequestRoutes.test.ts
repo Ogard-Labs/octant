@@ -9,6 +9,7 @@ import {
 import {
   decodeWaitingAsk,
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
   TurnDecisionReview,
   type WaitingAsk,
@@ -145,6 +146,31 @@ const codeDecision = decodePendingRequest({
 });
 
 describe("pending request route", () => {
+  it("exposes a pending Chat question's file options only to a reader that can display them", async () => {
+    const managed = decodePendingRequest({
+      ...chatQuestion,
+      attachmentKinds: ["text", "image"],
+      imageMediaTypes: ["image/jpeg"],
+      questionnaire: {
+        questions: [
+          {
+            id: "q",
+            prompt: "Example?",
+            selection: "single",
+            options: [{ id: "a", label: "Default" }],
+          },
+        ],
+      },
+    });
+    const { route } = fixture({ chat: [managed], work: [], code: [] });
+    const old = request();
+    old.headers.set("accept", PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE);
+    expect(await (await route(old))?.text()).not.toMatch(/attachmentKinds|imageMediaTypes/);
+    const current = request();
+    current.headers.set("accept", PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE);
+    expect(await (await route(current))?.json()).toMatchObject({ requests: [managed] });
+  });
+
   it("keeps offer rows readable by old windows and sends the host-run marker only on opt-in", async () => {
     const offer = decodeWaitingAsk({
       ...chatSignIn,

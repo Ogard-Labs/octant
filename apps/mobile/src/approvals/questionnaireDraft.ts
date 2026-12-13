@@ -1,6 +1,8 @@
 import type { Questionnaire, QuestionnaireResponse } from "@octant/contracts";
 import { optionRecommendation, validateQuestionnaireAnswer } from "@octant/domain";
 
+import type { QuestionFileDraft } from "./questionFile";
+
 type Question = Questionnaire["questions"][number];
 
 /**
@@ -15,6 +17,7 @@ export interface QuestionnaireDraft {
     readonly written: string;
   }>;
   readonly comment: string;
+  readonly files?: ReadonlyArray<QuestionFileDraft>;
 }
 
 export function emptyQuestionnaireDraft(questionnaire: Questionnaire): QuestionnaireDraft {

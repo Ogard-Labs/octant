@@ -1,3 +1,4 @@
+import { managedToolAnswer } from "./managedToolAnswer";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ManagedToolAnswer } from "./managedMcpTools";
@@ -6877,11 +6878,7 @@ function makeConnection(
             return Effect.fail(failure("protocol", "App tool answer is no longer active."));
           }
           state.pendingAppTools.delete(input.requestId);
-          pending.answer.resolve({
-            resultJson: input.resultJson,
-            isError: input.isError,
-            ...(input.images === undefined ? {} : { images: input.images }),
-          });
+          pending.answer.resolve(managedToolAnswer(input));
           return Effect.void;
         }),
     };
