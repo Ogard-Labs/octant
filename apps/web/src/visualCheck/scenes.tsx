@@ -865,6 +865,14 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   {
     id: "settings-disabled-switches",
+    settled: async () => {
+      // Centring through every ancestor also scrolled the window by half
+      // the toolbar height, clipping the Settings heading in the rail.
+      const options = { block: "center", container: "nearest" } as const;
+      document
+        .querySelector('[data-setting-id="next-message-suggestions-work"]')
+        ?.scrollIntoView(options);
+    },
     render: () => (
       <SettingsView
         initialDeepLink={{ section: "general" }}
