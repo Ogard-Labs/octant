@@ -23,7 +23,19 @@ import {
   type ChatThread,
   type Project,
 } from "@octant/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const refreshes = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("./plannerStatistics", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./plannerStatistics")>();
+  return {
+    ...original,
+    refreshPlannerStatistics: (...args: Parameters<typeof original.refreshPlannerStatistics>) => {
+      refreshes.calls += 1;
+      return original.refreshPlannerStatistics(...args);
+    },
+  };
+});
 import { AutomationEventStore } from "../automation/automationEventStore";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
@@ -462,6 +474,19 @@ describe("importing Octant's data into Nightly", () => {
     expect(existsSync(join(paths.nightly, "octant.sqlite3.backup-before-octant-import"))).toBe(
       true,
     );
+  });
+
+  it("gathers planner statistics once for the store it imports into", () => {
+    const paths = folders();
+    const octant = openStore(paths.octant);
+    createThread(octant, ids.shared, "From Octant");
+    octant.close();
+    openStore(paths.nightly).close();
+    refreshes.calls = 0;
+
+    imported(runImport(paths));
+
+    expect(refreshes.calls).toBe(1);
   });
 
   it("merges a later import: Nightly-only work stays, Octant-only work comes over, and a thread both changed arrives as a copy", () => {

@@ -20,6 +20,7 @@ import { classifySqliteFailure } from "./journalErrors";
 import { Journal } from "./journal";
 import { DatabaseVersionTooNew } from "./migrationErrors";
 import { migrateStoreWithBackup } from "./migrationBackup";
+import { refreshPlannerStatistics } from "./plannerStatistics";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import {
   copyOctantSideFiles,
@@ -521,6 +522,13 @@ function buildMergedStore(input: {
       const verification = verifyDatabase(recovery);
       if (!verification.valid || merged.prepare("PRAGMA foreign_key_check").all().length > 0) {
         throw fail("verify");
+      }
+      // The merged store is the largest write the host ever makes in one go,
+      // so the statistics of the store it replaces describe it badly.
+      try {
+        refreshPlannerStatistics(merged, { initial: true });
+      } catch {
+        // Statistics only steer the planner; an import must not fail for them.
       }
       // A self-contained file for the swap: the merged store's own
       // write-ahead log never travels with it.

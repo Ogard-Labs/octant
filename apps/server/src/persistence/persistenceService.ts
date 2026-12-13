@@ -57,6 +57,7 @@ import {
 import { hasPendingLocalDataRemoval } from "./dataLifecycle";
 import { bundledBuildIdentity, type BuildIdentity } from "./buildIdentity";
 import { migrateStoreWithBackup } from "./migrationBackup";
+import { refreshPlannerStatistics } from "./plannerStatistics";
 import { backupPathFor, createStoreBackup, type StoreBackupReceipt } from "./storeBackup";
 import {
   DatabaseVersionTooNew,
@@ -465,6 +466,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
   const connection = migration.connection;
 
   try {
+    // After migrations, so a new index starts with statistics too.
+    try {
+      refreshPlannerStatistics(connection, { initial: true });
+    } catch {
+      // Statistics only steer the planner; a start must not fail for them.
+    }
     const runtime = createPhase1RuntimeRegistries();
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
