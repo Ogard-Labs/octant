@@ -1,5 +1,5 @@
 import { dispatchNativeWindowRequest } from "../nativeWindowRequest";
-import { stallAttribution } from "../stallAttribution";
+import { MIN_STALL_SPAN_MS, stallAttribution } from "../stallAttribution";
 import { observedRpcLatency, slowRequestRoute, withServerTiming } from "../latencyStatsProjection";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { compareRemoteForwardListToClassifier } from "../remoteForwardListClassifierGate";
@@ -518,12 +518,15 @@ export function wireRoutes(deps: RoutesDependencies) {
     const endedAt = performance.now();
     const durationMs = Math.max(0, Math.round(endedAt - startedAt));
     latencyStats.record(measurement, durationMs);
-    stallAttribution.recordSpan(
-      "route",
-      startedAt,
-      endedAt,
-      `${request.method} ${slowRequestRoute(url.pathname)}`,
-    );
+    // Build the label only for a span the ring would keep; most requests are shorter.
+    if (endedAt - startedAt >= MIN_STALL_SPAN_MS) {
+      stallAttribution.recordSpan(
+        "route",
+        startedAt,
+        endedAt,
+        `${request.method} ${slowRequestRoute(url.pathname)}`,
+      );
+    }
     const thresholdMs = latencyStats.slowThresholdMs(measurement);
     if (thresholdMs !== undefined && durationMs >= thresholdMs) {
       console.warn(

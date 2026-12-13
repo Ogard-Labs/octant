@@ -10,7 +10,6 @@ import {
 } from "@octant/contracts";
 import { assignAggregateVersions } from "@octant/domain";
 import { Schema } from "effect";
-import { stallAttribution } from "../stallAttribution";
 import { EventRegistry } from "./eventRegistry";
 import {
   classifySqliteFailure,
@@ -30,6 +29,7 @@ import {
   type Projection,
   ProjectionApplicationFailed,
   ProjectionRegistry,
+  applyTimed,
   recordQuarantine,
 } from "./projection";
 import { replayAggregateTypesInOrder } from "./journalHydration";
@@ -102,24 +102,6 @@ const decodeEventActor = Schema.decodeUnknownSync(EventActor);
 
 /** The index migration 61 adds; a journal opened on an older schema plans without it. */
 const THREAD_KIND_INDEX = "event_journal_thread_kind_sequence";
-
-/**
- * Applies one projection and records the span, so a stall during an append can
- * be traced to the projection that held the loop. Records on failure too: a
- * projection that throws after a long synchronous run still held it.
- */
-function applyTimed(
-  projection: Projection,
-  connection: SqliteConnection,
-  event: EventEnvelope,
-): void {
-  const start = performance.now();
-  try {
-    projection.apply(connection, event);
-  } finally {
-    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
-  }
-}
 
 function eventJournalHasIndex(connection: SqliteConnection, name: string): boolean {
   return (
@@ -877,7 +859,7 @@ export class Journal {
         if (projection.aggregateTypes !== undefined) {
           for (const event of replayAggregateTypesInOrder(this, projection.aggregateTypes)) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
           }
           continue;
         }
@@ -887,7 +869,7 @@ export class Journal {
           if (batch.length === 0) break;
           for (const event of batch) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
             afterSequence = event.globalSequence;
           }
         }

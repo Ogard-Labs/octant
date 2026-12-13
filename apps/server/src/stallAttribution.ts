@@ -28,9 +28,10 @@ export interface StallSplit extends StallWindow {
   readonly routesInFlight: ReadonlyArray<string>;
 }
 
-// Sync categories in the order that wins an overlap: a statement runs inside
-// a projection apply, and either can be inside a collection pause.
-const SYNC_KINDS: ReadonlyArray<StallSpanKind> = ["sql", "projection", "gc"];
+// Sync categories in the order that wins an overlap, innermost first: a
+// collection pause is set off by allocation inside a running statement or
+// projection apply, so it nests in them, and a statement runs inside an apply.
+const SYNC_KINDS: ReadonlyArray<StallSpanKind> = ["gc", "sql", "projection"];
 
 export class StallAttribution {
   // Preallocated parallel arrays: recording a span assigns, never allocates.

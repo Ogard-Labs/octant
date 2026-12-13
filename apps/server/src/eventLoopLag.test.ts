@@ -131,6 +131,22 @@ describe("event loop lag detector", () => {
     h.stop();
   });
 
+  it("counts a collection pause inside a projection apply as collection time", () => {
+    const attribution = createStallAttribution();
+    const h = harness(100, attribution);
+    attribution.recordSpan("projection", 100, 300, "thread-summary");
+    attribution.recordSpan("gc", 150, 200, "major");
+    h.fire(405);
+
+    expect(attribution.takeWindow()).toEqual({
+      sqlMs: 0,
+      projectionMs: 150,
+      gcMs: 50,
+      unattributedMs: 155,
+    });
+    h.stop();
+  });
+
   it("ignores spans too short to explain a stall", () => {
     const attribution = createStallAttribution();
     const h = harness(100, attribution);
