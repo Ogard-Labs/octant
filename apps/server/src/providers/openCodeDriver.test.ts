@@ -55,75 +55,6 @@ const modelId = "anthropic/claude-sonnet" as ProviderModelId;
 const now = "2026-07-15T00:00:00.000Z";
 
 describe("OpenCode driver", () => {
-  it("admits a verified Project model without changing the account observation", () => {
-    const health = { version: "opencode v2.4.1" };
-    const account = normalizeOpenCodeProbe(instanceId, health, { all: [], connected: [] }, now);
-    const model = normalizeOpenCodeProbe(instanceId, health, providerList(), now).models[0]!;
-    const scoped = withVerifiedProjectModel(account, [model], modelId);
-    expect(scoped).toMatchObject({ readiness: "ready", models: [model] });
-    expect(scoped.message).toBeUndefined();
-    expect(account).toMatchObject({ readiness: "unauthenticated", models: [] });
-    expect(
-      withVerifiedProjectModel(
-        account,
-        [{ ...model, source: "manual", verification: "unverified" }],
-        modelId,
-      ),
-    ).toBe(account);
-    expect(withVerifiedProjectModel(account, [], modelId)).toBe(account);
-    expect(withVerifiedProjectModel(account, [model], "other/id" as ProviderModelId)).toBe(account);
-    const incompatible = { ...account, readiness: "incompatible" as const };
-    expect(withVerifiedProjectModel(incompatible, [model], modelId)).toBe(incompatible);
-  });
-  it.each([
-    ["win32", false, false],
-    ["win32", true, true],
-    ["darwin", false, true],
-  ] as const)(
-    "checks a selected Project model under the supported launch on %s (Strict %s)",
-    async (platform, strict, expected) => {
-      const f = driverFixture({ platform });
-      const projectRoot = launchScratchDirectory();
-      try {
-        writeFileSync(
-          join(projectRoot, "opencode.json"),
-          JSON.stringify({ provider: { anthropic: { models: { "claude-sonnet": {} } } } }),
-        );
-        const list = f.driver.listProjectModels;
-        if (!list) throw new Error("Missing project model listing");
-        const models = await Effect.runPromise(
-          list({
-            instanceId,
-            projectRoot,
-            strict,
-            verifyModelId: modelId,
-            nativeSetup: {
-              skills: true,
-              projectCode: true,
-              subagents: true,
-              hooks: true,
-              toolServers: true,
-              webTools: true,
-            },
-          }),
-        );
-        expect(f.processInputs).toMatchObject([
-          {
-            cwd: projectRoot,
-            strict: expected,
-            mode: "work",
-            executionPolicy: "approval-gated",
-            projectConfig: true,
-          },
-        ]);
-        expect(f.processInputs[0]?.permissions).toBeUndefined();
-        expect(models).toMatchObject([{ id: modelId, verification: "verified" }]);
-      } finally {
-        rmSync(projectRoot, { recursive: true, force: true });
-      }
-    },
-  );
-
   it("does not start a provider process until the session supplies its execution policy", async () => {
     const fixture = driverFixture();
     await Effect.runPromise(
@@ -5393,6 +5324,75 @@ describe("OpenCode driver", () => {
     expect(on).not.toHaveProperty("ownToolServersOff");
     expect(on?.ownToolServers).toEqual(mcp);
   });
+
+  it("admits a verified Project model without changing the account observation", () => {
+    const health = { version: "opencode v2.4.1" };
+    const account = normalizeOpenCodeProbe(instanceId, health, { all: [], connected: [] }, now);
+    const model = normalizeOpenCodeProbe(instanceId, health, providerList(), now).models[0]!;
+    const scoped = withVerifiedProjectModel(account, [model], modelId);
+    expect(scoped).toMatchObject({ readiness: "ready", models: [model] });
+    expect(scoped.message).toBeUndefined();
+    expect(account).toMatchObject({ readiness: "unauthenticated", models: [] });
+    expect(
+      withVerifiedProjectModel(
+        account,
+        [{ ...model, source: "manual", verification: "unverified" }],
+        modelId,
+      ),
+    ).toBe(account);
+    expect(withVerifiedProjectModel(account, [], modelId)).toBe(account);
+    expect(withVerifiedProjectModel(account, [model], "other/id" as ProviderModelId)).toBe(account);
+    const incompatible = { ...account, readiness: "incompatible" as const };
+    expect(withVerifiedProjectModel(incompatible, [model], modelId)).toBe(incompatible);
+  });
+  it.each([
+    ["win32", false, false],
+    ["win32", true, true],
+    ["darwin", false, true],
+  ] as const)(
+    "checks a selected Project model under the supported launch on %s (Strict %s)",
+    async (platform, strict, expected) => {
+      const f = driverFixture({ platform });
+      const projectRoot = launchScratchDirectory();
+      try {
+        writeFileSync(
+          join(projectRoot, "opencode.json"),
+          JSON.stringify({ provider: { anthropic: { models: { "claude-sonnet": {} } } } }),
+        );
+        const list = f.driver.listProjectModels;
+        if (!list) throw new Error("Missing project model listing");
+        const models = await Effect.runPromise(
+          list({
+            instanceId,
+            projectRoot,
+            strict,
+            verifyModelId: modelId,
+            nativeSetup: {
+              skills: true,
+              projectCode: true,
+              subagents: true,
+              hooks: true,
+              toolServers: true,
+              webTools: true,
+            },
+          }),
+        );
+        expect(f.processInputs).toMatchObject([
+          {
+            cwd: projectRoot,
+            strict: expected,
+            mode: "work",
+            executionPolicy: "approval-gated",
+            projectConfig: true,
+          },
+        ]);
+        expect(f.processInputs[0]?.permissions).toBeUndefined();
+        expect(models).toMatchObject([{ id: modelId, verification: "verified" }]);
+      } finally {
+        rmSync(projectRoot, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("lets OpenCode load a trusted Project's own configuration outside Plan, and keeps it off while untrusted or in Plan", async () => {
     const launch = async (executionPolicy: "approval-gated" | "plan", projectCode: boolean) => {
