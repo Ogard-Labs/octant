@@ -1,4 +1,4 @@
-import { decodeProviderInstance } from "@octant/contracts";
+import { decodeDiscoverySnapshot, decodeProviderInstance } from "@octant/contracts";
 import { WizardConnectStep } from "./WizardConnectSteps";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -120,14 +120,23 @@ describe("AddProviderWizard", () => {
     wizard({
       providerTypes: ["antigravity"],
       onCreateAcpAgent: create,
-      discoverySnapshot: {
+      discoverySnapshot: decodeDiscoverySnapshot({
         hostId: "local",
-        candidates: [{ driverKind: "antigravity", binaryPath: "/opt/homebrew/bin/agy" }],
+        candidates: [
+          {
+            driverKind: "antigravity",
+            displayName: "Google Antigravity",
+            readiness: "ready",
+            pathSummary: "/opt/homebrew/bin/agy",
+            detectedAt: "2026-11-22T00:00:00.000Z",
+            binaryPath: "/opt/homebrew/bin/agy",
+          },
+        ],
         scannedAt: "2026-11-22T00:00:00.000Z",
         scanDurationMs: 1,
         status: "completed",
-      },
-    } as Partial<AddProviderWizardProps>);
+      }),
+    });
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Separate Google account/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
