@@ -13,6 +13,7 @@ import {
   resolveContainedPath,
 } from "./code/codePathConfinement";
 import { decodeFileMentionPath, type FileMentionCandidate } from "@octant/contracts";
+import { readCheckoutCandidates } from "./code/checkoutCandidates";
 
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
 const MAX_LISTING_ENTRIES = 1_000;
@@ -173,6 +174,11 @@ export function createFileMentionIo(
       if (classifyPathContainment(canonicalRoot, canonicalRoot) === "escapes-root") return [];
       const root = await resolveContainedPath(directory, canonicalRoot, canonicalRoot);
       if (root === undefined || !root.stat.isDirectory) return [];
+      // In a Git checkout, Git's own view names the files: ignored build
+      // output and nested worktrees no longer spend the 1,000-entry budget
+      // that real source files then fell past.
+      const candidates = await readCheckoutCandidates(root.canonical, new AbortController().signal);
+      if (candidates.status === "listed") return candidateEntries(candidates.paths);
       const entries: FileMentionCandidate[] = [];
       await walk({
         directory,
@@ -187,6 +193,33 @@ export function createFileMentionIo(
       return entries;
     },
   };
+}
+
+/** Files as Git names them, plus the folders their paths pass through. */
+function candidateEntries(paths: ReadonlyArray<string>): ReadonlyArray<FileMentionCandidate> {
+  const folders = new Set<string>();
+  const files: FileMentionCandidate[] = [];
+  for (const name of paths) {
+    let path: FileMentionCandidate["path"];
+    try {
+      path = decodeFileMentionPath(name);
+    } catch {
+      continue;
+    }
+    files.push({ path, kind: "file" });
+    for (let slash = name.indexOf("/"); slash !== -1; slash = name.indexOf("/", slash + 1)) {
+      folders.add(name.slice(0, slash));
+    }
+  }
+  const entries: FileMentionCandidate[] = [];
+  for (const folder of folders) {
+    try {
+      entries.push({ path: decodeFileMentionPath(folder), kind: "directory" });
+    } catch {
+      continue;
+    }
+  }
+  return [...entries, ...files];
 }
 
 async function canonicalizeMentionRoot(

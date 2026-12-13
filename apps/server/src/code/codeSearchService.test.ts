@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
 import type { CodeDirectoryPort, CodeDirectoryStat, CodeTestSourcePort } from "./codeDirectoryPort";
 import { CodeSearchService } from "./codeSearchService";
+import { createGitCheckout, linkInCheckout } from "./gitCheckoutFixture.testing";
 
 const threadId = "11111111-1111-4111-8111-111111111111" as CodeThreadId;
 const checkoutId = "22222222-2222-4222-8222-222222222222" as CodeCheckoutId;
@@ -385,5 +387,120 @@ describe("CodeSearchService", () => {
     });
 
     expect(result).toMatchObject({ status: "failed", failure: { category: "invalid" } });
+  });
+});
+
+describe("CodeSearchService in a Git checkout", () => {
+  const removals: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    await Promise.all(removals.splice(0).map((remove) => remove()));
+  });
+  const live = () => new CodeSearchService({ clock: () => "2026-08-14T08:00:00.000Z" });
+
+  async function repository(
+    files: Record<string, string>,
+    tracked: ReadonlyArray<string>,
+  ): Promise<string> {
+    const made = await createGitCheckout(files, { tracked });
+    removals.push(made.remove);
+    return made.root;
+  }
+
+  it("finds a tracked file three folders deep without truncating when ignored build output holds 6,000 files", async () => {
+    const files: Record<string, string> = {
+      ".gitignore": "build/\n",
+      "a/b/c/target.ts": "export const needle = 1;\n",
+    };
+    for (let index = 0; index < 6_000; index += 1) files[`build/out/f${index}.js`] = "needle";
+    const root = await repository(files, [".gitignore", "a/b/c/target.ts"]);
+
+    const byPath = await live().search({
+      threadId,
+      checkoutId,
+      rootPath: root,
+      scope: "path",
+      query: "target",
+    });
+    const byContent = await live().search({
+      threadId,
+      checkoutId,
+      rootPath: root,
+      scope: "content",
+      query: "needle",
+    });
+
+    for (const result of [byPath, byContent]) {
+      expect(result.status).toBe("searched");
+      if (result.status !== "searched") return;
+      expect(result.search.truncated).toBe(false);
+      expect(result.search.matches.map((match) => String(match.path))).toEqual(["a/b/c/target.ts"]);
+    }
+  }, 30_000);
+
+  it("returns 200 content matches and says the results are incomplete when more exist", async () => {
+    const lines = Array.from({ length: 300 }, () => "needle").join("\n");
+    const root = await repository({ "big.txt": lines }, ["big.txt"]);
+
+    const result = await live().search({
+      threadId,
+      checkoutId,
+      rootPath: root,
+      scope: "content",
+      query: "needle",
+    });
+
+    expect(result.status).toBe("searched");
+    if (result.status !== "searched") return;
+    expect(result.search.matches).toHaveLength(200);
+    expect(result.search.truncated).toBe(true);
+  });
+
+  it("yields no content match for a symlink to a file outside the checkout", async () => {
+    const outside = await repository({ "secret.txt": "needle\n" }, []);
+    const root = await repository({ "real.ts": "nothing\n" }, ["real.ts"]);
+    await linkInCheckout(root, "escape.txt", join(outside, "secret.txt"));
+
+    const result = await live().search({
+      threadId,
+      checkoutId,
+      rootPath: root,
+      scope: "content",
+      query: "needle",
+    });
+
+    expect(result.status).toBe("searched");
+    if (result.status !== "searched") return;
+    expect(result.search.matches).toEqual([]);
+  });
+
+  it("never shows a preview from a protected file", async () => {
+    const root = await repository(
+      {
+        ".ssh/id_ed25519": "needle private key\n",
+        ".ssh/id_ed25519.pub": "needle public key\n",
+        "src/a.ts": "needle\n",
+      },
+      [".ssh/id_ed25519", ".ssh/id_ed25519.pub", "src/a.ts"],
+    );
+    const home = process.env["HOME"];
+    process.env["HOME"] = root;
+    try {
+      const result = await live().search({
+        threadId,
+        checkoutId,
+        rootPath: root,
+        scope: "content",
+        query: "needle",
+      });
+
+      expect(result.status).toBe("searched");
+      if (result.status !== "searched") return;
+      const paths = result.search.matches.map((match) => String(match.path));
+      expect(paths).toContain("src/a.ts");
+      expect(paths).not.toContain(".ssh/id_ed25519");
+    } finally {
+      if (home === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = home;
+    }
   });
 });

@@ -2,6 +2,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createGitCheckout } from "./code/gitCheckoutFixture.testing";
 import { createFileMentionIo, pinFileMentionRoot } from "./fileMentionIo";
 
 describe("pinFileMentionRoot", () => {
@@ -90,3 +91,29 @@ it("locates a Unicode folder without reading contents and refuses deleted or esc
     await rm(parent, { recursive: true, force: true });
   }
 });
+
+it("lists a Git checkout by what Git tracks or leaves unignored, so ignored build output never spends the listing", async () => {
+  const files: Record<string, string> = {
+    ".gitignore": "build/\n",
+    "src/deep/a/b/wanted.ts": "x",
+    "src/untracked.ts": "y",
+  };
+  for (let index = 0; index < 1_500; index += 1) files[`build/f${index}.js`] = "z";
+  const made = await createGitCheckout(files, {
+    tracked: [".gitignore", "src/deep/a/b/wanted.ts"],
+  });
+  try {
+    const pinned = await pinFileMentionRoot(made.root);
+    if (pinned.kind !== "ok") throw new Error("root should pin");
+
+    const listed = await createFileMentionIo().list(made.root, pinned.rootIdentity);
+
+    const paths = listed.map((entry) => `${entry.kind}:${String(entry.path)}`);
+    expect(paths).toContain("file:src/deep/a/b/wanted.ts");
+    expect(paths).toContain("file:src/untracked.ts");
+    expect(paths).toContain("directory:src/deep/a");
+    expect(paths.some((path) => path.includes("build"))).toBe(false);
+  } finally {
+    await made.remove();
+  }
+}, 30_000);
