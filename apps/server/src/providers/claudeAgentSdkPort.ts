@@ -238,6 +238,7 @@ export function isClaudeEffortLevel(value: string): value is ClaudeEffortLevel {
 }
 
 export interface ClaudeOpenQueryInput {
+  readonly promptSuggestions?: true;
   readonly binaryPath: string;
   readonly projectRoot: string;
   /** The Project's extra folders, granted what `projectRoot` is granted. */
@@ -805,6 +806,7 @@ export interface ClaudeQueryPort {
    */
   readonly sessionId: Effect.Effect<string, ProviderFailure>;
   readonly messages: Stream.Stream<ClaudeDecodedMessage, ProviderFailure>;
+  readonly predictNextMessage?: (signal: AbortSignal) => Promise<string | undefined>;
   /**
    * True while the port has already received a `result` from the SDK and is
    * awaiting its post-turn context-usage query before delivering it downstream.
@@ -1102,6 +1104,7 @@ export function claudeNativeQueryOptions(
 }
 
 interface ClaudeAgentSdkInvocationOptions {
+  readonly promptSuggestions?: true;
   readonly cwd: string;
   readonly env: Record<string, string | undefined>;
   readonly model: string;
@@ -2055,7 +2058,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } }
                 : {}),
             };
+            const predictions =
+              input.promptSuggestions === true &&
+              input.executionPolicy !== "plan" &&
+              input.resumeSessionId !== undefined;
             const invocationOptions: ClaudeAgentSdkInvocationOptions = {
+              ...(predictions ? { promptSuggestions: true } : {}),
               cwd: input.projectRoot,
               env: {
                 ...input.authEnvironment,
@@ -2229,9 +2237,36 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             const heldNotificationsBeforeInitialization: Array<
               Extract<ClaudeDecodedMessage, { readonly kind: "notification" }>
             > = [];
+            // An SDK suggestion has a session id but no turn id. Only accept
+            // the first one after a successful result in this query. New inputs
+            // retire that window before another result can be read.
+            let prediction: ReturnType<typeof deferredPromise<string | undefined>> | undefined;
+            let predictionRead = false;
+            const resetPrediction = () => {
+              prediction?.resolve(undefined);
+              prediction = undefined;
+              predictionRead = false;
+            };
             const decodeNext = (message: unknown): readonly ClaudeDecodedMessage[] => {
-              if (phase.kind !== "initializing")
-                return [decodeMessage(message, decodingInput(), phase)];
+              if (phase.kind !== "initializing") {
+                if (predictions) {
+                  const raw = object(message);
+                  if (raw?.type === "prompt_suggestion") {
+                    if (raw.session_id === phase.sessionId && typeof raw.suggestion === "string") {
+                      prediction?.resolve(raw.suggestion);
+                    }
+                    return [];
+                  }
+                }
+                const decoded = decodeMessage(message, decodingInput(), phase);
+                if (predictions && decoded.kind === "result") {
+                  resetPrediction();
+                  if (decoded.outcome === "success" && pendingCostInputs === 1) {
+                    prediction = deferredPromise<string | undefined>();
+                  }
+                }
+                return [decoded];
+              }
               const decoded = decodeMessage(message, decodingInput(), phase);
               if (decoded.kind === "initialized") {
                 if (announcedSessionId !== undefined && announcedSessionId !== decoded.sessionId) {
@@ -2406,6 +2441,19 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               }),
               messages,
               isResultSettling: () => resultSettling,
+              predictNextMessage: async (signal) => {
+                if (predictionRead || prediction === undefined || signal.aborted) return;
+                predictionRead = true;
+                const pending = prediction;
+                const abort = () => pending.resolve(undefined);
+                signal.addEventListener("abort", abort, { once: true });
+                try {
+                  const text = await pending.promise;
+                  return prediction === pending && !signal.aborted ? text : undefined;
+                } finally {
+                  signal.removeEventListener("abort", abort);
+                }
+              },
               send: ({
                 text,
                 images = [],
@@ -2470,6 +2518,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     offeredToolNames = appManagedTools.map((tool) => managedName(tool.name));
                     answerToolCall = onAppToolCall;
                   }
+                  resetPrediction();
                   if (!midTurnSteer) {
                     // Drop any unconsumed mid-turn steers left from an earlier
                     // turn that folded without firing UserPromptSubmit, so a

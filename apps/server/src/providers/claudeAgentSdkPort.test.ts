@@ -2401,6 +2401,42 @@ describe("Claude Agent SDK port", () => {
     uuid: "result-1",
   } as const;
 
+  test("reads only the current session's post-result prediction outside the answer stream", async () => {
+    const guess = {
+      type: "prompt_suggestion",
+      session_id: "session-1",
+      uuid: "g",
+      suggestion: "continue",
+    };
+    const harness = makeHarness([
+      safeRuntimeInitialization,
+      { ...guess, suggestion: "too early" },
+      validResult,
+      { ...guess, session_id: "other", suggestion: "wrong session" },
+      guess,
+      { ...guess, suggestion: "duplicate" },
+    ]);
+    const { messages, prediction } = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* harness.port.openQuery({
+            ...openInput,
+            promptSuggestions: true,
+          });
+          yield* query.send({ text: "Hello" });
+          const messages = yield* Stream.runCollect(query.messages);
+          const prediction = yield* Effect.promise(async () =>
+            query.predictNextMessage?.(new AbortController().signal),
+          );
+          return { messages, prediction };
+        }),
+      ),
+    );
+    expect(harness.invocation?.options.promptSuggestions).toBe(true);
+    expect(prediction).toBe("continue");
+    expect(JSON.stringify(messages)).not.toContain("continue");
+  });
+
   test.each([
     { name: "new session", before: 0, after: 0.01, expected: 0.01 },
     {

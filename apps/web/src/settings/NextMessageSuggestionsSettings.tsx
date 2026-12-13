@@ -1,5 +1,6 @@
 import type { NextMessageSuggestionsSetting } from "@octant/contracts/shell";
 import type { OctantMode } from "@octant/contracts/modes";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
@@ -23,15 +24,14 @@ export interface NextMessageSuggestionsSettingsProps {
 }
 
 /**
- * The switch for the composer's Tab suggestion and the modes it covers. The
- * mode rows keep their choice while the switch is off, so turning it back on
- * restores the modes the person had picked rather than resetting them.
+ * A single source choice and the modes it covers. The modes keep their
+ * choices when predictions are off.
  */
 export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSettingsProps) {
   const setting = props.value ?? { enabled: true, modes: ALL_MODES };
   const setMode = (mode: OctantMode, on: boolean) =>
     props.onChange({
-      enabled: setting.enabled,
+      ...setting,
       modes: ALL_MODES.filter((candidate) =>
         candidate === mode ? on : setting.modes.includes(candidate),
       ),
@@ -39,17 +39,29 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="After each reply, the empty composer shows the message you are likely to send next."
-        more="Press Tab to use it; nothing is sent for you."
+        description="“Prefer provider” can use an extra request from your Claude Code or Codex plan."
+        more="In reply works with every provider and is the fallback. Tab or Right Arrow fills your draft without sending. Escape hides the suggestion."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"
         settingId="next-message-suggestions"
       >
-        <OctantSwitch
-          checked={setting.enabled}
-          label="Suggest my next message"
-          onCheckedChange={(enabled) => props.onChange({ enabled, modes: setting.modes })}
+        <OctantSelectField
+          aria-label="Suggest my next message"
+          className="settings-view__select window-no-drag"
+          options={[
+            { id: "off", label: "Off" },
+            { id: "reply", label: "In reply" },
+            { id: "native", label: "Prefer provider" },
+          ]}
+          value={!setting.enabled ? "off" : setting.native === true ? "native" : "reply"}
+          onValueChange={(source) =>
+            props.onChange({
+              enabled: source !== "off",
+              modes: setting.modes,
+              ...(source === "native" ? { native: true } : {}),
+            })
+          }
         />
       </SettingRow>
       {MODE_ROWS.map((row) => (

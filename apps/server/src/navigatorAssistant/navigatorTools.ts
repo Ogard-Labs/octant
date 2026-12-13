@@ -612,6 +612,22 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
             isError: true,
           };
         }
+        // The person must see the extra usage disclosure in Settings before
+        // enabling a provider request, including for a newly selected mode.
+        const previous = current.nextMessageSuggestions;
+        const suggestions = next.nextMessageSuggestions;
+        if (
+          setting === "nextMessageSuggestions" &&
+          suggestions?.native === true &&
+          (previous?.native !== true ||
+            (suggestions.enabled &&
+              (!previous.enabled ||
+                suggestions.modes.some((mode) => !previous.modes.includes(mode)))))
+        ) {
+          return refused(
+            "Choose Prefer provider in Settings to allow extra requests for this mode.",
+          );
+        }
         const after = valueText(next[setting]);
         if (after === before) {
           return { result: { status: "unchanged", message: `${setting} already has that value.` } };
@@ -630,7 +646,7 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
             }
             input.replaceSettings({
               windowId,
-              settings: decodeShellSettings({ ...fresh.settings, [setting]: value }),
+              settings: decodeShellSettings({ ...fresh.settings, [setting]: next[setting] }),
               expectedVersion: fresh.version,
             });
             return { status: "applied" };

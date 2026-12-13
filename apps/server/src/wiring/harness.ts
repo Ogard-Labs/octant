@@ -121,6 +121,8 @@ import { defaultShellSettings, nextMessageSuggestionsOn } from "@octant/domain/s
 import { octantOrientation } from "../orientation/octantOrientation";
 import { turnDecisionInstructions } from "../turnDecisions/turnDecisionInstructions";
 import { parseFollowUpSuggestions } from "../followUps/followUpSuggestionParsing";
+import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
+import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { fetchPublicUrl, PublicFetchRefused } from "../harness/nativeHarnessWebFetch";
 import { harnessWebSearch } from "../harness/nativeHarnessWebSearch";
 import { deriveToolHostId } from "../browser/browserAuthorityResolver";
@@ -1107,6 +1109,49 @@ export function wireHarness(deps: HarnessDependencies) {
     scratchRoot: harnessWorkDirectory,
   });
   const nativeHarnessHooks = {
+    predictionFor: (
+      scope: Parameters<NativeHarnessTurnObserver["turnStarted"]>[0],
+      signal: AbortSignal,
+    ): NativePromptPrediction | undefined => {
+      const allowed = () => {
+        const settings = persistence.readShellSettings()?.settings;
+        if (
+          settings?.nextMessageSuggestions?.native !== true ||
+          !nextMessageSuggestionsOn(settings, scope.mode)
+        )
+          return false;
+        const instance = persistence.readProviderInstance(scope.providerInstanceId);
+        if (
+          (instance?.driverKind !== "codex" && instance?.driverKind !== "claude") ||
+          instance.nativeSetup === false ||
+          persistence.readThreadNativeSetup(scope.threadId) === "off" ||
+          personMemory.leavesNoTrace(scope) ||
+          automaticModelAccountUnavailable(instance.id) !== undefined
+        )
+          return false;
+        // Neither runtime reports the prediction's usage separately. Never
+        // add a call that cannot be reconciled against a spending ceiling.
+        return (
+          readSpendCeiling(persistence.connection, {
+            kind: "thread",
+            threadType: `${scope.mode}-thread`,
+            threadId: scope.threadId,
+          }) === undefined &&
+          (scope.projectId === undefined ||
+            readSpendCeiling(persistence.connection, {
+              kind: "project",
+              projectId: scope.projectId,
+            }) === undefined)
+        );
+      };
+      try {
+        return !signal.aborted && allowed()
+          ? new NativePromptPrediction(allowed, signal)
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     hostRequestedInput: (threadId: string) => nativeHarnessSessions.hostRequestedInput(threadId),
     toolEffects: (turn: Parameters<ToolEffectLedger["forTurn"]>[0]) =>
       toolEffectLedger.forTurn(turn),
@@ -1200,7 +1245,9 @@ export function wireHarness(deps: HarnessDependencies) {
           followUps: offered.followUps,
           // A prediction from a turn that began before the setting changed is
           // not kept, so switching a mode off empties its composer at once.
-          nextMessage: predictsNextMessage(input.mode) ? offered.nextMessage : undefined,
+          nextMessage: predictsNextMessage(input.mode)
+            ? (input.nativeNextMessage ?? offered.nextMessage)
+            : undefined,
         });
       } catch {
         // A set the journal refused leaves the reply itself untouched.

@@ -3314,11 +3314,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (fileMentions.handleKeyDown(event)) return;
+    if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
     const intent = sendKeys.intentOf(event, prompt);
     if (intent !== undefined) {

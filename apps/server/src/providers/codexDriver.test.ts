@@ -2936,6 +2936,57 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
+  it.each(["0.164.0", "0.165.0"])(
+    "offers a prediction only for a completed turn on a compatible runtime (%s)",
+    async (version) => {
+      const f = fixture({ version });
+      const predict = vi.fn(async () => "test the change");
+      const acquired = await acquireConnection(
+        makeCodexDriver({
+          ...f.options(),
+          clientFactory: () => ({ ...f.client, predictNextMessage: predict }),
+        }),
+      );
+      try {
+        await Effect.runPromise(
+          acquired.connection.start({
+            sessionId,
+            modelId: decodeProviderModelId("gpt-5.4"),
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          }),
+        );
+        await Effect.runPromise(
+          acquired.connection.send({ sessionId, prompt: "Try this", attachments: [], tools: [] }),
+        );
+        const events = takeEvents(acquired.connection, 1);
+        f.emit(
+          notification("turn/completed", {
+            threadId: "thread-1",
+            turn: { id: "turn-1", status: "completed" },
+          }),
+        );
+        await expect(events).resolves.toMatchObject([{ kind: "completed" }]);
+        expect(predict).not.toHaveBeenCalled();
+        const signal = new AbortController().signal;
+        const guess = await acquired.connection.predictNextMessage?.(sessionId, signal);
+        if (version === "0.164.0") {
+          expect(predict).not.toHaveBeenCalled();
+          return;
+        }
+        expect(guess).toBe("test the change");
+        expect(await acquired.connection.predictNextMessage?.(sessionId, signal)).toBeUndefined();
+        expect(predict).toHaveBeenCalledOnce();
+        expect(predict).toHaveBeenCalledWith(
+          { threadId: "thread-1", sourceTurnId: "turn-1" },
+          signal,
+        );
+      } finally {
+        await acquired.close();
+      }
+    },
+  );
+
   it("tells the running session about account usage windows that name no thread", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()));

@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { PreparedProductFeedbackTurn } from "../browser/productFeedbackTurnPort";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import { strictKeptForLaunch } from "../strictResolution";
@@ -738,6 +739,10 @@ export interface WorkTurnServiceDependencies {
      */
     readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
+    readonly predictionFor?: (
+      scope: NativeHarnessTurnScope,
+      signal: AbortSignal,
+    ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
     /** The host's keyed prompt digest; absent when the host has no key. */
@@ -746,6 +751,7 @@ export interface WorkTurnServiceDependencies {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
+        readonly nativeNextMessage?: string | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
       },
@@ -3793,6 +3799,13 @@ export class WorkTurnService {
             projectId: input.thread.projectId,
           };
     if (harnessScope !== undefined) this.#nativeHarness?.turnStarted(harnessScope);
+    const prediction =
+      harnessScope !== undefined &&
+      input.runtimeTurn !== true &&
+      input.routineRun === undefined &&
+      !isRoutineHostScope(input.windowId)
+        ? this.#nativeHarness?.predictionFor?.(harnessScope, input.signal)
+        : undefined;
     let endedTurn: TurnEndSummary | undefined;
     // The turn is reconciled once, when it ends, with what it used in all.
     // Reconciling each report as it arrived recorded a Claude turn's per-call
@@ -3838,6 +3851,7 @@ export class WorkTurnService {
         launchStrict,
       );
       const outcome = await this.#turnRuntime.run({
+        prediction,
         ...(input.admissionCurrent === undefined
           ? {}
           : { admissionCurrent: input.admissionCurrent }),
@@ -4187,6 +4201,7 @@ export class WorkTurnService {
           .turnCompleted({
             ...harnessScope,
             text: outcome.response,
+            nativeNextMessage: outcome.nativeNextMessage,
             toolCalls: 0,
             ...(endedTurn === undefined ? {} : { turn: endedTurn }),
           })

@@ -181,6 +181,8 @@ export interface ProviderOwnChannels {
 }
 
 export interface ProviderSessionStart {
+  /** The person opted into the runtime's extra prediction request for this turn. */
+  readonly nativePromptPrediction?: true;
   readonly sessionId: ProviderSessionId;
   readonly modelId: ProviderModelId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -400,6 +402,8 @@ export interface ProviderSessionHandle {
 }
 
 export interface ProviderSessionResume {
+  /** Restated on resume, since enabling this can consume account usage. */
+  readonly nativePromptPrediction?: true;
   /** Current host admission for a short-lived read; never persisted in the cursor. */
   readonly current?: () => boolean;
   /**
@@ -836,6 +840,11 @@ export interface ProviderConnection {
     input: ProviderSessionResume,
   ) => Effect.Effect<ProviderSessionHandle, ProviderFailure>;
   readonly send: (input: ProviderTurnInput) => Effect.Effect<void, ProviderFailure>;
+  /** A single read after success, while the session is still held. Never sends a turn. */
+  readonly predictNextMessage?: (
+    sessionId: ProviderSessionId,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   /**
    * Delivers a note to the current turn without starting another turn. The
    * note is person-authored unless `source` says it is a finished subagent's

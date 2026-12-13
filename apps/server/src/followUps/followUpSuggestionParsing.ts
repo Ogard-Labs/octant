@@ -52,11 +52,11 @@ export function parseFollowUpSuggestions(input: {
   return { followUps: suggestions, nextMessage };
 }
 
-function readNextMessage(raw: unknown): FollowUpNextMessage | undefined {
+export function readNextMessage(raw: unknown): FollowUpNextMessage | undefined {
   if (typeof raw !== "string") return undefined;
   const text = raw.trim();
   if (text.length === 0 || text.length > MAX_FOLLOW_UP_NEXT_MESSAGE_LENGTH) return undefined;
-  if (text.includes("\n")) return undefined;
+  if (/[\r\n\u2028\u2029]/.test(text)) return undefined;
   return text;
 }
 

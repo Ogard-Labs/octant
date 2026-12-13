@@ -115,11 +115,14 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-has a Composer group after Available modes with **Suggest my next message** (on
-by default) and one switch each for Chat, Work, and Code (all on by default;
-greyed while the main switch is off, keeping their choice for when it comes
-back), which control the composer's Tab suggestion ([Thread view](thread-view.md)),
-and **While a turn runs** (Steer or Queue, Steer by default, kept on this
+has a Composer group after Available modes with **Suggest my next message**
+(**In reply** by default, **Prefer provider**, or **Off**) and one switch each
+for Chat, Work, and Code (all on by default, disabled with their choices kept
+while Off). In reply works with every provider. Prefer provider allows Codex
+or Claude Code to make an extra request that can count toward account usage,
+falling back to In reply. The [composer](thread-view.md) accepts the suggestion
+with Tab or Right Arrow and hides it with Escape. The group also has
+**While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Work or Code message sent during a turn does
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,

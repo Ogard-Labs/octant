@@ -1131,10 +1131,23 @@ three; worded as required, the two wrote one on seven of eight, the miss a
 conversation that had ended (measured 2026-11-18). So the empty composer
 usually has something to offer at no extra request; an unreadable suggestion
 list leaves the prediction standing. Settings › General › Composer's **Suggest
-my next message** (`nextMessageSuggestions` in shell settings: a switch and the
-modes it covers, absent meaning on in every mode) is read by the host on each
-turn: in a mode where it is off the turn carries a second fixed block that asks
-for suggestions only, and a prediction the reply still carries is not kept.
+my next message** (`nextMessageSuggestions` in shell settings) defaults to **In reply**
+in every mode. **Off** or switching off a mode asks only for action cards and
+discards any prediction returned for that mode.
+
+**Prefer provider** additionally allows a request against the same account
+and conversation that can count toward usage. The host enables this only on
+interactive turns with the account's native setup on, outside Leave no trace
+and without a thread or Project spending ceiling. It checks the mode and
+account again when reading the result. Codex 0.165 and later can answer
+`thread/prediction/request` after success. Only an update for the matching
+thread and source turn counts. Claude Code can emit a `prompt_suggestion`
+after a successful result in a resumed session. It can omit it, including near
+a usage limit. Neither provider is asked in Plan. The host waits at most two
+seconds for a valid, single-line prediction, rejects secret-shaped text, and
+otherwise keeps the in-reply prediction. Missing support, a refused request
+or a timeout leaves the ordinary reply and action cards intact.
+
 `ThreadFollowUpSuggestionStore` journals the latest reply's set and prediction
 per thread (`thread-follow-up-suggestions`), retires them when a later reply
 suggests nothing, and replays sets a harness session journaled earlier. A turn

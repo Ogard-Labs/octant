@@ -1272,6 +1272,7 @@ function mapNotification(
   message: Extract<CodexServerMessage, { readonly kind: "notification" }>,
 ): ReadonlyArray<CodexMappedMessage> {
   switch (message.method) {
+    case "thread/prediction/updated":
     case "turn/started":
       return [{ kind: "ignored" }];
     case "turn/completed":

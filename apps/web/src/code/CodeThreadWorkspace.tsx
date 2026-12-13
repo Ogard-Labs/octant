@@ -2057,11 +2057,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   }
 
   function onKeyDown(event: KeyboardEvent<ComposerInputElement>) {
-    if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (pathMentions.handleKeyDown(event)) return;
+    if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
     const intent = sendKeys.intentOf(event, draft);
     if (intent === undefined) return;

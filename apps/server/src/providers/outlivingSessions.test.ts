@@ -113,10 +113,14 @@ async function turn(
   input: ProviderSessionStart = start(),
   terms?: string,
   posture?: CredentialLaunchPosture,
+  runtimeTurn?: true,
 ) {
   const scope = Effect.runSync(Scope.make());
   const connection = await Effect.runPromise(
-    Scope.provide(keeper.acquire(key, "same-folder", runtime.open, terms, posture), scope),
+    Scope.provide(
+      keeper.acquire(key, "same-folder", runtime.open, terms, posture, runtimeTurn),
+      scope,
+    ),
   );
   await Effect.runPromise(connection.start(input));
   during(connection);
@@ -183,6 +187,44 @@ describe("OutlivingSessions", () => {
     );
     expect(runtime.started).toHaveLength(1);
     expect(runtime.counts()).toEqual({ opened: 1, closed: 1 });
+  });
+
+  it("reattaches to the runtime's turn without asking for a prediction or restarting its tasks", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(
+      keeper,
+      runtime,
+      () => runtime.report({ tasks: [{ taskId: "watch" }] }),
+      start({ nativePromptPrediction: true }),
+    );
+    runtime.report({ turnRunning: true, runtimeTurnWaiting: true });
+    await turn(
+      keeper,
+      runtime,
+      () => runtime.report({ turnRunning: false, runtimeTurnWaiting: false }),
+      start(),
+      undefined,
+      undefined,
+      true,
+    );
+    expect(runtime.started).toHaveLength(1);
+    expect(runtime.stopped).toEqual([]);
+    expect(keeper.liveTasks(key)?.tasks[0]?.taskId).toBe("watch");
+    await keeper.close();
+  });
+
+  it("honors a prediction opt-out when another interactive turn takes the session", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(
+      keeper,
+      runtime,
+      () => runtime.report({ tasks: [{ taskId: "watch" }] }),
+      start({ nativePromptPrediction: true }),
+    );
+    await turn(keeper, runtime);
+    expect(runtime.started.map((input) => input.nativePromptPrediction)).toEqual([true, undefined]);
   });
 
   it("stops the session when the host cannot open a turn for the runtime's own", async () => {

@@ -520,10 +520,10 @@ export function ChatComposer(props: ChatComposerProps) {
 
   async function onDraftKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (commandListbox.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
+    if (suggestionInput.handleSuggestionKey(event)) return;
     const intent = sendKeys.intentOf(event, props.draft);
     if (extensionResolving) {
       if (intent !== undefined) event.preventDefault();

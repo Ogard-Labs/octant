@@ -14,7 +14,6 @@ describe("Suggest my next message setting", () => {
       />,
     );
     for (const name of [
-      "Suggest my next message",
       "Suggest my next message in chat",
       "Suggest my next message in work",
       "Suggest my next message in code",
@@ -23,6 +22,36 @@ describe("Suggest my next message setting", () => {
     }
     await userEvent.click(screen.getByRole("switch", { name: "Suggest my next message in work" }));
     expect(onChange).toHaveBeenLastCalledWith({ enabled: true, modes: ["chat", "code"] });
+  });
+
+  it("keeps extra provider requests off until chosen and preserves the chosen modes", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <NextMessageSuggestionsSettings
+        focusedSetting={undefined}
+        onChange={onChange}
+        value={{ enabled: true, modes: ["chat"] }}
+      />,
+    );
+    const predictions = screen.getByRole("combobox", { name: "Suggest my next message" });
+    expect(predictions).toHaveTextContent("In reply");
+    expect(screen.getByText(/extra request/i)).toBeVisible();
+    await userEvent.click(predictions);
+    await userEvent.click(await screen.findByRole("option", { name: "Prefer provider" }));
+    expect(onChange).toHaveBeenCalledWith({ enabled: true, modes: ["chat"], native: true });
+    rerender(
+      <NextMessageSuggestionsSettings
+        focusedSetting={undefined}
+        onChange={onChange}
+        value={{ enabled: true, modes: ["chat"], native: true }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("switch", { name: "Suggest my next message in code" }));
+    expect(onChange).toHaveBeenLastCalledWith({
+      enabled: true,
+      modes: ["chat", "code"],
+      native: true,
+    });
   });
 
   it("keeps the chosen modes when switched off, and greys them out", async () => {
@@ -34,7 +63,8 @@ describe("Suggest my next message setting", () => {
         value={{ enabled: true, modes: ["code"] }}
       />,
     );
-    await userEvent.click(screen.getByRole("switch", { name: "Suggest my next message" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Suggest my next message" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Off" }));
     expect(onChange).toHaveBeenLastCalledWith({ enabled: false, modes: ["code"] });
   });
 

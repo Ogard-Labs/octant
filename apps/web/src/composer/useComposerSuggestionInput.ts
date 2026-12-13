@@ -5,19 +5,15 @@ import type { ComposerInputElement } from "./ComposerInput";
 export interface ComposerSuggestionInput {
   /** "Reply…", or the suggested next message while the composer is empty. */
   readonly placeholder: string;
-  /** The empty composer is showing a suggestion it takes on Tab. */
+  /** The empty composer is showing a suggestion. */
   readonly suggested: boolean;
-  /** Takes the suggestion on a bare Tab; answers whether it did. */
-  readonly takeOnTab: (event: KeyboardEvent<ComposerInputElement>) => boolean;
+  /** True when the key accepted or dismissed the offer. */
+  readonly handleSuggestionKey: (event: KeyboardEvent<ComposerInputElement>) => boolean;
 }
 
 /**
- * The placeholder and Tab of a thread's follow-up composer, the same in Chat,
- * Work, and Code. The words stay "Reply…" whether or not a turn is running:
- * switching to "Send the next message…" mid-turn changed the box under the
- * person's eyes. When the latest reply suggested a next message here, the
- * empty composer shows it and a bare Tab puts it in the draft; with text
- * typed, or a modifier held, Tab keeps its ordinary meaning.
+ * Chat, Work and Code share the same empty-draft shortcuts. An open picker
+ * gets first refusal. Once the person types, navigation belongs to the editor.
  */
 export function useComposerSuggestionInput(
   draft: string,
@@ -28,10 +24,11 @@ export function useComposerSuggestionInput(
   return {
     placeholder: offered === undefined ? "Reply…" : suggestionPlaceholder(offered.prompt),
     suggested: offered !== undefined,
-    takeOnTab: (event) => {
+    handleSuggestionKey: (event) => {
       if (
         offered === undefined ||
-        event.key !== "Tab" ||
+        event.defaultPrevented ||
+        (event.key !== "Tab" && event.key !== "ArrowRight" && event.key !== "Escape") ||
         event.shiftKey ||
         event.altKey ||
         event.metaKey ||
@@ -41,6 +38,11 @@ export function useComposerSuggestionInput(
         return false;
       }
       event.preventDefault();
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        offered.dismiss();
+        return true;
+      }
       apply(offered.prompt);
       offered.markUsed();
       return true;

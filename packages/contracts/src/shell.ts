@@ -1073,6 +1073,8 @@ export type RememberedBrowserTransfer = typeof RememberedBrowserTransfer.Type;
 
 /** The next-message suggestion switch and the modes it covers. */
 export const NextMessageSuggestionsSetting = Schema.Struct({
+  /** Explicit consent to extra requests on runtimes that predict a next prompt. */
+  native: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
   modes: Schema.Array(OctantMode).check(
     Schema.isMaxLength(3),

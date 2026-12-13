@@ -132,6 +132,7 @@ export function PaneSideTasks(props: {
 
 /** The next message the thread's latest reply suggested for this composer. */
 export interface ComposerSuggestion {
+  readonly dismiss: () => void;
   readonly prompt: string;
   /**
    * Marks the suggestion used, so its card leaves the foot of the thread. A
@@ -156,6 +157,7 @@ const noFollowUps = () => () => undefined;
 export function useComposerSuggestion(): ComposerSuggestion | undefined {
   const context = useContext(FollowUpSuggestionContext);
   const setting = useContext(NextMessageSuggestionsContext);
+  const [hiddenTurn, hideTurn] = useState<string>();
   const client = context?.client;
   const threadId = context?.threadId;
   const revision = useThreadActivityRevision("threadFollowUps");
@@ -187,9 +189,12 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   const turnId = suggestions.followUps.turnId;
   const skippedLocally =
     localDismissal?.turnId === String(turnId) ? localDismissal.suggestionIds : undefined;
-  if (suggestions.dismissed === true) return undefined;
+  if (suggestions.dismissed === true || hiddenTurn === turnId) return undefined;
+  // Escape hides the placeholder in this pane. The separate action cards
+  // stay available, and a poll of the same reply cannot bring it back.
+  const dismiss = () => hideTurn(turnId);
   if (suggestions.nextMessage !== undefined) {
-    return { prompt: suggestions.nextMessage, markUsed: () => undefined };
+    return { prompt: suggestions.nextMessage, dismiss, markUsed: () => undefined };
   }
   const next = suggestions.followUps.suggestions.find(
     (suggestion) =>
@@ -203,6 +208,7 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   if (next === undefined) return undefined;
   return {
     prompt: next.prompt,
+    dismiss,
     markUsed: () => {
       void client
         .activate(threadId, {

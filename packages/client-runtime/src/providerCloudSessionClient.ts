@@ -1,8 +1,6 @@
-import {
-  decodeProviderCloudRequest,
-  decodeProviderCloudResponse,
-  type ProviderCloudRequest,
-  type ProviderCloudResponse,
+import type {
+  ProviderCloudRequest,
+  ProviderCloudResponse,
 } from "@octant/contracts/provider-cloud-sessions";
 
 export interface ProviderCloudSessionClient {
@@ -20,6 +18,8 @@ export function createProviderCloudSessionClient(input: {
   return {
     async execute(command, signal) {
       try {
+        const { decodeProviderCloudRequest, decodeProviderCloudResponse } =
+          await import("@octant/contracts/provider-cloud-sessions");
         const response = await input.fetch(new URL("/api/provider-cloud", input.baseUrl), {
           method: "POST",
           headers: {
