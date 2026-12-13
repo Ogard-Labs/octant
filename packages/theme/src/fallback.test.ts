@@ -98,6 +98,21 @@ describe("theme fallback policy", () => {
     expect(resolved.droppedOverrides).toEqual([]);
   });
 
+  it("uses a saved accent for readable details unless the mode has its own ink or uses Mono", () => {
+    const semanticOverrides = [
+      { role: "accent", color: "#e3a33a" },
+      { role: "accent-text", color: "#542100", mode: "light" },
+    ];
+    const settings = makeSettings({ semanticOverrides, darkPresetId: "iris" });
+    expect(resolveEffectiveTokens(settings, true).tokens["accent-text"]).toBe("#e3a33a");
+    expect(resolveEffectiveTokens(settings, false).tokens["accent-text"]).toBe("#542100");
+    for (const extra of [{ style: "mono" }, { increasedContrast: true }] as const) {
+      expect(resolveEffectiveTokens({ ...settings, ...extra }, true).tokens["accent-text"]).toBe(
+        MONO_STYLE_TOKENS.dark["accent-text"],
+      );
+    }
+  });
+
   it("drops an override with an invalid hex color and falls back to the default", () => {
     const invalidColorEntry = {
       role: "accent",
@@ -295,6 +310,29 @@ describe("theme fallback policy", () => {
   });
 
   describe("presetContrast", () => {
+    it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
+      // The popup column includes the brightest or darkest background
+      // showing through the 96% desktop material.
+      for (const [mode, id, base, card, composer, selected, popup] of [
+        ["dark", "system", "#232322", "#292928", "#313130", "#383838", "#2d2d30"],
+        ["dark", "moss", "#202420", "#262926", "#2e322e", "#313431", "#303530"],
+        ["dark", "norway", "#1c232b", "#222930", "#2a3138", "#2d343b", "#2c343c"],
+        ["dark", "ink", "#020405", "#080a0b", "#121415", "#161819", "#1e2123"],
+        ["light", "system", "#f7f7f6", "#fcfcfb", "#fefefe", "#e0e0e0", "#f2f2f1"],
+        ["light", "octant", "#ecebe7", "#f7f7f5", "#fdfdfd", "#dad9d5", "#dddcd7"],
+      ] as const) {
+        const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });
+        const { tokens, surfaces } = resolveEffectiveTokens(settings, false);
+        expect(surfaces, id).toMatchObject({ base, card, composer, selected, popupLimit: popup });
+        expect(meetsContrast(tokens["text-muted"] ?? "", base, "normal-text"), id).toBe(true);
+        for (const surface of [card, composer, selected, popup]) {
+          expect(meetsContrast(tokens["text-secondary"] ?? "", surface, "normal-text"), id).toBe(
+            true,
+          );
+        }
+      }
+    });
+
     it("leaves built-in preset tokens unchanged at 50 and sharpens or softens cleanly across 0–100 while preserving WCAG floors", () => {
       for (const dark of [false, true]) {
         const baseline = resolveEffectiveTokens(makeSettings({ presetContrast: 50 }), dark).tokens;

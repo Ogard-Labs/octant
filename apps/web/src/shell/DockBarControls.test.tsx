@@ -130,6 +130,8 @@ function barOfWidth(width: number) {
   );
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
     function (this: HTMLElement) {
+      // The split title reserves a 16px mark and an 8px gap before its name.
+      if (this.classList.contains("dock-tile__name")) return 68;
       return this.classList.contains("dock-tile__lead") ? 92 : 0;
     },
   );

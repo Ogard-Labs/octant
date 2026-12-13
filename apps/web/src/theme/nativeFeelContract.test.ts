@@ -248,7 +248,7 @@ describe("native feel", () => {
     ).toContain("color: var(--oct-fg);");
   });
 
-  it("starts the rail, the list and every pane body 34px down: the sheet's 2px top inset and one 32px header", () => {
+  it("aligns pane starts below a header with five pixels above and below each tab", () => {
     const shell = read("styles/shell.css");
     const declared = (source: string, name: string) =>
       new RegExp(`${name}:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
@@ -260,7 +260,10 @@ describe("native feel", () => {
     const inset = declared(shell, "--octant-panel-gap-top");
     const header = declared(octant, "--oct-pane-header-h");
     expect(px(inset)).toBe(2);
-    expect(px(header)).toBe(32);
+    expect(px(header)).toBe(42);
+    const tab = px(declared(octant, "--oct-workspace-tab-h"));
+    expect(tab).toBe(32);
+    expect((px(header) - tab) / 2).toBe(5);
     // The sheet's right and bottom edges keep the 4px step.
     expect(px(declared(shell, "--octant-panel-gap"))).toBe(4);
     // The row's height is written as the sum of the other two, so neither can
@@ -271,9 +274,8 @@ describe("native feel", () => {
     );
     expect(sum?.[1]).toBe(inset);
     expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
-    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(34);
-    // A header's content centres on y 18, where macOS draws a window's buttons.
-    expect(px(inset) + px(header) / 2).toBe(18);
+    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(44);
+    expect(px(inset) + px(header) / 2).toBe(23);
     // Headers that are not on the sheet keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
     // The design system names the same two heights in both of its tables: its
@@ -285,7 +287,7 @@ describe("native feel", () => {
       new RegExp(`^\\|\\s*\`${token}\`\\s*\\|\\s*(\\d+)px`, "m").exec(design)?.[1];
     for (const [token, height] of [
       ["--oct-pane-header-h", px(header)],
-      ["--oct-window-row-h", 34],
+      ["--oct-window-row-h", 44],
     ] as const) {
       expect(Number(heightsRow(token)), `${token} in Heights`).toBe(height);
       expect(Number(frameRow(token)), `${token} in Window frame`).toBe(height);

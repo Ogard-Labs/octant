@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
 import { INCREASED_CONTRAST_TEXT, type EditorColorProjection } from "@octant/theme/editor-colors";
 import { MONO_STYLE_TOKENS } from "@octant/theme";
 import { act, render } from "@testing-library/react";
@@ -45,6 +45,41 @@ function contrast(one: ReadonlyArray<number>, other: ReadonlyArray<number>): num
 }
 
 describe("ThemeSettingsProvider", () => {
+  it("projects the shared workspace and respects mode-specific surface overrides until unmounted", () => {
+    const settings = decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: "dark",
+      semanticOverrides: [
+        { role: "workspace", color: "#f2efe8", mode: "light" },
+        { role: "floating", color: "#ffffff", mode: "light" },
+      ],
+    });
+    const { rerender, unmount } = render(
+      <ThemeSettingsProvider settings={settings}>{null}</ThemeSettingsProvider>,
+    );
+    const read = (role: string) =>
+      document.documentElement.style.getPropertyValue("--octant-" + role);
+    expect(read("workspace-base")).toBe("#232322");
+    rerender(
+      <ThemeSettingsProvider settings={{ ...settings, mode: "light" }}>
+        {null}
+      </ThemeSettingsProvider>,
+    );
+    expect(read("workspace-base")).toBe("#f2efe8");
+    expect(read("card-surface")).toBe("#ffffff");
+    expect(read("decision-surface")).toBe("#ffffff");
+    rerender(
+      <ThemeSettingsProvider settings={{ ...settings, increasedContrast: true }}>
+        {null}
+      </ThemeSettingsProvider>,
+    );
+    expect(read("workspace-base")).toBe(read("workspace"));
+    expect(read("card-surface")).toBe("");
+    expect(read("decision-surface")).toBe("");
+    unmount();
+    expect(read("workspace-base")).toBe("");
+  });
+
   it("projects the semantic palette and legacy surface aliases in light mode", () => {
     const result = render(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>

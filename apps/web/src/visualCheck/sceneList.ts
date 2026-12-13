@@ -102,7 +102,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },
-  { id: "settings-appearance" },
+  { id: "settings-appearance", narrow: true },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",

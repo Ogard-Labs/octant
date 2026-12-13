@@ -223,9 +223,7 @@ describe("WindowChrome", () => {
   });
 
   it("keeps compact native chrome geometry and neutral tool controls", () => {
-    // The clusters stand on the sheet's top row: 2px down and one 32px header
-    // tall, so their 28px controls share the headers' centreline (y 18), which
-    // is the Mac window buttons' own.
+    // Keep the sheet's controls on the same centreline as the tool tabs.
     expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-pane-header-h);");
     expect(cssRule(".shell-frame > .window-chrome")).toContain(
       "top: var(--octant-panel-gap-top, 0px);",
@@ -900,9 +898,13 @@ describe("WindowChrome", () => {
     expect(bubble).toContain("background-color: var(--oct-glass-floor);");
     expect(bubble).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
     expect(bubble).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
-    // The prompt keeps the same frost on a picture and on window glass.
+    // Only the lower edge gets a denser coat on a picture. The underlying
+    // blur stays live behind the writing area.
+    expect(systemStyles).toMatch(
+      /\.shell--app-backdrop \.thread-composer__surface \{ background-image: linear-gradient\(\s*to top,[^}]*transparent 66px/,
+    );
     expect(systemStyles).not.toMatch(
-      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background/,
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background:/,
     );
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
     expect(systemStyles).toMatch(

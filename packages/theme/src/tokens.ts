@@ -512,8 +512,8 @@ export function getDefaultToken(id: string, mode: "light" | "dark"): string {
  * What the Mono style draws in place of the colour defaults above: the ink
  * accent and the neutral warning the app shipped with before colour became the
  * default. Increased contrast resolves through these too. A preset that sets
- * its own value for a role keeps it; only a role still at the colour default
- * is swapped (see resolveEffectiveTokens).
+ * its own fill keeps it. Accent ink stays neutral on every preset unless
+ * the person overrides it explicitly (see resolveEffectiveTokens).
  */
 export const MONO_STYLE_TOKENS: Readonly<
   Record<"light" | "dark", Readonly<Record<string, string>>>

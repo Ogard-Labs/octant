@@ -299,8 +299,11 @@ Mono. Bundled presets lean every role toward one hue and carry their accent; a
 custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the
 resolved roles, so a preset or custom theme gets the same ladder without
-writing it. An accent swatch is the person's choice and never recolours
-status; Mono is a swatch, drawn as the ink and the page split on the diagonal
+writing it. A swatch sets the fill and the ink on that fill. Active glyphs
+and text use the chosen hue with OKLCH lightness adjusted for 4.5:1 on their
+surfaces. Mono uses neutral ink for these details. A valid explicit
+`--octant-accent-text` override wins in either style. Swatches leave status, diff and
+category colours alone. Mono is a swatch, drawn as the ink and the page split on the diagonal
 (it writes no colour, and drawn in the ink alone it matched White's dot on a dark
 page; maintainer request, 2026-11-29). Swatches cover chromatic hues and neutrals (Steel,
 Slate, Silver, Graphite, Carbon, White), and a swatch that cannot be seen on one
@@ -662,13 +665,10 @@ transparent desktop window can skip that blur.
   surface to opaque, the coat included.
 - **Forced colours** draw system colours and a 1px `CanvasText` edge on every
   float, card and chip.
-- **Terminal, Browser, and Device instrument wells.** On opaque dark surfaces,
-  embedded developer instruments (the Terminal well `--octant-terminal-well`,
-  Browser stage, and Device stage `--octant-instrument-well`) drop to an
-  obsidian `#080808` well beneath their pane header so tools read as recessed
-  precision instruments distinct from the reading canvas (light mode keeps the
-  workspace ground for Terminal and the soft inset surface for Browser and
-  Device stages). Under Glass the terminal draws its cells and frame on its
+- **Instrument wells.** Terminal cells and the gutter use the resolved workspace
+  token, including imported palettes. Browser and Device keep the deep instrument
+  well in dark mode and the soft inset in light mode. Under Glass the terminal
+  draws its cells and frame on its
   lifted plate (`color-mix` with 12% of the ink) and repaints in place when the
   material, level or reduced transparency changes.
 
@@ -874,8 +874,8 @@ token.
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                               |
 | 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
 | 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
-| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
-| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
+| 42     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
+| 44     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                             |
 | 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it                                                                                                                                                                               |
 | 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
@@ -1179,17 +1179,16 @@ Firm). The step moves the control fills, the edges, the selection and the
 washes (3.5% and 7%) and the hairline (10%) one notch, each scaled by 0.75 at Soft
 and 1.5 at Firm (`--oct-contrast-scale`); the reading surfaces (the page, the
 panes, the float) keep one fixed step off the ground, because the status hues
-are chosen against them. The three text
-greys are derived from ink and ground and checked by the theme's existing
-contrast validation; a seed set that fails it is refused with the role that
-failed, never painted.
+are chosen against them. The theme moves secondary and muted text toward the
+ink seed only as far as their painted surfaces require. A failed contrast check
+keeps the last valid palette and shows the failing pair in Settings.
 
 | Choice                | Offers                                                                         | Reaches                                                         |
 | --------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | Mode                  | System, Light, Dark                                                            | `data-octant-theme-mode`; `color-scheme`                        |
 | Light and Dark preset | The bundled presets and Custom                                                 | The `--octant-*` roles                                          |
 | Style                 | Colour (default), Mono                                                         | `data-octant-style`; Mono roles                                 |
-| Accent                | Swatches and a custom colour                                                   | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
+| Accent                | Theme accent, colour swatches and Mono                                         | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
 | Glass                 | Off, Subtle, Strong; Tint                                                      | [Translucency](#translucency)                                   |
 | Density               | Comfortable (default), Compact                                                 | Below                                                           |
 | Interface font        | System (default), Geist, a custom stack; size 12 to 16 in steps, 14 by default | `--octant-ui-font-*`, `--oct-text-step`                         |
@@ -1230,8 +1229,8 @@ the tokens in `octant.css`; what each region holds is in
 | --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                          |
 | `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                        |
-| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
-| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
+| `--oct-pane-header-h` | 42px                   | Every header on the sheet                                                                                           |
+| `--oct-window-row-h`  | 44px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
 | `--oct-rail-w`        | 46px                   | The icon rail                                                                                                       |
 
@@ -1278,11 +1277,11 @@ transparency and increased contrast).
 - The application ground lies on the sheet under its content, in the sheet's own
   box and shape ([Application ground](docs/design/application-ground.md)).
 
-**Headers on the sheet.** The window controls, Navigator, thread title or tabs,
-pinned Environment title and side panel tabs share a 32px row centred 18px
-from the top of the window. A split between tools starts below that strip. Lower tiles and the
-bottom panel keep their 32px toolbars. Browser has a 44px navigation row and,
-when several pages are open, a 36px page strip.
+**Headers on the sheet.** Thread, inspector and tool headers are 42px high.
+A 32px tab sits 5px from either edge. Window controls keep their native position.
+A split begins below the tool strip. Each side names its content and the
+focused side has a short rule and stronger type. Browser keeps a separate
+44px navigation row and a 36px page strip with 28px targets.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the sheet's left edge,
@@ -1309,16 +1308,9 @@ sheet's opaque colour: a dark bar across a see-through sheet. Stretched over the
 so that no clear strip stood above it, the bar was 80px tall with the page's title pressed
 against the row (maintainer, 2026-12-03: "hideous"). Cutting needs no colour to match.
 
-_Why 32px behind 2px._ The Mac window draws its own buttons, and the headers'
-content is put on their line. A packaged window draws them centred on y 18
-(measured on an unsigned build, 2026-12-03), and 2px and half of 32px is y 18. At
-36px behind the 4px of the sheet's other edges the controls centred on y 22 and
-stood 4px under the buttons (maintainer decision, 2026-12-03). It is never done
-the other way round. A custom `trafficLightPosition` enlarges the native
-title-bar overlay, which then takes the clicks of the whole row. If a packaged
-window shows the buttons more than 1px off the headers' line, the two tokens
-move, not the buttons; their position is not set without a click test in the
-packaged app and the maintainer's yes.
+_Native window buttons._ Leave the macOS traffic lights at their native
+position. Changing their position can enlarge the title-bar overlay and
+intercept clicks. The sheet's controls centre on the tab strip.
 
 **The window's controls.** Hide or Show sidebar, Back and Forward are one
 cluster (`WindowControls`, a
@@ -1334,7 +1326,7 @@ The Zen recovery notice is the cluster's last item in both states: one icon butt
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
 moves through the window in reading order. Each control is 28px
-(`--oct-rail-button-h`) with the control corner, centred on y 18.
+(`--oct-rail-button-h`) with the control corner, centred in the window row.
 
 | Host                                                            | Hide or Show sidebar | Back | Forward |
 | --------------------------------------------------------------- | -------------------- | ---- | ------- |
@@ -1413,7 +1405,7 @@ The Project's actions stand in the active thread's header (see
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first
-child, covers the window row edge to edge (34px, `--oct-window-row-h`) on a Mac
+child, covers the window row edge to edge (44px, `--oct-window-row-h`) on a Mac
 window that draws its buttons. Electron applies drag and no-drag rectangles in
 document order, a later one overriding an earlier one, so every control in the row
 opts out with `window-no-drag` on its own box. No container that spans empty space
@@ -1494,7 +1486,7 @@ window width: the full centred reading column, with the sidebar and the rail in
 place (maintainer decision, 2026-12-07;
 [Workspace](docs/design/workspace.md)). It has no column of its own at the
 window's edge and no popover. It can also be a tab in a thread's side panel,
-where it is a tool tile like any other. Its head is a sheet's 32px header at
+where it is a tool tile like any other. Its head is a sheet's 42px header at
 every interface size and starts with Navigator's face, a 24px round tile
 in the accent's 16% wash holding the compass in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
@@ -2390,17 +2382,16 @@ cut (maintainer request, 2026-11-16).
 
 ### Window row and sheet headers
 
-The top of the window is two things on one line: the window's controls, placed by
-the window, and the headers of whatever the sheet shows, 32px each and centred on
-y 18 ([Window frame](#window-frame)). The active thread's header ends with the Project's
+Each sheet header is 42px tall, starting 2px below the top of the window
+([Window frame](#window-frame)). The active thread's header ends with the Project's
 actions, 28px ghost buttons with the Play glyph and a More menu. When the header
 runs short the free run gives way first, then the Project's actions fold into their
 More menu one at a time from the last; only when no action is inline does the
 Project name drop to its mark (the mark stays whole, and the slash after the name
-goes with it), and only then does the title truncate, down to a floor of about six
+goes with it), and only then does the title truncate, down to a floor of about ten
 characters and its ellipsis (less only where the handle itself is narrower). If the
 header's controls would still cross the pane's edge, or the title would be cut
-under those six characters, the More menu drops its word
+under those ten characters, the More menu drops its word
 and chevron and stays, a 28px ghost icon button with the More glyph and a tooltip,
 so the thread's own controls at its end are never clipped and the menu's actions,
 "Run in" and "Worktrees…" stay in reach. A mark or chip the handle would cut (the
@@ -2422,8 +2413,8 @@ in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.
 
 ### One pane bar
 
-The side panel has a 32px tool strip and an **Open a tool** control.
-Each tool's own controls follow in a 32px row when needed, with the Browser
+The side panel has a 42px tool strip and an **Add tool** control.
+Each tool's own controls follow in a 42px row when needed, with the Browser
 navigation row described [separately](docs/design/workspace-presentation.md#browser-toolbar).
 The bar
 has insets of 12px leading and 8px trailing, 4px between controls, on the bar
@@ -2460,8 +2451,7 @@ uses the accent in Colour and neutral ink in Mono. Provider marks keep their
 own appearance. A selected tab has a quiet fill, an inset
 hairline and a medium label. In a narrow panel inactive tabs show their icons
 and expose their names to assistive technology. Colour accents the active tool
-icon and its matching Environment shortcut. Mono keeps both neutral. The dark
-tool surface warms the workspace grey slightly. Increased contrast uses the
+icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. Each page tab sizes to its
 title between 112px and 196px with room for its close.
@@ -2487,14 +2477,14 @@ shows a dot in the × slot until it is hovered or focused. In a pane the tabs
 (a shell's sessions, Files' open files) stand in the pane bar in place of the
 tool's name, and the Browser's pages stand in a row under its address bar; where no pane bar hosts them (the bottom
 panel) a panel's own tab row
-is the pane header's 32px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
+is the pane header's 42px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
 ground, with no tint, and its hairline drawn inside its last pixel row; it
 scrolls sideways without a scrollbar and moves only its own scroll to keep the
 open tab in view. It is a tablist: arrows, Home and End move between tabs, a
 middle click, Delete, Backspace or Cmd+W closes a closable one, and a "+" icon
 button follows the last tab where a new one makes sense. A Files preview tab is
 italic. A segmented view switch (Review's Working tree, Local commits, History)
-stays a segmented control and sits in the same 32px row. A tab strip is never
+stays a segmented control and sits in the same 42px row. A tab strip is never
 drawn a second way in a panel: reuse `.content-tab`. A bar or toolbar row is
 `flex: none`: it never shrinks, and the content under it scrolls inside itself
 (`min-height: 0`), so nothing covers a bar. A row too narrow for its controls
@@ -2512,10 +2502,12 @@ unified two-row box at the reading measure; in a split every composer takes the
 narrowest pane's width.
 
 - **The box** is a neutral glass writing surface. The tint
-  (`--oct-composer-tint`, white in light mode and graphite in dark mode)
-  covers 42% of a 9px blur with 140% saturation. The application picture
-  shows through. While scrolling, the transcript fades under the prompt
-  where the way is clear. The fade works even on a window that skips the
+  follows the workspace, mixed with 6.2% white in dark and 90% in light.
+  It covers 42% of a 9px blur with 140% saturation. Pictures stay visible
+  through the prompt with a denser coat under the controls. Unobstructed
+  transcripts fade beneath the field while scrolling. A pending decision,
+  queue, handoff or visible progress row stops the overlap. Engines without
+  filter support keep the opaque tint and skip the
   blur. A 1px inset hairline and `--oct-shadow-rest` separate the prompt
   from the page. Focusing the prompt brings the edge to 17% strong ink.
   Reduced transparency, increased contrast, forced colours and engines

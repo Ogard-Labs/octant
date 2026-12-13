@@ -17,6 +17,29 @@ const seeds = (patch: Partial<ThemeCustomSeeds> = {}): ThemeCustomSeeds => ({
 });
 
 describe("a Custom preset built from seeds", () => {
+  it("keeps Light's shipped ink readable on the tinted page, popup, and active tool at every step", () => {
+    for (const contrast of ["soft", "standard", "firm"] as const) {
+      const result = customThemeTokens(
+        {
+          ground: decodeThemeHexColor("#f8f8f7"),
+          ink: decodeThemeHexColor("#0d0d0f"),
+          accent: decodeThemeHexColor("#0169cc"),
+          contrast,
+        },
+        "light",
+      );
+      if (result.status !== "built") throw new Error(result.reason);
+      for (const surface of ["#eaeae9", result.tokens.floating ?? ""]) {
+        expect(contrastRatio(result.tokens["text-muted"] ?? "", surface)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+      expect(
+        contrastRatio(result.tokens["text-secondary"] ?? "", "#d8d8d7"),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("derives every role from ground, ink and accent and keeps text readable", () => {
     const result = customThemeTokens(seeds(), "dark");
     if (result.status !== "built") throw new Error(result.reason);

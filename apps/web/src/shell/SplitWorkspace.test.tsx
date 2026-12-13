@@ -515,7 +515,7 @@ describe("SplitWorkspace", () => {
     // The Project leads the breadcrumb before the title.
     expect(screen.getByText("Octant")).toHaveClass("workspace-pane__context-name");
     // The thread's title is a name in navigation, the Project beside it is meta.
-    const title = screen.getByTitle(/^Octant \//);
+    const title = screen.getByText("Remote change", { selector: ".workspace-pane__title" });
     expect(title).toHaveClass("oct-nav-name");
     expect(title).not.toHaveClass("oct-page-title");
 
@@ -1699,6 +1699,7 @@ describe("a thread header that runs out of room", () => {
     expect(nameFolded()).toBe(true);
     expect(header.querySelector(".workspace-pane__context .project-mark")).not.toBeNull();
     expect(within(header).getByText("Code task")).toBeVisible();
+    expect(within(header).getByText("Code task")).toHaveAttribute("tabindex", "0");
     resize();
     expect(nameFolded()).toBe(true);
     expect(inline()).toEqual(["More"]);
@@ -1707,6 +1708,7 @@ describe("a thread header that runs out of room", () => {
     truncated = false;
     free = 60 + 8;
     resize();
+    expect(within(header).getByText("Code task")).not.toHaveAttribute("tabindex");
     expect(nameFolded()).toBe(true);
     free = 200;
     resize();

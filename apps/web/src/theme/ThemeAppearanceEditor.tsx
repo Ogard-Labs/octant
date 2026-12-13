@@ -1,9 +1,9 @@
-import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
 import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_APP_BACKGROUND,
   DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
+  decodeThemePresetId,
   type ThemeCustomContrast,
   type ThemeCustomSeeds,
   type ThemeDensity,
@@ -12,7 +12,7 @@ import {
 } from "@octant/contracts/theme";
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { THEME_PRESETS } from "@octant/theme";
+import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
 import {
   carryAppBackgroundTuning,
   type BackgroundImageLibrary,
@@ -26,11 +26,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
-import {
-  SidebarRowPreviewList,
-  type SidebarRowPreviewThread,
-} from "../settings/SidebarRowLayoutDialog";
-import { ChevronRight, PanelLeft } from "../ui/icons";
+import { AppearancePreview } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
 import {
@@ -56,71 +52,13 @@ const MONO_SWATCH_DOT =
   "linear-gradient(135deg, var(--octant-text-primary) 50%, var(--octant-app-background) 50%)";
 
 const FEATURED_ACCENTS: ReadonlyArray<AccentSwatchId> = [
-  "blue",
+  "theme",
   "teal",
   "amber",
   "clay",
   "purple",
   "mono",
 ];
-
-const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
-  {
-    id: "review",
-    title: "Any open pull requests?",
-    projectName: "Website",
-    environment: { kind: "local", label: "This computer" },
-    checkout: { checkoutKind: "existing-worktree", label: "main" },
-    age: { label: "4d" },
-  },
-  {
-    id: "layout",
-    title: "Check the layout",
-    active: true,
-    projectName: "Octant",
-    environment: { kind: "local", label: "This computer" },
-    checkout: { checkoutKind: "existing-worktree", label: "main" },
-    age: { label: "1h" },
-  },
-  {
-    id: "notes",
-    title: "Release notes",
-    projectName: "Docs",
-    environment: { kind: "local", label: "This computer" },
-    checkout: { checkoutKind: "existing-worktree", label: "main" },
-    age: { label: "1w" },
-  },
-];
-
-function AppearancePreview({ mode }: { readonly mode: "light" | "dark" }) {
-  return (
-    <div className="settings-appearance-preview" role="group" aria-label="Appearance preview">
-      <div className="settings-appearance-preview__bar">
-        <PanelLeft aria-hidden="true" size={16} />
-        Preview
-        <span>{mode === "dark" ? "Dark" : "Light"}</span>
-      </div>
-      <div className="settings-appearance-preview__body">
-        <div className="settings-appearance-preview__threads">
-          <SidebarRowPreviewList
-            layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-            view="activity"
-            threads={PREVIEW_THREADS}
-          />
-        </div>
-        <div className="settings-appearance-preview__conversation">
-          <p className="settings-appearance-preview__prose">
-            The tests passed. I’ll check the app on a smaller screen next.
-          </p>
-          <div className="settings-appearance-preview__activity">
-            <ChevronRight aria-hidden="true" size={12} />
-            Running device tests
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function ThemeAppearanceEditor(props: {
   /**
@@ -196,6 +134,26 @@ export function ThemeAppearanceEditor(props: {
   );
   const shownAccentLabel =
     ACCENT_SWATCHES.find((candidate) => candidate.id === shownAccent)?.label ?? "Custom";
+  const themeAccent = resolveEffectiveTokens(
+    {
+      ...draft,
+      mode: shownMode,
+      style: "default",
+      semanticOverrides: overridesForAccent(draft.semanticOverrides, "theme"),
+    },
+    systemPrefersDark,
+    pluginThemes,
+  ).tokens.accent;
+  const chooseAccent = (id: AccentSwatchId) => {
+    void theme.applyPatch({
+      ...(id === "mono"
+        ? { style: "mono" as const }
+        : draft.style === "mono"
+          ? { style: "default" as const }
+          : {}),
+      semanticOverrides: overridesForAccent(draft.semanticOverrides, id),
+    });
+  };
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
@@ -223,7 +181,7 @@ export function ThemeAppearanceEditor(props: {
       </div>
       {look ? (
         <>
-          <AppearancePreview mode={shownMode} />
+          <AppearancePreview key={shownMode} mode={shownMode} draft={draft} />
           <SettingsSection
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
@@ -266,7 +224,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantRadioGroup>
               </SettingRow>
               <SettingRow
-                description={`${shownAccentLabel} · Highlights selections and keyboard focus.`}
+                description={`${shownAccentLabel} · Highlights active controls and selections.`}
                 focused={focusedSetting === "appearance.scheme.accent"}
                 label="Accent"
                 scope="app"
@@ -279,15 +237,7 @@ export function ThemeAppearanceEditor(props: {
                     id={paletteId}
                     onValueChange={(next) => {
                       const swatch = ACCENT_SWATCHES.find((candidate) => candidate.id === next);
-                      if (swatch === undefined) return;
-                      void theme.applyPatch({
-                        ...(swatch.id === "mono" ? { style: "mono" as const } : {}),
-                        semanticOverrides: overridesForAccent(
-                          draft.semanticOverrides,
-                          swatch.id,
-                          draft.style,
-                        ),
-                      });
+                      if (swatch !== undefined) chooseAccent(swatch.id);
                     }}
                     value={shownAccent}
                   >
@@ -299,7 +249,9 @@ export function ThemeAppearanceEditor(props: {
                         style={
                           {
                             "--settings-accent-swatch":
-                              swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT,
+                              swatch.id === "theme"
+                                ? themeAccent
+                                : (swatchDotColor(swatch, shownMode) ?? MONO_SWATCH_DOT),
                           } as CSSProperties
                         }
                         title={swatch.label}
@@ -324,18 +276,10 @@ export function ThemeAppearanceEditor(props: {
                     >
                       {allAccents ? "Fewer" : "More"}
                     </OctantButton>
-                    {shownAccent === "blue" ? null : (
+                    {shownAccent === "theme" ? null : (
                       <OctantButton
-                        onClick={() =>
-                          void theme.applyPatch({
-                            ...(draft.style === "mono" ? { style: "default" as const } : {}),
-                            semanticOverrides: overridesForAccent(
-                              draft.semanticOverrides,
-                              "blue",
-                              draft.style,
-                            ),
-                          })
-                        }
+                        aria-label="Restore theme accent"
+                        onClick={() => chooseAccent("theme")}
                         size="sm"
                         type="button"
                         variant="ghost"
@@ -358,7 +302,12 @@ export function ThemeAppearanceEditor(props: {
                     aria-label="Light preset"
                     className="settings-view__select"
                     onValueChange={(value) =>
-                      void theme.applyPatch({ lightPresetId: value as never })
+                      void theme.applyPatch({
+                        lightPresetId: decodeThemePresetId(value),
+                        ...(value === CUSTOM_THEME_PRESET_ID && draft.customThemeLight === undefined
+                          ? { customThemeLight: DEFAULT_CUSTOM_SEEDS.light }
+                          : {}),
+                      })
                     }
                     options={presetOptions("light")}
                     value={shownPreset("light", draft.lightPresetId)}
@@ -377,7 +326,12 @@ export function ThemeAppearanceEditor(props: {
                     aria-label="Dark preset"
                     className="settings-view__select"
                     onValueChange={(value) =>
-                      void theme.applyPatch({ darkPresetId: value as never })
+                      void theme.applyPatch({
+                        darkPresetId: decodeThemePresetId(value),
+                        ...(value === CUSTOM_THEME_PRESET_ID && draft.customThemeDark === undefined
+                          ? { customThemeDark: DEFAULT_CUSTOM_SEEDS.dark }
+                          : {}),
+                      })
                     }
                     options={presetOptions("dark")}
                     value={shownPreset("dark", draft.darkPresetId)}
@@ -755,12 +709,29 @@ function CustomSeedsEditor(props: {
   readonly focusedSetting?: string | undefined;
 }) {
   const seeds = props.seeds ?? DEFAULT_CUSTOM_SEEDS[props.mode];
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [refusal, setRefusal] = useState<ReactNode>();
   const modeLabel = props.mode === "light" ? "Light" : "Dark";
   const commit = (next: ThemeCustomSeeds) => {
     const result = customThemeTokens(next, props.mode);
     if (result.status === "refused") {
-      setRefusal(`${result.role} would not stay readable with those colours.`);
+      const sample = result.sample;
+      setRefusal(
+        <>
+          {result.role} would not stay readable.
+          {sample === undefined ? null : (
+            <span className="settings-color-seed__sample">
+              <span
+                aria-hidden="true"
+                style={{ color: sample.foreground, background: sample.background }}
+              >
+                Aa
+              </span>
+              {contrastRatio(sample.foreground, sample.background).toFixed(2)}:1
+            </span>
+          )}{" "}
+          Kept the previous colours.
+        </>,
+      );
       return;
     }
     setRefusal(undefined);
@@ -791,11 +762,12 @@ function CustomSeedsEditor(props: {
             maxLength={7}
             onBlur={(event) => {
               const next = event.currentTarget.value.trim();
+              event.currentTarget.value = value;
               if (!HEX_COLOR.test(next)) {
                 setRefusal(`${label} needs a six-digit colour such as #1b1d23.`);
                 return;
               }
-              commit({ ...seeds, [field]: decodeThemeHexColor(next) });
+              if (next !== value) commit({ ...seeds, [field]: decodeThemeHexColor(next) });
             }}
             spellCheck={false}
           />

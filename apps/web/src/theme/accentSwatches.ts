@@ -33,15 +33,15 @@ function deepenedInLight(lightFill: string, darkFill: string, ink: string = DARK
 }
 
 /**
- * The accent colours Appearance offers in one click. Blue is the colour
- * style's own accent (no override). Mono is the grey look: choosing it sets
+ * The accent colours Appearance offers in one click. Theme accent restores
+ * the selected preset. Mono is the grey look: choosing it sets
  * the Mono style, whose ink accent needs different values per theme mode.
  *
  * A swatch writes the accent fill and the ink on top of it. Each ink clears
  * normal-text contrast on its fill, or the theme drops the override; most take
  * dark ink, and the deep greys take white (white on the chromatic colours
- * measured 2.2–3.1:1). Accent text keeps the preset's ink: no swatch clears
- * normal-text contrast on the light page.
+ * measured 2.2–3.1:1). The theme derives matching text ink on the final surfaces
+ * unless the user has supplied that role explicitly.
  *
  * A fill is also a switch track, a meter and a primary button, so on the light
  * card it has to reach 3:1 (non-text contrast against #f0f0ef). The dark
@@ -55,7 +55,7 @@ function deepenedInLight(lightFill: string, darkFill: string, ink: string = DARK
  * as a mode-only override.
  */
 export const ACCENT_SWATCHES = [
-  { id: "blue", label: "Cobalt", ...deepenedInLight("#0169cc", "#1f6feb", LIGHT_INK) },
+  { id: "theme", label: "Theme accent" },
   { id: "sky", label: "Sky", ...deepenedInLight("#0094c9", "#38b2e8") },
   { id: "teal", label: "Teal", ...deepenedInLight("#009b8c", "#2fb5a5") },
   { id: "green", label: "Green", ...deepenedInLight("#1a9f36", "#3fb950") },
@@ -93,7 +93,7 @@ const SWATCHES: ReadonlyArray<AccentSwatch & { readonly id: AccentSwatchId }> = 
 
 // Primary controls (a dialog's acting answer among them) put `primary-foreground` on
 // the accent, so it takes the swatch's ink too.
-const ACCENT_ROLES = new Set(["accent", "accent-text", "accent-foreground", "primary-foreground"]);
+const ACCENT_ROLES = new Set(["accent", "accent-foreground", "primary-foreground"]);
 
 function accentFor(settings: ThemeSettings, mode: "light" | "dark"): string | undefined {
   const accents = upgradeLegacyAccent(settings.semanticOverrides).filter(
@@ -159,7 +159,7 @@ export function currentAccentSwatch(settings: ThemeSettings): AccentSwatchId | "
   const light = accentFor(settings, "light");
   const dark = accentFor(settings, "dark");
   if (light === undefined && dark === undefined) {
-    return settings.style === "mono" ? "mono" : "blue";
+    return settings.style === "mono" ? "mono" : "theme";
   }
   const swatch = SWATCHES.find(
     (candidate) =>
@@ -184,20 +184,14 @@ function paintOverrides(
   ];
 }
 
-/**
- * The overrides with the accent roles replaced by the chosen swatch's. Under
- * the colour style Blue is the theme's own accent and writes nothing; under
- * Mono it must be written, or the theme's own would be the grey one.
- */
+/** Replace only the roles written by the picker. Explicit text ink is separate. */
 export function overridesForAccent(
   overrides: ThemeSemanticOverrides,
   swatchId: AccentSwatchId,
-  style: ThemeSettings["style"] = undefined,
 ): ThemeSemanticOverrides {
   const kept = overrides.filter((entry) => !ACCENT_ROLES.has(entry.role));
   const swatch = SWATCHES.find((candidate) => candidate.id === swatchId);
   if (swatch?.light === undefined || swatch.dark === undefined) return kept;
-  if (swatch.id === "blue" && style !== "mono") return kept;
   const { light, dark } = swatch;
   const sameInBothModes = light.fill === dark.fill && light.ink === dark.ink;
   return decodeThemeSemanticOverrides([
@@ -209,8 +203,8 @@ export function overridesForAccent(
 }
 
 /**
- * The colour the picker paints a swatch's dot in a mode; Mono paints the
- * primary ink. A swatch with its own dot keeps it, because the dot names it.
+ * A named colour keeps its own dot. Theme accent and Mono use the live
+ * preset and the split monochrome dot supplied by the picker.
  */
 export function swatchDotColor(
   swatch: AccentSwatch,

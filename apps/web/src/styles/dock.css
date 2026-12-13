@@ -66,13 +66,12 @@
    the source of the surface and ink, including on imported themes. */
 :root {
   --workspace-tool-surface: var(--octant-workspace-base);
-  --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 98.5%, var(--oct-fg));
+  --workspace-tool-chrome: var(--workspace-tool-surface);
   --workspace-tool-raised: color-mix(in srgb, var(--workspace-tool-surface) 95%, var(--oct-fg));
   --workspace-tool-selected: color-mix(in srgb, var(--workspace-tool-surface) 89%, var(--oct-fg));
 }
 
 :root[data-octant-theme-mode="light"] {
-  --workspace-tool-chrome: color-mix(in srgb, var(--workspace-tool-surface) 97%, var(--oct-fg));
   --workspace-tool-raised: var(--octant-card);
 }
 
@@ -96,17 +95,10 @@
   pointer-events: auto;
 }
 
-/* Every card has one surface, edge and corner: the composer's (maintainer
-   decision, 2026-12-07), the in-page card's recipe (.octant-card in
-   components.css): its fill, the large corner and one hairline drawn inside
-   the box, with no shadow and no frost. It stood a whisper off the thread with
-   the sheet's corner, a ring and a float shadow, three edges no other card
-   wore, and the float recipe's 40px blur stayed on it in a plain window. The
-   reduced-transparency and increased-contrast fills still come from the float
-   lists in components.css, as the in-page card's do. Every place the card
-   stands takes this (the thread's, the shell's corner a draft uses). */
+/* Inspecting the workspace keeps its own uninterrupted reading surface,
+   even over a picture or a live tool. */
 .floating-environment {
-  background: var(--octant-float-glass);
+  background: var(--workspace-tool-surface);
   border: 0;
   border-radius: var(--oct-radius-lg);
   box-shadow: none;
@@ -1270,7 +1262,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: transparent;
 }
 
-/* The hairline sits inside the 32px bar (never a border that shifts controls
+/* The hairline sits inside the pane bar (never a border that shifts controls
    off whole pixels) and retracts 1px from vertical split dividers so
    intersecting seams never double-brighten. */
 .dock-tile__bar::after {
@@ -1296,8 +1288,36 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-/* The tool's own tabs (Files' open files), which the tool draws into this
-   slot. The panel's tab names the tool, so the bar has no name of its own. */
+.dock-tile__identity {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--oct-pane-header-h);
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.dock-tile__identity > svg {
+  flex: none;
+}
+
+.dock-tile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-tile__identity:has(+ :not(:empty)) {
+  max-width: 45%;
+  margin-inline-end: var(--oct-space-2);
+}
+
+.dock-tile[data-focused="true"] .dock-tile__identity {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  box-shadow: inset 0 -2px currentColor;
+}
+
+/* Open documents occupy the rest of the bar. */
 .dock-tile__lead-slot {
   display: flex;
   min-width: 0;
@@ -1311,7 +1331,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   display: none;
 }
 
-.dock-tile__bar:not([data-has-controls]):has(> .dock-tile__lead > .dock-tile__lead-slot:empty) {
+.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty) {
   display: none;
 }
 
