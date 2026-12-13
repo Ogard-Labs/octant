@@ -12,6 +12,10 @@ import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { SideTaskProvider } from "../followUps/SideTaskCards";
 
+// The transcript tests the words in a fenced block. Starting the editor
+// for its highlighting can outlive the block and query a missing OS theme.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const now = "2026-07-20T08:00:00.000Z";
 const ids = {
   thread: "00000000-0000-4000-8000-000000000801",
