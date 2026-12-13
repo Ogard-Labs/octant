@@ -1647,26 +1647,27 @@ window leaves it less room. It is the same size whatever it lists: a provider
 with three models leaves little dead space under them, a longer list scrolls inside the
 frame, and the rail scrolls on its own, so opening the picker, changing
 provider, searching and choosing a model or a setting never resize it and the
-rail's items and the trigger stay where they are. It opens 4px above its trigger on follow-up composers (aligned to
-the trigger's start) and below on start screens (aligned to the trigger's end),
-with the chosen model in view: a chosen row outside the list's visible box, or
-under its fade, is scrolled to the list's middle. A frame as tall as its
+rail's items and the trigger stay where they are. It opens 4px above its trigger
+on follow-up composers and below on start screens. Both align to the trigger's
+leading edge, shifting to fit the window. On opening or changing models, a
+chosen row outside the list's visible box or under its fade scrolls into view. A frame as tall as its
 content was built first and dropped: it was a different size for each
 provider's list, and it grew under the pointer when a longer list replaced a
 shorter one.
 
-The footer holds one 32px row per setting the model has, and a model with no
+The footer holds a 32px row per menu or switch, and a model with no
 settings has no footer; a setting the model lacks has no row and no sentence in
 its place. A row is the setting's name on the leading edge and its value and a
 chevron on the trailing edge, and opens a menu of that setting's choices with a
 check on the chosen one; every choice is in that menu without scrolling.
 Reasoning renders inline in the footer as a compact segmented control named by
 the provider ("Reasoning", "Effort", "Thinking"), listing **Default** then the
-levels the model declares from least to most (wrapping cleanly when a model
-declares many levels), so switching model and effort takes a single click
-without opening a nested popup. **Default** asks for no level, so the provider
-runs at its own default; the segmented control and the composer's trigger say
-that one word. A chosen value shows at once without snapping back while it saves. When a model offers a
+levels the model declares from least to most. The label sits above a full-width
+control. Six choices fit on one line at the default size, wrapping into two
+balanced lines in a narrow frame. Seven choices use two lines. All remain one
+keyboard group and each choice takes one click. **Default** asks for no level.
+The provider runs at its own default and both the segmented control and the
+composer's trigger say that one word. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other

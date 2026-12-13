@@ -583,9 +583,10 @@ transparent desktop window can skip that blur.
   float; a card over the ground under Glass is its card colour at 94%. Increased
   contrast and Reduced transparency make every surface opaque. A browser keeps
   the frosted fills, where the blur is drawn over an opaque page.
-- **Home** uses a flat overview. A pending decision has a quiet fill. Headings,
-  whitespace and a single inset divider separate the other groups. Saved boards
-  and Customize retain fixed in-page tiles. Neither layout uses frost or shadow.
+- **Home** keeps work lists flat. Needs you uses the theme's decision surface.
+  Usage, Today and This week share one card surface with inset dividers.
+  Saved boards and Customize retain fixed in-page tiles. Neither layout uses
+  frost or shadow.
 - **Settings and a dialog dim and soften the window behind them.** Behind
   the Settings sheet, in every window that shows it (the desktop app on any
   system, full screen included, and a browser), and behind a dialog in the

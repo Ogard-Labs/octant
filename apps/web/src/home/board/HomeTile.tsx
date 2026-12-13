@@ -445,8 +445,6 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         {meter.level === "ok" ? (
           <span className="home-meter__standing">{meter.standing}</span>
         ) : (
-          // A reached limit waits on the person, but its chip is the neutral
-          // one: amber stays on the track, never on a chip.
           <OctantStatusChip
             className="home-meter__standing"
             tone={meter.level === "spent" ? "held" : "neutral"}
@@ -456,12 +454,7 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         )}
       </span>
       <span className="home-meter__track">
-        {/* A reached limit fills the track in danger ink instead of drawing an
-            empty grey track, which reads as 0% used rather than exhausted. */}
-        <span
-          className="home-meter__fill"
-          style={{ width: meter.level === "spent" ? "100%" : `${String(percent)}%` }}
-        />
+        <span className="home-meter__fill" style={{ width: `${String(percent)}%` }} />
         {meter.pace === undefined || meter.pace <= 0.02 || meter.pace >= 0.98 ? null : (
           <span
             aria-hidden="true"

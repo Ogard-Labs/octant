@@ -678,7 +678,7 @@ describe("Home's board", () => {
       await screen.findByText(
         (_, element) =>
           element?.classList.contains("home-status") === true &&
-          element.textContent === "2 need you · 3 working · 3 open pull requests",
+          element.textContent === "2 threads need you · 3 working · 3 open pull requests",
       ),
     ).toBeVisible();
     expect(
@@ -688,6 +688,25 @@ describe("Home's board", () => {
           element.textContent === "2 threads need you · 3 working · ",
       ),
     ).toBeVisible();
+  });
+
+  it("names a single waiting thread and a single open pull request", async () => {
+    renderBoard(
+      [{ id: "recent-work", size: "small" }],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          load: async () => pullRequestView([pullRequest(1)]),
+        },
+      }),
+      { counts: { needYou: 1, working: 0 }, pullRequestsPart: true },
+    );
+
+    await waitFor(() =>
+      expect(document.querySelector(".home-status")?.textContent).toBe(
+        "1 thread needs you · 0 working · 1 open pull request",
+      ),
+    );
   });
 
   it("leaves the pull requests out of the status line when they cannot be read", () => {
@@ -706,7 +725,7 @@ describe("Home's board", () => {
     );
 
     const line = document.querySelector(".home-status");
-    expect(line?.textContent).toBe("1 need you · 0 working");
+    expect(line?.textContent).toBe("1 thread needs you · 0 working");
     expect(line?.querySelector(".skeleton")).toBeNull();
   });
 
@@ -876,7 +895,7 @@ describe("Home's figures and chart", () => {
     expect(usage.list).toHaveBeenCalledTimes(1);
   });
 
-  it("fills a reached plan usage limit across the track instead of drawing an empty bar", async () => {
+  it("draws the same remaining percentage that each usage meter announces, even at the limit", async () => {
     const usage = planUsage([{ name: "Personal", windows: { five_hour: 1, seven_day: 0.35 } }]);
     render(
       <PlanUsageProvider client={usage.client} instances={usage.instances}>
@@ -897,7 +916,9 @@ describe("Home's figures and chart", () => {
     expect(spent).toBeDefined();
     expect(ok).toBeDefined();
     expect(spent?.getAttribute("aria-valuetext")).toBe("limit reached");
-    expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("100%");
+    expect(spent?.getAttribute("aria-valuenow")).toBe("0");
+    expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("0%");
+    expect(ok?.getAttribute("aria-valuenow")).toBe("65");
     expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
   });
 

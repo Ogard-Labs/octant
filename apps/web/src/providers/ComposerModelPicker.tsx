@@ -123,7 +123,7 @@ export interface ComposerModelPickerProps {
   readonly ariaLabel?: string;
   /**
    * The selected model's declared options, shown beside its configuration
-   * choices. Reasoning/effort uses a level slider; other choices use selects.
+   * choices. Reasoning uses inline segments and other choices use menus.
    */
   readonly modelOptions?: ReadonlyArray<ComposerModelPickerModelOption>;
   readonly modelOptionValues?: ProviderModelOptionValues;
@@ -352,7 +352,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
-  // Once the opened frame has drawn, the chosen model is brought into view.
+  // A model with more settings can shrink the list while the picker stays open.
   useEffect(() => {
     if (!open) return;
     let frame = 0;
@@ -371,7 +371,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     };
     frame = requestAnimationFrame(settle);
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, props.selectedModelId, props.selectedProviderInstanceId]);
 
   // Keep the bottom fade visible only while additional model rows remain below
   // the scroll viewport so short lists and scrolled-to-end lists stay crisp.
@@ -1236,7 +1236,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   return (
     <div className="composer-model-picker">
       <OctantPopover
-        align={props.menuSide === "bottom" ? "end" : "start"}
+        align="start"
         className="composer-model-picker__menu"
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
         onOpenChange={(next) => {

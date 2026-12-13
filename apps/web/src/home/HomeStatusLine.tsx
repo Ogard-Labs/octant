@@ -1,5 +1,3 @@
-import { Fragment } from "react";
-
 /** The two numbers New thread's foot line says, read from the rail's own counts. */
 export interface HomeThreadCounts {
   /** Threads waiting on the person: the rail Inbox's own count of them. */
@@ -18,26 +16,35 @@ export interface HomeStatusLineProps {
 }
 
 /**
- * The one line under Home's header: how many threads need the person, how
+ * The summary under Home's header shows how many threads need the person, how
  * many are working and, where GitHub is on, how many pull requests are open.
- * Each number has a slot two digits wide in tabular digits, and a placeholder bar
- * stands in it until the number is known, so no word on the line moves when a
- * number arrives. The thread numbers are the ones New thread's foot line
- * shows, so the two screens never disagree.
+ * A pending read reserves two digits. The thread counts match New thread.
  */
 export function HomeStatusLine(props: HomeStatusLineProps) {
   const parts: ReadonlyArray<{ readonly count: number | undefined; readonly words: string }> = [
-    { count: props.counts.needYou, words: "need you" },
+    {
+      count: props.counts.needYou,
+      words: props.counts.needYou === 1 ? "thread needs you" : "threads need you",
+    },
     { count: props.counts.working, words: "working" },
     ...(props.pullRequests === undefined
       ? []
-      : [{ count: props.pullRequests.total, words: "open pull requests" }]),
+      : [
+          {
+            count: props.pullRequests.total,
+            words: props.pullRequests.total === 1 ? "open pull request" : "open pull requests",
+          },
+        ]),
   ];
   return (
     <p className="home-status">
       {parts.map((part, index) => (
-        <Fragment key={part.words}>
-          {index === 0 ? null : <span aria-hidden="true"> · </span>}
+        <span key={part.words}>
+          {index === 0 ? null : (
+            <span className="home-status__separator" aria-hidden="true">
+              {" · "}
+            </span>
+          )}
           <span className="home-status__count">
             {part.count === undefined ? (
               <span aria-hidden="true" className="skeleton" />
@@ -46,7 +53,7 @@ export function HomeStatusLine(props: HomeStatusLineProps) {
             )}
           </span>{" "}
           {part.words}
-        </Fragment>
+        </span>
       ))}
     </p>
   );

@@ -165,40 +165,52 @@
   color: var(--oct-meta);
 }
 
-/* Inline effort segments sit directly in the picker footer so switching effort
-   is a single click without a nested menu. Wraps cleanly when a model declares
-   more than five levels. */
+/* Keep one keyboard group even when the levels need two lines. */
 .composer-model-picker__effort-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1) var(--oct-space-2);
+  container: picker-effort / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
   min-width: 0;
-  min-height: 32px;
   padding: var(--oct-space-1) var(--oct-menu-row-inset);
-}
-
-.composer-model-picker__effort-label {
-  flex: 0 0 auto;
-  color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
 }
 
+.composer-model-picker__effort-label {
+  color: var(--octant-text-secondary);
+  line-height: 1.33;
+  font-weight: var(--oct-weight-medium);
+}
+
 .composer-model-picker__effort-segments {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  max-width: 100%;
+  width: 100%;
   gap: 2px;
   border-radius: var(--oct-radius-sm);
 }
 
 .composer-model-picker__effort-segment {
+  flex: 1 0 auto;
   height: 24px;
-  padding-inline: var(--oct-space-2);
+  padding-inline: var(--oct-space-1);
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
   font-size: var(--oct-text-xs);
   line-height: 1;
+}
+
+/* A seventh choice would sit alone under the other six. Give the longer
+   second line (including Extra high) three shareable spaces. */
+.composer-model-picker__effort-segments:has(> :nth-child(7))
+  > .composer-model-picker__effort-segment {
+  flex-basis: 22%;
+}
+
+@container picker-effort (width < 25em) {
+  .composer-model-picker__effort-segments:has(> :nth-child(6):last-child)
+    > .composer-model-picker__effort-segment {
+    flex-basis: 30%;
+  }
 }
 
 /* The faster tier's switch stands on the settings' 32px row, its name on the
