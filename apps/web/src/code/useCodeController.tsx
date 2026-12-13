@@ -82,6 +82,7 @@ import {
   type ThreadUsageLimited,
 } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { readThrough } from "../threads/readCursorStore";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import type { ComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
@@ -542,6 +543,11 @@ export function useCodeController(options: CodeControllerOptions) {
     readCursorStore.subscribe,
     readCursorStore.getSnapshot,
     readCursorStore.getSnapshot,
+  );
+  const readBaseline = useSyncExternalStore(
+    readCursorStore.subscribe,
+    readCursorStore.getBaseline,
+    readCursorStore.getBaseline,
   );
   const markedUnreadThreads = useSyncExternalStore(
     readCursorStore.subscribe,
@@ -2761,6 +2767,20 @@ export function useCodeController(options: CodeControllerOptions) {
     }
     return byThread;
   }, [bootstrap]);
+  // A first look at this host starts with nothing to review: the threads it
+  // already has read as read, and only what moves after reads as unread. The
+  // store ignores this once the host has a baseline.
+  useEffect(() => {
+    const activity = bootstrap?.activity;
+    if (activity === undefined || activity.length === 0) return;
+    readCursorStore.seedBaseline(
+      Math.max(
+        ...activity.map((entry) =>
+          Math.max(Number(entry.lastSequence), Number(entry.projectReportSequence ?? 0)),
+        ),
+      ),
+    );
+  }, [bootstrap?.activity, readCursorStore]);
   const runtimeByThread = useMemo(() => {
     const byThread = new Map<
       string,
@@ -2861,9 +2881,9 @@ export function useCodeController(options: CodeControllerOptions) {
             unread:
               markedUnreadThreads.has(String(thread.id)) ||
               (activityByThread.get(String(thread.id)) ?? 0) >
-                (readCursors.get(String(thread.id)) ?? 0),
+                readThrough(readBaseline, readCursors, String(thread.id)),
             ...((reportSequences.get(thread.id) ?? 0) >
-            (readCursors.get(`project-reports:${thread.id}`) ?? 0)
+            readThrough(readBaseline, readCursors, `project-reports:${thread.id}`)
               ? { unreadProjectReports: true as const }
               : {}),
             ...(runtime?.executing === true ? { executing: true } : {}),
@@ -2927,6 +2947,7 @@ export function useCodeController(options: CodeControllerOptions) {
       followUps,
       markedUnreadThreads,
       plannerThreadIds,
+      readBaseline,
       readCursors,
       runtimeByThread,
     ],

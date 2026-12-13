@@ -52,7 +52,11 @@ import {
   type LiveTurnFacts,
 } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
-import { createReadCursorStore, type ReadCursorStore } from "../threads/readCursorStore";
+import {
+  createReadCursorStore,
+  readThrough,
+  type ReadCursorStore,
+} from "../threads/readCursorStore";
 
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
@@ -191,7 +195,8 @@ export interface ChatControllerOptions {
 }
 
 /** Chat keeps its own record, so Code's cursors never read as Chat's. */
-const CHAT_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
+const CHAT_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v2";
+const CHAT_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
 
 /**
  * Chat's read cursors. The store itself is shared with Code — unread is the
@@ -205,6 +210,7 @@ export function createChatReadCursorStore(
 ): ChatReadCursorStore {
   return createReadCursorStore<ChatThreadId>({
     storageKey: CHAT_READ_CURSOR_STORAGE_KEY,
+    legacyStorageKey: CHAT_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
   });
 }
@@ -325,6 +331,11 @@ export function useChatController(options: ChatControllerOptions) {
     readCursorStore.subscribe,
     readCursorStore.getSnapshot,
     readCursorStore.getSnapshot,
+  );
+  const readBaseline = useSyncExternalStore(
+    readCursorStore.subscribe,
+    readCursorStore.getBaseline,
+    readCursorStore.getBaseline,
   );
   const markedUnreadThreads = useSyncExternalStore(
     readCursorStore.subscribe,
@@ -1109,7 +1120,7 @@ export function useChatController(options: ChatControllerOptions) {
             : { lineageParentThreadId: String(thread.branchedFrom.threadId) }),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
           providerInstanceId: String(thread.providerInstanceId),
-          readSequence: readCursors.get(String(thread.id)) ?? 0,
+          readSequence: readThrough(readBaseline, readCursors, String(thread.id)),
           threadId: String(thread.id),
           title: thread.title,
           updatedAt: updatedAtByThread.get(String(thread.id)) ?? thread.updatedAt,
@@ -1140,6 +1151,7 @@ export function useChatController(options: ChatControllerOptions) {
     limitedByThread,
     liveTurnByThread,
     markedUnreadThreads,
+    readBaseline,
     readCursors,
     subagentsByThread,
     sequenceByThread,

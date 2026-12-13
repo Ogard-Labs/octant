@@ -1223,6 +1223,20 @@ focus back so its keys keep working. The page holds no pull-request action
 and no destructive one. Code's **Review N changes** tile and the command
 palette open it.
 
+**Read state** is each client's own, kept on that device and not synced through
+the host. A client keeps it per host and per mode, because journal positions
+are each host's: a **baseline**, where the host's threads stood when this client
+first saw it (all of that is read, so a fresh client does not mark every old
+thread unread), and how far it has read each thread past the baseline. A thread
+reads unread when its last position is past both, or when the person marked it
+unread. Marked-unread entries are kept apart and never dropped; the read
+entries are capped at 5,000 per host and mode, the longest-standing dropped
+first. A client that held the earlier unscoped record takes its smallest
+cursor as the baseline: no thread it showed as read turns unread, and one the
+record had dropped reads as it did (unread) above the baseline, read below it.
+Chat has no list read that carries journal positions, so a Chat baseline comes
+only from that earlier record.
+
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives
 from the journaled limit fact, never from the caller, and refuses when no such
