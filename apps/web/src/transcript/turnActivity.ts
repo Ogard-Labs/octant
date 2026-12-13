@@ -169,19 +169,38 @@ export function activeRowCount(activity: TurnActivity): number {
   ).length;
 }
 
-/**
- * Rows that must stay visible even when a settled turn's toolchain is folded:
- * a task waiting on approval, or any still-open step. Judging a change you
- * cannot see is the fold's failure mode.
- */
-export function alwaysVisibleActivityRows(activity: TurnActivity): ReadonlyArray<TurnActivityRow> {
-  return activity.rows.filter((row) =>
-    row.kind === "review"
-      ? false
-      : row.kind === "tool"
-        ? row.state === "started" || row.state === "running"
-        : row.state === "pending" || row.state === "running" || row.state === "waiting",
+/** A decision, a failure or an unfinished call separates two runs of completed work. */
+function canFold(row: TurnActivityRow): boolean {
+  return (
+    row.kind !== "review" &&
+    row.state === "completed" &&
+    !(row.kind === "tool" && row.outsideContent !== undefined)
   );
+}
+
+type SettledActivityItem =
+  | { readonly kind: "row"; readonly row: TurnActivityRow }
+  | {
+      readonly kind: "fold";
+      readonly first: TurnActivityRow;
+      readonly rows: ReadonlyArray<TurnActivityRow>;
+    };
+
+export function settledActivityRuns(
+  rows: ReadonlyArray<TurnActivityRow>,
+): ReadonlyArray<SettledActivityItem> {
+  const items: SettledActivityItem[] = [];
+  let run: TurnActivityRow[] = [];
+  for (const row of rows) {
+    if (!canFold(row)) {
+      items.push({ kind: "row", row });
+      run = [];
+      continue;
+    }
+    if (run.length === 0) items.push({ kind: "fold", first: row, rows: run });
+    run.push(row);
+  }
+  return items;
 }
 
 /** Tool names that usually mutate files — used only for the quiet summary line. */
@@ -248,9 +267,7 @@ export function settledTurnActivitySummary(activity: TurnActivity, workedFor?: s
  * header and the fold both read it, so the duration is drawn in one of them.
  */
 export function settledTurnFoldsActivity(activity: TurnActivity): boolean {
-  if (settledTurnActivitySummary(activity).length === 0) return false;
-  const pinned = new Set(alwaysVisibleActivityRows(activity));
-  return activity.rows.some((row) => !pinned.has(row));
+  return activity.rows.some(canFold);
 }
 
 /**
@@ -315,6 +332,7 @@ export type ToolActivityRow = Extract<TurnActivityRow, { readonly kind: "tool" }
 function isExploreRow(row: TurnActivityRow): row is ToolActivityRow {
   return (
     row.kind === "tool" &&
+    row.state === "completed" &&
     exploreKind(row.toolName) !== undefined &&
     row.published === undefined &&
     row.connectorApp === undefined &&

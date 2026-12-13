@@ -96,6 +96,7 @@ function threadLiveFact(thread: ChatThreadNavigationItem):
     unread: false,
     woke: false,
     startedAt: thread.turnStartedAt,
+    awaitingKind: thread.awaitingKind,
   });
   if (state === undefined || (state.status !== "working" && state.status !== "attention")) {
     return undefined;

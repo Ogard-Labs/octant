@@ -378,8 +378,9 @@ describe("ChatTranscript", () => {
       />,
     );
 
-    const fold = screen.getByRole("button", { name: "3 tool calls: 2 web requests, 1 read" });
-    expect(screen.getByRole("button", { name: "Read, unfinished" })).toBeInTheDocument();
+    const fold = screen.getByRole("button", { name: "1 tool call: 1 web request" });
+    expect(screen.getByRole("button", { name: "Read, unfinished" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Fetch page, failed" })).toBeVisible();
     expect(screen.getByText("Web search")).not.toBeVisible();
     await userEvent.click(fold);
     expect(screen.getByRole("button", { name: "Web search, done" })).toBeInTheDocument();

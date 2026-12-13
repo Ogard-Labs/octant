@@ -88,20 +88,18 @@ describe("the window's lost-connection notice", () => {
     expect(within(screen.getByTestId("stack")).queryByText("Can't reach this computer")).toBeNull();
   });
 
-  it("shows the notice again for a new outage after a dismissed one was withdrawn", async () => {
+  it("keeps Retry and the draft reassurance in view while a downloaded update stays reachable", async () => {
     const user = userEvent.setup();
-    const view = (open: boolean) => (
-      <Window>{open ? <ThreadConnectionNotice connected={false} /> : null}</Window>
+    const viewUpdate = vi.fn();
+    render(
+      <HostConnectionNotice lost onRetry={vi.fn()} recoveries={0} onViewUpdate={viewUpdate} />,
     );
-    const { rerender } = render(view(true));
-    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
-    expect(screen.queryByText("Can't reach this computer")).toBeNull();
-    rerender(view(false));
-    rerender(view(true));
-
-    expect(
-      within(screen.getByTestId("stack")).getByText("Can't reach this computer"),
-    ).toBeVisible();
+    const row = screen.getByRole("status");
+    expect(row).toHaveTextContent("Reconnecting. Your drafts are kept.");
+    expect(within(row).getByRole("button", { name: "Retry now" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Dismiss notification" })).toBeNull();
+    await user.click(within(row).getByRole("button", { name: "View downloaded update" }));
+    expect(viewUpdate).toHaveBeenCalledOnce();
   });
 
   it("takes a host id other than this computer's for another computer", () => {

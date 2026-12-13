@@ -257,7 +257,7 @@ describe("ProjectThreadRows", () => {
       activity: "attention",
       unread: true,
       woke: false,
-      word: "Permission",
+      word: "Needs you",
       label: "Controller foundation, Needs attention, Permission, Ready for review",
     },
     {
@@ -268,14 +268,17 @@ describe("ProjectThreadRows", () => {
       label: "Controller foundation, Snooze ended, Ready for review",
     },
   ] as const)(
-    "draws the strongest of overlapping states as one word, names it in its tooltip, and names them all: $label",
+    "shows the strongest state, gives its detail on hover and names every state: $label",
     (state) => {
       render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, ...state }]} />);
       const row = screen.getByRole("button", { name: /Controller foundation/ });
       expect(row).toHaveAccessibleName(state.label);
       const words = row.querySelectorAll(".sidebar-navigation__thread-word");
       expect(words).toHaveLength(1);
-      expect(words[0]).toHaveAttribute("title", expect.stringContaining(state.word));
+      expect(words[0]).toHaveAttribute(
+        "title",
+        expect.stringContaining(state.activity === "attention" ? "Permission" : state.word),
+      );
       expect(words[0]).toHaveTextContent(state.word);
     },
   );

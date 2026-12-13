@@ -202,6 +202,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -472,6 +473,33 @@ export interface ProjectSidebarSectionProps {
    * Settings › Sidebar › Thread folders is off, keeping the sidebar identical.
    */
   readonly threadFolders?: ThreadFoldersSidebarBinding;
+}
+
+/** The scrolling list and the pinned groups are one keyboard sequence. */
+function moveActivityFocus(event: KeyboardEvent<HTMLElement>): void {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    return;
+  if (!["Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return;
+  const controls = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      "button[data-thread-id], .activity-nav__fold, .project-shelf > summary",
+    ),
+  ].filter(
+    (control) => !control.matches(":disabled, details:not([open]) button, [inert] *, [hidden] *"),
+  );
+  const index = controls.indexOf(target);
+  if (index < 0) return;
+  const next =
+    event.key === "Home"
+      ? controls[0]
+      : event.key === "End"
+        ? controls.at(-1)
+        : controls[index + (event.key === "ArrowUp" ? -1 : 1)];
+  if (next === undefined) return;
+  event.preventDefault();
+  next.focus();
 }
 
 export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
@@ -746,7 +774,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
       threads: threads ?? [],
     });
   }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings]);
-  // Status without headings is one run of rows: no group heading, no fold.
+  // Only the upper list goes flat. The pinned groups keep their counts and folds.
   const listHeadings = arrangement !== "status" || statusHeadings;
   const hasVisibleThreads =
     (threadsByProject !== undefined &&
@@ -1138,7 +1166,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           inFoot ? (
             // Group heading: label on the left, count + chevron paired on the right.
             <>
-              <span className="order-first">{shelf.label}</span>
+              <span className="order-first">{shelf.label}</span>{" "}
               <span className="ml-auto text-xs">{shelf.threads.length}</span>
             </>
           ) : (
@@ -1248,6 +1276,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
             className="project-nav window-no-drag"
             data-activity-feed={feedLayout === undefined ? undefined : "true"}
             data-sidebar-row-drop="list"
+            onKeyDown={showLiveDock ? moveActivityFocus : undefined}
           >
             <div className="project-nav__list">
               {/* Views sort and filter Projects; with none yet the row only said
@@ -1614,7 +1643,9 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                           : { activeThreadId: props.activeThreadId })}
                         actions={effectiveThreadActions ?? {}}
                         counted
-                        headings={listHeadings}
+                        {...(props.openThreadIds === undefined
+                          ? {}
+                          : { openThreadIds: props.openThreadIds })}
                         groups={[{ id: "working", label: "Working", threads: activity.working }]}
                         lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                         mode={activityMode}
@@ -2251,7 +2282,7 @@ function ActivityThreadList(props: {
                   type="button"
                   variant="link"
                 >
-                  <span>{group.label}</span>
+                  <span>{group.label}</span>{" "}
                   <span className="activity-nav__fold-count">{group.threads.length}</span>
                   <ChevronRight aria-hidden="true" size={12} />
                 </OctantButton>

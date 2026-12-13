@@ -5,7 +5,6 @@ import { resolveSidebarRowLayouts } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
-import { OctantToast } from "../ui/base/OctantToast";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeDiffPane } from "../code/CodeDiffPane";
@@ -146,7 +145,7 @@ interface ShellWindow {
    */
   readonly sidebarRows?: "flat" | "headings";
   /**
-   * What the window says over itself: its notice stack holding two notices, or
+   * What the window says over itself: a lost connection and downloaded update, or
    * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
    * draws them, with nothing left to fire a timer.
    */
@@ -354,9 +353,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     panelAsked: true,
   },
   {
-    // The window's one notice stack under the window row: an update that is
-    // ready and the lost connection to this computer with its Retry, over the
-    // thread with Environment's card open.
+    // An outage takes precedence over an update, with Environment open.
     id: "shell-notices-stack",
     iconRail: "always",
     sidebarHidden: false,
@@ -738,6 +735,9 @@ function ShellWindowScene(props: {
           wideContextOpen={panelShown}
           workspace={
             <>
+              {props.window.notices === "stack" ? (
+                <HostConnectionNotice lost onRetry={noop} onViewUpdate={noop} recoveries={0} />
+              ) : null}
               <div className="primary-workspace-layer">
                 {navigator ? (
                   <NavigatorSidePanel
@@ -871,18 +871,6 @@ function ShellWindowScene(props: {
           />
         ) : null}
       </PaneDockToolsContext.Provider>
-      {props.window.notices === "stack" ? (
-        <div className="toast-stack">
-          <OctantToast
-            action={{ label: "View update", onSelect: noop }}
-            detail="Use Relaunch to update in Settings to install it."
-            onDismiss={noop}
-            title="Update downloaded"
-            tone="success"
-          />
-          <HostConnectionNotice lost onRetry={noop} recoveries={0} />
-        </div>
-      ) : null}
       {props.window.notices === "quit" ? <QuitHint /> : null}
     </PlanUsageProvider>
   );

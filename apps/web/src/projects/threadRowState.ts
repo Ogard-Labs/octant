@@ -129,9 +129,8 @@ export function threadRowState(props: {
   const statuses = sidebarThreadStatuses(facts).map((each) => SIDEBAR_THREAD_STATUS_LABEL[each]);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
   const named = SIDEBAR_THREAD_STATUS_LABEL[status];
-  // The word the row ends its second line with: what the thread waits for, or
-  // the status's word in the shared table; a finished turn nobody has looked
-  // at reads Ready.
+  // The heading and pane say Needs you for both kinds of request. Keep the
+  // specific request in the mark, tooltip and spoken name.
   const word =
     status === "attention"
       ? threadRowAwaitsWord(props.awaitingKind)
@@ -167,7 +166,7 @@ export function threadRowState(props: {
     state: {
       status,
       text,
-      word,
+      word: status === "attention" ? "Needs you" : word,
       ...(age === undefined ? {} : { age }),
       tone: THREAD_STATUS_PRESENTATION[status].tone,
       glyph:

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WindowConnectionReports } from "../transcript/ThreadConnectionNotice";
-import { OctantToast } from "../ui/base/OctantToast";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Download } from "../ui/icons";
+import "./host-connection-notice.css";
 
 /** How long "Reconnected" stays before the notice leaves. */
 const RECONNECTED_NOTICE_MS = 4_000;
@@ -40,8 +42,8 @@ export function useHostConnectionReports(): {
 }
 
 /**
- * The window's one notice that this computer's host is out of reach, in the
- * notice stack with Retry. The thread panes dim instead of repeating it. When
+ * The window's one notice that this computer's host is out of reach, at the
+ * foot of the workspace with Retry. The thread panes dim instead of repeating it. When
  * the host answers again it says "Reconnected" for a moment, so the change is
  * seen rather than inferred from the notice vanishing.
  */
@@ -49,49 +51,49 @@ export function HostConnectionNotice(props: {
   readonly lost: boolean;
   readonly onRetry: () => void;
   readonly recoveries: number;
+  readonly onViewUpdate?: (() => void) | undefined;
 }) {
-  const [dismissed, setDismissed] = useState(false);
   const [reconnected, setReconnected] = useState(false);
   const seen = useRef(props.recoveries);
   // "Reconnected" is for a pane whose own connection came back. A pane that
   // closed, or changed to a screen with no thread, during the outage withdrew
   // its report without the host having answered, and says nothing.
   useEffect(() => {
-    if (props.recoveries === seen.current) return;
+    const answered = props.recoveries !== seen.current;
     seen.current = props.recoveries;
-    setDismissed(false);
-    if (props.lost) return;
+    if (props.lost || !answered) {
+      setReconnected(false);
+      return;
+    }
     setReconnected(true);
     const timer = window.setTimeout(() => setReconnected(false), RECONNECTED_NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [props.lost, props.recoveries]);
-  useEffect(() => {
-    if (props.lost) {
-      setReconnected(false);
-      return;
-    }
-    // A report withdrawn without the host answering (a pane closed during the
-    // outage) never bumps `recoveries`, so a dismissal ends here too.
-    setDismissed(false);
-  }, [props.lost]);
-  if (props.lost) {
-    return dismissed ? null : (
-      <OctantToast
-        action={{ label: "Retry now", onSelect: props.onRetry, inPlace: true }}
-        detail="Reconnecting. Your drafts are kept."
-        lasting
-        onDismiss={() => setDismissed(true)}
-        title="Can't reach this computer"
-        tone="warning"
-      />
-    );
-  }
-  return reconnected ? (
-    <OctantToast
-      detail="Octant on this computer is back."
-      onDismiss={() => setReconnected(false)}
-      title="Reconnected"
-      tone="success"
-    />
-  ) : null;
+
+  if (!props.lost && !reconnected) return null;
+  return (
+    <div className="host-connection-row" role="status">
+      {props.lost ? (
+        <>
+          <span>
+            <strong>Can't reach this computer</strong> · Reconnecting. Your drafts are kept.
+          </span>
+          <OctantButton onClick={props.onRetry} size="sm" type="button" variant="outline">
+            Retry now
+          </OctantButton>
+          {props.onViewUpdate === undefined ? null : (
+            <OctantIconButton
+              label="View downloaded update"
+              onClick={props.onViewUpdate}
+              type="button"
+            >
+              <Download aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
+        </>
+      ) : (
+        "Reconnected"
+      )}
+    </div>
+  );
 }
