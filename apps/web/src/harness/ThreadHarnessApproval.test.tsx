@@ -83,7 +83,7 @@ describe("the agent's approval card in a thread", () => {
 
     const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(within(card).getByText("bun run test")).toBeVisible();
-    await user.click(within(card).getByRole("button", { name: "Allow" }));
+    await user.click(within(card).getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
       expect(client.decideApproval).toHaveBeenCalledExactlyOnceWith(threadId, {
         approvalId: approval.id,
@@ -92,7 +92,7 @@ describe("the agent's approval card in a thread", () => {
     );
   });
 
-  it("names a permission, shows the call in a well, and sets Deny first and Allow last in the ink", async () => {
+  it("names a permission, shows the call in a well, and sets Deny first and Allow once last in the ink", async () => {
     const client = clientFor(async () => view());
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
@@ -108,7 +108,7 @@ describe("the agent's approval card in a thread", () => {
     ).toEqual([
       ["Deny", "outline"],
       ["Allow for this session", "secondary"],
-      ["Allow", "solid"],
+      ["Allow once", "solid"],
     ]);
   });
 
@@ -128,7 +128,7 @@ describe("the agent's approval card in a thread", () => {
     const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(within(card).queryByRole("button", { name: "Allow for this session" })).toBeNull();
     await user.click(within(card).getByRole("checkbox", { name: /cdn\.example\.com/ }));
-    await user.click(within(card).getByRole("button", { name: "Allow" }));
+    await user.click(within(card).getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
       expect(client.decideApproval).toHaveBeenCalledWith(threadId, {
         approvalId: approval.id,
@@ -249,7 +249,7 @@ describe("the agent's approval card in a thread", () => {
       message: "That approval was already decided.",
     } as never);
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
-    await user.click(await screen.findByRole("button", { name: "Allow" }));
+    await user.click(await screen.findByRole("button", { name: "Allow once" }));
     expect(await screen.findByText("That approval was already decided.")).toBeVisible();
   });
 
@@ -294,7 +294,7 @@ describe("the agent's approval card in a thread", () => {
       });
     });
 
-    it("says the call did not run and offers only Resume, never Allow or Deny", async () => {
+    it("says the call did not run and offers only Resume, never Allow once or Deny", async () => {
       const user = userEvent.setup();
       const client = clientFor(async () => view({ status: "recovery-required" }));
       client.command.mockResolvedValue({
@@ -306,7 +306,7 @@ describe("the agent's approval card in a thread", () => {
       const card = await screen.findByRole("group", { name: "Approval was waiting at restart" });
       expect(card).toHaveTextContent("Octant restarted while this was waiting, so it did not run.");
       expect(within(card).getByText("bun run test")).toBeVisible();
-      expect(within(card).queryByRole("button", { name: "Allow" })).toBeNull();
+      expect(within(card).queryByRole("button", { name: "Allow once" })).toBeNull();
       expect(within(card).queryByRole("button", { name: "Deny" })).toBeNull();
       await user.click(within(card).getByRole("button", { name: "Resume" }));
       await waitFor(() =>

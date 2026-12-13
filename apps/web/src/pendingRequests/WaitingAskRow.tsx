@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { elapsedLabel } from "../lib/relativeTime";
 import { modeIcons } from "../shell/ModeSwitcher";
+import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PendingRequestAnswerResult, WaitingAskAnswer } from "./pendingRequests";
 import { NO_LONGER_WAITING, PendingRequestSlot } from "./PendingRequestSlot";
@@ -201,6 +202,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
             <OctantButton
               disabled={busy}
               onClick={() => void answer("approve")}
+              onKeyDown={ask.kind === "tool-approval" ? preventPermissionEnter : undefined}
               size="sm"
               type="button"
             >

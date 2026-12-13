@@ -1805,27 +1805,26 @@ approval-gated` command that undoes it. The terminal shows no one-time
   that thread's composer, never inside the composer or in the conversation
   ([Thread view](thread-view.md#transcript),
   [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
-  A card decides nothing: each answer goes through the ask's own route, which
-  checks the window or device and the request before anything runs, and a card
-  never takes focus when it appears, so a keystroke meant for the composer
-  never answers it. Answers stand in a dialog's order: the way out first, a
-  further choice as a secondary button between (Remember for this Project, Allow for this
-  session, Always allow), and the answer that proceeds last; for a provider
-  approval that can be remembered, Deny, Remember for this Project, Allow once;
-  for a provider runtime's ask its runtime can keep for the session, Deny,
-  Allow for this session, Allow once, or Deny and Allow for this session where
-  the agent offers no one-call answer.
-  The drawing put Remember first; the earlier order was kept so the answer
-  that proceeds stays at the trailing edge, where the eye and Tab meet it last.
+  The stack shows one complete card at a time. Changing cards keeps drafts
+  mounted and never answers a request. Each answer goes through its own
+  route, which checks the window or device and the request before anything
+  runs. New arrivals leave focus and the current decision alone.
+  A tool approval starts with Deny in reading and keyboard order. Any
+  further choices follow in their original order, including Remember for
+  this Project, Allow for this session or Always allow. The one-call answer
+  comes last when offered and names its scope even when it stands alone
+  beside Deny. A session, Project, tool or server grant stays secondary
+  even if there is no one-call answer. Enter never grants permission.
+  Space activates the focused permission button.
   Allow once never remembers or keeps an answer for the session, and neither
   is ever the default. The host marks an ask its runtime can keep
   (`answers.session`, `offered` or `only`) only where answers are kept for the
   session where the ask stands: a Code thread set to Current session only, or
   Work under that host default. A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
-  card) offers Deny and the approving answer with the same buttons and never
-  remembers. No card adds a key of its own to answer it, and Enter never
-  grants access. A provider runtime's tool-call ask also offers a secondary
+  card) offers Deny and Approve for one call only. The same keyboard rule
+  applies to these rows and to Approve one run for a command.
+  A provider runtime's tool-call ask also offers a secondary
   Decline with a reason: it opens one field, as long as an ordinary message
   may be, and hides the approving answers; Deny is then the only submit, empty
   text is a plain denial, Enter adds a line, and Back closes the field and

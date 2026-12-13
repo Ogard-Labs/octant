@@ -739,7 +739,10 @@ describe("Needs you on Home", () => {
     await userEvent.click(within(signInRow).getByRole("button", { name: "Answer…" }));
     expect(onOpenAsk).toHaveBeenCalledWith(signIn);
 
-    await userEvent.click(within(tool).getByRole("button", { name: "Approve" }));
+    within(tool).getByRole("button", { name: "Approve" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(decideToolApproval).not.toHaveBeenCalled();
+    await userEvent.keyboard(" ");
     expect(decideToolApproval).toHaveBeenCalledWith({
       approvalId: "ask-tool",
       decision: "approved",

@@ -122,7 +122,12 @@ export function ExtensionToolApprovalPrompt(props: {
             <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Keep private
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              tone="proceed"
+            >
               Share once
             </AskAnswer>
           </>
@@ -148,7 +153,12 @@ export function ExtensionToolApprovalPrompt(props: {
             <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Decline
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              tone="proceed"
+            >
               Allow once
             </AskAnswer>
           </>
@@ -214,6 +224,7 @@ export function ExtensionToolApprovalPrompt(props: {
             .map(({ choice, label }) => (
               <AskAnswer
                 disabled={busy}
+                grantsAccess={choice !== "DENY_ONCE"}
                 key={choice}
                 onClick={() =>
                   void decide(choice === "DENY_ONCE" ? "denied" : "approved", undefined, choice)
@@ -232,6 +243,7 @@ export function ExtensionToolApprovalPrompt(props: {
             </AskAnswer>
             {canNarrow ? (
               <AskAnswer
+                grantsAccess
                 disabled={busy}
                 onClick={() => void decide("approved", "tool")}
                 tone="quiet"
@@ -239,7 +251,12 @@ export function ExtensionToolApprovalPrompt(props: {
                 Allow only this tool
               </AskAnswer>
             ) : null}
-            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              tone={covers === "call" ? "proceed" : "quiet"}
+            >
               {covers === "server"
                 ? "Allow all tools of this server"
                 : covers === "server-on-thread"

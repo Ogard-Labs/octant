@@ -20,6 +20,8 @@ import { OptionKey } from "./OptionKey";
 
 export interface ProviderQuestionCardProps {
   readonly draftIdentity?: QuestionnaireDraftIdentity | undefined;
+  /** A disconnected child still shows the question and lets the person leave it. */
+  readonly disabled?: boolean | undefined;
   readonly questionnaire?: Questionnaire | undefined;
   readonly prompt: string;
   readonly options: ReadonlyArray<{
@@ -65,7 +67,8 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
   const [selected, setSelected] = useState<string | undefined>(secret ? CUSTOM : undefined);
   const [customAnswer, setCustomAnswer] = useState("");
   const [revealed, setRevealed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || props.disabled === true;
   const [error, setError] = useState<string | undefined>(undefined);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -99,9 +102,9 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
   // only for words; any other is a choice.
   const kind: AskKind = secret ? "sign-in" : props.options.length === 0 ? "input" : "question";
   const submit = async () => {
-    if (blank || inFlight.current) return;
+    if (busy || blank || inFlight.current) return;
     inFlight.current = true;
-    setBusy(true);
+    setSending(true);
     setError(undefined);
     try {
       const result = await props.onAnswer(answer);
@@ -117,7 +120,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       setError("Could not send that answer. Try again.");
     } finally {
       inFlight.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setSending(false);
     }
   };
   const submitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -130,6 +133,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
     <section
       aria-label="Provider question"
       className={`ask-card${props.className === undefined ? "" : ` ${props.className}`}`}
+      hidden={place?.hidden}
       data-ask-kind={kind}
       // Numbers pick from anywhere in the card, Submit included; arrows stay
       // on the choice group.
@@ -137,15 +141,16 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       ref={root}
     >
       <AskCardHead kind={kind} place={place} />
+      <AskCardQuestion
+        question={props.prompt}
+        questionId={questionId}
+        {...(count > 1 ? { reason: `Question ${String(index)} of ${String(count)}` } : {})}
+      />
       <div className="ask-card__body">
-        <AskCardQuestion
-          question={props.prompt}
-          questionId={questionId}
-          {...(count > 1 ? { reason: `Question ${String(index)} of ${String(count)}` } : {})}
-        />
         <OctantRadioGroup
           aria-labelledby={questionId}
           className="questionnaire__choices"
+          disabled={busy}
           onValueChange={setSelected}
           value={selected ?? ""}
         >
@@ -234,7 +239,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
             </AskAnswer>
           )}
           <AskAnswer disabled={blank || busy} onClick={() => void submit()} tone="proceed">
-            {busy ? "Sending…" : last ? "Submit" : "Next"}
+            {sending ? "Sending…" : last ? "Submit" : "Next"}
           </AskAnswer>
         </div>
       </div>

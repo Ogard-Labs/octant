@@ -38,7 +38,7 @@ import { drawn } from "./surfaceScenes";
  * stack above a thread's composer: the family of kinds waiting at once, a
  * sign-in with one field and with several, a one-use token, and the harness
  * lead's own approval. Nothing answers them; the clients refuse whatever
- * reaches them, and nothing is pressed.
+ * reaches them. Navigation changes only which request is shown.
  */
 
 const noop = (): void => undefined;
@@ -201,7 +201,7 @@ function AskFamily() {
 
 /**
  * Two provider runtime asks that take a decline reason; the scene opens the
- * first one's field, so the picture shows the field open over a closed card.
+ * first one's field while the other request waits.
  */
 function DeclineWithReason() {
   return (
@@ -436,7 +436,21 @@ interface AskRenderer {
 export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyArray<AskRenderer> {
   return [
     { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
-    { id: "ask-stack-end", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
+    {
+      id: "ask-stack-end",
+      render: () => thread(<AskFamily />),
+      settled: async () => {
+        await PROPOSAL_PLACED();
+        for (const kind of ["permission", "question", "sign-in"]) {
+          document
+            .querySelector<HTMLButtonElement>(
+              `.thread-pending-requests [data-ask-kind='${kind}']:not([hidden]) [aria-label="Next request"]`,
+            )
+            ?.click();
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+      },
+    },
     { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
     { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {

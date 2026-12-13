@@ -314,7 +314,7 @@ describe("window glass", () => {
     );
   });
 
-  it("lets the glass through the composer's notices only under Glass with no ground, and draws a card that asks as a dense float everywhere", () => {
+  it("lets the glass through the composer's notices only under Glass with no ground, and keeps a decision opaque everywhere", () => {
     const css = read("styles/components.css").replace(/\s+/g, " ");
     const rule =
       /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent:not\(\.shell--app-backdrop\) :is\(\.callout\.composer-notice, \.thread-column > \.callout\) \{([^}]*)\}/.exec(
@@ -324,13 +324,9 @@ describe("window glass", () => {
     // the pane's share, and no blur.
     expect(rule).toMatch(/\) 50%, transparent \)/);
     expect(rule).not.toContain("backdrop-filter");
-    // A card that asks is drawn as the composer's box is, with the shared
-    // elevated material, and keeps the float token everywhere (96% in the
-    // desktop app, with Glass on and off, over a ground and not), never the
-    // see-through fill. The material's own rule, after a comment, not a list
-    // that names the card.
+    // The permission card keeps its own opaque surface over every ground.
     const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(card).toContain("background: var(--octant-float-glass);");
+    expect(card).toContain("background: var(--octant-decision-surface);");
     expect(card).toContain("box-shadow: var(--octant-shadow-card-float);");
     expect(css).not.toMatch(
       /\.shell--material-translucent:not\(\.shell--app-backdrop\) :is\([^)]*\.ask-card/,

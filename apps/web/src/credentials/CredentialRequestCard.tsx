@@ -121,6 +121,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       ref={root}
       noValidate
       className="ask-card credential-request-card"
+      hidden={place?.hidden}
       data-ask-kind="sign-in"
       aria-labelledby={`${id}-title`}
       autoComplete="off"
@@ -130,12 +131,12 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       }}
     >
       <AskCardHead kind="sign-in" place={place} />
+      <AskCardQuestion
+        question={<label htmlFor={id}>{props.card.label}</label>}
+        questionId={`${id}-title`}
+        reason={props.card.reason}
+      />
       <div className="ask-card__body">
-        <AskCardQuestion
-          question={<label htmlFor={id}>{props.card.label}</label>}
-          questionId={`${id}-title`}
-          reason={props.card.reason}
-        />
         <p className="credential-request-card__destination">{props.card.destination} · One use</p>
         <OctantButton
           className="credential-request-card__toggle"

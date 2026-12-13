@@ -796,9 +796,10 @@ the model at another size.
   approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
-  choices, host ticks, and outside-content note as the Agents tab: Deny, Allow
-  for this session (unless the approval is single-use) and Allow last. The card decides nothing:
-  it posts to `POST /api/native-harness/sessions/:thread/approvals`, so the host
+  choices, host ticks, and outside-content note as the Agents tab. Deny comes
+  first and Allow once last. Allow for this session is a secondary choice
+  between them, omitted for single-use approvals. The card posts to
+  `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or
   cancellation from any surface (web, CLI, phone) clears every one of these. A

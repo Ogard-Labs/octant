@@ -4285,6 +4285,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     pendingBrowserApproval.secretInput === undefined ? (
                       <>
                         <AskAnswer
+                          grantsAccess
                           disabled={browserApprovalBusy}
                           onClick={() => void decideBrowserApproval("approved", "site")}
                           tone="quiet"
@@ -4295,6 +4296,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         pendingBrowserApproval.upload !== undefined ||
                         pendingBrowserApproval.download !== undefined ? null : (
                           <AskAnswer
+                            grantsAccess
                             disabled={browserApprovalBusy}
                             onClick={() => void decideBrowserApproval("approved", "profile")}
                             tone="quiet"
@@ -4305,6 +4307,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       </>
                     ) : null}
                     <AskAnswer
+                      grantsAccess
                       disabled={browserApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
                       tone="proceed"
