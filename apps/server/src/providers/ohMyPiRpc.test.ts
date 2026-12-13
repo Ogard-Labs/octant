@@ -28,25 +28,29 @@ function fixture(names = ["read", "bash", tool.name], commands = [approval]) {
     success: true,
     data: responses[command],
   }));
-  const client = ohMyPiRpc(
-    {
-      request,
-      send,
-      respondToUi: vi.fn(async () => {}),
-      onEvent: (listener) => {
-        frame = listener;
-        return () => {};
-      },
-      exited: new Promise<void>(() => {}),
-      close: async () => {},
+  const transport = {
+    request,
+    send,
+    noteToolAttachments: vi.fn(),
+    respondToUi: vi.fn(async () => {}),
+    onEvent: (listener: typeof frame) => {
+      frame = listener;
+      return () => {};
     },
-    [tool],
-    ["read", "bash"],
-    "paired",
-  );
+    exited: new Promise<void>(() => {}),
+    close: async () => {},
+  };
+  const client = ohMyPiRpc(transport, [tool], ["read", "bash"], "paired");
   const events: PiRpcEvent[] = [];
   client.onEvent((event) => events.push(event));
-  return { client, request, send, events, frame };
+  return {
+    client,
+    request,
+    send,
+    events,
+    frame,
+    noteToolAttachments: transport.noteToolAttachments,
+  };
 }
 
 describe("Oh My Pi RPC", () => {
@@ -85,8 +89,13 @@ describe("Oh My Pi RPC", () => {
   });
 
   it("delivers a file-bearing tool reply on stdio, and cancels a later request before it can reply", async () => {
-    const { client, send, frame, events } = fixture();
-    const file = { attachmentId: "receipt", text: "contents" };
+    const { client, send, frame, events, noteToolAttachments } = fixture();
+    // The shared driver registers the reply size on the wire before the tool resolves.
+    expect(client).toHaveProperty("noteToolAttachments", noteToolAttachments);
+    const file = {
+      attachmentId: "394cc25b-4377-41c0-88eb-ae652e8770ad",
+      text: "first line\nsecond line",
+    };
     const image = { mimeType: "image/png", data: "AQID" } as const;
     let signal: AbortSignal | undefined;
     const run = vi.fn(async (call: { signal: AbortSignal }) => {
@@ -139,6 +148,21 @@ describe("Oh My Pi RPC", () => {
     frame({ ...call, id: "3", toolName: "other" });
     expect(run).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: "3", isError: true }));
+  });
+
+  it("sends only the tool result when the answer explicitly has no files", async () => {
+    const { client, send, frame } = fixture();
+    client.bindTools(async () => ({ resultJson: "{}", isError: false, questionFiles: undefined }));
+    await client.request("get_state");
+    await client.request("prompt");
+    frame({ type: "host_tool_call", id: "1", toolCallId: "a", toolName: tool.name, arguments: {} });
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledWith({
+      type: "host_tool_result",
+      id: "1",
+      isError: false,
+      result: { content: [{ type: "text", text: "{}" }], details: {} },
+    });
   });
 
   it("correlates a confirmation that precedes the native start and closes an orphan on abort", async () => {

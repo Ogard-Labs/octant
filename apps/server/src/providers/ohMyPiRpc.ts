@@ -2,10 +2,12 @@ import { MAX_PROVIDER_TOOL_RESULT_BYTES, type ProviderToolDefinition } from "@oc
 import type { PiManagedToolAnswer, PiManagedToolCall } from "./piManagedTools";
 import { PiRpcFailure, type PiRpcClient, type PiRpcEvent } from "./piRpcClient";
 
-type Handler = (call: PiManagedToolCall) => Promise<PiManagedToolAnswer>;
 type Answer = PiManagedToolAnswer & {
-  readonly questionFiles?: ReadonlyArray<{ readonly attachmentId: string; readonly text: string }>;
+  readonly questionFiles?:
+    | ReadonlyArray<{ readonly attachmentId: string; readonly text: string }>
+    | undefined;
 };
+type Handler = (call: PiManagedToolCall) => Promise<Answer>;
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
