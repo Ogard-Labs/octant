@@ -307,7 +307,7 @@ import {
   writeChatContent,
 } from "../persistence/chatProjection";
 import { readUsageResumeState } from "../persistence/usageResumeProjection";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { carryModelContextWindowFacts } from "../providers/modelContextWindowFacts";
 import {
   modelEvidenceFromObservedState,
@@ -359,6 +359,7 @@ import {
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -793,6 +794,8 @@ interface PreparedChatContent {
 }
 
 export interface ChatServiceOptions {
+  /** Gives each turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
@@ -1394,6 +1397,7 @@ export class ChatService {
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
   readonly #scratchStore: ChatScratchStore;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #turnRunner: ChatTurnRunner;
   readonly #liveTurns?: LiveTurnRegistry;
   readonly #runningSubagentCounts?: () => ReadonlyMap<string, number>;
@@ -1474,6 +1478,7 @@ export class ChatService {
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
+    this.#runtimeScratch = options.runtimeScratch;
     if (options.liveTurns !== undefined) this.#liveTurns = options.liveTurns;
     if (options.runningSubagentCounts !== undefined) {
       this.#runningSubagentCounts = options.runningSubagentCounts;
@@ -8667,6 +8672,10 @@ export class ChatService {
       const scratchRoot = await this.#scratchStore.acquire(input.thread.id, {
         preserveContents: driver.conversationOwnership === "provider",
       });
+      const runtimeScratch = await this.#runtimeScratch?.forLaunch({
+        mode: "chat",
+        threadId: String(input.thread.id),
+      });
       const reservationId = decodeCapacityReservationId(this.#uuid());
 
       const harnessScope: NativeHarnessTurnScope = {
@@ -8771,6 +8780,7 @@ export class ChatService {
                       }),
                   }),
               scratchRoot,
+              ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
               driver,
               providerInstanceId,
               serviceLimits: input.prepared.serviceLimits,

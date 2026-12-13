@@ -135,6 +135,7 @@ import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
+import { ThreadRuntimeScratch } from "./providers/providerRuntimeScratch";
 import {
   agentShellCommandRunning,
   routineTargetsScratchProject,
@@ -447,6 +448,15 @@ export function startOctantServer(
       options,
       persistence,
     });
+    // Each thread's durable folder for its runtime's own scratch.
+    const threadRuntimeScratch = new ThreadRuntimeScratch({
+      dataDirectory: persistence.dataDirectory,
+      platform: process.platform,
+      uid: process.getuid?.(),
+      home: homedir(),
+      leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+      onDiagnostic: (message) => Effect.runSync(Effect.logWarning(message)),
+    });
     const {
       agentRunInteractions,
       cloudMachineServers,
@@ -520,6 +530,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      threadRuntimeScratch,
       hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -1475,6 +1486,7 @@ export function startOctantServer(
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      threadRuntimeScratch,
       planService,
       playbookService,
       projectHooks,
@@ -1770,6 +1782,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      threadRuntimeScratch,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -2048,6 +2061,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
       structuredOutputs,

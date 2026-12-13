@@ -147,6 +147,7 @@ import type {
   ProviderDriver,
   ProviderSessionHandle,
   ProviderWakeupSchedule,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -234,6 +235,7 @@ import type { WorkExternalInputReceipt } from "@octant/contracts/work-turns";
 import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -516,6 +518,8 @@ export interface WorkTurnServiceDependencies {
    */
   readonly restartCutOffNotes?: RestartCutOffNotes;
   readonly attachments?: WorkAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /**
    * Whether a provider can carry its native session on to another of its
    * models. Absent or false keeps refusing a follow-up whose model differs
@@ -921,6 +925,7 @@ export class WorkTurnService {
   readonly #workingDirectories: WorkTurnServiceDependencies["workingDirectories"];
   readonly #resolveDriver: WorkTurnServiceDependencies["resolveDriver"];
   readonly #attachments: WorkAttachmentStore | undefined;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #conversationInputTransfer: WorkTurnServiceDependencies["conversationInputTransfer"];
   readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: WorkTurnServiceDependencies["accountSessionCarrier"];
@@ -1010,6 +1015,7 @@ export class WorkTurnService {
     this.#workingDirectories = dependencies.workingDirectories;
     this.#resolveDriver = dependencies.resolveDriver;
     this.#attachments = dependencies.attachments;
+    this.#runtimeScratch = dependencies.runtimeScratch;
     this.#conversationInputTransfer = dependencies.conversationInputTransfer;
     this.#connectorHistory = dependencies.connectorHistory;
     this.#accountSessionCarrier = dependencies.accountSessionCarrier;
@@ -3090,6 +3096,13 @@ export class WorkTurnService {
       // thread's runtime is on its server, where this folder is not.
       const attachmentsFolder =
         server === undefined ? this.#attachments?.threadFolder(command.threadId) : undefined;
+      const runtimeScratch =
+        server === undefined
+          ? await this.#runtimeScratch?.forLaunch({
+              mode: "work",
+              threadId: String(command.threadId),
+            })
+          : undefined;
       const hookRound =
         options?.projectHookRound ?? (isRoutineHostScope(authenticatedWindowId) ? undefined : 0);
       const hookRoot = project?.binding.canonicalRoot;
@@ -3115,6 +3128,7 @@ export class WorkTurnService {
         // A server thread's runtime runs on its server, where this host's
         // attachments folder is not.
         ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
+        ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         ...(server === undefined ? {} : { serverTools: server.tools }),
         driver,
         ...(preparedTools === undefined ? {} : { preparedTools }),
@@ -3643,6 +3657,8 @@ export class WorkTurnService {
     readonly extraFolders: ReadonlyArray<string>;
     /** The thread's attachments folder, read at every level and written at none. */
     readonly attachmentsFolder?: string;
+    /** Where the thread's runtime keeps its own scratch. */
+    readonly runtimeScratch?: ProviderRuntimeScratch;
     /**
      * A server Work thread's tools, all acting on the server. Its folder is a
      * path there, so nothing watches it here and no host tool is offered.
@@ -3924,6 +3940,7 @@ export class WorkTurnService {
         ...(input.attachmentsFolder === undefined
           ? {}
           : { attachmentsFolder: input.attachmentsFolder }),
+        ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
         driver: input.driver,
         signal: input.signal,
         ...(input.thread?.modelOptionValues === undefined

@@ -271,8 +271,11 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import { workTurnToolLevel } from "../work/workTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type WorkDependencies = Pick<ServerStart, "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** The network a chosen sandbox policy routes a terminal through. */
   readonly providerRuntimeNetwork?: ProviderRuntimeNetworkPort;
   /** The member's Act item, which holds a hub-introduced device's queued Code turns. */
@@ -1277,6 +1280,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.

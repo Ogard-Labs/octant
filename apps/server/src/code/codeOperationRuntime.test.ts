@@ -113,6 +113,8 @@ import type {
   ProviderSessionForkRequest,
   ProviderSessionStart,
   ProviderInPlaceLevelChange,
+  ProviderAcquireInput,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
@@ -4124,6 +4126,54 @@ describe("CodeOperationRuntime", () => {
     } finally {
       fixture.close();
     }
+  });
+
+  it("starts a new kept session when the thread's runtime scratch changes", async () => {
+    const turn = async (scratch: ProviderRuntimeScratch) => {
+      const provider = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+        [],
+      );
+      const acquired: Array<ProviderAcquireInput> = [];
+      const keys: Array<string> = [];
+      const fixture = runtimeFixture({
+        provider: {
+          acquire: (input: ProviderAcquireInput) => {
+            acquired.push(input);
+            return Effect.succeed(provider);
+          },
+        } as unknown as ProviderDriver,
+        runtimeScratch: { forLaunch: async () => scratch },
+        outlivingSessions: {
+          acquire: (_key, acquiredFor, open) => {
+            keys.push(acquiredFor);
+            return open as never;
+          },
+          stopThread: async () => false,
+        },
+      });
+      try {
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(77),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
+        expect(acquired[0]?.runtimeScratch).toEqual(scratch);
+        return keys[0];
+      } finally {
+        fixture.close();
+      }
+    };
+
+    const kept = await turn({ kind: "thread", folder: "/octant-data/runtime-scratch/thread" });
+    const marked = await turn({ kind: "launch" });
+
+    expect(kept).toBeDefined();
+    expect(marked).not.toEqual(kept);
   });
 
   it("tells the model to deliver kept work as a Canvas only when Code offers the Canvas tool", async () => {
@@ -17370,6 +17420,7 @@ function runtimeFixture(options: {
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
+  runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
@@ -17648,6 +17699,7 @@ function runtimeFixture(options: {
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.verifyModelToolsOnFirstUse === undefined
       ? {}
       : { verifyModelToolsOnFirstUse: options.verifyModelToolsOnFirstUse }),

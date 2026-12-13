@@ -4,7 +4,7 @@ import type {
   ConnectorAppCapture,
   ConnectorAppKeeper,
 } from "../persistence/threadConnectorAppStore";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
@@ -356,6 +356,7 @@ import {
   type PlanApprovalOutcome,
   type RecordedThreadPlanRef,
 } from "../plan/planProposalTools";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -636,6 +637,8 @@ export interface CodeOperationRuntimeOptions {
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
   readonly attachments?: CodeAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly approvalValidator?: CodeApprovalValidationPort;
   readonly approvalStore?: CodeOperationApprovalStore;
@@ -2176,6 +2179,7 @@ export function createCodeOperationRuntime(
     turns,
     evidence: options.evidence,
     ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.supportsAttachments === undefined
       ? {}
       : { supportsAttachments: options.supportsAttachments }),
@@ -4253,6 +4257,8 @@ interface ActiveTurn {
   readonly extraFolders: ReadonlyArray<string>;
   /** The thread's attachments folder, read at every level and written at none. */
   readonly attachmentsFolder?: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /** A kept session's terms, from the Project as it stood when `extraFolders` was read. */
   readonly sessionTerms?: string;
   /** The runtime started this turn by itself; it attaches to the kept session and sends nothing. */
@@ -5563,6 +5569,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.attachmentsFolder === undefined || remoteThread
         ? {}
         : { attachmentsFolder: input.attachmentsFolder }),
+      ...(input.runtimeScratch === undefined || remoteThread
+        ? {}
+        : { runtimeScratch: input.runtimeScratch }),
       ...(serverTools === undefined ? {} : { serverTools }),
       ...(serverPlacement === undefined ? {} : { serverPlacement }),
       ...(command.extensionSelections === undefined || command.extensionSelections.length === 0
@@ -9133,6 +9142,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(active.attachmentsFolder === undefined
             ? {}
             : { attachmentsFolder: active.attachmentsFolder }),
+          ...(active.runtimeScratch === undefined ? {} : { runtimeScratch: active.runtimeScratch }),
           ...(active.serverPlacement === undefined
             ? {}
             : { serverPlacement: active.serverPlacement }),
@@ -9230,6 +9240,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         acquireInput.projectRoot,
                         acquireInput.extraFolders ?? [],
                         acquireInput.permissionPersistence,
+                        // A kept runtime holds the folder it started with, so
+                        // a change (Leave no trace marked) starts a new one.
+                        acquireInput.runtimeScratch ?? null,
                       ]),
                       active.driver.acquire(driverInput),
                       active.sessionTerms,

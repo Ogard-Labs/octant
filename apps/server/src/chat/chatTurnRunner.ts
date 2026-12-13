@@ -81,7 +81,7 @@ import {
   turnRuntimeEventBudget,
 } from "@octant/domain";
 import { answerChatTurnQuestion, transitionChatAttempt } from "@octant/domain/chat-policy";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { Cause, Deferred, Effect, Fiber, Option, Schema, Scope, Stream } from "effect";
 import type { ContextHarnessService } from "../context/contextHarnessService";
 import { TurnCompactions } from "../context/automaticCompaction";
@@ -410,6 +410,8 @@ export interface ChatTurnRunnerInput {
   readonly prompt: string;
   readonly context?: ReadonlyArray<ProviderContextBlock>;
   readonly scratchRoot: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   readonly driver: ProviderDriver;
   readonly providerInstanceId: ProviderInstanceId;
   readonly serviceLimits: ProviderServiceLimits;
@@ -923,6 +925,7 @@ export class ChatTurnRunner {
         .acquire({
           instanceId: input.providerInstanceId,
           projectRoot: input.scratchRoot,
+          ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
           mode: "chat",
         })
         .pipe(
