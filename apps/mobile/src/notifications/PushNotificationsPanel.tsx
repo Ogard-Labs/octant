@@ -14,7 +14,10 @@ import {
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
-import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
+import type {
+  MobileNotificationPermissionPort,
+  PushUnavailableReason,
+} from "./notificationPermissionPort";
 import {
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
@@ -35,6 +38,20 @@ export interface PushNotificationsPanelProps {
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
   /** The device id the computer knows this phone by, read from the pairing. */
   readonly resolveDeviceId: () => Promise<string | undefined>;
+}
+
+/** Each reason names what happened and the one thing the person can do about it. */
+function unavailableCopy(reason: PushUnavailableReason | undefined): string {
+  switch (reason) {
+    case "built-without-push":
+      return "This build was made without notifications. Install the current TestFlight build.";
+    case "simulator":
+      return "The Simulator cannot receive notifications. Use Octant on a phone.";
+    case "no-firebase":
+      return "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.";
+    default:
+      return "Push notifications are unavailable in this build. Open Octant to check for updates from your paired hosts.";
+  }
 }
 
 export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
@@ -407,8 +424,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         </>
       ) : (
         <Text style={styles.help} testID="mobile-push-unavailable">
-          Push notifications are unavailable in this build. Open Octant to check for updates from
-          your paired hosts.
+          {unavailableCopy(props.permission.unavailableReason)}
         </Text>
       )}
       {props.transport === undefined ? null : (

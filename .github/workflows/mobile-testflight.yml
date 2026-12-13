@@ -29,9 +29,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/mobile typecheck
       - run: bun run --cwd apps/mobile test
+      # The production profile builds with push on, so validate the same
+      # configuration the EAS builder will generate.
       - name: Resolve the production Expo configuration
         working-directory: apps/mobile
-        run: bunx expo config --type public --json >/dev/null
+        env:
+          OCTANT_MOBILE_PUSH: "1"
+          EAS_BUILD_PROFILE: production
+        run: bunx expo config --type introspect --json >/dev/null
 
   build:
     name: Build${{ inputs.submit && ' and upload' || '' }} iOS
@@ -57,9 +62,17 @@ jobs:
         env:
           SUBMIT_TO_TESTFLIGHT: ${{ inputs.submit }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           args=(--platform ios --profile production --non-interactive --wait)
           if [ "$SUBMIT_TO_TESTFLIGHT" = "true" ]; then
             args+=(--auto-submit)
           fi
-          eas build "${args[@]}"
+          eas build "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/eas-build.log"
+          status=${PIPESTATUS[0]}
+          # The production profile builds with push on, which adds two App IDs
+          # and their profiles. A non-interactive run cannot create them, and
+          # EAS then stops with only "Credentials are not set up".
+          if [ "$status" -ne 0 ] && grep -q "Credentials are not set up" "$RUNNER_TEMP/eas-build.log"; then
+            echo "::error::The push-on production build needs the notification-service and status-widget credentials. Run 'OCTANT_MOBILE_PUSH=1 eas credentials -p ios' interactively once (docs/mobile-testflight.md, one-time setup, step 2), then run this workflow again."
+          fi
+          exit "$status"

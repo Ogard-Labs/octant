@@ -39,11 +39,16 @@ review of whether broader permission is required.
 
 1. In Expo, create a revocable access token for the account and save it as the
    `EXPO_TOKEN` secret in GitHub's `mobile-testflight` environment.
-2. Set up the signing credentials for both targets the app ships: the app
-   (`app.octant.mobile`) and its share extension (`app.octant.mobile.share`).
-   Both use the App Group `group.app.octant.mobile.share`.
-   - Start from current `main`. In `apps/mobile`, with `OCTANT_MOBILE_PUSH`
-     unset, run `eas credentials -p ios` and choose the `production` profile.
+2. Set up the signing credentials for every target the production build
+   ships: the app (`app.octant.mobile`), its share extension
+   (`app.octant.mobile.share`), and, because the production profile builds with
+   push on, the notification service
+   (`app.octant.mobile.notification-service`) and status widget
+   (`app.octant.mobile.status-widget`). The share targets use the App Group
+   `group.app.octant.mobile.share`; the push targets use
+   `group.app.octant.mobile.status`.
+   - Start from current `main`. In `apps/mobile`, with `OCTANT_MOBILE_PUSH=1`,
+     run `eas credentials -p ios` and choose the `production` profile.
    - Sign in with the Apple ID when asked, not only the App Store Connect API
      key. Only that sign-in lets EAS turn on App Groups for each App ID,
      register the group, and link it. Apple's API key cannot manage App
@@ -51,7 +56,7 @@ review of whether broader permission is required.
    - Choose to set up all build credentials. The output should say App Groups
      is enabled and the group is created or linked for both bundle IDs. EAS
      should end with one Apple Distribution certificate and two App Store
-     provisioning profiles, one per target.
+     provisioning profiles, one per target (four with push on).
    - A profile made for `app.octant.mobile` before the share extension existed
      lacks the App Groups entitlement. EAS reuses it without checking
      entitlements, and signing then fails. Let EAS regenerate it.
@@ -70,17 +75,21 @@ credentials fails with "Credentials are not set up".
 
 ### A build with push on
 
-A build made with `OCTANT_MOBILE_PUSH=1` adds two more targets:
+The production profile in `apps/mobile/eas.json` sets `OCTANT_MOBILE_PUSH=1`,
+so every production build is a build with push on. It adds two more targets:
 `app.octant.mobile.notification-service` and `app.octant.mobile.status-widget`.
 It also adds the Push Notifications capability and the App Group
 `group.app.octant.mobile.status`.
 
-- Set `OCTANT_MOBILE_PUSH=1` as an EAS environment variable on the
-  `production` environment, not only in GitHub. The credentials resolved on the
-  runner and the project generated on the EAS build machine must agree on
-  which targets exist.
-- Then run the interactive setup in step 2 again with the variable set, so EAS
-  makes the two new App IDs and their profiles.
+- The setting lives in the repository, so the credentials resolved on the
+  runner and the project generated on the EAS build machine agree on which
+  targets exist. The `validate` job resolves the same push-on configuration.
+- Run the interactive setup in step 2 with the variable set before the first
+  push-on build, so EAS makes the two new App IDs and their profiles. Until
+  then a build fails with "Credentials are not set up", and the workflow says
+  which step to run.
+- On the host, store the Apple key with Bundle ID `app.octant.mobile`: the
+  app's own ID, never an extension's.
 - Turning push on or off changes the app's capabilities and makes its profile
   out of date, so run step 2 again after every switch.
 
@@ -143,8 +152,10 @@ Trust the test certificate only in that Simulator; never disable TLS verificatio
 The mobile Vitest suite runs in Node. It cannot validate Hermes cryptography,
 SecureStore, URLSession cookie handling, or UIKit launch behavior. The existing
 key-store and remote-client tests complement this native pass. Push
-notifications and device-integrity detection currently have unavailable native
-adapters on both platforms and must not be recorded as passing checks. The
+notifications have native adapters on both platforms and are available in
+builds made with push; they pass only after live delivery is checked on a
+device. Device-integrity detection currently has unavailable native adapters
+on both platforms and must not be recorded as a passing check. The
 Android build sets the secure-window flag; the iOS build covers the app in the
 app switcher and on a recorded or mirrored screen, cannot block a screenshot,
 and says so in Settings. Neither counts until its device pass below.

@@ -1,6 +1,7 @@
 import type {
   MobileNotificationPermissionPort,
   NotificationPermissionStatus,
+  PushUnavailableReason,
 } from "./notificationPermissionPort";
 
 /**
@@ -11,6 +12,8 @@ import type {
 export interface OctantPushNativeModule {
   readonly isSupported: () => unknown;
   readonly isLiveStatusSupported?: () => unknown;
+  /** Why `isSupported` is false; an older module has no such function. */
+  readonly unavailableReason?: () => unknown;
   /** Answers `granted`, `denied`, or `undetermined`. */
   readonly permissionStatus: () => Promise<unknown>;
   /** Asks the system on iOS; on Android only reads the setting. */
@@ -65,6 +68,17 @@ export function createNativeNotificationPermissionPort(
     }
   };
   const available = supported();
+  const unavailableReason = (): PushUnavailableReason => {
+    if (native === null || native.unavailableReason === undefined) return "unknown";
+    try {
+      const reason = native.unavailableReason();
+      return reason === "built-without-push" || reason === "simulator" || reason === "no-firebase"
+        ? reason
+        : "unknown";
+    } catch {
+      return "unknown";
+    }
+  };
   const liveStatusSupported = (() => {
     if (native === null || native.isLiveStatusSupported === undefined) return false;
     try {
@@ -76,6 +90,7 @@ export function createNativeNotificationPermissionPort(
 
   return {
     available,
+    ...(available ? {} : { unavailableReason: unavailableReason() }),
     liveStatusSupported,
     platform: options.platform,
     async getStatus() {

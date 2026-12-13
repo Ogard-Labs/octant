@@ -158,3 +158,18 @@ describe("the phone's notification port over the native module", () => {
     await expect(port.forgetHost("host")).resolves.toBeUndefined();
   });
 });
+
+describe("why the phone reports push unavailable", () => {
+  it("passes the module's reason through and reads anything else as unknown", () => {
+    const reasonOf = (answer: unknown, support = false) =>
+      createNativeNotificationPermissionPort(
+        native({ isSupported: () => support, unavailableReason: () => answer }),
+        { platform: "ios" },
+      ).unavailableReason;
+    expect(reasonOf("built-without-push")).toBe("built-without-push");
+    expect(reasonOf("simulator")).toBe("simulator");
+    expect(reasonOf("no-firebase")).toBe("no-firebase");
+    expect(reasonOf("something else")).toBe("unknown");
+    expect(reasonOf("simulator", true)).toBeUndefined();
+  });
+});

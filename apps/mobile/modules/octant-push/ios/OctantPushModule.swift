@@ -35,6 +35,16 @@ public class OctantPushModule: Module {
       #endif
     }
 
+    // Why `isSupported` is false, so the phone can say what to do about it.
+    Function("unavailableReason") { () -> String in
+      #if targetEnvironment(simulator)
+        return "simulator"
+      #else
+        let built = Bundle.main.object(forInfoDictionaryKey: "OctantPushEnabled") as? Bool
+        return built == true ? "unknown" : "built-without-push"
+      #endif
+    }
+
     Function("isLiveStatusSupported") { () -> Bool in
       #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {

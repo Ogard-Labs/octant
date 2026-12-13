@@ -486,9 +486,11 @@ accepts no other type.
   remotely answerable; the thread screen states which. The host never sends a
   notification to a device whose authority could not read that thread.
 - Delivery failure never changes thread, run, or approval state. A platform
-  response reporting a gone token (`destination-gone`, e.g., APNs 410 /
-  `BadDeviceToken` / `Unregistered` or FCM `UNREGISTERED`) clears the
-  registration.
+  response reporting a gone token (`destination-gone`: APNs 410 `Unregistered`
+  or FCM `UNREGISTERED`) clears the registration. APNs 400 `BadDeviceToken` is a
+  failure that keeps it: a development-build token sent to Apple's production
+  service is answered the same way, and clearing the registration would outlive
+  fixing the environment setting.
 - Cross-member thread moving is retired in the mobile client (no `OwnerMovesPanel`
   or `/moves` screen exists in `apps/mobile`); the wire contract keeps the
   historical `move-waiting` kind for compatibility only and no new phone UI
@@ -534,7 +536,9 @@ hands checked v2 messages to its hub:
 - The phone offers to turn notifications on for a computer only while its build
   has a notification port that reports `available` (false on the iOS Simulator,
   in an iOS build made without `OCTANT_MOBILE_PUSH=1`, in an Android build
-  without `GOOGLE_SERVICES_JSON`, in Expo Go, and on web).
+  without `GOOGLE_SERVICES_JSON`, in Expo Go, and on web). A build without push
+  names the reason (made without notifications, the Simulator, or no Firebase
+  project) and what to install, never only "unavailable".
 - Turning notifications on asks the system for permission, takes the platform
   token, checks `GET /api/remote/auth/push-token`, and registers the platform
   token directly with the computer (`version: 2`, with `threadTitles: false` by
@@ -755,9 +759,9 @@ added.
   `settings.read-non-secret`) and `POST /api/speech/transcriptions`
   (`speech.transcribe`, remote-approvable), the latter only as
   `multipart/form-data` within the listener's 1 MiB body budget.
-  `/api/speech/synthesis` plays on the computer's own speaker, so it is not
-  offered to a phone; today it is classified `speech.synthesize`, local-host
-  required, and is not forwarded; the route itself also refuses it to a paired
+  `/api/speech/synthesis` returns audio to the caller, so what the person hears
+  plays where they asked for it; it is not offered to a phone today, is
+  classified `speech.synthesize`, local-host required, and is not forwarded; the route itself also refuses it to a paired
   device (403), and the status a paired device reads reports synthesis
   `unavailable` ("Read-aloud is available only on the computer itself.")
   whatever Settings holds.
@@ -989,8 +993,9 @@ build, or a processed upload.
 ## Phone app and offline demo
 
 **Mobile (`apps/mobile`).** An Expo iOS/Android remote-control client. Threads
-are host-owned; the phone stores only device keys, a host registry, and session
-material. It uses the same contracts and client runtime as the browser. The
+are host-owned; the phone stores device keys, a host registry, and session
+material, plus the sealed outbox of waiting messages and the threads the person
+chose to keep. It uses the same contracts and client runtime as the browser. The
 phone creates Chat, Work, and Code threads, reads their transcripts, and sends
 follow-up turns under each thread's own authority (`start-work-thread-turn`
 with the thread's binding; `start-provider-turn` on the thread's checkout).

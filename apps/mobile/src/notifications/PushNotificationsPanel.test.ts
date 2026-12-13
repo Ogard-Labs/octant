@@ -69,6 +69,34 @@ describe("mobile notification settings", () => {
     expect(markup).not.toContain("Turn off for this computer");
   });
 
+  it("tells the person why push is missing and what to do, by the reason the build reports", () => {
+    const render = (
+      platform: "ios" | "android",
+      unavailableReason: "built-without-push" | "simulator" | "no-firebase" | "unknown",
+    ) =>
+      renderToStaticMarkup(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport: undefined,
+            permission: {
+              ...createUnavailableNotificationPermissionPort(platform),
+              unavailableReason,
+            },
+            hostLabel: "Studio Mac",
+            book: createPushRegistrationBook(emptyStorage()),
+            resolveDeviceId: async () => undefined,
+          }),
+        }),
+      );
+    expect(render("ios", "built-without-push")).toContain(
+      "This build was made without notifications. Install the current TestFlight build.",
+    );
+    expect(render("ios", "simulator")).toContain("The Simulator cannot receive notifications");
+    expect(render("android", "no-firebase")).toContain("without a Firebase project");
+    expect(render("ios", "unknown")).toContain("Open Octant to check for updates");
+  });
+
   it("offers to turn notifications on only where the build and device can receive them", () => {
     const render = (available: boolean) =>
       renderToStaticMarkup(

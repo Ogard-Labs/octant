@@ -26,6 +26,11 @@ class OctantPushModule : Module() {
 
     Function("isSupported") { FirebaseApp.getApps(context).isNotEmpty() }
 
+    // Why `isSupported` is false: an Android build with no Firebase project.
+    Function("unavailableReason") {
+      if (FirebaseApp.getApps(context).isEmpty()) "no-firebase" else "unknown"
+    }
+
     // Ongoing notifications work on Android even when push credentials are absent.
     Function("isLiveStatusSupported") { true }
 
