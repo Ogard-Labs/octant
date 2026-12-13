@@ -568,3 +568,52 @@ describe("new-device notifications", () => {
     expect(joinedReceipts()).toEqual([]);
   });
 });
+
+describe("test notifications", () => {
+  it("reaches only the asking device's own registration, carries only the word and the computer name, and is journaled apart from thread receipts", async () => {
+    const { register, service, transport, receipts, connection } = host();
+    register(phone);
+    register(tablet);
+    const result = await service.sendTest({ deviceId: phone });
+    expect(result).toEqual({ outcome: "delivered" });
+    expect(transport?.sent).toHaveLength(1);
+    expect(transport?.sent[0]?.destination.deviceId).toBe(phone);
+    expect(transport?.sent[0]?.message).toMatchObject({
+      type: "alert",
+      alert: { kind: "test", title: "Test notification", body: "On Studio Mac" },
+    });
+    const journaled = connection
+      .prepare(
+        "SELECT payload_json FROM event_journal WHERE event_name = 'remote.push-test-delivery-recorded@1'",
+      )
+      .all() as ReadonlyArray<{ readonly payload_json: string }>;
+    expect(journaled.map((row) => JSON.parse(row.payload_json))).toEqual([
+      { hostId, deviceId: phone, outcome: "delivered", recordedAt: now },
+    ]);
+    expect(receipts()).toEqual([]);
+  });
+
+  it("answers why a test failed and turns a second one within thirty seconds away", async () => {
+    const failing = createRecordingPushDeliveryTransport({
+      send: async () => ({
+        kind: "failed",
+        retryable: true,
+        category: "apns-wrong-environment",
+      }),
+    });
+    const { register, service } = host({ transport: failing });
+    register(phone);
+    expect(await service.sendTest({ deviceId: phone })).toEqual({
+      outcome: "failed",
+      failureCategory: "apns-wrong-environment",
+    });
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "rate-limited" });
+    expect(failing.sent).toHaveLength(1);
+  });
+
+  it("answers that nothing was sent when the device has no registration", async () => {
+    const { service, transport } = host();
+    expect(await service.sendTest({ deviceId: phone })).toEqual({ outcome: "destination-gone" });
+    expect(transport?.sent).toHaveLength(0);
+  });
+});

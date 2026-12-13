@@ -3148,6 +3148,17 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 128,
+    name: "keep_push_failure_category_in_recent_deliveries",
+    // The receipt already carried why a notification failed; the projection
+    // dropped it. Rows made before this are rebuilt from the journal.
+    sql: `
+      ALTER TABLE push_delivery_recent ADD COLUMN failure_category TEXT
+        CHECK(failure_category IS NULL OR length(trim(failure_category)) > 0);
+      DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

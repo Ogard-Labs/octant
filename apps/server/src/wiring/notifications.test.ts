@@ -1,3 +1,4 @@
+import { createPushReceivingDevicesSlot } from "../push/pushSenderRoutes";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,6 +122,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushComputerLabel: () => "Studio Mac",
               pushDeliveryTransport: transport,
               pushNotificationTokenStore: store,
+              pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set<string>(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {

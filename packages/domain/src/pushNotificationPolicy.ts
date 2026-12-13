@@ -88,6 +88,8 @@ const AUTOMATION_KIND_TITLE: Readonly<Record<AutomationNotificationKind, string>
 };
 
 const MOVE_WAITING_TITLE = "A move is waiting for your phone";
+/** The closed word a test notification carries; nothing of any thread or person. */
+const TEST_TITLE = "Test notification";
 
 const LIVE_STATUS_PRIORITY: Readonly<Record<LiveStatusRowState, number>> = {
   "approval-needed": 0,
@@ -159,6 +161,11 @@ export type PushAlertBuildInput = PushAlertCommonInput &
         readonly joined: "hub" | "host";
         readonly computerLabel: string;
       }
+    | {
+        /** A person asked for it to see that delivery works; it names nothing but the computer. */
+        readonly source: "test";
+        readonly computerLabel: string;
+      }
   );
 
 /**
@@ -178,7 +185,9 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
       ? "move-waiting"
       : input.source === "device-joined"
         ? "device-joined"
-        : input.kind;
+        : input.source === "test"
+          ? "test"
+          : input.kind;
   const urgency = remotePushUrgency(kind);
   const routing =
     input.source === "thread"
@@ -241,6 +250,10 @@ export function buildPushAlert(input: PushAlertBuildInput): CheckedPushMessageV2
       body = clampBytes(`To ${destination}`, MAX_BODY_BYTES);
       break;
     }
+    case "test":
+      title = TEST_TITLE;
+      body = checkedComputerBody(input.computerLabel, held);
+      break;
     case "device-joined": {
       // Private addresses are deliberately excluded from readable push payloads.
       const device = checkPushLabel(input.deviceName, held);
@@ -372,6 +385,8 @@ export function buildLiveStatusPushMessage(input: LiveStatusBuildInput): Checked
 
 function fallbackAlertTitleForKind(kind: RemotePushAlertKind): string {
   switch (kind) {
+    case "test":
+      return TEST_TITLE;
     case "move-waiting":
       return MOVE_WAITING_TITLE;
     case "device-joined":
@@ -570,7 +585,8 @@ export function remotePushUrgency(kind: RemotePushAlertKind): RemotePushUrgency 
   return kind === "approval-needed" ||
     kind === "waiting" ||
     kind === "move-waiting" ||
-    kind === "device-joined"
+    kind === "device-joined" ||
+    kind === "test"
     ? "high"
     : "normal";
 }

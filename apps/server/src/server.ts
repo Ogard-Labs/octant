@@ -2590,6 +2590,7 @@ export function startOctantServer(
       pushComputerLabel,
       pushDeliveryTransport,
       pushNotificationTokenStore,
+      pushReceivingDevicesSlot,
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
@@ -2688,6 +2689,7 @@ export function startOctantServer(
         pushComputerLabel,
         pushDeliveryTransport,
         pushNotificationTokenStore,
+        pushReceivingDevicesSlot,
         workThreadProjection,
       });
     waitingAskAnnouncement.notify = notifyWaitingAsk;

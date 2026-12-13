@@ -172,6 +172,9 @@ export const RemotePushAlertKind = Schema.Literals([
   "approval-needed",
   "move-waiting",
   "device-joined",
+  // Only an alert carries it. The Inbox receipts' `RemotePushNotificationKind`
+  // stays as it was, so an older phone still decodes its deliveries list.
+  "test",
 ]);
 export type RemotePushAlertKind = typeof RemotePushAlertKind.Type;
 
@@ -311,6 +314,25 @@ export const REMOTE_PUSH_DELIVERY_EVENT_NAMES = {
   recorded: "remote.push-delivery-recorded@1",
 } as const;
 
+/**
+ * Why a platform did not take a notification, as a closed word. It is read
+ * from the status and the one reason word Apple or Google answers with, never
+ * stored as their text. A receipt's `failureCategory` slug may carry one.
+ */
+export const RemotePushFailureReason = Schema.Literals([
+  "apns-wrong-environment",
+  "apns-wrong-topic",
+  "apns-key-refused",
+  "apns-key-unreadable",
+  "fcm-token-refused",
+  "fcm-sender-mismatch",
+  "fcm-auth-refused",
+  "platform-throttled",
+  "platform-unreachable",
+  "platform-failed",
+]);
+export type RemotePushFailureReason = typeof RemotePushFailureReason.Type;
+
 export const RemotePushDeliveryOutcome = Schema.Literals([
   "delivered",
   "failed",
@@ -410,6 +432,67 @@ export const RemotePushDeviceJoinedDeliveryRecordedV1 = Schema.Struct({
 export type RemotePushDeviceJoinedDeliveryRecordedV1 =
   typeof RemotePushDeviceJoinedDeliveryRecordedV1.Type;
 
+/**
+ * One receipt per test notification to one device. It has no thread, so it is
+ * its own event and stays out of the phone's Inbox deliveries read.
+ */
+export const REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES = {
+  recorded: "remote.push-test-delivery-recorded@1",
+} as const;
+
+export const RemotePushTestDeliveryRecordedV1 = Schema.Struct({
+  hostId: StableHostId,
+  deviceId: DeviceId,
+  outcome: RemotePushDeliveryOutcome,
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+  recordedAt: UtcTimestamp,
+});
+export type RemotePushTestDeliveryRecordedV1 = typeof RemotePushTestDeliveryRecordedV1.Type;
+
+/** What a test notification answers, to the phone that asked or to the desktop window. */
+export const RemotePushTestResultV1 = Schema.Struct({
+  outcome: Schema.Literals(["delivered", "failed", "rate-limited", "destination-gone"]),
+  /** A closed `RemotePushFailureReason`, or another host slug such as `provider-unavailable`. */
+  failureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+});
+export type RemotePushTestResultV1 = typeof RemotePushTestResultV1.Type;
+
+/** A desktop window's request about one receiving device: stop it, or send it a test. */
+export const HostPushDeviceRequestV1 = Schema.Struct({ deviceId: DeviceId });
+export type HostPushDeviceRequestV1 = typeof HostPushDeviceRequestV1.Type;
+
+/**
+ * One device that receives notifications from this computer, with how its
+ * last one ended. Read only by a local window (`GET /api/desktop/push-sender/deliveries`):
+ * a paired device never lists the others.
+ */
+export const HostPushReceivingDeviceV1 = Schema.Struct({
+  deviceId: DeviceId,
+  label: Schema.String.check(Schema.isMaxLength(120)),
+  platform: RemotePushPlatform,
+  lastOutcome: Schema.optional(RemotePushDeliveryRecentOutcome),
+  lastFailureCategory: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+  lastAt: Schema.optional(UtcTimestamp),
+});
+export type HostPushReceivingDeviceV1 = typeof HostPushReceivingDeviceV1.Type;
+
+export const HostPushReceivingDevicesV1 = Schema.Struct({
+  devices: Schema.Array(HostPushReceivingDeviceV1).check(Schema.isMaxLength(100)),
+});
+export type HostPushReceivingDevicesV1 = typeof HostPushReceivingDevicesV1.Type;
+
+export const decodeHostPushReceivingDevicesV1 = Schema.decodeUnknownSync(
+  HostPushReceivingDevicesV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeHostPushDeviceRequestV1 = Schema.decodeUnknownSync(
+  HostPushDeviceRequestV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeRemotePushTestDeliveryRecordedV1 = Schema.decodeUnknownSync(
+  RemotePushTestDeliveryRecordedV1,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeRemotePushTokenRegistrationV2 = Schema.decodeUnknownSync(
   RemotePushTokenRegistrationV2,
   STRICT_DECODE_OPTIONS,

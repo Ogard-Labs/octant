@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   decodeHostPushSenderChangedV1,
@@ -6,6 +7,10 @@ import {
   decodePushMessageV2,
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
+  decodeRemotePushTestDeliveryRecordedV1,
+  RemotePushAlertKind,
+  RemotePushNotificationKind,
+  RemotePushFailureReason,
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   decodeRemotePushStatusV1,
@@ -179,6 +184,26 @@ describe("remotePushNotifications", () => {
       }).outcome,
     ).toBe("delivered");
 
+    // A test notification has no thread, so its receipt is its own event.
+    expect(
+      decodeRemotePushTestDeliveryRecordedV1({
+        hostId,
+        deviceId,
+        outcome: "failed",
+        failureCategory: "apns-wrong-environment",
+        recordedAt: "2026-12-13T08:00:00.000Z",
+      }).failureCategory,
+    ).toBe("apns-wrong-environment");
+    expect(() =>
+      decodeRemotePushTestDeliveryRecordedV1({
+        hostId,
+        deviceId,
+        threadId: "t",
+        outcome: "delivered",
+        recordedAt: "2026-12-13T08:00:00.000Z",
+      }),
+    ).toThrow();
+
     const senderChanged = {
       change: "credential-changed",
       platform: "ios",
@@ -191,5 +216,16 @@ describe("remotePushNotifications", () => {
         privateKey: "-----BEGIN PRIVATE KEY-----",
       }),
     ).toThrow();
+  });
+});
+
+describe("an older phone's reads stay decodable", () => {
+  it("adds the test alert word without widening what the Inbox deliveries read decodes", () => {
+    const decodesAlert = Schema.is(RemotePushAlertKind);
+    const decodesInboxKind = Schema.is(RemotePushNotificationKind);
+    expect(decodesAlert("test")).toBe(true);
+    expect(decodesInboxKind("test")).toBe(false);
+    expect(Schema.is(RemotePushFailureReason)("apns-wrong-environment")).toBe(true);
+    expect(Schema.is(RemotePushFailureReason)("Apple said BadDeviceToken")).toBe(false);
   });
 });

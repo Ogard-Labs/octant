@@ -18,6 +18,7 @@ import { openSqlite } from "./sqlitePort";
 import { catchUpProjection, rebuildProjection } from "./projection";
 import {
   PushDeliveryRecentProjection,
+  readLastPushDeliveryPerDevice,
   readRecentPushDeliveries,
 } from "./pushDeliveryRecentProjection";
 import { erasePurgedThread } from "./threadPurge";
@@ -55,6 +56,7 @@ function appendDelivery(
     readonly kind: "completion" | "waiting" | "failure" | "approval-needed";
     readonly outcome: "delivered" | "failed" | "rate-limited" | "destination-gone";
     readonly recordedAt: string;
+    readonly failureCategory?: string;
   },
 ) {
   const id = randomUUID();
@@ -75,6 +77,9 @@ function appendDelivery(
           threadId: input.threadId,
           kind: input.kind,
           outcome: input.outcome,
+          ...(input.failureCategory === undefined
+            ? {}
+            : { failureCategory: input.failureCategory }),
           recordedAt: decodeUtcTimestamp(input.recordedAt),
         }),
       },
@@ -150,6 +155,53 @@ describe("PushDeliveryRecentProjection", () => {
       expect(readRecentPushDeliveries(connection, { hostId, deviceId: deviceA, now })).toEqual(
         resultA,
       );
+    } finally {
+      close();
+    }
+  });
+
+  it("keeps each device's last result and why it failed through a projection rebuild", () => {
+    const { connection, journal, projection, close } = setupDb();
+    try {
+      const now = "2026-11-28T12:00:00.000Z";
+      appendDelivery(journal, {
+        hostId,
+        deviceId: deviceA,
+        threadId: "thread-1",
+        kind: "completion",
+        outcome: "delivered",
+        recordedAt: "2026-11-28T11:00:00.000Z",
+      });
+      appendDelivery(journal, {
+        hostId,
+        deviceId: deviceA,
+        threadId: "thread-2",
+        kind: "completion",
+        outcome: "failed",
+        failureCategory: "apns-wrong-environment",
+        recordedAt: "2026-11-28T11:30:00.000Z",
+      });
+      appendDelivery(journal, {
+        hostId,
+        deviceId: deviceB,
+        threadId: "thread-3",
+        kind: "waiting",
+        outcome: "delivered",
+        recordedAt: "2026-11-28T11:15:00.000Z",
+      });
+      catchUpProjection({ connection, journal, projection, clock: () => now });
+      const expected = [
+        {
+          deviceId: deviceA,
+          outcome: "failed",
+          failureCategory: "apns-wrong-environment",
+          recordedAt: "2026-11-28T11:30:00.000Z",
+        },
+        { deviceId: deviceB, outcome: "delivered", recordedAt: "2026-11-28T11:15:00.000Z" },
+      ];
+      expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
     } finally {
       close();
     }

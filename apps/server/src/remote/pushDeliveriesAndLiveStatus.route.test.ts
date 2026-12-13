@@ -47,6 +47,30 @@ describe("push deliveries and live-status token route policy", () => {
     expect(post.kind).toBe("reject");
   });
 
+  it("admits only POST /api/remote/auth/push-token/test, with no query naming another device", () => {
+    const admitted = policy.inspect(
+      makeRequest("/api/remote/auth/push-token/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    expect(admitted.kind).toBe("allow");
+    if (admitted.kind !== "allow" || admitted.route === undefined) {
+      throw new Error("expected allow");
+    }
+    expect(admitted.route.id).toBe("remote-auth-push-token-test");
+    expect(admitted.surface).toBe("authenticated-product");
+
+    const withQuery = policy.inspect(
+      makeRequest("/api/remote/auth/push-token/test?deviceId=other", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    expect(withQuery.kind).toBe("reject");
+    expect(policy.inspect(makeRequest("/api/remote/auth/push-token/test")).kind).toBe("reject");
+  });
+
   it("admits PUT and DELETE /api/remote/auth/live-status-token with no query parameters", () => {
     for (const method of ["PUT", "DELETE"] as const) {
       const admitted = policy.inspect(
@@ -103,6 +127,7 @@ describe("push deliveries and live-status token route policy", () => {
 
     let readCalled = false;
     let registerCalled = false;
+    let testSent = false;
     const auth = createRemoteHttpAuthentication({
       proofService,
       signNegotiationMetadata: (payload) =>
@@ -110,6 +135,10 @@ describe("push deliveries and live-status token route policy", () => {
       readRecentPushDeliveries: () => {
         readCalled = true;
         return [];
+      },
+      sendPushTest: async () => {
+        testSent = true;
+        return { outcome: "delivered" };
       },
       pushTokenStore: {
         registerLiveStatus: () => {
@@ -129,7 +158,7 @@ describe("push deliveries and live-status token route policy", () => {
       sourceKey: "lan_client_1",
     };
 
-    const makeSigned = (path: string, method: "GET" | "PUT" | "DELETE", body?: string) => {
+    const makeSigned = (path: string, method: "GET" | "PUT" | "DELETE" | "POST", body?: string) => {
       const inspected = policy.inspect(
         makeRequest(path, {
           method,
@@ -197,7 +226,13 @@ describe("push deliveries and live-status token route policy", () => {
       (await auth.handleAuthenticated(deleteLive.request, transport, deleteLive.route)).status,
     ).toBe(403);
 
+    const postTest = makeSigned("/api/remote/auth/push-token/test", "POST", "{}");
+    expect(
+      (await auth.handleAuthenticated(postTest.request, transport, postTest.route)).status,
+    ).toBe(403);
+
     expect(readCalled).toBe(false);
     expect(registerCalled).toBe(false);
+    expect(testSent).toBe(false);
   });
 });

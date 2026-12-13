@@ -27,6 +27,9 @@ import { Option, Schema } from "effect";
 import {
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
+  decodeRemotePushTestDeliveryRecordedV1,
+  REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
+  type RemotePushTestResultV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
   type OctantMode,
@@ -50,6 +53,7 @@ import type { PushNotificationTokenStore, PushTokenRecord } from "./pushNotifica
 
 /** Each notification to one device is one aggregate holding its one receipt. */
 export const PUSH_DELIVERY_AGGREGATE = "remote-push-delivery";
+const TEST_NOTIFICATION_INTERVAL_MS = 30_000;
 
 export interface ThreadNotificationDeliveryOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregate">;
@@ -326,6 +330,7 @@ export class ThreadNotificationDeliveryService {
   readonly #onError: ((message: string) => void) | undefined;
   /** Each device's recent send times, for its rate limit. */
   readonly #recentSends = new Map<string, ReadonlyArray<number>>();
+  readonly #lastTestAt = new Map<string, number>();
   /** Notifications go out one at a time, in commit order. */
   #queue: Promise<void> = Promise.resolve();
   #sequence = 0;
@@ -480,6 +485,116 @@ export class ThreadNotificationDeliveryService {
     if (destination === undefined) return undefined;
     if (!this.#hasStanding(destination.hostId, destination.deviceId)) return undefined;
     return destination;
+  }
+
+  /**
+   * A test notification to one device's own registration, for a person who
+   * wants to see that delivery works. It skips the per-minute thread budget
+   * (a separate decision) and takes its own: one per thirty seconds per device.
+   * Its receipt is its own event, so the phone's Inbox never lists it.
+   */
+  async sendTest(input: {
+    readonly deviceId: string;
+    readonly hostId?: string;
+  }): Promise<RemotePushTestResultV1> {
+    const listed = this.#registrations
+      .listDestinations()
+      .find(
+        (entry) =>
+          entry.deviceId === input.deviceId &&
+          (input.hostId === undefined || entry.hostId === input.hostId),
+      );
+    const destination = listed === undefined ? undefined : this.#current(listed);
+    if (destination === undefined) return { outcome: "destination-gone" };
+
+    const recordedAt = this.#clock();
+    const key = `${destination.hostId}\0${destination.deviceId}`;
+    const last = this.#lastTestAt.get(key);
+    if (last !== undefined && Date.parse(recordedAt) - last < TEST_NOTIFICATION_INTERVAL_MS) {
+      return { outcome: "rate-limited" };
+    }
+    this.#lastTestAt.set(key, Date.parse(recordedAt));
+
+    let heldSecrets: HeldSecretSnapshot;
+    try {
+      heldSecrets = await this.#readHeldSecrets();
+    } catch {
+      heldSecrets = { status: "unavailable" };
+    }
+    this.#sequence += 1;
+    const message = buildPushAlert({
+      source: "test",
+      hostId: destination.hostId as StableHostId,
+      computerLabel: this.#computerLabel(),
+      collapseId: derivePushCollapseId(destination.collapseKey, `test:${this.#uuid()}`),
+      sequence: this.#sequence,
+      occurredAt: recordedAt as UtcTimestamp,
+      heldSecrets,
+    });
+    let sent: Awaited<ReturnType<PushDeliveryTransport["send"]>>;
+    try {
+      sent = await this.#transport.send({
+        destination: {
+          deviceId: destination.deviceId,
+          platform: destination.platform,
+          token: destination.token,
+        },
+        message,
+      });
+    } catch {
+      this.#report("A test notification failed in the push transport.");
+      sent = { kind: "failed", retryable: false, category: "transport-error" };
+    }
+    let result: RemotePushTestResultV1;
+    switch (sent.kind) {
+      case "delivered":
+        result = { outcome: "delivered" };
+        break;
+      case "destination-gone":
+        this.#clearGone(destination);
+        result = { outcome: "destination-gone" };
+        break;
+      case "failed":
+        result = {
+          outcome: "failed",
+          failureCategory: FAILURE_CATEGORY.test(sent.category) ? sent.category : "transport-error",
+        };
+        break;
+    }
+    this.#recordTest(destination, result);
+    return result;
+  }
+
+  #recordTest(destination: PushTokenRecord, result: RemotePushTestResultV1): void {
+    const occurredAt = this.#clock();
+    try {
+      const eventId = this.#uuid();
+      this.#journal.append({
+        aggregate: { aggregateType: PUSH_DELIVERY_AGGREGATE, aggregateId: eventId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId,
+            eventName: REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded,
+            eventVersion: 1,
+            correlationId: eventId,
+            actor: { kind: "system", actorId: this.#hostActorId },
+            occurredAt,
+            payload: decodeRemotePushTestDeliveryRecordedV1({
+              hostId: destination.hostId,
+              deviceId: destination.deviceId,
+              outcome: result.outcome,
+              ...(result.failureCategory === undefined
+                ? {}
+                : { failureCategory: result.failureCategory }),
+              recordedAt: occurredAt,
+            }),
+          },
+        ],
+      });
+    } catch {
+      this.#report("A test notification receipt could not be journaled.");
+    }
   }
 
   async #deliver(delivery: Delivery): Promise<void> {

@@ -189,6 +189,42 @@ describe("buildPushAlert", () => {
     expect(JSON.stringify(message)).not.toContain("Studio Mac");
   });
 
+  it("builds a test notification from the closed word and the computer name alone", () => {
+    const test = buildPushAlert({
+      source: "test",
+      hostId,
+      computerLabel: "Studio Mac",
+      collapseId,
+      sequence: 6,
+      occurredAt,
+      heldSecrets: readyEmpty,
+    });
+    expect(test).toEqual({
+      type: "alert",
+      alert: {
+        version: 2,
+        kind: "test",
+        hostId,
+        title: "Test notification",
+        body: "On Studio Mac",
+        collapseId,
+        urgency: "high",
+        sequence: 6,
+        occurredAt,
+      },
+    });
+    const unchecked = buildPushAlert({
+      source: "test",
+      hostId,
+      computerLabel: "Studio Mac",
+      collapseId,
+      sequence: 7,
+      occurredAt,
+      heldSecrets: { status: "unavailable" },
+    });
+    expect(JSON.stringify(unchecked)).not.toContain("Studio Mac");
+  });
+
   it("drops privateAddress and alertId from device-joined notifications and drops automationId/runId from automation notifications", () => {
     const joined = buildPushAlert({
       source: "device-joined",

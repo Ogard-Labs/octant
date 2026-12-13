@@ -37,8 +37,9 @@ export class PushDeliveryRecentProjection implements Projection {
     connection
       .prepare(
         `INSERT OR REPLACE INTO push_delivery_recent (
-           event_id, host_id, device_id, thread_id, kind, outcome, recorded_at, last_sequence
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           event_id, host_id, device_id, thread_id, kind, outcome, failure_category,
+           recorded_at, last_sequence
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         String(event.eventId),
@@ -47,6 +48,7 @@ export class PushDeliveryRecentProjection implements Projection {
         recorded.threadId,
         recorded.kind,
         recorded.outcome,
+        recorded.failureCategory ?? null,
         String(recorded.recordedAt),
         event.globalSequence,
       );
@@ -93,5 +95,47 @@ export function readRecentPushDeliveries(
     kind: row.kind,
     outcome: row.outcome,
     recordedAt: row.recorded_at as UtcTimestamp,
+  }));
+}
+
+export interface LastPushDeliveryOfDevice {
+  readonly deviceId: string;
+  readonly outcome: RemotePushDeliveryItemV1["outcome"];
+  readonly failureCategory?: string;
+  readonly recordedAt: string;
+}
+
+/**
+ * Each device's newest receipt on this host, for the desktop's list of
+ * receiving devices. Only a local window may read it: unlike the phone's own
+ * read, it spans every device.
+ */
+export function readLastPushDeliveryPerDevice(
+  connection: SqliteConnection,
+  input: { readonly hostId: string },
+): ReadonlyArray<LastPushDeliveryOfDevice> {
+  const rows = connection
+    .prepare(
+      `SELECT device_id, outcome, failure_category, recorded_at
+       FROM push_delivery_recent AS recent
+       WHERE host_id = ? AND NOT EXISTS (
+         SELECT 1 FROM push_delivery_recent AS newer
+         WHERE newer.host_id = recent.host_id AND newer.device_id = recent.device_id
+           AND (newer.recorded_at > recent.recorded_at
+             OR (newer.recorded_at = recent.recorded_at AND newer.last_sequence > recent.last_sequence))
+       )
+       ORDER BY device_id`,
+    )
+    .all(input.hostId) as ReadonlyArray<{
+    readonly device_id: string;
+    readonly outcome: RemotePushDeliveryItemV1["outcome"];
+    readonly failure_category: string | null;
+    readonly recorded_at: string;
+  }>;
+  return rows.map((row) => ({
+    deviceId: row.device_id,
+    outcome: row.outcome,
+    ...(row.failure_category === null ? {} : { failureCategory: row.failure_category }),
+    recordedAt: row.recorded_at,
   }));
 }

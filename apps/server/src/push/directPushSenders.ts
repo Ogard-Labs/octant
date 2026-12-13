@@ -14,6 +14,7 @@ import type {
   HubDirectPushEnvironment,
   LiveStatusV1,
   PushAlertV2,
+  RemotePushFailureReason,
   RemotePushPlatform,
 } from "@octant/contracts";
 import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
@@ -62,6 +63,11 @@ export type DirectPushSendOutcome =
   /** This host holds no credential for that platform. */
   | "unavailable";
 
+/** The outcome with, for a failure, the closed reason it can name. */
+export type DirectPushSendResult =
+  | { readonly outcome: Exclude<DirectPushSendOutcome, "failed">; readonly reason?: undefined }
+  | { readonly outcome: "failed"; readonly reason: RemotePushFailureReason };
+
 export interface DirectPushSendInput {
   readonly platform: RemotePushPlatform;
   /** The phone's APNs hex token or FCM registration token. */
@@ -71,6 +77,46 @@ export interface DirectPushSendInput {
 
 export interface DirectPushSender {
   readonly send: (input: DirectPushSendInput) => Promise<DirectPushSendOutcome>;
+  /** The same send, naming why a failure failed. */
+  readonly sendDetailed: (input: DirectPushSendInput) => Promise<DirectPushSendResult>;
+}
+
+const failed = (reason: RemotePushFailureReason): DirectPushSendResult => ({
+  outcome: "failed",
+  reason,
+});
+
+/** Apple's status and reason word, read as the one closed reason that tells the person what to fix. */
+function appleFailureReason(status: number, reason: string | undefined): RemotePushFailureReason {
+  if (status === 429 || reason === "TooManyRequests") return "platform-throttled";
+  // A development token sent to production answers 400 BadDeviceToken, the same as a damaged one.
+  if (reason === "BadDeviceToken") return "apns-wrong-environment";
+  if (
+    reason === "DeviceTokenNotForTopic" ||
+    reason === "TopicDisallowed" ||
+    reason === "BadTopic"
+  ) {
+    return "apns-wrong-topic";
+  }
+  if (
+    status === 403 &&
+    (reason === "InvalidProviderToken" ||
+      reason === "ExpiredProviderToken" ||
+      reason === "MissingProviderToken")
+  ) {
+    return "apns-key-refused";
+  }
+  return "platform-failed";
+}
+
+function googleFailureReason(
+  status: number,
+  errorStatus: string | undefined,
+): RemotePushFailureReason {
+  if (status === 429 || errorStatus === "QUOTA_EXCEEDED") return "platform-throttled";
+  if (errorStatus === "SENDER_ID_MISMATCH") return "fcm-sender-mismatch";
+  if (errorStatus === "THIRD_PARTY_AUTH_ERROR" || status === 401) return "fcm-auth-refused";
+  return "platform-failed";
 }
 
 export interface DirectPushSenderOptions {
@@ -205,11 +251,11 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     | { readonly accessToken: string; readonly expiresAt: number; readonly email: string }
     | undefined;
 
-  const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendOutcome> => {
+  const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.apple();
-    if (credential === undefined) return "unavailable";
+    if (credential === undefined) return { outcome: "unavailable" };
     // The token is a path segment: only what Apple issues (hexadecimal) may reach it.
-    if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return "destination-gone";
+    if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return { outcome: "destination-gone" };
     const now = options.now();
     if (
       appleToken === undefined ||
@@ -217,7 +263,7 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       now - appleToken.madeAt >= APNS_TOKEN_LIFETIME_MS
     ) {
       const jwt = appleProviderToken(credential, now);
-      if (jwt === undefined) return "failed";
+      if (jwt === undefined) return failed("apns-key-unreadable");
       appleToken = { jwt, madeAt: now, keyId: credential.keyId };
     }
     const origin =
@@ -233,14 +279,14 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       body: built.body,
       timeoutMs,
     });
-    if (answer === undefined) return "failed";
-    if (answer.status === 200) return "accepted";
+    if (answer === undefined) return failed("platform-unreachable");
+    if (answer.status === 200) return { outcome: "accepted" };
     if (answer.status === 403) appleToken = undefined;
     // Only 410 means the phone unregistered. APNs also answers 400 BadDeviceToken for a
     // development token sent to production; clearing the registration then would outlive
     // fixing the environment setting.
-    if (answer.status === 410) return "destination-gone";
-    return "failed";
+    if (answer.status === 410) return { outcome: "destination-gone" };
+    return failed(appleFailureReason(answer.status, answer.reason));
   };
 
   const googleAccessToken = async (credential: GoogleCredential): Promise<string | undefined> => {
@@ -293,11 +339,11 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     }
   };
 
-  const sendGoogle = async (input: DirectPushSendInput): Promise<DirectPushSendOutcome> => {
+  const sendGoogle = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.google();
-    if (credential === undefined) return "unavailable";
+    if (credential === undefined) return { outcome: "unavailable" };
     const accessToken = await googleAccessToken(credential);
-    if (accessToken === undefined) return "failed";
+    if (accessToken === undefined) return failed("fcm-token-refused");
     const body =
       input.message.type === "alert"
         ? buildFcmAlertBody(input.token, input.message.alert)
@@ -316,18 +362,36 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
           signal: AbortSignal.timeout(timeoutMs),
         },
       );
-      if (response.status === 200) return "accepted";
+      if (response.status === 200) return { outcome: "accepted" };
       if (response.status === 401) googleToken = undefined;
       // 404 is FCM's answer for a registration token that is no longer valid.
-      return response.status === 404 ? "destination-gone" : "failed";
+      if (response.status === 404) return { outcome: "destination-gone" };
+      return failed(googleFailureReason(response.status, await fcmErrorStatus(response)));
     } catch {
-      return "failed";
+      return failed("platform-unreachable");
     }
   };
 
+  const sendDetailed = (input: DirectPushSendInput) =>
+    input.platform === "ios" ? sendApple(input) : sendGoogle(input);
+
   return {
-    send: (input) => (input.platform === "ios" ? sendApple(input) : sendGoogle(input)),
+    send: async (input) => (await sendDetailed(input)).outcome,
+    sendDetailed,
   };
+}
+
+/** FCM's `error.status` word; nothing else of its answer is kept. */
+async function fcmErrorStatus(response: Response): Promise<string | undefined> {
+  try {
+    const parsed: unknown = await response.json();
+    if (typeof parsed !== "object" || parsed === null || !("error" in parsed)) return undefined;
+    const error = parsed.error;
+    if (typeof error !== "object" || error === null || !("status" in error)) return undefined;
+    return typeof error.status === "string" ? error.status : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A parsed credential file, or undefined when it is not one this code can sign with. */

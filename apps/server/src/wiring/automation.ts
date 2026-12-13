@@ -136,7 +136,10 @@ import { privateListenerDisplayName } from "../remote/privateListenerHostIdentit
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
 import { createHeldSecretValuesReader, type StoredSecretNamespace } from "../push/heldSecretValues";
-import { createPushSenderRouteHandler } from "../push/pushSenderRoutes";
+import {
+  createPushReceivingDevicesSlot,
+  createPushSenderRouteHandler,
+} from "../push/pushSenderRoutes";
 import { DIRECT_PUSH_CREDENTIAL_REFS, PushSenderService } from "../push/pushSenderService";
 import {
   makeCredentialBrokerClient,
@@ -433,10 +436,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushSender: pushSenderService,
     sender: directPushSender,
   });
+  const pushReceivingDevicesSlot = createPushReceivingDevicesSlot();
   const pushSenderRoutes = createPushSenderRouteHandler({
     desktopBridgeSecret: deps.options.desktopBridgeSecret,
     windowAuthorityStore,
     pushSender: pushSenderService,
+    receivingDevices: pushReceivingDevicesSlot.current,
   });
   // Where this host's hub grant ticks Push, checked v2 messages go to the hub
   // to send directly, and fall back to this host's own direct sender when the
@@ -2355,6 +2360,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushDeliveryTransport,
     pushNotificationTokenStore,
     pushSenderRoutes,
+    pushReceivingDevicesSlot,
     pushSenderService,
   };
 }

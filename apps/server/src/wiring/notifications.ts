@@ -3,11 +3,14 @@ import {
   decodeChatThreadId,
   decodeCodeThreadId,
   decodeWorkThreadId,
+  decodeHostPushReceivingDevicesV1,
   type LiveStatusRowState,
   type OctantMode,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { defaultShellSettings, enabledModes } from "@octant/domain";
+import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
+import { readLastPushDeliveryPerDevice } from "../persistence/pushDeliveryRecentProjection";
 import type { LiveStatusRowInput } from "@octant/domain/push-notification-policy";
 import { Effect } from "effect";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
@@ -33,6 +36,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushComputerLabel"
     | "pushDeliveryTransport"
     | "pushNotificationTokenStore"
+    | "pushReceivingDevicesSlot"
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "workThreadProjection"> & {
@@ -65,6 +69,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,
+    pushReceivingDevicesSlot,
     workThreadProjection,
   } = deps;
   return Effect.gen(function* () {
@@ -497,6 +502,59 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       uuid: randomUUID,
       hostActorId: OCTANT_LOCAL_ACTOR_ID,
       onError: (message) => console.error(`[thread-notifications] ${message}`),
+    });
+
+    // The desktop's list of receiving devices: each registration with the
+    // device's name and how its last notification ended. A paired device never
+    // lists the others; only a local window reaches this port.
+    pushReceivingDevicesSlot.bind({
+      list: () => {
+        const labels = new Map(
+          readDeviceRegistrations(persistence.connection).map((row) => [
+            row.device_id,
+            row.device_label,
+          ]),
+        );
+        const destinations = pushNotificationTokenStore.listDestinations();
+        const lasts = new Map<string, ReturnType<typeof readLastPushDeliveryPerDevice>[number]>();
+        for (const hostId of new Set(destinations.map((entry) => entry.hostId))) {
+          for (const last of readLastPushDeliveryPerDevice(persistence.connection, { hostId })) {
+            lasts.set(last.deviceId, last);
+          }
+        }
+        return decodeHostPushReceivingDevicesV1({
+          devices: destinations.map((entry) => {
+            const last = lasts.get(entry.deviceId);
+            return {
+              deviceId: entry.deviceId,
+              label: (labels.get(entry.deviceId) ?? "Paired device").slice(0, 120),
+              platform: entry.platform,
+              ...(last === undefined
+                ? {}
+                : {
+                    lastOutcome: last.outcome,
+                    ...(last.failureCategory === undefined
+                      ? {}
+                      : { lastFailureCategory: last.failureCategory }),
+                    lastAt: last.recordedAt,
+                  }),
+            };
+          }),
+        });
+      },
+      stop: (deviceId) => {
+        const entry = pushNotificationTokenStore
+          .listDestinations()
+          .find((candidate) => candidate.deviceId === deviceId);
+        if (entry === undefined) return { result: "already-cleared" };
+        return pushNotificationTokenStore.clear({
+          hostId: entry.hostId,
+          deviceId,
+          reason: "device-cleared",
+          now: new Date().toISOString(),
+        });
+      },
+      test: (deviceId) => threadNotifications.sendTest({ deviceId }),
     });
 
     const liveStatusNotifications = new LiveStatusDeliveryService({

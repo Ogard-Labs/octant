@@ -1038,6 +1038,19 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 8_192,
     maxResponseBytes: 4_096,
   },
+  // A test notification to the asking device's own registration. The device
+  // comes only from the authenticated principal; no body or query names one.
+  {
+    id: "remote-auth-push-token-test",
+    match: { kind: "exact", path: "/api/remote/auth/push-token/test" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 1_024,
+    maxResponseBytes: 1_024,
+  },
   // Recent push delivery receipts for the asking device (newest first, last 7
   // days, at most 100 entries). Host and device ids come only from the
   // authenticated principal; no query parameters are admitted.
