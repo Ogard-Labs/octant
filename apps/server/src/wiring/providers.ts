@@ -33,6 +33,7 @@ import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import { homedir, tmpdir } from "node:os";
+import { claudeChromeInstalled } from "../providers/claudeChrome";
 import {
   makeAccountSessionCarrier,
   type AccountSessionCarrier,
@@ -391,6 +392,7 @@ export interface ConfiguredProviderDriverOptions {
   /** Whether the host enforces Strict; read on Claude probes so Bedrock/custom routing works outside Strict. */
   readonly hostStrict?: () => boolean;
   readonly claudeInstances?: ReadonlyArray<ProviderInstance>;
+  readonly claudeChromeAvailable?: () => Promise<boolean>;
   readonly codexInstances?: ReadonlyArray<ProviderInstance>;
   readonly runtimeRegistry: ProviderRuntimeRegistry;
   /**
@@ -610,6 +612,9 @@ export function makeConfiguredProviderDriver(
             candidate.driverKind === "claude" &&
             candidate.configuration.artifactDelivery === true,
         ) === true,
+      ...(options.claudeChromeAvailable === undefined
+        ? {}
+        : { claudeChromeAvailable: options.claudeChromeAvailable }),
       claudeCodeMode: (instanceId) =>
         options.claudeInstances?.some(
           (candidate) =>
@@ -2737,6 +2742,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       toolEffects: deps.toolEffectLedger,
       runtimeTurnsPerTurn: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).runtimeTurnsPerTurn,
+      claudeChromeAvailable: async () =>
+        persistence.readShellSettings()?.settings.claudeChrome === true &&
+        claudeChromeInstalled(homedir(), process.platform),
       compactionShare: (keeper) => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return keeper === "octant"

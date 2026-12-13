@@ -340,6 +340,8 @@ export interface ClaudeOpenQueryInput {
    * 2.1.330 or later.
    */
   readonly codeMode?: true;
+  /** A local, opted-in launch with the native extension installed. */
+  readonly chrome?: true;
   /**
    * The configured CLI supports `onFailure: "block"` on `PreToolUse` hooks
    * (Claude Code 2.1.317 or later). Kept off for older CLIs that reject the
@@ -1112,6 +1114,7 @@ interface ClaudeAgentSdkInvocationOptions {
   readonly sessionId?: string;
   readonly persistSession?: false;
   readonly permissionMode: ClaudePermissionMode;
+  readonly extraArgs?: { readonly chrome: null } | { readonly "no-chrome": null };
   readonly allowDangerouslySkipPermissions?: true;
   readonly settings?: ClaudeFlagSettings;
   readonly settingSources: ReadonlyArray<ClaudeSettingSource>;
@@ -2099,6 +2102,10 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 : {}),
               ...(input.persistSession === false ? { persistSession: false as const } : {}),
               permissionMode: expectedMode,
+              // Do not inherit the local CLI's ambient Chrome preference.
+              ...(input.serverPlacement === undefined
+                ? { extraArgs: input.chrome === true ? { chrome: null } : { "no-chrome": null } }
+                : {}),
               ...(input.executionPolicy === "full-access"
                 ? { allowDangerouslySkipPermissions: true }
                 : {}),

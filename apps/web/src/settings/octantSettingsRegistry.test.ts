@@ -567,6 +567,8 @@ describe("octantSettingsRegistry", () => {
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
       "background-session-idle-limit",
+      "claude-cache-compaction",
+      "claude-in-chrome",
       "provider-own-telemetry",
       "provider-self-update",
       "provider-credential-pass-through",

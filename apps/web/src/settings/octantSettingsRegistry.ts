@@ -1047,6 +1047,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
         },
         {
+          id: settingId("claude-cache-compaction"),
+          label: "Compact Claude threads",
+          scope: "host",
+          keywords:
+            "claude prompt cache compaction expiry summarize cost schedule automation wake-up recurring",
+        },
+        {
+          id: settingId("claude-in-chrome"),
+          label: "Claude in Chrome",
+          scope: "host",
+          keywords: "claude chrome chromium browser extension edge brave arc",
+        },
+        {
           id: settingId("provider-own-telemetry"),
           label: "Let providers send their own telemetry",
           scope: "host",

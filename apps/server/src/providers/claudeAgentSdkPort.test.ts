@@ -3596,6 +3596,27 @@ describe("Claude running as itself", () => {
     projectCode: false,
   } as const;
 
+  test("requests Chrome explicitly only for eligible connections and overrides ambient defaults", async () => {
+    for (const chrome of [true, false]) {
+      const harness = makeHarness([safeRuntimeInitialization]);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const query = yield* harness.port.openQuery({
+              ...openInput,
+              ...(chrome ? { chrome: true as const } : {}),
+              nativeSetup: { ...ownSetup, toolServers: true },
+            });
+            yield* Stream.runCollect(query.messages);
+          }),
+        ),
+      );
+      expect(harness.invocation?.options.extraArgs).toEqual(
+        chrome ? { chrome: null } : { "no-chrome": null },
+      );
+    }
+  });
+
   test("reads no settings file, skill, or MCP server of the person's own until a session carries their setup", () => {
     expect(claudeNativeQueryOptions(undefined)).toEqual({
       settingSources: [],

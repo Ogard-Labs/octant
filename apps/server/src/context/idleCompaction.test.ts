@@ -25,6 +25,7 @@ type Fill = ReturnType<SessionCompactionService["windowFill"]>;
 function harness(input: {
   readonly fill?: Fill;
   readonly idleMinutes?: number | null;
+  readonly cacheEnabled?: () => boolean;
   readonly latest?: ContextCompactionRecord;
   readonly refusals?: ReadonlyArray<"turn-running" | "spend-ceiling-reached">;
 }) {
@@ -60,6 +61,7 @@ function harness(input: {
     },
     latestCompaction: () => input.latest,
     idleMinutes: () => (input.idleMinutes === undefined ? 30 : input.idleMinutes),
+    cacheEnabled: input.cacheEnabled ?? (() => false),
     clock: () => now,
   });
   return {
@@ -73,6 +75,80 @@ function harness(input: {
 }
 
 describe("compacting a thread that has gone quiet", () => {
+  it("compacts a warm cache once, near the estimated deadline, without setting an idle rule", () => {
+    const { idle, starts, at, fills } = harness({ idleMinutes: null, cacheEnabled: () => true });
+    idle.turnEnded({ subject, endedAt, windowId, cache: { providerInstanceId, minutes: 5 } });
+    at(2);
+    idle.pass();
+    expect(fills()).toBe(0);
+    at(3);
+    idle.pass();
+    at(4);
+    idle.pass();
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.slice(1)).toEqual([
+      "host-policy",
+      windowId,
+      { kind: "prompt-cache", reason: "expiry", minutes: 5 },
+    ]);
+  });
+
+  it("keeps the cache deadline without reviving an idle rule switched off during the spell", () => {
+    const rules = { idleMinutes: 30 as number | null, cacheEnabled: () => true };
+    const { idle, starts, at } = harness(rules);
+    idle.turnEnded({ subject, endedAt, windowId, cache: { providerInstanceId, minutes: 60 } });
+    rules.idleMinutes = null;
+    at(10);
+    idle.pass();
+    rules.idleMinutes = 5;
+    at(11);
+    idle.pass();
+    expect(starts).toHaveLength(0);
+    at(58);
+    idle.pass();
+    expect(starts[0]?.[3]).toEqual({ kind: "prompt-cache", reason: "expiry", minutes: 60 });
+  });
+
+  it("keeps the idle rule without reviving a cache deadline switched off during the spell", () => {
+    let enabled = true;
+    const { idle, starts, at } = harness({ idleMinutes: 90, cacheEnabled: () => enabled });
+    idle.turnEnded({ subject, endedAt, windowId, cache: { providerInstanceId, minutes: 60 } });
+    enabled = false;
+    at(10);
+    idle.pass();
+    enabled = true;
+    at(58);
+    idle.pass();
+    expect(starts).toHaveLength(0);
+    at(90);
+    idle.pass();
+    expect(starts[0]?.[3]).toEqual({ kind: "idle", idleMinutes: 90, thresholdMinutes: 90 });
+  });
+
+  it("skips a missed cache deadline, disabled rule or switched account and preserves the idle rule", () => {
+    for (const change of ["expired", "disabled", "provider"] as const) {
+      let enabled = true;
+      const { idle, starts, at } = harness({ idleMinutes: 90, cacheEnabled: () => enabled });
+      const account =
+        change === "provider"
+          ? decodeProviderInstanceId("81000000-0000-4000-8000-000000000002")
+          : providerInstanceId;
+      idle.turnEnded({
+        subject,
+        endedAt,
+        windowId,
+        cache: { providerInstanceId: account, minutes: 60 },
+      });
+      enabled = change !== "disabled";
+      at(change === "expired" ? 60 : 58);
+      idle.pass();
+      expect(starts).toHaveLength(0);
+      at(90);
+      idle.pass();
+      expect(starts[0]?.[3]).toEqual({ kind: "idle", idleMinutes: 90, thresholdMinutes: 90 });
+    }
+  });
+
   it("compacts once a thread is quiet past the set minutes, under its last turn's window", () => {
     const { idle, starts, at } = harness({});
     idle.turnEnded({ subject, endedAt, windowId });

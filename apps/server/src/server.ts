@@ -2477,6 +2477,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
       resolveThreadStrict,

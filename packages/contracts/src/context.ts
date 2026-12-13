@@ -808,6 +808,12 @@ export type AutoCompactLimitPercent = typeof AutoCompactLimitPercent.Type;
  */
 export const ContextCompactionCause = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("prompt-cache"),
+    reason: Schema.Literals(["expiry", "schedule"]),
+    /** An estimate from the account type, never a provider guarantee. */
+    minutes: Schema.Literals([5, 60]),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("window-fill"),
     /** How full the window was at the report that crossed the rule, 0 to 100. */
     filledPercent: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),

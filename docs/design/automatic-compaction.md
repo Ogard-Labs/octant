@@ -12,6 +12,37 @@ compaction is, who performs it, and its refusals
 ([Architecture: compacting a session on request](provider-sessions.md#compacting-a-session-on-request)).
 DESIGN.md owns the Settings controls.
 
+## Claude prompt cache
+
+Settings → Providers & Models → Claude Code → **Compact Claude threads**
+offers two rules, separately or together with **Both**. **Off** is the
+default. A compaction spends a model request. Neither rule changes the
+provider's own compaction settings.
+
+After a successful Claude turn reports a positive cache read or write, use the
+end of the turn to estimate a deadline of one hour for a subscription and five
+minutes for an API key or gateway. These are estimates. The runtime reports
+neither an exact expiry time nor whether another request will hit the cache.
+
+- **Before cache expiry** uses the quiet-thread sweep. It acts in the
+  final two minutes before the deadline. A sleeping computer that misses the
+  window leaves the thread alone. An independently configured idle rule still
+  applies.
+- **Between scheduled runs** acts as the turn settles when the next
+  timed continuation in this thread falls at or beyond the deadline. Look at
+  the earliest enabled same-thread scheduled run or pending timed wake-up.
+  Ignore event subscriptions, disabled schedules and runs in new threads.
+  A scheduled fresh session before the next continuation cancels the need
+  for this compaction.
+  Usage-limit and window-fill compactions take precedence.
+
+Both rules require at least 20,000 tokens, the same account and a session kept
+by the runtime. They share the quiet spell's compaction id, go through the same
+authority and spend checks as a requested compaction, preserve the originating
+Code window, and record the reason in the journal and timeline. An intervening
+compaction supersedes the cache attempt. The host never restarts missed
+cache timers or queues new user messages for these rules.
+
 ## 1. Requirements
 
 ### Sources

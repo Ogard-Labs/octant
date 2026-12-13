@@ -113,6 +113,7 @@ export interface ProviderDriverFactoryOptions {
    * launch. Absent leaves Code Mode off.
    */
   readonly claudeCodeMode?: (instanceId: ProviderInstanceId) => boolean;
+  readonly claudeChromeAvailable?: () => Promise<boolean>;
   /** The person's runtime-turn count from Settings, read each time Claude starts a turn itself. */
   readonly runtimeTurnsPerTurn?: () => number;
   /** The person's current own-memory switch for a Claude Code or Codex account. */
@@ -422,6 +423,9 @@ export function makeProviderDriver(
           ? {}
           : { artifactDelivery: () => readArtifactDelivery(instance.id) }),
         ...(readCodeMode === undefined ? {} : { codeMode: () => readCodeMode(instance.id) }),
+        ...(options.claudeChromeAvailable === undefined
+          ? {}
+          : { chromeAvailable: options.claudeChromeAvailable }),
         gitIdentity: readClaudeGitIdentity,
         instanceId: instance.id,
         binaryPath: instance.configuration.binaryPath,
