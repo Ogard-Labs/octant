@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { ProviderExecutionPolicy, ProviderToolDefinition } from "@octant/contracts";
 import { Effect } from "effect";
+import { openSqlite } from "../persistence/sqlitePort";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_STRICT_CHAT_REFUSAL,
@@ -140,6 +141,69 @@ describe("Pi process boundary", () => {
     expect(realpathSync(linked)).toBe(realpathSync(credentialPath));
     expect(readFileSync(join(anonymous, "agent.db"), "utf8")).toBe("anonymous");
   });
+
+  it.each(["linux", "win32"] as const)(
+    "keeps one SQLite account and its sidecars across Oh My Pi launches on %s",
+    async (platform) => {
+      const f = fixture();
+      const ownSetupPath = join(f.base, "personal");
+      mkdirSync(ownSetupPath);
+      const account = join(ownSetupPath, "agent.db");
+      const original = openSqlite(account);
+      original.exec("CREATE TABLE fixture(value INTEGER)");
+      original.close();
+      expect(existsSync(account + "-wal")).toBe(false);
+      const port = makePiConfinementLive({
+        platform,
+        ownSetupPath,
+        sandboxPath: f.bwrap,
+        temporaryDirectory: join(f.base, "runtime"),
+      });
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const scope = yield* Effect.scope;
+            const launch = yield* port.prepare({
+              processScope: scope,
+              binaryPath: f.binary,
+              root: f.root,
+              piHome: f.home,
+              sessionDirectory: join(f.home, "sessions"),
+              sessionId: "signed",
+              mode: "code",
+              executionPolicy: platform === "linux" ? "approval-gated" : "plan",
+              strict: platform === "linux",
+              ohMyPi: { supportedVersion: "19.5.1" },
+              environment: { PI_CODING_AGENT_DIR: f.home },
+            });
+            const selected = join(String(launch.environment.PI_CODING_AGENT_DIR), "agent.db");
+            if (platform === "win32") {
+              expect(selected).toBe(account);
+              expect(existsSync(join(f.home, "agent.db"))).toBe(false);
+            } else {
+              expect(realpathSync(selected)).toBe(account);
+              const mounts = launch.args.filter((_, i) => launch.args[i - 1] === "--bind");
+              expect(mounts).toEqual(
+                expect.arrayContaining([account, account + "-wal", account + "-shm"]),
+              );
+              expect(mounts).not.toContain(ownSetupPath);
+              const peer = openSqlite(account);
+              peer.exec("INSERT INTO fixture VALUES (1)");
+              peer.close();
+              expect(existsSync(account + "-wal")).toBe(true);
+              expect(existsSync(account + "-shm")).toBe(true);
+            }
+            expect(launch.args).toContain(join(f.home, "sessions"));
+          }),
+        ),
+      );
+      // After shutdown the last writer can remove the sidecars again.
+      const finalWriter = openSqlite(account);
+      finalWriter.close();
+      expect(existsSync(account + "-wal")).toBe(false);
+      expect(existsSync(account + "-shm")).toBe(false);
+    },
+  );
 
   it("gives a Pi process only the credentials its model provider reads", () => {
     const host = {

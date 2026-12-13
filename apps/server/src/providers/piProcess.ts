@@ -34,7 +34,8 @@ import type {
   ProviderFailure,
   ProviderToolDefinition,
 } from "@octant/contracts";
-import { Effect, type Scope } from "effect";
+import { Effect, Scope } from "effect";
+import { openReadOnlySqlite } from "../persistence/sqlitePort";
 import { versionAtLeast } from "./acpProcess";
 import { approvedHomeBinDirs } from "./discoveryService";
 import { makePiRpcClient, type PiRpcClient } from "./piRpcClient";
@@ -91,6 +92,8 @@ export interface PiLaunchSpec {
 
 export interface PiConfinementPort {
   readonly prepare: (input: {
+    /** Holds the SQLite sidecar lease until after the runtime exits. */
+    readonly processScope?: Scope.Scope;
     /** The launch's own egress proxy below Full access; absent keeps open network. */
     readonly network?: ProviderRuntimeProxiedNetwork;
     /** The folder through which Pi's own `ssh` reaches the Project's registered servers. */
@@ -875,6 +878,34 @@ function loopbackBridgeRule(
   return `(allow network-outbound (remote ip "localhost:${port}"))`;
 }
 
+// Bubblewrap can bind existing files only. A read-only SQLite connection
+// opens the shared WAL and its index before the binds are built, then keeps
+// peers from removing them while the runtime is using those same inodes.
+// No transaction stays open and the rest of the profile stays private.
+function holdOhMyPiWal(path: string, scope: Scope.Scope | undefined) {
+  const unavailable = () =>
+    failure(
+      "invalid-configuration",
+      "Oh My Pi could not open its account database for this session.",
+    );
+  return Effect.gen(function* () {
+    if (!scope) return yield* Effect.fail(unavailable());
+    const db = yield* Effect.acquireRelease(
+      Effect.try({ try: () => openReadOnlySqlite(path), catch: unavailable }),
+      (opened) => Effect.sync(() => opened.close()),
+    ).pipe(Effect.provideService(Scope.Scope, scope));
+    yield* Effect.try({
+      try: () => {
+        db.all("PRAGMA schema_version");
+        for (const suffix of ["-wal", "-shm"]) {
+          if (!lstatSync(path + suffix).isFile()) throw new Error();
+        }
+      },
+      catch: unavailable,
+    });
+  });
+}
+
 function prepareProviderOwnedLink(piHome: string, sourcePath: string, fileName: string): void {
   const target = join(piHome, fileName);
   if (!existsSync(sourcePath)) return;
@@ -1052,12 +1083,17 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
         }
         // An unsigned-in OMP creates its own database. Keep it separate so
         // it never shadows the person's account after they sign in.
-        const ompHome =
-          omp && !piRunsOnOwnHome(input)
-            ? existsSync(credentialPath)
-              ? piHome
-              : yield* managedDirectory(join(piHome, "unlinked"), "Oh My Pi unsigned profile")
-            : undefined;
+        const managedOmp = omp && !piRunsOnOwnHome(input);
+        const signedIn = managedOmp && existsSync(credentialPath);
+        // On Windows a file link can leave SQLite with two WAL identities.
+        // Select the account's own directory directly. The session path and
+        // explicit extension and tool allowlists remain managed by Octant.
+        const windowsProfile = signedIn && platform === "win32";
+        let ompHome: string | undefined;
+        if (windowsProfile) ompHome = dirname(credentialPath);
+        else if (signedIn) ompHome = piHome;
+        else if (managedOmp)
+          ompHome = yield* managedDirectory(join(piHome, "unlinked"), "Oh My Pi unsigned profile");
         const own = piOwnSetup(input.mode, input.executionPolicy);
         const ownResources = own.resources ? readPiOwnResources(ownSetupPath) : NO_OWN_RESOURCES;
         const bridgePath = join(piHome, PI_BRIDGE_FILE_NAME);
@@ -1080,8 +1116,8 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
                   closeSync(descriptor);
                 }
               }
-              if (ompHome) {
-                prepareProviderOwnedLink(ompHome, credentialPath, "agent.db");
+              if (ompHome && !windowsProfile) {
+                if (signedIn) prepareProviderOwnedLink(ompHome, credentialPath, "agent.db");
                 prepareProviderOwnedLink(ompHome, modelsPath, "models.yml");
                 if (own.resources) {
                   prepareProviderOwnedLink(ompHome, join(ownSetupPath, "AGENTS.md"), "AGENTS.md");
@@ -1224,10 +1260,11 @@ export function makePiConfinementLive(options: PiConfinementOptions = {}): PiCon
         }
         // OMP stores its own account in SQLite. WAL and journal files live
         // beside the database after SQLite resolves the managed symlink.
-        const accountFiles =
-          omp && existsSync(credentialPath)
-            ? ["", "-wal", "-shm", "-journal"].map((suffix) => credentialPath + suffix)
-            : [];
+        if (signedIn && platform === "linux")
+          yield* holdOhMyPiWal(credentialPath, input.processScope);
+        const accountFiles = signedIn
+          ? ["", "-wal", "-shm", "-journal"].map((suffix) => credentialPath + suffix)
+          : [];
         const credentialPaths = [
           ...accountFiles,
           ...(!omp && existsSync(credentialPath) ? [credentialPath] : []),
@@ -1540,6 +1577,7 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
           // The release is read first: it decides how the launch selects tools.
           const launch = yield* confinement.prepare({
             ...input,
+            processScope: yield* Effect.scope,
             environment: baseEnvironment,
             version,
             ...(network === undefined ? {} : { network }),

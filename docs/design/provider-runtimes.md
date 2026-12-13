@@ -1334,6 +1334,14 @@ it demonstrates, marked unverified. The connection check reads the version,
 models and session state. Octant sends images only to models that advertise
 image input. A saved thread resumes with the same runtime, folder, mode and model.
 
+A signed-in launch shares the profile's SQLite database and its write-ahead
+log with the CLI. On Linux a read-only host connection keeps the log and its
+shared-memory index available throughout a confined launch. Only the database
+and its sidecars get write access in the personal profile. On Windows the
+runtime opens the original profile directory directly so SQLite uses one
+database path. The session directory and tool selection remain explicit.
+A managed launch before sign-in uses a separate account directory.
+
 The host registers the session's permitted Octant tools with
 `set_host_tools` on the existing standard input and output streams. The
 session confirms the exact host and built-in tool names with `get_state`.
