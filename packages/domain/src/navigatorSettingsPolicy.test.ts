@@ -11,6 +11,14 @@ describe("the settings Navigator may manage", () => {
     expect(Object.values(shown).every((value) => value !== undefined)).toBe(true);
   });
 
+  it("shows the settle rules beside the main switch, so a reset of one reaches the other", () => {
+    expect(isNavigatorManagedSetting("putAwayThreadsWhenDone")).toBe(true);
+    expect(isNavigatorManagedSetting("threadSettleRules")).toBe(true);
+    const shown = navigatorManagedSettings(defaultShellSettings());
+    expect(shown.putAwayThreadsWhenDone).toBe(true);
+    expect(shown.threadSettleRules).toBeNull();
+  });
+
   it("leaves out the removed Thread filter setting, which nothing reads, while its stored field stays", () => {
     expect(isNavigatorManagedSetting("sidebarSearchPresentation")).toBe(false);
     const shown = navigatorManagedSettings(defaultShellSettings());

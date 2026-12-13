@@ -19,6 +19,7 @@ export interface ThreadSnoozeLike {
 
 export interface ThreadRestLike {
   readonly completedAt?: string | undefined;
+  readonly settledBy?: string | undefined;
   readonly snooze?: ThreadSnoozeLike | undefined;
 }
 
@@ -221,8 +222,8 @@ export function finishedReportStillStands(input: {
  */
 export function restAfterReport<T extends ThreadRestLike>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> & Pick<Partial<T>, "snooze"> {
-  const { completedAt: _completedAt, snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "settledBy" | "snooze"> & Pick<Partial<T>, "snooze"> {
+  const { completedAt: _completedAt, settledBy: _settledBy, snooze, ...rest } = thread;
   return snooze === undefined || snooze.duringTurn === true ? rest : { ...rest, snooze };
 }
 
@@ -284,6 +285,129 @@ export function completedThreadArchiveDue(input: {
   const now = parseInstant(input.now);
   if (completedAt === undefined || now === undefined) return false;
   return completedAt + input.afterDays * MS_PER_DAY <= now;
+}
+
+/**
+ * Which events settle a thread on their own. Each default is one constant so
+ * the product can change it without touching a caller. A store saved before
+ * the rules existed keeps the three that always settled; the two pull-request
+ * rules that add behavior start off.
+ */
+export const DEFAULT_SETTLE_WHEN_MARKED_DONE = true;
+export const DEFAULT_SETTLE_WHEN_FINISHED_REPORT = true;
+export const DEFAULT_SETTLE_WHEN_PULL_REQUEST_MERGES = true;
+export const DEFAULT_SETTLE_WHEN_PULL_REQUEST_CLOSES_UNMERGED = false;
+export const DEFAULT_KEEP_WITH_OPEN_PULL_REQUEST = false;
+
+export interface EffectiveThreadSettleRules {
+  readonly markedDone: boolean;
+  readonly finishedReport: boolean;
+  readonly merge: boolean;
+  readonly closed: boolean;
+  /** A hold on the automatic settles that ignore the person's own act. */
+  readonly keepOpen: boolean;
+}
+
+/**
+ * The rules the host applies. The main switch off turns every rule off, so a
+ * person who turned automatic settling off before the rules existed keeps
+ * settling nothing; a rule the person never set takes its default.
+ */
+export function effectiveThreadSettleRules(settings: {
+  readonly putAwayThreadsWhenDone: boolean;
+  readonly threadSettleRules?:
+    | {
+        readonly whenMarkedDone?: boolean | undefined;
+        readonly whenFinishedReport?: boolean | undefined;
+        readonly whenPullRequestMerges?: boolean | undefined;
+        readonly whenPullRequestClosesUnmerged?: boolean | undefined;
+        readonly keepWithOpenPullRequest?: boolean | undefined;
+      }
+    | undefined;
+}): EffectiveThreadSettleRules {
+  if (!settings.putAwayThreadsWhenDone) {
+    return {
+      markedDone: false,
+      finishedReport: false,
+      merge: false,
+      closed: false,
+      keepOpen: false,
+    };
+  }
+  const rules = settings.threadSettleRules;
+  return {
+    markedDone: rules?.whenMarkedDone ?? DEFAULT_SETTLE_WHEN_MARKED_DONE,
+    finishedReport: rules?.whenFinishedReport ?? DEFAULT_SETTLE_WHEN_FINISHED_REPORT,
+    merge: rules?.whenPullRequestMerges ?? DEFAULT_SETTLE_WHEN_PULL_REQUEST_MERGES,
+    closed:
+      rules?.whenPullRequestClosesUnmerged ?? DEFAULT_SETTLE_WHEN_PULL_REQUEST_CLOSES_UNMERGED,
+    keepOpen: rules?.keepWithOpenPullRequest ?? DEFAULT_KEEP_WITH_OPEN_PULL_REQUEST,
+  };
+}
+
+/**
+ * Whether the host should settle a quiet thread now. Activity is a turn or a
+ * message the caller found, never the record's `updatedAt`: renames, pins,
+ * snoozes, pull-request link changes and follow-up dismissals all move that
+ * and would hold a thread open indefinitely. The person's own return
+ * (`unsettledAt`) restarts the window. A time that cannot be read is never
+ * due, so bad data cannot settle anything.
+ */
+export function inactiveSettleDue(input: {
+  readonly lifecycle: RestingThreadLifecycle;
+  readonly completedAt: string | undefined;
+  readonly snooze: ThreadSnoozeLike | undefined;
+  readonly pinned: boolean;
+  readonly autoSettle: "never" | undefined;
+  readonly lastActivityAt: string | undefined;
+  readonly unsettledAt: string | undefined;
+  readonly afterDays: number | null;
+  readonly now: string;
+}): boolean {
+  if (input.afterDays === null || input.lifecycle !== "active") return false;
+  if (input.completedAt !== undefined || input.snooze !== undefined) return false;
+  if (input.pinned || input.autoSettle === "never") return false;
+  const activity = input.lastActivityAt === undefined ? undefined : parseInstant(input.lastActivityAt);
+  if (activity === undefined) return false;
+  const returned = input.unsettledAt === undefined ? undefined : parseInstant(input.unsettledAt);
+  const now = parseInstant(input.now);
+  if (now === undefined) return false;
+  return Math.max(activity, returned ?? activity) + input.afterDays * MS_PER_DAY <= now;
+}
+
+/** What settled a thread, as the settled notice and the phone row say it. */
+export type ThreadSettledByLike =
+  | "person"
+  | "agent"
+  | "marked-done"
+  | "finished-report"
+  | "pull-request-merged"
+  | "pull-request-closed"
+  | "inactivity";
+
+/**
+ * The cause a settled thread names after its age ("Settled 2h ago · its pull
+ * request merged"). A person's own Settle names nothing: they know, and an
+ * older settle that recorded no cause reads the same.
+ */
+export function settledCauseText(settledBy: ThreadSettledByLike | undefined): string | undefined {
+  switch (settledBy) {
+    case undefined:
+    case "person":
+      return undefined;
+    case "agent":
+      return "an agent settled it";
+    case "marked-done":
+      return "you marked it Done";
+    case "finished-report":
+      return "its agent reported it finished";
+    case "pull-request-merged":
+      return "its pull request merged";
+    case "pull-request-closed":
+      return "its pull request closed without merging";
+    case "inactivity":
+      return "it had no recent activity";
+  }
 }
 
 export type SnoozePresetId = "hour" | "three-hours" | "evening" | "tomorrow" | "next-week";

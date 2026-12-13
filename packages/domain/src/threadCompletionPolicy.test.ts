@@ -14,6 +14,9 @@ import {
   threadWoke,
   finishedReportStillStands,
   holdsHostSettle,
+  effectiveThreadSettleRules,
+  settledCauseText,
+  inactiveSettleDue,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -305,5 +308,98 @@ describe("follow-up suggestions and the host's own settle", () => {
       }),
     ).toBe(false);
     expect(finishedReportStillStands({ ...standing, latestTurn: undefined })).toBe(false);
+  });
+});
+
+describe("settledCauseText", () => {
+  it("names the rule that settled a thread, and nothing for a person's own Settle", () => {
+    expect(settledCauseText("pull-request-merged")).toBe("its pull request merged");
+    expect(settledCauseText("finished-report")).toBe("its agent reported it finished");
+    expect(settledCauseText("person")).toBeUndefined();
+    expect(settledCauseText(undefined)).toBeUndefined();
+  });
+});
+
+describe("effectiveThreadSettleRules", () => {
+  it("settles on Mark done, a finished report and a merge for a store saved before the rules existed", () => {
+    expect(effectiveThreadSettleRules({ putAwayThreadsWhenDone: true })).toEqual({
+      markedDone: true,
+      finishedReport: true,
+      merge: true,
+      closed: false,
+      keepOpen: false,
+    });
+  });
+
+  it("settles nothing automatically while the main switch is off, whatever the rules say", () => {
+    expect(
+      effectiveThreadSettleRules({
+        putAwayThreadsWhenDone: false,
+        threadSettleRules: { whenPullRequestMerges: true, whenPullRequestClosesUnmerged: true },
+      }),
+    ).toEqual({
+      markedDone: false,
+      finishedReport: false,
+      merge: false,
+      closed: false,
+      keepOpen: false,
+    });
+  });
+
+  it("lets one rule be turned off without changing the others", () => {
+    const rules = effectiveThreadSettleRules({
+      putAwayThreadsWhenDone: true,
+      threadSettleRules: { whenPullRequestMerges: false, keepWithOpenPullRequest: true },
+    });
+    expect(rules).toMatchObject({ markedDone: true, finishedReport: true, merge: false });
+    expect(rules.keepOpen).toBe(true);
+  });
+});
+
+describe("inactiveSettleDue", () => {
+  const quiet = {
+    lifecycle: "active",
+    completedAt: undefined,
+    snooze: undefined,
+    pinned: false,
+    autoSettle: undefined,
+    lastActivityAt: "2026-09-01T10:00:00.000Z",
+    unsettledAt: undefined,
+    afterDays: 7,
+    now,
+  } as const;
+
+  it("is due once the thread has been quiet for the whole window, and not before", () => {
+    expect(inactiveSettleDue({ ...quiet, now: "2026-09-08T10:00:00.000Z" })).toBe(true);
+    expect(inactiveSettleDue({ ...quiet, now: "2026-09-08T09:59:00.000Z" })).toBe(false);
+  });
+
+  it("is never due while the rule is off, or for a thread that is settled, snoozed, pinned or set to Never", () => {
+    const later = { ...quiet, now: "2026-10-01T00:00:00.000Z" } as const;
+    expect(inactiveSettleDue({ ...later, afterDays: null })).toBe(false);
+    expect(inactiveSettleDue({ ...later, completedAt: "2026-09-02T00:00:00.000Z" })).toBe(false);
+    expect(
+      inactiveSettleDue({
+        ...later,
+        snooze: { until: "2026-10-05T00:00:00.000Z", at: "2026-09-02T00:00:00.000Z" },
+      }),
+    ).toBe(false);
+    expect(inactiveSettleDue({ ...later, pinned: true })).toBe(false);
+    expect(inactiveSettleDue({ ...later, autoSettle: "never" })).toBe(false);
+    expect(inactiveSettleDue({ ...later, lifecycle: "archived" })).toBe(false);
+  });
+
+  it("counts a thread the person brought back from that moment, so Un-settle is not undone at once", () => {
+    const later = { ...quiet, now: "2026-10-01T00:00:00.000Z" } as const;
+    expect(inactiveSettleDue({ ...later, unsettledAt: "2026-09-30T00:00:00.000Z" })).toBe(false);
+    expect(inactiveSettleDue({ ...later, unsettledAt: "2026-09-20T00:00:00.000Z" })).toBe(true);
+  });
+
+  it("reads activity only from the turns and messages passed in, so a rename does not reset the clock", () => {
+    // Renames, pins, snoozes and pull-request link changes move `updatedAt`
+    // on the record; the rule never takes that value, only `lastActivityAt`.
+    expect(inactiveSettleDue({ ...quiet, now: "2026-09-08T10:00:00.000Z" })).toBe(true);
+    expect(inactiveSettleDue({ ...quiet, lastActivityAt: undefined })).toBe(false);
+    expect(inactiveSettleDue({ ...quiet, lastActivityAt: "not a time" })).toBe(false);
   });
 });

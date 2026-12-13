@@ -514,8 +514,8 @@ export const CodeThread = Schema.Struct({
    */
   markedDoneAt: Schema.optional(UtcTimestamp),
   /**
-   * Every merged pull request the host has already accounted for when it put
-   * this thread away, those still visible first, at most 32. A thread a person takes back
+   * Every merged (or, under the closed rule, closed) pull request the host has
+   * already accounted for when it put this thread away, those still visible first, at most 32. A thread a person takes back
    * out of the Put away shelf stays out until a pull request merges that is
    * not here, whatever its number and whichever cache still shows the older
    * ones. Absent until a merge put the thread away.
@@ -525,6 +525,8 @@ export const CodeThread = Schema.Struct({
       Schema.Struct({
         baseRepository: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
         number: Schema.Int.check(Schema.isGreaterThan(0)),
+        /** Absent means the pull request merged. */
+        outcome: Schema.optional(Schema.Literal("closed")),
       }),
     ).check(Schema.isMaxLength(32)),
   ),
@@ -1381,6 +1383,13 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("complete-code-thread"),
     ...CodeThreadCommandFields,
+    /** Set when an agent's organize action ran this Settle; absent means the person. */
+    settledBy: Schema.optional(Schema.Literal("agent")),
+  }) /** Choose whether the host may settle this thread on its own. `default` lifts Never. */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-auto-settle"),
+    ...CodeThreadCommandFields,
+    autoSettle: Schema.Literals(["default", "never"]),
   }) /** Brings a put-away thread back, and clears a person's Done mark. */,
   Schema.Struct({
     kind: Schema.Literal("reopen-code-thread"),

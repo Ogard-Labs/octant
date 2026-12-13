@@ -3026,3 +3026,22 @@ describe("home card activity preservation", () => {
     expect(replaceShellSettings(current, replacement).sidebarRowLayouts).toEqual(savedLayouts);
   });
 });
+
+describe("replacing the settle rules", () => {
+  it("keeps the stored rules when a client that does not know them replaces the settings", () => {
+    const current = {
+      ...defaultShellSettings(),
+      threadSettleRules: { whenPullRequestMerges: false },
+    };
+    const { threadSettleRules: _unknown, ...fromOlderClient } = current;
+    expect(replaceShellSettings(current, fromOlderClient).threadSettleRules).toEqual({
+      whenPullRequestMerges: false,
+    });
+    expect(
+      replaceShellSettings(current, {
+        ...fromOlderClient,
+        threadSettleRules: { whenPullRequestMerges: true },
+      }).threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: true });
+  });
+});

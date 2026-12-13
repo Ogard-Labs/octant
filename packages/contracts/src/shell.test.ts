@@ -277,6 +277,14 @@ describe("shell bootstrap contracts", () => {
     }
   });
 
+  it("reads a store saved before the settle rules as having none, so each takes its default", () => {
+    expect(decodeShellSettings(settings).threadSettleRules).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, threadSettleRules: { whenPullRequestMerges: false } })
+        .threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: false });
+  });
+
   it("keeps tool-call records for a store saved before the setting, until a person turns them off", () => {
     const { keepToolCallRecords: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).keepToolCallRecords).toBe(true);

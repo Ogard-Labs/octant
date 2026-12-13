@@ -807,6 +807,12 @@ export function replaceShellSettings(
     // silently reset pins the person made on a newer client.
     // The same holds for the Home board. Only an absent board keeps the
     // stored one: Reset writes null, and a Reset read as absent would do nothing.
+    // A stale renderer bundle decodes without the settle rules and posts the
+    // whole document back; dropping them would silently re-enable a merge
+    // settle the person turned off.
+    ...(replacement.threadSettleRules === undefined && current.threadSettleRules !== undefined
+      ? { threadSettleRules: current.threadSettleRules }
+      : {}),
     homeCards: {
       ...replacement.homeCards,
       ...(replacement.homeCards.activity !== undefined || current.homeCards.activity === undefined
