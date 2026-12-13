@@ -259,10 +259,11 @@ its own colour.
   mix in 4%, 7%, 10% and 10% strong ink respectively. Keep the choice check
   visible when another row has focus. Only the pointed-at or focused menu
   row gets a fill.
-- **Menus are frosted in a browser and dense on desktop.** Browser menus
+- **Menus are frosted in a browser and opaque on desktop.** Browser menus
   draw the popup at 90% in dark and 94% in light over a blur. Desktop menus
-  use 96% without blur, including under Glass. For text contrast, allow for
-  white behind a dark menu and black behind a light menu. Dialogs and the
+  use the opaque theme float without blur, including under Glass. This also
+  covers popovers, selects, comboboxes, typeaheads, the command palette and
+  the widget gallery. Dialogs and the
   Settings sheet stay opaque ([Translucency](../../DESIGN.md#translucency)).
   A float takes a backdrop filter only through `--octant-float-blur`
   (`bun run ui:check`). The pop shadow draws one outer hairline and the
