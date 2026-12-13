@@ -141,8 +141,8 @@ describe("FirstRunProviderStep", () => {
 
     expect(rows().slice(0, 4).map(reading)).toEqual([
       "Claude CodeReady",
-      "OpenCodeInstalled · off",
-      "PiInstalled · off",
+      "OpenCodeInstalled · offEnable",
+      "PiInstalled · offEnable",
       "Tool 3Not installed",
     ]);
     expect(screen.getByRole("switch", { name: "Enable Claude Code, Ready" })).toBeChecked();
@@ -150,6 +150,23 @@ describe("FirstRunProviderStep", () => {
       screen.getByRole("switch", { name: "Enable OpenCode, Installed · off" }),
     ).not.toBeChecked();
     expect(document.body.textContent).not.toMatch(/Disabled|Enabled|Turned off for this host/);
+  });
+
+  it("opens sign-in settings without enabling, installing, or changing another provider", async () => {
+    const readiness = summarizeFirstRunReadiness({
+      providerStatus: "ready",
+      instances: [instance],
+      observedByInstance: new Map([
+        [instanceId, { readiness: "unauthenticated" } as ProviderObservedState],
+      ]),
+      discovery: searchedThisMac,
+    });
+    const view = mount({ readiness, onSetProviderEnabled: vi.fn(), onInstallProviderCli: vi.fn() });
+    expect(screen.getByText("Sign-in required")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in via Settings for Ollama" }));
+    expect(view.onOpenProviderSettings).toHaveBeenCalledOnce();
+    expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
+    expect(view.onInstallProviderCli).not.toHaveBeenCalled();
   });
 
   it("offers Install on a Not installed Claude Code row and switches it on once installed", async () => {
@@ -254,7 +271,7 @@ describe("FirstRunProviderStep", () => {
   it("opens with one sentence and keeps what first run enables behind More", () => {
     mount();
 
-    expect(screen.getByText("You can change these connections in Settings.")).toBeVisible();
+    expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).not.toBeVisible();
     fireEvent.click(screen.getByText("More"));
 

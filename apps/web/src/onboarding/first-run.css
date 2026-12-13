@@ -129,7 +129,7 @@
 }
 
 .first-run__panel {
-  padding-block: var(--oct-space-8) var(--oct-space-4);
+  padding-block: var(--oct-space-8);
 }
 
 .first-run__step-header {
@@ -197,7 +197,8 @@
   }
 
   .first-run__rail-list {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
   }
 
   .first-run__rail-step {
@@ -465,8 +466,20 @@ button.first-run__fact-action {
   padding-inline: var(--oct-space-3);
 }
 
-.first-run__empty {
-  align-items: flex-start;
+.first-run__optional > summary {
+  min-height: 32px;
+  cursor: pointer;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.first-run__optional > .first-run__caveat {
+  margin-block: var(--oct-space-2) var(--oct-space-4);
+}
+
+.first-run__optional,
+.first-run__provider .setrow-hint {
+  overflow-wrap: anywhere;
 }
 
 .first-run__actions {

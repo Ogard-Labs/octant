@@ -1,3 +1,4 @@
+import { isApplePlatform } from "../platform";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
@@ -55,7 +56,7 @@ export type ComposerProjectEntry =
       readonly displayName: string;
       readonly rootPath: string;
     }
-  | { readonly kind: "unfiled" }
+  | { readonly kind: "unfiled"; readonly clearSelection?: boolean }
   | { readonly kind: "scratch-folder" }
   | { readonly kind: "add-folder" }
   /** A Code Project bound to a folder on one of the person's servers, listed with where it is. */
@@ -95,9 +96,11 @@ export interface ComposerProjectGithubSource {
 
 export interface ComposerProjectSelectorProps {
   readonly entries: ReadonlyArray<ComposerProjectEntry>;
+  readonly emphasize?: boolean;
   readonly selection?: ComposerProjectSelection;
   readonly onSelect: (entry: ComposerProjectEntry) => void;
   readonly onAddFolder: () => void;
+  readonly onOpenCodeSettings?: () => void;
   readonly github?: ComposerProjectGithubSource;
   readonly disabled?: boolean;
 }
@@ -161,7 +164,7 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
         }
         triggerClassName="composer-folder-selector__trigger composer-tray__item"
         triggerLabel={`Project: ${selectionLabel}`}
-        triggerVariant="ghost"
+        triggerVariant={props.emphasize ? "outline" : "ghost"}
         {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
       >
         <ProjectMenu {...props} close={() => setOpen(false)} />
@@ -338,6 +341,22 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
     <div
       className={`composer-folder-selector__body${view === "github" ? " composer-folder-selector__body--github" : ""}`}
       onKeyDown={(event) => {
+        if (event.target !== listboxRef.current && event.target !== searchRef.current) return;
+        const mod = isApplePlatform() ? event.metaKey : event.ctrlKey;
+        if (mod && !event.shiftKey) {
+          const entry =
+            event.altKey && event.key.toLowerCase() === "n"
+              ? actionEntries.find((row) => row.kind === "unfiled" || row.kind === "scratch-folder")
+              : !event.altKey && /^[1-9]$/.test(event.key)
+                ? [...savedEntries, ...serverEntries][Number(event.key) - 1]
+                : undefined;
+          if (entry !== undefined) {
+            event.preventDefault();
+            event.stopPropagation();
+            activate(entry);
+            return;
+          }
+        }
         listbox.handleKeyDown(event);
       }}
       ref={bodyRef}
@@ -576,7 +595,9 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                             </span>
                           ) : entry.kind === "unfiled" ? (
                             <span className="composer-folder-selector__option-path">
-                              Start an unfiled thread
+                              {entry.clearSelection
+                                ? "Clear the draft’s Project"
+                                : "Start an unfiled thread"}
                             </span>
                           ) : entry.kind === "scratch-folder" ? (
                             <span className="composer-folder-selector__option-path">
@@ -596,6 +617,19 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               </div>
             )}
           </OctantListbox>
+          {props.onOpenCodeSettings === undefined ? null : (
+            <OctantButton
+              onClick={() => {
+                close();
+                props.onOpenCodeSettings?.();
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Open Code settings
+            </OctantButton>
+          )}
         </>
       )}
     </div>

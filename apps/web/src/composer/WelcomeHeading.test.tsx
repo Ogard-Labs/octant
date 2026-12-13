@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { WelcomeHeading, WelcomeProjectPickerContext } from "./WelcomeHeading";
+import { WelcomeHeading } from "./WelcomeHeading";
 
 afterEach(cleanup);
 
@@ -44,19 +43,6 @@ describe("WelcomeHeading", () => {
     rerender(<WelcomeHeading projectName="Two" />);
     expect(screen.getByRole("heading")).toBe(heading);
     expect(heading).toHaveTextContent("What should we build in Two?");
-  });
-
-  it("makes the Project's name a picker of its own in a draft's question", async () => {
-    const user = userEvent.setup();
-    const pick = vi.fn();
-    render(
-      <WelcomeProjectPickerContext.Provider value={pick}>
-        <WelcomeHeading projectName="Octant" />
-      </WelcomeProjectPickerContext.Provider>,
-    );
-    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Start in another Project, now Octant" }));
-    expect(pick).toHaveBeenCalledOnce();
   });
 
   it("places the 36px Octant aperture emblem above the question", () => {

@@ -516,7 +516,8 @@ setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (its key, ⌘, in the Mac app, stands at the
 row's end; a browser has no such key and names none), Usage, Providers and
 Customize sidebar, then the destinations that wait in it, then Navigator,
-Archive, Zen desk and the tour. It opens beside the rail from the account face,
+Archive, Zen desk and a Help group with **Take the tour**. It opens beside the
+rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
@@ -2020,7 +2021,7 @@ request from the person.
 
 ## Guided tour
 
-A short tour points at the real controls, once, on the first start. A card
+A short tour points at the real controls. A card
 stands beside the control with a 2px ring in the accent around it (with a soft
 glow of the accent outside it, the spotlight), and nothing else on the page is
 dimmed. The card has one 1px hairline and the 16px floating corner, and a 20px
@@ -2060,8 +2061,11 @@ reduced motion, from the system or the setting, it does not fade.
 
 It is offered once, to an installation that starts fresh: while first-run setup
 is unanswered the window records that the tour is due, and once the host reports
-setup completed or skipped the tour opens as soon as the window is quiet. It
-waits, and does not give up, while a dialog or menu is open, Settings or Project
+setup completed the tour opens as soon as the window is quiet. **Skip setup**
+leaves the tour entirely optional, including after a mode change or relaunch.
+While the tour is due, an empty New thread foot line offers **Take the tour**
+beside Home. After completion the automatic offer waits while a dialog or menu
+is open, Settings or Project
 create is up, a What's new announcement is showing, Zen is active, or the Inbox
 counts anything that needs attention, and it closes if a dialog opens over it.
 A person who finished setup before the tour existed has no record and is never
@@ -2070,7 +2074,7 @@ the same renderer-local storage the host notices use for their dismissals (no ho
 setting, network call or count); a card whose code cannot load records nothing, so
 the offer returns on a later start. Where the storage cannot be read the offer may
 come back too, which is harmless. The account
-menu's "Take the tour" opens it again at any time, in any window with the
+menu's Help group offers "Take the tour" at any time, in any window with the
 sidebar showing, and records nothing else.
 
 ## Mode-specific utility chrome

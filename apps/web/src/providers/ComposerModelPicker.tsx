@@ -104,7 +104,6 @@ export interface ComposerModelPickerProps {
   readonly onShiftSelect?: (selection: ModelPickerSelection) => void;
   readonly alsoSelected?: ReadonlyArray<ModelPickerSelection>;
   readonly onOpenSettings?: () => void;
-  readonly setupVariant?: "default" | "secondary";
   /**
    * Empty `groups` can mean no instance is ready, or a Project policy hid
    * every ready one. Setup is only the first of those; pass true when ready
@@ -448,10 +447,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   chordTarget.current = NO_CHORD_TARGET;
 
   if (!pickerHasListedModel(props.groups) && !pickerHasBoundCurrent(props.groups)) {
-    const offerSetup =
-      props.onOpenSettings !== undefined &&
-      props.providersReady !== true &&
-      !pickerHasReadyInstance(props.groups);
+    const providerReady = props.providersReady === true || pickerHasReadyInstance(props.groups);
+    const offerSetup = props.onOpenSettings !== undefined && !providerReady;
     if (!offerSetup) {
       return (
         <div className="composer-model-picker composer-model-picker--empty">
@@ -464,7 +461,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             type="button"
             variant="bare"
           >
-            <span className="composer-model-picker__trigger-label">No provider ready</span>
+            <span className="composer-model-picker__trigger-label">
+              {providerReady ? "No models available" : "No provider ready"}
+            </span>
           </OctantButton>
         </div>
       );
@@ -473,7 +472,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       <div className="composer-model-picker composer-model-picker--empty">
         <OctantButton
           aria-label="Set up a provider"
-          variant={props.setupVariant ?? "default"}
+          variant="default"
           className="window-no-drag composer-model-picker__setup"
           disabled={controlsDisabled}
           onClick={props.onOpenSettings}

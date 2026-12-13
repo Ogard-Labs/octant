@@ -38,7 +38,7 @@ const OFFER_CHECK_MS = 400;
 
 /**
  * The first-start tour. It is offered once, after first-run setup has been
- * answered in this installation and nothing else needs the person; the menu
+ * completed in this installation and nothing else needs the person; the menu
  * opens it again any time. The offer is withheld, not skipped, while a dialog,
  * Settings or a waiting thread is up: it comes when the window is quiet.
  */
@@ -50,9 +50,8 @@ export const GuidedTour = memo(function GuidedTour(props: GuidedTourProps) {
     if (firstRunStatus === "pending") markGuidedTourDue();
   }, [firstRunStatus]);
 
-  const owed =
-    (firstRunStatus === "completed" || firstRunStatus === "skipped") &&
-    readGuidedTourRecord() === "due";
+  // Skip keeps the link on New thread, even across mode changes.
+  const owed = firstRunStatus === "completed" && readGuidedTourRecord() === "due";
   useEffect(() => {
     if (!owed || open || blocked || offerBlocked) return;
     const offer = () => {

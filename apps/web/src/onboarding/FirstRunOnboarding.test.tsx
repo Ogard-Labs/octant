@@ -205,6 +205,11 @@ describe("FirstRunOnboarding", () => {
     expect(helpers.current).not.toHaveBeenCalled();
     expect(memory.read).not.toHaveBeenCalled();
     await openHandoff(user);
+    expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
+    expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
+    await user.click(screen.getByText("Memory and optional capabilities"));
+    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
     expect(screen.queryByText(/^Step \d of \d$/)).toBeNull();
@@ -305,7 +310,7 @@ describe("FirstRunOnboarding", () => {
   });
 
   it("asks for a provider, a Project, and a model, and leaves profile and Navigator to Settings", async () => {
-    mount();
+    mount(readyHandoff());
 
     const dialog = screen.getByRole("dialog", { name: "Welcome to Octant" });
     const heading = screen.getByRole("heading", { name: "Welcome to Octant" });
@@ -326,7 +331,7 @@ describe("FirstRunOnboarding", () => {
 
   it("walks providers, then Project, then model with Continue and back again", async () => {
     const user = userEvent.setup();
-    mount();
+    mount(readyHandoff());
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
@@ -413,7 +418,7 @@ describe("FirstRunOnboarding", () => {
 
   it("records the model for the mode the first task starts in", async () => {
     const user = userEvent.setup();
-    const props = mount({ codeModelGroups: groupsFor([readyModel()]) });
+    const props = mount(readyHandoff());
 
     await user.click(railStep("Model"));
     await user.click(screen.getByRole("option", { name: /Llama Test/ }));
@@ -424,34 +429,36 @@ describe("FirstRunOnboarding", () => {
     });
   });
 
-  it("points back at providers instead of showing an empty picker", async () => {
+  it("offers a draft and skips an empty model step in both directions", async () => {
     const user = userEvent.setup();
     const props = mount();
-
-    await user.click(railStep("Model"));
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "No provider on this computer is ready, so there is nothing to choose from yet.",
-    );
-    expect(screen.queryByRole("note")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Open provider settings" }));
-    expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
-    // Sending the user elsewhere must not answer first run for them.
-    expect(props.controller.complete).not.toHaveBeenCalled();
+    expect(screen.getByText("Step 1 of 3")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
+    expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(railStep("Project")).toHaveAttribute("aria-current", "step");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Step 3 of 3")).toBeVisible();
+    expect(railStep("Mode")).toHaveAttribute("aria-current", "step");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(railStep("Project")).toHaveAttribute("aria-current", "step");
+    await user.click(screen.getByRole("button", { name: "Skip setup" }));
+    await waitFor(() => expect(props.controller.skip).toHaveBeenCalledOnce());
+    expect(props.onSelectModel).not.toHaveBeenCalled();
+    expect(props.onStartThread).not.toHaveBeenCalled();
   });
 
-  it("points back at providers when a reachable provider offered no models", async () => {
+  it("offers Model only while a provider can supply a model for this mode", async () => {
     const user = userEvent.setup();
-    mount({ codeModelGroups: groupsFor([]) });
-
+    const view = mount({ ...readyHandoff(), codeModelGroups: groupsFor([]) });
+    expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
+    view.rerender(readyHandoff());
     await user.click(railStep("Model"));
-
-    // The provider is enabled and answered, so it still gets a picker group.
-    // What decides this step is whether there is a model to choose.
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "No provider on this computer offered a model, so there is nothing to choose from yet.",
-    );
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("option", { name: /Llama Test/ })).toBeVisible();
+    view.rerender({ ...readyHandoff(), readiness: cleanReadiness() });
+    expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
+    expect(railStep("Project")).toHaveAttribute("aria-current", "step");
+    expect(view.onSelectModel).not.toHaveBeenCalled();
   });
 
   it("waits for a model choice to land before recording completion", async () => {
@@ -524,7 +531,7 @@ describe("FirstRunOnboarding", () => {
       .fn<FirstRunOnboardingProps["onSelectModel"]>()
       .mockResolvedValueOnce(false)
       .mockResolvedValue(true);
-    const props = mount({ codeModelGroups: groupsFor([readyModel()]), onSelectModel });
+    const props = mount({ ...readyHandoff(), onSelectModel });
 
     await user.click(railStep("Model"));
     await user.click(screen.getByRole("option", { name: /Llama Test/ }));
@@ -542,7 +549,7 @@ describe("FirstRunOnboarding", () => {
   it("says a refused answer was not kept, then lets the next press continue without it", async () => {
     const user = userEvent.setup();
     const props = mount({
-      codeModelGroups: groupsFor([readyModel()]),
+      ...readyHandoff(),
       onSelectModel: vi.fn(async () => false),
     });
 
@@ -942,7 +949,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Project" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
     await user.click(screen.getByRole("button", { name: "Model" }));
-    expect(screen.getByRole("heading", { name: "Pick a starting model" })).toBeVisible();
+    expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
     expect(props.controller.complete).not.toHaveBeenCalled();
     expect(props.onStartThread).not.toHaveBeenCalled();
   });
@@ -1010,6 +1017,8 @@ describe("FirstRunOnboarding", () => {
     render(
       <FirstRunOnboarding
         {...baseProps()}
+        {...readyHandoff()}
+        projects={[]}
         providerFolderScan={{ strict: false, scan, importFolders }}
       />,
     );
@@ -1084,26 +1093,10 @@ describe.each(HOSTS)("FirstRunOnboarding on a $hostPlatform host", (host) => {
     expect(railStep("Providers")).toHaveTextContent(`What ${host.computer} can actually reach.`);
   });
 
-  it("names the host's computer when no provider there is ready", async () => {
-    const user = userEvent.setup();
-    mountOnHost();
-
-    await user.click(railStep("Model"));
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      `No provider on ${host.computer} is ready, so there is nothing to choose from yet.`,
-    );
-    expect(screen.getByRole("status").textContent).not.toMatch(host.elsewhere);
-  });
-
-  it("names the host's computer when a provider there offered no model", async () => {
-    const user = userEvent.setup();
+  it("keeps the host named on the provider step when there is no model to choose", () => {
     mountOnHost({ codeModelGroups: groupsFor([]) });
-
-    await user.click(railStep("Model"));
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      `No provider on ${host.computer} offered a model, so there is nothing to choose from yet.`,
-    );
+    expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
+    expect(railStep("Providers")).toHaveTextContent(host.computer);
+    expect(railStep("Providers")).not.toHaveTextContent(host.elsewhere);
   });
 });

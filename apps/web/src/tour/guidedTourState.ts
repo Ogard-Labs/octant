@@ -43,7 +43,9 @@ function writeGuidedTourRecord(record: GuidedTourRecord): void {
 
 /** First-run setup is unanswered: the tour is owed once it is answered. */
 export function markGuidedTourDue(): void {
-  if (readGuidedTourRecord() === undefined) writeGuidedTourRecord("due");
+  if (readGuidedTourRecord() !== undefined) return;
+  writeGuidedTourRecord("due");
+  emit();
 }
 
 export function isGuidedTourOpen(): boolean {
@@ -56,6 +58,7 @@ export function isGuidedTourOpen(): boolean {
  */
 export function markGuidedTourSeen(): void {
   writeGuidedTourRecord("seen");
+  emit();
 }
 
 export function openGuidedTour(): void {

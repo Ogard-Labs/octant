@@ -17,6 +17,7 @@ import {
   NewTaskDraftScopeContext,
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
+import { modelPickerGroups } from "../visualCheck/fixtures";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
@@ -315,6 +316,7 @@ describe("DraftThreadWorkspace", () => {
     render(
       <DraftThreadWorkspace
         {...baseProps}
+        providerGroups={modelPickerGroups()}
         mode="code"
         projects={projects}
         projectId={codeProjectId}
@@ -495,7 +497,7 @@ describe("DraftThreadWorkspace", () => {
           projects={projects}
         />,
       );
-      expect(screen.getByRole("heading", { name: /^What should we build in .+\?$/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
       expect(screen.getByRole("textbox", { name: /message|prompt|describe/i })).toBeVisible();
       expect(screen.queryByRole("group", { name: "Quick actions" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Add a folder|Open terminal/ })).toBeNull();
@@ -509,6 +511,7 @@ describe("DraftThreadWorkspace", () => {
       <DraftThreadWorkspace
         {...baseProps}
         foot={{ needYou: 0, working: 0, onOpenHome: vi.fn() }}
+        providerGroups={modelPickerGroups()}
         mode="code"
         projectId={codeProjectId}
         projects={projects}
@@ -523,7 +526,8 @@ describe("DraftThreadWorkspace", () => {
       "new-thread-foot",
     ]);
     // The heading is the question alone: no quiet line under it.
-    expect(column[0]).toHaveTextContent(/^What should we build in Octant\?$/);
+    expect(column[0]).toHaveTextContent(/^What are we building today\?$/);
+    expect(column[0]?.querySelector("button")).toBeNull();
     expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(column[1]).toContainElement(
       screen.getByRole("group", { name: "Where the thread runs" }),
@@ -570,6 +574,9 @@ describe("DraftThreadWorkspace", () => {
           {...baseProps}
           foot={{ needYou: 2, working: 1, onOpenHome: vi.fn() }}
           mode={mode}
+          {...(mode === "code"
+            ? { projectId: codeProjectId, providerGroups: modelPickerGroups() }
+            : {})}
           projects={projects}
         />,
       );
@@ -591,7 +598,15 @@ describe("DraftThreadWorkspace", () => {
       );
     for (const mode of ["chat", "work", "code"] as const) {
       const drawn = render(
-        <DraftThreadWorkspace {...baseProps} foot={foot} mode={mode} projects={projects} />,
+        <DraftThreadWorkspace
+          {...baseProps}
+          foot={foot}
+          mode={mode}
+          projects={projects}
+          {...(mode === "code"
+            ? { projectId: codeProjectId, providerGroups: modelPickerGroups() }
+            : {})}
+        />,
       );
       const loaded = shape(drawn.container);
       const loadedScopeRow = scopeRow(drawn.container);
@@ -699,7 +714,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("asks in its Project, takes another from the question in place, and offers Environment alone", async () => {
+  it("switches Projects in the composer without changing the heading, words or Environment", async () => {
     const user = userEvent.setup();
     const site = {
       ...projects[0],
@@ -717,7 +732,7 @@ describe("DraftThreadWorkspace", () => {
         projects={[...projects, site]}
       />,
     );
-    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     const composer = screen.getByRole("textbox", { name: "First message" });
     await user.type(composer, "Half a thought");
 
@@ -735,12 +750,10 @@ describe("DraftThreadWorkspace", () => {
     expect(within(card).getByText("feature/test")).toBeVisible();
     expect(within(card).getByText("New worktree")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Start in another Project, now Octant" }));
-    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(screen.getByRole("button", { name: "Project: Octant" }));
+    const list = await screen.findByRole("listbox", { name: "Project options" });
     await user.click(within(list).getByRole("option", { name: /Site/ }));
-    expect(
-      await screen.findByRole("heading", { name: "What should we build in Site?" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Project: Site" })).toBeVisible();
     // The composer stayed: the same box, holding the same words.
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
@@ -767,7 +780,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
     first.unmount();
 
-    // A Project chosen from the question moves the window, and every pane in
+    // A Project chosen from the composer moves the window, and every pane in
     // it mounts again.
     const second = render(draft("00000000-0000-4000-8000-000000000114" as ProjectId, "Site"));
     expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
@@ -792,7 +805,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     expect(screen.getAllByText("my-repo").length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "What should we build in my-repo?" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     // A draft opened for a branch starts a worktree from it, and the Where chip says so.
     await user.click(screen.getByRole("button", { name: /^Where this thread works/ }));
     expect(screen.getByRole("button", { name: /^Start from/ })).toHaveTextContent("feature/test");
@@ -1149,39 +1162,65 @@ describe("DraftThreadWorkspace", () => {
     },
   );
 
-  it("offers folder setup and Code settings before an empty workspace can start work", async () => {
+  it("offers provider setup first, then one Project menu before showing Code prompts", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     const onAttachFolder = vi.fn();
     const onOpenCodeSettings = vi.fn();
-    const onEnsureDefaultProject = vi.fn(async () => undefined);
-    const onCreateThread = vi.fn();
-    render(
-      <DraftThreadWorkspace
-        {...baseProps}
-        mode="code"
-        projects={[]}
-        defaultFolder="/Users/ada/Octant"
-        onAttachFolder={onAttachFolder}
-        onOpenCodeSettings={onOpenCodeSettings}
-        onOpenSettings={onOpenSettings}
-        onEnsureDefaultProject={onEnsureDefaultProject}
-        onCreateThread={onCreateThread}
-      />,
-    );
-    const folder = screen.getByRole("button", { name: "Add a folder" });
+    const props = {
+      ...baseProps,
+      mode: "code" as const,
+      defaultFolder: "/Users/ada/Octant",
+      onAttachFolder,
+      onOpenCodeSettings,
+      onOpenSettings,
+      onEnsureDefaultProject: vi.fn(async () => undefined),
+      onCreateThread: vi.fn(),
+    };
+    const view = render(<DraftThreadWorkspace {...props} projects={[]} />);
     const provider = screen.getByRole("button", { name: "Set up a provider" });
-    expect(folder).toHaveAttribute("data-variant", "default");
-    expect(provider).toHaveAttribute("data-variant", "secondary");
+    expect(provider).toHaveAttribute("data-variant", "default");
+    expect(screen.getByRole("button", { name: "Project: Choose a Project" })).toHaveAttribute(
+      "data-variant",
+      "ghost",
+    );
+    expect(screen.queryByRole("button", { name: "Add a folder" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Suggested prompts" })).toBeNull();
+    await user.type(
+      screen.getByRole("textbox", { name: "First message" }),
+      "Keep this draft{Enter}",
+    );
+    expect(screen.getByText(/Set up a provider before sending/)).toBeVisible();
+    expect(screen.queryByText(/Choose a Project first/)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep this draft");
     await user.click(provider);
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    await user.click(folder);
-    expect(onAttachFolder).toHaveBeenCalledOnce();
+
+    const groups = modelPickerGroups();
+    const hidden = groups.map((group) => ({ ...group, sections: [] }));
+    view.rerender(<DraftThreadWorkspace {...props} projects={[]} providerGroups={hidden} />);
+    expect(screen.getByText(/No model is available for Code/)).toBeVisible();
+    await user.clear(screen.getByRole("textbox", { name: "First message" }));
+    view.rerender(<DraftThreadWorkspace {...props} projects={[]} providerGroups={groups} />);
+    expect(screen.getByText(/Send starts a Code thread in its folder/)).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Suggested prompts" })).toBeNull();
+    const selector = screen.getByRole("button", { name: "Project: Choose a Project" });
+    expect(selector).toHaveAttribute("data-variant", "outline");
+    await user.click(selector);
+    expect(screen.getByText(/Code needs a Git repository/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Code settings" }));
     expect(onOpenCodeSettings).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Code needs a Git repository/)).toBeVisible();
-    expect(onEnsureDefaultProject).not.toHaveBeenCalled();
-    expect(onCreateThread).not.toHaveBeenCalled();
+    await user.click(selector);
+    await user.click(screen.getByRole("option", { name: "New Project from folder…" }));
+    expect(onAttachFolder).toHaveBeenCalledOnce();
+
+    view.rerender(<DraftThreadWorkspace {...props} projects={projects} providerGroups={groups} />);
+    await user.click(selector);
+    await user.click(screen.getByRole("option", { name: /Octant/ }));
+    expect(screen.getByRole("group", { name: "Suggested prompts" })).toBeVisible();
+    expect(screen.queryByText(/Send starts a Code thread in its folder/)).toBeNull();
+    expect(props.onEnsureDefaultProject).not.toHaveBeenCalled();
+    expect(props.onCreateThread).not.toHaveBeenCalled();
   });
 
   it("starts Code in the default folder once Code no longer needs a Git repository", async () => {
@@ -2170,9 +2209,7 @@ describe("Chat draft reasoning", () => {
     expect(onCreateThread.mock.calls[0]?.[1]).toBe(chatProjectId);
     expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
     expect(prompt).toHaveValue("");
-    expect(
-      screen.getByRole("heading", { name: "What should we build in Audit Chat?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: Audit Chat" })).toBeVisible();
     expect(await screen.findByText(/started\./)).toBeInTheDocument();
 
     // Normal Send still omits the stay callback so the window navigates to the thread.

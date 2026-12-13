@@ -29,13 +29,7 @@ import {
 } from "../providers/providerCliInstallRequests";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
-import {
-  buildFirstRunSteps,
-  FIRST_RUN_STEP_IDS,
-  nextFirstRunStep,
-  previousFirstRunStep,
-  type FirstRunStepId,
-} from "./firstRunStepModel";
+import { buildFirstRunSteps, FIRST_RUN_STEP_IDS, type FirstRunStepId } from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
 // The blocks this surface is built from — the section object, the group, the
 // row — are defined in this sheet, and it ships with Settings, a lazy route
@@ -122,7 +116,7 @@ export interface FirstRunOnboardingProps {
  * Octant's first-run surface.
  *
  * It exists to get a new user from a clean launch to a real task without a
- * hidden prerequisite. Four setup steps — providers, a Project folder, a
+ * hidden prerequisite. Up to four setup steps — providers, a Project folder, a
  * model, the mode new threads start in — then a readiness view that reports provider, Project, and a
  * mode-valid model separately, and one primary action, Start a thread, that
  * opens the new-thread composer in that Project. Every step can be walked past;
@@ -209,19 +203,30 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     ],
   );
 
+  // A rescan or a trip to Settings can withdraw the last usable model while
+  // its step is open. Return to the workspace choice without writing a default.
+  if (step === "model" && handoff.model === undefined) setStep("project");
+
   // The dialog is one scroller shared by every step, so a step opened after a
   // long one started scrolled past its own header.
   useEffect(() => {
     body.current?.scrollTo?.({ top: 0 });
   }, [step, handoffOpen]);
 
+  const selectedModel =
+    modeModel !== undefined &&
+    modeModel.providerInstanceId === handoff.model?.providerInstanceId &&
+    modeModel.modelId === handoff.model.modelId
+      ? modeModel
+      : undefined;
   const steps = buildFirstRunSteps({
     current: handoffOpen ? undefined : step,
     passed: passedSteps,
     hostPlatform,
     providersReady: props.readiness.overall === "ready",
     projectReady: handoff.project !== undefined,
-    modelChosen: modeModel !== undefined,
+    modelAvailable: handoff.model !== undefined,
+    modelChosen: selectedModel !== undefined,
     modeChosen: modeRecorded && !modeRefused,
   });
   const currentStepIndex = Math.max(
@@ -277,10 +282,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
   // The provider new tasks start with decides whether Auto applies: the one
   // chosen in the model step, else the first that offers a model.
-  const modeProviderId =
-    modeModel?.providerInstanceId ??
-    modeGroups.find((group) => group.sections.some((section) => section.models.length > 0))
-      ?.instance.id;
+  const modeProviderId = handoff.model?.providerInstanceId;
   const autoSupported =
     modeProviderId !== undefined && props.autoSupportedFor?.(modeProviderId) === true;
   const permissionMode: PermissionMode = chosenMode ?? (autoSupported ? "auto" : "ask-first");
@@ -363,19 +365,15 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       props.onOpenProviderSettings();
       return;
     }
-    if (target === "project") {
-      props.onCreateProject(mode);
-      return;
-    }
-    goTo("model");
+    props.onCreateProject(mode);
   }
 
   function leaveForProviderSettings() {
     openSetup("providers");
   }
 
-  const back = previousFirstRunStep(step);
-  const forward = nextFirstRunStep(step);
+  const back = steps[currentStepIndex - 1]?.id;
+  const forward = steps[currentStepIndex + 1]?.id;
 
   return (
     <OctantDialog
@@ -463,23 +461,23 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             </header>
           )}
           {handoffOpen ? (
-            <>
-              <FirstRunReadinessStep
-                handoff={handoff}
-                onSetup={openSetup}
-                updateChecks={
-                  props.onSetUpdateChecks === undefined
-                    ? undefined
-                    : {
-                        allowed: updateChecksAllowed,
-                        onChange: (allowed) => {
-                          setUpdateChecksAllowed(allowed);
-                          const write = props.onSetUpdateChecks;
-                          if (write !== undefined) track(write(allowed));
-                        },
-                      }
-                }
-              />
+            <FirstRunReadinessStep
+              resumeComputerUse={props.capabilities?.computerUse?.setupPending === true}
+              handoff={handoff}
+              onSetup={openSetup}
+              updateChecks={
+                props.onSetUpdateChecks === undefined
+                  ? undefined
+                  : {
+                      allowed: updateChecksAllowed,
+                      onChange: (allowed) => {
+                        setUpdateChecksAllowed(allowed);
+                        const write = props.onSetUpdateChecks;
+                        if (write !== undefined) track(write(allowed));
+                      },
+                    }
+              }
+            >
               {capabilitiesDismissed || props.capabilities === undefined ? null : (
                 <FirstTaskCapabilities
                   {...props.capabilities}
@@ -514,7 +512,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   }}
                 />
               )}
-            </>
+            </FirstRunReadinessStep>
           ) : null}
 
           {handoffOpen || step !== "providers" ? null : (
@@ -575,11 +573,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               onOpenProviderSettings={leaveForProviderSettings}
               onSelect={(selection) => track(props.onSelectModel(mode, selection))}
               unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."
-              {...(modeModel === undefined
+              {...(selectedModel === undefined
                 ? {}
                 : {
-                    selectedModelId: modeModel.modelId,
-                    selectedProviderInstanceId: modeModel.providerInstanceId,
+                    selectedModelId: selectedModel.modelId,
+                    selectedProviderInstanceId: selectedModel.providerInstanceId,
                   })}
             />
           )}

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { GuidedTour, type GuidedTourProps } from "./GuidedTour";
 import {
   GUIDED_TOUR_STORAGE_KEY,
@@ -76,11 +77,13 @@ describe("GuidedTour", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is offered once after first-run setup is answered, skipping a step whose control is not on screen", async () => {
+  it("waits until the window is free after setup completes and skips unavailable controls", async () => {
     const { rerender } = render(<Window blocked={false} firstRunStatus="pending" />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(globalThis.localStorage.getItem(GUIDED_TOUR_STORAGE_KEY)).toBe("due");
 
+    rerender(<Window blocked firstRunStatus="completed" />);
+    expect(isGuidedTourOpen()).toBe(false);
     rerender(<Window blocked={false} firstRunStatus="completed" />);
 
     await screen.findByRole("dialog");
@@ -144,16 +147,14 @@ describe("GuidedTour", () => {
     expect(readGuidedTourRecord()).toBeUndefined();
   });
 
-  it("waits while another surface needs the person", async () => {
-    globalThis.localStorage.setItem(GUIDED_TOUR_STORAGE_KEY, "due");
-    const { rerender } = render(<Window blocked firstRunStatus="skipped" />);
+  it("keeps the tour optional after Skip, including when another mode opens", async () => {
+    const { rerender } = render(<Window blocked firstRunStatus="pending" />);
+    rerender(<Window blocked firstRunStatus="skipped" />);
+    rerender(<Window blocked={false} firstRunStatus="skipped" withTools />);
     expect(isGuidedTourOpen()).toBe(false);
-    expect(readGuidedTourRecord()).toBe("due");
-
-    rerender(<Window blocked={false} firstRunStatus="skipped" />);
-    expect(
-      await screen.findByRole("dialog", { name: "Start work in a new thread" }),
-    ).toBeInTheDocument();
+    render(<NewThreadFoot needYou={0} working={0} onOpenHome={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Take the tour" }));
+    expect(await screen.findByRole("dialog", { name: "Start work in a new thread" })).toBeVisible();
   });
 
   it("moves with the arrow keys, closes on Escape and returns focus to where it was", async () => {
