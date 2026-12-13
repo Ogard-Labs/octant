@@ -110,11 +110,11 @@ describe("window glass", () => {
     for (const surface of ["ground-opaque", "panel-opaque", "sheet-page"]) {
       expect(shell).toContain(`--octant-${surface}: var(--octant-workspace-base);`);
     }
-    expect(shell).toContain(
-      "--octant-workspace-base: color-mix(in srgb, var(--octant-workspace) 94%, var(--oct-workspace-tint));",
-    );
-    expect(shell).toContain(
-      "--octant-workspace-base: color-mix(in srgb, var(--octant-workspace) 97.5%, var(--octant-text-strong));",
+    expect(read("styles.css")).toContain("--octant-workspace-base: #232322;");
+    expect(read("styles.css")).toContain("--octant-workspace-base: #f7f7f6;");
+    expect(shell).not.toContain("--oct-workspace-tint");
+    expect(read("styles/octant.css")).toMatch(
+      /--oct-composer-tint:[^;]*var\(--octant-workspace-base\)/,
     );
     expect(read("styles/dock.css")).toContain(
       "--workspace-tool-surface: var(--octant-workspace-base);",
@@ -765,21 +765,12 @@ describe("the ground behind a thread and Home", () => {
     const surface = flat(read("styles/surface.css"));
     expect(surface).not.toContain("dock-env-strip");
     expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
-    // It wears the in-page card's look (dock.css), not the float's shadow and
-    // frost, but takes the floats' fallbacks: the dense float under reduced
-    // transparency and increased contrast, and the system's own setting.
-    const components = flat(read("styles/components.css"));
-    expect(components).not.toMatch(
-      /\.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
+    // A panel stays opaque even when cards and menus switch materials.
+    expect(read("styles/dock.css")).toMatch(
+      /\.floating-environment \{[^}]*background: var\(--workspace-tool-surface\);/,
     );
-    // Every other list that names the thread's info panel as a float names
-    // the card after it: the three fallbacks (reduced transparency, increased
-    // contrast, the system's setting), the forced-colours edge, the strong
-    // border and the float's roles.
-    const lists = components.match(/\.thread-info__panel, /g) ?? [];
-    expect(lists.length).toBeGreaterThanOrEqual(7);
-    expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
-      lists.length - 1,
+    expect(flat(read("styles/components.css"))).not.toMatch(
+      /\.floating-environment, [^{]*\{[^}]*background: var\(--octant-float/,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
@@ -799,7 +790,7 @@ describe("the ground behind a thread and Home", () => {
       .split(/[{}]/)
       .filter((part) => part.includes(".floating-environment, "));
     const environments = (part: string) => count(part, /\.floating-environment, /g);
-    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(6);
+    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(3);
     expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
       [],
     );

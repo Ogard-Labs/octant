@@ -1864,7 +1864,12 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__bar,
-.settings-appearance-preview__activity {
+.settings-appearance-preview__bar > span:first-child,
+.settings-appearance-preview__request,
+.settings-appearance-preview__composer,
+.settings-appearance-preview__tabs,
+.settings-appearance-preview__tabs > span,
+.settings-appearance-preview__inspector > span {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
@@ -1872,20 +1877,42 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__bar {
+  flex-wrap: wrap;
   min-height: 42px;
-  padding: 0 var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
   color: var(--oct-fg);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-.settings-appearance-preview__bar > span {
-  margin-inline-start: auto;
-  color: var(--oct-meta);
+.settings-appearance-preview__bar > span:first-child {
+  margin-inline-end: auto;
 }
 
+.settings-appearance-preview__bar .settings-view__slider-field {
+  width: min(160px, 100%);
+}
+
+/* Keep the sample's aliases local. Inherited aliases have already resolved in
+   the window's mode, which can be the opposite of the one being previewed. */
 .settings-appearance-preview__body {
+  --oct-meta: var(--oct-muted);
+  --oct-wash-selected: var(--workspace-tool-selected);
+  --oct-hairline: color-mix(in srgb, var(--oct-fg-strong) 12%, transparent);
   display: grid;
-  grid-template-columns: min(40%, 296px) minmax(0, 1fr);
+  grid-template-columns: 28% minmax(0, 1fr) 28%;
+  color: var(--oct-fg);
+  background: var(--octant-workspace-base);
+  overflow-wrap: anywhere;
+}
+
+.settings-appearance-preview__body[data-material="glass"] {
+  --preview-coat: color-mix(in srgb, var(--octant-workspace) var(--preview-ground), transparent);
+  background: linear-gradient(var(--preview-coat), var(--preview-coat)), var(--preview-wallpaper);
+}
+
+.settings-appearance-preview__body[data-material="glass"]
+  .settings-appearance-preview__conversation {
+  background: color-mix(in srgb, var(--octant-workspace) var(--preview-sheet), transparent);
 }
 
 .settings-appearance-preview__threads {
@@ -1893,17 +1920,16 @@ textarea.settings-view__text-input {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 2px;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  background: var(--octant-sidebar-opaque);
+  padding: var(--oct-space-2);
   border-inline-end: 1px solid var(--oct-hairline);
 }
 
 .settings-appearance-preview__conversation {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: var(--oct-space-5);
-  padding: var(--oct-space-6) clamp(16px, 4cqi, 32px);
-  background: var(--octant-surface-canvas);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-4);
 }
 
 .settings-appearance-preview__prose {
@@ -1916,22 +1942,97 @@ textarea.settings-view__text-input {
   overflow-wrap: anywhere;
 }
 
-.settings-appearance-preview__activity {
-  color: var(--oct-meta);
+.settings-appearance-preview__request,
+.settings-appearance-preview__composer {
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
-@container (max-width: 540px) {
+.settings-appearance-preview__request {
+  margin-top: var(--oct-space-1);
+  background: var(--octant-decision-surface, var(--octant-card));
+}
+
+.settings-appearance-preview__composer {
+  flex-wrap: wrap;
+  color: var(--oct-muted);
+  background: var(--oct-composer-tint);
+}
+
+.settings-appearance-preview__body[data-material="glass"] .settings-appearance-preview__composer {
+  background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
+}
+
+.settings-appearance-preview__composer > svg {
+  margin-inline-start: auto;
+  color: var(--oct-fg);
+}
+
+.settings-appearance-preview__inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  border-inline-start: 1px solid var(--oct-hairline);
+  background: var(--octant-workspace-base);
+}
+
+.settings-appearance-preview__inspector > span {
+  margin-inline: var(--oct-space-3);
+}
+
+.settings-appearance-preview__tabs {
+  flex-wrap: wrap;
+  padding: var(--oct-space-1);
+  border-bottom: 1px solid var(--oct-hairline);
+  color: var(--oct-meta);
+  background: var(--octant-workspace-base);
+}
+
+.settings-appearance-preview__tabs > span {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  background: var(--workspace-tool-selected);
+}
+
+.settings-appearance-preview__tabs svg {
+  color: var(--oct-accent-fg);
+}
+
+@container (max-width: 680px) {
   .settings-appearance-preview__body {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(184px, 35%);
   }
 
   .settings-appearance-preview__threads {
+    grid-column: 1 / -1;
     border-inline-end: 0;
     border-bottom: 1px solid var(--oct-hairline);
   }
 
   .settings-appearance-preview__threads > :not([data-active="true"]) {
     display: none;
+  }
+}
+
+@container (max-width: 460px) {
+  .settings-appearance-preview__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-appearance-preview__inspector {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--oct-space-2);
+    border-inline-start: 0;
+    border-top: 1px solid var(--oct-hairline);
+    padding-bottom: var(--oct-space-2);
+  }
+
+  .settings-appearance-preview__tabs {
+    grid-column: 1 / -1;
   }
 }
 
@@ -2018,16 +2119,21 @@ textarea.settings-view__text-input {
 /* Miniature wallpaper behind the preview window is fixed so the translucency
    difference between Off, Sidebar, and Window is legible in every theme. */
 /* ui-style-exception: fixed-scheme */
+.settings-appearance-preview__body[data-material="glass"],
 .settings-transparency__desktop {
-  display: block;
-  height: 88px;
-  padding: 8px;
-  background:
+  --preview-wallpaper:
     radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
     radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
     radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
     radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
     linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
+}
+
+.settings-transparency__desktop {
+  display: block;
+  height: 88px;
+  padding: var(--oct-space-2);
+  background: var(--preview-wallpaper);
 }
 
 .settings-transparency__window {
@@ -4374,6 +4480,19 @@ html[data-octant-increased-contrast="true"]
   border-radius: var(--oct-radius-sm);
   background: var(--settings-seed-swatch);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 22%, transparent);
+}
+
+.settings-color-seed__sample {
+  display: inline-flex;
+  gap: var(--oct-space-1);
+  align-items: center;
+  margin-inline-start: var(--oct-space-2);
+}
+
+.settings-color-seed__sample > span {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  outline: 1px solid var(--oct-hairline);
 }
 
 .settings-color-seed__input {

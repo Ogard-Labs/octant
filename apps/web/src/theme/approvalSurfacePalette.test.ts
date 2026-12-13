@@ -24,7 +24,6 @@ describe("approvalSurfacePalette", () => {
       approvalSurfacePalette({
         mode: "dark",
         tokens: { "text-primary": "#f0f0f0" },
-        droppedOverrides: [],
       }),
     ).toBeUndefined();
   });

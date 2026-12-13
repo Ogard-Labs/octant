@@ -103,7 +103,7 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
         // The title truncating is the handle giving way, which comes before
         // this: the menu drops its word only while the lead's content still
         // overflows it, so the controls after it would cross the pane's edge,
-        // or once the title is cut under its six characters. At 900 wide with
+        // or once the title is cut under its ten characters. At 900 wide with
         // the sidebar hidden nothing overflowed, and the title drew 4px of
         // itself beside a menu that still had its word.
         else if (

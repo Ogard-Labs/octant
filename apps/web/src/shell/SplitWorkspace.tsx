@@ -82,6 +82,7 @@ import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 
@@ -971,14 +972,14 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                                 /
                               </span>
                             )}
-                            <span
-                              className="oct-nav-name workspace-pane__title"
-                              title={
-                                projectName === undefined ? title : `${projectName} / ${title}`
+                            <OctantTooltip
+                              label={
+                                projectName === undefined ? title : [projectName, title].join(" / ")
                               }
+                              side="bottom"
                             >
-                              {title}
-                            </span>
+                              <span className="oct-nav-name workspace-pane__title">{title}</span>
+                            </OctantTooltip>
                           </>
                         )}
                         {projectViews}

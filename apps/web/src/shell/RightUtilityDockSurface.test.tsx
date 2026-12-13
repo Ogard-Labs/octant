@@ -364,6 +364,10 @@ describe("the side panel", () => {
     await chooseFromMenu(user, "Review", "Open to the side");
     const terminal = screen.getByRole("region", { name: "Terminal" });
     const review = screen.getByRole("region", { name: "Review" });
+    expect(within(terminal).getByText("Terminal")).toBeVisible();
+    expect(within(review).getByText("Review")).toBeVisible();
+    expect(review).toHaveAttribute("data-focused", "true");
+    expect(terminal).not.toHaveAttribute("data-focused");
     expect(within(terminal).getByText("Live terminal")).toBeVisible();
     expect(within(review).getByText("Live review")).toBeVisible();
     // The tab in front keeps its side; the other side is the tab chosen.
@@ -645,10 +649,10 @@ describe("the Environment card", () => {
     expect(screen.getByText("Live files")).toBeVisible();
   });
 
-  it("draws the card as the in-page card wherever it stands: its fill, corner and one hairline edge, with no float shadow or frost", () => {
+  it("keeps the inspector on the opaque workspace surface with one quiet edge", () => {
     const card =
       dockStylesheet.match(/\n\.floating-environment \{([^}]*background[^}]*)\}/)?.[1] ?? "";
-    expect(card).toMatch(/background:\s*var\(--octant-float-glass\)/);
+    expect(card).toMatch(/background:\s*var\(--workspace-tool-surface\)/);
     expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
     expect(card).toMatch(/box-shadow:\s*none/);
     expect(card).toMatch(/backdrop-filter:\s*none/);
@@ -715,11 +719,11 @@ describe("the side panel's stylesheet", () => {
     expect(dockStylesheet).not.toContain("--octant-window-chrome-reserved-width");
   });
 
-  it("gives a pane no bar when its tool has nothing to put there", () => {
+  it("hides an empty bar only for a single tool", () => {
     expect(
       ruleBody(
         dockStylesheet,
-        ".dock-tile__bar:not([data-has-controls]):has(> .dock-tile__lead > .dock-tile__lead-slot:empty)",
+        ".dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty)",
       ),
     ).toMatch(/display:\s*none/);
   });
@@ -753,7 +757,7 @@ describe("the side panel's stylesheet", () => {
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+216px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toContain("max-width: 216px;");
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*88px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-pane-header-h);");
+    expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-workspace-tab-h);");
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
     expect(sidePanelTab).toContain("width: 216px;");
     expect(

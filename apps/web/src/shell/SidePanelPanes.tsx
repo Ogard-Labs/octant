@@ -15,6 +15,7 @@ import {
   setNativeSurfaceResizeGuard,
   signalNativeSurfaceLayoutChange,
 } from "../browser/useNativeBrowserSurface";
+import { DockToolIcon } from "./dockToolIcons";
 import { DockBarRow, useFoldedControls } from "./DockBarRow";
 import { DockBarContext, FocusedDockToolContext, useDockBarSlot } from "./dockBarControls";
 import { MIN_DOCK_SPLIT_SHARE } from "./rightUtilityDockSelection";
@@ -127,6 +128,7 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
           return (
             <SidePanelPane
               content={content}
+              split={split}
               focused={tabId === props.focusedTabId}
               leading={stacked || start === 0}
               top={!stacked || start === 0}
@@ -172,6 +174,7 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
 function SidePanelPane(props: {
   readonly content: SidePanelPaneContent;
   readonly focused: boolean;
+  readonly split: boolean;
   /** The pane stands on the panel's leading edge, whose line the panel draws. */
   readonly leading: boolean;
   /** The pane stands right under the panel's bar, whose rule the bar draws. */
@@ -260,9 +263,8 @@ function SidePanelPane(props: {
       style={props.style}
       tabIndex={-1}
     >
-      {/* The tool's own bar under the tab: its tabs (Files' open files) lead
-          and its own controls follow. The tab names the tool, so the bar
-          does not; with nothing to hold it takes no room. */}
+      {/* In a split the strip alone cannot identify which side receives
+          tool commands. A single surface is already named by its tab. */}
       <div
         className="dock-tile__bar"
         data-fold={folded}
@@ -270,6 +272,14 @@ function SidePanelPane(props: {
         ref={bar}
       >
         <div className="dock-tile__lead">
+          {props.split ? (
+            <span className="dock-tile__identity" aria-hidden="true">
+              <DockToolIcon surface={content.surface} />
+              <span className="dock-tile__name" title={content.label}>
+                {content.label}
+              </span>
+            </span>
+          ) : null}
           <div className="dock-tile__lead-slot" ref={leadRef} />
         </div>
         <DockBarRow fold={folded} items={shownItems} toolLabel={content.label} />

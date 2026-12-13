@@ -74,6 +74,10 @@
   background: var(--context-window-tone);
 }
 
+:root[data-octant-style="mono"] .environment-context__meter > span:not([data-tone]) {
+  background: var(--octant-text-secondary);
+}
+
 :root[data-octant-style="colour"] .environment-context__meter > span:not([data-tone]) {
   background: var(--oct-accent-fg);
 }

@@ -21,7 +21,7 @@
   grid-template-columns: calc(
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width)
     ) minmax(0, 1fr);
-  grid-template-rows: 34px minmax(0, 1fr);
+  grid-template-rows: var(--oct-window-row-h) minmax(0, 1fr);
   overflow: hidden;
   position: relative;
   /* The window is one ground with one sheet on it. The ground is painted here,
@@ -34,24 +34,6 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-}
-
-/* The rail, reading pane and tools share one neutral. Keep the hue of the
-   selected theme and separate columns with their hairlines. */
-:root {
-  --octant-workspace-base: color-mix(
-    in srgb,
-    var(--octant-workspace) 94%,
-    var(--oct-workspace-tint)
-  );
-}
-
-:root[data-octant-theme-mode="light"] {
-  --octant-workspace-base: color-mix(
-    in srgb,
-    var(--octant-workspace) 97.5%,
-    var(--octant-text-strong)
-  );
 }
 
 :root[data-octant-increased-contrast="true"] {
@@ -397,10 +379,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    Archive), which take z-index 5 from a positioned parent that is not a stacking
    context. Pointer clicks on the dock and bottom-panel toggles then landed on
    the reader, so the one documented way back out of a reader was keyboard-only.
-   The box is the headers' own, the inset down and one header tall, so its
-   controls centre on AppKit's default hiddenInset lights; a further downward
-   shift was once compensating for a custom trafficLightPosition that enlarged
-   the native overlay and ate the whole row. */
+   Match the pane headers without moving native controls. */
 .shell-frame > .window-chrome {
   position: relative;
   top: var(--octant-panel-gap-top, 0px);

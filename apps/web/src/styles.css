@@ -33,6 +33,9 @@
   --octant-border-strong: #43434a;
   --octant-app-background: #0e0e0f;
   --octant-workspace: #121214;
+  --octant-workspace-base: #232322;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97.5%, #ffffff);
+  --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
   --octant-surface: #121214;
   --octant-surface-canvas: #121214;
   --octant-chrome: #0e0e0f;
@@ -51,10 +54,9 @@
   --octant-surface-selected: #242429;
   --octant-surface-raised: #1b1b1e;
   --octant-surface-inset: #080809;
-  /* Deeper obsidian surface for embedded developer instruments (Terminal,
-     Browser stage, Device stage) so tools stand apart from the reading canvas. */
+  /* The terminal gutter and the terminal cells use the same resolved ground. */
   --octant-instrument-well: #080808;
-  --octant-terminal-well: #080808;
+  --octant-terminal-well: var(--octant-workspace);
   /* Derived roles the theme engine does not persist. A soft hairline is the
      border mixed toward the surface it sits on; a card is the workspace in
      light (white on the grey well) and the floating step in dark, where a
@@ -195,6 +197,9 @@ html[data-octant-theme-mode="light"] {
   --octant-sidebar: #f8f8f7;
   --octant-sidebar-opaque: #f8f8f7;
   --octant-workspace: #ffffff;
+  --octant-workspace-base: #f7f7f6;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 40%, #ffffff);
+  --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 24%, #ffffff);
   --octant-surface: #ffffff;
   --octant-surface-canvas: #ffffff;
   --octant-floating: #fcfcfb;
@@ -240,7 +245,6 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-pink: #b3356e;
   --octant-surface-inset: #f2f2f1;
   --octant-instrument-well: var(--octant-surface-inset);
-  --octant-terminal-well: var(--octant-workspace);
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
@@ -251,7 +255,6 @@ html[data-octant-theme-mode="light"] {
   --octant-float-hover: var(--octant-control-hover);
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
-  --octant-float-meta: var(--octant-text-muted);
   --octant-ask-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
@@ -1860,7 +1863,7 @@ html[data-octant-native-host="true"]
 
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. It names the pane, so
-   it goes last: it keeps about six characters with its ellipsis, less only
+   it goes last: it keeps about ten characters with its ellipsis, less only
    where the handle itself is narrower. With no floor it gave way to nothing
    first, and at 760 wide the squeezed handle showed the environment mark and
    no title at all. What follows it then overflows the handle and is hidden
@@ -1869,7 +1872,7 @@ html[data-octant-native-host="true"]
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: min(6ch, 100%);
+  min-width: min(10ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1947,21 +1950,27 @@ html[data-octant-native-host="true"]
   container-type: inline-size;
 }
 
-/* A header too narrow for its end controls draws fewer of them, never a
-   clipped one. The folds stop at the stage's floor (a 360px pane), and a
-   split's pane has no floor of its own: it goes down to a fifth of the stage.
-   Measured at that fifth in a 760px window (a 139px pane), "Show side panel"
-   ended 34px past the pane's edge and Environment stood under the pane's
-   close button, each still in the tab order. Under 166px the lead cannot hold
-   the three end tools beside the compact Project actions (the handle's own
-   14px of padding and border, the 28px menu, 12px of free run, 92px of tools,
-   their gaps and the 8px end margin), so the two panel toggles are not drawn.
-   Under 102px it cannot hold Environment beside the Project actions either,
-   and neither is drawn. Widening the pane brings them back, and the side
-   panel keeps its key meanwhile. */
-@container pane-header (max-width: 165px) {
+/* Once the menu has folded, give the title the toggles' room. At a
+   narrow split's limit even the project mark yields to the thread name. */
+@container pane-header (max-width: 244px) {
+  .workspace-pane__window-drag-space {
+    min-width: 0;
+  }
+
   .workspace-pane__header-tools [data-panel-toggle] {
     display: none;
+  }
+}
+
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+    display: none;
+  }
+
+  .workspace-pane__header[data-name-folded="true"]
+    .workspace-pane__context
+    ~ .workspace-pane__title {
+    min-width: min(10ch, 100%);
   }
 }
 
@@ -1988,7 +1997,7 @@ html[data-octant-native-host="true"]
 }
 
 .workspace-pane__header[data-name-folded="true"] .workspace-pane__context ~ .workspace-pane__title {
-  min-width: min(6ch, 100% - 16px - var(--oct-space-2));
+  min-width: min(10ch, 100% - 16px - var(--oct-space-2));
 }
 
 /* The slash goes with the name it followed. It does not shrink, so in a
@@ -4817,13 +4826,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .panel-tabs > .panel-tabs__new {
   flex: none;
 }
-/* The conversation and tool strips share the pane header's height.
+/* The conversation and tool strips leave an equal inset inside the header.
    Pages inside a tool keep the smaller tab above. */
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 216px;
   min-width: 88px;
   max-width: 216px;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-workspace-tab-h);
   color: var(--oct-fg-2);
   background: transparent;
   border-radius: var(--oct-radius-sm);
@@ -4866,8 +4875,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
   flex: 1 1 auto;
-  height: var(--oct-pane-header-h);
-  min-height: var(--oct-pane-header-h);
+  height: var(--oct-workspace-tab-h);
+  min-height: var(--oct-workspace-tab-h);
   max-width: none;
   padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
   justify-content: flex-start;

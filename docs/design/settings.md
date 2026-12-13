@@ -44,12 +44,16 @@ workspace at every width.
 Settings is a full-canvas two-column studio: a 232px left navigation rail parted
 by one vertical hairline from a centered 760px reading column without an inset
 outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
-a live preview of sample project rows and conversation text at the current
-interface and reading sizes. A narrow preview keeps the selected row above the
-conversation. **Theme** offers System, Light and Dark in one segmented control.
-**Accent** shows six colours and keeps any other selected swatch visible.
-**More** reveals the full palette. Custom seed swatches retain hex readouts
-and one-click Reset. Quick-access **UI font**, **Code font**, **Font size**
+a live workspace preview at the current interface and reading sizes. It shows
+project rows, conversation text, a request, the composer and an inspector with
+a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
+affect only the sample. Reduced transparency and increased contrast keep it
+opaque. In a narrow preview the selected row sits above the conversation.
+**Theme** offers System, Light and Dark in one segmented control.
+**Accent** shows six swatches and keeps any other selected swatch visible.
+**Theme accent** shows and restores the preset's own colour. **More** reveals
+the full palette. Custom seed swatches retain hex readouts and one-click Reset.
+Quick-access **UI font**, **Code font**, **Font size**
 and macOS **Smooth text** controls under **Fonts** stay in sync with Settings ›
 Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
@@ -402,10 +406,12 @@ itself.
 
 Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
 for built-in presets that softens or sharpens borders, controls, and muted text
-while holding readable text above WCAG contrast floors (disabled when Increased
-contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
-built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
-set whose text cannot stay readable is refused with the failing role named), and
+while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
+cards and opaque composer. Increased contrast disables this slider. Density
+offers Compact, Comfortable or Spacious. A Custom preset per mode starts with
+readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused
+edit shows the failing role, a colour sample and its contrast ratio while
+keeping the last valid palette. Appearance also offers
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
 in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
