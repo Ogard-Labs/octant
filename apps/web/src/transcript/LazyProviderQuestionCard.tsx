@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ComponentProps } from "react";
 import type { ProviderQuestionCardProps } from "./ProviderQuestionCard";
 import type { QuestionnaireCardProps } from "./QuestionnaireCard";
 
@@ -26,6 +26,19 @@ export function LazyQuestionnaireCard(props: QuestionnaireCardProps) {
   return (
     <Suspense fallback={null}>
       <QuestionnaireCardImpl {...props} />
+    </Suspense>
+  );
+}
+
+/** Load the answer validator and file receipts only for a submitted questionnaire. */
+const QuestionnaireSummaryImpl = lazy(() =>
+  import("./QuestionnaireSummary").then((module) => ({ default: module.QuestionnaireSummary })),
+);
+
+export function LazyQuestionnaireSummary(props: ComponentProps<typeof QuestionnaireSummaryImpl>) {
+  return (
+    <Suspense fallback={null}>
+      <QuestionnaireSummaryImpl {...props} />
     </Suspense>
   );
 }

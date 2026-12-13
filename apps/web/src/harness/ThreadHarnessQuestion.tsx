@@ -1,9 +1,11 @@
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
-import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HarnessQuestionFile, NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
+import {
+  LazyProviderQuestionCard as ProviderQuestionCard,
+  LazyQuestionnaireSummary as QuestionnaireSummary,
+} from "../transcript/LazyProviderQuestionCard";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import "./native-harness.css";
 

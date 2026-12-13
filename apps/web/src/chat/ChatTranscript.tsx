@@ -5,7 +5,6 @@ import { SentAttachmentStrip, type SentAttachment } from "../composer/SentAttach
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { ResultSourceNotice } from "../transcript/ResultQuoteScope";
 import { ConversationInputs } from "../continuity/ConversationInputs";
-import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type {
   ChatAttachment,
@@ -53,7 +52,10 @@ import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { SideTaskInline } from "../followUps/SideTaskCards";
-import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
+import {
+  LazyProviderQuestionCard as ProviderQuestionCard,
+  LazyQuestionnaireSummary as QuestionnaireSummary,
+} from "../transcript/LazyProviderQuestionCard";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
