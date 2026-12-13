@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import {
   askRemoteSessionStanding,
   createMachineChangeClient,
@@ -37,6 +38,7 @@ import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { createKeptDraftsStore } from "./keptDraftsStore";
 import { keptThreadsText, restoreKeptThreads, type KeptPairing } from "./keptThreads";
 import {
   forgetHosts,
@@ -88,7 +90,7 @@ export interface MobileThreads extends MobileThreadActions {
   /** The thread Undo would take back. */
   readonly undoable: MobileInboxRow | undefined;
   readonly clearUndo: () => void;
-  /** What was being written in a thread, kept while the app runs. */
+  /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
@@ -163,6 +165,18 @@ export const sealedThreads = () =>
     file: sealedFile("threads.v1.sealed"),
     keyName: "octant.threads.key.v1",
     storage: createExpoSecureStringStorage(),
+  }));
+// Unsent drafts, sealed under a key of their own and bound to the pairing.
+let keptDrafts: ReturnType<typeof createKeptDraftsStore> | undefined;
+const liveKeptDrafts = () =>
+  (keptDrafts ??= createKeptDraftsStore({
+    sealed: createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("drafts.v1.sealed"),
+      keyName: "octant.drafts.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+    drafts: liveThreadDrafts,
   }));
 // What the sealed list was last read or written as, this run: undefined while
 // it has not been read yet.
@@ -847,6 +861,20 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             })),
     [health, hosts, hostsError, hostsLoaded, keeps],
   );
+  // Drafts follow the pairings: one taken off the phone, paired again or
+  // rejected has its drafts left out of the next write.
+  useEffect(() => {
+    if (keeps) liveKeptDrafts().setPairings(pairings);
+  }, [keeps, pairings]);
+  // iOS gives an app that leaves the front a few seconds, so words typed a
+  // moment ago are written at once.
+  useEffect(() => {
+    if (!keeps) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background" || state === "inactive") void liveKeptDrafts().flush();
+    });
+    return () => subscription.remove();
+  }, [keeps]);
   const pairingsNow = useRef(pairings);
   useEffect(() => {
     pairingsNow.current = pairings;

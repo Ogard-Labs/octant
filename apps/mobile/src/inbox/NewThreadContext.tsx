@@ -295,7 +295,7 @@ export function NewThreadProvider(props: {
   } = props;
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
-  const { refresh } = useMobileThreads();
+  const { refresh, drafts } = useMobileThreads();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
@@ -392,6 +392,43 @@ export function NewThreadProvider(props: {
     modelLabel,
     createChat,
   } = usePlacement({ fallbackToFirstHost: false });
+  // The unsent message, kept per computer with its mode. The trailing "new"
+  // keeps it under the computer's prefix, which drops it with the computer, and
+  // cannot meet a thread's own key.
+  const draftHost = hosts.find((host) => host.hostId === placementTransport?.hostId);
+  const newDraftKey =
+    draftHost === undefined ? undefined : `${draftHost.hostKeyFingerprint}:${draftHost.hostId}:new`;
+  const promptNow = useRef(prompt);
+  promptNow.current = prompt;
+  const restoredDraft = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (newDraftKey === undefined) return;
+    // The kept file is read after the app starts, so this asks again when it arrives.
+    const bringBack = () => {
+      if (restoredDraft.current === newDraftKey) return;
+      const kept = drafts.read(newDraftKey);
+      if (kept === "" || promptNow.current !== "") return;
+      restoredDraft.current = newDraftKey;
+      setPrompt(kept);
+      const mode = drafts.readMode(newDraftKey);
+      if (mode !== undefined) setComposerMode(mode);
+    };
+    bringBack();
+    return drafts.onChange(bringBack);
+  }, [drafts, newDraftKey]);
+  const keptDraftKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (newDraftKey === undefined) return;
+    const before = keptDraftKey.current;
+    keptDraftKey.current = newDraftKey;
+    // The words went with the page to another computer; they are not kept twice.
+    if (before !== undefined && before !== newDraftKey) drafts.keep(before, "");
+    // Until the kept words are back, an empty page does not delete them; once
+    // words were typed here, an empty page does.
+    if (prompt !== "") restoredDraft.current = newDraftKey;
+    else if (restoredDraft.current !== newDraftKey && drafts.read(newDraftKey) !== "") return;
+    drafts.keep(newDraftKey, prompt, composerMode);
+  }, [composerMode, drafts, newDraftKey, prompt]);
   // A prompt link's provider/model applies only to that draft and never mutates
   // the person's remembered model in shared placement state.
   const linkedModel = useMemo(

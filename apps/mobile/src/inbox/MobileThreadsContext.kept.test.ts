@@ -229,9 +229,14 @@ const row: MobileInboxRow = {
   projectId: "travel",
   live: "working",
 };
+/** Every path the app asked its computers for. */
+const asked: string[] = [];
 const transport: MobileRemoteTransport = {
   hostId: studio,
-  authenticatedFetch: async () => Response.json({}),
+  authenticatedFetch: async (path) => {
+    asked.push(String(path));
+    return Response.json({});
+  },
 };
 const laptop = "22222222-2222-4222-8222-222222222222";
 function pairedWith(hostKeyFingerprint: string, alsoLaptop = false) {
@@ -1020,5 +1025,88 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
         .sort(),
     ).toEqual(["first", "second"]);
     app.quit();
+  });
+});
+
+const draftKey = (fingerprint: string, thread = "plan-the-trip") =>
+  `${fingerprint}:${studio}:work:${thread}`;
+const DRAFT_WORDS = "Book the hotel near the station";
+
+/** Waits until the sealed file holds these words, as read back through the app's own store. */
+async function draftKept() {
+  await settled(() => expect(phone.files.has("drafts.v1.sealed")).toBe(true));
+}
+
+describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
+  it("brings back a thread's unsent draft after a restart, with nothing readable on disk", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => {
+      const { drafts } = first.threads();
+      drafts.keep(draftKey("key-1"), DRAFT_WORDS);
+      drafts.keepFileMentions(draftKey("key-1"), ["src/trip.ts"]);
+      drafts.noteUnanswered(draftKey("key-1"), { words: DRAFT_WORDS, id: "message-1" });
+      drafts.noteMayBeSent(draftKey("key-1"), DRAFT_WORDS);
+    });
+    await draftKept();
+    first.quit();
+    expect([...phone.files.values()].join("")).not.toContain("hotel");
+
+    phone.inbox = { rows: [], reachable: false, offline: [] };
+    const later = await launch();
+    await settled(() => expect(later.threads().drafts.read(draftKey("key-1"))).toBe(DRAFT_WORDS));
+    const { drafts } = later.threads();
+    expect(drafts.readFileMentions(draftKey("key-1"))).toEqual(["src/trip.ts"]);
+    expect(drafts.unanswered(draftKey("key-1"))).toEqual({ words: DRAFT_WORDS, id: "message-1" });
+    expect(drafts.mayBeSent(draftKey("key-1"))).toBe(DRAFT_WORDS);
+    later.quit();
+  });
+
+  it("never sends a restored draft: the computer receives no message until Send", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await draftKept();
+    first.quit();
+
+    asked.length = 0;
+    const later = await launch();
+    await settled(() => expect(later.threads().drafts.read(draftKey("key-1"))).toBe(DRAFT_WORDS));
+    await act(async () => later.threads().refresh());
+    expect(
+      asked.filter(
+        (path) => /commands|chat|turn|message/i.test(path) && !/person-memory/.test(path),
+      ),
+    ).toEqual([]);
+    expect(phone.files.has("outbox.v1.sealed")).toBe(false);
+    later.quit();
+  });
+
+  it("drops kept drafts and saved pages when their computer is removed from the phone", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await draftKept();
+    first.quit();
+
+    phone.session = { ...(phone.session as object), hosts: [], transports: [] };
+    const later = await launch();
+    await settled(() => expect(phone.files.has("drafts.v1.sealed")).toBe(false));
+    expect([...phone.files.keys()].filter((name) => name.startsWith("page"))).toEqual([]);
+    later.quit();
+  });
+
+  it("keeps no drafts or pages for the demo", async () => {
+    pairedWith("key-1");
+    phone.session = { ...(phone.session as object), environment: { kind: "mock" } };
+    const demo = await launch();
+    await act(async () => demo.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    expect(phone.files.has("drafts.v1.sealed")).toBe(false);
+    expect(phone.files.has("pages.v1.sealed")).toBe(false);
+    demo.quit();
   });
 });

@@ -1,10 +1,14 @@
 import { File, Paths } from "expo-file-system";
 import type { SealedFile } from "./sealedText";
 
-/** A sealed file in the app's documents, by its name there. */
-export function sealedFile(name: string): SealedFile {
-  const file = () => new File(Paths.document, name);
-  const next = () => new File(Paths.document, `${name}.next`);
+/**
+ * A sealed file by its name, in the app's documents, or in its cache for what
+ * can be read again from the computer (the system may clear the cache).
+ */
+export function sealedFile(name: string, place: "document" | "cache" = "document"): SealedFile {
+  const folder = () => (place === "cache" ? Paths.cache : Paths.document);
+  const file = () => new File(folder(), name);
+  const next = () => new File(folder(), `${name}.next`);
   return {
     read: () => {
       // Moving over a file removes it first, so after a crash in between only

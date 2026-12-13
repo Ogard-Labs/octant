@@ -4,9 +4,25 @@ export interface UnansweredMessage {
   readonly id: string;
 }
 
+/** What a draft holds, as it is written to the phone and read back. */
+export interface KeptDraft {
+  readonly thread: string;
+  readonly text: string;
+  readonly fileMentions?: ReadonlyArray<string>;
+  readonly mode?: DraftMode;
+  readonly unanswered?: UnansweredMessage;
+  readonly mayBeSent?: string;
+  /** When it last changed, in milliseconds. */
+  readonly at: number;
+}
+
+export type DraftMode = "chat" | "work" | "code";
+
 export interface ThreadDrafts {
   readonly read: (thread: string) => string;
-  readonly keep: (thread: string, text: string) => void;
+  /** The mode is the New thread page's, which a thread's own composer has none of. */
+  readonly keep: (thread: string, text: string, mode?: DraftMode) => void;
+  readonly readMode: (thread: string) => DraftMode | undefined;
   readonly readFileMentions: (thread: string) => ReadonlyArray<string>;
   readonly keepFileMentions: (thread: string, paths: ReadonlyArray<string>) => void;
   /** The words were sent; what was written since stays. */
@@ -19,38 +35,65 @@ export interface ThreadDrafts {
   readonly noteMayBeSent: (thread: string, text: string | undefined) => void;
   /** Drops what was written to a computer that is no longer on the phone. */
   readonly keepOnly: (held: (thread: string) => boolean) => void;
+  /** Every draft that holds words or a mark. */
+  readonly entries: () => ReadonlyArray<KeptDraft>;
+  /** Fills threads with nothing written this run, so what is typed now wins. */
+  readonly restore: (kept: ReadonlyArray<KeptDraft>) => void;
+  /** Runs after every change, which a restore is not. */
+  readonly onChange: (listener: () => void) => () => void;
 }
 
 const EMPTY_MENTIONS: ReadonlyArray<string> = [];
 
-/** In memory alone: an unsent message is not written to the phone's storage. */
-export function createThreadDrafts(): ThreadDrafts {
+/**
+ * What is being written, by thread. The phone seals it (`keptDraftsStore`),
+ * because an app killed in the background lost the words of a message not yet
+ * sent.
+ */
+export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
   const held = new Map<string, string>();
+  const modes = new Map<string, DraftMode>();
   const mentions = new Map<string, ReadonlyArray<string>>();
   const unanswered = new Map<string, UnansweredMessage>();
   const unclear = new Map<string, string>();
+  const changedAt = new Map<string, number>();
   const listeners = new Set<(thread: string, text: string) => void>();
+  const watchers = new Set<() => void>();
+  const changed = (thread: string) => {
+    changedAt.set(thread, now());
+    for (const watcher of watchers) watcher();
+  };
   return {
     read: (thread) => held.get(thread) ?? "",
-    keep: (thread, text) => {
+    readMode: (thread) => modes.get(thread),
+    keep: (thread, text, mode) => {
+      const before = held.get(thread) ?? "";
       if (text.trim().length === 0) {
         held.delete(thread);
         mentions.delete(thread);
+        modes.delete(thread);
       } else {
         held.set(thread, text);
+        if (mode === undefined) modes.delete(thread);
+        else modes.set(thread, mode);
       }
+      if (before !== (held.get(thread) ?? "")) changed(thread);
     },
     readFileMentions: (thread) => mentions.get(thread) ?? EMPTY_MENTIONS,
     keepFileMentions: (thread, paths) => {
+      const before = mentions.get(thread) ?? EMPTY_MENTIONS;
       if (paths.length === 0) mentions.delete(thread);
       else mentions.set(thread, paths);
+      if (before.join("\n") !== paths.join("\n")) changed(thread);
     },
     sent: (thread, text) => {
       if (held.get(thread) === text) {
         held.delete(thread);
         mentions.delete(thread);
+        modes.delete(thread);
       }
       if (unclear.get(thread) === text.trim()) unclear.delete(thread);
+      changed(thread);
       for (const listener of listeners) listener(thread, text);
     },
     onSent: (listener) => {
@@ -61,15 +104,58 @@ export function createThreadDrafts(): ThreadDrafts {
     noteUnanswered: (thread, message) => {
       if (message === undefined) unanswered.delete(thread);
       else unanswered.set(thread, message);
+      changed(thread);
     },
     mayBeSent: (thread) => unclear.get(thread),
     noteMayBeSent: (thread, text) => {
       if (text === undefined) unclear.delete(thread);
       else unclear.set(thread, text.trim());
+      changed(thread);
     },
     keepOnly: (kept) => {
-      for (const map of [held, mentions, unanswered, unclear])
-        for (const thread of map.keys()) if (!kept(thread)) map.delete(thread);
+      let dropped = false;
+      for (const map of [held, modes, mentions, unanswered, unclear, changedAt])
+        for (const thread of [...map.keys()])
+          if (!kept(thread)) {
+            map.delete(thread);
+            dropped = true;
+          }
+      if (dropped) for (const watcher of watchers) watcher();
+    },
+    entries: () =>
+      [...new Set([...held.keys(), ...unanswered.keys(), ...unclear.keys()])].map((thread) => {
+        const files = mentions.get(thread);
+        const mode = modes.get(thread);
+        const pending = unanswered.get(thread);
+        const maybe = unclear.get(thread);
+        return {
+          thread,
+          text: held.get(thread) ?? "",
+          ...(files === undefined ? {} : { fileMentions: files }),
+          ...(mode === undefined ? {} : { mode }),
+          ...(pending === undefined ? {} : { unanswered: pending }),
+          ...(maybe === undefined ? {} : { mayBeSent: maybe }),
+          at: changedAt.get(thread) ?? now(),
+        };
+      }),
+    restore: (kept) => {
+      for (const entry of kept) {
+        const { thread } = entry;
+        // Whatever was written or marked in this run is newer than the file.
+        if (held.has(thread) || unanswered.has(thread) || unclear.has(thread)) continue;
+        if (entry.text.trim().length > 0) held.set(thread, entry.text);
+        if (entry.mode !== undefined) modes.set(thread, entry.mode);
+        if (entry.fileMentions !== undefined) mentions.set(thread, entry.fileMentions);
+        if (entry.unanswered !== undefined) unanswered.set(thread, entry.unanswered);
+        if (entry.mayBeSent !== undefined) unclear.set(thread, entry.mayBeSent);
+        changedAt.set(thread, entry.at);
+      }
+      // The New thread page asks again, since it may be open before the file is read.
+      for (const watcher of watchers) watcher();
+    },
+    onChange: (watcher) => {
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
     },
   };
 }
