@@ -67,6 +67,7 @@ export function queueTestHost() {
                 : previous.items;
     const next = decodeThreadMessageQueueSnapshot({
       ...previous,
+      ...("questionId" in command ? { question: undefined } : {}),
       items,
       version: previous.version + 1,
       paused: command.kind === "pause" ? true : command.kind === "resume" ? false : previous.paused,

@@ -10,6 +10,7 @@ import type {
 import { forgeReferencesFromToolCall } from "@octant/provider-sdk/forge-references";
 import {
   MAX_QUESTION_OPTIONS,
+  MAX_QUESTIONNAIRE_QUESTIONS,
   OUTSIDE_CONTENT_RESULT_MAX_CHARACTERS,
   decodeProviderModelId,
 } from "@octant/contracts";
@@ -142,6 +143,7 @@ export interface CodexPendingQuestion {
    * request identity and its one answer carries every question's answer.
    */
   readonly questionnaire?: ProviderQuestionnaire;
+  readonly appApproval?: true;
 }
 
 /** What Codex reads when Octant answers a question set without the person. */
@@ -192,7 +194,7 @@ export type CodexMappedMessage =
   | {
       readonly kind: "question-refused";
       readonly providerRequestId: CodexRpcId;
-      readonly result: CodexUserInputResult;
+      readonly result: CodexUserInputResult | typeof APP_DECLINED;
     }
   | { readonly kind: "ignored" }
   | { readonly kind: "protocol-failure"; readonly failure: ProviderFailure };
@@ -324,7 +326,36 @@ function mapAgentMessageCompletion(
   const suffix = item.text.startsWith(streamed) ? item.text.slice(streamed.length) : "";
   const separator = suffix.length === 0 ? "" : agentMessageSeparator(context, item.id);
   context.agentMessages.set(item.id, { lifecycle: "terminal", text: item.text });
-  return streamedEvents(context, "text-delta", `${separator}${suffix}`);
+  const text = streamedEvents(context, "text-delta", `${separator}${suffix}`);
+  // Async items already contain a readable copy. Leave it in the transcript,
+  // even for an unsupported set. No RPC awaits a reply or an approval here.
+  if (
+    item.delivery !== "async" ||
+    !item.questions?.length ||
+    item.questions.length > MAX_QUESTIONNAIRE_QUESTIONS ||
+    context.sessionThreadId !== undefined ||
+    !item.text.startsWith(streamed)
+  )
+    return text;
+  const questions = [];
+  for (const question of item.questions) {
+    const prompt = question.title.trim();
+    if (
+      !prompt ||
+      prompt.length > SUMMARY_MAX_CHARACTERS ||
+      asksForSecret(prompt) ||
+      (question.options?.length ?? 0) > MAX_QUESTION_OPTIONS
+    )
+      return text;
+    const options = (question.options ?? []).map((label) => label.trim());
+    if (
+      new Set(options).size !== options.length ||
+      options.some((label) => !label || label.length > LABEL_MAX_CHARACTERS || asksForSecret(label))
+    )
+      return text;
+    questions.push({ prompt, options });
+  }
+  return [...text, event(context, { kind: "user-input-offer", questions })];
 }
 
 /**
@@ -912,8 +943,99 @@ function mapLifecycle(
 
 type CodexApprovalRequest = Exclude<
   Extract<CodexServerMessage, { readonly kind: "request" }>,
-  { readonly method: "item/tool/call" | "item/tool/requestUserInput" }
+  {
+    readonly method:
+      | "item/tool/call"
+      | "item/tool/requestUserInput"
+      | "mcpServer/elicitation/request";
+  }
 >;
+
+export const APP_DECLINED = { action: "decline", content: null, _meta: null } as const;
+
+const appGrants = {
+  once: "Allow once",
+  session: "Allow for this session",
+  always: "Always allow",
+} as const;
+
+export function appApprovalResult(choice: string | undefined) {
+  if (choice === appGrants.once) return { action: "accept", content: {}, _meta: null };
+  if (choice === appGrants.session || choice === appGrants.always)
+    return {
+      action: "accept",
+      content: {},
+      _meta: { persist: choice === appGrants.session ? "session" : "always" },
+    };
+  return APP_DECLINED;
+}
+
+function appApprovalRequest(
+  context: CodexEventContext,
+  message: RequestFor<"mcpServer/elicitation/request">,
+): ReadonlyArray<CodexMappedMessage> {
+  const { _meta, threadId, turnId } = message.params;
+  if (turnId === null || !matchesCorrelation(context, threadId, turnId))
+    return correlationFailure();
+  if (context.requestIds.has(message.id))
+    return protocolFailure("Provider repeated an app request ID.");
+  const granted = new Set(typeof _meta.persist === "string" ? [_meta.persist] : _meta.persist);
+  const app = _meta.connector_name?.trim() || _meta.connector_id?.trim();
+  const tool = _meta.tool_name.trim();
+  const prompt = `${app} · ${tool}\n${message.params.message.trim()}`;
+  // Never shorten an authorization prompt or turn an arbitrary written answer into a grant.
+  const form =
+    app && tool && prompt.length <= SUMMARY_MAX_CHARACTERS && message.params.message.trim()
+      ? providerQuestionnaire([
+          {
+            header: "App access",
+            prompt,
+            multiple: false,
+            allowCustom: false,
+            options: [
+              { label: "Decline" },
+              { label: appGrants.once },
+              ...(granted.has("session") ? [{ label: appGrants.session }] : []),
+              ...(granted.has("always")
+                ? [
+                    {
+                      label: appGrants.always,
+                      description: "Codex remembers this permission for future sessions.",
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ])
+      : undefined;
+  if (!form)
+    return [{ kind: "question-refused", providerRequestId: message.id, result: APP_DECLINED }];
+  const requestId = context.makeRequestId();
+  context.requestIds.set(message.id, requestId);
+  return [
+    {
+      kind: "question",
+      question: {
+        appApproval: true,
+        providerRequestId: message.id,
+        threadId,
+        turnId,
+        questionIds: ["app"],
+        requestIds: [requestId],
+        questionnaire: form,
+        events: [
+          mappedEvent(context, {
+            kind: "user-input-request",
+            requestId,
+            prompt: form.prompt,
+            options: [],
+            questionnaire: { ...form.questionnaire, personOnly: true },
+          }),
+        ],
+      },
+    },
+  ];
+}
 
 /**
  * Codex's question set as the thread's questionnaire: the whole set as one
@@ -1575,7 +1697,10 @@ export function mapCodexSubagentRequest(
   }
   // Codex offers its question form to the root thread only, so a subagent
   // asking is a request no released Codex sends.
-  if (message.method === "item/tool/requestUserInput") {
+  if (
+    message.method === "item/tool/requestUserInput" ||
+    message.method === "mcpServer/elicitation/request"
+  ) {
     return protocolFailure("Provider subagent asked a question.");
   }
   return message.method === "item/tool/call"
@@ -1606,6 +1731,8 @@ export function mapCodexMessage(
     case "notification":
       return mapNotification(context, message);
     case "request":
+      if (message.method === "mcpServer/elicitation/request")
+        return appApprovalRequest(context, message);
       if (message.method === "item/tool/call") return dynamicTool(context, message);
       if (message.method === "item/tool/requestUserInput") {
         return userInputRequest(context, message);

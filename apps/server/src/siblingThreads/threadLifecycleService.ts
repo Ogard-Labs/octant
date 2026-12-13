@@ -1318,7 +1318,8 @@ export function createCodeThreadLifecyclePort(
         (req) =>
           "threadId" in req &&
           String(req.threadId) === String(target.id) &&
-          (req.kind === "question" || req.kind === "decision"),
+          (req.kind === "question" || req.kind === "decision") &&
+          !("questionnaire" in req && req.questionnaire?.personOnly === true),
       );
       const requestIdOf = (req: (typeof questions)[number]): string => {
         if ("answer" in req) {

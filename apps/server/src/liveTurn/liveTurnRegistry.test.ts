@@ -17,6 +17,30 @@ function event(kind: ProviderRuntimeEvent["kind"], fields: object = {}): Provide
 const START = "2026-10-06T12:00:00.000Z";
 
 describe("a thread's live turn", () => {
+  it("keeps optional questions after completion without marking a wait, and drops stale asks", () => {
+    const registry = new LiveTurnRegistry();
+    const tracker = registry.tracker("t1", "code-navigation");
+    tracker.begin(START);
+    const offer = event("user-input-offer", { questions: [{ prompt: "When?", options: [] }] });
+    tracker.observe(offer);
+    const first = registry.question("t1", "code", "provider-a");
+    expect(first?.questions[0]?.prompt).toBe("When?");
+    expect(registry.question("t1", "code", "provider-b")).toBeUndefined();
+    expect(registry.question("t1", "work", "provider-a")).toBeUndefined();
+    expect(registry.read("t1")?.liveStep).toBeUndefined();
+    tracker.observe(event("completed"));
+    tracker.end();
+    expect(registry.question("t1", "code", "provider-a")).toBe(first);
+    const newer = registry.tracker("t1", "code-navigation");
+    newer.begin(START);
+    tracker.observe(offer);
+    expect(registry.question("t1", "code", "provider-a")).toBeUndefined();
+    newer.observe(offer);
+    newer.observe(event("interrupted"));
+    newer.end();
+    expect(registry.question("t1", "code", "provider-a")).toBeUndefined();
+  });
+
   it("has no facts before a turn starts", () => {
     expect(new LiveTurnRegistry().read("t1")).toBeUndefined();
   });

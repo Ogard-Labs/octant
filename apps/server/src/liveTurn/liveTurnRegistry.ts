@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ProviderConnection } from "@octant/provider-sdk";
 import {
   decodeUtcTimestamp,
@@ -6,6 +7,7 @@ import {
   type ProviderSessionId,
   type ProviderRuntimeEvent,
   type ThreadLiveStep,
+  type ThreadMessageQueueSnapshot,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -94,6 +96,16 @@ interface LiveTurn {
  * turn cannot erase the turn that replaced it.
  */
 export class LiveTurnRegistry {
+  // The words stay in the reply. The shortcut for sending an ordinary
+  // answer is ephemeral, like the live connection, but survives completion.
+  readonly #offers = new Map<
+    string,
+    {
+      readonly topic: MachineChangeTopic;
+      readonly provider: string;
+      readonly pending: Array<NonNullable<ThreadMessageQueueSnapshot["question"]>>;
+    }
+  >();
   readonly #turns = new Map<string, LiveTurn>();
   readonly #onChanged: ((topic: MachineChangeTopic) => void) | undefined;
   readonly #coalesceMs: number;
@@ -124,6 +136,25 @@ export class LiveTurnRegistry {
     return this.#turns.size;
   }
 
+  question(threadId: string, mode: string, provider: string) {
+    const offer = this.#offers.get(threadId);
+    return offer?.topic === `${mode}-navigation` && offer.provider === provider
+      ? offer.pending[0]
+      : undefined;
+  }
+
+  closeQuestion(threadId: string, id: string): void {
+    const offer = this.#offers.get(threadId);
+    if (offer?.pending[0]?.id !== id) return;
+    offer.pending.shift();
+    if (offer.pending.length === 0) this.#offers.delete(threadId);
+    this.#changed("thread-message-queue");
+  }
+
+  forgetQuestions(threadId: string): void {
+    if (this.#offers.delete(threadId)) this.#changed("thread-message-queue");
+  }
+
   tracker(threadId: string, topic: MachineChangeTopic): LiveTurnTracker {
     const owner = Symbol(threadId);
     const own = (): LiveTurn | undefined => {
@@ -136,6 +167,7 @@ export class LiveTurnRegistry {
         // the turn simply goes unreported rather than failing to run.
         try {
           const decoded = decodeUtcTimestamp(startedAt);
+          this.forgetQuestions(threadId);
           this.#turns.set(threadId, {
             owner,
             topic,
@@ -151,6 +183,16 @@ export class LiveTurnRegistry {
         const turn = own();
         if (turn === undefined) return;
         if (turn.connection !== undefined) turn.answering = true;
+        if (event.kind === "user-input-offer") {
+          const provider = String(event.instanceId);
+          const current = this.#offers.get(threadId);
+          const pending = current?.provider === provider ? current.pending : [];
+          pending.push({ id: randomUUID(), questions: event.questions });
+          this.#offers.set(threadId, { topic, provider, pending });
+          this.#changed("thread-message-queue");
+          return;
+        }
+        if (event.kind === "failed" || event.kind === "interrupted") this.forgetQuestions(threadId);
         // Text deltas arrive many times a second and never move the step; the
         // fold hands back the same state for them, so they cost one comparison.
         const next = observeLiveTurn(turn.state, event);

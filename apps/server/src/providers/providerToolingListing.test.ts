@@ -2,6 +2,33 @@ import { describe, expect, it } from "vitest";
 import { parseClaudeMcpText, readSection } from "./providerToolingListing";
 
 describe("reading what a provider lists", () => {
+  it("offers account sign-in only for an enabled, unauthenticated HTTP server", () => {
+    const transport = { type: "streamable_http", url: "https://tools.example.com/mcp" };
+    const entries = readSection({
+      provider: "codex",
+      kind: "mcp-servers",
+      exitCode: 0,
+      timedOut: false,
+      output: JSON.stringify([
+        { name: "calendar", transport, enabled: true, auth_status: "not_logged_in" },
+        { name: "drive", transport, enabled: true, auth_status: "oauth" },
+        { name: "off", transport, enabled: false, auth_status: "not_logged_in" },
+        {
+          name: "files",
+          transport: { type: "stdio", command: "node" },
+          auth_status: "not_logged_in",
+        },
+        { name: "other", transport, auth_status: "unsupported" },
+      ]),
+    }).entries;
+    expect(entries.map((entry) => entry.oauth)).toEqual([
+      "signed-out",
+      "signed-in",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
   it("reads Claude's server lines after its health-check line", () => {
     expect(
       parseClaudeMcpText(

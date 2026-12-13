@@ -1223,8 +1223,9 @@ function questionDriver(
 }
 
 /** Asks a plain question, then one that wants a secret, and finishes once both are answered. */
-function secretQuestionDriver(
+function questionSequenceDriver(
   answered: Array<{ requestId: string; answer: string }>,
+  questions: ReadonlyArray<Record<string, unknown>>,
 ): ProviderDriver {
   return {
     acquire: () =>
@@ -1243,24 +1244,13 @@ function secretQuestionDriver(
           send: () =>
             Effect.gen(function* () {
               yield* emit({ kind: "text-delta", text: "Connecting." });
-              yield* emit({
-                kind: "user-input-request",
-                requestId: "q-host",
-                prompt: "Which host?",
-                options: [],
-              });
-              yield* emit({
-                kind: "user-input-request",
-                requestId: "q-secret",
-                prompt: "Database credential?",
-                options: [],
-                secret: true,
-              });
+              for (const question of questions)
+                yield* emit({ kind: "user-input-request", options: [], ...question });
             }),
           answerUserInput: (input: { readonly requestId: string; readonly answer: string }) =>
             Effect.gen(function* () {
               answered.push({ requestId: input.requestId, answer: input.answer });
-              if (answered.length < 2) return;
+              if (answered.length < questions.length) return;
               yield* emit({ kind: "text-delta", text: " Connected." });
               yield* emit({ kind: "completed" });
             }),
@@ -8463,9 +8453,82 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
 
+  it("only accepts a person-only questionnaire from the person, including on a full agent grant", async () => {
+    const answered: Array<{ requestId: string; answer: string }> = [];
+    const { service } = openFixture({
+      driver: questionSequenceDriver(answered, [
+        {
+          requestId: "q-access",
+          prompt: "Add event?",
+          questionnaire: {
+            personOnly: true,
+            allowComment: false,
+            questions: [
+              {
+                id: "q0",
+                prompt: "Add event?",
+                selection: "single",
+                options: [{ id: "o0", label: "Allow once" }],
+              },
+            ],
+          },
+        },
+      ]),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Calendar",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const { id, version } = created.thread;
+    const send = service.execute({
+      kind: "send-chat-turn",
+      threadId: id,
+      expectedVersion: version,
+      prompt: "Schedule a call",
+    });
+    await until(
+      () => service.read(id).turns[0]?.attempts[0]?.pendingQuestion?.requestId === "q-access",
+    );
+    const view = service.read(id);
+    const turn = view.turns[0]!;
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "q0", selectedOptionIds: ["o0"] }],
+    });
+    const command = {
+      kind: "answer-chat-turn-question",
+      threadId: id,
+      expectedVersion: view.thread.version,
+      turnId: turn.id,
+      attemptId: turn.attempts[0]!.id,
+      requestId: "q-access",
+      answer,
+    } as const;
+    for (const context of [
+      undefined,
+      { initiator: "agent" },
+      { initiator: "user", fromOutsideAgent: true },
+    ] as const)
+      await expect(service.execute(command, context)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+    expect(answered).toHaveLength(0);
+    await service.execute(command, { initiator: "user" });
+    await send;
+    await until(() => answered.length === 1);
+    expect(answered).toEqual([{ requestId: "q-access", answer }]);
+  });
+
   it("hands a secret question's answer to the provider from the person alone and never records it", async () => {
     const answered: Array<{ requestId: string; answer: string }> = [];
-    const { service, dataDirectory } = openFixture({ driver: secretQuestionDriver(answered) });
+    const { service, dataDirectory } = openFixture({
+      driver: questionSequenceDriver(answered, [
+        { requestId: "q-host", prompt: "Which host?" },
+        { requestId: "q-secret", prompt: "Database credential?", secret: true },
+      ]),
+    });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",

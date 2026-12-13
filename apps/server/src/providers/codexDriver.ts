@@ -67,6 +67,8 @@ import {
 } from "@octant/provider-sdk/chat-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
+  APP_DECLINED,
+  appApprovalResult,
   codexAccountWindowStatus,
   mapCodexMessage,
   mapCodexReviewNote,
@@ -791,6 +793,7 @@ interface SessionState {
   readonly autoApprove: boolean | undefined;
   readonly fullAccessSandbox: boolean | undefined;
   readonly strict: boolean | undefined;
+  readonly allowsAppApprovals: boolean;
   /**
    * Whether a secret question Codex asks is shown to the person: a session
    * outside Strict, whose surface (a Code, Work or Chat thread, or a subagent
@@ -3755,6 +3758,22 @@ function makeConnection(
         return;
       }
       const state = stateForMessage(message, sessionsByThread, sessions);
+      // Connector access always needs a live decision by the person, including
+      // at Full access. Never transfer a child's request to a parent account.
+      if (
+        message.kind === "request" &&
+        message.method === "mcpServer/elicitation/request" &&
+        (!state?.allowsAppApprovals ||
+          state.terminal ||
+          state.context === undefined ||
+          state.reviewThreadId !== undefined ||
+          state.pendingQuestion !== undefined ||
+          state.activeTurnId !== message.params.turnId ||
+          state.threadId !== message.params.threadId)
+      ) {
+        refuseSubagentRequest(message.id, { kind: "approval", result: APP_DECLINED });
+        return;
+      }
       if (state === undefined) {
         observeSubagentThread(message);
         return;
@@ -4010,6 +4029,7 @@ function makeConnection(
         readonly fullAccessSandbox?: boolean;
         readonly strict?: boolean;
         readonly asksSecretQuestions?: true;
+        readonly nativeSetup?: ProviderNativeSetup;
       },
       thread: CodexThreadResult,
       modelId: string,
@@ -4039,6 +4059,10 @@ function makeConnection(
         autoApprove: input.autoApprove,
         fullAccessSandbox: input.fullAccessSandbox,
         strict: input.strict,
+        allowsAppApprovals:
+          input.strict === false &&
+          input.executionPolicy !== "plan" &&
+          input.nativeSetup?.toolServers === true,
         asksSecretQuestions:
           input.strict === false ||
           (input.strict === undefined && input.asksSecretQuestions === true),
@@ -4663,7 +4687,9 @@ function makeConnection(
             return request(() =>
               client.respondApproval({
                 providerRequestId: pending.question.providerRequestId,
-                result: { answers },
+                result: pending.question.appApproval
+                  ? appApprovalResult(answers.app?.answers[0])
+                  : { answers },
               }),
             ).pipe(
               Effect.catch((providerFailure) =>

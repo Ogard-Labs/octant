@@ -1,7 +1,7 @@
 import { OwnerApprovalAction } from "./providerApprovalAction";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { Questionnaire } from "./questionnaire";
+import { OptionalQuestions, Questionnaire } from "./questionnaire";
 import { AggregateVersion, CorrelationId, UtcTimestamp } from "./events";
 import {
   ExtensionComponentId,
@@ -3318,6 +3318,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     argument: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
     riskLevel: Schema.optional(Schema.Literals(["low", "medium", "high", "critical"])),
     reason: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(280))),
+  }),
+  Schema.Struct({
+    ...ProviderRuntimeEventFields,
+    kind: Schema.Literal("user-input-offer"),
+    questions: OptionalQuestions,
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

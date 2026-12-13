@@ -144,6 +144,23 @@ describe("WorkRequestApplicationService.execute", () => {
     expect(requests.resolve).toHaveBeenCalled();
   });
 
+  it("forwards the authenticated initiator for person-only questionnaire decisions", async () => {
+    const { service, requests } = fixture();
+    const command = {
+      kind: "resolve-work-request",
+      requestId,
+      expectedVersion: pendingRequest.version,
+      resolution: {
+        kind: "user-input",
+        answer: { version: 1, answers: [{ questionId: "q0", selectedOptionIds: ["o0"] }] },
+      },
+    } as const;
+    for (const initiator of ["agent", "user"] as const) {
+      await service.execute(windowId, command, undefined, initiator);
+      expect(requests.resolve).toHaveBeenLastCalledWith(command, undefined, undefined, initiator);
+    }
+  });
+
   it("takes a secret answer from the person alone, never from an agent or another device", async () => {
     const { service, requests } = fixture();
     const command = {
@@ -160,6 +177,40 @@ describe("WorkRequestApplicationService.execute", () => {
     expect(requests.resolve).not.toHaveBeenCalled();
     await service.execute(windowId, command, undefined, "user");
     expect(requests.resolve).toHaveBeenCalledOnce();
+  });
+
+  it("does not let an agent dismiss a person-only permission request", async () => {
+    const access = decodeWorkRequest({
+      ...pendingRequest,
+      detail: {
+        kind: "user-input",
+        prompt: "Add event?",
+        options: [],
+        questionnaire: {
+          personOnly: true,
+          questions: [
+            {
+              id: "q0",
+              prompt: "Add event?",
+              selection: "single",
+              options: [{ id: "o0", label: "Allow once" }],
+            },
+          ],
+        },
+      },
+    });
+    const { service, requests } = fixture({ requestsOverride: { lookup: () => access } });
+    const command = {
+      kind: "cancel-work-request",
+      requestId,
+      expectedVersion: access.version,
+    } as const;
+    await expect(service.execute(windowId, command, undefined, "agent")).rejects.toMatchObject({
+      failure: { code: "unauthorized" },
+    });
+    expect(requests.cancel).not.toHaveBeenCalled();
+    await service.execute(windowId, command, undefined, "user");
+    expect(requests.cancel).toHaveBeenCalledOnce();
   });
 
   it("cancels a request for an authorized Work Project", async () => {

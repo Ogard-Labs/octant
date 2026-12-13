@@ -390,6 +390,7 @@ export function createThreadMessageQueuePort(
           ? "busy"
           : "ready",
       binding,
+      providerInstanceId: String(facts.thread.providerInstanceId),
       ...(facts.tail === undefined ? {} : { tail: facts.tail }),
     };
   };

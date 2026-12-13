@@ -1406,7 +1406,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(
             await dependencies.service.executeOperation(authenticatedWindowId, operation, {
-              initiator: operationInitiator,
+              initiator:
+                operation.kind === "answer-provider-input" && agentGrantSession
+                  ? "agent"
+                  : operationInitiator,
               actor: callerActor,
               // Believed only from the person's own window or paired device,
               // never from an outside agent's grant or a hub-introduced device.

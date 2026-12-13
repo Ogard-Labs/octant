@@ -762,7 +762,16 @@ happens to run in. These commands are the program's own management commands, run
 variable and the same pass-through list the account's launch uses, no inherited
 provider keys), no input, a 45 second limit for a list and 120 seconds for a
 change, and 64 KiB of output, scrubbed of the secret before it is returned or
-logged. **Secrets**: neither program takes a secret on its command line safely
+logged.
+
+For an enabled Codex HTTP server that reports `not_logged_in`, the person can
+review `codex mcp login <name>` in that same account and choose **Continue in
+browser**. Codex opens the browser on the computer running Octant and handles
+the callback and credentials. The same 120 second limit applies. Octant
+withholds command output even on failure because it can include a private
+sign-in link. Refresh the server list to see the current sign-in state.
+
+**Secrets**: neither program takes a secret on its command line safely
 (`-e`, `--env`, `-H`, `--oauth-client-secret` are arguments other programs can
 read), so Octant passes no secret that way. A plain environment setting or
 address is checked on a best-effort basis: a name that says secret, token,

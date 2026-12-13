@@ -90,6 +90,14 @@ export type CanvasChoiceQuestion = typeof CanvasChoiceQuestion.Type;
 export type QuestionnaireQuestion = typeof QuestionnaireQuestion.Type;
 export const MAX_QUESTIONNAIRE_QUESTIONS = 4;
 
+/** A non-blocking offer is answered in an ordinary message, never a tool response. */
+export const OptionalQuestions = Schema.Array(
+  Schema.Struct({
+    prompt: questionFields.prompt,
+    options: Schema.Array(Option.fields.label).check(Schema.isMaxLength(MAX_QUESTION_OPTIONS)),
+  }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_QUESTIONNAIRE_QUESTIONS));
+
 /**
  * The questions of a Canvas choice block. A Canvas is a page, so a form on it
  * has no count of its own: a long decision list is the case it exists for.
@@ -105,6 +113,8 @@ export const CanvasChoiceQuestions = Schema.Array(CanvasChoiceQuestion).check(
 );
 
 export const Questionnaire = Schema.Struct({
+  /** A permission decision. The host checks the stored form and the answering principal. */
+  personOnly: Schema.optional(Schema.Literal(true)),
   /** Absent preserves the app-owned form's existing optional comment. */
   allowComment: Schema.optional(Schema.Boolean),
   questions: Schema.Array(QuestionnaireQuestion).check(

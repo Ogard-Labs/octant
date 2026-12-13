@@ -2039,7 +2039,9 @@ export class ChatService {
     attempt: ChatAttempt,
     question: NonNullable<ChatAttempt["pendingQuestion"]>,
   ): boolean {
-    if (question.secret === true) return false;
+    // A permission decision belongs to its original live callback. Never
+    // turn an answer into a new conversational message after a restart.
+    if (question.secret === true || question.questionnaire?.personOnly === true) return false;
     if (thread.lifecycle !== "active") return false;
     if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId))
       return false;
@@ -5702,7 +5704,10 @@ export class ChatService {
       });
     // A secret is the person's own to give: only a window on this host or a
     // device they paired answers one, never an agent acting for them.
-    if (command.secretAnswer !== undefined && initiator !== "user")
+    if (
+      command.secretAnswer !== undefined &&
+      (initiator !== "user" || context?.fromOutsideAgent === true)
+    )
       throw new ChatServiceError({
         category: "unauthorized",
         message: "Only you, from a window or a device you paired, can answer a secret question.",
@@ -5736,6 +5741,14 @@ export class ChatService {
           message: "Chat attempt has no open question by that identity.",
         });
       }
+      if (
+        question.questionnaire?.personOnly === true &&
+        (initiator !== "user" || context?.fromOutsideAgent === true)
+      )
+        throw new ChatServiceError({
+          category: "unauthorized",
+          message: "Only you can answer this permission request.",
+        });
       // An outside agent's grant checked the thread's providers before the
       // request reached here; the answer goes to the attempt's own provider,
       // which a pool or fallback chose, so that is read too.
