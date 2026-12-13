@@ -5411,7 +5411,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface {
-      background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
+      background-color: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
       -webkit-backdrop-filter: blur(9px) saturate(140%);
       backdrop-filter: blur(9px) saturate(140%);
     }

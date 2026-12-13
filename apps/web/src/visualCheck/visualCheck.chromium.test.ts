@@ -355,6 +355,14 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                 expect(glass.clear.filter).toContain("blur(");
                 expect(glass.clear.overlap).toBeGreaterThan(0);
               }
+              if (shot.scene === "thread-ground-everywhere") {
+                const controls = await page.evaluate(() => {
+                  const field = document.querySelector(".thread-composer__surface");
+                  if (!field) throw new Error("Missing composer over artwork");
+                  return getComputedStyle(field).backgroundImage;
+                });
+                expect(controls).toContain("linear-gradient(");
+              }
               const baselinePath = resolve(baselineDir, `${shot.name}.png`);
               const actualPath = resolve(artifacts, `${shot.name}.actual.png`);
               const baseline = existsSync(baselinePath) ? await readFile(baselinePath) : undefined;
