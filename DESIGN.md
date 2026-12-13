@@ -2069,16 +2069,18 @@ is costly to render mounts only while open.
 - **Purpose.** An on/off setting that saves at once.
 - **Anatomy.** `checked`, `onCheckedChange`, `label`, `describedBy`,
   `disabled`, `disabledReason`.
-- **Tokens.** A 38 by 22px round track in the control fill with a 1px
-  strong-divider edge; a 16px round thumb in the page colour travelling over
-  `--oct-motion-base`; on, the track and edge take `--oct-accent` (Cobalt blue
+- **Tokens.** A 38 by 22px round track with a 1px strong-divider edge.
+  Off mixes 28% of that edge into the control fill. The 16px round thumb
+  uses solid `--octant-text-strong` with no inner outline or shadow.
+  It travels over `--oct-motion-base`. On, the track and edge take `--oct-accent` (Cobalt blue
   by default under Colour style, or the person's chosen accent swatch; neutral
   primary ink under Mono and Increased contrast) with the thumb in
   `--oct-accent-on`.
-- **States.** Unchecked under keyboard focus takes the control hover fill;
-  checked takes `--oct-focus-edge-on-accent`; unfocused desktop windows step
-  `--oct-accent` and `--oct-accent-on` back to neutral automatically; disabled
-  names its reason. Glass: the track is ink 15% and the off thumb ink 62%.
+- **States.** Keyboard focus mixes the same edge into the control hover fill
+  when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
+  windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
+  A disabled switch dims and names its reason. On glass, the off track uses
+  15% strong ink and the thumb stays solid.
   Forced colours draw the thumb in `CanvasText`, and on, the track in
   `Highlight` with a `HighlightText` thumb: the forced fills otherwise left
   the same empty outline on and off.
