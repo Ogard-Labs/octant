@@ -289,7 +289,7 @@ describe("window glass", () => {
         css,
       )?.[1] ?? "";
     expect(glassPrompt).toMatch(
-      /background: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
+      /background-color: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
     );
     expect(glassPrompt).toContain("backdrop-filter: blur(");
     expect(glassPrompt).toContain("-webkit-backdrop-filter: blur(");
