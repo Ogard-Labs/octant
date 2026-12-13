@@ -115,6 +115,18 @@ describe("a thread row's state", () => {
   });
 });
 
+describe("a settled row's cause", () => {
+  it("names the rule that settled the thread in its spoken text, and nothing for a person's own Settle", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(threadRowState(row({ ...settled, settledBy: "pull-request-merged" }), now).spoken).toBe(
+      "Settled 2d ago, its pull request merged",
+    );
+    expect(threadRowState(row({ ...settled, settledBy: "person" }), now).spoken).toBe(
+      "Settled 2d ago",
+    );
+  });
+});
+
 describe("a row state's ink", () => {
   it("takes every row state's ink from the shared status table, amber only where it waits on the person", () => {
     const tableInk = (colors: typeof lightColors) =>

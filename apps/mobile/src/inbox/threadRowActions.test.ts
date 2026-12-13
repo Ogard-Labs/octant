@@ -23,9 +23,35 @@ const said = (entry: MobileInboxRow) =>
 
 describe("a thread row's actions", () => {
   it("offers Snooze and Settle on a quiet thread, and Pin on a Code thread only", () => {
-    expect(said(row())).toEqual(["Snooze ▸", "Settle"]);
-    expect(said(row({ mode: "code" }))).toEqual(["Snooze ▸", "Settle", "Pin"]);
-    expect(said(row({ mode: "code", pinned: true }))).toEqual(["Snooze ▸", "Settle", "Unpin"]);
+    expect(said(row())).toEqual(["Snooze ▸", "Settle", "Never settle automatically"]);
+    expect(said(row({ mode: "code" }))).toEqual([
+      "Snooze ▸",
+      "Settle",
+      "Pin",
+      "Never settle automatically",
+    ]);
+    expect(said(row({ mode: "code", pinned: true }))).toEqual([
+      "Snooze ▸",
+      "Settle",
+      "Unpin",
+      "Never settle automatically",
+    ]);
+  });
+
+  it("offers Never, and Default on a thread already set to Never, as the host's own command", () => {
+    const offer = (entry: MobileInboxRow) =>
+      threadRowActions(entry, now).find(
+        (item) => item.kind === "action" && item.action.id === "auto-settle",
+      );
+    expect(offer(row())).toMatchObject({
+      action: { run: { kind: "auto-settle", autoSettle: "never" } },
+    });
+    expect(offer(row({ autoSettle: "never" }))).toMatchObject({
+      action: {
+        label: "Settle automatically by default",
+        run: { kind: "auto-settle", autoSettle: "default" },
+      },
+    });
   });
 
   it("says why a thread cannot be settled instead of offering it", () => {

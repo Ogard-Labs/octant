@@ -67,6 +67,21 @@ export function threadRowActions(
           },
         ]
       : []),
+    {
+      kind: "action" as const,
+      action: {
+        id: "auto-settle",
+        label:
+          row.autoSettle === "never"
+            ? "Settle automatically by default"
+            : "Never settle automatically",
+        icon: "shield-outline" as const,
+        run: {
+          kind: "auto-settle" as const,
+          autoSettle: row.autoSettle === "never" ? ("default" as const) : ("never" as const),
+        },
+      },
+    },
   ];
 }
 

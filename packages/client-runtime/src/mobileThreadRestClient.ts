@@ -21,7 +21,8 @@ export type MobileThreadRestAction =
   | { readonly kind: "wake" }
   | { readonly kind: "put-away" }
   | { readonly kind: "reopen" }
-  | { readonly kind: "pin"; readonly pinned: boolean };
+  | { readonly kind: "pin"; readonly pinned: boolean }
+  | { readonly kind: "auto-settle"; readonly autoSettle: "default" | "never" };
 
 export type MobileThreadRestResult =
   | { readonly status: "done" }
@@ -38,6 +39,7 @@ function commandKind(
   mode: MobileInboxRow["mode"],
 ): string | undefined {
   if (action.kind === "pin") return mode === "code" ? "pin-code-thread" : undefined;
+  if (action.kind === "auto-settle") return `set-${mode}-thread-auto-settle`;
   const verb =
     action.kind === "put-away"
       ? "complete"
@@ -62,6 +64,7 @@ export async function setMobileThreadRest(input: {
     kind,
     ...(input.action.kind === "snooze" ? { until: input.action.until } : {}),
     ...(input.action.kind === "pin" ? { pinned: input.action.pinned } : {}),
+    ...(input.action.kind === "auto-settle" ? { autoSettle: input.action.autoSettle } : {}),
   });
 }
 
