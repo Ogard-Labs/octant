@@ -4935,6 +4935,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : [
                     settledThreadNotice({
                       settledAt: thread?.completedAt,
+                      settledBy: thread?.settledBy,
                       busy: completing,
                       onUnsettle: readOnly ? undefined : () => void reopenCompleted(),
                     }),

@@ -153,6 +153,7 @@ import {
   setCodeThreadCoordinatorDoneWhen,
   setCodeThreadCoordinatorWake,
   setCodeThreadMessageWake,
+  setCodeThreadAutoSettle,
   setCodeThreadRestartContinuation,
   snoozeCodeThread,
   wakeCodeThread,
@@ -303,6 +304,8 @@ export interface CodeThreadNavigationItem {
   readonly coordinatorWakeOff?: true;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: true;
+  /** A person set this thread to never settle automatically. */
+  readonly autoSettle?: "never";
 }
 
 /**
@@ -2844,6 +2847,7 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(thread.restartContinuationOff === true
               ? { restartContinuationOff: true as const }
               : {}),
+            ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             updatedAt: thread.updatedAt,
           };
         })
@@ -3566,6 +3570,11 @@ export function useCodeController(options: CodeControllerOptions) {
   const setThreadCoordinatorWake = useCallback(
     (threadId: CodeThreadId, wake: boolean) =>
       restCommand(threadId, (thread) => setCodeThreadCoordinatorWake(thread, wake)),
+    [restCommand],
+  );
+  const setThreadAutoSettle = useCallback(
+    (threadId: CodeThreadId, autoSettle: "default" | "never") =>
+      restCommand(threadId, (thread) => setCodeThreadAutoSettle(thread, autoSettle)),
     [restCommand],
   );
   const setThreadRestartContinuation = useCallback(
@@ -4602,6 +4611,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setThreadCoordinatorWake,
     setThreadMessageWake,
     setThreadRestartContinuation,
+    setThreadAutoSettle,
     rebindThreadCheckout,
     reloadThreadView,
     renameThread,

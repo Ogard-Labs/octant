@@ -91,6 +91,7 @@ export interface ThreadPaneContainerProps {
     | "setCodeThreadCoordinatorWake"
     | "setCodeThreadMessageWake"
     | "setCodeThreadRestartContinuation"
+    | "setCodeThreadAutoSettle"
     | "setWindowNotice"
     | "activateContentTab"
     | "activatePane"

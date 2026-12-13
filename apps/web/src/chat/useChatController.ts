@@ -1089,6 +1089,7 @@ export function useChatController(options: ChatControllerOptions) {
           ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
           ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
           ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+          ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
           ...(subagentsByThread.get(String(thread.id)) === undefined
             ? {}
             : { runningSubagentCount: subagentsByThread.get(String(thread.id)) }),
@@ -1671,6 +1672,17 @@ export function useChatController(options: ChatControllerOptions) {
       })),
     [restCommand],
   );
+  /** Whether the host may settle the thread on its own, from its row menu. */
+  const setThreadAutoSettle = useCallback(
+    (threadId: ChatThreadId, autoSettle: "default" | "never") =>
+      restCommand(threadId, (expectedVersion) => ({
+        kind: "set-chat-thread-auto-settle",
+        threadId,
+        expectedVersion,
+        autoSettle,
+      })),
+    [restCommand],
+  );
   /** The thread's Continue after restart switch, from its row menu. */
   const setThreadRestartContinuation = useCallback(
     (threadId: ChatThreadId, continueAfterRestart: boolean) =>
@@ -1862,6 +1874,7 @@ export function useChatController(options: ChatControllerOptions) {
     reopenThread,
     snoozeThread,
     setThreadRestartContinuation,
+    setThreadAutoSettle,
     wakeThread,
     errorMessage,
     toolCatalogHandoffRequired,
