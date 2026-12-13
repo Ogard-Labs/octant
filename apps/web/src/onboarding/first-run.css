@@ -468,7 +468,6 @@ button.first-run__fact-action {
 
 .first-run__optional > summary {
   min-height: 32px;
-  cursor: pointer;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
 }
