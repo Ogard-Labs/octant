@@ -91,6 +91,14 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   // stays on after it wakes the thread.
   const limited = limitedState(row, now, age);
   if (limited !== undefined) return limited;
+  // Only the host's own fact: it stays until a later turn replaces it.
+  if (row.latestTurnFailed === true)
+    return {
+      kind: "failed",
+      word: MOBILE_COPY.rowFailed,
+      spoken: MOBILE_COPY.rowFailedSpoken,
+      age,
+    };
   if (row.unread === true) return said("finished", "Finished");
   if (row.reviewState === "pending") return said("in-review", "In review");
   if (row.reviewState === "approved") return said("approved", "Approved");

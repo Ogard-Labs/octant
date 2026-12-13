@@ -28,6 +28,12 @@ const rows = [
   row("finished", { unread: true }),
   row("finished and put away", { unread: true, completedAt: "2026-11-25T08:30:00.000Z" }),
   row("running again", { unread: true, live: "working" }),
+  row("turn failed", { latestTurnFailed: true }),
+  row("turn failed and put away", {
+    latestTurnFailed: true,
+    completedAt: "2026-11-25T08:30:00.000Z",
+  }),
+  row("turn failed and running again", { latestTurnFailed: true, live: "working" }),
 ];
 const ids = (filter: Parameters<typeof rowsForInboxFilter>[1]) =>
   rowsForInboxFilter(rows, filter).map((item) => item.threadId);
@@ -45,6 +51,10 @@ describe("Inbox", () => {
     expect(ids("decide")).toEqual(["decision", "urgent"]);
     expect(ids("urgent")).toEqual(["urgent"]);
     expect(ids("stuck")).toEqual(["approval", "failed"]);
+  });
+
+  it("lists under Failed exactly the active threads whose latest turn failed and that still read Failed", () => {
+    expect(ids("failed")).toEqual(["turn failed"]);
   });
 
   it("counts each filter from the rows that filter lists", () => {

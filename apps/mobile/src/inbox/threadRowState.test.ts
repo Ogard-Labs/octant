@@ -148,6 +148,26 @@ describe("a thread row's state", () => {
     });
   });
 
+  it("reads Failed when the host says the latest turn failed, and never from the status text", () => {
+    expect(threadRowState(row({ latestTurnFailed: true }), now)).toMatchObject({
+      kind: "failed",
+      word: "Failed",
+      spoken: "Turn failed",
+    });
+    expect(threadRowState(row({ status: "error: failed to run" }), now).kind).toBe("idle");
+  });
+
+  it("ranks Failed below Limited and Working, and above a finished turn", () => {
+    const resets = "2026-11-25T14:00:00.000Z";
+    expect(
+      threadRowState(row({ latestTurnFailed: true, limited: { resetsAt: resets } }), now).kind,
+    ).toBe("limited");
+    expect(threadRowState(row({ latestTurnFailed: true, live: "working" }), now).kind).toBe(
+      "working",
+    );
+    expect(threadRowState(row({ latestTurnFailed: true, unread: true }), now).kind).toBe("failed");
+  });
+
   it("shows a quiet thread's age", () => {
     expect(threadRowState(row(), now)).toMatchObject({ kind: "idle", word: "11m" });
   });
