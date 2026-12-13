@@ -178,7 +178,10 @@ export function wizardSignInChoices(
           : {
               id: posture,
               label: profile.postureLabels?.[posture] ?? "Provider CLI login",
-              detail: `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
+              detail:
+                posture === "isolated-google"
+                  ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
+                  : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
               needsKey: false,
             },
     );

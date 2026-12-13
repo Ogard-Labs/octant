@@ -242,6 +242,7 @@ action.
 | OpenCode 2.2.0 or newer, any mode                        | OpenCode                 | `POST /api/session/{sessionID}/compact` with `delivery: "queue"`, which answers at once with the queued item; the compaction is observed as `session.compaction.ended` (success) or `session.compaction.failed` (its `error.type` is `compaction.unavailable` for a session with nothing to compact yet), and the run it rode on ends with `session.execution.succeeded`.                                                              | `runtime-version-unsupported` on an older 2.x or any 1.x      |
 | Pi and Oh My Pi, any mode                                | Nobody yet               | Octant sends no compaction request, so the driver declares no `sessionCompaction`. Pi documents an RPC `compact` command (`packages/coding-agent/docs/rpc.md`), but the adapter does not send it (see below). Pi's own compactions are observed as `compaction_end`, which changed nothing when it carries no `result`.                                                                                                                | `runtime-cannot-compact`                                      |
 | Mistral Vibe 3.2.0 or newer, any mode                    | Mistral Vibe             | The agent must advertise `compact` and confirm `/compact` with matching native progress and completion receipts. [Details](provider-runtimes.md#mistral-vibe-surface).                                                                                                                                                                                                                                                                 | `runtime-version-unsupported` without the command             |
+| Google Antigravity 1.5.30 or newer, any mode             | Google Antigravity       | Requires an advertised `compact` command and a confirmed reduction in the live session's context at unchanged capacity. [Details](runtime-acp.md#google-antigravity).                                                                                                                                                                                                                                                                  | `runtime-version-unsupported` without the command or baseline |
 | Other ACP agents                                         | Nobody                   | ACP has no common compaction request. The thread shows the reason in place of the button.                                                                                                                                                                                                                                                                                                                                              | `runtime-cannot-compact`                                      |
 | Any other adapter                                        | Nobody, unless it claims | An adapter compacts only by reporting the capability and implementing the seam below.                                                                                                                                                                                                                                                                                                                                                  | `runtime-cannot-compact`                                      |
 
@@ -588,7 +589,9 @@ Codex RPC itself.
   waits on its `session.compaction.ended`, and, as `automatic`, OpenCode's
   other compactions and Pi's `compaction_end` with a `result`, which those
   adapters already read to tell a compacted window. Pi claims no requested
-  compaction until its row is probed. OpenCode may announce one compaction
+  compaction until its row is probed. Vibe and Antigravity each report one
+  requested boundary on [profile-specific proof](runtime-acp.md#google-antigravity).
+  OpenCode may announce one compaction
   under more than one of its names, so its adapter reports the first since the
   latest usage report. A
   Code turn leaves the event out of the turn's own events. It replaces the
@@ -1097,7 +1100,7 @@ fixed `false` native-session and hidden-reasoning values; or reason
 <a id="native-session-anchors"></a>**Native session anchors.** A runtime's
 `completed` event may name where the turn ends in its own session
 (`nativeAnchor`): Claude Code reports the transcript id of the turn's last
-assistant message, Codex its turn id, OpenCode and Mistral Vibe their last
+assistant message, Codex its turn id, OpenCode, Mistral Vibe and Antigravity their last
 assistant message's id, and Pi the id of the last entry it wrote to the
 session file. The host journals the anchor on the turn's
 completed `operation-state` (an additive field, absent from older turns).
@@ -1110,6 +1113,8 @@ resume looks for a session under its folder in the account's directory;
 OpenCode forks through its own fork route, and Pi copies the session file as
 its own fork does, each only for the source's own folder and mode (Pi also
 its model) ([detail](provider-runtimes.md#opencode-subagents-strict-and-sessions)).
+[Antigravity](runtime-acp.md#google-antigravity) uses the same folder and
+mode and also binds the model and account before copying.
 [Mistral Vibe](provider-runtimes.md#mistral-vibe-surface) also requires the
 same instance, mode and model. It can relocate a verified child into a new
 managed worktree in the same repository using the matching 3.2.0 companion.

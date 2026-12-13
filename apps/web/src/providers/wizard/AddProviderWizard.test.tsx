@@ -181,6 +181,82 @@ describe("AddProviderWizard", () => {
     expect(screen.getByText("Vercel AI Gateway API key is required.")).toBeVisible();
   });
 
+  it("adds a separate Google sign-in without asking for a key or account path", async () => {
+    const user = userEvent.setup();
+    const create = vi.fn(async () => true);
+    wizard({
+      providerTypes: ["antigravity"],
+      onCreateAcpAgent: create,
+      discoverySnapshot: decodeDiscoverySnapshot({
+        hostId: "local",
+        candidates: [
+          {
+            driverKind: "antigravity",
+            displayName: "Google Antigravity",
+            readiness: "ready",
+            pathSummary: "/opt/homebrew/bin/agy",
+            detectedAt: "2026-11-22T00:00:00.000Z",
+            binaryPath: "/opt/homebrew/bin/agy",
+          },
+        ],
+        scannedAt: "2026-11-22T00:00:00.000Z",
+        scanDurationMs: 1,
+        status: "completed",
+      }),
+    });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("radio", { name: /Separate Google account/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: /^Add / }));
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/homebrew/bin/agy",
+        authentication: "isolated-google",
+      },
+      expect.objectContaining({ value: "" }),
+    );
+  });
+
+  it("shows a copyable login command for the assigned profile, including paths with spaces", () => {
+    const home = "/Users/test/Application Support/Antigravity/one";
+    const instance = decodeProviderInstance({
+      id: "80000000-0000-4000-8000-0000000000c1",
+      displayName: "Team",
+      driverKind: "antigravity",
+      isolatedAccountHome: home,
+      configuration: {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/CLI tools/agy",
+        authentication: "isolated-google",
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-11-21T09:00:00.000Z",
+      updatedAt: "2026-11-21T09:00:00.000Z",
+    });
+    render(
+      <WizardConnectStep
+        instance={instance}
+        providerName="Antigravity"
+        probing={false}
+        observed={undefined}
+      />,
+    );
+    const command = screen.getByLabelText("Account sign-in command");
+    expect((command as HTMLTextAreaElement).value).toEqual(
+      expect.stringContaining("AGY_ACP_FORCE_FILE_STORAGE=1"),
+    );
+    expect((command as HTMLTextAreaElement).value).toEqual(
+      expect.stringContaining(`GEMINI_HOME='${home}/.gemini'`),
+    );
+    expect((command as HTMLTextAreaElement).value).toEqual(
+      expect.stringContaining("'/opt/CLI tools/agy' acp --login"),
+    );
+  });
+
   it("adds Google Antigravity on Agent Platform only once its project and location are named", async () => {
     const user = userEvent.setup();
     const onCreateAcpAgent = vi.fn(async () => true);

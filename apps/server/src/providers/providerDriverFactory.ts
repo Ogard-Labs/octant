@@ -1,3 +1,4 @@
+import { acpAccountHome } from "./acpAccountHome";
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import { openCodeDataDirectory } from "./openCodeUsageHistory";
@@ -43,7 +44,7 @@ import type { CodexProcessPort } from "./codexProcess";
 import { makeAcpDriver } from "./acpDriver";
 import { addedAcpAgentProfile, withAddedAcpAgentLaunch } from "./addedAcpAgent";
 import type { AcpProcessPort } from "./acpProcess";
-import { acpProviderProfiles, type AcpProviderKind } from "./acpProfiles";
+import { accountAcpProfile, type AcpProviderKind } from "./acpProfiles";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
   type AntigravityStatusLineBridge,
@@ -154,12 +155,16 @@ export function makeProviderDriver(
       throw new ProviderDriverConfigurationError();
     }
     const configuration = instance.configuration;
-    const profile = acpProviderProfiles[instance.driverKind];
+    const profile = accountAcpProfile(instance.driverKind, configuration.authentication);
     const driver = makeAcpDriver({
       profile,
       instanceId: instance.id,
       binaryPath: configuration.binaryPath,
-      managedHome: options.acpHome(instance.driverKind, instance.id),
+      managedHome: acpAccountHome(
+        options.acpHome(instance.driverKind, instance.id),
+        instance.id,
+        configuration.authentication,
+      ),
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
       runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
@@ -202,6 +207,9 @@ export function makeProviderDriver(
       };
     }
     if (instance.driverKind === "antigravity") {
+      // The CLI usage reader and the legacy status line both follow the
+      // computer's personal sign-in. Never attribute either to this account.
+      if (configuration.authentication === "isolated-google") return driver;
       return {
         ...driver,
         contextFacts: makeAntigravityStatusLineUsageFacts({

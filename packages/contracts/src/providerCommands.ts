@@ -120,7 +120,7 @@ export const ProviderAuthenticationCode = Schema.Trimmed.check(
   Schema.isPattern(/^[\x21-\x7e]+$/),
 );
 
-export const ProviderCliInstallDriverKind = Schema.Literals(["claude", "codex"]);
+export const ProviderCliInstallDriverKind = Schema.Literals(["claude", "codex", "antigravity"]);
 export type ProviderCliInstallDriverKind = typeof ProviderCliInstallDriverKind.Type;
 
 /** Why an install did not end with the runtime found; each has its own sentence. */
@@ -465,7 +465,7 @@ export const ProviderRegistryCommand = Schema.Union([
     instanceId: ProviderInstanceId,
   }),
   /**
-   * The person installs a missing Claude Code or Codex through its maker's
+   * The person installs a missing provider CLI through its maker's
    * installer script. No address, package, version, path or argument comes
    * from a client: the host knows them. A plain ask joins the install that
    * is running or starts one; `waiting` only asks how the running one is

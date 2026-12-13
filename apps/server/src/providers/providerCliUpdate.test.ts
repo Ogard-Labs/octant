@@ -21,6 +21,7 @@ function processExists(pid: number): boolean {
 describe("provider-owned CLI updates", () => {
   it("only advertises commands verified for the provider binary", () => {
     expect(providerCliUpdateArgs("kimi-code")).toEqual(["upgrade"]);
+    expect(providerCliUpdateArgs("antigravity")).toEqual(["update"]);
     expect(providerCliUpdateArgs("devin")).toEqual(["update"]);
     expect(providerCliUpdateArgs("mistral-vibe")).toEqual(["update"]);
     expect(providerCliUpdateArgs("grok")).toEqual(["update"]);

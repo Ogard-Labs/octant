@@ -7,6 +7,7 @@ import {
 import {
   CLAUDE_ACCOUNT_PROFILE,
   CODEX_ACCOUNT_PROFILE,
+  formatAntigravitySignInCommand,
   formatProviderAccountSignInCommand,
   formatProviderAccountStatusCommand,
   formatOpenCodeAuthCommand,
@@ -63,6 +64,21 @@ function signInFor(instance: ProviderInstance): {
       status: formatProviderAccountStatusCommand({ profile, binaryPath, ...directory }),
       guidance:
         "Run this unmodified command in a terminal. Octant never reads, stores, or injects the login.",
+    };
+  }
+  if (
+    instance.driverKind === "antigravity" &&
+    instance.configuration.authentication === "isolated-google"
+  ) {
+    if (instance.isolatedAccountHome === undefined)
+      return { guidance: "Refresh Providers to get the sign-in command for this account." };
+    return {
+      command: formatAntigravitySignInCommand(
+        instance.configuration.binaryPath,
+        instance.isolatedAccountHome,
+      ),
+      guidance:
+        "Run this command in a terminal on the computer running Octant, then sign in to Google.",
     };
   }
   if (isAcpAgentInstance(instance)) {

@@ -1,4 +1,7 @@
-import { CHAT_ATTACHMENT_MEDIA_TYPES } from "@octant/contracts/chat";
+import {
+  CHAT_ATTACHMENT_MEDIA_TYPES,
+  NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES,
+} from "@octant/contracts/chat";
 import type { ProviderInputModality, ProviderObservedState } from "@octant/contracts/providers";
 import type { ChatComposerAttachmentCapability } from "./ChatComposer";
 
@@ -24,13 +27,14 @@ export const COMPOSER_IMAGE_MEDIA_TYPES: ReadonlyArray<string> = IMAGE_MEDIA_TYP
 export function attachmentModality(mediaType: string): ProviderInputModality {
   if (mediaType.startsWith("image/")) return "image";
   if (mediaType.startsWith("audio/")) return "audio";
+  if (mediaType.startsWith("video/")) return "video";
   return "document";
 }
 
 /**
  * Whether the selected provider and model honestly accept this file. Three
  * separate server-authored facts must all hold: the provider observation says
- * native attachments are supported, the media type is on Chat's allow-list,
+ * native attachments are supported, the file has a recognised media type,
  * and the selected model declares the matching input modality. The renderer
  * only reads these — it never assumes support from a file extension.
  */
@@ -40,7 +44,12 @@ export function supportsAttachmentFile(
   file: { readonly type: string },
 ): boolean {
   if (observation?.capabilities.nativeAttachments !== "supported") return false;
-  if (!(CHAT_ATTACHMENT_MEDIA_TYPES as readonly string[]).includes(file.type)) return false;
+  if (
+    !(CHAT_ATTACHMENT_MEDIA_TYPES as readonly string[]).includes(file.type) &&
+    !file.type.startsWith("audio/") &&
+    !NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES.includes(file.type)
+  )
+    return false;
   const model = observation.models.find((candidate) => candidate.id === modelId);
   return model?.inputModalities.includes(attachmentModality(file.type)) ?? false;
 }

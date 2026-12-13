@@ -1,5 +1,5 @@
 /**
- * Installing a missing Claude Code or Codex on the person's click.
+ * Installing a missing provider CLI on the person's click.
  *
  * The host fetches the maker's installer script itself (HTTPS only, through
  * every redirect, at most 1 MiB), writes it to a fresh folder under Octant's
@@ -106,6 +106,7 @@ const SENTENCES: Record<ProviderCliInstallFailureReason, string> = {
 const NAMES: Record<ProviderCliInstallDriverKind, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  antigravity: "Google Antigravity",
 };
 
 export interface ProviderCliInstaller {

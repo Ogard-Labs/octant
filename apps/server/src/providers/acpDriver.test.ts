@@ -158,7 +158,12 @@ class FakeClient implements AcpClientPort {
   }
 
   emitCommands(sourceSessionId: string) {
-    if (this.profile.listedCommandsOnly !== true && this.profile.kind !== "mistral-vibe") return;
+    if (
+      this.profile.listedCommandsOnly !== true &&
+      this.profile.kind !== "mistral-vibe" &&
+      this.profile.kind !== "antigravity"
+    )
+      return;
     this.emit({
       kind: "notification",
       method: "session/update",
@@ -324,6 +329,374 @@ function fixture(
     released: () => released,
   };
 }
+
+describe("Google Antigravity session controls", () => {
+  const agy = acpProviderProfiles.antigravity;
+  const binding = { instanceId, sessionId, projectRoot, mode: "code" as const, modelId };
+  const source = { driverKind: "antigravity" as const, value: "session-1", binding };
+  const input = {
+    ...binding,
+    sessionId: decodeProviderSessionId("80000000-0000-4000-8000-000000000315"),
+    source,
+    anchor: "step-2",
+  };
+  function session(runtimeVersion = "1.5.30") {
+    const f = fixture(agy, { runtimeVersion, nativeResume: true });
+    Object.assign(f.connection.initialized.agentCapabilities.sessionCapabilities, {
+      fork: {},
+      close: {},
+    });
+    const post = (id: string, update: Record<string, unknown> & { sessionUpdate: string }) =>
+      f.client.emit({
+        kind: "notification",
+        method: "session/update",
+        params: { sessionId: id, update },
+      });
+    return { ...f, post };
+  }
+  it("changes the model and applies its live thought level without starting a new conversation", async () => {
+    const { driver, client } = session();
+    const next = "agent-k2-thinking" as ProviderModelId;
+    client.configOptions[1]!.id = "thought_level";
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.capabilities).toMatchObject({
+      modelSwitch: "supported",
+      sessionRollback: "supported",
+    });
+    expect(probe.models[1]?.options).toMatchObject([
+      { id: "thought_level", values: ["off", "on"] },
+    ]);
+    client.setConfigOption.mockImplementation(async (_session, id, value) => {
+      client.configOptions.find((item) => item.id === id)!.currentValue = value;
+      return { configOptions: client.configOptions };
+    });
+    client.setConfigOption.mockClear();
+    const changed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          return yield* connection.resume({
+            sessionId,
+            resumeCursor: source,
+            modelId: next,
+            modelOptionValues: { thought_level: "off" },
+            executionPolicy: "approval-gated",
+          });
+        }),
+      ),
+    );
+    expect(client.resumeSession).toHaveBeenCalledWith(source.value, projectRoot);
+    expect(client.setConfigOption.mock.calls).toEqual([
+      [source.value, "model", next],
+      [source.value, "thought_level", "off"],
+    ]);
+    expect(changed.resumeCursor).toEqual({ ...source, binding: { ...binding, modelId: next } });
+  });
+
+  it.each([false, true])(
+    "verifies the fork point against the copied turns (copied too much %s)",
+    async (extra) => {
+      const { driver, client, post } = session();
+      client.loadSession.mockImplementation(async (id) => {
+        const content = (text: string) => ({ type: "text", text });
+        post(id, { sessionUpdate: "user_message_chunk", content: content("first") });
+        post(id, {
+          sessionUpdate: "agent_message_chunk",
+          messageId: input.anchor,
+          content: content("answer"),
+        });
+        if (id === source.value || extra) {
+          post(id, { sessionUpdate: "user_message_chunk", content: content("later") });
+          post(id, {
+            sessionUpdate: "agent_message_chunk",
+            messageId: "step-4",
+            content: content("later answer"),
+          });
+        }
+        return { sessionId: id, configOptions: client.configOptions };
+      });
+      vi.mocked(client.call).mockResolvedValue({ sessionId: "forked" });
+      if (driver.forkSession === undefined) throw new Error("Missing Antigravity fork port");
+      const result = await Effect.runPromise(driver.forkSession(input));
+      expect(result).toEqual(
+        extra
+          ? undefined
+          : {
+              driverKind: agy.kind,
+              value: "forked",
+              binding: { ...binding, sessionId: input.sessionId },
+            },
+      );
+      expect(client.call).toHaveBeenCalledWith("session/fork", {
+        sessionId: source.value,
+        cwd: projectRoot,
+        mcpServers: [],
+        _meta: { jetbrains: { air: { fork: { version: 1, messageId: input.anchor } } } },
+      });
+    },
+  );
+
+  it("does not send a fork point to earlier releases or a different folder", async () => {
+    for (const f of [session("1.5.27"), session()]) {
+      if (f.driver.forkSession === undefined) throw new Error("Missing Antigravity fork port");
+      const request =
+        f.connection.version === "1.5.27"
+          ? input
+          : {
+              ...input,
+              projectRoot: "/other",
+              worktree: { sourceRoot: projectRoot, current: () => true },
+            };
+      expect(await Effect.runPromise(f.driver.forkSession(request))).toBeUndefined();
+      expect(f.client.loadSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it("waits for native control discovery and tracks a goal command until its final answer", async () => {
+    const { driver, client, post } = session();
+    const commands = (id: string) =>
+      post(id, {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [{ name: "goal" }, { name: "compact" }],
+      });
+    client.newSession.mockImplementationOnce(async () => {
+      setTimeout(() => commands("probe"), 10);
+      return { sessionId: "probe", configOptions: client.configOptions };
+    });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.commands?.map((item) => item.name)).toEqual(["goal", "compact"]);
+    expect(probe.capabilities.sessionCompaction?.code).toBe("supported");
+    client.availableCommands = ["goal"];
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({
+            sessionId,
+            prompt: "/goal diagnose the test",
+            context: [{ kind: "instructions", text: "Project facts" }],
+            attachments: [],
+            tools: [],
+          });
+          return yield* Fiber.join(collected);
+        }),
+      ),
+    );
+    expect(client.prompt).toHaveBeenCalledWith(
+      "agent-session-1",
+      ["/goal diagnose the test", expect.stringContaining("Project facts")],
+      [],
+    );
+    expect(events.filter((event) => event.kind === "task-progress")).toMatchObject([
+      { status: "in-progress", summary: expect.stringContaining("/goal") },
+      { status: "completed", summary: expect.stringContaining("/goal") },
+    ]);
+  });
+
+  it.each([false, true])(
+    "compacts a warm session using the latest occupancy (late update %s)",
+    async (late) => {
+      const { driver, client, post, registry } = session();
+      const acquire = { instanceId, projectRoot, mode: "code" as const };
+      const start = { sessionId, modelId, executionPolicy: "approval-gated" as const };
+      client.prompt
+        .mockImplementationOnce(async (id) => {
+          post(id, {
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact" }],
+          });
+          post(id, { sessionUpdate: "usage_update", used: 1300, size: 10000 });
+          return { stopReason: "end_turn" };
+        })
+        .mockImplementationOnce(async (id) => {
+          post(id, { sessionUpdate: "usage_update", used: 900, size: 10000 });
+          return { stopReason: "end_turn" };
+        });
+      try {
+        const cursor = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              const opened = yield* connection.start(start);
+              const events = yield* connection.subscribe;
+              const terminal = yield* Effect.forkChild(
+                Effect.promise(() => collectTerminal(events)),
+              );
+              yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+              expect((yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
+              yield* connection.stop(sessionId);
+              return opened.resumeCursor;
+            }),
+          ),
+        );
+        if (!cursor) throw new Error("Missing resume cursor");
+        if (late)
+          post("agent-session-1", { sessionUpdate: "usage_update", used: 1400, size: 10000 });
+        post("unrelated", { sessionUpdate: "usage_update", used: 2000, size: 10000 });
+        const result = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              yield* connection.resume({ ...start, resumeCursor: cursor });
+              if (!connection.compact) throw new Error("Missing compaction");
+              return yield* connection.compact({ sessionId, compactionId: "host-operation" });
+            }),
+          ),
+        );
+        expect(client.resumeSession).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: "compacted",
+          tokensBefore: late ? 1400 : 1300,
+          tokensAfter: 900,
+        });
+        expect(client.prompt).toHaveBeenLastCalledWith("agent-session-1", "/compact");
+      } finally {
+        await registry.closeAll();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "compacts only after observing current context occupancy (baseline %s)",
+    async (baseline) => {
+      const { driver, client, post } = session();
+      client.newSession.mockImplementationOnce(async () => {
+        const id = "agent-session-1";
+        post(id, {
+          sessionUpdate: "available_commands_update",
+          availableCommands: [{ name: "compact" }],
+        });
+        if (baseline) post(id, { sessionUpdate: "usage_update", used: 1300, size: 10000 });
+        return { sessionId: id, configOptions: client.configOptions };
+      });
+      client.prompt.mockImplementationOnce(async (id) => {
+        post(id, { sessionUpdate: "usage_update", used: 900, size: 10000 });
+        return { stopReason: "end_turn" };
+      });
+      const result = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+            yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+            if (connection.compact === undefined)
+              throw new Error("Missing Antigravity compaction control");
+            return yield* connection.compact({ sessionId, compactionId: "host-operation" });
+          }),
+        ),
+      );
+      expect(result).toEqual(
+        baseline
+          ? { kind: "compacted", tokensBefore: 1300, tokensAfter: 900 }
+          : { kind: "refused", reason: "runtime-version-unsupported" },
+      );
+      expect(client.prompt).toHaveBeenCalledTimes(baseline ? 1 : 0);
+    },
+  );
+
+  it("sends video bytes only to Gemini with embedded context and keeps the other native inputs", async () => {
+    const { driver, client, connection } = session();
+    const gemini = "gemini-3.5-flash" as ProviderModelId;
+    client.configOptions[0]!.options[0]!.value = gemini;
+    Object.assign(connection.initialized.agentCapabilities.promptCapabilities, { audio: true });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.models[0]?.inputModalities).toEqual([
+      "text",
+      "image",
+      "audio",
+      "document",
+      "video",
+    ]);
+    expect(probe.models[1]?.inputModalities).not.toContain("video");
+    const movie = {
+      attachmentId: "mov",
+      displayName: "clip.mp4",
+      mediaType: "video/mp4",
+      bytes: new Uint8Array([65, 66, 67]),
+    };
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const sessionConnection = yield* driver.acquire({
+            instanceId,
+            projectRoot,
+            mode: "code",
+          });
+          yield* sessionConnection.start({
+            sessionId,
+            modelId: gemini,
+            executionPolicy: "approval-gated",
+          });
+          yield* sessionConnection.send({
+            sessionId,
+            prompt: "describe",
+            attachments: [movie],
+            tools: [],
+          });
+        }),
+      ),
+    );
+    expect(client.prompt).toHaveBeenCalledWith(expect.any(String), "describe", [
+      {
+        type: "resource",
+        resource: { uri: "attachment:mov/clip.mp4", mimeType: "video/mp4", blob: "QUJD" },
+      },
+    ]);
+    Object.assign(connection.initialized.agentCapabilities.promptCapabilities, {
+      embeddedContext: false,
+    });
+    const without = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(without.models[0]?.inputModalities).not.toContain("video");
+  });
+
+  it("shows native subagent batches, excludes MCP imitations and preserves the final answer anchor", async () => {
+    const { driver, client, post } = session();
+    client.prompt.mockImplementationOnce(async (id) => {
+      for (const external of [true, false]) {
+        const toolCallId = external ? "external" : "local";
+        post(id, {
+          sessionUpdate: "tool_call",
+          toolCallId,
+          title: "Running invoke_subagent",
+          kind: "other",
+          _meta: { is_mcp_tool_call: external },
+          rawInput: {
+            Subagents: [
+              { Role: "Reviewer", Prompt: "Check the tests" },
+              { Role: "Writer", Prompt: "Review docs" },
+            ],
+          },
+        });
+        post(id, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+      }
+      post(id, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: input.anchor,
+        content: { type: "text", text: "done" },
+      });
+      return { stopReason: "end_turn" };
+    });
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "check", attachments: [], tools: [] });
+          return yield* Fiber.join(collected);
+        }),
+      ),
+    );
+    expect(events.filter((event) => event.kind === "child-agent-activity")).toMatchObject([
+      { status: "running", task: expect.stringContaining("Reviewer") },
+      { status: "completed" },
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: "completed", nativeAnchor: input.anchor });
+  });
+});
 
 describe("Vibe native model changes", () => {
   const next = "agent-k2-thinking" as ProviderModelId;

@@ -1,3 +1,4 @@
+import { acpAccountHome } from "./acpAccountHome";
 import { mkdirSync, realpathSync } from "node:fs";
 import { win32 } from "node:path";
 import type {
@@ -8,7 +9,12 @@ import type {
 import { acpAgentProfile } from "@octant/contracts/acp-agent-profiles";
 import { isAcpAgentInstance, providerTerminalName } from "@octant/domain";
 import { acpRunsOnOwnHome, sanitizeAcpEnvironment } from "./acpProcess";
-import { acpProviderProfiles, type AcpProviderKind, type AcpSessionMode } from "./acpProfiles";
+import {
+  accountAcpProfile,
+  type AcpProviderProfile,
+  type AcpProviderKind,
+  type AcpSessionMode,
+} from "./acpProfiles";
 import { codexInteractiveTerminalArgs } from "./codexProcess";
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import { launchOwnChannels, providerSwitchesApply } from "./providerOwnChannels";
@@ -159,8 +165,12 @@ function acpProgram(
   if (!isAcpAgentInstance(instance) || input.acpHome === undefined) return undefined;
   const args = acpAgentProfile(instance.driverKind).interactiveArgs;
   if (args === undefined) return undefined;
-  const profile = acpProviderProfiles[instance.driverKind];
-  const managedHome = input.acpHome(instance.driverKind, instance.id);
+  const profile = accountAcpProfile(instance.driverKind, instance.configuration.authentication);
+  const managedHome = acpAccountHome(
+    input.acpHome(instance.driverKind, instance.id),
+    instance.id,
+    instance.configuration.authentication,
+  );
   try {
     mkdirSync(managedHome, { recursive: true, mode: 0o700 });
   } catch {
@@ -205,9 +215,7 @@ function acpProgram(
  * ACP launch sets them. A folder that does not exist yet sets none, and the
  * CLI starts with its own default, where the person can sign in.
  */
-function hostSignInEnvironment(
-  profile: (typeof acpProviderProfiles)[keyof typeof acpProviderProfiles],
-): Readonly<Record<string, string>> {
+function hostSignInEnvironment(profile: AcpProviderProfile): Readonly<Record<string, string>> {
   const authentication = profile.process.hostAuthentication;
   if (authentication?.kind !== "directory" || authentication.environment === undefined) return {};
   try {

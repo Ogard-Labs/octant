@@ -57,6 +57,10 @@ export interface AcpEventContext {
   readonly makeRequestId: () => string;
   /** The profile's `childRunMetaKey`: where a call names the subagent it started. */
   readonly childRunMetaKey?: string;
+  /** Native launch calls that can delegate to several agents in one batch. */
+  readonly observesSubagentBatches?: true;
+  /** A command stays visible alongside the provider's changing plan. */
+  goalCommand?: { readonly taskId: string; readonly summary: string };
   /** The profile's `unnamedPermissionDescription`. */
   readonly unnamedPermissionDescription?: string;
   /** The profile's `unseenChildCalls`. */
@@ -298,6 +302,64 @@ function mapTool(
   ];
 }
 
+// The CLI reports a single launch even when several subagents run in
+// parallel. Only the parent call is observable. Never infer individual
+// children, transcript access, or a completed task from a launch receipt.
+function subagentBatch(
+  context: AcpEventContext,
+  state: AcpToolState,
+  update: Readonly<Record<string, unknown>>,
+  ended?: "completed" | "failed",
+): ReadonlyArray<AcpMappedNotification> {
+  const meta = record(update._meta);
+  const swarm = record(record(meta?.antigravity)?.swarm);
+  const input = record(update.rawInput);
+  const launch =
+    swarm?.tool === "swarm"
+      ? swarm.action === "add"
+      : /^Run(?:ning)? (?:invoke_subagent|start_subagent)\??$/u.test(state.title ?? "");
+  const first = state.childAgentId === undefined;
+  if (
+    first &&
+    (update.sessionUpdate !== "tool_call" ||
+      !launch ||
+      meta?.is_mcp_tool_call === true ||
+      (state.kind !== undefined && state.kind !== "other"))
+  )
+    return [];
+  if (!first && ended === undefined) return [];
+  const calls = Array.isArray(input?.Subagents) ? input.Subagents : [input];
+  const task = normalized(
+    calls
+      .slice(0, 8)
+      .flatMap((item) => {
+        const member = record(item);
+        const role = normalized(member?.Role ?? member?.role, 64);
+        const prompt = normalized(member?.Prompt ?? member?.prompt, 140)?.split("\n")[0];
+        return [role, prompt].filter(Boolean).join(" · ");
+      })
+      .filter(Boolean)
+      .join(", "),
+    200,
+  );
+  const childAgentId = state.childAgentId ?? `batch-${context.correlationId}-${state.toolCallId}`;
+  state.childAgentId = childAgentId;
+  return [
+    event(context, {
+      kind: "child-agent-activity",
+      childAgentId,
+      ...(task === undefined ? {} : { task }),
+      status: ended ?? "running",
+      summary:
+        ended === undefined
+          ? "Antigravity started a subagent batch."
+          : ended === "failed"
+            ? "The subagent call failed."
+            : "The subagent call returned.",
+    }),
+  ];
+}
+
 /**
  * A call that started one of the agent's own subagents, shown as a child run
  * once the agent names the child's session under the profile's
@@ -314,6 +376,7 @@ function childRun(
   update: Readonly<Record<string, unknown>>,
   ended?: "completed" | "failed",
 ): ReadonlyArray<AcpMappedNotification> {
+  if (context.observesSubagentBatches) return subagentBatch(context, state, update, ended);
   if (context.childRunMetaKey === undefined) return [];
   const meta = record(update._meta);
   // The agent is named on the call's start, before the child exists.
@@ -542,7 +605,7 @@ export function mapAcpNotification(
       const entries = Array.isArray(update.entries) ? update.entries : undefined;
       if (entries === undefined) return [{ kind: "ignored" }];
       const results: AcpMappedNotification[] = [];
-      const taskIds: string[] = [];
+      const taskIds: string[] = context.goalCommand ? [context.goalCommand.taskId] : [];
       for (const candidate of entries) {
         const item = record(candidate);
         const summary = normalized(item?.content, SUMMARY_MAX_CHARACTERS);

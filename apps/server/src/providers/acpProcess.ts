@@ -1621,6 +1621,10 @@ export function sanitizeAcpEnvironment(
           ),
         ).filter(([key]) => !withheld.has(key)),
       );
+  // A host credential must never change which account a person selected.
+  const excludes = profile.process.excludesAccountVariable;
+  if (excludes)
+    for (const key of Object.keys(environment)) if (excludes(key)) delete environment[key];
   const profileEnvironment = profile.process.environment({
     managedHome: input.managedHome,
     executionPolicy: input.executionPolicy ?? "approval-gated",
