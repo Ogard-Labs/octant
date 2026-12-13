@@ -957,11 +957,13 @@ line. The host hands the folder to drivers as
 `{ kind: "launch" }`), and other runtimes ignore it. A kept Work or Code
 session starts anew when the value changes.
 
-Octant adds no sandbox grant for the folder: Claude's own sandbox is relied on
-to write its scratch tree wherever `CLAUDE_CODE_TMPDIR` points, as it writes
-the default `/tmp` tree with no Octant grant. The path is longer than macOS
-allows for a Unix socket, so a socket the runtime would place under it goes to
-its own per-uid fallback. Octant uses no such socket.
+Octant adds no sandbox grant for the folder. Observed on macOS with Claude
+Code 2.1.346 (2026-12-14): with the sandbox on, background-command output is
+written under the moved folder, and the commands' `TMPDIR` is what it was with
+the variable unset. The path is longer than a Unix socket allows, so the
+runtime says it keeps its `/tmp/claude-<uid>` fallback for the `TMPDIR` of
+sandboxed commands. A sandboxed command writing into the scratchpad under the
+moved folder has not been checked live.
 
 ### Subagents sent to the background or messaged
 

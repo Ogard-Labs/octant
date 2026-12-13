@@ -42,14 +42,12 @@
   to the thread's folder in the data directory, or for a Leave no trace thread
   to a per-launch folder removed at exit
   ([runtime scratch](runtime-claude.md#runtime-scratch)). This adds no grant.
-  Under Strict, Claude's own sandbox is relied on to write its scratch tree
-  where that variable points, as it writes the default `/tmp` tree with no
-  Octant grant: Octant's sandbox settings name only the Project's folders and
-  the policy's write roots. The Strict lifetime scope adds no filesystem wall
-  on macOS, and on Linux it binds the root filesystem writable (maintainer
-  request, 2026-12-13). A terminal launch may read metadata, never data, on each exact
-  ancestor of its own shell-state directory, so other threads' histories stay
-  unreadable. A macOS launch whose egress is `allow` may reach the system
+  Octant's sandbox settings still name only the Project's folders and the
+  policy's write roots. The Strict lifetime scope adds no filesystem wall on
+  macOS, and on Linux it binds the root filesystem writable (maintainer
+  request, 2026-12-13). A terminal launch may read metadata, never data, on
+  each exact ancestor of its own shell-state directory, so other threads'
+  histories stay unreadable. A macOS launch whose egress is `allow` may reach the system
   trust daemon and the system keychain roots so TLS verifies; user keychains
   and offline launches stay denied.
   The child runs `--unshare-all`, regains the network only when egress
