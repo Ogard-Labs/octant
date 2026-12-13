@@ -58,7 +58,8 @@ export interface LiveTurnTracker {
    * A runtime takes a person's note from here on, even before it says anything.
    */
   promptSent(): void;
-  end(): void;
+  /** Only a successfully completed turn may leave questions for the next message. */
+  end(outcome?: "completed" | "stopped"): void;
 }
 
 export interface LiveTurnRegistryOptions {
@@ -210,9 +211,10 @@ export class LiveTurnRegistry {
         const turn = own();
         if (turn?.connection !== undefined) turn.answering = true;
       },
-      end: () => {
+      end: (outcome) => {
         if (own() === undefined) return;
         this.#turns.delete(threadId);
+        if (outcome !== "completed") this.forgetQuestions(threadId);
         this.#changed(topic);
       },
     };

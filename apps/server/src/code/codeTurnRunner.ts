@@ -487,7 +487,7 @@ export class CodeTurnRunner {
         });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          input.liveTurn?.end();
+          input.liveTurn?.end(outcome === "completed" ? "completed" : "stopped");
           try {
             input.onTurnEnded?.(
               endOfTurn(

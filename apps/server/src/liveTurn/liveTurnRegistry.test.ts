@@ -29,7 +29,7 @@ describe("a thread's live turn", () => {
     expect(registry.question("t1", "work", "provider-a")).toBeUndefined();
     expect(registry.read("t1")?.liveStep).toBeUndefined();
     tracker.observe(event("completed"));
-    tracker.end();
+    tracker.end("completed");
     expect(registry.question("t1", "code", "provider-a")).toBe(first);
     const newer = registry.tracker("t1", "code-navigation");
     newer.begin(START);
@@ -39,6 +39,22 @@ describe("a thread's live turn", () => {
     newer.observe(event("interrupted"));
     newer.end();
     expect(registry.question("t1", "code", "provider-a")).toBeUndefined();
+  });
+
+  it("withdraws optional questions when the host ends a turn before a provider terminal event", () => {
+    const registry = new LiveTurnRegistry();
+    const tracker = registry.tracker("t1", "code-navigation");
+    const offer = event("user-input-offer", { questions: [{ prompt: "When?", options: [] }] });
+    tracker.begin(START);
+    tracker.observe(offer);
+    expect(registry.question("t1", "code", "provider-a")).toBeDefined();
+    tracker.end("stopped");
+    expect(registry.question("t1", "code", "provider-a")).toBeUndefined();
+    const next = registry.tracker("t1", "code-navigation");
+    next.begin(START);
+    next.observe(offer);
+    tracker.end("stopped");
+    expect(registry.question("t1", "code", "provider-a")).toBeDefined();
   });
 
   it("has no facts before a turn starts", () => {

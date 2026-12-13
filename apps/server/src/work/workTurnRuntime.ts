@@ -396,7 +396,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     // includes starting the provider's session.
     let timing = startTurnMetrics(startedAt);
     input.liveTurn?.begin(startedAt);
-    let outcome: WorkTurnRuntimeOutcome;
+    let outcome: WorkTurnRuntimeOutcome | undefined;
     try {
       outcome = await this.#runTurn(input, {
         observe: (event) => {
@@ -409,7 +409,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       });
     } finally {
       this.#forceStops.delete(String(input.command.requestId));
-      input.liveTurn?.end();
+      input.liveTurn?.end(outcome?.kind === "completed" ? "completed" : "stopped");
     }
     try {
       input.onTurnEnded?.(

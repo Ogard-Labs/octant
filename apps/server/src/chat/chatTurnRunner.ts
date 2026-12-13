@@ -581,7 +581,11 @@ export class ChatTurnRunner {
       // includes starting the provider's session.
       let timing = startTurnMetrics(turnStartedAt);
       input.liveTurn?.begin(turnStartedAt);
-      yield* Effect.addFinalizer(() => Effect.sync(() => input.liveTurn?.end()));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() =>
+          input.liveTurn?.end(terminalOutcome === "completed" ? "completed" : "stopped"),
+        ),
+      );
       const endOfTurn = (stopReason: TurnStopReason) =>
         summarizeTurnEnd({
           metrics: timing,
