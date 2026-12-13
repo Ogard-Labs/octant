@@ -592,6 +592,52 @@ describe("CodeService reads", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
+  it("answers navigation for 1,000 threads with each row's own work and checkout", async () => {
+    const otherCheckout = decodeCodeCheckoutIdentity({
+      id: testUuid(9_001),
+      repositoryId,
+      kind: "existing-worktree",
+      availability: "available",
+      head: { kind: "branch", name: "feature/other", oid: "e".repeat(40) },
+      observedAt: now,
+    });
+    const threads = Array.from({ length: 1_000 }, (_, index) =>
+      thread({
+        id: decodeCodeThreadId(testUuid(10_000 + index)),
+        checkoutId: index % 3 === 0 ? otherCheckout.id : checkout.id,
+        title: `Thread ${index}`,
+      }),
+    );
+    const fixture = serviceFixture({ threads, allCheckouts: [checkout, otherCheckout] });
+    const work = (threadId: string, kind: "provider-turn" | "terminal", n: number) => ({
+      work: decodeCodeRuntimeWork({
+        id: testUuid(50_000 + n),
+        threadId,
+        kind,
+        state: "running",
+        updatedAt: now,
+      }),
+      firstSequence: n,
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => {
+      const index = Number(String(threadId).slice(-12)) - 10_000;
+      return [
+        ...(index % 2 === 0 ? [work(String(threadId), "provider-turn", index)] : []),
+        ...(index % 7 === 0 ? [work(String(threadId), "terminal", 1_000 + index)] : []),
+      ];
+    });
+
+    const { runtime } = await fixture.service.navigation(ids.window);
+
+    expect(runtime).toHaveLength(1_000);
+    runtime.forEach((row, index) => {
+      expect(String(row.threadId)).toBe(String(threads[index]?.id));
+      expect(row.executing).toBe(index % 2 === 0);
+      expect(row.runningTerminalCount ?? 0).toBe(index % 7 === 0 ? 1 : 0);
+      expect(row.checkoutChip?.label).toBe(index % 3 === 0 ? "feature/other" : "feature/phase-7");
+    });
+  });
+
   it("names the visible threads that are their Project's designated planner", async () => {
     const planner = thread();
     const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
@@ -8007,6 +8053,25 @@ function serviceFixture(
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
     readCodeSettings: vi.fn(() => undefined),
+    readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<CodeThreadId>) => {
+      // Answers from the per-thread read, so a test that shapes one shapes both.
+      const byThread = new Map<string, ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>>();
+      for (const threadId of threadIds) {
+        byThread.set(String(threadId), persistence.readCodeRuntimeWorks(threadId));
+      }
+      return byThread;
+    }),
+    readCodeCheckoutsById: vi.fn((checkoutIds: ReadonlyArray<string>) => {
+      const byId = new Map<
+        string,
+        NonNullable<ReturnType<CodePersistencePort["readCodeCheckout"]>>
+      >();
+      for (const checkoutId of checkoutIds) {
+        const found = persistence.readCodeCheckout(checkoutId);
+        if (found !== undefined) byId.set(String(checkoutId), found);
+      }
+      return byId;
+    }),
     readProject: vi.fn(() => options.project),
     readProviderInstance: vi.fn(
       (_instanceId: string) => undefined as ReturnType<ProviderInstanceReader>,

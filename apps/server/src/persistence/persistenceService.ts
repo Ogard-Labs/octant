@@ -129,6 +129,7 @@ import type { PendingChatPurge, ProjectedChatContent } from "./chatPersistenceSc
 import type { ProjectedCodeSettings } from "./codePersistenceSchema";
 import {
   readCodeCheckout,
+  readCodeCheckoutsById,
   readCodeCheckoutAggregateVersion,
   readCodeCheckouts,
   readCodePlannerDesignation,
@@ -138,6 +139,7 @@ import {
   readCodeRuntimeWork,
   readCodeRuntimeWorkAggregateVersion,
   readCodeRuntimeWorks,
+  readCodeRuntimeWorksForThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
   readCodeReviewFinding,
   readCodeReviewFindings,
@@ -252,7 +254,9 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
-  readonly readChatNavigation: () => ReadonlyArray<ChatNavigationThread>;
+  readonly readChatNavigation: (options?: {
+    readonly threadIds?: ReadonlyArray<string>;
+  }) => ReadonlyArray<ChatNavigationThread>;
   readonly readChatThreadView: (threadId: ChatThreadId) => ChatThreadView | undefined;
   /** One page of a thread's active turns; see `readChatThreadWindow`. */
   readonly readChatThreadWindow: (
@@ -308,6 +312,12 @@ export interface PersistenceService {
   readonly readCodeRuntimeWorks: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readCodeRuntimeWorksForThreads: (
+    threadIds: ReadonlyArray<CodeThreadId>,
+  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
+  readonly readCodeCheckoutsById: (
+    checkoutIds: ReadonlyArray<CodeCheckoutId>,
+  ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   /** The provider turns this start found the previous host still running. */
   readonly codeTurnsCutOffByRestart: ReadonlyArray<CodeTurnCutOffByRestart>;
   readonly readCodeThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<CodeThreadId>;
@@ -715,7 +725,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatSettings: () => readChatSettings(connection),
       readChatThread: (threadId) => readChatThread(connection, threadId),
       readChatThreads: () => readChatThreads(connection),
-      readChatNavigation: () => readChatNavigation(connection),
+      readChatNavigation: (options) => readChatNavigation(connection, options),
       readChatThreadView: (threadId) => readChatThreadView(connection, threadId),
       readChatThreadWindow: (threadId, request) =>
         readChatThreadWindow(connection, threadId, request),
@@ -757,6 +767,9 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readCodeRuntimeWorkAggregateVersion(connection, workId),
       readCodeRuntimeWork: (workId) => readCodeRuntimeWork(connection, workId),
       readCodeRuntimeWorks: (threadId) => readCodeRuntimeWorks(connection, threadId),
+      readCodeRuntimeWorksForThreads: (threadIds) =>
+        readCodeRuntimeWorksForThreads(connection, threadIds),
+      readCodeCheckoutsById: (checkoutIds) => readCodeCheckoutsById(connection, checkoutIds),
       codeTurnsCutOffByRestart,
       readCodeThreadsWithUnconfirmedRemoteSteps: () =>
         readCodeThreadsWithUnconfirmedRemoteSteps(connection),

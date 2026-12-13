@@ -18,6 +18,8 @@ import {
   readCodeFileReferencesByContentId,
   readCodeRuntimeWork,
   readCodeRuntimeWorks,
+  readCodeRuntimeWorksForThreads,
+  readCodeCheckoutsById,
   readCodeSettings,
   readCodeThread,
   readCodeThreads,
@@ -445,6 +447,68 @@ describe("reconcileCodeRestart", () => {
       }
     },
   );
+
+  it("reads many threads' work records and checkouts in one statement each, the same rows the per-thread reads give", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      for (const [id, state] of [
+        [ids.runtimeNewer, "completed"],
+        [ids.runtimeAmbiguous, "ambiguous"],
+      ] as const) {
+        journal.append({
+          aggregate: { aggregateType: "code-runtime", aggregateId: id },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: crypto.randomUUID(),
+              eventName: "code.runtime-work-updated@1",
+              eventVersion: 1,
+              correlationId: ids.correlation,
+              actor: { kind: "system" as const, actorId: ids.actor },
+              occurredAt: now,
+              payload: {
+                kind: "runtime-work-updated",
+                work: { id, threadId: ids.thread, kind: "git", state, updatedAt: now },
+              },
+            },
+          ],
+        });
+      }
+      const threadId = decodeCodeThreadId(ids.thread);
+      const unknown = Array.from({ length: 1_000 }, (_, index) =>
+        decodeCodeThreadId(`82000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+      );
+      const prepared: Array<string> = [];
+      const counted = {
+        ...connection,
+        prepare: (sql: string) => {
+          prepared.push(sql);
+          return connection.prepare(sql);
+        },
+      };
+
+      const few = readCodeRuntimeWorksForThreads(counted, [threadId]);
+      const fewStatements = prepared.length;
+      const many = readCodeRuntimeWorksForThreads(counted, [threadId, ...unknown]);
+
+      expect(many.get(ids.thread)).toEqual(readCodeRuntimeWorks(connection, threadId));
+      expect(few.get(ids.thread)).toEqual(many.get(ids.thread));
+      expect(many.get(String(unknown[0]))).toEqual([]);
+      expect(prepared.length - fewStatements).toBe(fewStatements);
+      expect(fewStatements).toBe(1);
+
+      const checkoutId = decodeCodeCheckoutId(ids.checkout);
+      const checkouts = readCodeCheckoutsById(connection, [
+        checkoutId,
+        decodeCodeCheckoutId("82000000-0000-4000-8000-0000000000ff"),
+      ]);
+      expect([...checkouts.keys()]).toEqual([ids.checkout]);
+      expect(checkouts.get(ids.checkout)).toEqual(readCodeCheckout(connection, checkoutId));
+    } finally {
+      connection.close();
+    }
+  });
 
   it("keeps turn order and leaves an unresolved outcome unresolved", () => {
     const { connection, journal } = openStore();

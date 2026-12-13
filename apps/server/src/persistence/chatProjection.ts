@@ -938,9 +938,13 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
  * `executing` mirrors the Chat service's in-flight check: a queued or streaming
  * attempt means a turn is running. Waiting attempts are not executing — they
  * are awaiting input, which the board treats separately.
+ *
+ * `threadIds` limits the read to those threads' rows, so a caller that needs
+ * one row does not compute the subselects of every thread.
  */
 export function readChatNavigation(
   connection: SqliteConnection,
+  options: { readonly threadIds?: ReadonlyArray<string> } = {},
 ): ReadonlyArray<ChatNavigationThread> {
   const rows = connection
     .prepare(`
@@ -1042,9 +1046,12 @@ export function readChatNavigation(
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
       WHERE thread.lifecycle = 'active'
+        ${options.threadIds === undefined ? "" : "AND thread.thread_id IN (SELECT value FROM json_each(?))"}
       ORDER BY thread.updated_at DESC, thread.thread_id ASC
     `)
-    .all() as ReadonlyArray<{
+    .all(
+      ...(options.threadIds === undefined ? [] : [JSON.stringify(options.threadIds)]),
+    ) as ReadonlyArray<{
     readonly schema_version: number;
     readonly thread_json: string;
     readonly last_sequence: number;

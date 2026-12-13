@@ -1897,7 +1897,7 @@ export class ChatService {
   navigationRow(threadId: ChatThreadId): ChatNavigationThread | undefined {
     this.#assertReady();
     const thread = this.#persistence
-      .readChatNavigation()
+      .readChatNavigation({ threadIds: [String(threadId)] })
       .find((candidate) => String(candidate.id) === String(threadId));
     return thread === undefined ? undefined : this.#navigationRows()(thread);
   }

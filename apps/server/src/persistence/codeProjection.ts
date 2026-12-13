@@ -774,6 +774,22 @@ export function readCodeCheckout(
   return row === undefined ? undefined : decodeCheckoutRow(row);
 }
 
+/** The checkouts with these ids in one statement, keyed by id; an unknown id has no entry. */
+export function readCodeCheckoutsById(
+  connection: SqliteConnection,
+  checkoutIds: ReadonlyArray<CodeCheckoutId>,
+): ReadonlyMap<string, CodeCheckoutIdentity> {
+  const byId = new Map<string, CodeCheckoutIdentity>();
+  if (checkoutIds.length === 0) return byId;
+  const rows = connection
+    .prepare(
+      "SELECT * FROM code_checkout_projection WHERE checkout_id IN (SELECT value FROM json_each(?))",
+    )
+    .all(JSON.stringify(checkoutIds.map(String))) as ReadonlyArray<CodeCheckoutProjectionRow>;
+  for (const row of rows) byId.set(row.checkout_id, decodeCheckoutRow(row));
+  return byId;
+}
+
 export function readCodeCheckoutAggregateVersion(
   connection: SqliteConnection,
   checkoutId: CodeCheckoutId,
@@ -908,6 +924,36 @@ export function readCodeRuntimeWorks(
     work: decodeRuntimeRow(row),
     firstSequence: row.first_sequence ?? row.last_sequence,
   }));
+}
+
+/**
+ * The runtime work records of many threads in one statement, each thread's
+ * list in the order `readCodeRuntimeWorks` gives it. Building every row of a
+ * sidebar from one read per thread cost 85 ms against 32 ms for the thread
+ * rows alone at 6,000 threads. The ids travel as one JSON array so the
+ * statement stays the same however many threads ask.
+ */
+export function readCodeRuntimeWorksForThreads(
+  connection: SqliteConnection,
+  threadIds: ReadonlyArray<CodeThreadId>,
+): ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>> {
+  const byThread = new Map<string, Array<ProjectedCodeRuntimeWork>>();
+  for (const id of threadIds) byThread.set(String(id), []);
+  if (threadIds.length === 0) return byThread;
+  const rows = connection
+    .prepare(
+      `SELECT * FROM code_runtime_projection
+       WHERE thread_id IN (SELECT value FROM json_each(?))
+       ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
+    )
+    .all(JSON.stringify(threadIds.map(String))) as ReadonlyArray<CodeRuntimeProjectionRow>;
+  for (const row of rows) {
+    byThread.get(row.thread_id)?.push({
+      work: decodeRuntimeRow(row),
+      firstSequence: row.first_sequence ?? row.last_sequence,
+    });
+  }
+  return byThread;
 }
 
 /**

@@ -591,7 +591,13 @@ export interface CodePersistencePort {
   readonly readCodeRuntimeWorks: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readCodeRuntimeWorksForThreads: (
+    threadIds: ReadonlyArray<CodeThreadId>,
+  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
+  readonly readCodeCheckoutsById: (
+    checkoutIds: ReadonlyArray<CodeCheckoutId>,
+  ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
   readonly readCodeFileReference: (fileId: CodeFileId) => CodeFileReference | undefined;
@@ -2293,16 +2299,23 @@ export class CodeService {
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
     const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests);
+    // One read of each table for the whole list: a read per row took 85 ms
+    // against 32 ms for the thread rows alone at 6,000 threads.
+    const worksByThread = this.#persistence.readCodeRuntimeWorksForThreads(
+      threads.map((thread) => thread.id),
+    );
+    const checkoutsById = this.#persistence.readCodeCheckoutsById(
+      threads.map((thread) => thread.checkoutId),
+    );
     return threads.map((thread) => {
-      // Read once per row: each read decodes the thread's whole work list.
-      const works = this.#persistence.readCodeRuntimeWorks(thread.id);
+      const works = worksByThread.get(String(thread.id)) ?? [];
       const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
       const runningTerminalCount =
         liveTerminals !== undefined
           ? (liveTerminals.get(String(thread.id)) ?? 0)
           : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
       const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
-      const checkout = this.#persistence.readCodeCheckout(thread.checkoutId);
+      const checkout = checkoutsById.get(String(thread.checkoutId));
       const checkoutChip = codeNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,
       // and the whole list for those that read `threadPullRequests`.

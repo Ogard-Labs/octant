@@ -182,6 +182,19 @@ describe("ChatProjection at scale", () => {
       ).split(" ")[0],
     );
 
+  it("reads one thread's row past the 1,000 the listing keeps, the same row the full read gives", () => {
+    const connection = openConnection();
+    seedThreads(connection, 1, 1_200);
+    const oldest = "82100000-0000-4000-8000-000000000001";
+    const full = readChatNavigation(connection);
+
+    const single = readChatNavigation(connection, { threadIds: [oldest] });
+
+    expect(full.findIndex((row) => String(row.id) === oldest)).toBeGreaterThanOrEqual(1_000);
+    expect(single).toEqual(full.filter((row) => String(row.id) === oldest));
+    expect(single).toHaveLength(1);
+  });
+
   it("replaces statistics gathered at 100 threads with the grown store's once the host refreshes, and still lists every thread quickly", () => {
     const connection = openConnection();
     seedThreads(connection, 1, 100);

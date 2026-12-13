@@ -214,6 +214,21 @@ describe("WorkThreadService", () => {
     expect(fixture.projects.bootstrap).not.toHaveBeenCalled();
   });
 
+  it("lists many threads of one Project with one read of that Project", async () => {
+    const threads = Array.from({ length: 50 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-${String(1_000 + index).padStart(12, "0")}` as never,
+      }),
+    );
+    const fixture = serviceFixture({ threads });
+    fixture.persistence.readProject.mockClear();
+
+    const navigation = await fixture.service.navigation(ids.window);
+
+    expect(navigation.threads).toHaveLength(50);
+    expect(fixture.persistence.readProject).toHaveBeenCalledTimes(1);
+  });
+
   it("carries a running turn's start time and latest step onto its navigation row and bootstrap", async () => {
     const running = thread();
     const idle = thread({ id: "72000000-0000-4000-8000-000000000006" as never });

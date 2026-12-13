@@ -894,10 +894,14 @@ export class WorkThreadService {
    */
   listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
     this.#assertReady();
+    // One read per Project for the whole list, not one per thread.
+    const projects = new Map<string, Project | undefined>();
     return this.#projection.list().filter((thread) => {
       if (thread.lifecycle !== "active") return false;
       if (this.#serverProjects?.holdsThread(thread) === true) return true;
-      const project = this.#persistence.readProject(thread.projectId);
+      const key = String(thread.projectId);
+      if (!projects.has(key)) projects.set(key, this.#persistence.readProject(thread.projectId));
+      const project = projects.get(key);
       return project?.type === "work" && project.lifecycle === "active";
     });
   }
