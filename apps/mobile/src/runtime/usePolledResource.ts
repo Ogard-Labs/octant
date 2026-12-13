@@ -5,7 +5,7 @@ import { pollWhileActive, type AppActivity } from "./pollWhileActive";
 
 export { samePolledValue };
 
-const nativeAppActivity: AppActivity = {
+export const nativeAppActivity: AppActivity = {
   isActive: () => AppState.currentState === "active",
   onChange: (listener) => {
     let active = AppState.currentState === "active";
