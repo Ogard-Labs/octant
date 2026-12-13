@@ -983,10 +983,11 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   Ollama) use `request-tool-calls`; Claude uses `sdk-tool-server`, the in-process tool
   server its Agent SDK connection owns; Codex uses `app-server-dynamic-tools`;
   OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
-  server registered with one session. Pi and Oh My Pi use `session-tool-bridge`.
-  Pi's extension calls a loopback bridge. Oh My Pi exchanges host tool calls
-  over its existing RPC connection. Image profiles have none. Each transport is owned by the provider connection, so none writes
-  provider MCP or hook configuration.
+  server registered with one session; Pi uses `session-tool-bridge`, a
+  loopback bridge its extension calls. Oh My Pi also uses `session-tool-bridge`
+  and exchanges host tool calls over its existing RPC connection. Image
+  profiles have no tool transport. Each transport belongs to the provider
+  connection and writes no provider MCP or hook configuration.
   **Activity** reuses the fleet `activitySource` vocabulary: `session` with the
   event kinds the live session reports, or `none` when no session runs here.
   **Resume** is `precise` for a provider-owned conversation whose driver
