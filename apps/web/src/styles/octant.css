@@ -5412,8 +5412,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface {
       background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
-      backdrop-filter: blur(9px) saturate(140%);
       -webkit-backdrop-filter: blur(9px) saturate(140%);
+      backdrop-filter: blur(9px) saturate(140%);
     }
 
     /* Keep the picture visible behind the writing area. A denser lower
