@@ -270,10 +270,10 @@ counts as holding none.
   Customize and New thread become named icon buttons on narrow pages. The
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
-- **Status line.** One line under the header: "2 need you · 3 working · 5 open
-  pull requests". The first two are the counts New thread's foot line shows;
-  the pull requests part stands where GitHub is on. A count not yet known is a
-  bar at its size.
+- **Status line.** The summary under the header reads "2 threads need you ·
+  3 working · 5 open pull requests". Counts wrap as phrases on narrow pages.
+  The first two match the foot of New thread. The pull request count appears
+  where GitHub is on. A placeholder bar holds the space for a pending count.
 - **Loading.** The opening outline shares the page's header, status line and
   layout. Each placement starts with placeholder bars in its own section.
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
@@ -286,9 +286,13 @@ counts as holding none.
 spans the measure in a single card, with the existing answers available on
 each request. On narrow cards the answers sit below the request. Working now,
 Your pull requests, Recent work and New issues follow in a list. Usage, Today
-and This week occupy a quieter column alongside it, moving below the list when
-the board is narrower than 48rem. The reading and keyboard order stays the same.
-Empty sections keep their heading and one sentence. Unused slots collapse.
+and This week share a single inset card with fine dividers. The summary sits
+beside the work list when the board is at least 768px and 48rem wide, and
+below it otherwise. The reading and keyboard order stays the same. Counts
+sit beside their headings and See all stays on the trailing edge. On narrow
+tiles a pull request's review state and actions move below its title and
+metadata. Empty sections keep their heading and one sentence without a
+redundant zero count. Unused slots collapse.
 
 **Customize and saved boards.** These use a grid of tiles in reading order,
 four columns from 1,080px of
@@ -300,8 +304,8 @@ ways, so a Small or Wide tile is 164px tall and a Large one 344px (36px head and
 40px list slots), keeping sparse top-row tiles compact without letting a tile's
 height jump when data arrives. On the **Usage** tile, healthy meters fill in the
 accent ink matching **Today** below it, critically low windows shift to a danger
-tint, and a reached limit (`limit reached`) fills the whole track in danger ink
-instead of drawing an empty grey track. In light mode, opaque Home steps its
+tint, and a reached limit (`limit reached`) outlines the empty track in danger
+ink. In both layouts the fill and the announced value measure capacity left. In light mode, opaque Home steps its
 page ground to `--octant-surface-inset` and keeps tiles on `--octant-workspace`
 so cards separate crisply off the page.
 
@@ -334,9 +338,9 @@ the desktop app."), so nothing moves when the cause clears.
 
 ### A tile
 
-A grid tile is the in-page card every page shares ([DESIGN.md:
-OctantCard](../../DESIGN.md#octantcard)): the float's glass step, a hairline that
-takes no room, the large radius, no frost and no shadow. Its 36px head holds the widget's glyph; its name (a
+A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
+hairline that takes no room, the large radius, no frost and no shadow.
+Its 36px head holds the widget's glyph; its name (a
 plugin's widget adds " · {plugin}" after it, so its controls never pass as
 Octant's); the count of what its read lists, three digits wide whatever it
 says and blank while loading; and **See all**, to the place that owns the whole

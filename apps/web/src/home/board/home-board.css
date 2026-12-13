@@ -336,10 +336,19 @@
   min-width: 72px;
 }
 
-/* The default page makes the requests the one grouped card. Work reads as
-   a list and the figures and chart stay secondary in the side column. */
+/* Default Home groups decisions and readings separately. The work list
+   keeps its titles, counts and actions on one line. */
 .home-overview .home-tile__name {
+  flex: 0 1 auto;
   font-size: var(--oct-text-lg);
+}
+
+.home-overview .home-tile__see-all {
+  margin-inline-start: auto;
+}
+
+.home-overview .home-tile[data-state="empty"] .home-tile__count {
+  display: none;
 }
 
 .home-overview__summary .home-tile__name,
@@ -373,6 +382,24 @@
 }
 
 @container home-tile (width < 30rem) {
+  /* The review state can be longer than the visible part of the PR title. */
+  .home-overview [data-widget="pull-requests"] .home-tile__slot:has(> .home-tile__end:not(:empty)) {
+    padding-block: var(--oct-space-2);
+    row-gap: var(--oct-space-1);
+  }
+
+  .home-overview [data-widget="pull-requests"] .home-tile__face {
+    grid-column: 1 / -1;
+  }
+
+  .home-overview [data-widget="pull-requests"] .home-tile__end {
+    grid-column: 2 / -1;
+  }
+
+  .home-overview [data-widget="pull-requests"] .home-tile__end:empty {
+    display: none;
+  }
+
   /* Keep the answer row's place when a decision settles under the pointer. */
   .home-overview .pending-request__slot-text {
     grid-column: 2 / -1;
@@ -482,9 +509,8 @@
 
 /* A meter: the window and what is left of it, one 6px track with an optional
    even-pace marker, and its reset. Healthy usage uses the accent so Usage
-   matches the Today bar chart below it; critically low and exhausted windows
-   shift to a danger tint, and a reached limit fills the whole track so it
-   never reads as 0% used. */
+   matches Today. At zero the outline carries the warning while the fill
+   keeps the same remaining-capacity scale as every other window. */
 .home-meter {
   --home-meter-level: var(--oct-accent);
   display: grid;
@@ -501,7 +527,9 @@
 }
 
 .home-meter[data-level="spent"] .home-meter__track {
-  background: var(--oct-danger-soft);
+  outline: 1px solid var(--home-meter-level);
+  outline-offset: -1px;
+  background: transparent;
 }
 
 :root[data-octant-style="mono"] .home-meter {
@@ -510,10 +538,6 @@
 
 :root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
   --home-meter-level: var(--oct-fg-strong);
-}
-
-:root[data-octant-style="mono"] .home-meter[data-level="spent"] .home-meter__track {
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
 .home-meter__head {

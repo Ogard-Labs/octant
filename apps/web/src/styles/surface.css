@@ -1831,6 +1831,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   width: 112px;
 }
 
+/* Outside the shared window sheet the overview still sits on the same
+   workspace as the thread. The shell supplies its own ground and glass. */
+.home-page--overview {
+  background: var(--octant-workspace-base);
+}
+
 .home-page--overview > :is(.surface__head, .surface__body) > .surface__inner {
   max-width: 1000px;
 }
@@ -1876,14 +1882,26 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-status {
-  overflow: hidden;
-  height: 20px;
+  container: home-status / inline-size;
+  display: flex;
+  column-gap: var(--oct-space-2);
+  flex-wrap: wrap;
+  min-height: 20px;
   margin: 0 0 var(--oct-space-3);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.home-status__separator {
+  margin-inline-end: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+
+@container home-status (width < 456px) {
+  .home-status__separator {
+    display: none;
+  }
 }
 
 /* Known counts read inline in strong ink without a fixed 2ch leading gap after
@@ -2008,18 +2026,33 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--oct-space-8);
+  gap: var(--oct-space-6);
 }
 
-@container home-board (width >= 48rem) {
-  .home-overview {
-    grid-template-columns: minmax(0, 1fr) max(280px, 29%);
-    column-gap: 6%;
-  }
+.home-overview__summary {
+  min-width: 0;
+  align-self: start;
+  padding: var(--oct-space-4) var(--oct-space-5);
+  gap: var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-card-surface);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
 
-  .home-overview__summary {
-    padding-inline-start: var(--oct-space-6);
-    border-inline-start: 1px solid var(--oct-hairline);
+.home-overview__summary:empty {
+  display: none;
+}
+
+.home-overview__summary > .home-tile + .home-tile {
+  padding-block-start: var(--oct-space-4);
+  border-block-start: 1px solid var(--oct-border-faint);
+}
+
+@container home-board (width >= max(768px, 48rem)) {
+  .home-overview {
+    grid-template-columns: minmax(0, 1fr) max(300px, 32%);
+    column-gap: var(--oct-space-8);
   }
 }
 
@@ -2044,15 +2077,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-overview .home-tile__slots {
-  grid-auto-rows: minmax(64px, auto);
+  grid-auto-rows: minmax(56px, auto);
   padding: 0;
 }
 
 .home-overview > .home-tile .home-tile__slots {
-  grid-auto-rows: minmax(80px, auto);
+  grid-auto-rows: minmax(72px, auto);
   padding-inline: var(--oct-space-4);
   border-radius: var(--oct-radius-lg);
-  background: var(--octant-float-glass);
+  background: var(--octant-decision-surface);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }

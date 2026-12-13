@@ -1800,7 +1800,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     }
   });
 
-  it("opens with the chosen model in view when it sits low in a long list", async () => {
+  it("keeps the chosen model visible on opening and when the selection changes", async () => {
     // The list shows five 28px rows; the chosen model is the last of twelve.
     const rowHeight = 28;
     const listHeight = rowHeight * 5;
@@ -1818,24 +1818,29 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       });
     try {
       const user = userEvent.setup();
-      render(
+      const picker = (id: string) => (
         <ComposerModelPicker
           groups={longGroups(12)}
           onSelect={vi.fn()}
-          selectedModelId={decodeProviderModelId("long-12")}
+          selectedModelId={decodeProviderModelId(id)}
           selectedProviderInstanceId={providerA}
-        />,
+        />
       );
+      const { rerender } = render(picker("long-12"));
       await user.click(screen.getByRole("button", { name: "Provider and model" }));
       const list = await screen.findByRole("listbox", { name: "Models" });
-      const row = () =>
-        within(list).getByRole("option", { name: "Model 12" }).parentElement ?? list;
-      await waitFor(() => {
-        const rowBox = row().getBoundingClientRect();
-        const listBox = list.getBoundingClientRect();
-        expect(rowBox.top).toBeGreaterThanOrEqual(listBox.top);
-        expect(rowBox.bottom).toBeLessThanOrEqual(listBox.bottom);
-      });
+      const expectVisible = (name: string) =>
+        waitFor(() => {
+          const row = within(list).getByRole("option", { name }).parentElement;
+          if (row === null) throw new Error("The chosen model has no row.");
+          const rowBox = row.getBoundingClientRect();
+          const listBox = list.getBoundingClientRect();
+          expect(rowBox.top).toBeGreaterThanOrEqual(listBox.top);
+          expect(rowBox.bottom).toBeLessThanOrEqual(listBox.bottom);
+        });
+      await expectVisible("Model 12");
+      rerender(picker("long-1"));
+      await expectVisible("Model 1");
     } finally {
       measure.mockRestore();
     }
