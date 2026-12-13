@@ -375,10 +375,11 @@ each check or criterion with its status and expandable output, and any
 A turn paused on the person is a card in the stack above the composer, one of
 the family whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
 a head naming the kind of ask (Permission, Question, Input, Sign-in, Proposal)
-and, when several wait, the card's place ("2 of 3"), then the question, the
-reason, the call in a quiet well, and a foot with the answers at its end. A
-provider approval reads as a plain
-question: the agent's ask, one quiet line saying why the thread asks, taken
+and, when several wait, Previous request and Next request around the card's
+place ("2 of 3"). One card shows at a time and the others keep their drafts.
+The question and reason stay above the scrolling call or choices and the
+actions stay below them. A provider approval shows the agent's question,
+then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before it runs commands."), the
 gated call in a well when the runtime named what that call runs (its command
@@ -386,12 +387,11 @@ line or the file's checkout-relative path, redacted and bounded to one line
 by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
-all, and the answers in the foot at the trailing edge in a dialog's
-order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
-remembered, Allow for this session as a secondary button when its runtime can keep the answer
-for the session, and Allow once last in the ink (Approve when it can be
-neither; Allow for this session in the ink, with no Allow once, when the agent
-offers no one-call answer). The well never shows the row's
+all. Deny comes first, followed by the available secondary choices, then
+Allow once when the provider offers one call. Remember for this Project and
+Allow for this session stay secondary even without Allow once. Narrow cards
+pair Deny with Allow once above the longer choices and keep the same Tab
+order. The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work

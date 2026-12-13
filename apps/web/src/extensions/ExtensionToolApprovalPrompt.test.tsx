@@ -245,7 +245,9 @@ describe("ExtensionToolApprovalPrompt", () => {
     const extensionClient = client([approval()]);
     renderPrompt(extensionClient);
 
-    await user.click(await screen.findByRole("button", { name: "Allow all tools of this server" }));
+    const allow = await screen.findByRole("button", { name: "Allow all tools of this server" });
+    expect(allow).toHaveAttribute("data-variant", "secondary");
+    await user.click(allow);
 
     expect(extensionClient.decideToolApproval).toHaveBeenCalledTimes(1);
     expect(extensionClient.decideToolApproval).toHaveBeenCalledWith({
@@ -293,6 +295,7 @@ describe("ExtensionToolApprovalPrompt", () => {
     renderPrompt(extensionClient);
 
     const allow = await screen.findByRole("button", { name: "Allow this server in this thread" });
+    expect(allow).toHaveAttribute("data-variant", "secondary");
     expect(screen.getByRole("group", { name: "Extension tool approval" })).toHaveTextContent(
       "Allowing lets its tools run for the rest of this thread without asking",
     );

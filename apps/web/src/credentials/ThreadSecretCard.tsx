@@ -256,6 +256,7 @@ function PendingCard({
       ref={root}
       noValidate
       className="ask-card thread-secret-card"
+      hidden={place?.hidden}
       data-ask-kind="sign-in"
       aria-labelledby={`${id}-title`}
       autoComplete="off"
@@ -263,12 +264,12 @@ function PendingCard({
       onClick={onClick}
     >
       <AskCardHead kind="sign-in" place={place} />
+      <AskCardQuestion
+        question={multiple ? card.label : <label htmlFor={`${id}-0`}>{card.label}</label>}
+        questionId={`${id}-title`}
+        reason={card.reason}
+      />
       <div className="ask-card__body">
-        <AskCardQuestion
-          question={multiple ? card.label : <label htmlFor={`${id}-0`}>{card.label}</label>}
-          questionId={`${id}-title`}
-          reason={card.reason}
-        />
         {link === undefined ? null : (
           <div className="thread-secret-card__link">
             <a

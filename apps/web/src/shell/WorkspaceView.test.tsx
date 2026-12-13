@@ -2052,7 +2052,7 @@ describe("WorkspaceView agent approval card", () => {
       { timeout: 5_000 },
     );
     expectAskAboveComposer(card);
-    await userEvent.click(within(card).getByRole("button", { name: "Allow" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
       expect((client as { decideApproval: unknown }).decideApproval).toHaveBeenCalledWith(
         codeIds.thread,

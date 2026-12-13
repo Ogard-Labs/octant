@@ -238,7 +238,7 @@ describe("NativeHarnessSessionCard", () => {
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
     await waitFor(() => expect(screen.getByText(/Codex.*gpt-5/)).toBeVisible());
     expect(screen.queryByRole("button", { name: "Allow for this session" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
     expect(client.decideApproval).toHaveBeenCalledWith(threadId, {
       approvalId: approval.id,
       decision: "approve",
@@ -274,7 +274,7 @@ describe("NativeHarnessSessionCard", () => {
     );
   });
 
-  it("offers only Resume for the lead's approval a restart left behind, never Allow or Deny", async () => {
+  it("offers only Resume for the lead's approval a restart left behind, never Allow once or Deny", async () => {
     const approval = {
       id: "00000000-0000-4000-8000-000000000067",
       toolName: "bash",
@@ -303,7 +303,7 @@ describe("NativeHarnessSessionCard", () => {
     };
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
     const lost = await screen.findByRole("group", { name: "Approval was waiting at restart" });
-    expect(within(lost).queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(within(lost).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(lost).queryByRole("button", { name: "Deny" })).toBeNull();
     await userEvent.click(within(lost).getByRole("button", { name: "Resume" }));
     await waitFor(() =>
@@ -332,7 +332,7 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Allow" })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible());
     expect(screen.queryByRole("button", { name: "Allow for this session" })).toBeNull();
   });
 
@@ -432,7 +432,7 @@ describe("NativeHarnessSessionCard", () => {
 
     await userEvent.click(boxes[1]!);
     await userEvent.click(boxes[2]!);
-    await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
 
     await waitFor(() =>
       expect(client.decideApproval).toHaveBeenCalledWith(threadId, {

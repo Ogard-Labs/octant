@@ -7,6 +7,7 @@ import {
   type ChildRunInteractionsClient,
 } from "./ChildRunRequests";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
+import { AskStack, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ThreadSubagentsProvider } from "./threadSubagents";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
@@ -85,7 +86,7 @@ describe("answering a child beside its parent", () => {
         disconnected={false}
       />,
     );
-    expect(await screen.findByRole("button", { name: "Allow" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Allow once" })).toBeEnabled();
     expect(childRequests).toHaveBeenCalledWith(threadId);
     expect(api.session).not.toHaveBeenCalled();
   });
@@ -95,7 +96,7 @@ describe("answering a child beside its parent", () => {
     render(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected={false} />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow once" }));
     expect(api.decideApproval).toHaveBeenCalledExactlyOnceWith(threadId, {
       approvalId: "approval-1",
       decision: "approve",
@@ -103,7 +104,8 @@ describe("answering a child beside its parent", () => {
     expect(
       screen.queryByRole("button", { name: "Allow for this session" }),
     ).not.toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("radio", { name: "Strict" }));
+    // The first question loads its editor and radio group on demand.
+    await userEvent.click(await screen.findByRole("radio", { name: "Strict" }, { timeout: 5_000 }));
     await userEvent.click(screen.getByRole("button", { name: "Submit" }));
     expect(api.answerQuestion).toHaveBeenCalledExactlyOnceWith(threadId, {
       questionId: "question-1",
@@ -112,6 +114,32 @@ describe("answering a child beside its parent", () => {
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Child requests" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("keeps other requests reachable while a disconnected child's question cannot be answered", async () => {
+    const user = userEvent.setup();
+    const session = vi.fn(
+      async () =>
+        ({ session: { status: "running" }, approvals: [], questions: [question] }) as never,
+    );
+    render(
+      <AskStack>
+        <OctantApprovalCard label="Another request" summary="Review the changes?" />
+        <ChildRunRequests
+          client={{ ...client(), session }}
+          threadId={threadId}
+          entries={entries}
+          disconnected
+        />
+      </AskStack>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Next request" }, { timeout: 5_000 }),
+    );
+    expect(screen.getByRole("radio", { name: "Strict" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous request" }));
+    expect(screen.getByRole("group", { name: "Another request" })).toBeVisible();
   });
 
   it("takes a child's secret question in a masked field and sends it as a secret answer", async () => {
@@ -150,16 +178,16 @@ describe("answering a child beside its parent", () => {
     render(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected={false} />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow once" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not confirm your answer");
-    await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
     expect(api.decideApproval).toHaveBeenCalledTimes(2);
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("button", { name: "Allow once" })).not.toBeInTheDocument(),
     );
   });
 
-  it("draws a child's approval as one card that names the child, its connection, and Deny before Allow", async () => {
+  it("draws a child's approval as one card that names the child, its connection, and Deny before Allow once", async () => {
     const session = vi.fn(
       async () =>
         ({ session: { status: "running" }, approvals: [approval], questions: [] }) as never,
@@ -181,8 +209,8 @@ describe("answering a child beside its parent", () => {
     expect(
       within(card)
         .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Copy", "Deny", "Allow"]);
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny", "Allow once"]);
   });
 
   it("disables a retained request on disconnect and clears it immediately on thread change", async () => {
@@ -194,13 +222,13 @@ describe("answering a child beside its parent", () => {
     ui.rerender(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected />,
     );
-    expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
     expect(api.decideApproval).not.toHaveBeenCalled();
     ui.rerender(
       <ChildRunRequests client={api} threadId="another-thread" entries={[]} disconnected={false} />,
     );
-    expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow once" })).not.toBeInTheDocument();
   });
 });
 

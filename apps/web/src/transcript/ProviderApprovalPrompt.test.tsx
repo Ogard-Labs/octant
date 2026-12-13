@@ -23,9 +23,9 @@ describe("provider approval prompt", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
-  it("offers only Approve and Deny on an ask that cannot be remembered", () => {
+  it("names one-call access even when no broader grant is available", () => {
     render(<ProviderApprovalPrompt onAnswer={vi.fn()} summary="Run the build?" />);
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remember for this Project" })).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("provider approval prompt", () => {
       />,
     );
     expect(screen.queryByRole("group", { name: "The call it asks about" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
   });
 
   it("says why the thread asks in the words of its mode", () => {
@@ -219,7 +219,7 @@ describe("provider approval prompt", () => {
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
     await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not now");
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
     expect(
       (screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement).value,
@@ -284,7 +284,7 @@ describe("provider approval prompt", () => {
     expect(onAllowForSession).toHaveBeenCalledOnce();
   });
 
-  it("shows no Allow once where the agent offers only a session answer", async () => {
+  it("keeps a session-only answer secondary and never substitutes a one-call grant", async () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();
     const onAllowForSession = vi.fn();
@@ -303,9 +303,19 @@ describe("provider approval prompt", () => {
       answers.map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
     ).toEqual([
       ["Deny", "way-out"],
-      ["Allow for this session", "proceed"],
+      ["Allow for this session", "quiet"],
     ]);
-    await user.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(screen.getByRole("button", { name: "Allow for this session" })).toHaveAttribute(
+      "data-variant",
+      "secondary",
+    );
+    await user.tab();
+    expect(answers[0]).toHaveFocus();
+    await user.tab();
+    expect(answers[1]).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onAllowForSession).not.toHaveBeenCalled();
+    await user.keyboard(" ");
     expect(onAllowForSession).toHaveBeenCalledOnce();
     expect(onAnswer).not.toHaveBeenCalled();
   });

@@ -194,19 +194,22 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
   // The cards that ask, in the stack above a thread's composer; see askScenes.tsx.
-  // One of each kind waiting at once, each head naming its place ("1 of 4").
-  // The stack is at most three fifths of the pane, so it scrolls; the second
-  // picture is the same stack scrolled to its last card.
+  // The first and last requests reached through the card navigation.
   { id: "ask-stack", narrow: true },
   {
     id: "ask-stack-end",
     narrow: true,
-    scrollTo: ".thread-pending-requests > [data-ask-kind='proposal']",
+    waitFor: ".thread-pending-requests [data-ask-kind='proposal']:not([hidden])",
   },
   // Decline with a reason, its field open on the first of two approvals.
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
-  // Allow for this session beside Allow once, then as the only allow.
-  { id: "session-answer-card", narrow: true },
+  // Visit the second request, where session access is the only grant.
+  {
+    id: "session-answer-card",
+    narrow: true,
+    open: '.ask-card:not([hidden]) [aria-label="Next request"]',
+    waitFor: '.ask-card:not([hidden]) [aria-label="Previous request"]:enabled',
+  },
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },

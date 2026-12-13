@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -68,40 +68,74 @@ describe("the card every ask is drawn on", () => {
     expect(screen.getByRole("group", { name: "Only one" })).not.toHaveTextContent(/of \d/);
   });
 
-  it("says which of several waiting cards it is, in the order they stand, whichever component drew them", async () => {
-    function Stack() {
-      const [later, setLater] = useState(false);
-      return (
-        <>
-          <button onClick={() => setLater(true)} type="button">
-            Ask again
-          </button>
-          <AskStack>
-            {later ? <Card label="Asked first" /> : null}
-            <section>
-              <Card label="Asked by a tool" />
-            </section>
-            <Card label="Asked last" />
-          </AskStack>
-        </>
-      );
-    }
-    render(<Stack />);
-    const place = (name: string) =>
-      within(screen.getByRole("group", { name })).queryByText(/^\d+ of \d+$/)?.textContent;
-    await waitFor(() => expect(place("Asked by a tool")).toBe("1 of 2"));
-    expect(place("Asked last")).toBe("2 of 2");
-    // Spoken as a count of what waits, never as "Question 1 of 2", the words a
-    // question set uses for its own progress.
-    expect(
-      within(screen.getByRole("group", { name: "Asked last" })).getByText(/waiting on you$/),
-    ).toHaveTextContent(", 2 of 2 waiting on you");
-    // A card that mounts after the others but stands above them takes its
-    // place by where it stands, not by when it came.
-    screen.getByRole("button", { name: "Ask again" }).click();
-    await waitFor(() => expect(place("Asked first")).toBe("1 of 3"));
-    expect(place("Asked by a tool")).toBe("2 of 3");
-    expect(place("Asked last")).toBe("3 of 3");
+  it("shows one request across nested groups and keeps the visible request as others arrive or leave", async () => {
+    const user = userEvent.setup();
+    const stack = (first: boolean, last: boolean) => (
+      <AskStack>
+        {first ? <Card label="Asked first" /> : null}
+        <section>
+          <Card label="Asked by a tool" />
+        </section>
+        {last ? <Card label="Asked last" /> : null}
+      </AskStack>
+    );
+    const { rerender } = render(stack(false, true));
+    const current = (name: string) => screen.getByRole("group", { name });
+    const previous = () => screen.getByRole("button", { name: "Previous request" });
+    const next = () => screen.getByRole("button", { name: "Next request" });
+    expect(current("Asked by a tool")).toHaveTextContent("1 of 2 waiting on you");
+    expect(screen.queryByRole("group", { name: "Asked last" })).toBeNull();
+    expect(previous()).toBeDisabled();
+    await user.click(next());
+    expect(current("Asked last")).toHaveTextContent("2 of 2 waiting on you");
+    expect(next()).toBeDisabled();
+
+    rerender(stack(true, true));
+    expect(current("Asked last")).toHaveTextContent("3 of 3 waiting on you");
+    await user.click(previous());
+    expect(current("Asked by a tool")).toHaveTextContent("2 of 3 waiting on you");
+    await user.click(next());
+    rerender(stack(true, false));
+    expect(current("Asked by a tool")).toHaveTextContent("2 of 2 waiting on you");
+    rerender(stack(false, false));
+    expect(screen.queryByRole("button", { name: "Next request" })).toBeNull();
+    expect(current("Asked by a tool")).not.toHaveTextContent(/waiting on you/);
+  });
+
+  it("keeps drafts mounted and moves keyboard focus to the new request without answering it", async () => {
+    const user = userEvent.setup();
+    const answer = vi.fn();
+    render(
+      <AskStack>
+        <OctantApprovalCard
+          label="First question"
+          kind="question"
+          summary="What changed?"
+          context={<input aria-label="Your answer" />}
+        />
+        <OctantApprovalCard
+          label="Second request"
+          summary="Run the tests?"
+          actions={
+            <AskAnswer tone="quiet" onClick={answer}>
+              Allow for this session
+            </AskAnswer>
+          }
+        />
+      </AskStack>,
+    );
+    const field = screen.getByRole("textbox", { name: "Your answer" });
+    await user.type(field, "Notes");
+    screen.getByRole("button", { name: "Next request" }).focus();
+    await user.keyboard("{Enter}");
+    expect(field).not.toBeVisible();
+    const card = screen.getByRole("group", { name: "Second request" });
+    expect(card.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Enter}");
+    expect(answer).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Previous request" }));
+    expect(screen.getByRole("textbox")).toBe(field);
+    expect(field).toHaveValue("Notes");
   });
 
   it("never takes the keyboard from the composer when it appears", () => {
@@ -152,9 +186,8 @@ describe("the card every ask is drawn on", () => {
       />,
     );
     const copy = screen.getByRole("button", { name: "Copy the call it asks about" });
-    expect(copy).toHaveTextContent("Copy");
     await user.click(copy);
     expect(writeText).toHaveBeenCalledWith("git push -u origin feature/ask-card-material-match");
-    expect(copy).toHaveTextContent("Copied");
+    expect(copy).toHaveAccessibleName("Copied");
   });
 });

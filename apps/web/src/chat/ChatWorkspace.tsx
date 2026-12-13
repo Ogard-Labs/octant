@@ -2274,6 +2274,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                       Deny
                     </AskAnswer>
                     <AskAnswer
+                      grantsAccess
                       disabled={toolApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
                       tone="proceed"

@@ -188,26 +188,25 @@ export function ChildRunRequests(props: {
         <>
           {asker}
           <p className="oct-meta">{connection}</p>
-          <fieldset disabled={disabled} className="child-requests__question">
-            <ProviderQuestionCard
-              key={String(request.id)}
-              prompt={request.prompt}
-              questionnaire={request.questionnaire}
-              options={request.options.map((label) => ({ label }))}
-              secret={request.secret === true}
-              onAnswer={(answer) =>
-                respond(() =>
-                  props.client.answerQuestion(
-                    props.threadId,
-                    // A secret question's answer rides as `secretAnswer`, never kept.
-                    request.secret === true
-                      ? { questionId: String(request.id), secretAnswer: answer }
-                      : { questionId: String(request.id), answer },
-                  ),
-                )
-              }
-            />
-          </fieldset>
+          <ProviderQuestionCard
+            key={String(request.id)}
+            disabled={disabled}
+            prompt={request.prompt}
+            questionnaire={request.questionnaire}
+            options={request.options.map((label) => ({ label }))}
+            secret={request.secret === true}
+            onAnswer={(answer) =>
+              respond(() =>
+                props.client.answerQuestion(
+                  props.threadId,
+                  // A secret question's answer rides as `secretAnswer`, never kept.
+                  request.secret === true
+                    ? { questionId: String(request.id), secretAnswer: answer }
+                    : { questionId: String(request.id), answer },
+                ),
+              )
+            }
+          />
           {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
         </>
       )}

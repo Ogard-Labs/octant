@@ -887,12 +887,6 @@
   flex-wrap: wrap;
   gap: var(--oct-space-1);
 }
-.child-requests__question {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
 
 /* A compare group: siblings the thread's agent labelled alike, side by side.
    Members wrap onto new lines in a narrow dock instead of shrinking past

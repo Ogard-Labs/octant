@@ -55,7 +55,7 @@ function childLine(approval: NativeHarnessApproval): ReactNode {
 /**
  * One harness approval waiting on a person, on the card every ask is drawn on:
  * the tool, why it asks, the call in a well, the hosts a marked thread's
- * command may reach, and the answers, Deny first and Allow last. It decides
+ * command may reach, and the answers, Deny first and Allow once last. It decides
  * nothing itself; the thread's session route does, after checking who asks,
  * so the same card serves the Agents tab and the stack above the thread's
  * composer.
@@ -96,6 +96,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
           </AskAnswer>
           {approval.source === undefined && approval.singleUse !== true ? (
             <AskAnswer
+              grantsAccess
               disabled={busy}
               onClick={() => props.onDecide("approve-always", undefined)}
               tone="quiet"
@@ -104,6 +105,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
             </AskAnswer>
           ) : null}
           <AskAnswer
+            grantsAccess
             disabled={busy}
             onClick={() =>
               props.onDecide(
@@ -117,7 +119,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
             }
             tone="proceed"
           >
-            Allow
+            Allow once
           </AskAnswer>
         </>
       }

@@ -17,14 +17,28 @@ import { OctantButton } from "./OctantButton";
 export function AskAnswer(
   props: Omit<ComponentProps<typeof OctantButton>, "variant" | "size"> & {
     readonly tone: "way-out" | "proceed" | "quiet";
+    /** Enter must not grant access. Space still activates the focused button. */
+    readonly grantsAccess?: boolean;
   },
 ) {
-  const { tone, className, ...rest } = props;
+  const { tone, className, grantsAccess, ...rest } = props;
   return (
     <OctantButton
       {...rest}
       className={cn("ask-card__answer", className)}
       data-ask-answer={tone}
+      onKeyDown={
+        grantsAccess
+          ? (event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+              }
+              rest.onKeyDown?.(event);
+            }
+          : rest.onKeyDown
+      }
       size="default"
       type={rest.type ?? "button"}
       variant={tone === "proceed" ? "solid" : tone === "way-out" ? "outline" : "secondary"}
