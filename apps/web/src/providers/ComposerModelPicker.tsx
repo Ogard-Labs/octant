@@ -1364,7 +1364,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           <OctantTooltip label="Recent" side="right">
             <OctantListboxOption
               aria-label="Recent"
-              className={`composer-model-picker__rail-item${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
+              className={`composer-model-picker__rail-item composer-model-picker__rail-item--recent${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
               onClick={() => {
                 setQuery("");
                 setCatalogFilter(undefined);
@@ -1393,7 +1393,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             <OctantTooltip label="Provider settings" side="right">
               <OctantButton
                 aria-label="Provider settings"
-                className="composer-model-picker__rail-item"
+                className="composer-model-picker__rail-item composer-model-picker__rail-item--settings"
                 onClick={props.onOpenSettings}
                 variant="bare"
                 type="button"

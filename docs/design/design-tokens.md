@@ -252,16 +252,18 @@ its own colour.
   inner shadow.
 - **A card is for one object a person acts on as a whole**, not for a plain list,
   an empty state or a header.
-- **Floating surfaces are frosted on an opaque window and dense on glass.** In
-  dark the fill is the float colour at 66% over a blur that also lifts saturation
-  to 180% and dims what is behind it (`--octant-float-blur`); in light the fill is
-  78% and the blur draws what is behind toward a pale grey. Under window glass
-  (`html[data-octant-host-vibrancy="active"]`) the fill is 96% and the blur is
-  `none`: the packaged window's material is not re-blurred, so a blur cannot hide
-  sharp text behind a translucent float. The desktop window with Glass off, macOS
-  full screen included (`html[data-octant-desktop-window="true"]`), is 96% with no
-  blur too, because its renderer draws no backdrop filter; an SVG frost tried on
-  2026-11-29 was not drawn either ([Translucency](../../DESIGN.md#translucency)).
+- **Popups follow the workspace.** The theme derives the opaque base for
+  menus, pickers, dialogs and sheets from the workspace base with 4% white
+  in dark and 75% white in light, mixed in sRGB. An explicit floating override
+  wins in its mode. Controls, hover, pressed states and internal dividers
+  mix in 4%, 7%, 10% and 10% strong ink respectively. Keep the choice check
+  visible when another row has focus. Only the pointed-at or focused menu
+  row gets a fill.
+- **Menus are frosted in a browser and dense on desktop.** Browser menus
+  draw the popup at 90% in dark and 94% in light over a blur. Desktop menus
+  use 96% without blur, including under Glass. For text contrast, allow for
+  white behind a dark menu and black behind a light menu. Dialogs and the
+  Settings sheet stay opaque ([Translucency](../../DESIGN.md#translucency)).
   A float takes a backdrop filter only through `--octant-float-blur`
   (`bun run ui:check`). The pop shadow draws one outer hairline and the
   lift, so a floating surface sets no border. A reduced-transparency or

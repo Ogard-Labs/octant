@@ -45,4 +45,4 @@ export const menuChoiceList = "flex flex-col gap-px";
  * icons and the trailing check sit on the title line while the description
  * wraps comfortably within a compact popup width.
  */
-export const menuChoiceRow = "group items-start gap-2 py-2 data-[checked]:bg-accent/55";
+export const menuChoiceRow = "group items-start gap-2 py-2";

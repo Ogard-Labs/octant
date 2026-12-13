@@ -231,6 +231,7 @@ export function ThemeSettingsProvider(props: {
     const { accessible, resolved } = applied;
     const paint = () => {
       root.style.setProperty("--octant-workspace-base", resolved.surfaces.base);
+      root.style.setProperty("--octant-float", resolved.surfaces.popup);
       for (const surface of ["--octant-card-surface", "--octant-decision-surface"]) {
         if (resolved.surfaces.cardOverride === undefined) root.style.removeProperty(surface);
         else root.style.setProperty(surface, resolved.surfaces.cardOverride);
@@ -323,6 +324,7 @@ export function ThemeSettingsProvider(props: {
         }
       }
       root.style.removeProperty("--octant-workspace-base");
+      root.style.removeProperty("--octant-float");
       root.style.removeProperty("--octant-card-surface");
       root.style.removeProperty("--octant-decision-surface");
       root.style.removeProperty("--octant-sidebar-translucent");

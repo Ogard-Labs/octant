@@ -67,14 +67,14 @@ export function workspaceSurfaces(
       base = light ? mixHex(workspace, "#000000", 0.024) : mixHex(workspace, "#ffffff", 0.045);
     }
   }
-  const floating = tokens.floating ?? getDefaultToken("floating", mode);
   const cardOverride = options.overrides?.has("floating") ? tokens.floating : undefined;
+  const popup = cardOverride ?? mixHex(base, "#ffffff", light ? 0.75 : 0.04);
   return {
     base,
     cardOverride,
-    // A desktop popup is 96% opaque. In dark, also allow for the 4% lift
-    // toward strong ink, bounded by white over the lightest possible desktop.
-    popupLimit: mixHex(floating, light ? "#000000" : "#ffffff", light ? 0.04 : 0.08),
+    popup,
+    // The desktop can show through 4% of a menu. Score the least favourable backdrop.
+    popupLimit: mixHex(popup, light ? "#000000" : "#ffffff", 0.04),
     selected: options.increasedContrast ? (tokens.selection ?? base) : mixHex(base, ink, 0.11),
     card: cardOverride ?? mixHex(base, "#ffffff", light ? 0.6 : 0.025),
     decision: cardOverride ?? mixHex(base, "#ffffff", light ? 0.76 : 0.035),
@@ -85,7 +85,15 @@ export function workspaceSurfaces(
 export type WorkspaceSurfaces = ReturnType<typeof workspaceSurfaces>;
 
 export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
-  return [paint.base, paint.card, paint.decision, paint.composer, paint.selected, paint.popupLimit];
+  return [
+    paint.base,
+    paint.card,
+    paint.decision,
+    paint.composer,
+    paint.selected,
+    paint.popup,
+    paint.popupLimit,
+  ];
 }
 
 // Leave enough room for the renderer to round a mixed channel either way.

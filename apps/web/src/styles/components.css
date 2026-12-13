@@ -114,6 +114,14 @@ html[data-octant-increased-contrast="true"] .octant-card {
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */
 
+/* The decision stack shares control aliases with menus but keeps its own palette. */
+:where(.ask-card:not(.canvas-choice *)) {
+  --octant-float-control: var(--octant-ask-control);
+  --octant-float-hover: var(--octant-ask-hover);
+  --octant-float-pressed: var(--octant-ask-pressed);
+  --octant-float-line: var(--octant-ask-line);
+}
+
 /* Every floating surface re-bases the fills and lines of what it holds on
    its own lifted fill. A custom property that names another is resolved
    where it is declared, so the recipes' aliases are restated here. */

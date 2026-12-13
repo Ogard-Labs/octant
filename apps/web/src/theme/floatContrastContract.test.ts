@@ -313,6 +313,34 @@ const MARK = MINIMUM_CONTRAST["non-text"];
 describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
   const page = () => parseColor(root(scheme).get("--octant-workspace"));
 
+  it("paints the picker and its sticky headings in the same workspace hue", () => {
+    const menu = float(scheme);
+    const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
+    const popup = scheme === "dark" ? "#2c2c2b" : "#fdfdfd";
+    expect(toHex(menu.fill())).toBe(popup);
+    expect(toHex(heading.fill())).toBe(popup);
+    expect(heading.fill().a).toBe(1);
+  });
+
+  it("keeps destructive choices readable over a bright desktop and on the pressed row", () => {
+    expect(menuRow).toContain("data-destructive:text-destructive");
+    const menu = float(scheme);
+    const choice = menu.child(
+      declarations(surface, ".oct-menu-option[data-destructive]"),
+      new Map([["color", "var(--destructive)"]]),
+    );
+    const pressed = choice.child(
+      declarations(surface, ".oct-menu-option[data-destructive][data-highlighted]"),
+      new Map([
+        ["color", "var(--destructive)"],
+        ["background", "var(--octant-float-pressed)"],
+      ]),
+    );
+    const backdrop = parseColor(scheme === "dark" ? "#ffffff" : "#000000");
+    expect(score(choice, [menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
+    expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
+  });
+
   it("keeps a pointed-at model row's meta line readable", () => {
     const menu = float(scheme);
     for (const state of [":hover", ":focus-within"]) {
@@ -347,8 +375,10 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
       declarations(surface, ".oct-menu-option[data-highlighted]", { optional: true }),
     );
     const shortcut = row.child(declarations(octant, ".octant-kbd"));
+    const description = row.child(declarations(surface, ".oct-menu-detail"));
     const check = row.child(declarations(styles, ".octant-menu__indicator"));
     expect(score(shortcut, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    expect(toHex(description.ink())).toBe(toHex(row.ink()));
     expect(score(check, [row, menu], page())).toBeGreaterThanOrEqual(MARK);
   });
 
@@ -641,11 +671,10 @@ describe("web accent text contrast", () => {
     ] as const) {
       const accentText = tokens["accent-text"];
       const workspace = tokens.workspace;
-      const floating = tokens.floating;
+      const floating = toHex(float(scheme).fill());
       expect(accentText, `${scheme} accent-text`).toBeDefined();
       expect(workspace, `${scheme} workspace`).toBeDefined();
-      expect(floating, `${scheme} floating`).toBeDefined();
-      if (accentText === undefined || workspace === undefined || floating === undefined) continue;
+      if (accentText === undefined || workspace === undefined) continue;
       expect(
         contrastRatio(accentText, workspace),
         `${scheme} accent-text on workspace`,
