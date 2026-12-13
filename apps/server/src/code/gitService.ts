@@ -17,7 +17,6 @@ import type {
 } from "./gitObservationPort";
 
 interface ObservationPort {
-  readCapturedFile?: GitObservationPort["readCapturedFile"];
   observe(
     root: string,
     signal?: AbortSignal,
@@ -51,6 +50,7 @@ interface ObservationPort {
     input: Parameters<GitObservationPort["readTreeChanges"]>[0],
     signal?: AbortSignal,
   ) => Promise<GitTreeChangesResult>;
+  readCapturedFile?: GitObservationPort["readCapturedFile"];
   readTreeDiff?: (
     input: Parameters<GitObservationPort["readTreeDiff"]>[0],
     signal?: AbortSignal,
