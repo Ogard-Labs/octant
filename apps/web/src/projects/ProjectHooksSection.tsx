@@ -276,7 +276,11 @@ export function ProjectHooksSection(props: {
                   : hook.event === "before-commit"
                     ? "Before an Octant commit"
                     : "Manual"}
-                {hook.onFailure === "report" ? "" : ` · on failure: ${hook.onFailure}`}
+                {hook.onFailure === "block-commit"
+                  ? " · Block the commit on failure"
+                  : hook.onFailure === "ask-agent-to-fix"
+                    ? " · Ask the agent to fix on failure"
+                    : ""}
               </span>
               <pre>
                 {hook.action.kind === "command"

@@ -47,6 +47,12 @@ it("shows a repository's prompt hook in full and adds it turned off until the pe
           action: { kind: "prompt" as const, text: "Read the whole diff and list risks." },
           onFailure: "report" as const,
         },
+        {
+          name: "Typecheck",
+          event: "before-commit" as const,
+          action: { kind: "command" as const, command: "bun run typecheck", timeoutSeconds: 600 },
+          onFailure: "block-commit" as const,
+        },
       ],
     },
   }));
@@ -62,6 +68,7 @@ it("shows a repository's prompt hook in full and adds it turned off until the pe
 
   const group = await screen.findByRole("group", { name: "From the repository" });
   expect(group).toHaveTextContent("Read the whole diff and list risks.");
+  expect(group).toHaveTextContent("Before an Octant commit · Block the commit on failure");
   expect(onSave).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Use Review" }));
