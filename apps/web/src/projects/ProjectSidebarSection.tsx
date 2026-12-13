@@ -1208,7 +1208,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
       <span className="oct-nav-group sidebar-section">
         {arrangement === "activity" ? "Activity" : "Projects"}
       </span>
-      <div className="project-section__header-actions project-nav__quiet-head-actions">
+      <div className="project-section__header-actions">
         {projectViewFilterMenu}
         {props.onAddProject === undefined ? null : (
           <OctantButton
@@ -1702,17 +1702,7 @@ function ProjectGroup(props: {
     return null;
   }
   return (
-    <section
-      aria-label={props.label}
-      className="project-section"
-      // With no Project yet, adding one is the only thing to do here, so the
-      // header's add control shows at rest instead of waiting for a hover. A
-      // section that offers no add control (a fresh Chat sidebar) has only its
-      // organization menu in that slot, which stays hover-only as before.
-      data-empty={
-        props.projects.length === 0 && props.onAddProject !== undefined ? "true" : undefined
-      }
-    >
+    <section aria-label={props.label} className="project-section">
       <div className="project-section__header sidebar-section">
         <h2>{props.label}</h2>
         {props.onToggleAllProjects === undefined &&

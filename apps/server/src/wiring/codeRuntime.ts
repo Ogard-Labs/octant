@@ -1355,38 +1355,42 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 }),
       }),
     );
-    contributeCodeTools(({ windowId, thread, readThread, folders, operationId, askPerson }) => {
-      const readPosture = () =>
-        clampTurnAccessPosture({
-          requested: readThread()?.executionPolicy ?? thread.executionPolicy,
-          thread: persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
+    contributeCodeTools(
+      ({ windowId, thread, readThread, folders, operationId, askPerson, verificationScope }) => {
+        const readPosture = () =>
+          clampTurnAccessPosture({
+            requested: readThread()?.executionPolicy ?? thread.executionPolicy,
+            thread:
+              persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
+          });
+        const folder = folders[0];
+        const shell = nativeHarnessComposition.shellForCode({
+          windowId: String(windowId),
+          threadId: String(thread.id),
+          projectId: String(thread.projectId),
         });
-      const folder = folders[0];
-      const shell = nativeHarnessComposition.shellForCode({
-        windowId: String(windowId),
-        threadId: String(thread.id),
-        projectId: String(thread.projectId),
-      });
-      return createReportFinishedTool({
-        mode: "code",
-        threadId: String(thread.id),
-        projectId: String(thread.projectId),
-        ...(operationId === undefined ? {} : { turnId: operationId }),
-        readPosture,
-        toolConstraints: thread.toolConstraints,
-        profileDisplayName: thread.profileDisplayName,
-        ...(folder === undefined ? {} : { folder }),
-        ...(folders.length > 1 ? { extraFolders: folders.slice(1) } : {}),
-        ...(shell === undefined ? {} : { shell }),
-        askPerson,
-        readGoal: () => goalService.read(String(thread.id)).goal ?? undefined,
-        observeDiff: (signal) =>
-          observeFolderFinishedDiff({ folder, git: gitObservationPort, signal }),
-        store: finishedReceipts,
-        uuid: randomUUID,
-        clock: () => new Date().toISOString(),
-      });
-    });
+        return createReportFinishedTool({
+          verificationScope,
+          mode: "code",
+          threadId: String(thread.id),
+          projectId: String(thread.projectId),
+          ...(operationId === undefined ? {} : { turnId: operationId }),
+          readPosture,
+          toolConstraints: thread.toolConstraints,
+          profileDisplayName: thread.profileDisplayName,
+          ...(folder === undefined ? {} : { folder }),
+          ...(folders.length > 1 ? { extraFolders: folders.slice(1) } : {}),
+          ...(shell === undefined ? {} : { shell }),
+          askPerson,
+          readGoal: () => goalService.read(String(thread.id)).goal ?? undefined,
+          observeDiff: (signal) =>
+            observeFolderFinishedDiff({ folder, git: gitObservationPort, signal }),
+          store: finishedReceipts,
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+        });
+      },
+    );
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -2605,6 +2609,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           ),
         routineBrowserTools: ({ thread, readThread, routineRun }) =>
           routineBrowserTools({
+            inPlan: () => readThread()?.executionPolicy === "plan",
             routineRun,
             turnLevel: appToolLevelForThread(
               persistence,

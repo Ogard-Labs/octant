@@ -641,6 +641,21 @@
   gap: var(--oct-space-2);
 }
 
+.start-suggestions [data-variant="chip"] {
+  min-height: var(--oct-rail-button-h);
+  color: var(--oct-fg);
+  background-color: color-mix(in srgb, var(--oct-fg) 6%, var(--octant-workspace-base) 86%);
+}
+
+.start-suggestions [data-variant="chip"]:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--oct-fg) 10%, var(--octant-workspace-base) 86%);
+  color: var(--oct-fg-strong);
+}
+
+.start-suggestions [data-variant="chip"]:active {
+  background-color: color-mix(in srgb, var(--oct-fg) 14%, var(--octant-workspace-base) 86%);
+}
+
 .start-suggestions[data-away="true"] {
   visibility: hidden;
 }
@@ -858,6 +873,7 @@
 /* The Project chooser is the leading pill on a start screen's composer bar:
    a soft resting fill anchors the primary destination beside Create from…. */
 .composer-tray--start .composer-folder-selector {
+  border-radius: var(--oct-radius-sm);
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }

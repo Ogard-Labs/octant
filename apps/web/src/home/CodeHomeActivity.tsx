@@ -381,7 +381,14 @@ function activityFigure(
   const opens =
     view.snapshotId !== undefined &&
     (count > 0 || (view.finished?.failed ?? 0) + (view.finished?.canceled ?? 0) > 0);
-  return { ...base, value: String(count), note, source, ...(opens ? { onOpen: openRecords } : {}) };
+  return {
+    ...base,
+    value: String(count),
+    note,
+    ...(view.fallback === "no-github-connection" ? { shortNote: "Octant only" } : {}),
+    source,
+    ...(opens ? { onOpen: openRecords } : {}),
+  };
 }
 
 /** The board's timeframe, in Home's header: This week's counts and its name follow it. */

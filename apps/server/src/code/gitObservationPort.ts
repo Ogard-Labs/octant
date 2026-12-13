@@ -4,6 +4,7 @@ import { execFile as nodeExecFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
+import { folderContainsPath } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
@@ -231,6 +232,34 @@ export class GitObservationPort {
       return await readRemotes(run);
     } catch {
       return undefined;
+    }
+  }
+
+  /** A working directory can belong to a checkout we already observed.
+   * Run the probe inside that checkout's read grant. An intervening nested
+   * repository must never inherit the outer checkout's state token. */
+  async coveredByCheckout(
+    folder: string,
+    observedRoots: ReadonlyArray<string>,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    try {
+      const directory = await this.#dependencies.realpath(folder);
+      const root = observedRoots
+        .filter((candidate) => candidate !== directory && folderContainsPath(candidate, directory))
+        .sort((a, b) => b.length - a.length)[0];
+      if (root === undefined) return false;
+      const top = await this.#run(
+        ["-C", root, "-C", directory, "rev-parse", "--show-toplevel"],
+        signal,
+      );
+      return (
+        top.exitCode === 0 &&
+        top.stdout.trim() !== "" &&
+        (await this.#dependencies.realpath(top.stdout.trim())) === root
+      );
+    } catch {
+      return false;
     }
   }
 

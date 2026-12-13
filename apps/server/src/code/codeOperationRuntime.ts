@@ -315,6 +315,11 @@ import {
 import type { CodePlannerToolPort } from "./codePlannerTools";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import {
+  folderVerification,
+  turnVerification,
+  type VerificationScope,
+} from "../finishedReceipts/turnVerification";
+import {
   executingToolCallId,
   whileApprovalWaited,
   type TurnToolEffects,
@@ -733,7 +738,10 @@ export interface CodeOperationRuntimeOptions {
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
     Partial<
-      Pick<GitObservationPort, "observeRemotes" | "readDiff" | "readTreeChanges" | "readTreeDiff">
+      Pick<
+        GitObservationPort,
+        "coveredByCheckout" | "observeRemotes" | "readDiff" | "readTreeChanges" | "readTreeDiff"
+      >
     >;
   readonly gitMutationPort?: Pick<
     GitMutationPort,
@@ -964,6 +972,7 @@ export interface CodeOperationRuntimeOptions {
    * is offered only where it can answer for their files.
    */
   readonly contributedTools?: (input: {
+    readonly verificationScope: (signal?: AbortSignal) => Promise<VerificationScope>;
     readonly windowId: WindowId;
     readonly thread: CodeThread;
     readonly readThread: () => CodeThread | undefined;
@@ -1143,6 +1152,7 @@ export interface CodeOperationRuntimeOptions {
     /** Checked again right before a prepared turn is accepted; counts it until it starts or stops. */
     readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
+    readonly hostRequestedInput?: (threadId: string) => boolean | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
     /** The host's keyed prompt digest; absent when the host has no key. */
@@ -4313,6 +4323,8 @@ interface ActiveTurn {
   closed?: boolean;
   /** The turn journaled a provider question or an approval, so its end reads which stayed open. */
   asked?: boolean;
+  /** Includes completed and automatic asks that leave nothing to settle. */
+  hostAsked?: boolean;
   /** Set when the host's shutdown stopped the turn; it journals no outcome of its own. */
   shutDown?: boolean;
   /** A burst that could not be journaled; the turn may not report `completed` afterwards. */
@@ -8202,6 +8214,25 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.supportsAcpClientCapabilities?.(active.thread) === true;
     const sets: Array<AppManagedToolSet | undefined> = [];
     const service = this.#service;
+    const folders = [active.providerRoot, ...active.extraFolders];
+    const verification = turnVerification(async (purpose, signal) => {
+      const working = await folderVerification(this.#git, folders, signal);
+      if (purpose === "capture" || signal?.aborted) return working;
+      const preview = await this.reviewPreview({
+        windowId: active.windowId,
+        thread: active.thread,
+        operationId: active.operationId,
+        refresh: true,
+      });
+      if (preview?.status !== "ready" || preview.capture === undefined)
+        return { ...working, incomplete: true };
+      const { changedFiles } = preview.capture;
+      return {
+        ...working,
+        paths: [...working.paths, ...changedFiles.files.map((file) => file.path)],
+        incomplete: working.incomplete === true || changedFiles.truncated,
+      };
+    });
     if (supportsAppManagedTools && service !== undefined) {
       const delegatedBrowserTools =
         active.routineRun === undefined
@@ -8579,10 +8610,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {}),
         }),
         this.#options.contributedTools?.({
+          verificationScope: verification.scope,
           windowId: active.windowId,
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
-          folders: [active.providerRoot, ...active.extraFolders],
+          folders,
           operationId: String(active.operationId),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
           ...(isAdmittedCoordinatorHostTurn() ? { coordinatorHostTurn: true as const } : {}),
@@ -8674,7 +8706,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // still open, a paired device's wider in-request reach applied. Each call
     // is judged instead on the turn's window as it stands when the call runs,
     // never on any request's admission.
-    const tools = combineAppManagedToolSets(...sets);
+    const tools = verification.track(combineAppManagedToolSets(...sets));
     const standing = this.#options.windowAccess.standingAuthority;
     return {
       ...tools,
@@ -9013,6 +9045,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   });
                 },
               }),
+          onHostAsk: () => {
+            active.hostAsked = true;
+          },
           onTurnEnded: (ended) => {
             endedTurn = withPromptDigest(ended, this.#options.nativeHarness?.promptDigest, prompt, {
               firstTurn: active.firstTurn,
@@ -9320,6 +9355,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           this.#recordInputSettled(active, ask, requestId, ended);
         }
         active.closed = true;
+        // A positive observation is enough. Claim no ask only when both the
+        // harness and host tool waits were measured for this turn.
+        const harnessAsked = this.#options.nativeHarness?.hostRequestedInput?.(
+          harnessScope.threadId,
+        );
+        const hostRequestedInput =
+          active.hostAsked === true || harnessAsked === true
+            ? true
+            : toolEffects === undefined
+              ? undefined
+              : harnessAsked;
+        if (hostRequestedInput !== undefined && endedTurn?.diagnostics !== undefined) {
+          endedTurn = {
+            ...endedTurn,
+            diagnostics: { ...endedTurn.diagnostics, hostRequestedInput },
+          };
+        }
         this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
         if (this.#active.get(String(active.thread.id)) === active)
           this.#active.delete(String(active.thread.id));
@@ -9765,6 +9817,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       active.asked = true;
     }
+    if (
+      input.event.kind === "approval-requested" ||
+      input.event.kind === "approval-reviewed" ||
+      input.event.kind === "input-requested"
+    )
+      active.hostAsked = true;
     // Ask and answer are person-facing instants: their frame stamps are the
     // wait's bounds. An automated review journals neither kind, so it can
     // never land inside a call's subtracted interval.

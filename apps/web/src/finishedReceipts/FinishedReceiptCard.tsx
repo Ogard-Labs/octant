@@ -202,10 +202,34 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
 }
 
 export function FinishedReceiptDetails({ receipt }: { readonly receipt: ThreadFinishedReceipt }) {
-  const { summary, items } = receipt.receipt;
+  const { summary, items, verification } = receipt.receipt;
+  const sources = {
+    octant_browser: "Browser",
+    octant_computer: "Computer",
+    octant_apple: "Apple device",
+    octant_android: "Android device",
+  };
   return (
     <>
       <p className="finished-receipt__summary">{summary}</p>
+      {verification === undefined ? null : (
+        <p className="finished-receipt__summary">
+          <strong>End-to-end scenario</strong>
+          <br />
+          {verification.scenario}
+          <br />
+          <code>{verification.command}</code>
+          {verification.screenshot === undefined
+            ? null
+            : ` · ${sources[verification.screenshot]} screenshot`}
+          {verification.reproducedFailure ? (
+            <>
+              <br />
+              Failed, then passed
+            </>
+          ) : null}
+        </p>
+      )}
       {items.length === 0 ? null : (
         <ul aria-label="Proof checks" className="finished-receipt__items">
           {items.map((item, index) => (

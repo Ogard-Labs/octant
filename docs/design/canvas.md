@@ -2378,11 +2378,12 @@ listener and asks the resolver for none of its names (`dns-prefetch` and
 page in a frame of the app's own process does look them up. It also opens the
 hostile page, with its policy removed, as a connector app's page for one
 declared host that does not exist. The main process's judgement refuses that
-host when the resolver answers 127.0.0.1 and starts no host; pinned instead to
-the public address the system resolver gives `example.com`, the page runs, its
-request to the declared host goes to that address, no resolver is asked for
-any of the page's names, the declared one included, and nothing reaches a
-listener here (measured on macOS with the pinned Electron, 2026-12-09).
+host when the resolver answers 127.0.0.1 and starts no host. For the public
+case the probe replays a recorded `example.com` answer so it can exercise
+pinning even when external DNS is unavailable. The page runs, its request to
+the declared host goes to the pinned address, no resolver is asked for any
+of the page's names, the declared one included, and nothing reaches a
+listener here.
 
 ### Allow network
 

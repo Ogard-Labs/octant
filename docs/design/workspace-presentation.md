@@ -23,8 +23,8 @@ holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
 their own pane headers and lifecycle controls.
 
-Thread and tile headers and the bottom toolbar keep the 32px pane height.
-The side panel strip and Environment title share a 42px row. Browser has a
+Thread and tile headers, the side panel strip, the Environment title and the
+bottom toolbar share the 32px pane height. Browser has a
 44px navigation row. Column dividers run from the sheet's top edge. A
 divider between two tools starts below their shared tab strip.
 A tile whose bar would hold only its More menu draws no bar only where the tool
@@ -99,16 +99,21 @@ the account menu.
 
 ## Content tabs
 
-Workspace content and dock tool tabs share a compact recipe for height,
-spacing, selected fill and edge, and close controls: panel tabs are 28px with a
-raised selected fill and a 16px close (see DESIGN.md, Panel tabs), and a Files
-tab with unsaved edits shows a dot and asks Save, Don't save or Cancel before it
-closes. A pane's own tabs (its conversation and the files, previews and canvases opened over it)
-are a row of equal soft tabs with the control corner, 28px tall at a shared 196px (never
-narrower than 112px), 8px apart: every tab carries a faint wash of the ink, the
-hovered one a little more, and the open one the brightest wash with a hairline
-edge, so the row reads as a set of open things rather than a line of
-links with one highlighted. A pane tab's own button spans the whole tab with
+Workspace content and dock tool tabs share a 32px row and centre line.
+Tabs within a panel keep their 28px height, raised selected fill and 16px
+close (see DESIGN.md, Panel tabs). A Files tab with unsaved edits shows a dot
+and asks Save, Don't save or Cancel before it closes.
+
+A pane's conversation, files, previews and canvases share the available width
+up to 216px each, with 8px between tabs. Inactive tabs shrink first, down to
+88px. The selected tab keeps at least 152px or the strip width if narrower.
+When the minimums no longer fit, the strip scrolls horizontally to reveal the
+selected tab on selection or resize. Each label starts 8px after its 16px mark.
+A conversation shows its provider when available and enabled, otherwise a
+speech bubble. Other marks identify the content, such as a Canvas or file.
+When titles coincide, the tooltip, accessible tab name and close action
+include the kind. The selected tab uses a medium label on a quiet fill
+with a hairline edge. A pane tab's own button spans the whole tab with
 the × laid over its end, so the shared keyboard focus edge outlines the whole
 tab: drawn on the label alone it boxed the title and left the × outside. A tab whose
 thread runs shows a spinner in place of its provider mark; one waiting on the
@@ -858,7 +863,7 @@ below menus, popovers, tooltips and dialogs. It draws the composer's level, the 
 ([DESIGN.md: Depth](../../DESIGN.md#depth)): the card fill, the 16px corner and one
 hairline inside its edge, with no shadow and no frost; reduced transparency and
 increased contrast give it the dense fill, and increased contrast the strong edge.
-A 42px Environment title row keeps **Pin Environment to thread** and **Close
+A 32px Environment title row keeps **Pin Environment to thread** and **Close
 Environment** visible while the groups scroll. Its region is named Environment. The card stays open, pinned, until
 it is closed: by Close, by its button in the thread's header, or by Escape while
 focus is inside it (unless a menu inside handled the key first). Opening it moves no
@@ -1092,7 +1097,7 @@ glyph and the pull request's title as tooltip, leaving **Review** for local diff
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. The 42px side panel bar holds 32px tool tabs. They share space up
+Code thread in view. The side panel bar holds 32px tool tabs. They share space up
 to 216px apiece. An idle tab is transparent. The active one has a quiet fill,
 a hairline and a medium label. The close appears on selection, hover or focus
 without moving the label. Below `320px + 16em` of usable bar width, inactive tools
@@ -1212,7 +1217,7 @@ after the +, which closes the sheet. A stored split stays for a wider window.
 The thread header opens Environment in the [right dock](#right-dock-and-bottom-panel).
 A 328px inspector floats over the focused thread or pins alongside the
 conversation from 729px of pane width. In the narrow sheet it is a tool tab.
-The pinned title spans the full 42px top row, with the name at the leading
+The pinned title spans the full 32px top row, with the name at the leading
 edge and keyboard-accessible Pin and Close controls at the end. Groups are
 separated by inset hairlines. Each uses a medium heading and 32px rows, with
 the icon, primary label and trailing value or action aligned to shared edges

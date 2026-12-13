@@ -985,6 +985,7 @@ describe("CodeComposerAdapter", () => {
     );
     const setup = screen.getByRole("button", { name: "Set up a provider" });
     expect(setup).toBeEnabled();
+    expect(setup).toHaveAttribute("data-variant", "default");
     await user.click(setup);
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });

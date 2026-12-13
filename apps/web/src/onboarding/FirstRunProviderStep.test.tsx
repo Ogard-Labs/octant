@@ -254,11 +254,7 @@ describe("FirstRunProviderStep", () => {
   it("opens with one sentence and keeps what first run enables behind More", () => {
     mount();
 
-    expect(
-      screen.getByText(
-        "Choose the AI providers Octant uses. You can change this later in Settings.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("You can change these connections in Settings.")).toBeVisible();
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).not.toBeVisible();
     fireEvent.click(screen.getByText("More"));
 

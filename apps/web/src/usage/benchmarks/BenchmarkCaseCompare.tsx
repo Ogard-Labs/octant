@@ -2,11 +2,13 @@ import { CircleCheck, CircleX, Star } from "../../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   decodeChatThreadId,
+  type BenchmarkRating,
   type BenchmarkCase,
   type BenchmarkCell,
   type BenchmarkCellMetrics,
   type BenchmarkRun,
 } from "@octant/contracts";
+import { isCheckedCodeCase } from "@octant/domain";
 import type { ChatClient } from "@octant/client-runtime";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -45,6 +47,7 @@ export interface BenchmarkCaseCompareProps {
     cellId: string,
     stars: number,
     note: string | undefined,
+    handoff: BenchmarkRating["handoff"],
   ) => Promise<string | undefined>;
 }
 
@@ -116,6 +119,12 @@ export function BenchmarkCaseCompare(props: BenchmarkCaseCompareProps) {
     </SurfaceSection>
   );
 }
+
+const HANDOFF_LABELS = {
+  none: "No handoff",
+  necessary: "Necessary handoff",
+  avoidable: "Avoidable handoff",
+};
 
 function CompareCell(props: {
   readonly cell: BenchmarkCell;
@@ -196,11 +205,16 @@ function CompareCell(props: {
       {cell.rating === undefined ? null : (
         <p className="benchmark-judge">
           Rated {cell.rating.stars} of 5.
+          {cell.rating.handoff === undefined ? "" : ` ${HANDOFF_LABELS[cell.rating.handoff]}.`}
           {cell.rating.note === undefined ? "" : ` ${cell.rating.note}`}
         </p>
       )}
       {cell.state !== "answered" || props.onRate === undefined ? null : (
-        <StarControl cell={cell} onRate={props.onRate} />
+        <StarControl
+          reviewHandoff={isCheckedCodeCase(props.benchmarkCase)}
+          cell={cell}
+          onRate={props.onRate}
+        />
       )}
     </article>
   );
@@ -296,11 +310,14 @@ function useCellAnswers(
  * again replaces the earlier rating.
  */
 function StarControl(props: {
+  readonly reviewHandoff: boolean;
   readonly cell: BenchmarkCell;
   readonly onRate: NonNullable<BenchmarkCaseCompareProps["onRate"]>;
 }) {
   const id = String(props.cell.cellId);
   const [stars, setStars] = useState<number | undefined>(props.cell.rating?.stars);
+  const savedHandoff = props.cell.rating?.handoff;
+  const [handoff, setHandoff] = useState<BenchmarkRating["handoff"]>(savedHandoff);
   const [note, setNote] = useState(props.cell.rating?.note ?? "");
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -309,14 +326,20 @@ function StarControl(props: {
   const savedNote = props.cell.rating?.note;
   useEffect(() => {
     setStars(savedStars);
+    setHandoff(savedHandoff);
     setNote(savedNote ?? "");
-  }, [savedStars, savedNote]);
+  }, [savedStars, savedNote, savedHandoff]);
 
   const save = async () => {
     if (stars === undefined) return;
     setPending(true);
     setMessage(undefined);
-    const refusal = await props.onRate(id, stars, note.trim() === "" ? undefined : note.trim());
+    const refusal = await props.onRate(
+      id,
+      stars,
+      note.trim() === "" ? undefined : note.trim(),
+      props.reviewHandoff ? handoff : undefined,
+    );
     setPending(false);
     if (refusal !== undefined) setMessage(refusal);
   };
@@ -346,6 +369,25 @@ function StarControl(props: {
           </OctantRadioGroupItem>
         ))}
       </OctantRadioGroup>
+      {props.reviewHandoff ? (
+        <OctantSelectField
+          aria-label="Handoff"
+          value={handoff ?? "unreviewed"}
+          onValueChange={(value) =>
+            setHandoff(
+              value === "none" || value === "necessary" || value === "avoidable"
+                ? value
+                : undefined,
+            )
+          }
+          options={[
+            { id: "unreviewed", label: "Handoff unreviewed" },
+            { id: "none", label: HANDOFF_LABELS.none },
+            { id: "necessary", label: HANDOFF_LABELS.necessary },
+            { id: "avoidable", label: HANDOFF_LABELS.avoidable },
+          ]}
+        />
+      ) : null}
       <OctantInput
         aria-label="Note on this answer"
         maxLength={512}

@@ -619,11 +619,24 @@ The same desktop process and profile partition own these pages, through hidden
 native views rather than another engine or copied cookies. Closing the last
 renderer closes ordinary window contexts and retains only opted-in execution
 ownership. Reopening a window does not replay a task, recover a grant or adopt a
-background page. These execution pages admit no renderer attach, human handoff,
-file transfers, sign-in, credential fill or page scripts. A workload explicitly
-requesting sign-in receives `browser-needs-login` and needs a local person on
-the execution host; authentication is never inferred from cookies or page contents.
-Terminal profile grants remain window-bound.
+background page. These execution pages admit no renderer attach, human takeover,
+credential fill or page scripts. File transfers require separate permissions.
+
+A managed child or routine outside Plan can explicitly request `sign-in` on
+its active, granted HTTPS origin. A routine respects both its definition and
+the running thread's Plan state. The owning thread (the parent for a managed
+child) shows a sign-in card naming the origin and stored profile, including
+the account name where applicable. A person signs in on a separate page in
+that profile on the execution computer. While waiting, the delegated page
+admits only Stop. The child's working-time limit pauses for this ask. The
+host holds the active page before checking permission. Cancellation or loss
+of the page ends the ask. Continue checks Plan, caller, owner, page, origin
+and grant again. Lost authority closes only that execution's context. A
+successful Continue returns unverified so the caller can revisit a safe page
+and confirm access.
+It never extends permission or replays an earlier effect. Unavailable recovery
+returns `browser-needs-login`. Terminal grants remain window-bound and cannot
+request the handoff.
 
 Cancellation/run end, grant revocation/expiry, changed task/model/authority,
 profile clear and switch-off end the affected leases. Turning the preference off

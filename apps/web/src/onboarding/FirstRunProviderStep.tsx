@@ -1,4 +1,12 @@
-import { CircleCheck, CircleDashed, LoaderCircle, TriangleAlert, Unplug } from "../ui/icons";
+import {
+  CircleCheck,
+  CircleDashed,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  TriangleAlert,
+  Unplug,
+} from "../ui/icons";
 import type { ProviderCliInstallDriverKind, ProviderInstanceId } from "@octant/contracts";
 import { forwardRef, useState } from "react";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
@@ -181,7 +189,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     return (
       <div className="first-run__step">
         <div className="first-run__intro">
-          <p>Choose the AI providers Octant uses. You can change this later in Settings.</p>
+          <p>You can change these connections in Settings.</p>
           <OctantCollapsible
             chevronSize={12}
             className="setrow-more"
@@ -191,9 +199,8 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           >
             <p className="setrow-more__body">
               Octant runs on {computer} and talks to the AI providers you choose. If Claude Code or
-              Codex is already installed, first run enables it so a thread can start without
-              visiting Settings; you can turn it off later. Other detected CLIs stay off until you
-              enable them.
+              Codex is already installed, Octant enables it and you can turn it off later. Other
+              detected CLIs stay off until you enable them.
             </p>
           </OctantCollapsible>
         </div>
@@ -302,7 +309,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             type="button"
             variant="secondary"
           >
-            Set up a provider
+            <Plus aria-hidden="true" size={16} /> Set up a provider
           </OctantButton>
           <OctantButton
             disabled={props.scanning}
@@ -311,6 +318,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             type="button"
             variant="secondary"
           >
+            <RefreshCw aria-hidden="true" size={16} />
             {props.scanning ? "Checking…" : `Check ${computer} again`}
           </OctantButton>
         </div>

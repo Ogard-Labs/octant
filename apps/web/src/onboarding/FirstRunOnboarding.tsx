@@ -4,7 +4,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { Check } from "../ui/icons";
+import { ArrowLeft, ArrowRight, Check } from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -50,6 +50,13 @@ export interface FirstRunModelChoice {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
 }
+
+const STEP_HEADING: Record<FirstRunStepId, string> = {
+  providers: "Choose your providers",
+  project: "Choose a project folder",
+  model: "Pick a starting model",
+  mode: "Set the default mode",
+};
 
 const MODE_LABEL: Record<FirstRunTaskMode, string> = {
   work: "Work",
@@ -117,8 +124,8 @@ export interface FirstRunOnboardingProps {
  * It exists to get a new user from a clean launch to a real task without a
  * hidden prerequisite. Four setup steps — providers, a Project folder, a
  * model, the mode new threads start in — then a readiness view that reports provider, Project, and a
- * mode-valid model separately, and one primary action, Start a task, that
- * opens the new-task composer in that Project. Every step can be walked past;
+ * mode-valid model separately, and one primary action, Start a thread, that
+ * opens the new-thread composer in that Project. Every step can be walked past;
  * the handoff does not invent readiness they skipped.
  *
  * Answers are recorded as they are made, so quitting mid-way keeps what was
@@ -221,7 +228,6 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     0,
     steps.findIndex((descriptor) => descriptor.id === step),
   );
-  const currentStep = steps[currentStepIndex];
 
   // Enabling a provider is an answer like any other, so first run waits for
   // it before recording its outcome; a discarded promise let the wizard close
@@ -382,8 +388,13 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     >
       <div className="first-run__body" ref={body}>
         <nav aria-label="Setup steps" className="first-run__rail">
-          <h2 className="first-run__title" id={titleId}>
-            Welcome to Octant
+          <h2 className="first-run__title" id={titleId} aria-label="Welcome to Octant">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" width={34} height={34}>
+              <use href="./icons.svg#aperture" />
+            </svg>
+            <span>
+              <span className="first-run__welcome">Welcome to </span>Octant
+            </span>
           </h2>
           <ol className="first-run__rail-list">
             {steps.map((descriptor, index) => (
@@ -405,7 +416,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                     )}
                   </span>
                   <span className="first-run__rail-title">{descriptor.title}</span>
-                  <span className="first-run__rail-summary">{descriptor.summary}</span>
+                  <span className="sr-only">{descriptor.summary}</span>
                   {descriptor.progress === "completed" ? (
                     <span className="sr-only">Configured</span>
                   ) : null}
@@ -413,6 +424,22 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               </li>
             ))}
           </ol>
+          <svg
+            className="first-run__landscape"
+            viewBox="0 0 240 208"
+            preserveAspectRatio="none"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {Array.from({ length: 18 }, (_, i) => (
+              <path
+                key={i}
+                d={`M-8 ${68 + i * 8} C80 ${-36 + i * 11} 112 ${174 - i * 3} 248 ${24 + i * 9}`}
+              />
+            ))}
+          </svg>
         </nav>
 
         <div className="first-run__panel">
@@ -428,7 +455,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           ) : (
             <header className="first-run__step-header">
               <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
-                {currentStep?.title ?? "Setup"}
+                {STEP_HEADING[step]}
               </h3>
               <span className="first-run__step-count">
                 Step {String(currentStepIndex + 1)} of {String(steps.length)}
@@ -544,7 +571,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             <FirstRunModelStep
               ariaLabel={`Model for new ${MODE_LABEL[mode]} threads`}
               groups={modeGroups}
-              intro={`New ${MODE_LABEL[mode]} threads start with this model. You can change it in the composer for any thread, and existing threads keep whatever they were given.`}
+              intro={`New ${MODE_LABEL[mode]} threads start with this model. You can switch models in the composer. Existing threads keep their model.`}
               onOpenProviderSettings={leaveForProviderSettings}
               onSelect={(selection) => track(props.onSelectModel(mode, selection))}
               unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."
@@ -596,7 +623,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               type="button"
               variant="secondary"
             >
-              Back
+              <ArrowLeft aria-hidden="true" size={16} /> Back
             </OctantButton>
           ) : null}
           <OctantButton
@@ -631,7 +658,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               }}
               type="button"
             >
-              Continue
+              Continue <ArrowRight aria-hidden="true" size={16} />
             </OctantButton>
           )}
         </div>

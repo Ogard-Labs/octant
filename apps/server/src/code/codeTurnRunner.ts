@@ -390,6 +390,7 @@ export interface CodeTurnRunnerInput {
   }) => Promise<void>;
   /** Told once when the turn is over, whatever its outcome, with what it cost and how it ran. */
   readonly onTurnEnded?: (turn: TurnEndSummary) => void;
+  readonly onHostAsk?: () => void;
   /** Tells the navigation read what the running turn is doing, from its start to its end. */
   readonly liveTurn?: LiveTurnTracker;
   /** The wall clock the turn is timed against. */
@@ -990,6 +991,7 @@ export class CodeTurnRunner {
                             ...(input.toolEffects === undefined
                               ? {}
                               : {
+                                  onApprovalWaitStarted: () => input.onHostAsk?.(),
                                   onApprovalWait: (waitMs: number) => {
                                     appToolApprovalWaitMs += waitMs;
                                   },
