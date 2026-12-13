@@ -247,6 +247,9 @@ function harness(
       return options.threads?.some((entry) => String(entry.id) === id) === true ? ["code"] : [];
     },
     readCodeThreads: () => options.threads ?? [],
+    readListedCodeThreads: () =>
+      (options.threads ?? []).filter((thread) => thread.lifecycle !== "archived"),
+    readArchivedCodeThreads: () => [],
     readCodeThreadActivity: () => [],
     readCodeRuntimeWorks: (id) =>
       options.runningThreads?.includes(String(id)) === true ? [runningTurn(id)] : [],

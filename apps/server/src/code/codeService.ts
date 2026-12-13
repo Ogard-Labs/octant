@@ -27,6 +27,11 @@ import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-req
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import {
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  pageOfArchivedThreads,
+} from "../archivedThreadsPage";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
   coordinatorDoneWhenEqual,
@@ -113,6 +118,7 @@ import {
   type AggregateVersion,
   type BindingRevisionId,
   type CodeBootstrap,
+  type CodeArchivedThreads,
   type CodeNavigation,
   type CodeNavigationRuntime,
   type CodeCheckoutId,
@@ -580,6 +586,11 @@ export interface CodePersistencePort {
   /** The modes whose journaled thread answers to this id. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readArchivedCodeThreads: (page: {
+    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly limit: number;
+  }) => ReadonlyArray<CodeThread>;
   /** Message search over listed threads; absent where the host keeps no search projection. */
   readonly searchCodeTranscript?: (
     query: string,
@@ -1686,7 +1697,7 @@ export class CodeService {
 
   async navigation(authenticatedWindowId: WindowId): Promise<CodeNavigation> {
     const [threads, pullRequests] = await Promise.all([
-      this.#visibleThreads(authenticatedWindowId),
+      this.#visibleThreads(authenticatedWindowId, "listed"),
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     return {
@@ -1710,7 +1721,7 @@ export class CodeService {
       readonly turnStartedAt?: string;
     }>
   > {
-    const threads = await this.#visibleThreads(authenticatedWindowId);
+    const threads = await this.#visibleThreads(authenticatedWindowId, "listed");
     const running: Array<{
       readonly threadId: string;
       readonly title: string;
@@ -1718,7 +1729,6 @@ export class CodeService {
       readonly turnStartedAt?: string;
     }> = [];
     for (const thread of threads) {
-      if (thread.lifecycle === "archived") continue;
       const { executing, awaitingKind } = this.#turnActivity(thread.id);
       if (!executing) continue;
       const live =
@@ -1751,7 +1761,7 @@ export class CodeService {
     if (search === undefined)
       throw this.#failure("unavailable", "Code message search is unavailable.");
     const threads = new Map(
-      (await this.#visibleThreads(authenticatedWindowId)).map(
+      (await this.#visibleThreads(authenticatedWindowId, "all")).map(
         (thread) => [String(thread.id), thread] as const,
       ),
     );
@@ -1876,7 +1886,7 @@ export class CodeService {
 
   async bootstrap(authenticatedWindowId: WindowId): Promise<CodeBootstrap> {
     const [threads, pullRequests] = await Promise.all([
-      this.#visibleThreads(authenticatedWindowId),
+      this.#visibleThreads(authenticatedWindowId, "listed"),
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     const recoveredCheckouts = new Map<string, CodeCheckoutIdentity>();
@@ -2107,16 +2117,53 @@ export class CodeService {
   }
 
   /**
-   * The threads search may look in for this window: exactly what bootstrap
-   * lists, by the same browse rule.
+   * The threads search may look in for this window: the threads bootstrap
+   * lists, by the same browse rule, and the archived ones it no longer lists.
    */
   async listSearchableThreads(authenticatedWindowId: WindowId): Promise<ReadonlyArray<CodeThread>> {
-    return this.#visibleThreads(authenticatedWindowId);
+    return this.#visibleThreads(authenticatedWindowId, "all");
   }
 
-  async #visibleThreads(authenticatedWindowId: WindowId): Promise<CodeThread[]> {
+  /**
+   * One page of archived threads this window may browse, newest first. Paging
+   * cuts the stored rows before the browse rule runs, so a page can hold fewer
+   * than `limit` threads and still carry a cursor.
+   */
+  async archivedThreads(
+    authenticatedWindowId: WindowId,
+    request: { readonly limit: number; readonly before?: string },
+  ): Promise<CodeArchivedThreads> {
+    if (!isArchivedThreadsLimit(request.limit)) {
+      throw this.#failure("invalid", "Archive page size is invalid.");
+    }
+    const before =
+      request.before === undefined ? undefined : decodeArchivedThreadsCursor(request.before);
+    if (request.before !== undefined && before === undefined) {
+      throw this.#failure("invalid", "Archive cursor is invalid.");
+    }
+    const page = pageOfArchivedThreads(
+      this.#persistence.readArchivedCodeThreads({
+        ...(before === undefined ? {} : { before }),
+        limit: request.limit + 1,
+      }),
+      request.limit,
+    );
+    return {
+      threads: page.threads
+        .filter((thread) => this.#access.canBrowseProject(thread.projectId))
+        .map((thread) => this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread)),
+      ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+    };
+  }
+
+  async #visibleThreads(
+    authenticatedWindowId: WindowId,
+    scope: "listed" | "all",
+  ): Promise<CodeThread[]> {
     const threads: CodeThread[] = [];
-    for (const thread of this.#persistence.readCodeThreads()) {
+    for (const thread of scope === "listed"
+      ? this.#persistence.readListedCodeThreads()
+      : this.#persistence.readCodeThreads()) {
       if (this.#access.canBrowseProject(thread.projectId)) {
         threads.push(this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread));
       }

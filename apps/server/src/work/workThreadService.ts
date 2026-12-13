@@ -1,3 +1,8 @@
+import {
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  pageOfArchivedThreads,
+} from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import {
   ActorId,
@@ -18,6 +23,7 @@ import {
   type WorkSettings,
   type WorkThread,
   type WorkThreadAdoptedSession,
+  type WorkArchivedThreads,
   type WorkThreadBootstrap,
   type WorkThreadNavigation,
   type WorkThreadCommand,
@@ -653,16 +659,60 @@ export class WorkThreadService {
     return { status: "recorded", thread: updated };
   }
 
+  /**
+   * One page of archived threads in Projects this window may use, newest first.
+   * The projection is in memory, so the gain over bootstrap is answer size, not
+   * a database read.
+   */
+  async archivedThreads(
+    authenticatedWindowId: WindowId,
+    request: { readonly limit: number; readonly before?: string },
+  ): Promise<WorkArchivedThreads> {
+    this.#assertReady();
+    if (!isArchivedThreadsLimit(request.limit)) {
+      throw this.#failure("invalid", "Archive page size is invalid.");
+    }
+    const before =
+      request.before === undefined ? undefined : decodeArchivedThreadsCursor(request.before);
+    if (request.before !== undefined && before === undefined) {
+      throw this.#failure("invalid", "Archive cursor is invalid.");
+    }
+    const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+    const rows = this.#projection
+      .list()
+      .filter(
+        (thread) =>
+          thread.lifecycle === "archived" &&
+          (accessible.has(String(thread.projectId)) ||
+            this.#serverProjects?.holdsThread(thread) === true),
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
+      )
+      .filter(
+        (thread) =>
+          before === undefined ||
+          thread.updatedAt < before.updatedAt ||
+          (thread.updatedAt === before.updatedAt && String(thread.id) > before.id),
+      )
+      .slice(0, request.limit + 1);
+    return pageOfArchivedThreads(rows, request.limit);
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<WorkThreadBootstrap> {
     this.#assertReady();
     try {
       const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+      // Archived threads page through `archivedThreads`: a list that carried
+      // them grew with history and, for a paired device, toward its answer cap.
       const threads = this.#projection
         .list()
         .filter(
           (thread) =>
-            accessible.has(String(thread.projectId)) ||
-            this.#serverProjects?.holdsThread(thread) === true,
+            thread.lifecycle !== "archived" &&
+            (accessible.has(String(thread.projectId)) ||
+              this.#serverProjects?.holdsThread(thread) === true),
         );
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));

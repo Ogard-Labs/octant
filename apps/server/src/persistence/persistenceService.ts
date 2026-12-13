@@ -128,6 +128,8 @@ import {
 import type { PendingChatPurge, ProjectedChatContent } from "./chatPersistenceSchema";
 import type { ProjectedCodeSettings } from "./codePersistenceSchema";
 import {
+  type ArchivedThreadsPage,
+  readArchivedCodeThreads,
   readCodeCheckout,
   readCodeCheckoutsById,
   readCodeCheckoutAggregateVersion,
@@ -141,6 +143,7 @@ import {
   readCodeRuntimeWorks,
   readCodeRuntimeWorksForThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
+  readListedCodeThreads,
   readCodeReviewFinding,
   readCodeReviewFindings,
   readCodeSettings,
@@ -285,6 +288,10 @@ export interface PersistenceService {
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  /** The threads a list shows: those not archived. */
+  readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
+  /** One page of archived threads, newest first. */
+  readonly readArchivedCodeThreads: (page: ArchivedThreadsPage) => ReadonlyArray<CodeThread>;
   readonly searchCodeTranscript: (
     query: string,
     visibleThreadIds: ReadonlySet<string>,
@@ -746,6 +753,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readCodeThread: (threadId) => readCodeThread(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
       readCodeThreads: () => readCodeThreads(connection),
+      readListedCodeThreads: () => readListedCodeThreads(connection),
+      readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>

@@ -8,6 +8,7 @@ import {
   decodeWorkCoordinatorProposalOutcome,
   decodeWorkCoordinatorView,
   decodeWorkThreadBootstrap,
+  decodeWorkArchivedThreads,
   decodeWorkThreadNavigation,
   decodeWorkThreadCommand,
   decodeWorkThreadCommandResult,
@@ -21,6 +22,7 @@ import {
   type WorkCoordinatorProposalOutcome,
   type WorkCoordinatorView,
   type WorkThreadBootstrap,
+  type WorkArchivedThreads,
   type WorkThreadNavigation,
   type WorkThreadCommand,
   type WorkThreadCommandResult,
@@ -33,6 +35,7 @@ import {
   refusesThreadDocumentDelivery,
 } from "./threadDocumentDeliveryAuthority";
 import { Schema } from "effect";
+import { DEFAULT_ARCHIVED_THREADS_PAGE, isArchivedThreadsLimit } from "./archivedThreadsPage";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
@@ -63,6 +66,11 @@ export interface WorkThreadRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<WorkThreadNavigation> | WorkThreadNavigation;
+  /** One page of archived threads, newest first; see `WorkThreadService`. */
+  readonly archivedThreads?: (
+    authenticatedWindowId: WindowId,
+    request: { readonly limit: number; readonly before?: string },
+  ) => Promise<WorkArchivedThreads> | WorkArchivedThreads;
   readonly listActiveThreads?: (
     authenticatedWindowId: WindowId,
   ) => ReadonlyArray<WorkThreadNavigation["threads"][number]>;
@@ -148,6 +156,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
 
     const isBootstrap = url.pathname === "/api/work/threads/bootstrap";
     const isNavigation = url.pathname === "/api/work/navigation";
+    const isArchived = url.pathname === "/api/work/threads/archived";
     const isCommands = url.pathname === "/api/work/threads/commands";
     const isBoard = url.pathname === "/api/work/board";
     const isTranscriptSearch = url.pathname === "/api/work/transcript-search";
@@ -162,6 +171,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
     if (
       !isBootstrap &&
       !isNavigation &&
+      !isArchived &&
       !isCommands &&
       !isBoard &&
       !isTranscriptSearch &&
@@ -207,6 +217,37 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         return jsonResponse(
           decodeWorkThreadBootstrap(await dependencies.service.bootstrap(authenticatedWindowId)),
+          200,
+          origin,
+        );
+      }
+      if (isArchived) {
+        if (
+          request.method !== "GET" ||
+          [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
+        ) {
+          throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
+        }
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
+        if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
+          throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
+        }
+        if (dependencies.service.archivedThreads === undefined) {
+          return failureResponse(
+            { category: "unavailable", message: "Archived Work threads are unavailable." },
+            503,
+            origin,
+          );
+        }
+        const before = url.searchParams.get("before");
+        return jsonResponse(
+          decodeWorkArchivedThreads(
+            await dependencies.service.archivedThreads(
+              authenticatedWindowId,
+              before === null || before === "" ? { limit } : { limit, before },
+            ),
+          ),
           200,
           origin,
         );

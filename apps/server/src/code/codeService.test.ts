@@ -58,6 +58,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   readCodeThread,
   readCodeThreads,
+  readListedCodeThreads,
   readCodePlannerDesignation,
   readCodePlannerProposals,
 } from "../persistence/codeProjection";
@@ -636,6 +637,41 @@ describe("CodeService reads", () => {
       expect(row.runningTerminalCount ?? 0).toBe(index % 7 === 0 ? 1 : 0);
       expect(row.checkoutChip?.label).toBe(index % 3 === 0 ? "feature/other" : "feature/phase-7");
     });
+  });
+
+  it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {
+    const live = thread({ title: "Live" });
+    const archived = Array.from({ length: 3 }, (_, index) =>
+      thread({
+        id: decodeCodeThreadId(testUuid(20_000 + index)),
+        lifecycle: "archived",
+        title: `Archived ${index}`,
+        updatedAt: `2026-01-0${index + 1}T00:00:00.000Z` as never,
+      }),
+    );
+    const fixture = serviceFixture({ threads: [live, ...archived] });
+
+    const navigation = await fixture.service.navigation(ids.window);
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const searchable = await fixture.service.listSearchableThreads(ids.window);
+    const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    const second = await fixture.service.archivedThreads(ids.window, {
+      limit: 2,
+      ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
+    });
+
+    expect(navigation.threads.map((row) => row.title)).toEqual(["Live"]);
+    expect(bootstrap.threads.map((row) => row.title)).toEqual(["Live"]);
+    expect(searchable.map((row) => row.title).sort()).toEqual([
+      "Archived 0",
+      "Archived 1",
+      "Archived 2",
+      "Live",
+    ]);
+    expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
+    expect(first.nextCursor).toBeDefined();
+    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.nextCursor).toBeUndefined();
   });
 
   it("names the visible threads that are their Project's designated planner", async () => {
@@ -1576,6 +1612,7 @@ describe("CodeService commands", () => {
         journal,
         readCodeThread: (id: CodeThreadId) => readCodeThread(connection, id),
         readCodeThreads: () => readCodeThreads(connection),
+        readListedCodeThreads: () => readListedCodeThreads(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
       });
       return { ...fixture, connection, journal };
@@ -8089,6 +8126,26 @@ function serviceFixture(
       threads.some((candidate) => String(candidate.id) === threadId) ? ["code" as const] : [],
     ),
     readCodeThreads: vi.fn(() => threads),
+    readListedCodeThreads: vi.fn(() => threads.filter((entry) => entry.lifecycle !== "archived")),
+    readArchivedCodeThreads: vi.fn(
+      (page: {
+        readonly before?: { readonly updatedAt: string; readonly id: string };
+        readonly limit: number;
+      }) =>
+        threads
+          .filter((entry) => entry.lifecycle === "archived")
+          .sort(
+            (a, b) =>
+              b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
+          )
+          .filter(
+            (entry) =>
+              page.before === undefined ||
+              entry.updatedAt < page.before.updatedAt ||
+              (entry.updatedAt === page.before.updatedAt && String(entry.id) > page.before.id),
+          )
+          .slice(0, page.limit),
+    ),
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
     ),

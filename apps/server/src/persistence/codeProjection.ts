@@ -716,15 +716,57 @@ export function readCodeThread(
 }
 
 export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(connection, "", []);
+}
+
+/**
+ * The threads a list shows: everything not archived. Archived threads pile up
+ * for as long as the host keeps them, so a sidebar read that decoded them all
+ * grew with history (5.7 MB of thread JSON at 6,000 threads).
+ */
+export function readListedCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
+}
+
+export interface ArchivedThreadsPage {
+  /** Only threads older than this one (`updatedAt` then `id`) are read. */
+  readonly before?: { readonly updatedAt: string; readonly id: string };
+  readonly limit: number;
+}
+
+/** One page of archived threads, newest first, ties broken by id. */
+export function readArchivedCodeThreads(
+  connection: SqliteConnection,
+  page: ArchivedThreadsPage,
+): ReadonlyArray<CodeThread> {
+  const before = page.before;
+  return readCodeThreadRows(
+    connection,
+    before === undefined
+      ? "WHERE t.lifecycle = 'archived'"
+      : "WHERE t.lifecycle = 'archived' AND (t.updated_at < ? OR (t.updated_at = ? AND t.thread_id > ?))",
+    before === undefined ? [] : [before.updatedAt, before.updatedAt, before.id],
+    page.limit,
+  );
+}
+
+function readCodeThreadRows(
+  connection: SqliteConnection,
+  where: string,
+  parameters: ReadonlyArray<string>,
+  limit?: number,
+): ReadonlyArray<CodeThread> {
   const rows = connection
     .prepare(`
       SELECT t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM code_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
         ON r.aggregate_type = 'code-thread' AND r.aggregate_id = t.thread_id
+      ${where}
       ORDER BY t.updated_at DESC, t.thread_id ASC
+      ${limit === undefined ? "" : "LIMIT ?"}
     `)
-    .all() as ReadonlyArray<
+    .all(...parameters, ...(limit === undefined ? [] : [limit])) as ReadonlyArray<
     CodeThreadProjectionRow & {
       readonly ur_resume_json: string | null;
       readonly ur_status: string | null;

@@ -195,6 +195,39 @@ describe("WorkThreadService", () => {
     expect(fixture.projects.bootstrap).toHaveBeenCalledWith(ids.window);
   });
 
+  it("leaves archived threads out of bootstrap and pages them newest first through the archive read", async () => {
+    const live = thread();
+    const archived = Array.from({ length: 3 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-00000000002${index}` as never,
+        lifecycle: "archived",
+        title: `Archived ${index}`,
+        updatedAt: `2026-07-26T21:0${index}:00.000Z` as UtcTimestamp,
+      }),
+    );
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000029" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+      title: "Hidden",
+    });
+    const fixture = serviceFixture({ threads: [live, ...archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    const second = await fixture.service.archivedThreads(ids.window, {
+      limit: 2,
+      ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
+    });
+
+    expect(bootstrap.threads.map((row) => row.title)).toEqual(["Draft brief"]);
+    expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
+    expect(first.nextCursor).toBeDefined();
+    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.nextCursor).toBeUndefined();
+    await expect(fixture.service.archivedThreads(ids.window, { limit: 101 })).rejects.toThrow();
+  });
+
   it("reads navigation from projections without bootstrapping Projects", async () => {
     const allowed = thread();
     const archived = thread({

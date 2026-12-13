@@ -313,6 +313,9 @@ export function withCodeOperationRuntime(
   return {
     bootstrap: (windowId) => service.bootstrap(windowId),
     navigation: (windowId) => service.navigation(windowId),
+    ...(service.archivedThreads === undefined
+      ? {}
+      : { archivedThreads: service.archivedThreads.bind(service) }),
     ...(runningThreads === undefined
       ? {}
       : { runningThreads: (windowId) => runningThreads.call(service, windowId) }),
@@ -406,6 +409,9 @@ export function withCodeBoard(
   return {
     bootstrap: (windowId) => service.bootstrap(windowId),
     navigation: (windowId) => service.navigation(windowId),
+    ...(service.archivedThreads === undefined
+      ? {}
+      : { archivedThreads: service.archivedThreads.bind(service) }),
     read: (windowId, threadId, reads) => service.read(windowId, threadId, reads),
     execute: (windowId, command, signal, context) =>
       service.execute(windowId, command, signal, context),

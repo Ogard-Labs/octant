@@ -23,6 +23,8 @@ import {
   readCodeSettings,
   readCodeThread,
   readCodeThreads,
+  readArchivedCodeThreads,
+  readListedCodeThreads,
   readCodeThreadActivity,
   readCodeThreadView,
   reconcileCodeRestart,
@@ -505,6 +507,51 @@ describe("reconcileCodeRestart", () => {
       ]);
       expect([...checkouts.keys()]).toEqual([ids.checkout]);
       expect(checkouts.get(ids.checkout)).toEqual(readCodeCheckout(connection, checkoutId));
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("lists only threads that are not archived and pages the archived ones newest first", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      const clone = (index: number, lifecycle: string, updatedAt: string) =>
+        connection
+          .prepare(
+            `INSERT INTO code_thread_projection
+               (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+                aggregate_version, updated_at, last_sequence)
+             SELECT ?, project_id, checkout_id, ?, schema_version,
+                    json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.updatedAt', ?),
+                    aggregate_version, ?, last_sequence
+             FROM code_thread_projection WHERE thread_id = ?`,
+          )
+          .run(
+            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            lifecycle,
+            `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            lifecycle,
+            updatedAt,
+            updatedAt,
+            ids.thread,
+          );
+      for (let index = 1; index <= 5; index += 1) {
+        clone(index, "archived", `2026-01-0${index}T00:00:00.000Z`);
+      }
+      clone(6, "archived", "2026-01-05T00:00:00.000Z");
+      const listed = readListedCodeThreads(connection);
+      const first = readArchivedCodeThreads(connection, { limit: 3 });
+      const last = first.at(-1);
+      const second = readArchivedCodeThreads(connection, {
+        limit: 10,
+        before: { updatedAt: String(last?.updatedAt), id: String(last?.id) },
+      });
+
+      expect(listed.map((thread) => String(thread.id))).toEqual([ids.thread]);
+      expect(first.map((thread) => String(thread.id).slice(-1))).toEqual(["5", "6", "4"]);
+      expect(second.map((thread) => String(thread.id).slice(-1))).toEqual(["3", "2", "1"]);
+      expect(readCodeThreads(connection)).toHaveLength(7);
     } finally {
       connection.close();
     }
