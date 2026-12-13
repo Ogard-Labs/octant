@@ -973,9 +973,11 @@ a centered 36px Octant aperture mark above one editorial 28px semibold question
 the accent in any style; maintainer redesign, 2026-12-11) directly above one
 two-zone composer; once a thread starts, its composer is docked at the pane's
 foot. The hero asks "What are we building today?" by default, and with a Project
-chosen names it, "What should we build in {Project}?", on one line: a long name
-truncates with an ellipsis and the full name is its title, and choosing another
-Project changes the words in place without moving anything below. In a
+chosen names it, "What should we build in {Project}?", on one line. Below 16em
+of available width at the title size the heading reads "Build in {Project}?"
+to keep the Project picker in reach. Its accessible name stays the full question.
+A long name truncates with an ellipsis and the full name is its title. Choosing
+another Project changes the words in place without moving anything below. In a
 [draft](#new-thread) the underlined Project name acts as a direct inline Project
 picker. Fresh installs open welcome screens on the Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
