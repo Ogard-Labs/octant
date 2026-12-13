@@ -2424,7 +2424,9 @@ export function useProviderController(options: ProviderControllerOptions) {
             ? instance.configuration.configDirectory
             : instance.driverKind === "codex"
               ? instance.configuration.codexHome
-              : undefined;
+              : instance.driverKind === "antigravity"
+                ? instance.isolatedAccountHome
+                : undefined;
         if (accountDirectory !== undefined && mounted.current) {
           setMessage(
             `${instance.displayName} was removed. Its folder ${accountDirectory} still holds that account's sign-in and history. Delete the folder to remove them.`,

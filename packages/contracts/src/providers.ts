@@ -183,13 +183,19 @@ export const ProviderNativeArtifactsUnsupportedReason = Schema.Literals([
 ]);
 export type ProviderNativeArtifactsUnsupportedReason =
   typeof ProviderNativeArtifactsUnsupportedReason.Type;
-export const ProviderInputModality = Schema.Literals(["text", "image", "audio", "document"]);
+export const ProviderInputModality = Schema.Literals([
+  "text",
+  "image",
+  "audio",
+  "document",
+  "video",
+]);
 export type ProviderInputModality = typeof ProviderInputModality.Type;
 const UniqueInputModalities = Schema.Array(ProviderInputModality).check(
   Schema.makeFilter(
     (modalities) =>
       modalities.length > 0 &&
-      modalities.length <= 4 &&
+      modalities.length <= 5 &&
       new Set(modalities).size === modalities.length,
   ),
 );
@@ -1364,9 +1370,14 @@ export const AcpAgentProviderInstance = Schema.Struct({
   ...KeyProviderInstanceFields,
   driverKind: Schema.Literals(ACP_AGENT_KINDS),
   configuration: AcpAgentConfiguration,
+  /** Assigned by the current host for display. The configuration commands carry no path. */
+  isolatedAccountHome: Schema.optional(AbsoluteBinaryPath),
 }).check(
   Schema.makeFilter(
-    (instance) => instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind),
+    (instance) =>
+      instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind) &&
+      (instance.isolatedAccountHome === undefined ||
+        instance.configuration.authentication === "isolated-google"),
   ),
 );
 export type AcpAgentProviderInstance = typeof AcpAgentProviderInstance.Type;

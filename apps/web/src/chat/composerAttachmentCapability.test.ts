@@ -35,6 +35,16 @@ describe("supportsAttachmentFile", () => {
     expect(supportsAttachmentFile(ready, "model-b", { type: "image/png" })).toBe(false);
   });
 
+  it("distinguishes native audio and video from documents and declines unknown containers", () => {
+    const documents = observation({ nativeAttachments: "supported", modalities: ["document"] });
+    const media = observation({ nativeAttachments: "supported", modalities: ["audio", "video"] });
+    for (const type of ["video/mp4", "video/webm", "audio/wav"]) {
+      expect(supportsAttachmentFile(documents, "model-a", { type })).toBe(false);
+      expect(supportsAttachmentFile(media, "model-a", { type })).toBe(true);
+    }
+    expect(supportsAttachmentFile(media, "model-a", { type: "video/example" })).toBe(false);
+  });
+
   it("fails closed with no provider observation at all", () => {
     expect(supportsAttachmentFile(undefined, "model-a", { type: "image/png" })).toBe(false);
   });

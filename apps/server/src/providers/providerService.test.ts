@@ -3151,6 +3151,48 @@ describe("ProviderService", () => {
     },
   );
 
+  it("assigns a separate Google sign-in to the instance home and keeps the local path out of the journal", async () => {
+    const fixture = serviceFixture();
+    const configuration = {
+      kind: "antigravity-acp",
+      binaryPath: "/opt/tools/agy",
+      authentication: "isolated-google",
+    } as const;
+    const parent = `/profiles/antigravity/${instanceId}`;
+    const home = expect.stringMatching(new RegExp("^" + parent + "/google-[a-f0-9]+$", "u"));
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "create-antigravity-provider",
+        instanceId,
+        expectedVersion: 0,
+        displayName: "Team",
+        configuration,
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-created",
+      instance: { configuration, isolatedAccountHome: home },
+    });
+    expect(fixture.ensureAccountDirectory).toHaveBeenCalledWith(home);
+    expect((await fixture.service.bootstrap(windowId)).instances).toContainEqual(
+      expect.objectContaining({ isolatedAccountHome: home }),
+    );
+    expect(JSON.stringify(fixture.append.mock.calls)).not.toContain(parent);
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "change-antigravity-configuration",
+        instanceId,
+        expectedVersion: 1,
+        configuration: { ...configuration, authentication: "provider-owned" },
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-updated",
+      instance: { configuration: { authentication: "provider-owned" } },
+    });
+    expect(
+      (await fixture.service.bootstrap(windowId)).instances.find((i) => i.id === instanceId),
+    ).not.toHaveProperty("isolatedAccountHome");
+  });
+
   it("journals an Antigravity instance's Agent Platform project but never a key or credential", async () => {
     const fixture = serviceFixture();
     const configuration = {
@@ -6002,6 +6044,7 @@ function serviceFixture(
       runtimeRegistry: runtime,
       probe,
       ensureAccountDirectory,
+      acpHome: (kind, id) => `/profiles/${kind}/${id}`,
       ...(options.driver === undefined ? {} : { driver: options.driver }),
       ...(options.clearResumeIdentities === undefined
         ? {}

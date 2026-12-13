@@ -147,9 +147,10 @@ permission request that names a call Octant never saw is a subagent's: in a
 session whose subagents run it is shown through the ordinary approval path as
 "A <agent> subagent asks to run a tool. <agent> doesn't say which." with Allow
 and Deny under the thread's level, instead of failing the turn; in Plan and
-Chat it still fails the turn. No agent but Mistral Vibe names a child session,
-so their subagents are not shown from the call that started them and
-`nativeChildAgents` stays unavailable for every ACP agent. Instead, the first
+Chat it still fails the turn. Vibe names the child's session and
+[Antigravity](#google-antigravity) reports a delegation batch. Both are
+observations. The driver cannot dispatch a child on the host's behalf, so
+`nativeChildAgents` stays unavailable for every ACP agent. The first
 such request for a call Octant never saw journals a child run keyed by that
 call, before its approval card: it says "<agent> is running a subagent.
 Octant cannot see its tool calls or when it ends, only the approvals it asks
@@ -491,7 +492,8 @@ unfinished Octant work (maintainer decision, 2026-12-11):
 
 - **Requested compaction depends on the profile.** ACP has no shared
   compaction method. [Vibe 3.2.0 and later](provider-runtimes.md#mistral-vibe-surface)
-  can run its advertised `/compact` command. Other agents report
+  and [Antigravity 1.5.30 and later](#google-antigravity) can run an advertised
+  `/compact` command with profile-specific confirmation. Other agents report
   `runtime-cannot-compact` and the thread explains why the action is absent.
 - **Opaque history.** The agent keeps its own conversation and says nothing
   about what it keeps or drops, so `promptRetention` is absent and Octant
@@ -545,7 +547,9 @@ text and it is not a PDF or office file, otherwise its bytes as
 `attachment:<id>/<name>` URI that names the attachment, not a path. ACP states
 these for the agent, not per model. With `promptCapabilities.audio` every
 listed model takes audio, and each recording goes as an ACP `audio` block
-with its bytes in base64 (built, 2026-11-20). The probe reports
+with its bytes in base64 (built, 2026-11-20). The
+[Antigravity profile](#google-antigravity) also checks the selected model
+before offering an embedded video. The probe reports
 `nativeAttachments` supported when any of the three is advertised. In Work and Code any other file (an
 archive, a binary, or a document to an agent without embedded context) is
 named by its path in the thread's attachments folder, which the agent's launch
@@ -749,6 +753,15 @@ in Add provider:
   behavior before this choice existed; an instance saved without a sign-in
   reads as this one. Octant passes nothing and calls no `authenticate`: the
   CLI uses the sign-in it cached from an interactive `agy` session.
+- **Separate Google account** (`isolated-google`). This opt-in uses a distinct
+  directory inside the instance's managed home for sign-in, probes, the
+  terminal and turns. The host derives it from the exact instance ID.
+  Settings can display the path and a quoted `agy acp --login` command.
+  A client cannot choose the directory. The launcher strips inherited
+  Google account variables, sets the home and Gemini directory for that
+  account, requests file storage and grants no access to the default
+  account's files or login keychain in the sandbox. This instance does not
+  report limits from the default account. The regular CLI sign-in is unchanged.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in
@@ -785,9 +798,7 @@ as not signed in; an existing folder is used as it is. Business sign-in
 (`oauth-business`) is not offered: like the personal sign-in it is a browser
 login the CLI caches, so Octant could not tell the two apart.
 
-Rationale: Google's Antigravity terms forbid third-party software using the
-consumer OAuth sign-in, while API-key and Agent Platform access is governed
-by Google's API and Cloud terms, which make no such exception. Which sign-in
+Which sign-in
 a run uses is read from what the instance is configured with, which is what
 Octant itself passes at launch, never from what the agent reports. One knob is not
 in Google's documentation: `AGY_CLI_DISABLE_AUTO_UPDATE=1` (absent from the
@@ -811,9 +822,7 @@ reachable in Provider Limits (even after switching sign-in to an API key or
 Agent Platform) and restores the prior `statusLine` entry only when the
 installed command is still unchanged.
 Discovery finds `agy` on the PATH. It speaks standard ACP over stdio, and Octant does nothing to the CLI's
-identity or sign-in: no spoofed `clientInfo`, no faked environment that moves
-where the CLI keeps its sign-in, and no call to Google's internal endpoints
-with the person's token. The CLI talks to Google itself.
+identity. The CLI manages its own sign-in in the selected home and talks to Google itself.
 
 **Personal sign-in policy** (maintainer decision, 2026-11-21; refined
 2026-11-25 and 2026-11-29; all restrictions lifted 2026-12-01). On 2026-12-01
@@ -1003,9 +1012,48 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   agent, not through the `_meta.antigravity.systemPrompt.append` it
   advertises, because Octant's context arrives with each turn, after
   `session/new`.
+- **Model and thinking.** From 1.5.1, session loading and an advertised
+  `model` selector allow a model change on the same native session. Discovery
+  selects each model in a disposable session to learn its own `thought_level`
+  values. On a resumed turn the actual process must confirm both choices
+  before the host updates its binding. A removed model, stale level or
+  ignored selection stops the turn before sending the prompt.
+- **Native commands.** The probe waits for the session's command list and
+  the running CLI can replace it. When the session offers `/goal`, Octant
+  tracks a submitted objective as a command alongside the provider's plan.
+  Its completion means the final prompt returned normally. ACP exposes no
+  separate objective verification or goal state to import into Octant's
+  goal loop. Steering and interruption address the same turn.
+- **Compact session.** From 1.5.30 both the probe and the current session
+  must advertise `compact`. The host needs the live session's occupied
+  context and capacity before it sends the command. On an isolated, idle
+  connection, a successful `/compact` must end with `end_turn` and a smaller,
+  positive `usage_update.used` at the same capacity. Text cannot certify
+  compaction. Other session traffic, tools, requests, a changed capacity or
+  missing evidence fail with `sessionMayHaveChanged`. Only a verified
+  reduction emits a requested boundary and reports the two token counts.
+- **Delegation.** Parent tool calls for native subagent batches and swarm
+  additions surface as child activity. The bounded task excerpt identifies
+  the requested work. A terminal status describes the call, including when
+  a background launch returns before the work finishes. MCP tools with the
+  same name and another session's messages do not become native child runs.
+  The child is observable only through what the parent reports.
+- **Attachments.** With embedded context, Gemini models also accept MP4,
+  WebM, QuickTime, MPEG and Ogg video as base64 resource bytes. The probe
+  and the sending process each check the model and negotiated inputs. Work
+  and Code keep path delivery for other models and containers. The desktop
+  Chat composer accepts native audio and video for models that list them.
+- **Fork and rewind.** CLI 1.5.28 introduced message anchors. Code records
+  the last assistant message ID only with load, fork and close support.
+  A copy requires an idle source with the same instance, folder, mode and
+  model. Octant replays the source under Plan and passes the assistant ID as
+  the version 1 fork point in `session/fork` metadata. It closes and reloads
+  the child and checks the visible message digest through that answer.
+  An absent, ambiguous or unverifiable cut falls back to a text handoff.
+  The source session and checkout stay untouched.
 - **Sessions.** A follow-up reattaches with `session/resume`, because
-  `session/load` replays the whole history; no `session/close` is sent, since
-  `initialize` does not advertise it. The process stays open between turns on
+  `session/load` replays the whole history. Earlier releases do not advertise
+  `session/close`, so ordinary teardown closes the process instead. The process stays open between turns on
   every release (`retainsSessions`), as other clients keep it, since each
   launch unpacks the CLI again before it answers. A thread may start from
   one of the CLI's own sessions for its folder, listed through `session/list`
@@ -1025,10 +1073,8 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   without `totalTokens` is read by the reviewed rule that its `inputTokens`
   leaves out cached reads, so Octant's input is input plus
   `cachedReadTokens`, kept also as cache reads (`turnUsageWithoutTotal`). The
-  account's 5-hour and weekly windows are not read: the CLI answers `/usage`
-  only through headless mode, which Google does not support wrapping inside
-  another application on consumer plans, so its limits report as
-  `runtime-does-not-report`.
+  personal account's five-hour and weekly windows come from `agy usage --json`
+  on 1.5.22 and later, as described above.
 
 Kept, where other ACP clients of the CLI differ: the self-update guard (other
 clients both set and leave it), `--disable-telemetry` where the launch keeps
@@ -1038,16 +1084,12 @@ have. Google's guide says a prompt sent while a turn runs steers that turn
 instead of starting a new one, so the profile steers (`steersMidTurn`, see
 [Approvals kept for the session, and steering](#approvals-kept-for-the-session-and-steering)).
 
-Not built yet, each pending the signed-in probe on a Mac with a personal
-subscription: whether the sandboxed keychain read signs in as measured for
-Claude Code, the model and thinking option ids, the exact shape of a question
-and of `session/list`, the `/usage` answer on a real account, and a pinned
-compaction release. Steering is built from Google's guide; how the CLI
-answers the first prompt once a second one takes over its turn (the driver
-accepts any stop reason) remains part of that probe. Google's guide says the
-server speaks protocol version 1, offers elicitation forms for questions, and
-supports `session/close`; Octant asks questions through the permission
-channel and sends no `session/close` until each is built against a live run.
+The [official ACP guide](https://antigravity.google/docs/ide/extensions/acp/)
+describes the model selector, thinking levels, inputs and session operations.
+The 1.5.30 handshake advertises load, resume, list, fork, close, embedded
+context, image and audio. A handshake alone cannot establish signed-in
+behavior. The host requires the session responses above before recording a
+successful operation. Questions still use the permission channel.
 
 ## Any ACP agent
 

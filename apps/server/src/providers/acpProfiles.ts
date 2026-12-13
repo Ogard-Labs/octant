@@ -153,6 +153,8 @@ export interface AcpProcessProfile {
    * whichever home the launch uses, and a confined launch may write there.
    */
   readonly sessionsFollowHome?: true;
+  /** Host overrides that could select another account even at Full access. */
+  readonly excludesAccountVariable?: (name: string) => boolean;
   readonly environment: (input: {
     readonly managedHome: string;
     readonly executionPolicy: ProviderExecutionPolicy;
@@ -248,7 +250,7 @@ export interface AcpProviderProfile {
   readonly fileReviewVersions?: ReadonlyArray<string>;
   /** Releases reviewed for nonempty compaction and its completion receipt. */
   readonly compactionVersions?: ReadonlyArray<string>;
-  /** Releases with a session model selector and an isolated settings file. */
+  /** Releases with a session model selector isolated from personal defaults. */
   readonly modelSwitchVersions?: ReadonlyArray<string>;
   /** Releases whose native session lifecycle has passed warm-reuse evidence. */
   readonly retainedSessionVersions?: ReadonlyArray<string>;
@@ -264,7 +266,7 @@ export interface AcpProviderProfile {
   readonly kind: AcpProviderKind;
   readonly displayName: string;
   /** Session config option that toggles reasoning, when the agent exposes one. */
-  readonly reasoningOptionId: "effort" | "thinking";
+  readonly reasoningOptionId: "effort" | "thinking" | "thought_level";
   /** The runtime exposes model-specific settings only after selecting each model. */
   readonly discoverModelOptions?: boolean;
   /** Normalize provider-owned variant labels before they cross to the renderer. */
@@ -1977,7 +1979,13 @@ const kimiProfile: AcpProviderProfile = {
 const antigravityProfile: AcpProviderProfile = {
   kind: "antigravity",
   displayName: "Google Antigravity",
-  reasoningOptionId: "thinking",
+  // Since 1.5.28 the CLI accepts an agent message as the fork point.
+  forkVersions: ["1.5.28", "1.5.30"],
+  compactionVersions: ["1.5.30"],
+  modelSwitchVersions: ["1.5.1", "1.5.30"],
+  reasoningOptionId: "thought_level",
+  // Only the active model's levels arrive in each session response.
+  discoverModelOptions: true,
   sessionMode: () => "default",
   selectsNoMode: true,
   chatSessionRoot: "managed-home",
@@ -2004,7 +2012,7 @@ const antigravityProfile: AcpProviderProfile = {
   // `session/load` replays the whole history into the turn; `session/resume`
   // reattaches without it, and `initialize` advertises `resume`.
   resumeMethod: "session/resume",
-  // `initialize` advertises `list` and `resume` but no `close`.
+  // Earlier releases omit `close`. Fork verification requires it separately.
   closesSessions: false,
   authenticateOnProbe: false,
   signInMethods: { "api-key": "gemini-api-key", "agent-platform": "agent-platform" },
@@ -2073,6 +2081,38 @@ const antigravityProfile: AcpProviderProfile = {
     confinement: { kind: "deny-default-seatbelt" },
   },
 };
+
+/** The same sign-in, settings and conversation store for the terminal,
+ * discovery, session imports, forks and turns. No host keychain grant. */
+export function accountAcpProfile(
+  kind: AcpAgentKind,
+  authentication: AcpAgentAuthentication | undefined,
+): AcpProviderProfile {
+  const profile = acpProviderProfiles[kind];
+  if (kind !== "antigravity" || authentication !== "isolated-google") return profile;
+  const { hostAuthentication: _host, ...process } = profile.process;
+  return {
+    ...profile,
+    unauthenticatedMessage:
+      "Use the sign-in command for this separate Google account in Providers, then check the connection.",
+    process: {
+      ...process,
+      readsLoginKeychain: false,
+      sessionsFollowHome: true,
+      excludesAccountVariable: (name) =>
+        /^(?:AGY_|GEMINI_|GOOGLE_|CLOUDSDK_|GCLOUD_|GCP_|HOME$|USERPROFILE$|XDG_(?:CONFIG|DATA|CACHE|STATE)_HOME$)/iu.test(
+          name,
+        ),
+      environment: ({ managedHome }) => ({
+        HOME: managedHome,
+        USERPROFILE: managedHome,
+        GEMINI_HOME: join(managedHome, ".gemini"),
+        AGY_ACP_FORCE_FILE_STORAGE: "1",
+      }),
+      args: (input) => [...process.args(input), "--gemini-dir", join(input.managedHome, ".gemini")],
+    },
+  };
+}
 
 export const acpProviderProfiles: Readonly<
   Record<Exclude<AcpProviderKind, "acp-agent">, AcpProviderProfile>

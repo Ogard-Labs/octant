@@ -16,7 +16,11 @@ import type { ClaudeAgentSdkPort } from "./claudeAgentSdkPort";
 import type { ClaudeProcessPort } from "./claudeProcess";
 import type { CodexProcessPort } from "./codexProcess";
 import type { AcpDriverOptions } from "./acpDriver";
-import type { AcpProcessPort } from "./acpProcess";
+import {
+  sanitizeAcpEnvironment,
+  type AcpProcessPort,
+  type AcpProcessStartInput,
+} from "./acpProcess";
 import type { AnthropicCompatibleDriverOptions } from "./anthropicCompatibleDriver";
 import type { AzureFoundryDriverOptions } from "./azureFoundryDriver";
 import type { ClaudeDriverOptions } from "./claudeDriver";
@@ -166,6 +170,85 @@ describe("makeProviderDriver", () => {
     await expect(runProbe(driver)).rejects.toThrow(/OpenCode process selected/);
     expect(fixture.openCodeStart).toHaveBeenCalledOnce();
     expect(fixture.acpStart).not.toHaveBeenCalled();
+  });
+
+  it("keeps mixed-case Google account IDs distinct on case-insensitive volumes", async () => {
+    const launchHome = async (id: string) => {
+      const fixture = factoryFixture();
+      const account = decodeProviderInstance({
+        ...provider("codex"),
+        id,
+        driverKind: "antigravity",
+        configuration: {
+          kind: "antigravity-acp",
+          binaryPath: "/opt/tools/agy",
+          authentication: "isolated-google",
+        },
+      });
+      await expect(
+        Effect.runPromise(
+          Effect.scoped(
+            makeProviderDriver(account, fixture.options).probe({ instanceId: account.id }),
+          ),
+        ),
+      ).rejects.toThrow(/ACP process selected/);
+      const launch = fixture.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+      return launch.managedHome.toLowerCase();
+    };
+    const id = "80000000-0000-4000-8000-0000000000c1";
+    expect(await launchHome(id)).not.toBe(await launchHome(id.toUpperCase()));
+  });
+
+  it("uses only the isolated Google profile on probe and never exposes the computer's personal quota", async () => {
+    const f = factoryFixture();
+    const account = decodeProviderInstance({
+      ...provider("codex"),
+      driverKind: "antigravity",
+      configuration: {
+        kind: "antigravity-acp",
+        binaryPath: "/opt/tools/agy",
+        authentication: "isolated-google",
+      },
+    });
+    const driver = makeProviderDriver(account, f.options);
+    expect(driver.contextFacts?.observeServiceLimits).toBeUndefined();
+    expect(driver.contextFacts?.limitsCapture).toBeUndefined();
+    await expect(runProbe(driver)).rejects.toThrow(/ACP process selected/);
+    const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+    expect(launch.profile.process.hostAuthentication).toBeUndefined();
+    expect(launch.profile.process.readsLoginKeychain).not.toBe(true);
+    expect(launch.managedHome).toMatch(
+      new RegExp(`^/managed/antigravity/${instanceId}/google-[a-f0-9]+$`, "u"),
+    );
+    for (const strict of [false, true]) {
+      const home = launch.managedHome;
+      const environment = sanitizeAcpEnvironment(
+        launch.profile,
+        {
+          HOME: "/personal",
+          GEMINI_HOME: "/personal",
+          GEMINI_API_KEY: "host",
+          GOOGLE_APPLICATION_CREDENTIALS: "host",
+          AGY_ADC_AUTH: "true",
+          GOOGLE_CLOUD_PROJECT: "host",
+          AGY_ACP_FORCE_FILE_STORAGE: "0",
+        },
+        { managedHome: home, strict },
+      );
+      expect(environment).toMatchObject({
+        HOME: home,
+        USERPROFILE: home,
+        GEMINI_HOME: `${home}/.gemini`,
+        AGY_ACP_FORCE_FILE_STORAGE: "1",
+      });
+      for (const name of [
+        "GEMINI_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_CLOUD_PROJECT",
+        "AGY_ADC_AUTH",
+      ])
+        expect(environment[name]).toBeUndefined();
+    }
   });
 
   it("selects the Codex process only for a Codex instance", async () => {

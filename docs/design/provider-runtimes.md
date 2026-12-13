@@ -54,8 +54,9 @@ current thread or Project spend ceiling.
 
 Claude Code, Codex, and the Octant Harness are Octant's **Tier-1 deep
 integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi and ACP
-agents use the shared provider contracts. Mistral Vibe also supports
-[release-gated ACP operations](#mistral-vibe-surface) on that bridge
+agents use the shared provider contracts. [Mistral Vibe](#mistral-vibe-surface)
+and [Google Antigravity](runtime-acp.md#google-antigravity) support
+release-gated ACP operations on that bridge
 ([Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts);
 the other ACP agents are in
 [ACP agents run as themselves](runtime-acp.md#acp-agents-run-as-themselves)).
@@ -1554,28 +1555,30 @@ installs or updates anything.
 
 ## Installing a missing runtime
 
-When Claude Code or Codex is not on the host, Octant offers **Install** where
+When Claude Code, Codex or Google Antigravity is missing, Octant offers **Install** where
 the person would otherwise be told to install it from its maker: the
 runtime's setup step in the provider catalog, and its "Not installed" row in
 first run. Discovery still never installs anything; only that click does.
 
 - **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
-  (`install.ps1` on Windows) for Claude Code, and
-  `https://chatgpt.com/codex/install.sh` (`install.ps1` on Windows) for Codex.
+  for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex and
+  `https://antigravity.google/cli/install.sh` for Google Antigravity. On Windows
+  all three use `install.ps1` at the same location. **Update CLI** for an
+  existing Antigravity installation runs the configured binary's `update` command.
   The host fetches it over HTTPS only, following each redirect itself and
   refusing one that leaves HTTPS, at most 1 MiB within a minute, into a fresh folder under
   Octant's data folder. These two limits protect no hard line: they keep a
   wrong or hostile answer from filling the host's memory or disk and a stalled
-  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code) or `sh`
+  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code and Antigravity) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
 Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The
   script, its address, its arguments and the program that runs it are the
-  host's; a client sends only which of the two runtimes to install.
-- **What Octant can and cannot check.** Octant cannot check either script,
+  host's; a client sends only which runtime to install.
+- **What Octant can and cannot check.** Octant cannot check the script,
   and says so before the click: "Downloads Claude Code's installer from
   claude.ai and runs it on this computer as you, then switches Claude Code
-  on. Octant cannot check the installer." Each script checks the SHA-256 of
+  on. Octant cannot check the installer." The Claude Code and Codex scripts check the SHA-256 of
   the release it downloads against its maker's published checksums (read
   2026-12-09).
 - **How it runs.** Like the runtime's own updater, the installer runs

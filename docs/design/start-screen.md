@@ -1232,8 +1232,8 @@ Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider
 that is off: Installed · off when the latest scan found it, Not installed only
 when the scan searched where it should be and found that runtime nowhere, and
-Off otherwise. A Not installed Claude Code or Codex row also offers **Install
-Claude Code** or **Install Codex** under its state, after the sentence that
+Off otherwise. A Not installed row for Claude Code, Codex or Google Antigravity also offers
+**Install** with the runtime's name under its state, after the sentence that
 says what runs and from where; while it runs the row says "Installing Codex…"
 and offers **Stop**, and once it is installed first run looks again, then switches
 the row's provider on

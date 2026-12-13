@@ -9,7 +9,7 @@ import {
 } from "./acpNativeSessions";
 import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
 import { decideAcpFileReview, readAcpFileReview, type AcpFileReviewRead } from "./acpFileReview";
-import { canForkVibeSource, forkVibeSession, vibeForkAvailable, vibeId } from "./acpVibeFork";
+import { canForkAcpSource, forkAcpSession, acpForkAvailable, acpMessageId } from "./acpSessionFork";
 import { isAbsolute, resolve } from "node:path";
 import { providerCommandOf } from "@octant/domain";
 import { advertisedSlashCommands } from "./providerSlashCommands";
@@ -317,7 +317,10 @@ interface Factories {
 }
 
 function hasVerifiedCompaction(profile: AcpProviderProfile): boolean {
-  return profile.kind === "mistral-vibe" && (profile.compactionVersions?.length ?? 0) > 0;
+  return (
+    (profile.kind === "mistral-vibe" || profile.kind === "antigravity") &&
+    (profile.compactionVersions?.length ?? 0) > 0
+  );
 }
 
 /**
@@ -518,13 +521,27 @@ function acceptedPromptInputs(initialized: AcpConnection["initialized"]): AcpPro
   };
 }
 
-function promptInputModalities(inputs: AcpPromptInputs): readonly ProviderInputModality[] {
+// ACP has no video block. Antigravity accepts a video resource for a
+// Gemini model only. Check the actual session as well as the saved probe.
+function takesEmbeddedVideo(
+  profile: AcpProviderProfile,
+  modelId: string,
+  inputs: AcpPromptInputs,
+): boolean {
+  return profile.kind === "antigravity" && inputs.embeddedContext && /^gemini[-.]/iu.test(modelId);
+}
+
+function promptInputModalities(
+  inputs: AcpPromptInputs,
+  video: boolean,
+): readonly ProviderInputModality[] {
   if (!inputs.image && !inputs.embeddedContext && !inputs.audio) return textOnlyInputModalities;
   return [
     "text",
     ...(inputs.image ? (["image"] as const) : []),
     ...(inputs.audio ? (["audio"] as const) : []),
     ...(inputs.embeddedContext ? (["document"] as const) : []),
+    ...(video ? (["video"] as const) : []),
   ];
 }
 
@@ -561,7 +578,7 @@ function acpPromptAttachment(
   // A PDF or office file goes as its bytes even when they decode as UTF-8:
   // its raw syntax is not its text, and the agent reads the format itself.
   const text =
-    modality === "document" && !attachment.mediaType.startsWith("text/")
+    modality === "video" || (modality === "document" && !attachment.mediaType.startsWith("text/"))
       ? undefined
       : attachedFileText(attachment.bytes);
   return {
@@ -636,9 +653,10 @@ function normalizeModels(
         (perModel === undefined && reasoning !== undefined) || levels.length > 0
           ? ("supported" as const)
           : ("unavailable" as const),
-      // ACP advertises prompt blocks for the agent, not per model, so every
-      // model it lists carries what the agent said it accepts.
-      inputModalities: promptInputModalities(promptInputs),
+      inputModalities: promptInputModalities(
+        promptInputs,
+        takesEmbeddedVideo(profile, item.value, promptInputs),
+      ),
       // The agent reasons, and that capability is reported above. A level is
       // declared only because the session applies it: the driver sets the
       // profile's reasoning option, or carries it in the session metadata, when
@@ -699,7 +717,10 @@ function resolveReasoningOption(
   const byProfileId = options.find((option) => option.id === profile.reasoningOptionId);
   if (byProfileId !== undefined) return byProfileId;
   return options.find(
-    (option) => option.category === "thought_level" || option.category === "thinking",
+    (option) =>
+      option.category === "thought_level" ||
+      option.category === "thinking" ||
+      (profile.kind === "antigravity" && option.id === "thinking"),
   );
 }
 
@@ -732,7 +753,7 @@ function normalizeProbe(
     acpReleaseClaim(profile.modelSwitchVersions, version) !== "absent" &&
     initialized.agentCapabilities.loadSession === true &&
     options.some((option) => option.id === "model" && option.options.length > 0);
-  const rollback = vibeForkAvailable(profile, version, initialized);
+  const rollback = acpForkAvailable(profile, version, initialized);
   const capabilities = baseCapabilities(profile, appManagedTools, version, compactListed);
   const unverified = unverifiedFeatures(profile, version, initialized, capabilities);
   if (modelSwitch && acpReleaseClaim(profile.modelSwitchVersions, version) === "unverified")
@@ -827,7 +848,7 @@ function commandInventory(notification: AcpServerNotification): ReadonlyArray<st
     ) {
       return [];
     }
-    names.push(candidate.name);
+    names.push(candidate.name.replace(/^\//u, ""));
   }
   return names;
 }
@@ -1233,15 +1254,15 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           }),
         }
       : {}),
-    ...(profile.kind === "mistral-vibe" && profile.forkVersions !== undefined
+    ...(profile.forkVersions !== undefined
       ? {
           forkRequiresSameModel: true as const,
           forkSession: (input: ProviderSessionForkRequest) =>
             Effect.scoped(
               Effect.gen(function* () {
-                if (!canForkVibeSource(options.instanceId, input)) return undefined;
+                if (!canForkAcpSource(profile, options.instanceId, input)) return undefined;
                 const identity = JSON.stringify(["acp-native", profile.kind, input.source.value]);
-                // A warm Vibe process holds the session lease. Retire it before
+                // A warm ACP process holds the session lease. Retire it before
                 // the isolated read, but leave an active owner's session alone.
                 const registry = options.runtimeRegistry;
                 yield* request(() =>
@@ -1256,9 +1277,9 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
                 );
                 if (claim.status === "refused") return undefined;
                 const { client, connection } = yield* readOnlyClient(input);
-                if (!vibeForkAvailable(profile, connection.version, connection.initialized))
+                if (!acpForkAvailable(profile, connection.version, connection.initialized))
                   return undefined;
-                return yield* request(() => forkVibeSession(client, input));
+                return yield* request(() => forkAcpSession(client, input));
               }),
             ),
         }
@@ -1337,7 +1358,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
             : yield* probeCommandListing(client, connection.root, connection.version);
         const optionsByModel = new Map<string, ReadonlyArray<AcpSessionConfigOption>>();
         if (profile.discoverModelOptions === true) {
-          // Devin's first session reports only its default model's settings.
+          // The first session reports only its default model's settings.
           // Selecting every advertised model in this disposable, non-generating
           // session reveals its actual effort and speed choices.
           for (const model of normalizeModels(
@@ -1513,6 +1534,20 @@ function makeConnection(
 
     const offer = (event: ProviderRuntimeEvent) => {
       Effect.runFork(PubSub.publish(queue, event));
+    };
+    const endTurn = (state: SessionState, commandReturned = false) => {
+      state.context.terminal = true;
+      const goal = state.context.goalCommand;
+      if (goal !== undefined) {
+        delete state.context.goalCommand;
+        offer(
+          eventFor(state, factories.clock, {
+            kind: "task-progress",
+            ...goal,
+            status: commandReturned ? "completed" : "failed",
+          }),
+        );
+      }
     };
     // A turn's consumer stops reading at its failure, and a failed turn's
     // reply (if one ever comes) arrives after that, so the usage a pinned
@@ -1698,7 +1733,7 @@ function makeConnection(
         notification.params.sessionId === state.sourceSessionId &&
         update === "agent_message_chunk"
       ) {
-        state.nativeAnchor = vibeId(notification.params.update.messageId);
+        state.nativeAnchor = acpMessageId(notification.params.update.messageId);
       }
       if (
         state.context.terminal &&
@@ -1711,7 +1746,7 @@ function makeConnection(
         if (mapped.kind === "event") offer(mapped.event);
         else if (mapped.kind === "protocol-failure") {
           state.completed = false;
-          state.context.terminal = true;
+          endTurn(state);
           offerObservedUsage(state);
           offer(
             eventFor(state, factories.clock, {
@@ -1770,7 +1805,7 @@ function makeConnection(
           for (const [key, pending] of state.forms) {
             if (pending.id === requestMessage.id) {
               state.forms.delete(key);
-              state.context.terminal = true;
+              endTurn(state);
               offerObservedUsage(state);
               offer(
                 eventFor(state, factories.clock, {
@@ -1808,7 +1843,7 @@ function makeConnection(
       const mapped = mapAcpPermissionRequest(state.context, requestMessage);
       if (mapped.kind === "protocol-failure") {
         state.completed = false;
-        state.context.terminal = true;
+        endTurn(state);
         offerObservedUsage(state);
         offer(eventFor(state, factories.clock, { kind: "failed", failure: mapped.failure }));
         void state.client.respondPermission(requestMessage.id).catch(() => undefined);
@@ -1852,7 +1887,7 @@ function makeConnection(
         void state.client
           .respondPermission(mapped.providerRequestId, mapped.skipOptionId)
           .catch(() => undefined);
-        state.context.terminal = true;
+        endTurn(state);
         offerObservedUsage(state);
         offer(
           eventFor(state, factories.clock, {
@@ -1910,6 +1945,7 @@ function makeConnection(
         ...(profile.childRunMetaKey === undefined
           ? {}
           : { childRunMetaKey: profile.childRunMetaKey }),
+        ...(profile.kind === "antigravity" ? { observesSubagentBatches: true as const } : {}),
         ...unnamedPermission(profile, mode, input.executionPolicy, input.nativeSetup),
         ...(profile.unseenChildCalls === undefined
           ? {}
@@ -2617,7 +2653,7 @@ function makeConnection(
               appManagedTools,
               promptInputs: acceptedPromptInputs(connection.initialized),
               version: connection.version,
-              forkable: vibeForkAvailable(profile, connection.version, connection.initialized),
+              forkable: acpForkAvailable(profile, connection.version, connection.initialized),
               commandsReady,
               onCommands,
               commands: new Set(
@@ -2761,7 +2797,7 @@ function makeConnection(
         } else if (reported !== undefined) {
           offer(eventFor(state, factories.clock, reported));
         }
-        state.context.terminal = true;
+        endTurn(state, result.stopReason === "end_turn");
         if (result.stopReason === "cancelled") {
           offer(
             eventFor(state, factories.clock, {
@@ -2828,7 +2864,7 @@ function makeConnection(
       if (state.runtime.reported !== undefined && state.openPrompts === 0)
         finishAcpReportedTurn(state.runtime.reported, undefined);
       if (state.closed || state.context.terminal) return;
-      state.context.terminal = true;
+      endTurn(state);
       offerObservedUsage(state);
       offer(
         eventFor(state, factories.clock, {
@@ -2849,7 +2885,7 @@ function makeConnection(
                     return { kind: "refused", reason: "no-session" } as const;
                   if (state.promptActive || state.compacting)
                     return { kind: "refused", reason: "turn-running" } as const;
-                  // Vibe may list commands just after replying to session/load.
+                  // Commands may arrive just after the load or resume reply.
                   if (
                     acpReleaseClaim(profile.compactionVersions, state.runtime.version) === "absent"
                   )
@@ -2873,6 +2909,14 @@ function makeConnection(
                   }
                   if (!state.runtime.commands.has("compact"))
                     return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                  const before =
+                    profile.kind === "antigravity" ? state.runtime.reported?.context : undefined;
+                  if (profile.kind === "antigravity") {
+                    if (before === undefined || before.used > before.size)
+                      return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                    if (before.used === 0)
+                      return { kind: "refused", reason: "nothing-to-compact" } as const;
+                  }
                   // This private connection stays quarantined until the host
                   // closes its scope; later turns resume the saved history.
                   state.compacting = true;
@@ -2881,6 +2925,7 @@ function makeConnection(
                     state.client,
                     state.sourceSessionId,
                     signal,
+                    before,
                   );
                   if (state.closed || state.runtime.isClosed())
                     return {
@@ -3051,6 +3096,14 @@ function makeConnection(
               return Effect.fail(failure("unsupported", "Native attachments are unsupported."));
             const attachments: AcpPromptAttachment[] = [];
             for (const attachment of input.attachments) {
+              if (
+                attachment.mediaType.startsWith("video/") &&
+                (attachmentMediaTypeToModality(attachment.mediaType) !== "video" ||
+                  !takesEmbeddedVideo(profile, state.modelId, promptInputs))
+              )
+                return Effect.fail(
+                  failure("unsupported", "The selected session cannot take this video."),
+                );
               const block = acpPromptAttachment(attachment, promptInputs);
               if (block === undefined)
                 return Effect.fail(
@@ -3128,6 +3181,26 @@ function makeConnection(
                 state.promptActive = true;
                 state.nativeAnchor = undefined;
                 state.openPrompts = 1;
+                // The command is the observed unit of work. Its reply is
+                // not independent verification that the objective was met.
+                if (
+                  profile.kind === "antigravity" &&
+                  command === "goal" &&
+                  state.runtime.commands.has("goal") &&
+                  input.prompt.trim().length > 5
+                ) {
+                  state.context.goalCommand = {
+                    taskId: `goal-${state.context.correlationId}`,
+                    summary: "Run Antigravity’s /goal command",
+                  };
+                  offer(
+                    eventFor(state, factories.clock, {
+                      kind: "task-progress",
+                      ...state.context.goalCommand,
+                      status: "in-progress",
+                    }),
+                  );
+                }
                 void state.client.prompt(state.sourceSessionId, promptBlocks, attachments).then(
                   (result) => settlePrompt(state, { status: "answered", result }),
                   (error: unknown) => settlePrompt(state, { status: "failed", error }),
@@ -3301,7 +3374,7 @@ function makeConnection(
                   });
                 } catch (error) {
                   state.completed = false;
-                  state.context.terminal = true;
+                  endTurn(state);
                   offerObservedUsage(state);
                   offer(
                     eventFor(state, factories.clock, {

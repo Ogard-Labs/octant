@@ -9,14 +9,14 @@ import { providerResumeBinding } from "./resumeBinding";
 
 type ForkClient = Pick<AcpClient, "loadSession" | "onNotification" | "call" | "closeSession">;
 
-export function vibeForkAvailable(
+export function acpForkAvailable(
   profile: AcpProviderProfile,
   version: string | undefined,
   initialized: AcpInitializeResult,
 ): boolean {
   const { loadSession, sessionCapabilities } = initialized.agentCapabilities;
   return (
-    profile.kind === "mistral-vibe" &&
+    (profile.kind === "mistral-vibe" || profile.kind === "antigravity") &&
     acpReleaseClaim(profile.forkVersions, version) !== "absent" &&
     loadSession === true &&
     sessionCapabilities?.fork !== undefined &&
@@ -24,40 +24,49 @@ export function vibeForkAvailable(
   );
 }
 
-export function vibeId(value: unknown): string | undefined {
+export function acpMessageId(value: unknown): string | undefined {
   return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(value)
     ? value
     : undefined;
 }
 
-export function canForkVibeSource(
+export function canForkAcpSource(
+  profile: AcpProviderProfile,
   instanceId: ProviderInstanceId,
   input: ProviderSessionForkRequest,
 ): boolean {
   const { source, projectRoot } = input;
   return (
     input.instanceId === instanceId &&
-    source.driverKind === "mistral-vibe" &&
+    source.driverKind === profile.kind &&
     source.binding?.instanceId === instanceId &&
     source.binding.projectRoot === projectRoot &&
     source.binding.mode === input.mode &&
     source.binding.modelId === input.modelId &&
     isAbsolute(projectRoot) &&
     resolve(projectRoot) === projectRoot &&
-    vibeId(source.value) !== undefined &&
-    vibeId(input.anchor) !== undefined
+    acpMessageId(source.value) !== undefined &&
+    acpMessageId(input.anchor) !== undefined
   );
 }
 
 /**
+ * Antigravity uses the answer's id and can omit user message ids.
  * Vibe emits the answer's id live but takes the preceding user id for a fork.
  * Its copies assign fresh imported-* ids, so compare the visible messages as
  * they replay, keeping only a digest of their contents. A cut must end at the
  * last answer before the next user message.
  */
-async function replay(client: ForkClient, cwd: string, sessionId: string, anchor?: string) {
+async function replay(
+  client: ForkClient,
+  cwd: string,
+  sessionId: string,
+  agentAnchor: boolean,
+  anchor?: string,
+) {
   const digest = createHash("sha256");
   const seen = new Set<string>();
+  let count = 0;
   let lastId: string | undefined;
   let lastRole: string | undefined;
   let user: string | undefined;
@@ -68,13 +77,18 @@ async function replay(client: ForkClient, cwd: string, sessionId: string, anchor
     if (params.sessionId !== sessionId || invalid) return;
     const { sessionUpdate: role, messageId, content } = params.update;
     if (role !== "user_message_chunk" && role !== "agent_message_chunk") return;
-    const id = vibeId(messageId);
+    count++;
+    const id =
+      agentAnchor && role === "user_message_chunk" && messageId === undefined
+        ? "#user-" + count
+        : acpMessageId(messageId);
     if (
+      count > MAX_ACP_REPLAYED_UPDATES ||
       id === undefined ||
       typeof content !== "object" ||
       content === null ||
       (id === lastId && role !== lastRole) ||
-      (id !== lastId && (seen.has(id) || seen.size >= MAX_ACP_REPLAYED_UPDATES))
+      (id !== lastId && seen.has(id))
     ) {
       invalid = true;
       return;
@@ -105,30 +119,33 @@ async function replay(client: ForkClient, cwd: string, sessionId: string, anchor
   }
 }
 
-export async function forkVibeSession(
+export async function forkAcpSession(
   client: ForkClient,
   input: ProviderSessionForkRequest,
 ): Promise<ProviderResumeCursor | undefined> {
   const sessionId = input.source.value;
   const cwd = input.projectRoot;
-  const source = await replay(client, cwd, sessionId, input.anchor);
+  const agentAnchor = input.source.driverKind === "antigravity";
+  const source = await replay(client, cwd, sessionId, agentAnchor, input.anchor);
   if (source?.user === undefined) return undefined;
-  // The Python ACP router forwards extension fields from _meta. A top-level
-  // messageId is discarded and silently copies the entire session.
+  // Both agents silently copy later turns for an unrecognised extension.
+  // Use the exact fork-point dialect, then verify the copy by replaying it.
   const reply = await client.call("session/fork", {
     sessionId,
     cwd,
     mcpServers: [],
-    _meta: { messageId: source.user },
+    _meta: agentAnchor
+      ? { jetbrains: { air: { fork: { version: 1, messageId: input.anchor } } } }
+      : { messageId: source.user },
   });
   if (typeof reply !== "object" || reply === null || !("sessionId" in reply)) return undefined;
-  const child = vibeId(reply.sessionId);
+  const child = acpMessageId(reply.sessionId);
   if (child === undefined || child === sessionId) return undefined;
   await client.closeSession(child);
-  const copy = await replay(client, cwd, child);
+  const copy = await replay(client, cwd, child, agentAnchor);
   if (copy?.digest !== source.digest) return undefined;
   return {
-    driverKind: "mistral-vibe",
+    driverKind: input.source.driverKind,
     value: child,
     binding: providerResumeBinding(input),
   };

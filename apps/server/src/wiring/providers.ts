@@ -2431,6 +2431,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // A host that closes mid-install must not leave the installer running.
     yield* Effect.addFinalizer(() => Effect.promise(() => cliInstaller.stopAll()));
     const providerService = new ProviderService({
+      acpHome,
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
       cliInstaller,
       acpAgentInstall: {

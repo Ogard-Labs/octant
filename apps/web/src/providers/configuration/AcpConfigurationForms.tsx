@@ -6,6 +6,7 @@ import {
   type AcpAgentProviderInstance,
   type ProviderInstance,
 } from "@octant/contracts";
+import { formatAntigravitySignInCommand } from "@octant/domain";
 import { useRef, useState, type RefObject } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -46,6 +47,8 @@ export function acpAuthenticationFact(instance: AcpAgentProviderInstance): strin
       return googleCloud === undefined
         ? "Agent Platform"
         : `Agent Platform project ${googleCloud.project} (${googleCloud.location})`;
+    case "isolated-google":
+      return postureLabel(instance.driverKind, authentication);
     case "subscription":
       return `${profile.name} subscription`;
     default:
@@ -149,7 +152,13 @@ export function AcpAgentCreateAuthenticationFields(props: {
         </label>
       ) : (
         <p className="provider-settings__field-guidance">
-          Uses {profile.name}&apos;s own sign-in. {profile.signInGuidance}
+          {props.authentication === "isolated-google" ? (
+            "After adding the account, open its settings and run the sign-in command in a terminal."
+          ) : (
+            <>
+              Uses {profile.name}&apos;s own sign-in. {profile.signInGuidance}
+            </>
+          )}
         </p>
       )}
     </>
@@ -280,6 +289,34 @@ export function AcpAgentConfigurationForm(props: {
             value={authentication}
           />
         </SettingRow>
+      ) : null}
+      {authentication === "isolated-google" ? (
+        saved === "isolated-google" && props.instance.isolatedAccountHome !== undefined ? (
+          <SettingRow
+            label="Sign-in command"
+            description="Run this command in a terminal on the computer running Octant. Complete Google sign-in there, then check the connection."
+            htmlFor={`provider-${props.instance.id}-sign-in-control`}
+            scope="host"
+            settingId={`provider-${props.instance.id}-sign-in`}
+          >
+            <OctantInput
+              aria-label={`Account sign-in command for ${props.instance.displayName}`}
+              className="settings-view__text-input"
+              id={`provider-${props.instance.id}-sign-in-control`}
+              onFocus={(event) => event.currentTarget.select()}
+              readOnly
+              spellCheck={false}
+              value={formatAntigravitySignInCommand(
+                props.instance.configuration.binaryPath,
+                props.instance.isolatedAccountHome,
+              )}
+            />
+          </SettingRow>
+        ) : (
+          <p className="provider-settings__field-guidance">
+            Save the account to get its sign-in command.
+          </p>
+        )
       ) : null}
       {authentication === "agent-platform" ? (
         <>
