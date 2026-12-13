@@ -7335,7 +7335,7 @@ describe("App", () => {
     const card = await within(dock).findByRole("region", { name: "Environment" });
     expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Back to tools" }));
-    expect(await screen.findByRole("button", { name: "Open a tool" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Add tool" })).toBeVisible();
     expect(environmentButton()).toHaveFocus();
     expect(shellApi.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
       "set-environment-presentation",
