@@ -273,7 +273,9 @@ counts as holding none.
 - **Status line.** The summary under the header reads "2 threads need you ·
   3 working · 5 open pull requests". Counts wrap as phrases on narrow pages.
   The first two match the foot of New thread. The pull request count appears
-  where GitHub is on. A placeholder bar holds the space for a pending count.
+  where GitHub is on and a snapshot can supply a count. An unchecked or
+  stale empty snapshot supplies no count. A placeholder bar holds the space
+  for a pending count.
 - **Loading.** The opening outline shares the page's header, status line and
   layout. Each placement starts with placeholder bars in its own section.
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
@@ -340,14 +342,15 @@ the desktop app."), so nothing moves when the cause clears.
 
 A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
 hairline that takes no room, the large radius, no frost and no shadow.
-Its 36px head holds the widget's glyph; its name (a
-plugin's widget adds " · {plugin}" after it, so its controls never pass as
-Octant's); the count of what its read lists, three digits wide whatever it
-says and blank while loading; and **See all**, to the place that owns the whole
-list. See all is known before the read answers, so it is drawn from the first
-frame. A list that has no page of its own and can only be acted on from Home
-(Handovers) opens its whole list in a dialog over Home, each row as it is in a
-slot, so a row past the tile's slots can still be reached. Under the head, the body is one of three host-drawn pieces:
+Its 36px head holds the widget's glyph, name and measured list count. A
+plugin's widget adds " · {plugin}" after its name so its controls never pass
+as Octant's. **See all** opens the place that owns the list and appears
+only when the list has rows. A reason and a useful next step can wrap into
+the empty space below. Usage and Today keep their links to Usage settings
+even without data. A pinned block keeps its link to the source Canvas.
+Branches with work to push opens the whole list in a dialog over Home so
+rows past the tile's slots remain reachable. Under the head, the body is one
+of three host-drawn pieces:
 
 - **A list**: 40px slots, three in a Small or Wide tile and seven in a Large
   one. A row is a glyph, the title over one line of facts, and a status chip
@@ -355,9 +358,9 @@ slot, so a row past the tile's slots can still be reached. Under the head, the b
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
   its slot.
-- **Figures**: one to four facts, two to a row in a narrow tile and four in a
-  row from 30rem of tile width. A figure not yet known is placeholder bars at
-  its size.
+- **Figures** show up to four facts, two to a row in a narrow tile. At 44rem
+  of tile width, four counts fit on one row. Placeholder bars hold the space
+  for pending figures.
 - **A chart**: today's bars by hour under the day's total, with four ticks at
   the quarters of the day.
 
@@ -565,9 +568,10 @@ refresh on the Pull requests workspace and that page's
 [first-visit fetch](workspace.md#boards-and-integrations) are what move it.
 The read is one query of the window's authorized snapshot, so a remote window
 sees only the Projects it was granted. It is unavailable, with one sentence,
-when the Pull requests destination is not offered or its read is not allowed:
-no connection ("GitHub is off."), insecure token storage, or a missing
-pull-request capability.
+when GitHub is off or its read is not allowed. A sign-in, storage or access
+problem offers **GitHub settings** to open the connection in Settings. The
+CI failures widget shares the access check without repeating the setup
+prompt. A rate limit or failed check says what happened.
 
 The widget says "No open pull requests from you or waiting on your review."
 only when the read succeeded and a refresh has reached every connected
@@ -596,7 +600,9 @@ a date the host did not send. Picking an issue starts New thread with it
 attached as the thread's Create from. See all opens the Issues page, or
 Linear's issues when GitHub is off, since the Issues page cannot show Linear's
 rows. With neither GitHub nor Linear on, both say "GitHub and Linear are
-off."
+off." If a source fails, rows from the other source remain available.
+With no rows to show, Home reports the failure instead of claiming the list
+is empty.
 
 #### This week
 
@@ -641,10 +647,16 @@ The release list is ordered by creation, so the walk stops 30 days before the
 range begins, and a draft created earlier than that and published inside the
 range is not counted. A count reads partial only when a repository could not
 be read or a range holds more than 200 matches per repository, and it says so
-when its read is partial, stale or unavailable. A signed-out account is the
-Octant fallback. Its line reads "Octant only" with the full explanation
-"GitHub is not connected — showing what Octant recorded." on hover and for
-screen readers. A connected account whose read reached nothing (GitHub
+when its read is partial, stale or unavailable. When GitHub is signed out or
+its sign-in lacks secure storage, Home uses Octant's records. Local records
+remain available as **Octant only**. An empty fallback or partial history
+shows a dash because it cannot establish a zero. A complete read that
+found nothing shows **0**, including a run count whose failed or canceled runs
+can still be opened. Short labels such as **Unavailable**, **Rate limited**
+and **Sign-in required** keep the full reason on hover and for screen readers.
+When several missing totals share a reason, the overview shows it once above
+the figures. Each affected figure references the same description.
+A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which
 sat beside that account's own issues and pull requests (maintainer report,
@@ -775,8 +787,9 @@ the person sends it. An automation already at work on the branch is offered
 first, so a second fix is not started beside it. A pull request from a fork
 offers no Start a fix, since its branch is not in the Project. Sending,
 switching the draft's Project, or starting a new draft lets go of that branch.
-With nothing failing the tile says "No failing checks on your pull requests.";
-it shares the pull requests' gate and their one read of the snapshot.
+The tile shares the pull requests' access check and snapshot. It says
+"No failing checks on your pull requests." only after a complete refresh.
+An unchecked or stale empty snapshot shows its status without a zero.
 
 #### Your repositories
 
@@ -794,7 +807,9 @@ repository (with **Back** returning to the picker); the widget starts no clone
 itself. **See all** opens the bulk Clone repositories dialog. When GitHub is
 off, token storage is insecure or the repository catalogue is unavailable, the
 tile says so in one sentence; when every reachable repository is already local,
-it says "All of your repositories are already on this computer."
+it says "All of your repositories are already on this computer." When only
+the recent pages are known to be local, **Browse repositories** still opens
+the catalogue.
 
 #### Branches with work to push
 
@@ -837,7 +852,8 @@ thread. **See all** returns to the workspace and its sidebar.
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag
 a widget to move it, pick its size, or add one from the gallery.", **Done**,
-and **Reset** while the board is the person's own. Focus goes to Done on the
+and **Reset** while the board is the person's own. The instructions wrap
+below the title when space is tight. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
 - a **grip** before the glyph ("Arrange {name}"). A tile is dragged by it onto
@@ -853,7 +869,9 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
 
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
-controls. A tile keeps its size's span and height. An **Add a widget** tile at
+controls. Below 23rem of tile width, size choices get their own row beneath
+the title. The inert preview gives up one list slot to keep the tile's span
+and height. An **Add a widget** tile at
 a Small tile's box ends the board, drawn as a place rather than a tile, and
 opens the gallery. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
@@ -864,8 +882,10 @@ later Octant widgets reach it.
 
 ### The widget gallery
 
-The gallery floats at the top-right of the stage and keeps its own width
-of up to 308px. Its header names it ("Widgets") with **Close widgets**, a search
+The gallery floats at the top-right of Home below the Customize header.
+Reset and Done stay clear of the gallery even when the header wraps. The
+gallery is up to 308px wide and follows Done in keyboard order.
+Its header names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a

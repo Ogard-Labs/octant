@@ -123,7 +123,7 @@ export interface ComposerModelPickerProps {
   readonly ariaLabel?: string;
   /**
    * The selected model's declared options, shown beside its configuration
-   * choices. Reasoning uses inline segments and other choices use menus.
+   * choices. Reasoning uses inline segments when they fit and a menu otherwise.
    */
   readonly modelOptions?: ReadonlyArray<ComposerModelPickerModelOption>;
   readonly modelOptionValues?: ProviderModelOptionValues;
@@ -181,6 +181,7 @@ function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined 
   if (normalized === "high") return 3;
   if (
     normalized === "max" ||
+    normalized === "ultra" ||
     normalized === "xhigh" ||
     normalized === "extra high" ||
     normalized === "extra-high" ||
@@ -426,6 +427,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     if (!open || !focusReasoning) return;
     const frame = requestAnimationFrame(() => {
       const target =
+        reasoningElement.current?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ??
         reasoningElement.current?.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
         reasoningElement.current?.querySelector<HTMLElement>("button");
       target?.focus();
@@ -783,7 +785,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     // The button that was pressed leaves with the fold; focus moves to the
     // first row it revealed so the keyboard keeps its place.
     requestAnimationFrame(() => {
-      modelsElement.current?.querySelectorAll<HTMLElement>(NAV_SELECTOR)[before - 1]?.focus();
+      const next = modelsElement.current?.querySelectorAll<HTMLElement>(NAV_SELECTOR)[before - 1];
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: "nearest" });
     });
   }
 
@@ -1171,9 +1175,10 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           ...(levelOption === undefined
             ? []
             : [
-                // The effort chord opens the picker with focus on the active segment.
+                // The effort chord focuses the selected level or its menu.
                 <div key={`level:${levelOption.id}`} ref={reasoningElement}>
-                  <EffortSegmentRow
+                  <SettingMenuRow
+                    inlineLevels
                     disabled={controlsDisabled}
                     items={[
                       { value: DEFAULT_LEVEL_ID, label: DEFAULT_LEVEL_LABEL },
@@ -1468,7 +1473,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             aria-label="Models"
             {...(props.onShiftSelect === undefined ? {} : { "aria-multiselectable": true })}
             className={`composer-model-picker__models${mixedList ? "" : " composer-model-picker__models--single"}`}
-            data-fade-bottom={fadeBottom ? "true" : undefined}
+            data-fade-bottom={hiddenRowCount === 0 && fadeBottom ? "true" : undefined}
             itemSelector={NAV_SELECTOR}
             loop={false}
             navigation="roving"
@@ -1514,15 +1519,14 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                 type="button"
                 variant="bare"
               >
-                Show more
+                <ChevronDown aria-hidden="true" size={16} />
+                Show {hiddenRowCount} more {hiddenRowCount === 1 ? "model" : "models"}
               </OctantButton>
             )}
           </OctantListbox>
         </div>
         <p className="sr-only">↓ Browse · Enter select · Esc close</p>
-        {/* One 32px row per setting the model has; a setting it lacks has no
-            row, and a model with none has no footer. A line saying "This model
-            has no reasoning levels" took a row for a control that was not there. */}
+        {/* Keep the footer out of the way when the model has no settings. */}
         {settingRows.length === 0 ? null : (
           <div
             aria-label="Model settings"
@@ -1562,7 +1566,7 @@ function levelLabel(value: string): string {
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 }
 
-const LEVEL_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const LEVEL_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 
 /**
  * Levels read from least to most thinking. A provider may list them the other
@@ -1581,21 +1585,15 @@ interface ChoiceSegment {
   readonly fast?: boolean;
 }
 
-/**
- * One setting as one 32px row: its name on the leading edge, the chosen value
- * and a chevron on the trailing edge, opening a menu of its choices with a check
- * on the chosen one. Every choice is in that menu at once; a track of up to
- * seven segments in the footer could not show "Extra high" beside six others
- * at the popup's width. A choice shows at once instead of waiting for the saved
- * value to come back.
- */
-function SettingMenuRow(props: {
+interface SettingRowProps {
   readonly label: string;
   readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
   readonly value: string;
   readonly disabled: boolean;
   readonly onChoose: (value: string) => void;
-}) {
+}
+
+function SettingMenuRow(props: SettingRowProps & { readonly inlineLevels?: boolean }) {
   // The thread's saved value comes back over a round trip; reading only that
   // made the row snap back to the old value after every choice and then jump.
   const [pending, setPending] = useState<string | undefined>();
@@ -1607,13 +1605,15 @@ function SettingMenuRow(props: {
   }, [props.disabled]);
   const value = pending ?? props.value;
   const chosen = props.items.find((item) => item.value === value)?.label ?? "";
-  return (
+  function choose(next: string) {
+    setPending(next);
+    props.onChoose(next);
+  }
+  const menu = (
     <OctantMenu
+      align="end"
       items={props.items}
-      onValueChange={(next) => {
-        setPending(next);
-        props.onChoose(next);
-      }}
+      onValueChange={choose}
       trigger={
         <>
           <span className="composer-model-picker__setting-label">{props.label}</span>
@@ -1631,54 +1631,63 @@ function SettingMenuRow(props: {
       value={value}
     />
   );
+  return props.inlineLevels ? (
+    <EffortSegmentRow {...props} value={value} onChoose={choose} menu={menu} />
+  ) : (
+    menu
+  );
 }
 
-/**
- * Inline segmented effort buttons in the picker footer so switching model and
- * effort takes a single click without opening a nested menu popup.
- */
-function EffortSegmentRow(props: {
-  readonly label: string;
-  readonly value: string;
-  readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
-  readonly disabled: boolean;
-  readonly onChoose: (value: string) => void;
-}) {
-  const [pending, setPending] = useState<string | undefined>();
-  const previousDisabled = useRef(props.disabled);
-  useEffect(() => setPending(undefined), [props.value]);
-  useEffect(() => {
-    if (previousDisabled.current && !props.disabled) setPending(undefined);
-    previousDisabled.current = props.disabled;
-  }, [props.disabled]);
-  const value = pending ?? props.value;
+// Measure the actual labels, including custom levels and the person's font.
+// Keep the strip measurable but inert while its compact menu takes its place.
+function EffortSegmentRow(props: SettingRowProps & { readonly menu: React.ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const group = strip.current;
+    const room = group?.parentElement;
+    if (!group || !room) return;
+    const fit = () => setCompact(group.scrollWidth > room.clientWidth);
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(room);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="composer-model-picker__effort-row">
-      <span className="composer-model-picker__effort-label">{props.label}</span>
-      <OctantToggleGroup<string>
-        aria-label={props.label}
-        className="composer-model-picker__effort-segments"
-        disabled={props.disabled}
-        onValueChange={(next) => {
-          const chosen = next[0];
-          if (chosen === undefined) return;
-          setPending(chosen);
-          props.onChoose(chosen);
-        }}
-        value={[value]}
-      >
-        {props.items.map((item) => (
-          <OctantToggleGroupItem
-            className="composer-model-picker__effort-segment"
+    <>
+      {compact ? props.menu : null}
+      <div className="composer-model-picker__effort-row" inert={compact} aria-hidden={compact}>
+        <span className="composer-model-picker__effort-label">{props.label}</span>
+        <div className="composer-model-picker__effort-track">
+          <OctantToggleGroup<string>
+            aria-label={props.label}
+            className="composer-model-picker__effort-segments"
+            ref={strip}
             disabled={props.disabled}
-            key={item.value}
-            value={item.value}
+            onValueChange={(next) => {
+              const chosen = next[0];
+              if (chosen === undefined) return;
+              props.onChoose(chosen);
+            }}
+            value={[props.value]}
           >
-            {item.label}
-          </OctantToggleGroupItem>
-        ))}
-      </OctantToggleGroup>
-    </div>
+            {props.items.map((item) => (
+              <OctantToggleGroupItem
+                className="composer-model-picker__effort-segment"
+                disabled={props.disabled}
+                key={item.value}
+                value={item.value}
+              >
+                {item.label}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1837,12 +1846,14 @@ function showChosenRow(list: HTMLElement): void {
   if (row === null) return;
   const listBox = list.getBoundingClientRect();
   const rowBox = row.getBoundingClientRect();
-  // While rows remain below, the list's last sixth fades out (see
-  // `[data-fade-bottom]`), and a row under the fade is not in view.
+  const more = list.querySelector<HTMLElement>("[data-picker-nav]");
   const fades = list.scrollHeight - list.scrollTop - list.clientHeight > 2;
-  const visibleBottom = listBox.bottom - (fades ? listBox.height * 0.16 : 0);
+  const visibleBottom =
+    more && more.offsetHeight > 0
+      ? more.getBoundingClientRect().top
+      : listBox.bottom - (fades ? 12 : 0);
   if (rowBox.top >= listBox.top && rowBox.bottom <= visibleBottom) return;
-  list.scrollTop += rowBox.top - listBox.top - (listBox.height - rowBox.height) / 2;
+  list.scrollTop += rowBox.top - listBox.top - (visibleBottom - listBox.top - rowBox.height) / 2;
 }
 
 function compactUnavailableLabel(reason: string | undefined): string {

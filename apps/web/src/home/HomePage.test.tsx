@@ -448,8 +448,13 @@ describe("Home's widget gallery", () => {
     expect(screen.getByRole("button", { name: "Add a widget" })).toHaveFocus();
 
     await openGallery(user);
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Close widgets" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    await user.keyboard("{Enter}");
     expect(screen.queryByRole("region", { name: "Widgets" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Customize Home" })).toHaveFocus();
   });
 
   it("creates a personal widget via Make a widget, shows it in Yours and on Home, and lets the person delete it", async () => {

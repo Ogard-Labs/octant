@@ -484,7 +484,8 @@ transparent desktop window can skip that blur.
 | Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                               | card colour; strong border under increased contrast                   |
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
-| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
+| Hover card, toast, tour card                                                           | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
 | Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
 
@@ -539,8 +540,9 @@ transparent desktop window can skip that blur.
   else (maintainer request, 2026-12-09).
 - **Why floats are dense on glass.** A frosted menu works over an opaque
   window because the blur hides the page under it. On a translucent window it
-  cannot, so at 66% the text behind a menu would read through it. At 96% the
-  secondary ink keeps at least 4.5:1 over the least favourable desktop in
+  cannot. Even at 96% a large start heading shows through the permission
+  choices. Desktop menus and pickers therefore use the opaque theme float.
+  Other dense floats keep 96%, where the secondary ink keeps at least 4.5:1 over the least favourable desktop in
   each built-in theme. An SVG
   backdrop frost with a solid flood under it was tried for strong glass
   (maintainer request, 2026-11-29) and is not drawn either: in the packaged
@@ -573,12 +575,11 @@ transparent desktop window can skip that blur.
   there, with Glass on or off and in full screen
   (`html[data-octant-desktop-window="true"]`, set wherever the desktop host
   runs the renderer; the titlebar inset's `data-octant-native-host` drops in
-  full screen and keys only the inset). In the desktop app every float
-  (menu, popover, select, combobox, hover card, palette, toast, notice, card
-  that asks, tour card, and a dialog outside the Mac window, which softens the
-  window behind it instead, below) is the dense 96% float with no blur whether
-  Glass is on or off, except the composer's notices under Glass with no ground
-  (above). The [composer](#composer-row) lets the background and fading
+  full screen and keys only the inset). Desktop menus, popovers, selects, comboboxes,
+  typeaheads, the palette and the widget gallery use the opaque float with
+  or without Glass. Hover cards, toasts and tour cards keep the dense 96%
+  float without blur. Composer notices follow their own rule above.
+  The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's
   message bubble uses 84% `--octant-card`. Glass cards and
   Zen's panes over a ground they cannot draw themselves keep the dense 96%

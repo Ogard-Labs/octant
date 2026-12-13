@@ -1210,7 +1210,7 @@ export function modelPickerCatalog(count: number) {
     kind: "selection",
     id: "effort",
     displayName: "Effort",
-    values: ["low", "medium", "high", "xhigh", "max"],
+    values: ["low", "medium", "high", "xhigh", "max", "ultra"],
   };
   const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
     [
