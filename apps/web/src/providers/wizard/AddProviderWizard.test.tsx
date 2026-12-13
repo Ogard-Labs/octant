@@ -176,17 +176,16 @@ describe("AddProviderWizard", () => {
         providerName="Antigravity"
         probing={false}
         observed={undefined}
-        onProbe={vi.fn()}
       />,
     );
     const command = screen.getByLabelText("Account sign-in command");
-    expect(command.getAttribute("value")).toEqual(
+    expect((command as HTMLTextAreaElement).value).toEqual(
       expect.stringContaining("AGY_ACP_FORCE_FILE_STORAGE=1"),
     );
-    expect(command.getAttribute("value")).toEqual(
+    expect((command as HTMLTextAreaElement).value).toEqual(
       expect.stringContaining(`GEMINI_HOME='${home}/.gemini'`),
     );
-    expect(command.getAttribute("value")).toEqual(
+    expect((command as HTMLTextAreaElement).value).toEqual(
       expect.stringContaining("'/opt/CLI tools/agy' acp --login"),
     );
   });

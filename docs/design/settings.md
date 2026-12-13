@@ -400,6 +400,15 @@ in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
 
+**Add provider account** keeps its five steps on one line, with a compact
+progress indicator on narrow screens. Only the content scrolls. On Connect
+the account name, instructions and selectable command identify the sign-in.
+Copy takes the entire command, including when the preview is shortened.
+If copying fails, Octant selects the text for manual copying. **Check
+connection** is the primary action until the host reports Ready. **Skip for
+now** leaves the saved account unconfirmed. A failed check keeps the host's
+reason and retry action available.
+
 Chat and Navigator defaults use the same compact model chooser as composers,
 with the current selection in the row and the searchable catalog in a bounded
 popup. Unconfigured defaults say Choose model.

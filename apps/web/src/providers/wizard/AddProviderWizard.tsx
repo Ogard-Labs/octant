@@ -4,11 +4,12 @@ import {
   type ClaudeAccountAccent,
   type ProviderInstance,
 } from "@octant/contracts";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { Check } from "../../ui/icons";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
 import { normalizeClaudeGatewayBaseUrl } from "@octant/domain";
@@ -274,6 +275,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             !knownIds.current.has(String(instance.id)) && instance.displayName === createdName,
         );
 
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (body.current !== null) body.current.scrollTop = 0;
+  }, [step]);
+  const observed = created === undefined ? undefined : props.observedByInstance.get(created.id);
+  const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider";
   const afterCreate = step === "connect" || step === "done";
   return (
@@ -285,7 +292,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       open
     >
       <header className="add-provider-wizard__head">
-        <h2 id="add-provider-wizard-title">Add provider account</h2>
+        <div className="add-provider-wizard__title">
+          <h2 id="add-provider-wizard-title">Add provider account</h2>
+          <span className="add-provider-wizard__hint" aria-live="polite">
+            Step {stepIndex + 1} of {WIZARD_STEPS.length}
+          </span>
+        </div>
         <ol aria-label="Steps" className="add-provider-wizard__steps">
           {WIZARD_STEPS.map((candidate, index) => (
             <li
@@ -293,13 +305,13 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               data-state={index < stepIndex ? "done" : candidate === step ? "current" : "todo"}
               key={candidate}
             >
-              <span aria-hidden="true">{index + 1}</span>
+              <span aria-hidden="true">{index < stepIndex ? <Check size={12} /> : index + 1}</span>
               {WIZARD_STEP_LABELS[candidate]}
             </li>
           ))}
         </ol>
       </header>
-      <div className="add-provider-wizard__body">
+      <div className="add-provider-wizard__body" ref={body}>
         <section hidden={!onCard}>
           <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
           <OctantRadioGroup
@@ -536,18 +548,13 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         {step === "connect" ? (
           <WizardConnectStep
             instance={created}
-            observed={created === undefined ? undefined : props.observedByInstance.get(created.id)}
-            onProbe={props.onProbe}
-            probing={created !== undefined && props.probingIds.has(created.id)}
+            observed={observed}
+            probing={probing}
             providerName={providerName}
           />
         ) : null}
         {step === "done" ? (
-          <WizardDoneStep
-            instance={created}
-            observed={created === undefined ? undefined : props.observedByInstance.get(created.id)}
-            providerName={providerName}
-          />
+          <WizardDoneStep instance={created} observed={observed} providerName={providerName} />
         ) : null}
       </div>
       <div aria-live="polite" className="add-provider-wizard__problem">
@@ -574,7 +581,27 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             Back
           </OctantButton>
         )}
-        {step === "details" ? (
+        {step === "connect" && (probing || observed?.readiness !== "ready") ? (
+          <>
+            <OctantButton
+              onClick={next}
+              disabled={probing || !created}
+              type="button"
+              variant="ghost"
+            >
+              Skip for now
+            </OctantButton>
+            <OctantButton
+              disabled={probing || !created}
+              onClick={() => {
+                if (created) void props.onProbe(created.id);
+              }}
+              type="button"
+            >
+              {probing ? "Checking…" : "Check connection"}
+            </OctantButton>
+          </>
+        ) : step === "details" ? (
           <OctantButton disabled={props.busy || creating} onClick={create} type="button">
             {creating ? "Adding…" : `Add ${providerName}`}
           </OctantButton>
