@@ -241,7 +241,9 @@ action.
 | Claude Code, any mode                                    | Claude Code              | The runtime's own `/compact`, sent by the port as a user-role input that carries no tools and is not counted as a turn; observed as `system`/`compact_boundary` (`compact_metadata.trigger: "manual"`, `pre_tokens`) and the `status` message's `compact_result`. A resumed session sends its `compacting` status and a `rate_limit_event` before it initializes; the port holds both and delivers them after the initialized message. | `runtime-version-unsupported` when `compact` is not announced |
 | OpenCode 2.2.0 or newer, any mode                        | OpenCode                 | `POST /api/session/{sessionID}/compact` with `delivery: "queue"`, which answers at once with the queued item; the compaction is observed as `session.compaction.ended` (success) or `session.compaction.failed` (its `error.type` is `compaction.unavailable` for a session with nothing to compact yet), and the run it rode on ends with `session.execution.succeeded`.                                                              | `runtime-version-unsupported` on an older 2.x or any 1.x      |
 | Pi and Oh My Pi, any mode                                | The runtime              | The driver requests `compact` on the idle session over RPC and waits for the result. An automatic compaction is observed separately.                                                                                                                                                                                                                                                                                                   | `no-session` or `turn-running`                                |
-| ACP agents                                               | Nobody                   | The protocol has no compaction request; the thread says so in place of the button.                                                                                                                                                                                                                                                                                                                                                     | `runtime-cannot-compact`                                      |
+| Mistral Vibe 3.2.0 or newer, any mode                    | Mistral Vibe             | The agent must advertise `compact` and confirm `/compact` with matching native progress and completion receipts. [Details](provider-runtimes.md#mistral-vibe-surface).                                                                                                                                                                                                                                                                 | `runtime-version-unsupported` without the command             |
+| Google Antigravity 1.5.30 or newer, any mode             | Google Antigravity       | Requires an advertised `compact` command and a confirmed reduction in the live session's context at unchanged capacity. [Details](runtime-acp.md#google-antigravity).                                                                                                                                                                                                                                                                  | `runtime-version-unsupported` without the command or baseline |
+| Other ACP agents                                         | Nobody                   | ACP has no common compaction request. The thread shows the reason in place of the button.                                                                                                                                                                                                                                                                                                                                              | `runtime-cannot-compact`                                      |
 | Any other adapter                                        | Nobody, unless it claims | An adapter compacts only by reporting the capability and implementing the seam below.                                                                                                                                                                                                                                                                                                                                                  | `runtime-cannot-compact`                                      |
 
 The Codex and Claude rows cite the schema and message shapes they were read
@@ -582,7 +584,9 @@ Codex RPC itself.
   request mid-turn), `requested` for OpenCode while the connection's `compact`
   waits on its `session.compaction.ended`, and, as `automatic`, OpenCode's
   other compactions. Pi and Oh My Pi distinguish a completed `compact`
-  request from the runtime's own compaction. OpenCode may announce one compaction
+  request from the runtime's own compaction. Vibe and Antigravity each report one
+  requested boundary on [profile-specific proof](runtime-acp.md#google-antigravity).
+  OpenCode may announce one compaction
   under more than one of its names, so its adapter reports the first since the
   latest usage report. A
   Code turn leaves the event out of the turn's own events. It replaces the
@@ -920,9 +924,9 @@ that reason. The per-turn detail says "Cut off at the output limit". The
 transcript shows a quiet note with Continue, which drafts a follow-up into
 the composer and sends nothing until the person does.
 
-Mistral Vibe outside its verified release reports no usage: the capability is
-declared `unsupported`, so its turns are recorded as unreported and no cache
-figure is invented. Every other ACP agent reads ACP's standard usage from its
+Mistral Vibe reports usage from 3.0.3, with later releases unverified.
+An older release reports `unsupported` and its turns stay unreported.
+Every other ACP agent reads ACP's standard usage from its
 prompt reply ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
 A driver declares usage
 `unsupported` only when it never reports usage for that instance, because a
@@ -1088,9 +1092,9 @@ fixed `false` native-session and hidden-reasoning values; or reason
 <a id="native-session-anchors"></a>**Native session anchors.** A runtime's
 `completed` event may name where the turn ends in its own session
 (`nativeAnchor`): Claude Code reports the transcript id of the turn's last
-assistant message, Codex its turn id, OpenCode its last assistant message's
-id. Pi and Oh My Pi record the last entry written to the session file.
-The host journals it on the turn's
+assistant message, Codex its turn id, OpenCode, Mistral Vibe and Antigravity their last
+assistant message's id. Pi and Oh My Pi record the id of the last entry
+written to the session file. The host journals the anchor on the turn's
 completed `operation-state` (an additive field, absent from older turns).
 A driver that copies its own session offers `forkSession` in the provider
 SDK; the host asks it, for a fork's first session or a rewound thread's next
@@ -1098,9 +1102,22 @@ one, with the kept turn's recorded session and anchor, and resumes the copy
 it returns. The driver returns nothing when the copy cannot be exact: Claude
 Code copies only for the source's own folder, mode and sign-in, because
 resume looks for a session under its folder in the account's directory;
-OpenCode forks through its own fork route. Pi and Oh My Pi copy through the
-anchor for the same folder, mode and model. The
-copy is made before the prompt is sent, so any refusal or failure falls back
+[OpenCode](provider-runtimes.md#opencode-subagents-strict-and-sessions)
+uses its fork route in the same folder and mode. Pi and Oh My Pi copy the
+session file through the anchor for the same folder, mode and model.
+[Antigravity](runtime-acp.md#google-antigravity) uses the same folder and
+mode and also binds the model and account before copying.
+[Mistral Vibe](provider-runtimes.md#mistral-vibe-surface) also requires the
+same instance, mode and model. It can relocate a verified child into a new
+managed worktree in the same repository using the matching 3.2.0 companion.
+The rewind preview checks the kept turn's model for drivers declaring
+`forkRequiresSameModel`. A cross-checkout text handoff keeps the selected
+messages and adds bounded context in the framing block. This can include
+relative file names and change counts at that reply and an active objective
+and unmet criteria last updated by the start of the selected turn. It sends
+no later objective, check commands, tool output, new grants or file contents
+from the checkout. Paths must be resolved again at the destination.
+The copy is made before the prompt is sent, so any refusal or failure falls back
 to the text handoff, and the journal, file checkpoints and transcript are
 the same either way: the rewind's own record still removes the turns, and
 files go back only through Octant's checkpoints (the SDK's own

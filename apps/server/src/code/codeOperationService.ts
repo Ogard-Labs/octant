@@ -1354,6 +1354,8 @@ export interface CodeOperationTurnPort {
     readonly checkoutRoot: string;
     readonly requestId: string;
     readonly response: string;
+    /** True only for the authenticated person, never an agent answering from a sibling. */
+    readonly byPerson?: true;
     /**
      * The response answers a secret question and exists only in memory. The
      * port refuses it for any other question, and refuses a non-secret
@@ -5895,7 +5897,7 @@ export class CodeOperationService {
           coordinatorHostTurn && routineRun === undefined,
         );
       case "answer-provider-input":
-        return this.#providerInput(command, thread, root.checkoutRoot, initiator);
+        return this.#providerInput(command, thread, root.checkoutRoot, initiator, admissionCurrent);
       case "answer-provider-approval": {
         // A standing Project answer is the person's alone, and only while the
         // request still speaks for them: a device lowered after it asked
@@ -8730,6 +8732,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     initiator: "user" | "agent",
+    admissionCurrent?: () => boolean,
   ): Promise<CodeOperationResult> {
     if ((command.secretAnswer === undefined) === (command.response === undefined))
       return this.#failed(
@@ -8783,6 +8786,9 @@ export class CodeOperationService {
         checkoutRoot,
         requestId: command.requestId,
         response,
+        ...(initiator === "user" && admissionCurrent?.() !== false
+          ? { byPerson: true as const }
+          : {}),
       }),
     );
   }

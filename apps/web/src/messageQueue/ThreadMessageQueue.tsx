@@ -1,11 +1,13 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
+
+const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
 const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
@@ -107,6 +109,7 @@ export function ThreadMessageQueue({
     !queue.busy &&
     queue.message === undefined &&
     snapshot?.items.length === 0 &&
+    snapshot.question === undefined &&
     !snapshot.paused &&
     snapshot.holdReason === undefined &&
     !queue.uncertain
@@ -118,7 +121,10 @@ export function ThreadMessageQueue({
   if (
     quiet &&
     (snapshot === undefined ||
-      (snapshot.items.length === 0 && !snapshot.paused && snapshot.holdReason === undefined))
+      (snapshot.items.length === 0 &&
+        snapshot.question === undefined &&
+        !snapshot.paused &&
+        snapshot.holdReason === undefined))
   )
     return null;
   const message = queue.message ?? (queue.available || quiet ? undefined : QUEUE_UNAVAILABLE);
@@ -134,6 +140,17 @@ export function ThreadMessageQueue({
       className="thread-message-queue"
       data-connection={quiet ? "lost" : "ok"}
     >
+      {snapshot?.question === undefined ? null : (
+        <Suspense fallback={null}>
+          <OptionalQuestion
+            key={snapshot.question.id}
+            offer={snapshot.question}
+            mode={snapshot.scope.mode}
+            disabled={disabled}
+            change={queue.change}
+          />
+        </Suspense>
+      )}
       {/* Each waiting message stands where it will be sent: a person's bubble
           at the end of the thread, dashed while it waits, its controls under
           it. Listed in a panel with a header they read as a form to fill in. */}

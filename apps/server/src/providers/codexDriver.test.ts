@@ -32,7 +32,7 @@ import {
 } from "./codexProcess";
 import { CodexRpcClientFailure } from "./codexRpcClient";
 import { SECRET_QUESTION_REFUSAL } from "./secretQuestion";
-import type { CodexServerMessage } from "./codexProtocol";
+import { decodeCodexServerMessage, type CodexServerMessage } from "./codexProtocol";
 import type {
   CodexAccountReadResult,
   CodexConfigReadResult,
@@ -2935,6 +2935,57 @@ describe("Codex thread and turn lifecycle", () => {
     expect(f.listenerCount()).toBe(0);
     await acquired.close();
   });
+
+  it.each(["0.164.0", "0.165.0"])(
+    "offers a prediction only for a completed turn on a compatible runtime (%s)",
+    async (version) => {
+      const f = fixture({ version });
+      const predict = vi.fn(async () => "test the change");
+      const acquired = await acquireConnection(
+        makeCodexDriver({
+          ...f.options(),
+          clientFactory: () => ({ ...f.client, predictNextMessage: predict }),
+        }),
+      );
+      try {
+        await Effect.runPromise(
+          acquired.connection.start({
+            sessionId,
+            modelId: decodeProviderModelId("gpt-5.4"),
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          }),
+        );
+        await Effect.runPromise(
+          acquired.connection.send({ sessionId, prompt: "Try this", attachments: [], tools: [] }),
+        );
+        const events = takeEvents(acquired.connection, 1);
+        f.emit(
+          notification("turn/completed", {
+            threadId: "thread-1",
+            turn: { id: "turn-1", status: "completed" },
+          }),
+        );
+        await expect(events).resolves.toMatchObject([{ kind: "completed" }]);
+        expect(predict).not.toHaveBeenCalled();
+        const signal = new AbortController().signal;
+        const guess = await acquired.connection.predictNextMessage?.(sessionId, signal);
+        if (version === "0.164.0") {
+          expect(predict).not.toHaveBeenCalled();
+          return;
+        }
+        expect(guess).toBe("test the change");
+        expect(await acquired.connection.predictNextMessage?.(sessionId, signal)).toBeUndefined();
+        expect(predict).toHaveBeenCalledOnce();
+        expect(predict).toHaveBeenCalledWith(
+          { threadId: "thread-1", sourceTurnId: "turn-1" },
+          signal,
+        );
+      } finally {
+        await acquired.close();
+      }
+    },
+  );
 
   it("tells the running session about account usage windows that name no thread", async () => {
     const f = fixture();
@@ -6203,6 +6254,131 @@ describe("Codex running as itself", () => {
     projectCode: false,
   } as const;
 
+  function accessRequest(persist: unknown = ["session", "always"]) {
+    return decodeCodexServerMessage({
+      id: "access",
+      method: "mcpServer/elicitation/request",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        mode: "form",
+        serverName: "codex_apps",
+        message: "Add the meeting to the calendar?",
+        requestedSchema: { type: "object", properties: {} },
+        _meta: {
+          codex_approval_kind: "mcp_tool_call",
+          source: "connector",
+          connector_name: "Calendar",
+          tool_name: "create_event",
+          persist,
+          tool_params: { private: "never-render" },
+        },
+      },
+    });
+  }
+
+  it.each([
+    ["Decline", { action: "decline", content: null, _meta: null }],
+    ["Allow once", { action: "accept", content: {}, _meta: null }],
+    ["Allow for this session", { action: "accept", content: {}, _meta: { persist: "session" } }],
+    ["Always allow", { action: "accept", content: {}, _meta: { persist: "always" } }],
+  ] as const)(
+    "requires a deliberate answer to an app approval and returns %s only once",
+    async (label, result) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()));
+      try {
+        await Effect.runPromise(
+          acquired.connection.start({
+            sessionId,
+            modelId: "gpt-5.4" as never,
+            executionPolicy: "approval-gated",
+            strict: false,
+            nativeSetup: ownSetup,
+          }),
+        );
+        await Effect.runPromise(
+          acquired.connection.send({ sessionId, prompt: "schedule", attachments: [], tools: [] }),
+        );
+        const pending = takeEvents(acquired.connection, 1);
+        f.emit(
+          accessRequest(label === "Allow for this session" ? "session" : ["session", "always"]),
+        );
+        const [event] = await pending;
+        if (event?.kind !== "user-input-request" || !event.questionnaire)
+          throw new Error("Expected a choice of app permissions");
+        const question = event.questionnaire.questions[0];
+        expect(event.questionnaire.personOnly).toBe(true);
+        expect(question?.allowCustom).toBe(false);
+        expect(event.prompt).toContain("Calendar");
+        expect(event.prompt).toContain("create_event");
+        expect(JSON.stringify(event)).not.toContain("never-render");
+        const answer = (value: string) =>
+          Effect.runPromise(
+            acquired.connection.answerUserInput({
+              sessionId,
+              requestId: event.requestId,
+              answer: value,
+            }),
+          );
+        await expect(answer("Always allow")).rejects.toThrow();
+        if (label === "Allow for this session") {
+          expect(question?.options.map((item) => item.label)).toEqual([
+            "Decline",
+            "Allow once",
+            label,
+          ]);
+          await expect(
+            answer(
+              JSON.stringify({
+                version: 1,
+                answers: [{ questionId: "q0", selectedOptionIds: ["o3"] }],
+              }),
+            ),
+          ).rejects.toThrow();
+        }
+        const option = question?.options.find((o) => o.label === label);
+        expect(option).toBeDefined();
+        const response = JSON.stringify({
+          version: 1,
+          answers: [{ questionId: "q0", selectedOptionIds: [option?.id] }],
+        });
+        await answer(response);
+        await expect(answer(response)).rejects.toThrow();
+        expect(f.calls.filter((c) => c.method === "approval/respond")).toEqual([
+          { method: "approval/respond", input: { providerRequestId: "access", result } },
+        ]);
+      } finally {
+        await acquired.close();
+      }
+    },
+  );
+
+  it("declines app approvals outside the active native tool scope", async () => {
+    const f = fixture();
+    const acquired = await acquireConnection(makeCodexDriver(f.options()));
+    try {
+      await startSession(acquired.connection, sessionId, "plan");
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "read", attachments: [], tools: [] }),
+      );
+      f.emit(accessRequest());
+      await vi.waitFor(() =>
+        expect(f.calls.filter((c) => c.method === "approval/respond")).toEqual([
+          {
+            method: "approval/respond",
+            input: {
+              providerRequestId: "access",
+              result: { action: "decline", content: null, _meta: null },
+            },
+          },
+        ]),
+      );
+    } finally {
+      await acquired.close();
+    }
+  });
+
   it("keeps a Chat thread's own tool servers and Project skills as Codex has them once the person allows them", async () => {
     const f = fixture({
       configRead: async () => ({
@@ -6977,7 +7153,8 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
       binaryPath: target.binaryPath,
       process: makeCodexProcessLive({
         octantVersion: "0.1.0-test",
-        startupTimeoutMs: 2_000,
+        // Leave headroom for the fixture process to boot on a busy runner.
+        startupTimeoutMs: 10_000,
         shutdownTimeoutMs: 50,
         // These cases assert the session wire, not the profile (see the
         // transport case above).

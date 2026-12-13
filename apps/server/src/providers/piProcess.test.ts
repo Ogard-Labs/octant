@@ -20,7 +20,7 @@ import {
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   READ_ROOTS_CHECK,
   makePiConfinementLive,
@@ -586,6 +586,98 @@ describe("Pi process boundary", () => {
       expect(prepared[0]?.binaryPath).toBe(entry);
       expect(prepared[0]?.releaseRoot).toBe(releaseRoot);
       expect(prepared[0]?.environment.PI_MANAGED_INSTALL_ROOT).toBe(installRoot);
+    },
+  );
+
+  it.each(["pi", "oh-my-pi"])(
+    "limits the %s prediction extension to an authorized tool-free call",
+    async (runtime) => {
+      const f = fixture();
+      const launch = await Effect.runPromise(
+        makePiConfinementLive({
+          platform: "darwin",
+          credentialPath: f.auth,
+          modelsPath: f.models,
+          ownSetupPath: join(f.base, "own"),
+        }).prepare({
+          binaryPath: f.binary,
+          root: f.root,
+          piHome: f.home,
+          sessionDirectory: join(f.home, "sessions"),
+          sessionId: "session-1",
+          mode: "code",
+          executionPolicy: "full-access",
+          strict: false,
+          environment: {},
+          nativePromptPrediction: true,
+          ...(runtime === "oh-my-pi" ? { ohMyPi: { supportedVersion: "19.5.1" } } : {}),
+        }),
+      );
+      const path = launch.args.find((value) => value.includes("octant-predict-"));
+      if (path === undefined) throw new Error("Expected the prompt prediction extension");
+      expect(launch.args[launch.args.indexOf(path) - 1]).toBe(
+        runtime === "oh-my-pi" ? "--trusted-extension" : "--extension",
+      );
+      const source = readFileSync(path, "utf8");
+      const hooks = new Map<string, (event: object, ctx: object) => void>();
+      new Function(
+        "pi",
+        source.replace("export default function activate", "function activate") + "\nactivate(pi);",
+      )({
+        on: (key: string, handler: (event: object, ctx: object) => void) => hooks.set(key, handler),
+      });
+      const requests: Array<Record<string, unknown>> = [];
+      const notices: string[] = [];
+      const usage = { input: 20, output: 3, cacheRead: 7, cacheWrite: 0 };
+      let permit: string | undefined;
+      const ctx = {
+        mode: "rpc",
+        agent: { kind: "main" },
+        model: { provider: "test", id: "m" },
+        ...(runtime === "oh-my-pi"
+          ? {
+              runEphemeralTurn: async (options: Record<string, unknown>) => {
+                requests.push(options);
+                // Without a usage callback this runtime journals the raw completion.
+                const report = options.onUsage;
+                if (typeof report !== "function") throw new Error("Missing usage callback");
+                report({ usage, content: [{ type: "thinking", thinking: "private" }] });
+                return { replyText: "Finish it" };
+              },
+            }
+          : {
+              modelRegistry: {
+                complete: async (
+                  _model: unknown,
+                  context: Record<string, unknown>,
+                  options: Record<string, unknown>,
+                ) => {
+                  requests.push({ ...context, ...options });
+                  return {
+                    stopReason: "stop",
+                    usage,
+                    content: [{ type: "text", text: "Finish it" }],
+                  };
+                },
+              },
+            }),
+        ui: { input: async () => permit, notify: (text: string) => notices.push(text) },
+      };
+      const event = {
+        message: { role: "assistant", content: [{ type: "text", text: "Ready to continue" }] },
+      };
+      hooks.get("message_end")?.(event, ctx);
+      await Promise.resolve();
+      expect(requests).toEqual([]);
+      permit = "approved";
+      hooks.get("message_end")?.(event, ctx);
+      await vi.waitFor(() => expect(notices).toHaveLength(1));
+      const prefix = "Octant next message:approved:";
+      expect(notices[0]?.startsWith(prefix)).toBe(true);
+      expect(JSON.parse(notices[0]!.slice(prefix.length))).toEqual({ text: "Finish it", usage });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.tools).toEqual(runtime === "oh-my-pi" ? false : []);
+      expect(requests[0]?.signal).toBeInstanceOf(AbortSignal);
     },
   );
 

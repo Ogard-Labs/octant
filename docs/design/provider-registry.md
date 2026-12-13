@@ -40,10 +40,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
 - **Tier-1 deep integrations vs honest generic and ACP runtimes (maintainer
   decision, 2026-12-11).** Claude Code, Codex, and the Octant Harness are
   Tier-1 deep integrations receiving full native workflow support. OpenCode,
-  Pi, Mistral Vibe, and other ACP agents keep the person's own native setup on
-  by default and run cleanly on their honest generic capabilities without
-  chasing bespoke per-CLI feature parity; third-party SDK and protocol ceilings
-  are documented plainly as upstream limits rather than unfinished Octant work.
+  Pi and ACP agents keep native setup on by default and use the shared
+  contracts. The [Mistral Vibe profile](provider-runtimes.md#mistral-vibe-surface)
+  also supports the operations reviewed on `vibe-acp` 3.2.0. Each agent's
+  own protocol and observed capabilities determine what the host can offer.
 - **Key providers run as themselves.** Claude Code, Codex, Mistral Vibe,
   OpenCode, and every other ACP agent run inside Octant as they run on their
   own, plus Octant's journal and views (maintainer decisions, 2026-10-31 and,
@@ -507,7 +507,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   installed runtimes and auto-register them. On first run, a detected Claude
   Code or Codex instance is created enabled; every other detected runtime
   is created disabled. Discovery never installs or updates runtimes (only the
-  person's click installs a missing Claude Code or Codex,
+  person's click installs a missing Claude Code, Codex or Google Antigravity,
   [Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)), never
   toggles an existing instance, and never treats enablement as readiness. A
   runtime created from a scan saves the launcher the scan examined, not the
@@ -573,7 +573,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   OpenCode, Pi, and [Oh My Pi](provider-runtimes.md#oh-my-pi)), and ACP-based agent CLIs
   (Kilo, Devin, Mistral Vibe, Kimi Code, Grok Build, Goose, GLM Agent, Gemini CLI,
   GitHub Copilot, Cline, Qwen Code, fx).
-  OpenCode's minimum release, written session posture, tool-bridge
+  An [external OpenCode account](provider-runtimes.md#opencode) keeps its
+  server origin fixed. It stores the password in the host credential store
+  and offers no Octant tool bridge. Changing servers takes a new account.
+  Local OpenCode's minimum release, written session posture, tool-bridge
   registration, event mapping, approvals, and readiness probe are specified in
   [Provider runtimes](provider-runtimes.md#opencode-2-on-the-persons-own-configuration). Their boundaries:
   each launch writes its posture into its connection-private configuration,
@@ -982,7 +985,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   direct endpoints (OpenAI-compatible, Anthropic-compatible, Azure AI Foundry,
   Ollama) use `request-tool-calls`; Claude uses `sdk-tool-server`, the in-process tool
   server its Agent SDK connection owns; Codex uses `app-server-dynamic-tools`;
-  OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
+  Local OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
   server registered with one session; Pi uses `session-tool-bridge`, a
   loopback bridge its extension calls. Oh My Pi also uses `session-tool-bridge`
   and exchanges host tool calls over its existing RPC connection. Image

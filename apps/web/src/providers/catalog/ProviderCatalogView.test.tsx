@@ -237,6 +237,22 @@ describe("ProviderCatalogView", () => {
     await waitFor(() => expect(view.onConnect).toHaveBeenCalledWith(codexCandidate));
   });
 
+  it("discloses the Google installer before a person requests Antigravity", async () => {
+    const onInstallCli = vi.fn(async () => ({
+      status: "failed" as const,
+      message: "Installation stopped.",
+    }));
+    const view = props({ onInstallCli });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Google Antigravity, /);
+    expect(screen.getByText(/installer from antigravity\.google/)).toBeDefined();
+    expect(onInstallCli).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install Google Antigravity" }));
+    expect(onInstallCli).toHaveBeenCalledWith("antigravity");
+    expect(await screen.findByText("Installation stopped.")).toBeDefined();
+  });
+
   it("says why an install failed and offers Try again", async () => {
     const view = props({
       onInstallCli: vi.fn(async () => ({

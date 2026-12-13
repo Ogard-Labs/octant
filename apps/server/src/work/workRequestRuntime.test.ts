@@ -177,6 +177,7 @@ describe("WorkRequestRuntime", () => {
             prompt: "Choose",
             options: [],
             questionnaire: {
+              personOnly: true,
               allowComment: false,
               questions: [
                 {
@@ -205,6 +206,7 @@ describe("WorkRequestRuntime", () => {
     expect(JSON.stringify(recorded[0]?.detail)).not.toContain("https:");
     expect(recorded[0]?.detail).toMatchObject({
       questionnaire: {
+        personOnly: true,
         allowComment: false,
         questions: [{ id: "q0", selection: "multiple", options: [{ id: "o0" }, { id: "o1" }] }],
       },

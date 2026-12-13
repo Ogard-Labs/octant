@@ -188,7 +188,8 @@ describe("a device's state kept visible in a bar", () => {
     );
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
       function (this: HTMLElement) {
-        // The tool's own tabs at the bar's start.
+        // The split title occupies 92px including its 16px icon and 8px gap.
+        if (this.classList.contains("dock-tile__name")) return 68;
         return this.classList.contains("dock-tile__lead") ? 92 : 0;
       },
     );

@@ -51,6 +51,8 @@ export interface ThreadRowActions {
   readonly onCompleteFollowUp?: (threadId: string) => void;
   /** Absent when the host cannot record a follow-up on this thread. */
   readonly onMarkFollowUp?: (threadId: string) => void;
+  /** Prepare a private Canvas. The person approves publication separately. */
+  readonly onShareThread?: (threadId: string) => void;
   /**
    * Absent when no export client resolves for this window, which is the same
    * test the chat thread-actions menu applies before offering Export.
@@ -166,6 +168,7 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onWakeThread === undefined &&
     actions.onCompleteFollowUp === undefined &&
     actions.onMarkFollowUp === undefined &&
+    actions.onShareThread === undefined &&
     actions.onExportThread === undefined &&
     actions.onHandOffThread === undefined &&
     actions.onLeaveNoTrace === undefined &&

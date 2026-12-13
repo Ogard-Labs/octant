@@ -48,6 +48,7 @@ export const ProviderToolingRequest = Schema.Union([
     /** Plain settings only: the command line shows them. A key is refused. */
     env: Schema.Array(ProviderToolingEnvironmentValue).check(Schema.isMaxLength(32)),
   }),
+  Schema.Struct({ kind: Schema.Literal("mcp-login"), name: Short }),
   Schema.Struct({ kind: Schema.Literal("mcp-remove"), name: Short }),
   Schema.Struct({ kind: Schema.Literal("marketplace-add"), source: Short }),
   Schema.Struct({ kind: Schema.Literal("marketplace-remove"), name: Short }),
@@ -106,6 +107,7 @@ export const ProviderToolingEntry = Schema.Struct({
   detail: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
   enabled: Schema.optional(Schema.Boolean),
+  oauth: Schema.optional(Schema.Literals(["signed-in", "signed-out"])),
   /** For a plugin: the marketplace it came from, when the provider says. */
   marketplace: Schema.optional(Schema.String),
 });
@@ -226,6 +228,7 @@ export const ProviderToolingAppliedRecordSchema = Schema.Struct({
   commandKind: Schema.Literals([
     "mcp-add-url",
     "mcp-add-stdio",
+    "mcp-login",
     "mcp-remove",
     "marketplace-add",
     "marketplace-remove",

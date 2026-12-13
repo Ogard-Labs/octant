@@ -2,6 +2,7 @@ import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
   acpAgentChangeCommandKind,
   acpAgentCreateCommandKind,
+  OpenCodeServerUrl,
   CLAUDE_ACCOUNT_ACCENTS,
 } from "@octant/contracts/providers";
 import type {
@@ -190,11 +191,11 @@ export function providerCliUpdateArgs(
 }
 
 /**
- * How a missing Claude Code or Codex is installed: the host fetches the
+ * How a missing provider CLI is installed: the host fetches the
  * maker's installer script from this address over HTTPS, writes it to a fresh
  * file, and runs that file with the program and arguments here, never
  * through a shell command string. Codex's script is told not to prompt
- * (`CODEX_NON_INTERACTIVE`). Neither needs Node or npm.
+ * (`CODEX_NON_INTERACTIVE`). None needs Node or npm.
  */
 export interface ProviderCliInstallPlan {
   readonly scriptUrl: string;
@@ -218,13 +219,17 @@ export function providerCliInstallPlan(
   driverKind: ProviderDriverKind,
   platform: string,
 ): ProviderCliInstallPlan | undefined {
-  if (driverKind !== "claude" && driverKind !== "codex") return undefined;
+  if (driverKind !== "claude" && driverKind !== "codex" && driverKind !== "antigravity")
+    return undefined;
   const windows = platform === "win32";
-  const base =
-    driverKind === "claude" ? "https://claude.ai/install" : "https://chatgpt.com/codex/install";
+  const base = {
+    claude: "https://claude.ai/install",
+    codex: "https://chatgpt.com/codex/install",
+    antigravity: "https://antigravity.google/cli/install",
+  }[driverKind];
   return {
     scriptUrl: `${base}${windows ? ".ps1" : ".sh"}`,
-    program: windows ? "powershell.exe" : driverKind === "claude" ? "bash" : "sh",
+    program: windows ? "powershell.exe" : driverKind === "codex" ? "sh" : "bash",
     argsBeforeScript: windows ? WINDOWS_SCRIPT_ARGS : [],
     scriptExtension: windows ? ".ps1" : ".sh",
     environment: driverKind === "codex" ? { CODEX_NON_INTERACTIVE: "1" } : {},
@@ -806,11 +811,11 @@ interface CreateProviderInput {
   readonly enabled?: boolean;
 }
 
-function normalizeProviderCreation(input: CreateProviderInput) {
+function normalizeProviderCreation(input: CreateProviderInput, external = false) {
   return {
     id: input.id,
     displayName: normalizeName(input.displayName, input.existingInstances),
-    binaryPath: normalizeBinaryPath(input.binaryPath),
+    binaryPath: external ? "" : normalizeBinaryPath(input.binaryPath),
     enabled: input.enabled ?? true,
     environmentPolicy: "inherit-host" as const,
     version: nextVersion(input.expectedVersion),
@@ -2279,14 +2284,28 @@ export function changeGeminiVideoConfiguration(
   };
 }
 
-export function createOpenCodeProvider(input: CreateProviderInput): ProviderInstance {
-  const { binaryPath, ...normalized } = normalizeProviderCreation(input);
+export function createOpenCodeProvider(
+  input: CreateProviderInput & { readonly serverUrl?: string | undefined },
+): ProviderInstance {
+  if (
+    input.serverUrl !== undefined &&
+    (!Schema.is(OpenCodeServerUrl)(input.serverUrl) || input.binaryPath !== "")
+  )
+    reject(
+      "invalid-base-url",
+      "Use an HTTPS server origin or HTTP on this computer, without a password or path.",
+    );
+  const { binaryPath, ...normalized } = normalizeProviderCreation(
+    input,
+    input.serverUrl !== undefined,
+  );
   return {
     ...normalized,
     driverKind: "opencode",
     configuration: {
       kind: "opencode-cli",
       binaryPath,
+      ...(input.serverUrl === undefined ? {} : { serverUrl: input.serverUrl }),
     },
   };
 }
@@ -2344,6 +2363,8 @@ export function changeProviderBinary(
   const binaryPath = normalizeBinaryPath(input.binaryPath);
   switch (provider.driverKind) {
     case "opencode":
+      if (provider.configuration.serverUrl !== undefined)
+        reject("invalid-binary-path", "An external OpenCode server runs its own executable.");
       return {
         ...provider,
         configuration: { ...provider.configuration, binaryPath },

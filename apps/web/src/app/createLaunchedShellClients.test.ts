@@ -35,6 +35,27 @@ function launched(fetch: typeof globalThis.fetch) {
   return createLaunchedShellClients(options);
 }
 
+it("cancels a usage request during first load and keeps the window capability on retry", async () => {
+  const fetch = vi.fn(
+    async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 403 }),
+  );
+  const { usageDashboardClient } = launched(fetch);
+  const controller = new AbortController();
+  const result = usageDashboardClient.load({ timeZone: "UTC" }, controller.signal);
+  controller.abort();
+  await expect(result).rejects.toMatchObject({ name: "UsageDashboardClientFailure", status: 0 });
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(usageDashboardClient.load({ timeZone: "UTC" })).rejects.toMatchObject({
+    name: "UsageDashboardClientFailure",
+    status: 403,
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(String(url)).toBe("http://127.0.0.1:4100/api/usage/dashboard");
+  expect(new Headers(init?.headers).get("x-octant-window-capability")).toBe("window-capability");
+  expect(init?.body).toBe(JSON.stringify({ timeZone: "UTC" }));
+});
+
 describe("the launched window's automation client", () => {
   it("reads a webhook automation's recent deliveries through the client it loads on first use", async () => {
     const answer = {

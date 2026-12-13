@@ -39,6 +39,7 @@ import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrinci
 import { assertReadableChatThread } from "../chat/chatService";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { SessionCompactionService } from "../context/sessionCompaction";
+import { nextThreadRun, promptCacheAfterTurn } from "../context/promptCache";
 import { IdleCompactions } from "../context/idleCompaction";
 import { TurnEndCompactions } from "../context/turnEndCompaction";
 import { createContextRouteHandler } from "../contextRoutes";
@@ -111,6 +112,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "providerRuntimeRegistry"
     | "workThreadProjection"
     | "workTurnProjection"
+    | "threadWakeups"
   > &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
@@ -163,6 +165,7 @@ export function wireContext(deps: ContextDependencies) {
     spendCeilingService,
     windowAuthorityStore,
     workThreadProjection,
+    threadWakeups,
     workThreadService,
     workTurnProjection,
     workTurnService,
@@ -596,6 +599,7 @@ export function wireContext(deps: ContextDependencies) {
   const idleCompactions = new IdleCompactions({
     compactions: sessionCompaction,
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
+    cacheEnabled: () => persistence.readShellSettings()?.settings.claudeCacheCompaction === true,
     idleMinutes: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).autoCompactIdleMinutes,
   });
@@ -604,6 +608,20 @@ export function wireContext(deps: ContextDependencies) {
     latestCompaction: (subject) => contextHarness.latestCompaction(subject),
     compactionExists: (subject, compactionId) =>
       contextHarness.compaction(subject, compactionId) !== undefined,
+    nextRun: (subject) => {
+      if (persistence.readShellSettings()?.settings.claudeScheduleCompaction !== true)
+        return undefined;
+      const threadId = String(subject.aggregateId);
+      const mode = String(subject.aggregateType).replace(/-thread$/, "");
+      return nextThreadRun(
+        mode,
+        threadId,
+        persistence.automationProjection.listDefinitions(),
+        mode === "work" || mode === "code"
+          ? (threadWakeups.service?.list(mode, threadId) ?? [])
+          : [],
+      );
+    },
     rules: () => {
       const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
       return {
@@ -627,8 +645,28 @@ export function wireContext(deps: ContextDependencies) {
       aggregateType: `${scope.mode}-thread`,
       aggregateId: scope.threadId,
     });
-    idleCompactions.turnEnded({ subject, endedAt: turn.endedAt, windowId: scope.windowId });
-    turnEndCompactions.turnEnded({ subject, turnKey: turn.endedAt, windowId: scope.windowId });
+    const settings = persistence.readShellSettings()?.settings;
+    const cache =
+      turn.stopReason === "end-of-turn" &&
+      (settings?.claudeCacheCompaction || settings?.claudeScheduleCompaction)
+        ? promptCacheAfterTurn(
+            persistence.readProviderInstance(scope.providerInstanceId),
+            turn.usage,
+          )
+        : undefined;
+    idleCompactions.turnEnded({
+      subject,
+      endedAt: turn.endedAt,
+      windowId: scope.windowId,
+      idleEnabled: settings !== undefined && settings.autoCompactIdleMinutes !== null,
+      cache: settings?.claudeCacheCompaction ? cache : undefined,
+    });
+    turnEndCompactions.turnEnded({
+      subject,
+      turnKey: turn.endedAt,
+      windowId: scope.windowId,
+      cache: settings?.claudeScheduleCompaction ? cache : undefined,
+    });
   });
   // A recording the agent started and did not stop ends with its turn, also
   // one that ended with no summary (its runtime threw or the provider died).

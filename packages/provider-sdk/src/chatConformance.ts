@@ -11,7 +11,7 @@ import type {
   ProviderToolAnswer,
   ProviderTurnInput,
 } from "@octant/contracts";
-import { decodeProviderTurnInput } from "@octant/contracts";
+import { decodeProviderTurnInput, NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES } from "@octant/contracts";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Stream } from "effect";
 import type {
   ProviderAcquireInput,
@@ -250,6 +250,7 @@ export const attachmentMediaTypeToModality = (
 ): ProviderInputModality | undefined => {
   if (mediaType.startsWith("image/")) return "image";
   if (mediaType.startsWith("audio/")) return "audio";
+  if (NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES.includes(mediaType)) return "video";
   if (mediaType.startsWith("text/")) return "document";
   if (
     mediaType === "application/pdf" ||

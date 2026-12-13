@@ -89,6 +89,11 @@ export function defaultProviderAccountDirectory(
   return `${home}/${profile.defaultHostDirectoryName}`;
 }
 
+/** OpenCode signs in through the selected installation's own provider store. */
+export function formatOpenCodeAuthCommand(binaryPath: string, action: "login" | "list"): string {
+  return shellSingleQuote(binaryPath.trim()) + " auth " + action;
+}
+
 export function formatProviderAccountCommand(input: {
   readonly profile: ProviderAccountProfile;
   readonly binaryPath: string;
@@ -103,6 +108,38 @@ export function formatProviderAccountCommand(input: {
     .map((name) => `${name}=${directory}`)
     .join(" ");
   return `${prefix} ${command}`;
+}
+
+/** Sign in through Google's CLI in the same home as every subsequent launch.
+ * Keep the terminal's own environment intact and omit inherited credentials. */
+export function formatAntigravitySignInCommand(binaryPath: string, accountHome: string): string {
+  if (isPosixAbsolutePath(accountHome)) {
+    const home = shellSingleQuote(accountHome);
+    const gemini = shellSingleQuote(accountHome + "/.gemini");
+    return [
+      `(umask 077 && cd ${home} && env -i PATH="$PATH"`,
+      `HOME=${home} USERPROFILE=${home} GEMINI_HOME=${gemini}`,
+      "AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_DISABLE_AUTO_UPDATE=1",
+      `${shellSingleQuote(binaryPath)} acp --login --disable-telemetry --gemini-dir ${gemini})`,
+    ].join(" ");
+  }
+  // PowerShell. Keep the system locations the executable and browser need.
+  const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+  return [
+    "& { $p = New-Object System.Diagnostics.ProcessStartInfo",
+    `$p.FileName=${quote(binaryPath)}`,
+    `$p.WorkingDirectory=${quote(accountHome)}`,
+    "$p.Arguments='acp --login --disable-telemetry'",
+    "$p.UseShellExecute=$false",
+    "$p.EnvironmentVariables.Clear()",
+    "'Path','SystemRoot','TEMP','TMP','WINDIR' | ForEach-Object { $p.EnvironmentVariables[$_] = [Environment]::GetEnvironmentVariable($_) }",
+    "$p.EnvironmentVariables['HOME']=$p.WorkingDirectory",
+    "$p.EnvironmentVariables['USERPROFILE']=$p.WorkingDirectory",
+    "$p.EnvironmentVariables['GEMINI_HOME']=(Join-Path $p.WorkingDirectory '.gemini')",
+    "$p.EnvironmentVariables['AGY_ACP_FORCE_FILE_STORAGE']='1'",
+    "$p.EnvironmentVariables['AGY_CLI_DISABLE_AUTO_UPDATE']='1'",
+    "[System.Diagnostics.Process]::Start($p).WaitForExit() }",
+  ].join("; ");
 }
 
 export function formatProviderAccountSignInCommand(input: {

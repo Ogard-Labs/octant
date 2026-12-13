@@ -40,7 +40,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Suggest my next message",
           scope: "app",
           keywords:
-            "next message suggestion tab autocomplete complete predict composer placeholder",
+            "next message suggestion tab autocomplete complete predict composer placeholder native prompt claude codex opencode pi acp harness extra request alternatives",
         },
         {
           id: settingId("while-turn-runs"),
@@ -1047,6 +1047,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "background task command dev server watch monitor live tasks session kept after turn idle stop limit hours off",
         },
         {
+          id: settingId("claude-cache-compaction"),
+          label: "Compact Claude threads",
+          scope: "host",
+          keywords:
+            "claude prompt cache compaction expiry summarize cost schedule automation wake-up recurring",
+        },
+        {
+          id: settingId("claude-in-chrome"),
+          label: "Claude in Chrome",
+          scope: "host",
+          keywords: "claude chrome chromium browser extension edge brave arc",
+        },
+        {
           id: settingId("provider-own-telemetry"),
           label: "Let providers send their own telemetry",
           scope: "host",
@@ -1097,7 +1110,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Provider sign-in method",
           scope: "host",
           keywords:
-            "provider authentication sign in login subscription oauth organization single sign-on access portal account role region google cloud project location agent platform application default credentials",
+            "provider authentication sign in login subscription oauth organization single sign-on access portal account role region google cloud project location agent platform application default credentials antigravity sign-in command",
         },
         {
           id: settingId("provider-api-key"),
@@ -1109,7 +1122,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("provider-base-url"),
           label: "Provider base URL",
           scope: "host",
-          keywords: "provider base url address endpoint",
+          keywords: "provider base url address endpoint opencode external server password",
         },
         {
           id: settingId("provider-protocol"),

@@ -22,9 +22,9 @@ export function headerIsSqueezed(lead: HTMLElement): boolean {
 
 /**
  * Whether the title is cut under the floor its stylesheet gives it. The floor
- * is the smaller of six characters and the handle's own room, so the title goes
- * under six characters only where the handle is squeezed narrower than that,
- * with nothing crossing the pane's edge. A browser reports the six characters
+ * is the smaller of ten characters and the handle's own room, so the title goes
+ * under ten characters only where the handle is squeezed narrower than that,
+ * with nothing crossing the pane's edge. A browser reports the ten characters
  * resolved to pixels, first in the `min()`.
  */
 export function titleIsUnderItsFloor(lead: HTMLElement): boolean {

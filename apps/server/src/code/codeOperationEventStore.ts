@@ -1755,12 +1755,18 @@ export class CodeOperationEventStore {
       {
         readonly start: Extract<CodeOperationEvent, { kind: "conversation-turn-started" }>;
         readonly at: UtcTimestamp;
+        readonly reviewed: Set<string>;
+        cursor: number;
         capture?: CodeTurnReviewCapture;
       }
     >();
-    for (const { operationId, event, occurredAt } of history.frames) {
-      if (event.kind === "conversation-turn-started") {
-        turns.set(operationId, { start: event, at: occurredAt });
+    for (const { operationId, event, occurredAt, cursor } of history.frames) {
+      const existing = turns.get(operationId);
+      if (existing) existing.cursor = cursor;
+      if (event.kind === "conversation-turn-file-reviewed") {
+        existing?.reviewed.add(event.path);
+      } else if (event.kind === "conversation-turn-started") {
+        turns.set(operationId, { start: event, at: occurredAt, cursor, reviewed: new Set() });
       } else if (
         event.kind === "conversation-turn-review-preview" &&
         event.preview.capture?.final === true
@@ -1780,10 +1786,10 @@ export class CodeOperationEventStore {
         }
       }
     }
-    return Array.from(turns, ([operationId, { start, at, capture }]) =>
+    return Array.from(turns, ([operationId, { start, at, capture, reviewed, cursor }]) =>
       capture === undefined || start.checkoutId !== checkoutId
         ? []
-        : [{ operationId, start, at, capture }],
+        : [{ operationId, start, at, capture, reviewed, cursor }],
     ).flat();
   }
 

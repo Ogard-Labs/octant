@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
@@ -334,6 +335,7 @@ export interface CodeTurnRunnerInput {
   readonly strict?: boolean;
   /** What the session may load of the provider's own setup; absent keeps it all off. */
   readonly nativeSetup?: ProviderNativeSetup;
+  readonly prediction?: NativePromptPrediction | undefined;
   /** The host's schedule for this thread's wake-ups; absent offers the runtime none. */
   readonly wakeups?: ProviderWakeupSchedule;
   /**
@@ -385,6 +387,7 @@ export interface CodeTurnRunnerInput {
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
   readonly onTurnCompleted?: (input: {
     readonly text: string;
+    readonly nativeNextMessages?: readonly string[] | undefined;
     readonly toolCalls: number;
     readonly turn: TurnEndSummary;
   }) => Promise<void>;
@@ -487,7 +490,7 @@ export class CodeTurnRunner {
         });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          input.liveTurn?.end();
+          input.liveTurn?.end(outcome === "completed" ? "completed" : "stopped");
           try {
             input.onTurnEnded?.(
               endOfTurn(
@@ -640,6 +643,7 @@ export class CodeTurnRunner {
         ...(input.harnessAutoReviewEnabled === true ? { autoApprove: true } : {}),
         ...(startFullAccessSandbox ? { fullAccessSandbox: true } : {}),
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
+        ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
         ...(input.wakeups === undefined ? {} : { wakeups: input.wakeups }),
         // The host answers the runtime's own asks to plan or to leave Plan.
         levelChanges: true,
@@ -874,6 +878,7 @@ export class CodeTurnRunner {
                 // are already out of it, so the step line starts from what the
                 // journal would be allowed to keep.
                 input.liveTurn?.observe(sanitizedEvent);
+                if (sanitizedEvent.kind === "user-input-offer") return;
                 const normalized = withToolName(
                   toolNames,
                   yield* normalizeProviderEvent(input, sanitizedEvent, compactions.compacted),
@@ -902,12 +907,18 @@ export class CodeTurnRunner {
                     );
                   }
                   if (sanitizedEvent.stopReason === "max-tokens") outputLimited = true;
+                  const prediction = input.prediction;
+                  const nativeNextMessages =
+                    !outputLimited && prediction !== undefined
+                      ? yield* Effect.promise(() => prediction.read(connection, input.sessionId))
+                      : undefined;
                   yield* input.persistEvent(normalized);
                   providerCompleted = true;
                   if (input.onTurnCompleted !== undefined) {
                     yield* Effect.promise(() =>
                       input.onTurnCompleted!({
                         text: responseText,
+                        nativeNextMessages,
                         toolCalls: answeredToolRequests.count,
                         turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
                       }).catch(() => undefined),
@@ -1270,6 +1281,7 @@ function normalizeProviderEvent(
     {
       readonly kind:
         | "context-compacted"
+        | "user-input-offer"
         | "liveness"
         | "outside-content-read"
         | "outside-content-result"

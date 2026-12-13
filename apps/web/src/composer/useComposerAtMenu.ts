@@ -26,7 +26,7 @@ import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import { readPathMentionQuery, type PathMentionCandidate } from "../code/pathMentions";
-import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupControl";
+import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInputElement } from "./ComposerInput";
 // The picker and chip load the first time a prompt shows one, so the start

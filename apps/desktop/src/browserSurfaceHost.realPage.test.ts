@@ -26,7 +26,7 @@ import {
   type BrowserFeedbackCapturePort,
 } from "@octant/host-runtime";
 import { chromium, type Browser, type CDPSession, type Page } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BrowserTargetStaleError,
   createBrowserSurfaceHost,
@@ -1031,6 +1031,11 @@ describe.skipIf(chrome === undefined)(
               requiresClearPage: true,
               ...input,
             });
+          // Keep the two-second plan alive through real browser round trips
+          // on busy runners. The page-script tests advance both clocks to
+          // verify that expired plans are refused.
+          if (kind === "clear")
+            vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
           const prepared = await host.runPageScript(
             command({
               operation: "prepare",
@@ -1058,6 +1063,7 @@ describe.skipIf(chrome === undefined)(
             expect(await page.evaluate(() => document.body.dataset.scopedScript)).toBeUndefined();
           }
         } finally {
+          if (kind === "clear") vi.useRealTimers();
           await host.closeAll();
           await page.context().close();
         }

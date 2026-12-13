@@ -12,6 +12,7 @@ export const AcpAgentAuthentication = Schema.Literals([
   "provider-owned",
   "api-key",
   "agent-platform",
+  "isolated-google",
 ]);
 export type AcpAgentAuthentication = typeof AcpAgentAuthentication.Type;
 
@@ -261,16 +262,18 @@ export const ACP_AGENT_PROFILES = {
     name: "Google Antigravity",
     executable: "agy",
     versionProbeArgs: ["--version"],
+    cliUpdateArgs: ["update"],
     // The default is the person's own Google sign-in, which the official CLI
     // keeps itself; Octant runs the unmodified binary and never reads, copies
     // or replaces it. A Gemini API key from the host broker, or an Agent
     // Platform project with the host's Application Default Credentials, are
     // the sign-ins Google's API and Cloud terms cover (maintainer decision,
     // 2026-11-22).
-    authentication: ["provider-owned", "api-key", "agent-platform"],
+    authentication: ["provider-owned", "isolated-google", "api-key", "agent-platform"],
     apiKeyLabel: "Gemini API key",
     postureLabels: {
       "provider-owned": "Personal Google sign-in",
+      "isolated-google": "Separate Google account",
       "agent-platform": "Agent Platform (Google Cloud project)",
     },
     authenticationNote:

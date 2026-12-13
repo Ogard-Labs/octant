@@ -26,6 +26,15 @@ export function isNativeImageAttachment(mediaType: string): boolean {
   return (NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES as ReadonlyArray<string>).includes(mediaType);
 }
 
+/** Known embedded video containers. Unrecognised files keep the ordinary path handoff. */
+export const NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES: ReadonlyArray<string> = [
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/mpeg",
+  "video/ogg",
+];
+
 export const AnyAttachmentMediaType = Schema.String.check(
   Schema.isPattern(ATTACHMENT_MEDIA_TYPE_PATTERN),
 );

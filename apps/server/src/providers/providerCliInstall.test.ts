@@ -48,7 +48,7 @@ function ports(overrides: Partial<ProviderCliInstallPorts> = {}) {
   return { ports: all as ProviderCliInstallPorts, mocks: all, removed };
 }
 
-describe("installing a missing Claude Code or Codex", () => {
+describe("installing a missing provider CLI", () => {
   it("installs Codex through the installer it fetched from chatgpt.com, without a prompt, and reports the version the scan finds", async () => {
     const { ports: installPorts, mocks, removed } = ports();
     const result = await makeProviderCliInstaller(installPorts).install("codex");
@@ -89,9 +89,42 @@ describe("installing a missing Claude Code or Codex", () => {
     );
   });
 
-  it("starts both installers on Windows without a shell", async () => {
+  it("installs Antigravity from Google with bash and requires a matching scan", async () => {
+    const { ports: installPorts, mocks } = ports({
+      scan: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            ...candidate("claude", "1.5.30"),
+            driverKind: "antigravity",
+            displayName: "Google Antigravity",
+          },
+        ]),
+    });
+    const result = await makeProviderCliInstaller(installPorts).install("antigravity");
+    expect(result).toMatchObject({
+      driverKind: "antigravity",
+      status: "installed",
+      version: "1.5.30",
+    });
+    expect(mocks.fetchScript).toHaveBeenCalledWith(
+      "https://antigravity.google/cli/install.sh",
+      1024 * 1024,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        program: "/bin/bash",
+        args: ["/data/provider-cli-installers/install-1/install.sh"],
+      }),
+    );
+  });
+
+  it("starts the installers on Windows without a shell", async () => {
     for (const [driverKind, url] of [
       ["claude", "https://claude.ai/install.ps1"],
+      ["antigravity", "https://antigravity.google/cli/install.ps1"],
       ["codex", "https://chatgpt.com/codex/install.ps1"],
     ] as const) {
       const { ports: installPorts, mocks } = ports({

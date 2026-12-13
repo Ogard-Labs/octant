@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -40,14 +40,17 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
-  it("saves a chosen accent colour with dark ink on it, and Cobalt puts the theme's own back", async () => {
+  it("saves a chosen accent colour with dark ink on it, and Theme accent restores the preset", async () => {
     const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
     const user = userEvent.setup();
     const { rerender } = render(
       <ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />,
     );
 
-    expect(screen.getByRole("radio", { name: "Cobalt" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Theme accent" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await user.click(screen.getByRole("radio", { name: "Clay" }));
     expect(applyPatch).toHaveBeenLastCalledWith({
       semanticOverrides: [
@@ -71,8 +74,78 @@ describe("ThemeAppearanceEditor", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: "Clay" })).toHaveAttribute("aria-checked", "true");
-    await user.click(screen.getByRole("radio", { name: "Cobalt" }));
+    await user.click(screen.getByRole("radio", { name: "Theme accent" }));
     expect(applyPatch).toHaveBeenLastCalledWith({ semanticOverrides: [] });
+  });
+
+  it("shows the preset's own colour for Theme accent and restores it from Mono", async () => {
+    const theme = controller();
+    const draft = {
+      ...DEFAULT_THEME_SETTINGS,
+      mode: "light" as const,
+      style: "mono" as const,
+      lightPresetId: decodeThemePresetId("octant"),
+    };
+    render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
+    const swatch = screen.getByRole("radio", { name: "Theme accent" });
+    expect(swatch.style.getPropertyValue("--settings-accent-swatch")).toBe("#d9a441");
+    await userEvent.setup().click(swatch);
+    expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
+  });
+
+  it("compares the other scheme and material inside the preview without saving or painting the window", async () => {
+    const user = userEvent.setup();
+    const theme = controller();
+    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const, glassTint: 83 };
+    const rootPaint = document.documentElement.style.cssText;
+    render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
+    const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
+    const sample = preview.getByRole("group", { name: "Sample workspace" });
+    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#f7f7f6");
+    for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
+      expect(preview.getByText(text)).toBeVisible();
+    }
+    await user.click(preview.getByRole("button", { name: "Dark" }));
+    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
+    await user.click(preview.getByRole("button", { name: "Glass" }));
+    expect(sample).toHaveAttribute("data-material", "glass");
+    expect(preview.getByText("83%")).toBeVisible();
+    fireEvent.change(preview.getByRole("slider", { name: "Preview opacity" }), {
+      target: { value: "54" },
+    });
+    expect(preview.getByText("54%")).toBeVisible();
+    await user.click(preview.getByRole("button", { name: "Opaque" }));
+    expect(sample).toHaveAttribute("data-material", "opaque");
+    expect(document.documentElement.style.cssText).toBe(rootPaint);
+    expect(theme.applyPatch).not.toHaveBeenCalled();
+  });
+
+  it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {
+    const user = userEvent.setup();
+    const theme = controller();
+    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const };
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
+    );
+    await user.click(screen.getByLabelText("Light preset"));
+    await user.click(await screen.findByRole("option", { name: "Custom" }));
+    expect(theme.applyPatch).toHaveBeenCalledWith({
+      lightPresetId: "custom",
+      customThemeLight: expect.objectContaining({ ground: "#f8f8f7", contrast: "standard" }),
+    });
+    const custom = { ...draft, lightPresetId: decodeThemePresetId("custom") };
+    rerender(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft: custom }} />);
+    const field = screen.getByLabelText("Light ink colour");
+    fireEvent.change(field, { target: { value: "#f8f8f7" } });
+    fireEvent.blur(field);
+    expect(screen.getByRole("alert")).toHaveTextContent(/text-strong.*1.00/);
+    expect(theme.applyPatch).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Soft" }));
+    expect(theme.applyPatch).toHaveBeenLastCalledWith({
+      customThemeLight: expect.objectContaining({ ink: "#0d0d0f", contrast: "soft" }),
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Light ink colour")).toHaveValue("#0d0d0f");
   });
 
   it("previews a project and conversation in the current mode and keeps mode switching on the keyboard", async () => {
@@ -83,7 +156,7 @@ describe("ThemeAppearanceEditor", () => {
       <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
     );
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
-    expect(preview.getByText("Light")).toBeVisible();
+    expect(preview.getByRole("button", { name: "Light", pressed: true })).toBeVisible();
     expect(preview.getByText("Octant")).toBeVisible();
     expect(preview.getByText(/The tests passed/)).toBeVisible();
     screen.getByRole("radio", { name: "Light" }).focus();
@@ -95,7 +168,7 @@ describe("ThemeAppearanceEditor", () => {
         controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
       />,
     );
-    expect(preview.getByText("Dark")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dark", pressed: true })).toBeVisible();
   });
 
   it("keeps the current accent available when the full palette is folded away", async () => {

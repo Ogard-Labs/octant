@@ -198,6 +198,32 @@ afterEach(() => {
 });
 
 describe("provider tooling service", () => {
+  it("hands the confirmed sign-in to the account's own browser flow without returning its URL", async () => {
+    const { service, records } = make();
+    const request = { kind: "mcp-login", name: "calendar" } as const;
+    expect(await service.plan(LOCAL, CLAUDE_ID as never, request)).toMatchObject({
+      status: "refused",
+    });
+    expect(
+      await service.plan(LOCAL, CODEX_ID as never, { ...request, name: "--bad" }),
+    ).toMatchObject({ status: "refused" });
+    expect(await service.plan(REMOTE, CODEX_ID as never, request)).toMatchObject({
+      status: "refused",
+    });
+    const p = await planned(service, CODEX_ID, request);
+    expect(p.commandLine).toContain("mcp login calendar");
+    expect(existsSync(log + ".codex.json")).toBe(false);
+    const result = await service.apply(LOCAL, { planId: p.planId, digest: p.digest });
+    expect(result).toEqual({ status: "applied", output: "" });
+    expect(recordedArgv("codex")).toEqual(["mcp", "login", "calendar"]);
+    expect(readFileSync(log + ".codex.dirs", "utf8")).toBe("|" + codexHome);
+    expect(records[0]).toMatchObject({
+      commandKind: "mcp-login",
+      name: "calendar",
+      outcome: "succeeded",
+    });
+    expect(decodeProviderToolingAppliedRecord(records[0])).toEqual(records[0]);
+  });
   it("lists what an account has through its own commands, in that account's folder and without host keys", async () => {
     const { service } = make();
     const claude = await service.list(LOCAL, CLAUDE_ID as never);

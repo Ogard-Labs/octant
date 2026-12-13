@@ -14,8 +14,11 @@ import {
   decodeThreadToolCallRecordsResult,
   type ThreadToolCallRecordsResult,
 } from "@octant/contracts";
+import { decodeCanvasCreateResult, type CanvasCreateResult } from "@octant/contracts/canvas-cards";
+import { eventActorForPrincipal } from "./principalEventActor";
+import type { EventActor, WindowId } from "@octant/contracts";
 import type { ThreadExportActorKind } from "@octant/domain";
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincipal";
 import { authenticateRouteWindowId, readPrincipalRouteContext } from "./principalRouteContext";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -40,6 +43,11 @@ export interface ThreadExportRouteDependencies {
   readonly service: Pick<ThreadExportService, "exportThread" | "readToolCallRecords">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
+  readonly snapshot?: (
+    windowId: WindowId,
+    body: unknown,
+    actor: EventActor,
+  ) => Promise<CanvasCreateResult>;
   readonly videoJobs?: Parameters<typeof createThreadVideoArchives>[0]["jobs"];
 }
 
@@ -54,6 +62,29 @@ export function createThreadExportRouteHandler(dependencies: ThreadExportRouteDe
     windowAuthorityStore: dependencies.windowAuthorityStore,
     ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
   };
+  const snapshot = createThreadCommandRouteHandler<CanvasCreateResult>({
+    ...shared,
+    label: "Thread snapshot",
+    path: "/api/threads/share-snapshot",
+    execute: async (windowId, actorKind, body, principal) => {
+      if (actorKind !== "local-window")
+        return {
+          kind: "denied",
+          denialCode: "unauthorized",
+          message: "Only the host's person may prepare a public link.",
+        };
+      if (!dependencies.snapshot)
+        return {
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "Thread snapshots are unavailable.",
+        };
+      return dependencies.snapshot(windowId, body, eventActorForPrincipal(principal));
+    },
+    status: (outcome) =>
+      outcome.kind === "denied" && outcome.denialCode === "unauthorized" ? 401 : 200,
+    encode: decodeCanvasCreateResult,
+  });
   const exportThread = createThreadCommandRouteHandler({
     ...shared,
     label: "Thread export",
@@ -124,7 +155,9 @@ export function createThreadExportRouteHandler(dependencies: ThreadExportRouteDe
     ) {
       return prepareArchive(request);
     }
-    return (await exportThread(request)) ?? (await toolCallRecords(request));
+    return (
+      (await snapshot(request)) ?? (await exportThread(request)) ?? (await toolCallRecords(request))
+    );
   };
 }
 
@@ -159,6 +192,7 @@ function createThreadCommandRouteHandler<Outcome>(options: {
     windowId: ReturnType<typeof authenticateRouteWindowId>,
     actorKind: ThreadExportActorKind,
     body: unknown,
+    principal: ClientPrincipal | undefined,
   ) => Promise<Outcome>;
   readonly status: (outcome: Outcome) => number;
   readonly encode: (outcome: Outcome) => unknown;
@@ -215,7 +249,12 @@ function createThreadCommandRouteHandler<Outcome>(options: {
       return failureResponse("Request body must be valid JSON.", 400, origin);
     }
 
-    const outcome = await options.execute(windowId, actorKind, decoded.value);
+    const outcome = await options.execute(
+      windowId,
+      actorKind,
+      decoded.value,
+      readPrincipalRouteContext(request)?.principal,
+    );
     return jsonResponse(options.encode(outcome), options.status(outcome), origin);
   };
 }

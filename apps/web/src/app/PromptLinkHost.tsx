@@ -16,7 +16,7 @@ import {
   newThreadDraftHasContent,
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
-import type { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
+import type { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { matchLinkedModel } from "../providers/linkedModelSelection";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { OctantToast } from "../ui/base/OctantToast";

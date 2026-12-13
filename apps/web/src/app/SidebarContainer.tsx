@@ -67,7 +67,11 @@ import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
-import { exportThreadBundle, type resolveThreadExportClient } from "../thread/threadExport";
+import {
+  prepareThreadLink,
+  exportThreadBundle,
+  type resolveThreadExportClient,
+} from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import {
@@ -105,6 +109,7 @@ export interface SidebarContainerProps {
     | "markCodeThreadDone"
     | "markCodeThreadRead"
     | "moveProject"
+    | "openCanvas"
     | "noteHandedOffDocument"
     | "openAgentsCenter"
     | "openArchive"
@@ -394,6 +399,26 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         });
       };
     };
+    const shareThreadFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onShareThread"> => {
+      const prepare = threadExportClient?.shareSnapshot;
+      if (!prepare) return {};
+      return {
+        onShareThread: (threadId) => {
+          actions.setWindowNotice({
+            title: "Share as link",
+            detail: "Preparing a private snapshot…",
+          });
+          void prepareThreadLink(prepare, mode, threadId, (card) => {
+            void actions.openCanvas({
+              mode,
+              canvasId: card.canvasId,
+              title: card.title,
+              projectId: card.scope.workspace.projectId,
+            });
+          }).then((detail) => actions.setWindowNotice({ title: "Share as link", detail }));
+        },
+      };
+    };
     const handOffThreadFromRow = (
       mode: OctantMode,
     ): ((threadId: string, title: string) => void) | undefined => {
@@ -462,6 +487,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const handOffChatThread = handOffThreadFromRow("chat");
     const handOffWorkThread = handOffThreadFromRow("work");
     const code: ThreadRowActions = {
+      ...shareThreadFromRow("code"),
       ...leaveNoTraceFromRow("code"),
       ...(exportCodeThread === undefined ? {} : { onExportThread: exportCodeThread }),
       ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
@@ -492,6 +518,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // List pin is a Code-only mark; pane placement is the window's split
     // tree, so Chat and Work get that without a list pin they cannot honor.
     const chat: ThreadRowActions = {
+      ...shareThreadFromRow("chat"),
       ...leaveNoTraceFromRow("chat"),
       ...(exportChatThread === undefined ? {} : { onExportThread: exportChatThread }),
       ...(handOffChatThread === undefined ? {} : { onHandOffThread: handOffChatThread }),
@@ -510,6 +537,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // Work has no controller of its own for thread metadata: a rest command
     // goes straight to the client with the version the sidebar last saw.
     const work: ThreadRowActions = {
+      ...shareThreadFromRow("work"),
       ...leaveNoTraceFromRow("work"),
       ...(exportWorkThread === undefined ? {} : { onExportThread: exportWorkThread }),
       ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),

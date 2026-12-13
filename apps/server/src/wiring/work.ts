@@ -53,7 +53,6 @@ import {
   decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnUpdated,
-  THREAD_RETENTION_EVENT_NAMES,
   decodeWorkTurnRequestId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
@@ -135,6 +134,8 @@ import {
   createThreadExportRouteHandler,
   createThreadHandOffRouteHandler,
 } from "../threadExportRoutes";
+import type { CanvasCreateResult } from "@octant/contracts/canvas-cards";
+import type { CanvasBlock } from "@octant/contracts/canvas";
 import { ThreadExportService } from "../threadExportService";
 import { threadToolCallRecorders } from "../threadToolCallRecorder";
 import {
@@ -491,7 +492,6 @@ export function wireWork(deps: WorkDependencies) {
     codeSessionAuthority,
     codeWorkingDirectoryProbePath,
     computerToolsFor,
-    computerUseTools,
     threadDesktopDestination,
     configuredDriverOptions,
     consumeCreateFromIssueFramed,
@@ -804,7 +804,7 @@ export function wireWork(deps: WorkDependencies) {
       clock: () => new Date().toISOString(),
       workingDirectories: { resolve: resolveBoundThreadWorkingDirectory },
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
-      probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
+      probeProvider: probeProviderForThreads,
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
       observeRuntime: (threadId) => ({
         ...observeWorkThreadRuntime(threadId),
@@ -2760,7 +2760,105 @@ export function wireWork(deps: WorkDependencies) {
       },
       browserCaptures,
     });
+    // Resolve the thread again immediately before writing its private document.
+    // A hand-off can take minutes, and a checkout or binding can disappear.
+    const saveThreadDocument = async ({
+      windowId,
+      mode,
+      threadId,
+      projectId,
+      title,
+      blocks,
+      actor,
+    }: {
+      windowId: WindowId;
+      mode: "chat" | "work" | "code";
+      threadId: string;
+      projectId: ProjectId | null;
+      title: string;
+      blocks: readonly CanvasBlock[];
+      actor?: EventActor;
+    }): Promise<CanvasCreateResult> => {
+      const project =
+        projectId === null
+          ? undefined
+          : (await projectService.bootstrap(windowId)).active.find((p) => p.id === projectId);
+      if (
+        projectId !== null &&
+        (!project || project.lifecycle !== "active" || project.type !== mode)
+      ) {
+        return {
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "The thread's Project is unavailable.",
+        };
+      }
+      const resolved = resolveCanvasWorkspace({ mode, threadId });
+      const currentProjectId =
+        mode === "chat"
+          ? (persistence.readChatThread(decodeChatThreadId(threadId))?.projectId ?? null)
+          : resolved?.projectId;
+      if (!resolved || currentProjectId !== projectId) {
+        return {
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "The thread's workspace is unavailable.",
+        };
+      }
+      const workspace = resolved.kind === "chat-virtual" ? { ...resolved, projectId } : resolved;
+      return canvasService.create(
+        {
+          schemaVersion: 1,
+          kind: "canvas-create",
+          requestId: randomUUID(),
+          intent: "blank",
+          hostId: LOCAL_HOST_ID,
+          mode,
+          workspace,
+          originThreadId: threadId,
+          title,
+          sourceManifest: [],
+          requestedAuthority: {
+            filesystem: false,
+            shell: false,
+            git: false,
+            network: false,
+            tools: false,
+            subagents: false,
+            executionPolicy: "plan",
+            permissionPersistence: "current-session",
+          },
+        },
+        { mode, projectId },
+        project === undefined
+          ? undefined
+          : { id: String(project.id), type: mode, lifecycle: "active" },
+        blocks,
+        undefined,
+        undefined,
+        undefined,
+        actor,
+      );
+    };
     const threadExportRoutes = createThreadExportRouteHandler({
+      snapshot: async (windowId, body, actor) => {
+        try {
+          const snapshot = await threadExportService.shareSnapshot(windowId, body);
+          if (snapshot) return await saveThreadDocument({ ...snapshot, windowId, actor });
+        } catch {
+          return {
+            kind: "denied",
+            denialCode: "unavailable",
+            message:
+              "This thread could not be prepared for a public link. Check the content and size.",
+          };
+        }
+        return {
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "This thread is unavailable.",
+        };
+      },
       service: threadExportService,
       windowAuthorityStore,
       videoJobs: videoJobService,
@@ -2808,55 +2906,8 @@ export function wireWork(deps: WorkDependencies) {
       exports: threadExportService,
       provider: threadHandOffProvider,
       documents: {
-        save: async ({ windowId, mode, threadId, projectId, title, blocks }) => {
-          const bootstrap = await projectService.bootstrap(windowId);
-          const project = bootstrap.active.find(
-            (candidate) => String(candidate.id) === String(projectId),
-          );
-          if (project === undefined || project.lifecycle !== "active" || project.type !== mode) {
-            return { kind: "refused", message: "The thread's Project is unavailable." };
-          }
-          // The scope is derived by the resolver the Canvas surfaces already
-          // use, not built alongside it. A hand-built scope disagreed with the
-          // resolver on all three modes, and `validateCanvasRefreshRequest`
-          // compares the two, so a handed-off Canvas could refuse its own
-          // refresh as a scope mismatch.
-          //
-          // It also answers with `undefined` rather than throwing: the provider
-          // call before this is bounded at 180 seconds, and the thread can be
-          // archived or its checkout can go away while that runs.
-          const workspace = resolveCanvasWorkspace({ mode, threadId });
-          if (workspace === undefined) {
-            return { kind: "refused", message: "The thread's workspace is unavailable." };
-          }
-          const created = canvasService.create(
-            {
-              schemaVersion: 1,
-              kind: "canvas-create",
-              requestId: randomUUID(),
-              intent: "blank",
-              hostId: LOCAL_HOST_ID,
-              mode,
-              workspace,
-              originThreadId: threadId,
-              title,
-              sourceManifest: [],
-              // A hand-off is a document: it reads nothing and runs nothing.
-              requestedAuthority: {
-                filesystem: false,
-                shell: false,
-                git: false,
-                network: false,
-                tools: false,
-                subagents: false,
-                executionPolicy: "plan",
-                permissionPersistence: "current-session",
-              },
-            },
-            { mode, projectId: String(projectId) },
-            { id: String(project.id), type: mode, lifecycle: "active" },
-            blocks,
-          );
+        save: async (input) => {
+          const created = await saveThreadDocument(input);
           if (created.kind !== "accepted") {
             return { kind: "refused", message: created.message };
           }
@@ -3574,6 +3625,7 @@ export function wireWork(deps: WorkDependencies) {
       },
     });
     const threadMessageQueue = new ThreadMessageQueueService({
+      questions: liveTurns,
       connection: persistence.connection,
       journal: persistence.journal,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },

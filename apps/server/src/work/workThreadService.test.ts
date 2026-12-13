@@ -2941,7 +2941,11 @@ it("validates the target before journaling an unavailable provider", async () =>
       message: "Selected Work provider is not ready.",
     }),
   );
-  expect(probeProvider).toHaveBeenCalledWith(ids.provider);
+  expect(probeProvider).toHaveBeenCalledWith(ids.provider, {
+    modelId: "model-b",
+    windowId: ids.window,
+    request: { kind: "mentions", mode: "work", modelsFor: ids.provider, threadId: ids.thread },
+  });
   expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   expect(fixture.projection.read(ids.thread)).toEqual(current);
 });

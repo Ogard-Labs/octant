@@ -120,6 +120,7 @@ interface Kept {
         readonly handle: ProviderSessionHandle;
         /** How the session was started; a turn needing anything else starts another. */
         readonly startedAs: string;
+        readonly nativePromptPrediction: boolean;
         unwatch?: () => void;
       }
     | undefined;
@@ -161,6 +162,8 @@ export class OutlivingSessions {
     terms?: string,
     /** The launch's posture; absent is Strict, which reads the let-through list. */
     posture: CredentialLaunchPosture = STRICT_POSTURE,
+    /** This turn only attaches to work the runtime already started. */
+    runtimeTurn?: true,
   ): Effect.Effect<ProviderConnection, ProviderFailure, Exclude<R, Scope.Scope> | Scope.Scope> {
     return Effect.gen({ self: this }, function* () {
       if (this.#closed) {
@@ -221,7 +224,7 @@ export class OutlivingSessions {
           if (leased.leased) await this.#dispose(leased);
         }),
       );
-      return this.#leasedConnection(leased);
+      return this.#leasedConnection(leased, runtimeTurn);
     });
   }
 
@@ -386,7 +389,7 @@ export class OutlivingSessions {
     return terms !== undefined && terms === kept.terms;
   }
 
-  #leasedConnection(kept: Kept): ProviderConnection {
+  #leasedConnection(kept: Kept, runtimeTurn?: true): ProviderConnection {
     const { connection } = kept;
     const begin = (
       input: ProviderSessionStart | ProviderSessionResume,
@@ -396,13 +399,18 @@ export class OutlivingSessions {
     ) =>
       Effect.gen({ self: this }, function* () {
         const startedAs = sessionShape(input);
+        const nativePromptPrediction = input.nativePromptPrediction === true;
         const live = kept.session;
         if (
           live !== undefined &&
           String(live.sessionId) === String(input.sessionId) &&
           live.startedAs === startedAs &&
           kept.work !== undefined &&
-          !kept.work.ended
+          !kept.work.ended &&
+          // An attachment sends no prompt. Reopening to drop the optional
+          // prediction would destroy the very turn we need to attach to.
+          (live.nativePromptPrediction === nativePromptPrediction ||
+            (runtimeTurn === true && kept.work.runtimeTurnWaiting && !nativePromptPrediction))
         ) {
           return live.handle;
         }
@@ -412,7 +420,7 @@ export class OutlivingSessions {
         if (live !== undefined) yield* Effect.promise(() => this.#stopSession(kept));
         const handle = yield* opened({ ...input, outlivesTurn: true });
         const watched = connection.backgroundWork?.(handle.sessionId);
-        kept.session = { sessionId: handle.sessionId, handle, startedAs };
+        kept.session = { sessionId: handle.sessionId, handle, startedAs, nativePromptPrediction };
         if (watched !== undefined) {
           kept.work = watched.current();
           this.#recordTaskStartTimes(kept, kept.work);
@@ -634,6 +642,7 @@ function unref(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeo
 function sessionShape(input: ProviderSessionStart | ProviderSessionResume): string {
   const {
     sessionId: _sessionId,
+    nativePromptPrediction: _nativePromptPrediction,
     wakeups: _wakeups,
     outlivesTurn: _outlivesTurn,
     ...rest

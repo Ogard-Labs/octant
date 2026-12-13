@@ -12,6 +12,68 @@ import { queueTestHost } from "./queueTestHost.test-fixture";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
 describe("message queue controls", () => {
+  it.each(["answer", "dismiss"])(
+    "shows an optional question above an empty queue and can %s it",
+    async (action) => {
+      const user = userEvent.setup();
+      const host = queueTestHost();
+      const questionId = crypto.randomUUID();
+      host.publish(
+        decodeThreadMessageQueueSnapshot({
+          scope: { mode: "chat", threadId },
+          version: 0,
+          items: [],
+          paused: false,
+          question: {
+            id: questionId,
+            questions: [
+              { prompt: "Which day?", options: ["Tuesday", "Friday"] },
+              { prompt: "What time?", options: [] },
+            ],
+          },
+        }),
+      );
+      function Harness() {
+        return (
+          <ThreadMessageQueue
+            queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+          />
+        );
+      }
+      render(<Harness />);
+      expect(await screen.findByText("Which day?")).toBeVisible();
+      expect(host.execute).not.toHaveBeenCalled();
+      if (action === "dismiss") {
+        await user.click(screen.getByRole("button", { name: "Dismiss" }));
+        await waitFor(() =>
+          expect(host.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ kind: "dismiss-question", questionId }),
+          ),
+        );
+      } else {
+        await user.click(screen.getByRole("radio", { name: /Tuesday/ }));
+        await user.click(screen.getByRole("button", { name: "Next" }));
+        expect(host.execute).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("radio", { name: /Type your own answer/ }));
+        await user.type(screen.getByLabelText("Your answer"), "Noon");
+        await user.click(screen.getByRole("button", { name: "Submit" }));
+        await waitFor(() =>
+          expect(host.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: "enqueue",
+              questionId,
+              payload: { mode: "chat", prompt: "1. Tuesday\n2. Noon" },
+            }),
+          ),
+        );
+      }
+      expect(host.execute).toHaveBeenCalledOnce();
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: "Provider question" })).not.toBeInTheDocument(),
+      );
+    },
+  );
+
   it("shows each waiting message with keyboard-operable edits, ordering, removal and pause", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();

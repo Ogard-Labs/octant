@@ -6,29 +6,16 @@ import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { useThreadStatsScope } from "./threadStatsScope";
-import "./threadStats.css";
+import type { useThreadStatsScope } from "./threadStatsScope";
+import "./threadStatsDetail.css";
 
 /**
  * One turn at a time: tokens, timing, and cost, with the whole thread's
  * figures beneath. Opened from the quiet line or from the context meter, so it
  * is there whether or not the line is shown. The app mounts it once.
  */
-export function ThreadStatsDetailDialog() {
-  const scope = useThreadStatsScope();
-  if (scope.summary === undefined) return null;
-  return (
-    <ThreadStatsDetail
-      onClose={scope.closeDetail}
-      open={scope.detailOpen}
-      summary={scope.summary}
-    />
-  );
-}
-
-function ThreadStatsDetail(props: {
+export function ThreadStatsDetail(props: {
   readonly onClose: () => void;
-  readonly open: boolean;
   readonly summary: NonNullable<ReturnType<typeof useThreadStatsScope>["summary"]>;
 }) {
   const titleId = useId();
@@ -38,7 +25,7 @@ function ThreadStatsDetail(props: {
   useEffect(() => {
     // A new turn lands at the end; a reader on the latest stays on the latest.
     setIndex(turns.length - 1);
-  }, [turns.length, props.open]);
+  }, [turns.length]);
   const turn = turns[Math.min(Math.max(index, 0), turns.length - 1)];
   const position = turn === undefined ? 0 : turnCount - turns.length + turns.indexOf(turn) + 1;
   return (
@@ -47,7 +34,7 @@ function ThreadStatsDetail(props: {
       label="Turn details"
       labelledBy={titleId}
       onClose={props.onClose}
-      open={props.open}
+      open
     >
       <div className="thread-stats-detail" data-testid="thread-stats-detail">
         <header className="thread-stats-detail__header">

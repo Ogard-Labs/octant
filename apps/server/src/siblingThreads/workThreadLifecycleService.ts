@@ -52,6 +52,7 @@ export interface WorkPendingQuestion {
   readonly requestedAt: string;
   readonly secret: boolean;
   readonly questionnaire?: {
+    readonly personOnly?: true | undefined;
     readonly questions: ReadonlyArray<{
       readonly id: string;
       readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
@@ -933,7 +934,9 @@ export function createWorkThreadLifecyclePort(
         scoped?.ok === true ? scoped.target : resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
       // Agents see and answer questions only, never an approval card.
-      const pending = questions.list(target.id);
+      const pending = questions
+        .list(target.id)
+        .filter((request) => request.questionnaire?.personOnly !== true);
       if (input.action === "list") {
         return ok({
           status: "listed",

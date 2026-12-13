@@ -1073,6 +1073,8 @@ export type RememberedBrowserTransfer = typeof RememberedBrowserTransfer.Type;
 
 /** The next-message suggestion switch and the modes it covers. */
 export const NextMessageSuggestionsSetting = Schema.Struct({
+  /** Explicit consent to extra requests on runtimes that predict a next prompt. */
+  native: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
   modes: Schema.Array(OctantMode).check(
     Schema.isMaxLength(3),
@@ -1325,6 +1327,10 @@ export const ShellSettings = Schema.Struct({
   autoCompactIdleMinutes: Schema.NullOr(AutoCompactIdleMinutes).pipe(
     Schema.withDecodingDefaultType(Effect.succeed(null)),
   ),
+  /** Independent opt-ins. An older host settings record has all three off. */
+  claudeCacheCompaction: Schema.optional(Schema.Boolean),
+  claudeScheduleCompaction: Schema.optional(Schema.Boolean),
+  claudeChrome: Schema.optional(Schema.Boolean),
   /**
    * Compact a thread, and write a summary another provider can carry, once a
    * turn leaves its provider's account window (a 5-hour or weekly limit) at

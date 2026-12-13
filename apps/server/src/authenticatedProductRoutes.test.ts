@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BrowserThreadId, ToolActionAuthority, WindowId } from "@octant/contracts";
+import type { BrowserThreadId, ToolActionAuthority } from "@octant/contracts";
 import { BrowserAutomationService } from "./browser/browserAutomationService";
 import { createBrowserAutomationRouteHandler } from "./browserAutomationRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -892,7 +892,11 @@ describe("authenticated product route dispatch", () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
 
-    for (const path of ["/api/canvas/create", "/api/canvas/import-html"]) {
+    for (const path of [
+      "/api/canvas/create",
+      "/api/canvas/import-html",
+      "/api/threads/share-snapshot",
+    ]) {
       expect(
         classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
       ).toBeUndefined();

@@ -1,6 +1,6 @@
 import type { ProjectProviderPolicy, ProjectSummary } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
-import { isProviderAllowedByProjectPolicy, type PickerGroup } from "@octant/domain";
+export { providerGroupsForProject } from "./providerGroupsForProject";
 import { useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -19,34 +19,6 @@ const DEFAULT_POLICY: ProjectProviderPolicy = {
   mode: "all",
   providerInstanceIds: [],
 };
-
-/** Keep project composers from offering choices the server will refuse. */
-export function providerGroupsForProject(
-  project: BoundProjectSummary,
-  groups: ReadonlyArray<PickerGroup>,
-): ReadonlyArray<PickerGroup> {
-  const policy = project.providerPolicy ?? DEFAULT_POLICY;
-  if (policy.mode === "all") return groups;
-  return groups
-    .filter((group) =>
-      policy.mode === "whitelist"
-        ? policy.providerInstanceIds.some((id) => String(id) === String(group.instance.id))
-        : true,
-    )
-    .map((group) => {
-      if (policy.mode !== "eu-zdr") return group;
-      const sections = group.sections
-        .map((section) => ({
-          ...section,
-          models: section.models.filter((model) =>
-            isProviderAllowedByProjectPolicy(project, group.instance, model.model),
-          ),
-        }))
-        .filter((section) => section.models.length > 0);
-      return { ...group, sections };
-    })
-    .filter((group) => group.sections.some((section) => section.models.length > 0));
-}
 
 export function ProjectProviderPolicySection(props: ProjectProviderPolicySectionProps) {
   const policy = props.project.providerPolicy ?? DEFAULT_POLICY;

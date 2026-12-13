@@ -239,6 +239,27 @@ describe("Navigator's tool", () => {
     expect((await asked).result).toMatchObject({ status: "confirmed" });
   });
 
+  it("allows ordinary suggestions but leaves permission for extra provider requests to Settings", async () => {
+    const { call, proposals, state, waiting } = harness();
+    const change = { operation: "change-setting", setting: "nextMessageSuggestions" };
+    const value = { enabled: true, modes: ["chat"] as const };
+    const native = { ...value, native: true };
+    expect(await call({ ...change, value: native })).toMatchObject({
+      result: { status: "refused" },
+    });
+    state.settings = { ...state.settings, nextMessageSuggestions: native };
+    expect(await call({ ...change, value: { ...native, modes: ["chat", "code"] } })).toMatchObject({
+      result: { status: "refused" },
+    });
+    expect(proposals.list(windowId)).toEqual([]);
+
+    const asked = call({ ...change, value });
+    const proposal = await waiting();
+    await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" });
+    expect((await asked).result).toMatchObject({ status: "confirmed" });
+    expect(state.settings.nextMessageSuggestions).toEqual(value);
+  });
+
   it("turns the thread list's headings on after the person confirms, as it does the sidebar's other look settings", async () => {
     const { call, proposals, state, waiting } = harness();
 

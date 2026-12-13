@@ -11,10 +11,10 @@ describe("terminal color projection", () => {
     );
 
     expect(dark.palette).toMatchObject({
-      background: "#080808",
+      background: "#121214",
       foreground: "#e2e2e6",
       cursor: "#e2e2e6",
-      cursorAccent: "#080808",
+      cursorAccent: "#121214",
       selectionBackground: "#242429",
       red: "#d95778",
       green: "#93cb58",
@@ -109,10 +109,22 @@ describe("terminal color projection", () => {
     ).toBe("#6a6a6a");
   });
 
+  it("matches a tinted terminal gutter while retaining its ANSI colours", () => {
+    const { palette } = resolveTerminalColorProjection({
+      mode: "dark",
+      tokens: { workspace: "#192129", "palette-green": "#85da91" },
+    });
+    expect(palette).toMatchObject({
+      background: "#192129",
+      cursorAccent: "#192129",
+      green: "#85da91",
+    });
+  });
+
   it("falls back to the mode's default for a role a theme does not carry", () => {
     const projection = resolveTerminalColorProjection({ mode: "dark", tokens: {} });
 
-    expect(projection.palette.background).toBe("#080808");
+    expect(projection.palette.background).toBe("#121214");
     expect(projection.palette.red).toBe("#d95778");
   });
 });

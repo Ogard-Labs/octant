@@ -1,5 +1,9 @@
 import type { ContextCompactionRecord, ContextSubjectRef, WindowId } from "@octant/contracts";
-import { decideIdleCompaction } from "@octant/domain/context-compaction";
+import { compactedSince, type PromptCache } from "./promptCache";
+import {
+  IDLE_COMPACTION_MIN_TOKENS,
+  decideIdleCompaction,
+} from "@octant/domain/context-compaction";
 import { automaticCompactionId } from "./automaticCompaction";
 import type { SessionCompactionService } from "./sessionCompaction";
 
@@ -11,6 +15,7 @@ export interface IdleCompactionOptions {
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
   /** Read on every pass, so a change in Settings applies to the next one. */
   readonly idleMinutes: () => number | null;
+  readonly cacheEnabled?: () => boolean;
   /** Epoch milliseconds. */
   readonly clock?: () => number;
   readonly intervalMs?: number;
@@ -20,6 +25,8 @@ interface QuietThread {
   readonly subject: ContextSubjectRef;
   readonly endedAt: string;
   readonly windowId: WindowId | undefined;
+  idleEligible: boolean;
+  cache: PromptCache | undefined;
 }
 
 /**
@@ -52,11 +59,16 @@ export class IdleCompactions {
   turnEnded(input: {
     readonly subject: ContextSubjectRef;
     readonly endedAt: string;
+    /** The setting already read by the host for this turn. */
+    readonly idleEnabled?: boolean;
+    readonly cache?: PromptCache | undefined;
     readonly windowId?: WindowId | undefined;
   }): void {
     this.#quiet.set(key(input.subject), {
       subject: input.subject,
       endedAt: input.endedAt,
+      idleEligible: input.idleEnabled ?? this.#options.idleMinutes() !== null,
+      cache: input.cache,
       windowId: input.windowId,
     });
   }
@@ -76,7 +88,8 @@ export class IdleCompactions {
   /** One pass over the quiet threads. Exposed so a test can drive it without the timer. */
   pass(): void {
     const thresholdMinutes = this.#options.idleMinutes();
-    if (thresholdMinutes === null) {
+    const cacheEnabled = this.#options.cacheEnabled?.() === true;
+    if (thresholdMinutes === null && !cacheEnabled) {
       // Forgotten while the rule is off, so turning it on later counts only
       // turns from then on, rather than compacting every thread the host has
       // seen go quiet in one pass.
@@ -89,9 +102,31 @@ export class IdleCompactions {
       const endedAt = Date.parse(quiet.endedAt);
       // The cheap check first: most threads are not yet quiet long enough,
       // and those cost no read at all.
-      if (!Number.isFinite(endedAt) || now - endedAt < thresholdMinutes * 60_000) continue;
+      const age = now - endedAt;
+      // Switching off either rule retires just that rule for this spell.
+      // Only a new turn can make it eligible again.
+      if (thresholdMinutes === null) quiet.idleEligible = false;
+      if (!cacheEnabled) quiet.cache = undefined;
+      const cache = quiet.cache;
+      const expiry = (cache?.minutes ?? 0) * 60_000;
+      const idleDue =
+        quiet.idleEligible && thresholdMinutes !== null && age >= thresholdMinutes * 60_000;
+      // Two minutes of lead allow for the minute sweep and for the request itself.
+      const cacheDue = cache !== undefined && age >= expiry - 120_000 && age < expiry;
+      if (!idleDue && !cacheDue) {
+        if (!Number.isFinite(endedAt) || (!quiet.idleEligible && age >= expiry))
+          this.#quiet.delete(threadKey);
+        continue;
+      }
       try {
-        if (this.#attempt(quiet, endedAt, thresholdMinutes, now) === "turn-running") continue;
+        const result = this.#attempt(
+          quiet,
+          endedAt,
+          thresholdMinutes,
+          now,
+          cacheDue && !idleDue ? cache : undefined,
+        );
+        if (result === "turn-running" || (result === "stale-cache" && quiet.idleEligible)) continue;
       } catch {
         // A thread the rule could not judge is left as it was.
       }
@@ -104,20 +139,31 @@ export class IdleCompactions {
   #attempt(
     quiet: QuietThread,
     endedAt: number,
-    thresholdMinutes: number,
+    thresholdMinutes: number | null,
     now: number,
-  ): "started" | "skipped" | "turn-running" {
+    cache: PromptCache | undefined,
+  ): "started" | "skipped" | "turn-running" | "stale-cache" {
     // Compacted since the spell began, by a rule or by the person: the window
     // already starts from a summary.
     if (compactedSince(this.#options.latestCompaction(quiet.subject), endedAt)) return "skipped";
     const fill = this.#options.compactions.windowFill(quiet.subject);
+    if (
+      cache !== undefined &&
+      (fill?.keeper !== "runtime" ||
+        fill.providerInstanceId !== cache.providerInstanceId ||
+        fill.tokens < IDLE_COMPACTION_MIN_TOKENS)
+    )
+      return "stale-cache";
     if (fill === undefined) return "skipped";
-    const cause = decideIdleCompaction({
-      thresholdMinutes,
-      lastTurnEndedAt: endedAt,
-      now,
-      tokens: fill.tokens,
-    });
+    const cause =
+      cache !== undefined
+        ? { kind: "prompt-cache" as const, reason: "expiry" as const, minutes: cache.minutes }
+        : decideIdleCompaction({
+            thresholdMinutes,
+            lastTurnEndedAt: endedAt,
+            now,
+            tokens: fill.tokens,
+          });
     if (cause === undefined) return "skipped";
     const result = this.#options.compactions.start(
       {
@@ -149,11 +195,4 @@ export class IdleCompactions {
 
 function key(subject: ContextSubjectRef): string {
   return `${String(subject.aggregateType)}:${String(subject.aggregateId)}`;
-}
-
-function compactedSince(latest: ContextCompactionRecord | undefined, endedAt: number): boolean {
-  if (latest === undefined) return false;
-  if (latest.status === "running") return true;
-  const at = latest.status === "completed" ? latest.receipt.completedAt : latest.failedAt;
-  return Date.parse(String(at)) >= endedAt;
 }

@@ -32,7 +32,7 @@ import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import { FolderPicker } from "../projects/FolderPicker";
-import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
+import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { useProjectController } from "../projects/useProjectController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";

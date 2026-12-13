@@ -1,3 +1,4 @@
+import { decodeCanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
 import { HOST_EXPORT_MAX_PAGE_ITEMS, type HostExportPage } from "@octant/contracts/host-export";
@@ -31,6 +32,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { plainFolderCheckoutIdentity } from "./code/codeCheckoutRootResolver";
 import { CodeEvidenceStore } from "./code/codeEvidenceStore";
 import { CodeOperationEventStore } from "./code/codeOperationEventStore";
 import {
@@ -683,6 +685,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
       codeProjectB: "20000000-0000-4000-8000-000000000102",
       codeProjectArchived: "20000000-0000-4000-8000-000000000103",
       workProjectArchived: "20000000-0000-4000-8000-000000000104",
+      unfiledChat: randomUUID(),
       codeThreadA: "30000000-0000-4000-8000-000000000201",
       codeThreadB: "30000000-0000-4000-8000-000000000202",
       codeThreadArchived: "30000000-0000-4000-8000-000000000203",
@@ -709,6 +712,37 @@ describe("live GET /api/host-control/export across multiple and archived Project
         uuid: randomUUID,
         clock: () => now,
         actor,
+      });
+
+      journal.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.unfiledChat },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "chat.thread-created@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              kind: "thread-created",
+              thread: {
+                id: ids.unfiledChat,
+                title: "Unfiled discussion",
+                lifecycle: "active",
+                providerInstanceId: ids.provider,
+                modelId: "model-a",
+                researchEnabled: false,
+                researchRouting: "automatic",
+                personalityInstructions: "Be calm.",
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          },
+        ],
       });
 
       const appendProject = (
@@ -784,10 +818,9 @@ describe("live GET /api/host-control/export across multiple and archived Project
         readonly title: string;
         readonly promptText: string;
         readonly replyText: string;
-        readonly repoByte: string;
+        readonly canonicalRoot: string;
       }) => {
-        const checkoutId = randomUUID();
-        const repositoryId = `repo_${input.repoByte.repeat(64)}`;
+        const { checkoutId, repositoryId } = plainFolderCheckoutIdentity(input);
         journal.append({
           aggregate: { aggregateType: "code-checkout", aggregateId: checkoutId },
           expectedVersion: 0,
@@ -935,7 +968,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         title: "Alpha thread",
         promptText: "Inspect Alpha",
         replyText: "Alpha ready",
-        repoByte: "a",
+        canonicalRoot: roots.codeA,
       });
       appendCodeThread({
         threadId: ids.codeThreadB,
@@ -944,7 +977,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         title: "Beta thread",
         promptText: `Inspect Beta with ${secretInCode}`,
         replyText: "Beta ready",
-        repoByte: "b",
+        canonicalRoot: roots.codeB,
       });
       appendCodeThread({
         threadId: ids.codeThreadArchived,
@@ -953,7 +986,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         title: "Archived Code thread",
         promptText: "Inspect archived Code",
         replyText: "Archived Code ready",
-        repoByte: "c",
+        canonicalRoot: roots.codeArchived,
       });
 
       journal.append({
@@ -1211,6 +1244,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
               .sort();
             expect(exportedIds).toEqual(
               [
+                ids.unfiledChat,
                 ids.codeThreadA,
                 ids.codeThreadB,
                 ids.codeThreadArchived,
@@ -1230,7 +1264,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           const exportFromEmptyWindow = yield* Effect.promise(() => runHostExport(capWithNoCode));
           expect(exportFromEmptyWindow.kind).toBe("exported");
           if (exportFromEmptyWindow.kind === "exported") {
-            expect(exportFromEmptyWindow.bundle.threads).toHaveLength(4);
+            expect(exportFromEmptyWindow.bundle.threads).toHaveLength(5);
           }
 
           // Ordinary window-scoped Code and Work routes MUST NOT be widened:
@@ -1290,6 +1324,46 @@ describe("live GET /api/host-control/export across multiple and archived Project
             }),
           );
           expect(singleThreadExportWorkArchived.status).toBe(404);
+
+          const post = async (path: string, body: unknown) => {
+            const response = await call(path, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-octant-window-capability": capWithCodeA,
+                origin: listenerOrigin,
+              },
+              body: JSON.stringify(body),
+            });
+            expect(response.status).toBe(200);
+            return await response.json();
+          };
+          const prepare = (mode: string, threadId: string) =>
+            Effect.promise(async () =>
+              decodeCanvasCreateResult(
+                await post("/api/threads/share-snapshot", { mode, threadId }),
+              ),
+            );
+          expect((yield* prepare("code", ids.codeThreadB)).kind).toBe("denied");
+          expect((yield* prepare("work", ids.workThreadArchivedProject)).kind).toBe("denied");
+          // The checkout is waiting after restart. Only the ordinary Code bootstrap can verify it.
+          expect((yield* prepare("code", ids.codeThreadA)).kind).toBe("denied");
+          const bootstrap = yield* Effect.promise(() =>
+            call("/api/code/bootstrap", {
+              headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
+            }),
+          );
+          expect(bootstrap.status).toBe(200);
+          const preparedCode = yield* prepare("code", ids.codeThreadA);
+          if (preparedCode.kind === "denied") throw new Error(preparedCode.message);
+          expect(preparedCode).toMatchObject({
+            kind: "accepted",
+            card: { scope: { mode: "code", workspace: { projectId: ids.codeProjectA } } },
+          });
+          expect(yield* prepare("chat", ids.unfiledChat)).toMatchObject({
+            kind: "accepted",
+            card: { scope: { mode: "chat", workspace: { projectId: null } } },
+          });
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
     );

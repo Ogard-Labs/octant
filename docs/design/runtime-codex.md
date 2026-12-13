@@ -158,7 +158,7 @@ authorize a Strict launch.
   effort because it takes precedence over both; read at `rust-v0.169.0`,
   present since `rust-v0.155.1`). Codex then plans as it does on its own: it proposes its
   plan in a `<proposed_plan>` block, reported as a plan item, and may ask
-  through its question form, which Codex offers only in Plan mode. The mode
+  through its blocking question form. The mode
   only instructs the model, so Plan's read-only profile and its declined
   approvals are unchanged (maintainer decision, 2026-11-14). Codex keeps a
   mode for the thread's later turns, so a session outside Plan that resumes a
@@ -170,6 +170,29 @@ authorize a Strict launch.
   `ThreadPlan` before the person on the **Approve plan** / **Request changes**
   card, Codex (like any tool-capable provider in Plan mode) can call Octant's
   Plan-only `octant_propose_plan` tool while Plan remains read-only.
+- An `agentMessage` completed with `delivery: "async"` and a question set
+  offers an optional reply above the composer. Codex exposes this tool to a
+  root agent on supporting models unless disabled in its own configuration
+  (`tools.experimental_request_user_input.enabled`, read at `rust-v0.167.1`).
+  The original message stays in the transcript. No tool response is due,
+  the turn keeps running and a later reply remains possible after completion.
+  The host offers only complete sets within the inline question limits,
+  with optional choices and a free answer. Questions about secrets stay out
+  of this ordinary message path. An answer confers no tool permissions.
+  The person submits all answers together through the authenticated message
+  queue. A running Work or Code turn can take them as steering when eligible.
+  Otherwise they wait for a turn of their own, including in Chat. Dismiss
+  sends nothing and leaves the turn running. A stale card cannot send a
+  second answer or dismiss a newer ask. The shortcut belongs to the thread,
+  mode and account and lasts until answered, dismissed, interrupted, the next
+  turn or a host restart. No question text enters the queue journal.
+- A connector's `mcpServer/elicitation/request` can ask for app access on the
+  active root turn when native tool servers are enabled outside Strict and
+  Plan. Octant accepts only a Codex app tool approval with an empty form.
+  It shows the app, tool and request without copying raw tool arguments.
+  Only the person may decline, allow once or select a longer grant the
+  provider offered. A sibling cannot resolve the request. Full access never
+  supplies an answer. Arbitrary forms and URL requests stay unsupported.
 - `item/tool/requestUserInput` reaches the person as one questionnaire for
   the whole set ([Provider question sets](provider-runtimes.md#provider-question-sets)); Codex
   gets one reply mapping each question id to `{ answers: [...] }`. A set with

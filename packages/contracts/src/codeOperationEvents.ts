@@ -676,6 +676,10 @@ export const CodeOperationEvent = Schema.Union([
   ConversationTurnStartedEvent,
   ConversationTurnChangedFilesEvent,
   ConversationTurnReviewPreviewEvent,
+  Schema.Struct({
+    kind: Schema.Literal("conversation-turn-file-reviewed"),
+    path: CodeRelativePath,
+  }),
   OperationStateEvent,
   ContentEvent,
   TerminalOutputEvent,

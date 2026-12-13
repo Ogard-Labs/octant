@@ -418,6 +418,7 @@ function sessionOver(
           system: request.system,
           history: request.history,
           tools: request.tools,
+          ...(request.maxOutputTokens === undefined ? {} : { maxTokens: request.maxOutputTokens }),
         }),
       );
       return Buffer.byteLength(body, "utf8") <= endpoint.limits.requestBodyBytes;
@@ -432,6 +433,7 @@ function sessionOver(
           system: request.system,
           history: request.history,
           tools: request.tools,
+          ...(request.maxOutputTokens === undefined ? {} : { maxTokens: request.maxOutputTokens }),
         },
         signal: stream.signal,
         onEvent: stream.onEvent,

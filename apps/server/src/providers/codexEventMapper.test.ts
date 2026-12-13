@@ -15,7 +15,7 @@ import {
   type CodexEventContext,
   type CodexMappedMessage,
 } from "./codexEventMapper";
-import type { CodexServerMessage } from "./codexProtocol";
+import { decodeCodexServerMessage, type CodexServerMessage } from "./codexProtocol";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000081");
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000082");
@@ -90,6 +90,74 @@ const commandItem = {
 };
 
 describe("mapCodexMessage", () => {
+  const asyncMessage = (extra: object) =>
+    decodeCodexServerMessage({
+      method: "item/completed",
+      params: {
+        threadId: "thread-1",
+        turnId: "turn-1",
+        completedAtMs: 20,
+        item: {
+          type: "agentMessage",
+          id: "ask",
+          text: "Which region?\n- West\n- East\n\nWhat day?",
+          ...extra,
+        },
+      },
+    });
+
+  it("offers an asynchronous message once and streams the next reply without waiting for input", () => {
+    const ctx = context();
+    const finished = asyncMessage({
+      delivery: "async",
+      questions: [
+        { title: "Which region?", options: ["West", "East"] },
+        { title: "What day?", options: null },
+      ],
+    });
+    expect(map(ctx, finished)).toMatchObject([
+      { kind: "event", event: { kind: "text-delta", sequence: 41 } },
+      {
+        kind: "event",
+        event: {
+          kind: "user-input-offer",
+          sequence: 42,
+          questions: [
+            { prompt: "Which region?", options: ["West", "East"] },
+            { prompt: "What day?", options: [] },
+          ],
+        },
+      },
+    ]);
+    expect(map(ctx, finished)).toEqual([{ kind: "ignored" }]);
+    expect(
+      map(
+        ctx,
+        notification("item/agentMessage/delta", {
+          threadId: "thread-1",
+          turnId: "turn-1",
+          itemId: "next",
+          delta: "Continuing.",
+        }),
+      ),
+    ).toMatchObject([{ event: { kind: "text-delta", text: "\n\nContinuing.", sequence: 43 } }]);
+    expect(ctx.requestIds.size).toBe(0);
+  });
+
+  it("never turns a password request, a malformed set, or a plain message into an ordinary reply form", () => {
+    for (const extra of [
+      { delivery: "async", questions: [{ title: "Enter your password", options: null }] },
+      { delivery: "async", questions: [{ title: "One?", options: [""] }] },
+      { delivery: "async", questions: [{ title: "One?", options: ["Yes", "Yes"] }] },
+      { delivery: "async", questions: null },
+      { delivery: null, questions: [{ title: "One?", options: null }] },
+    ]) {
+      expect(map(context(), asyncMessage(extra))).toMatchObject([
+        { event: { kind: "text-delta" } },
+      ]);
+    }
+  });
+
   it.each([
     {
       name: "agent text",

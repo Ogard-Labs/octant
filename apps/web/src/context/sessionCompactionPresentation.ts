@@ -204,6 +204,11 @@ function sentence(clause: string): string {
  * "5-hour limit 91%".
  */
 function causeClause(cause: ContextCompactionCause): string {
+  if (cause.kind === "prompt-cache") {
+    return cause.reason === "expiry"
+      ? "before estimated cache expiry"
+      : "before a later scheduled run";
+  }
   if (cause.kind === "window-fill") return `window ${String(cause.filledPercent)}% full`;
   if (cause.kind === "limit-near") {
     return `${providerLimitWindowLabel(cause.window)} ${String(cause.usedPercent)}%`;

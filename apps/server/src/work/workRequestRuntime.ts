@@ -966,6 +966,7 @@ function errorMessage(error: unknown): string {
 /** A questionnaire with Work's request text in every prompt, header and choice. */
 export function sanitizedQuestionnaire(questionnaire: Questionnaire): Questionnaire {
   return {
+    ...(questionnaire.personOnly === true ? { personOnly: true } : {}),
     ...(questionnaire.allowComment === undefined
       ? {}
       : { allowComment: questionnaire.allowComment }),

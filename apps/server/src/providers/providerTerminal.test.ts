@@ -354,6 +354,37 @@ describe("ACP agent terminal", () => {
     };
   }
 
+  it("keeps a separate Google account in the same assigned folder in the terminal, even at Full access", () => {
+    const google = acpInstance("antigravity");
+    const isolated = decodeProviderInstance({
+      ...google,
+      configuration: { ...google.configuration, authentication: "isolated-google" },
+    });
+    const { launch, managedHome } = resolveAcp(isolated, {
+      strict: false,
+      executionPolicy: "full-access",
+      hostEnvironment: {
+        ...HOST,
+        GEMINI_API_KEY: "personal",
+        GEMINI_HOME: "/personal",
+        GOOGLE_APPLICATION_CREDENTIALS: "personal",
+      },
+    });
+    if (launch.status !== "resolved") throw new Error("expected a launch");
+    const home = launch.environment.HOME;
+    if (!home) throw new Error("expected an account home");
+    expect(home).not.toBe(managedHome);
+    expect(home.startsWith(join(managedHome, "google-"))).toBe(true);
+    expect(launch.environment).toMatchObject({
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: join(home, ".gemini"),
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+    });
+    expect(launch.environment.GEMINI_API_KEY).toBeUndefined();
+    expect(launch.environment.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
+  });
+
   it("opens Google Antigravity's own CLI with the environment its ACP driver builds for a launch", () => {
     const { launch, managedHome } = resolveAcp(acpInstance("antigravity"));
     expect(launch).toMatchObject({

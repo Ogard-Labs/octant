@@ -57,7 +57,7 @@ export function wizardProviderDescription(type: ProviderCreateProviderType): str
     case "codex":
       return "OpenAI's coding agent. Octant runs your installed codex CLI with its own sign-in.";
     case "opencode":
-      return "The open-source coding agent. Octant runs your installed opencode CLI.";
+      return "Use a local OpenCode installation or connect to your own server.";
     case "pi":
       return "The Pi coding agent over RPC. Octant runs your installed pi CLI with its own sign-in.";
     case "oh-my-pi":
@@ -115,6 +115,24 @@ export function wizardSignInChoices(
   type: ProviderCreateProviderType,
   credentialStore: string,
 ): ReadonlyArray<WizardSignInChoice> {
+  if (type === "opencode")
+    return [
+      {
+        id: "provider-owned",
+        label: "OpenCode login",
+        detail:
+          "Use the installed CLI. Install or update Octant’s copy under Providers and Models. Sign in with opencode auth login.",
+        needsKey: false,
+      },
+      {
+        id: "external",
+        label: "External server",
+        detail:
+          "OpenCode 2.4.1+ must use the same Project path. This server receives your prompts and files. Work and Code only, outside Strict and Plan.",
+        needsKey: true,
+        keyLabel: "Server password",
+      },
+    ];
   if (type === "claude") {
     return [
       {
@@ -160,7 +178,10 @@ export function wizardSignInChoices(
           : {
               id: posture,
               label: profile.postureLabels?.[posture] ?? "Provider CLI login",
-              detail: `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
+              detail:
+                posture === "isolated-google"
+                  ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
+                  : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
               needsKey: false,
             },
     );

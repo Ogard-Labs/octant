@@ -10,6 +10,7 @@ import type {
   ProjectId,
   ProviderAuthenticationAttempt,
   ProviderMention,
+  ProviderModel,
   ProviderModelId,
   ProviderModelOptionValues,
   ProviderNativeSetup,
@@ -19,10 +20,13 @@ import type {
   ProviderSessionId,
   ProviderToolDefinition,
   ShieldDecision,
+  TurnUsage,
   WorkThreadId,
   ProviderToolAnswer,
   ProviderTurnInput,
   ProviderFileReviewRead,
+  ProviderFileReviewSnapshot,
+  ProviderFileReviewDecision,
 } from "@octant/contracts";
 import type { Effect, Scope, Stream } from "effect";
 import type { Readable, Writable } from "node:stream";
@@ -36,6 +40,8 @@ export type {
   ProviderToolDefinition,
   ProviderTurnInput,
   ProviderFileReviewRead,
+  ProviderFileReviewSnapshot,
+  ProviderFileReviewDecision,
 } from "@octant/contracts";
 export { ProviderOutputStopReason } from "@octant/contracts";
 
@@ -181,6 +187,8 @@ export interface ProviderOwnChannels {
 }
 
 export interface ProviderSessionStart {
+  /** The person opted into the runtime's extra prediction request for this turn. */
+  readonly nativePromptPrediction?: true;
   readonly sessionId: ProviderSessionId;
   readonly modelId: ProviderModelId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -400,6 +408,8 @@ export interface ProviderSessionHandle {
 }
 
 export interface ProviderSessionResume {
+  /** Restated on resume, since enabling this can consume account usage. */
+  readonly nativePromptPrediction?: true;
   /** Current host admission for a short-lived read; never persisted in the cursor. */
   readonly current?: () => boolean;
   /**
@@ -682,11 +692,31 @@ export type ProviderNativeSessionCarry =
   | { readonly status: "carried"; readonly discard: () => Effect.Effect<void> }
   | { readonly status: "refused" };
 
+/** Identity for access to an existing live session. Never open or resume a session for this port. */
+type ProviderFileReviewSession = {
+  readonly acquire: ProviderAcquireInput;
+  readonly resume: ProviderSessionResume;
+};
+export interface ProviderFileReview {
+  /** A cheap availability hint for a live checkpoint. The read rechecks the lease. */
+  readonly available?: (cursor: ProviderResumeCursor) => boolean;
+  readonly read: (
+    input: Parameters<NonNullable<ProviderConnection["readFileReview"]>>[0] &
+      ProviderFileReviewSession,
+  ) => Effect.Effect<ProviderFileReviewRead, ProviderFailure>;
+  readonly decide: (
+    input: Parameters<NonNullable<ProviderConnection["decideFileReview"]>>[0] &
+      ProviderFileReviewSession,
+  ) => Effect.Effect<ProviderFileReviewDecision, ProviderFailure>;
+}
+
 export interface ProviderDriver {
   /** Starting a thread from the runtime's own sessions; absent, a driver offers none. */
   readonly nativeSessions?: ProviderNativeSessions;
   /** A verified read adapter exists; acquiring still checks the exact runtime version. */
   readonly fileReviewReads?: true;
+  /** Read or decide a provider-owned edit on the already-running session only. */
+  readonly fileReview?: ProviderFileReview;
   readonly cloudSessions?: CloudSessionDriver;
   /**
    * Provider-owned conversations must resume; host-owned APIs receive planned
@@ -724,6 +754,16 @@ export interface ProviderDriver {
   readonly probe: (
     input: ProviderProbeInput,
   ) => Effect.Effect<ProviderProbeResult, ProviderFailure, Scope.Scope>;
+  /** Non-executing model discovery in a host-authorized folder. Never part of the account catalogue. */
+  readonly listProjectModels?: (input: {
+    readonly instanceId: ProviderInstanceId;
+    readonly projectRoot: string;
+    readonly nativeSetup: ProviderNativeSetup;
+    /** The same thread or draft policy that allowed this Project configuration. */
+    readonly strict?: boolean;
+    /** Present only when the host is admitting a selected model, never on picker reads. */
+    readonly verifyModelId?: ProviderModelId;
+  }) => Effect.Effect<ReadonlyArray<ProviderModel>, ProviderFailure>;
   /**
    * The provider's own skills and plugins available for a thread in one
    * folder, for the composer's `@` menu. `nativeSetup` is what the thread's
@@ -748,6 +788,8 @@ export interface ProviderDriver {
   readonly acquire: (
     input: ProviderAcquireInput,
   ) => Effect.Effect<ProviderConnection, ProviderFailure, Scope.Scope>;
+  /** A rewind preview can promise a copy only on the kept turn's recorded model. */
+  readonly forkRequiresSameModel?: true;
   /**
    * Copies a session this driver opened into a new one that ends at a turn's
    * native anchor (as its `completed` event reported it), for a fork or a
@@ -782,6 +824,9 @@ export interface ProviderSessionForkRequest {
   /** The source session, as its turn's `provider-session-ready` recorded it. */
   readonly source: ProviderResumeCursor;
   readonly anchor: string;
+  /** Host-verified linked checkout for an authorized Code fork, never a rewind.
+   * Recheck before copying, retargeting or returning a session. */
+  readonly worktree?: { readonly sourceRoot: string; readonly current: () => boolean };
   readonly projectRoot: string;
   readonly mode: "work" | "code";
   readonly modelId: ProviderModelId;
@@ -807,6 +852,16 @@ export interface ProviderConnection {
     readonly signal?: AbortSignal;
     readonly current: () => boolean;
   }) => Effect.Effect<ProviderFileReviewRead, ProviderFailure>;
+  /** One pending provider edit. The host verified the displayed revision and user authority. */
+  readonly decideFileReview?: (input: {
+    readonly sessionId: ProviderSessionId;
+    readonly path: string;
+    readonly scopeId: string;
+    readonly decision: "approve" | "revert";
+    readonly expected: ProviderFileReviewSnapshot;
+    readonly signal: AbortSignal;
+    readonly current: () => boolean;
+  }) => Effect.Effect<ProviderFileReviewDecision, ProviderFailure>;
   /** A transport may cancel one app tool while its session remains alive. */
   readonly toolRequestSignal?: (input: {
     readonly sessionId: ProviderSessionId;
@@ -836,6 +891,12 @@ export interface ProviderConnection {
     input: ProviderSessionResume,
   ) => Effect.Effect<ProviderSessionHandle, ProviderFailure>;
   readonly send: (input: ProviderTurnInput) => Effect.Effect<void, ProviderFailure>;
+  /** Read once after success in rank order. Never send another conversation turn. */
+  readonly predictNextMessage?: (
+    sessionId: ProviderSessionId,
+    signal: AbortSignal,
+    onUsage?: (usage?: TurnUsage) => void,
+  ) => Promise<string | ReadonlyArray<string> | undefined>;
   /**
    * Delivers a note to the current turn without starting another turn. The
    * note is person-authored unless `source` says it is a finished subagent's

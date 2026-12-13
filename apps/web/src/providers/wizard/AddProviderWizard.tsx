@@ -1,14 +1,17 @@
+import { Schema } from "effect";
+import { OpenCodeServerUrl } from "@octant/contracts/providers";
 import {
   acpAgentConfigurationKind,
   isAcpAgentKind,
   type ClaudeAccountAccent,
   type ProviderInstance,
 } from "@octant/contracts";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { Check } from "../../ui/icons";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
 import { normalizeClaudeGatewayBaseUrl } from "@octant/domain";
@@ -88,6 +91,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [accent, setAccent] = useState<ClaudeAccountAccent | "">("");
   const [gatewayAddress, setGatewayAddress] = useState("");
+  const [serverUrl, setServerUrl] = useState("");
   const [googleCloudProject, setGoogleCloudProject] = useState("");
   const [googleCloudLocation, setGoogleCloudLocation] = useState("");
   const [problem, setProblem] = useState<string | undefined>(undefined);
@@ -124,6 +128,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const detected = detectedBinaryPath(type, props.instances, props.discoverySnapshot);
   const binary = binaryEdit ?? detected ?? "";
   const hasAccount = type === "claude" || type === "codex";
+  const external = type === "opencode" && choice?.id === "external";
   const gateway = type === "claude" && choice?.id === "gateway";
   const agentPlatform = isAcpAgentKind(type) && choice?.id === "agent-platform";
   // A Claude profile may be added from a browser without its key or token;
@@ -138,6 +143,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const validate = (target: WizardStep): string | undefined => {
     if (target === "provider" && selectedCard?.unavailable !== undefined) {
       return selectedCard.unavailable;
+    }
+    if (target === "sign-in" && external && !Schema.is(OpenCodeServerUrl)(serverUrl.trim())) {
+      return "Enter the server URL without a path or sign-in details. Use HTTPS unless the server is on this computer.";
     }
     if (target === "sign-in" && gateway) {
       if (gatewayAddress.trim() === "") return "Enter the gateway's address.";
@@ -156,13 +164,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
     }
     if (target === "sign-in" && choice?.needsKey === true && !claudeKeyLater) {
       if (!props.credentialManagementAvailable) {
+        if (external) return "Use the Octant desktop app to store the server password.";
         return `${providerName} needs an API key, and this browser cannot store one. Choose another sign-in or add it in the Octant desktop app.`;
       }
       if (
-        (isAcpAgentKind(type) || type === "claude") &&
+        (isAcpAgentKind(type) || type === "claude" || external) &&
         (credentialInput.current?.value.trim() ?? "") === ""
       ) {
-        return `${choice.label} is required.`;
+        return `${choice.keyLabel ?? choice.label} is required.`;
       }
     }
     return undefined;
@@ -199,17 +208,26 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       nameInput.current?.focus();
       return;
     }
-    if (binary.trim() === "") {
+    if (!external && binary.trim() === "") {
       setAdvancedOpen(true);
       setBinaryEdit(binaryEdit ?? "");
-      setProblem(`${providerName} binary is required. Enter its path under Advanced.`);
+      setProblem(
+        type === "opencode"
+          ? "Enter the OpenCode binary path under Advanced or install Octant’s copy under OpenCode in Providers and Models."
+          : `${providerName} binary is required. Enter its path under Advanced.`,
+      );
       return;
     }
     setProblem(undefined);
     knownIds.current = new Set(props.instances.map((instance) => String(instance.id)));
     const authentication = wizardAuthentication(type, choice?.id ?? "");
     let operation: Promise<boolean>;
-    if (type === "opencode" || type === "pi" || type === "oh-my-pi") {
+    if (external) {
+      operation = props.onCreate("opencode", trimmedName, "", undefined, {
+        serverUrl: serverUrl.trim(),
+        credential: transientCredential(credentialInput.current),
+      });
+    } else if (type === "opencode" || type === "pi" || type === "oh-my-pi") {
       operation = props.onCreate(type, trimmedName, binary);
     } else if (type === "codex") {
       operation = props.onCreate(type, trimmedName, binary, ...(accent === "" ? [] : [accent]));
@@ -274,6 +292,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             !knownIds.current.has(String(instance.id)) && instance.displayName === createdName,
         );
 
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (body.current !== null) body.current.scrollTop = 0;
+  }, [step]);
+  const observed = created === undefined ? undefined : props.observedByInstance.get(created.id);
+  const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider";
   const afterCreate = step === "connect" || step === "done";
   return (
@@ -285,7 +309,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       open
     >
       <header className="add-provider-wizard__head">
-        <h2 id="add-provider-wizard-title">Add provider account</h2>
+        <div className="add-provider-wizard__title">
+          <h2 id="add-provider-wizard-title">Add provider account</h2>
+          <span className="add-provider-wizard__hint" aria-live="polite">
+            Step {stepIndex + 1} of {WIZARD_STEPS.length}
+          </span>
+        </div>
         <ol aria-label="Steps" className="add-provider-wizard__steps">
           {WIZARD_STEPS.map((candidate, index) => (
             <li
@@ -293,13 +322,13 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               data-state={index < stepIndex ? "done" : candidate === step ? "current" : "todo"}
               key={candidate}
             >
-              <span aria-hidden="true">{index + 1}</span>
+              <span aria-hidden="true">{index < stepIndex ? <Check size={12} /> : index + 1}</span>
               {WIZARD_STEP_LABELS[candidate]}
             </li>
           ))}
         </ol>
       </header>
-      <div className="add-provider-wizard__body">
+      <div className="add-provider-wizard__body" ref={body}>
         <section hidden={!onCard}>
           <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
           <OctantRadioGroup
@@ -344,10 +373,13 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           </OctantRadioGroup>
         </section>
         <section hidden={step !== "sign-in"}>
-          <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
+          {type === "opencode" ? null : (
+            <p className="add-provider-wizard__lead">How should {providerName} sign in?</p>
+          )}
           <OctantRadioGroup
             aria-label="Sign-in"
             className="add-provider-wizard__cards"
+            data-methods={type === "opencode" ? "compact" : undefined}
             onValueChange={(next) => {
               const candidate = choices.find((item) => item.id === next);
               if (candidate === undefined) return;
@@ -369,12 +401,44 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                 value={candidate.id}
               >
                 <span className="add-provider-wizard__card-text">
-                  <span className="add-provider-wizard__card-name">{candidate.label}</span>
-                  <span className="add-provider-wizard__card-detail">{candidate.detail}</span>
+                  <span className="add-provider-wizard__card-name">
+                    {type === "opencode" && choice?.id === candidate.id ? (
+                      <Check aria-hidden="true" size={16} />
+                    ) : null}
+                    {candidate.label}
+                  </span>
+                  {type === "opencode" ? null : (
+                    <span className="add-provider-wizard__card-detail">{candidate.detail}</span>
+                  )}
                 </span>
               </OctantRadioGroupItem>
             ))}
           </OctantRadioGroup>
+          {type === "opencode" ? (
+            <p className="add-provider-wizard__hint">{choice?.detail}</p>
+          ) : null}
+          {external ? (
+            <label key="external-origin" className="add-provider-wizard__field">
+              <span>OpenCode server URL</span>
+              <OctantInput
+                aria-label="OpenCode server URL"
+                inputMode="url"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="https://agent.example.com"
+                value={serverUrl}
+                onChange={(event) => {
+                  setServerUrl(event.currentTarget.value);
+                  setProblem(undefined);
+                  if (credentialInput.current !== null) credentialInput.current.value = "";
+                }}
+              />
+              <span className="add-provider-wizard__hint">
+                Use HTTPS, or HTTP on this computer only.
+              </span>
+            </label>
+          ) : null}
           {gateway ? (
             <div className="add-provider-wizard__field">
               <ClaudeGatewayAddressField
@@ -429,17 +493,27 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           ) : null}
           {/* Mounted for every step so a typed key survives Back and Next; it
               is read from the field only when the account is created. */}
-          <label className="add-provider-wizard__field" hidden={choice?.needsKey !== true}>
+          <label
+            key="provider-credential"
+            className="add-provider-wizard__field"
+            hidden={choice?.needsKey !== true}
+          >
             <span>{choice?.keyLabel ?? choice?.label ?? "API key"}</span>
             <OctantInput
               aria-label={choice?.keyLabel ?? choice?.label ?? "API key"}
               autoComplete="new-password"
+              onChange={() => setProblem(undefined)}
               disabled={!props.credentialManagementAvailable}
               ref={credentialInput}
               spellCheck={false}
               type="password"
             />
           </label>
+          {external && props.credentialManagementAvailable ? (
+            <p className="add-provider-wizard__hint">
+              Octant signs in as <code>opencode</code> and saves the password in {store}.
+            </p>
+          ) : null}
           {claudeKeyLater ? (
             <p className="add-provider-wizard__hint">
               This browser cannot save keys, so the account is added without one. Then, on that
@@ -449,8 +523,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             </p>
           ) : choice?.needsKey === true && !props.credentialManagementAvailable ? (
             <p className="add-provider-wizard__hint">
-              This browser cannot store API keys. Add the account in the Octant desktop app, or
-              choose another sign-in.
+              {external
+                ? "Use the Octant desktop app to store the server password."
+                : "This browser cannot store API keys. Add the account in the Octant desktop app, or choose another sign-in."}
             </p>
           ) : null}
         </section>
@@ -481,73 +556,74 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               </span>
             </div>
           ) : null}
-          <OctantButton
-            aria-expanded={advancedOpen}
-            className="add-provider-wizard__advanced"
-            onClick={() => setAdvancedOpen((open) => !open)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Advanced
-          </OctantButton>
-          {advancedOpen ? (
-            <div className="add-provider-wizard__advanced-body">
-              <div className="add-provider-wizard__field">
-                <span>{providerName} binary</span>
-                {binaryEdit === undefined && detected !== undefined ? (
-                  <div className="add-provider-wizard__binary">
-                    <code>{detected}</code>
-                    <OctantButton
-                      onClick={() => {
-                        setBinaryEdit(detected);
-                        queueMicrotask(() => binaryInput.current?.focus());
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Change…
-                    </OctantButton>
+          {external ? (
+            <p className="add-provider-wizard__hint">Server · {serverUrl}</p>
+          ) : (
+            <>
+              <OctantButton
+                aria-expanded={advancedOpen}
+                className="add-provider-wizard__advanced"
+                onClick={() => setAdvancedOpen((open) => !open)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Advanced
+              </OctantButton>
+              {advancedOpen ? (
+                <div className="add-provider-wizard__advanced-body">
+                  <div className="add-provider-wizard__field">
+                    <span>{providerName} binary</span>
+                    {binaryEdit === undefined && detected !== undefined ? (
+                      <div className="add-provider-wizard__binary">
+                        <code>{detected}</code>
+                        <OctantButton
+                          onClick={() => {
+                            setBinaryEdit(detected);
+                            queueMicrotask(() => binaryInput.current?.focus());
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Change…
+                        </OctantButton>
+                      </div>
+                    ) : (
+                      <OctantInput
+                        aria-label={`${providerName} binary`}
+                        onChange={(event) => setBinaryEdit(event.currentTarget.value)}
+                        placeholder="/absolute/path/to/binary"
+                        ref={binaryInput}
+                        value={binary}
+                      />
+                    )}
                   </div>
-                ) : (
-                  <OctantInput
-                    aria-label={`${providerName} binary`}
-                    onChange={(event) => setBinaryEdit(event.currentTarget.value)}
-                    placeholder="/absolute/path/to/binary"
-                    ref={binaryInput}
-                    value={binary}
-                  />
-                )}
-              </div>
-              {hasAccount ? (
-                <div className="add-provider-wizard__field">
-                  <span>Account directory</span>
-                  <OctantInput
-                    aria-label="Account directory"
-                    readOnly
-                    value="Assigned by Octant when the account is added"
-                  />
+                  {hasAccount ? (
+                    <div className="add-provider-wizard__field">
+                      <span>Account directory</span>
+                      <OctantInput
+                        aria-label="Account directory"
+                        readOnly
+                        value="Assigned by Octant when the account is added"
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
-          ) : null}
+            </>
+          )}
         </section>
         {step === "connect" ? (
           <WizardConnectStep
             instance={created}
-            observed={created === undefined ? undefined : props.observedByInstance.get(created.id)}
-            onProbe={props.onProbe}
-            probing={created !== undefined && props.probingIds.has(created.id)}
+            observed={observed}
+            probing={probing}
             providerName={providerName}
           />
         ) : null}
         {step === "done" ? (
-          <WizardDoneStep
-            instance={created}
-            observed={created === undefined ? undefined : props.observedByInstance.get(created.id)}
-            providerName={providerName}
-          />
+          <WizardDoneStep instance={created} observed={observed} providerName={providerName} />
         ) : null}
       </div>
       <div aria-live="polite" className="add-provider-wizard__problem">
@@ -574,7 +650,27 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             Back
           </OctantButton>
         )}
-        {step === "details" ? (
+        {step === "connect" && (probing || observed?.readiness !== "ready") ? (
+          <>
+            <OctantButton
+              onClick={next}
+              disabled={probing || !created}
+              type="button"
+              variant="ghost"
+            >
+              Skip for now
+            </OctantButton>
+            <OctantButton
+              disabled={probing || !created}
+              onClick={() => {
+                if (created) void props.onProbe(created.id);
+              }}
+              type="button"
+            >
+              {probing ? "Checking…" : "Check connection"}
+            </OctantButton>
+          </>
+        ) : step === "details" ? (
           <OctantButton disabled={props.busy || creating} onClick={create} type="button">
             {creating ? "Adding…" : `Add ${providerName}`}
           </OctantButton>

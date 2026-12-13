@@ -960,6 +960,13 @@ folder, and the link destinations such as a gist or a sharehtml.org page), each
 behind the same approval card, and the export is journaled with the Canvas. A
 window in another mode is offered none, as it cannot open the Canvas.
 
+A [thread snapshot](canvas-public-links.md#thread-snapshots) is a private
+document owned by its source thread. The host resolves the current binding
+or verified checkout as for a hand-off document. Chat keeps its current
+Project or the unfiled scope. The document has no source manifest or execution
+authority. The person can review and edit the private copy before approving
+a public export.
+
 A public link carries the same blocks without host, Project, thread, or
 source identity; its rules are in [Canvas public links](canvas-public-links.md).
 A share carries every block kind and field a Canvas holds except source ids

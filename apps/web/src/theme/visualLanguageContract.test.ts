@@ -2533,7 +2533,7 @@ describe("shared recipes against the global stylesheets", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
     const recipe = /(?:^|\n)\.octant-card \{([^}]*)\}/.exec(components)?.[1] ?? "";
-    expect(recipe).toMatch(/background:\s*var\(--octant-float-glass\);/);
+    expect(recipe).toMatch(/background:\s*var\(--octant-card-surface\);/);
     expect(recipe).toMatch(/outline:\s*1px solid var\(--oct-hairline\);/);
     expect(recipe).toMatch(/outline-offset:\s*-1px;/);
     expect(recipe).toMatch(/border:\s*0;/);

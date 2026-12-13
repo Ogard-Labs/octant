@@ -92,7 +92,8 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
         return response({ error: "Queue target is invalid." }, 400, origin);
       }
       try {
-        return response(await deps.service.read(windowId, scope), 200, origin);
+        const result = await deps.service.read(windowId, scope);
+        return response(visibleQueue(request, result), 200, origin);
       } catch {
         return response({ error: "Queue could not be read." }, 503, origin);
       }
@@ -112,7 +113,15 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     }
     // The claim that the person typed a message is believed only from the
     // person's own window or paired device; from any other caller it is dropped.
-    if (!boundPrincipalIsThePerson(request)) decoded = withoutTypedClaim(decoded);
+    if (!boundPrincipalIsThePerson(request)) {
+      if ("questionId" in decoded)
+        return response(
+          { error: "Only the person can answer or dismiss this question." },
+          403,
+          origin,
+        );
+      decoded = withoutTypedClaim(decoded);
+    }
     let outcome: ThreadMessageQueueResult;
     try {
       outcome = await deps.service.execute(windowId, decoded);
@@ -139,8 +148,23 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
         // What a sent message closes never decides whether it was sent.
       }
     }
-    return response(outcome, 200, origin);
+    return response(visibleQueue(request, outcome), 200, origin);
   };
+}
+
+/** Other readers can see the ordinary transcript without a reply control. */
+function visibleQueue(
+  request: Request,
+  result: ThreadMessageQueueResult | ThreadMessageQueueReadResult,
+) {
+  if (
+    result.status === "refused" ||
+    result.snapshot.question === undefined ||
+    boundPrincipalIsThePerson(request)
+  )
+    return result;
+  const { question: _question, ...snapshot } = result.snapshot;
+  return { ...result, snapshot };
 }
 
 /**

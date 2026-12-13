@@ -51,6 +51,7 @@ interface ObservationPort {
     input: Parameters<GitObservationPort["readTreeChanges"]>[0],
     signal?: AbortSignal,
   ) => Promise<GitTreeChangesResult>;
+  readCapturedFile?: GitObservationPort["readCapturedFile"];
   readTreeDiff?: (
     input: Parameters<GitObservationPort["readTreeDiff"]>[0],
     signal?: AbortSignal,
@@ -154,6 +155,21 @@ export interface GitCommitCheck {
 }
 
 export class GitService {
+  readCapturedFile(
+    input: Parameters<GitObservationPort["readCapturedFile"]>[0],
+    signal?: AbortSignal,
+  ) {
+    return this.#observation.readCapturedFile?.(input, signal);
+  }
+
+  reverseCapturedFile(
+    checkoutId: string,
+    input: Parameters<GitMutationPort["applyHunks"]>[0],
+    signal?: AbortSignal,
+  ) {
+    return this.#serialized(checkoutId, async () => this.#mutation.applyHunks?.(input, signal));
+  }
+
   get supportsCapturedDiff(): boolean {
     return (
       this.#observation.readTreeChanges !== undefined &&

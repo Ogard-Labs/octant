@@ -12,9 +12,11 @@ export async function compactAcpConversation(
   client: Pick<AcpClientPort, "prompt" | "notify" | "onNotification" | "onRequest">,
   sessionId: string,
   signal: AbortSignal,
+  before?: { readonly used: number; readonly size: number },
 ): Promise<ProviderSessionCompaction> {
   if (signal.aborted) return uncertain();
   let receipt: string | undefined;
+  let tokensAfter: number | undefined;
   let completed = false;
   let invalid = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -25,6 +27,25 @@ export async function compactAcpConversation(
       return;
     }
     const update = message.params.update;
+    // Antigravity has no compaction tool id. The isolated command must
+    // actually reduce this session's occupied window at the same capacity.
+    // Ignore prose, but reject tools, model changes and ambiguous counters.
+    if (before !== undefined) {
+      if (update.sessionUpdate === "agent_message_chunk") return;
+      if (
+        update.sessionUpdate !== "usage_update" ||
+        typeof update.used !== "number" ||
+        !Number.isSafeInteger(update.used) ||
+        update.used <= 0 ||
+        update.used > before.size ||
+        update.size !== before.size
+      ) {
+        invalid = true;
+        return;
+      }
+      tokensAfter = update.used;
+      return;
+    }
     // Usage is observed by the driver's ordinary usage reader. No text or
     // end_turn can stand in for this command's correlated native receipt.
     if (update.sessionUpdate === "usage_update" || update.sessionUpdate === "config_option_update")
@@ -89,13 +110,13 @@ export async function compactAcpConversation(
       ]);
       return uncertain();
     }
-    return !signal.aborted &&
-      !invalid &&
-      receipt !== undefined &&
-      completed &&
-      response.stopReason === "end_turn"
-      ? { kind: "compacted" }
-      : uncertain();
+    if (signal.aborted || invalid || response.stopReason !== "end_turn") return uncertain();
+    if (before !== undefined) {
+      return tokensAfter !== undefined && tokensAfter < before.used
+        ? { kind: "compacted", tokensBefore: before.used, tokensAfter }
+        : uncertain();
+    }
+    return receipt !== undefined && completed ? { kind: "compacted" } : uncertain();
   } catch {
     return uncertain();
   } finally {

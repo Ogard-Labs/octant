@@ -29,20 +29,12 @@
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
 }
 
-/* The one in-page card: a card that sits in the page, not a float, wears
-   the shared card surface, edge and corner (Home's tiles, a notice, the
-   merge confirmation, OctantCard, a frozen thread's move card). No shadow, no
-   coloured rail, no tinted ring and no filled badge: those made each card a
-   different object from the next one (a 2% wash on Home, a 12px corner on a
-   pull request, a tinted icon dot on a notice). A feature sheet lays a card
-   out but never repaints it. The Environment card, which stands over the
-   thread, wears this look too (dock.css), with no float shadow or frost.
-   Floats (menus, popovers, dialogs, tooltips) keep the float recipe below. A card in the page
-   is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
-   2026-12-03), so the card draws no blur of its own. The cards that ask above
-   the composer have this look by their own locked rule, not this one. */
+/* In-page cards have a small opaque lift above the workspace. The
+   inspector shares the workspace itself and decisions have their own step. */
 .octant-card {
-  background: var(--octant-float-glass);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
+  background: var(--octant-card-surface);
   border: 0;
   border-radius: var(--oct-radius-lg);
   box-shadow: none;
@@ -52,19 +44,6 @@
 
 html[data-octant-increased-contrast="true"] .octant-card {
   outline-color: var(--octant-border-strong);
-}
-
-/* Reduced transparency and increased contrast take the dense float fill, as
-   the floats below do. */
-html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .octant-card {
-  background: var(--octant-float);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .octant-card {
-    background: var(--octant-float);
-  }
 }
 
 /* Compact chip. */
@@ -250,7 +229,6 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
@@ -275,7 +253,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
@@ -305,7 +282,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,

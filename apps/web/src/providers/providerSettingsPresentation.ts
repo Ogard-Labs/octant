@@ -273,11 +273,13 @@ export function providerRefusalCopy(
     return {
       reason: `${label} authentication is required.`,
       nextStep:
-        signIn === "api-key"
-          ? "Check the API key, then check the connection again."
-          : signIn === "agent-platform"
-            ? "Check the project and location and run gcloud auth application-default login."
-            : `Sign in to ${label} with its provider-owned login, then check the connection again.`,
+        signIn === "isolated-google"
+          ? "Run this account's sign-in command from its settings, then check the connection again."
+          : signIn === "api-key"
+            ? "Check the API key, then check the connection again."
+            : signIn === "agent-platform"
+              ? "Check the project and location and run gcloud auth application-default login."
+              : `Sign in to ${label} with its provider-owned login, then check the connection again.`,
     };
   }
   if (reason === "sign-in-not-offered") {
@@ -523,6 +525,8 @@ export function isDetectedLocally(
 }
 
 export function providerBinaryPath(instance: ProviderInstance): string | undefined {
+  if (instance.driverKind === "opencode" && instance.configuration.serverUrl !== undefined)
+    return undefined;
   return "binaryPath" in instance.configuration ? instance.configuration.binaryPath : undefined;
 }
 

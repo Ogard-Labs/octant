@@ -62,6 +62,9 @@ export const ThreadFollowUpSuggestions = Schema.Struct({
   suggestedBy: FollowUpSuggestedBy,
   followUps: NativeHarnessFollowUpSet,
   nextMessage: Schema.optional(FollowUpNextMessage),
+  nextMessageAlternatives: Schema.optional(
+    Schema.Array(FollowUpNextMessage).check(Schema.isMaxLength(2)),
+  ),
   activatedFollowUpIds: Schema.Array(NativeHarnessFollowUpId).check(
     Schema.isMaxLength(MAX_NATIVE_HARNESS_FOLLOW_UPS),
   ),
@@ -81,6 +84,9 @@ export const ThreadFollowUpsSuggested = Schema.Struct({
   suggestedBy: FollowUpSuggestedBy,
   followUps: NativeHarnessFollowUpSet,
   nextMessage: Schema.optional(FollowUpNextMessage),
+  nextMessageAlternatives: Schema.optional(
+    Schema.Array(FollowUpNextMessage).check(Schema.isMaxLength(2)),
+  ),
 });
 export type ThreadFollowUpsSuggested = typeof ThreadFollowUpsSuggested.Type;
 

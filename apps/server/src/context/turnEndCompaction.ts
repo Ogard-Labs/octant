@@ -8,9 +8,11 @@ import type {
   WindowId,
 } from "@octant/contracts";
 import {
+  IDLE_COMPACTION_MIN_TOKENS,
   decideLimitCompaction,
   decideWindowFillCompaction,
 } from "@octant/domain/context-compaction";
+import { compactedSince, type PromptCache } from "./promptCache";
 import { automaticCompactionId } from "./automaticCompaction";
 import type { SessionCompactionService } from "./sessionCompaction";
 
@@ -41,6 +43,7 @@ export interface TurnEndCompactionOptions {
   ) => boolean;
   /** Read on every turn's end, so a change in Settings applies to the next one. */
   readonly rules: () => TurnEndRules;
+  readonly nextRun?: (subject: ContextSubjectRef) => number | undefined;
   /** The account windows the instance last reported; a stored reading, no request. */
   readonly accountWindows: (
     providerInstanceId: ProviderInstanceId,
@@ -79,6 +82,7 @@ export class TurnEndCompactions {
   turnEnded(input: {
     readonly subject: ContextSubjectRef;
     readonly turnKey: string;
+    readonly cache?: PromptCache | undefined;
     readonly windowId?: WindowId | undefined;
   }): void {
     const schedule = this.#options.schedule ?? ((run, delayMs) => void setTimeout(run, delayMs));
@@ -98,6 +102,7 @@ export class TurnEndCompactions {
   #attempt(input: {
     readonly subject: ContextSubjectRef;
     readonly turnKey: string;
+    readonly cache?: PromptCache | undefined;
     readonly windowId?: WindowId | undefined;
   }): "started" | "skipped" | "turn-running" {
     const fill = this.#options.compactions.windowFill(input.subject);
@@ -125,7 +130,11 @@ export class TurnEndCompactions {
    * period finds the compaction already made; a fill crossing by the turn.
    */
   #decide(
-    input: { readonly subject: ContextSubjectRef; readonly turnKey: string },
+    input: {
+      readonly subject: ContextSubjectRef;
+      readonly turnKey: string;
+      readonly cache?: PromptCache | undefined;
+    },
     fill: NonNullable<ReturnType<SessionCompactionService["windowFill"]>>,
     rules: TurnEndRules,
   ): { readonly cause: ContextCompactionCause; readonly key: string } | undefined {
@@ -145,17 +154,37 @@ export class TurnEndCompactions {
         return { cause: limit.cause, key };
       }
     }
-    const previousAttempt = leftByLastRule(
-      this.#options.latestCompaction(input.subject),
-      fill.contextWindow,
-    );
+    const latest = this.#options.latestCompaction(input.subject);
+    const previousAttempt = leftByLastRule(latest, fill.contextWindow);
     const cause = decideWindowFillCompaction({
       thresholdPercent: fill.keeper === "octant" ? rules.octant : rules.runtime,
       tokens: fill.tokens,
       contextWindow: fill.contextWindow,
       ...(previousAttempt === undefined ? {} : { previousAttempt }),
     });
-    return cause === undefined ? undefined : { cause, key: `rule:window-fill:${input.turnKey}` };
+    if (cause !== undefined) return { cause, key: `rule:window-fill:${input.turnKey}` };
+    const { cache } = input;
+    if (
+      cache === undefined ||
+      fill.keeper !== "runtime" ||
+      fill.tokens < IDLE_COMPACTION_MIN_TOKENS ||
+      fill.providerInstanceId !== cache.providerInstanceId
+    )
+      return undefined;
+    const endedAt = Date.parse(input.turnKey);
+    const expiry = endedAt + cache.minutes * 60_000;
+    if (
+      !Number.isFinite(expiry) ||
+      (this.#options.clock ?? Date.now)() >= expiry ||
+      compactedSince(latest, endedAt)
+    )
+      return undefined;
+    const next = this.#options.nextRun?.(input.subject);
+    if (next === undefined || next < expiry) return undefined;
+    return {
+      cause: { kind: "prompt-cache", reason: "schedule", minutes: cache.minutes },
+      key: `rule:idle:${input.turnKey}`,
+    };
   }
 }
 

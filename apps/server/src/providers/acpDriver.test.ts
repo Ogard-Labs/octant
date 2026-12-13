@@ -108,9 +108,13 @@ class FakeClient implements AcpClientPort {
   }>;
 
   constructor(readonly profile: AcpProviderProfile) {
-    // Only a profile that runs nothing but its listed commands lists any here.
+    // Vibe advertises /compact after opening the session.
     this.availableCommands =
-      profile.listedCommandsOnly === true ? ["compact", "status", "usage", "help"] : [];
+      profile.listedCommandsOnly === true
+        ? ["compact", "status", "usage", "help"]
+        : profile.kind === "mistral-vibe" && profile.compactionVersions?.includes("3.2.0")
+          ? ["compact"]
+          : [];
     this.configOptions = [
       {
         type: "select",
@@ -154,7 +158,12 @@ class FakeClient implements AcpClientPort {
   }
 
   emitCommands(sourceSessionId: string) {
-    if (this.profile.listedCommandsOnly !== true) return;
+    if (
+      this.profile.listedCommandsOnly !== true &&
+      this.profile.kind !== "mistral-vibe" &&
+      this.profile.kind !== "antigravity"
+    )
+      return;
     this.emit({
       kind: "notification",
       method: "session/update",
@@ -315,10 +324,501 @@ function fixture(
     starts,
     credentialResolver,
     active: () => active,
+    processPort,
     peakActive: () => peakActive,
     released: () => released,
   };
 }
+
+describe("Google Antigravity session controls", () => {
+  const agy = acpProviderProfiles.antigravity;
+  const binding = { instanceId, sessionId, projectRoot, mode: "code" as const, modelId };
+  const source = { driverKind: "antigravity" as const, value: "session-1", binding };
+  const input = {
+    ...binding,
+    sessionId: decodeProviderSessionId("80000000-0000-4000-8000-000000000315"),
+    source,
+    anchor: "step-2",
+  };
+  function session(runtimeVersion = "1.5.30") {
+    const f = fixture(agy, { runtimeVersion, nativeResume: true });
+    Object.assign(f.connection.initialized.agentCapabilities.sessionCapabilities, {
+      fork: {},
+      close: {},
+    });
+    const post = (id: string, update: Record<string, unknown> & { sessionUpdate: string }) =>
+      f.client.emit({
+        kind: "notification",
+        method: "session/update",
+        params: { sessionId: id, update },
+      });
+    return { ...f, post };
+  }
+  it("changes the model and applies its live thought level without starting a new conversation", async () => {
+    const { driver, client } = session();
+    const next = "agent-k2-thinking" as ProviderModelId;
+    client.configOptions[1]!.id = "thought_level";
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.capabilities).toMatchObject({
+      modelSwitch: "supported",
+      sessionRollback: "supported",
+    });
+    expect(probe.models[1]?.options).toMatchObject([
+      { id: "thought_level", values: ["off", "on"] },
+    ]);
+    client.setConfigOption.mockImplementation(async (_session, id, value) => {
+      client.configOptions.find((item) => item.id === id)!.currentValue = value;
+      return { configOptions: client.configOptions };
+    });
+    client.setConfigOption.mockClear();
+    const changed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          return yield* connection.resume({
+            sessionId,
+            resumeCursor: source,
+            modelId: next,
+            modelOptionValues: { thought_level: "off" },
+            executionPolicy: "approval-gated",
+          });
+        }),
+      ),
+    );
+    expect(client.resumeSession).toHaveBeenCalledWith(source.value, projectRoot);
+    expect(client.setConfigOption.mock.calls).toEqual([
+      [source.value, "model", next],
+      [source.value, "thought_level", "off"],
+    ]);
+    expect(changed.resumeCursor).toEqual({ ...source, binding: { ...binding, modelId: next } });
+  });
+
+  it.each([false, true])(
+    "verifies the fork point against the copied turns (copied too much %s)",
+    async (extra) => {
+      const { driver, client, post } = session();
+      client.loadSession.mockImplementation(async (id) => {
+        const content = (text: string) => ({ type: "text", text });
+        post(id, { sessionUpdate: "user_message_chunk", content: content("first") });
+        post(id, {
+          sessionUpdate: "agent_message_chunk",
+          messageId: input.anchor,
+          content: content("answer"),
+        });
+        if (id === source.value || extra) {
+          post(id, { sessionUpdate: "user_message_chunk", content: content("later") });
+          post(id, {
+            sessionUpdate: "agent_message_chunk",
+            messageId: "step-4",
+            content: content("later answer"),
+          });
+        }
+        return { sessionId: id, configOptions: client.configOptions };
+      });
+      vi.mocked(client.call).mockResolvedValue({ sessionId: "forked" });
+      if (driver.forkSession === undefined) throw new Error("Missing Antigravity fork port");
+      const result = await Effect.runPromise(driver.forkSession(input));
+      expect(result).toEqual(
+        extra
+          ? undefined
+          : {
+              driverKind: agy.kind,
+              value: "forked",
+              binding: { ...binding, sessionId: input.sessionId },
+            },
+      );
+      expect(client.call).toHaveBeenCalledWith("session/fork", {
+        sessionId: source.value,
+        cwd: projectRoot,
+        mcpServers: [],
+        _meta: { jetbrains: { air: { fork: { version: 1, messageId: input.anchor } } } },
+      });
+    },
+  );
+
+  it("does not send a fork point to earlier releases or a different folder", async () => {
+    for (const f of [session("1.5.27"), session()]) {
+      if (f.driver.forkSession === undefined) throw new Error("Missing Antigravity fork port");
+      const request =
+        f.connection.version === "1.5.27"
+          ? input
+          : {
+              ...input,
+              projectRoot: "/other",
+              worktree: { sourceRoot: projectRoot, current: () => true },
+            };
+      expect(await Effect.runPromise(f.driver.forkSession(request))).toBeUndefined();
+      expect(f.client.loadSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it("waits for native control discovery and tracks a goal command until its final answer", async () => {
+    const { driver, client, post } = session();
+    const commands = (id: string) =>
+      post(id, {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [{ name: "goal" }, { name: "compact" }],
+      });
+    client.newSession.mockImplementationOnce(async () => {
+      setTimeout(() => commands("probe"), 10);
+      return { sessionId: "probe", configOptions: client.configOptions };
+    });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.commands?.map((item) => item.name)).toEqual(["goal", "compact"]);
+    expect(probe.capabilities.sessionCompaction?.code).toBe("supported");
+    client.availableCommands = ["goal"];
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({
+            sessionId,
+            prompt: "/goal diagnose the test",
+            context: [{ kind: "instructions", text: "Project facts" }],
+            attachments: [],
+            tools: [],
+          });
+          return yield* Fiber.join(collected);
+        }),
+      ),
+    );
+    expect(client.prompt).toHaveBeenCalledWith(
+      "agent-session-1",
+      ["/goal diagnose the test", expect.stringContaining("Project facts")],
+      [],
+    );
+    expect(events.filter((event) => event.kind === "task-progress")).toMatchObject([
+      { status: "in-progress", summary: expect.stringContaining("/goal") },
+      { status: "completed", summary: expect.stringContaining("/goal") },
+    ]);
+  });
+
+  it.each([false, true])(
+    "compacts a warm session using the latest occupancy (late update %s)",
+    async (late) => {
+      const { driver, client, post, registry } = session();
+      const acquire = { instanceId, projectRoot, mode: "code" as const };
+      const start = { sessionId, modelId, executionPolicy: "approval-gated" as const };
+      client.prompt
+        .mockImplementationOnce(async (id) => {
+          post(id, {
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact" }],
+          });
+          post(id, { sessionUpdate: "usage_update", used: 1300, size: 10000 });
+          return { stopReason: "end_turn" };
+        })
+        .mockImplementationOnce(async (id) => {
+          post(id, { sessionUpdate: "usage_update", used: 900, size: 10000 });
+          return { stopReason: "end_turn" };
+        });
+      try {
+        const cursor = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              const opened = yield* connection.start(start);
+              const events = yield* connection.subscribe;
+              const terminal = yield* Effect.forkChild(
+                Effect.promise(() => collectTerminal(events)),
+              );
+              yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+              expect((yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
+              yield* connection.stop(sessionId);
+              return opened.resumeCursor;
+            }),
+          ),
+        );
+        if (!cursor) throw new Error("Missing resume cursor");
+        if (late)
+          post("agent-session-1", { sessionUpdate: "usage_update", used: 1400, size: 10000 });
+        post("unrelated", { sessionUpdate: "usage_update", used: 2000, size: 10000 });
+        const result = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const connection = yield* driver.acquire(acquire);
+              yield* connection.resume({ ...start, resumeCursor: cursor });
+              if (!connection.compact) throw new Error("Missing compaction");
+              return yield* connection.compact({ sessionId, compactionId: "host-operation" });
+            }),
+          ),
+        );
+        expect(client.resumeSession).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: "compacted",
+          tokensBefore: late ? 1400 : 1300,
+          tokensAfter: 900,
+        });
+        expect(client.prompt).toHaveBeenLastCalledWith("agent-session-1", "/compact");
+      } finally {
+        await registry.closeAll();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "compacts only after observing current context occupancy (baseline %s)",
+    async (baseline) => {
+      const { driver, client, post } = session();
+      client.newSession.mockImplementationOnce(async () => {
+        const id = "agent-session-1";
+        post(id, {
+          sessionUpdate: "available_commands_update",
+          availableCommands: [{ name: "compact" }],
+        });
+        if (baseline) post(id, { sessionUpdate: "usage_update", used: 1300, size: 10000 });
+        return { sessionId: id, configOptions: client.configOptions };
+      });
+      client.prompt.mockImplementationOnce(async (id) => {
+        post(id, { sessionUpdate: "usage_update", used: 900, size: 10000 });
+        return { stopReason: "end_turn" };
+      });
+      const result = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+            yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+            if (connection.compact === undefined)
+              throw new Error("Missing Antigravity compaction control");
+            return yield* connection.compact({ sessionId, compactionId: "host-operation" });
+          }),
+        ),
+      );
+      expect(result).toEqual(
+        baseline
+          ? { kind: "compacted", tokensBefore: 1300, tokensAfter: 900 }
+          : { kind: "refused", reason: "runtime-version-unsupported" },
+      );
+      expect(client.prompt).toHaveBeenCalledTimes(baseline ? 1 : 0);
+    },
+  );
+
+  it("sends video bytes only to Gemini with embedded context and keeps the other native inputs", async () => {
+    const { driver, client, connection } = session();
+    const gemini = "gemini-3.5-flash" as ProviderModelId;
+    client.configOptions[0]!.options[0]!.value = gemini;
+    Object.assign(connection.initialized.agentCapabilities.promptCapabilities, { audio: true });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.models[0]?.inputModalities).toEqual([
+      "text",
+      "image",
+      "audio",
+      "document",
+      "video",
+    ]);
+    expect(probe.models[1]?.inputModalities).not.toContain("video");
+    const movie = {
+      attachmentId: "mov",
+      displayName: "clip.mp4",
+      mediaType: "video/mp4",
+      bytes: new Uint8Array([65, 66, 67]),
+    };
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const sessionConnection = yield* driver.acquire({
+            instanceId,
+            projectRoot,
+            mode: "code",
+          });
+          yield* sessionConnection.start({
+            sessionId,
+            modelId: gemini,
+            executionPolicy: "approval-gated",
+          });
+          yield* sessionConnection.send({
+            sessionId,
+            prompt: "describe",
+            attachments: [movie],
+            tools: [],
+          });
+        }),
+      ),
+    );
+    expect(client.prompt).toHaveBeenCalledWith(expect.any(String), "describe", [
+      {
+        type: "resource",
+        resource: { uri: "attachment:mov/clip.mp4", mimeType: "video/mp4", blob: "QUJD" },
+      },
+    ]);
+    Object.assign(connection.initialized.agentCapabilities.promptCapabilities, {
+      embeddedContext: false,
+    });
+    const without = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(without.models[0]?.inputModalities).not.toContain("video");
+  });
+
+  it("shows native subagent batches, excludes MCP imitations and preserves the final answer anchor", async () => {
+    const { driver, client, post } = session();
+    client.prompt.mockImplementationOnce(async (id) => {
+      for (const external of [true, false]) {
+        const toolCallId = external ? "external" : "local";
+        post(id, {
+          sessionUpdate: "tool_call",
+          toolCallId,
+          title: "Running invoke_subagent",
+          kind: "other",
+          _meta: { is_mcp_tool_call: external },
+          rawInput: {
+            Subagents: [
+              { Role: "Reviewer", Prompt: "Check the tests" },
+              { Role: "Writer", Prompt: "Review docs" },
+            ],
+          },
+        });
+        post(id, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+      }
+      post(id, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: input.anchor,
+        content: { type: "text", text: "done" },
+      });
+      return { stopReason: "end_turn" };
+    });
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "check", attachments: [], tools: [] });
+          return yield* Fiber.join(collected);
+        }),
+      ),
+    );
+    expect(events.filter((event) => event.kind === "child-agent-activity")).toMatchObject([
+      { status: "running", task: expect.stringContaining("Reviewer") },
+      { status: "completed" },
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: "completed", nativeAnchor: input.anchor });
+  });
+});
+
+describe("Vibe native model changes", () => {
+  const next = "agent-k2-thinking" as ProviderModelId;
+  const cursor: ProviderResumeCursor = {
+    driverKind: "mistral-vibe",
+    value: "saved-vibe",
+    binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
+  };
+
+  it("uses each model's thinking levels without changing the probe session's model", async () => {
+    const { driver, client } = fixture(vibe, { runtimeVersion: "3.2.0" });
+    const choices = client.configOptions.find((option) => option.id === "model")!.options;
+    Object.assign(choices[0]!, { _meta: { thinking_levels: [] } });
+    Object.assign(choices[1]!, { _meta: { thinking_levels: ["low", "high"] } });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.capabilities.modelSwitch).toBe("supported");
+    expect(probe.models).toMatchObject([
+      { id: modelId, reasoning: "unavailable", options: [] },
+      { id: next, options: [{ id: "thinking", values: ["low", "high"] }] },
+    ]);
+    expect(client.setConfigOption).not.toHaveBeenCalled();
+  });
+
+  it("returns a new binding for the same native session and restores it on a cold load", async () => {
+    const { driver, client } = fixture(vibe, { runtimeVersion: "3.2.0" });
+    const cold = fixture(vibe, { runtimeVersion: "3.2.0" });
+    for (const agent of [client, cold.client]) {
+      agent.setConfigOption.mockImplementation(async (_session, id, value) => {
+        const option = agent.configOptions.find((candidate) => candidate.id === id)!;
+        option.currentValue = value;
+        return { configOptions: agent.configOptions };
+      });
+    }
+    const changed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          return yield* connection.resume({
+            sessionId,
+            resumeCursor: cursor,
+            modelId: next,
+            modelOptionValues: { thinking: "off" },
+            executionPolicy: "approval-gated",
+          });
+        }),
+      ),
+    );
+    expect(client.loadSession).toHaveBeenCalledWith(cursor.value, projectRoot);
+    expect(client.newSession).not.toHaveBeenCalled();
+    expect(client.setConfigOption.mock.calls).toEqual([
+      [cursor.value, "model", next],
+      [cursor.value, "mode", "ask"],
+      [cursor.value, "thinking", "off"],
+    ]);
+    expect(changed.resumeCursor).toEqual({
+      ...cursor,
+      binding: { ...cursor.binding, modelId: next },
+    });
+    expect(cursor.binding?.modelId).toBe(modelId);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* cold.driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.resume({
+            sessionId,
+            resumeCursor: changed.resumeCursor!,
+            executionPolicy: "approval-gated",
+          });
+        }),
+      ),
+    );
+    expect(cold.client.loadSession).toHaveBeenCalledWith(cursor.value, projectRoot);
+    expect(cold.client.setConfigOption).toHaveBeenCalledWith(cursor.value, "model", next);
+  });
+
+  it.each([
+    "older release",
+    "missing model",
+    "ignored model",
+    "lost model",
+    "lost on reload",
+    "ignored thinking",
+  ])("refuses a switch without confirmation (%s)", async (reason) => {
+    const { driver, client } = fixture(vibe, {
+      runtimeVersion: reason === "older release" ? "3.1.5" : "3.2.0",
+    });
+    if (reason === "missing model")
+      client.configOptions.find((option) => option.id === "model")!.options.pop();
+    if (reason === "older release") {
+      const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+      expect(probe.capabilities.modelSwitch).not.toBe("supported");
+    }
+    client.setConfigOption.mockImplementation(async (_session, id, value) => {
+      const model = client.configOptions.find((option) => option.id === "model")!;
+      if (id === "model" && reason !== "ignored model") model.currentValue = value;
+      if (id === "mode" && (reason === "lost model" || reason === "lost on reload"))
+        model.currentValue = modelId;
+      return { configOptions: client.configOptions };
+    });
+    const exit = await Effect.runPromiseExit(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          return yield* connection.resume({
+            sessionId,
+            resumeCursor:
+              reason === "lost on reload"
+                ? { ...cursor, binding: { ...cursor.binding!, modelId: next } }
+                : cursor,
+            modelId: next,
+            ...(reason === "ignored thinking" ? { modelOptionValues: { thinking: "off" } } : {}),
+            executionPolicy: "approval-gated",
+          });
+        }),
+      ),
+    );
+    expect(Exit.isFailure(exit)).toBe(true);
+    if (reason === "older release" || reason === "missing model")
+      expect(client.setConfigOption).not.toHaveBeenCalled();
+    expect(client.prompt).not.toHaveBeenCalled();
+  });
+});
 
 async function withProcessPlatform<T>(
   platform: NodeJS.Platform,
@@ -349,23 +849,141 @@ async function collectTerminal(
   );
 }
 
-describe("requested ACP compaction capability", () => {
-  it("keeps production Vibe compaction unadvertised and omits the command port", async () => {
-    const f = fixture(vibe, { runtimeVersion: "3.0.3" });
-    const probed = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
-    expect(probed.capabilities.sessionCompaction).toEqual({
-      chat: "unsupported",
-      work: "unsupported",
-      code: "unsupported",
+describe("ACP prompt suggestions", () => {
+  const text = (value: string) => ({ type: "text", text: value });
+  const update = (client: FakeClient, suggestions: unknown, source = "agent-session-1") =>
+    client.emit({
+      kind: "notification",
+      method: "session/update",
+      params: {
+        sessionId: source,
+        update: { sessionUpdate: "prompt_suggestions_update", suggestions },
+      },
     });
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const connection = yield* f.driver.acquire({ instanceId, projectRoot, mode: "code" });
-          expect(connection.compact).toBeUndefined();
-        }),
-      ),
-    );
+
+  it.each(["ordered", "withdrawn", "cancelled"] as const)(
+    "takes a single list from the completed turn without sending a prompt (%s)",
+    async (scenario) => {
+      const { client, driver, starts } = fixture(vibe);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, mode: "code", projectRoot });
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              nativePromptPrediction: true,
+            });
+            expect(starts.at(-1)?.clientCapabilities).toMatchObject({ promptSuggestions: true });
+            // A loaded session can emit updates before the first user input.
+            update(client, [{ prompt: [text("old")] }]);
+            // Accepting a new prompt withdraws the previous list. It does
+            // not prevent the agent from offering another after the reply.
+            client.prompt.mockImplementationOnce(async () => {
+              update(client, []);
+              return { stopReason: "end_turn" };
+            });
+            const events = yield* connection.subscribe;
+            const terminal = yield* Effect.forkChild(Effect.promise(() => collectTerminal(events)));
+            yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+            expect((yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
+            const controller = new AbortController();
+            const read = connection.predictNextMessage;
+            if (!read) throw new Error("Missing prompt reader");
+            const answer = read(sessionId, controller.signal);
+            if (scenario === "ordered") {
+              update(client, []);
+              yield* Effect.promise(() => new Promise<void>((done) => setTimeout(done, 250)));
+            }
+            update(client, [{ prompt: [text("other session")] }], "child");
+            if (scenario === "cancelled") controller.abort();
+            update(client, [
+              { prompt: [text("Run "), text("tests")] },
+              {
+                prompt: [
+                  text("Read "),
+                  { type: "resource_link", uri: "file:///note", name: "note" },
+                ],
+              },
+              { prompt: [null] },
+              { prompt: [text("   ")] },
+              { prompt: [text("Explain")] },
+              { prompt: [text("Review")] },
+              { prompt: [text("Extra")] },
+            ]);
+            if (scenario === "withdrawn") update(client, []);
+            expect(yield* Effect.promise(() => answer)).toEqual(
+              scenario === "ordered" ? ["Run tests", "Explain", "Review"] : undefined,
+            );
+            expect(yield* Effect.promise(() => read(sessionId, controller.signal))).toBeUndefined();
+            expect(client.prompt).toHaveBeenCalledTimes(1);
+            yield* connection.stop(sessionId);
+          }),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    { executionPolicy: "approval-gated" },
+    { executionPolicy: "plan", nativePromptPrediction: true },
+    { executionPolicy: "approval-gated", nativePromptPrediction: true, singleUse: true },
+  ] as const)(
+    "does not negotiate predictions outside an opted-in interactive turn (%j)",
+    async (input) => {
+      const { driver, starts } = fixture(vibe);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, mode: "code", projectRoot });
+            yield* connection.start({ sessionId, modelId, ...input });
+            expect(starts.at(-1)?.clientCapabilities).not.toHaveProperty("promptSuggestions");
+            yield* connection.stop(sessionId);
+          }),
+        ),
+      );
+    },
+  );
+});
+
+describe("requested ACP compaction capability", () => {
+  it.each([
+    ["3.0.3", true, "unavailable"],
+    ["3.2.0", false, "unavailable"],
+    ["3.2.0", true, "supported"],
+    ["3.2.1", true, "supported"],
+  ] as const)(
+    "reports compaction on %s only with a matching command (%s)",
+    async (runtimeVersion, listed, support) => {
+      const f = fixture(vibe, { runtimeVersion });
+      if (!listed) f.client.availableCommands = [];
+      const probed = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+      expect(probed.capabilities.sessionCompaction).toEqual({
+        chat: support,
+        work: support,
+        code: support,
+      });
+      expect(probed.capabilities.sessionRollback).toBe("unsupported");
+    },
+  );
+  it("does not advertise compaction from a different scratch session", async () => {
+    const f = fixture(vibe, { runtimeVersion: "3.2.0" });
+    f.client.newSession.mockImplementationOnce(async () => {
+      f.client.emitCommands("other");
+      return { sessionId: "ours", configOptions: f.client.configOptions };
+    });
+    const probed = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(probed.capabilities.sessionCompaction?.code).toBe("unavailable");
+  });
+  it("requires load, fork and close before advertising native rollback", async () => {
+    const f = fixture(vibe, { runtimeVersion: "3.2.0" });
+    Object.assign(f.connection.initialized.agentCapabilities.sessionCapabilities, {
+      fork: {},
+      close: {},
+    });
+    const probed = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(probed.capabilities.sessionRollback).toBe("supported");
   });
   it.each(["3.0.3", "3.0.4"])(
     "on %s keeps structured compaction receipts out of ordinary turn events and emits one requested boundary",
@@ -683,19 +1301,108 @@ describe("supplementary file review capability", () => {
     expect(f.client.newSession).not.toHaveBeenCalled();
     expect(f.client.prompt).not.toHaveBeenCalled();
   });
-  it("leaves the production Vibe reader unadvertised before signed-in cold-resume evidence", async () => {
-    const f = fixture(vibe, { runtimeVersion: "3.0.3" });
-    expect(f.driver.fileReviewReads).toBeUndefined();
-    await Effect.runPromise(
+  it("borrows a warm checkpoint exclusively on the original root, model and permission level", async () => {
+    const { driver, client, registry } = fixture(vibe, { runtimeVersion: "3.2.0" });
+    const acquire = { instanceId, projectRoot, mode: "code" as const };
+    const executionPolicy = "approval-gated" as const;
+    const resumeCursor = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const connection = yield* f.driver.acquire({ instanceId, projectRoot, mode: "code" });
-          expect(connection.readFileReview).toBeUndefined();
+          const connection = yield* driver.acquire(acquire);
+          const opened = yield* connection.start({ sessionId, modelId, executionPolicy });
+          const events = yield* connection.subscribe;
+          const terminal = yield* Effect.forkChild(Effect.promise(() => collectTerminal(events)));
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          yield* Fiber.join(terminal);
+          yield* connection.stop(sessionId);
+          return opened.resumeCursor;
         }),
       ),
     );
+    const review = driver.fileReview;
+    if (!review || !resumeCursor) throw new Error("Missing checkpoint reader");
+    const args = {
+      acquire,
+      sessionId,
+      resume: { sessionId, modelId, executionPolicy, resumeCursor },
+      current: () => true,
+      path: "sample.txt",
+    };
+    const owner = { kind: "agent", turnId: 2 };
+    const path = projectRoot + "/sample.txt";
+    vi.mocked(client.call).mockImplementation(async (method) => {
+      if (method === "_review/state")
+        return {
+          files: [{ path, regions: [{ kind: "text", decision: "pending", owner, dependsOn: [] }] }],
+          scopes: [{ owner, files: [{ path }] }],
+        };
+      if (method === "_review/hunks") return { hunks: [] };
+      if (method === "_review/turnDiff")
+        return { status: "modified", baseline: "old", current: "new" };
+      if (method === "_review/baseline") return { content: "old" };
+      return {};
+    });
+    expect(
+      await Effect.runPromise(
+        review.read({ ...args, resume: { ...args.resume, executionPolicy: "full-access" } }),
+      ),
+    ).toMatchObject({ status: "refused" });
+    expect(
+      await Effect.runPromise(
+        review.read({ ...args, acquire: { ...acquire, projectRoot: "/other" } }),
+      ),
+    ).toMatchObject({ status: "refused" });
+    expect(client.call).not.toHaveBeenCalled();
+    expect(review.available?.(resumeCursor)).toBe(true);
+    const result = await Effect.runPromise(review.read(args));
+    if (result.status !== "ready") throw new Error(result.reason);
+    expect(result.decidable).toBe(true);
+    expect(
+      await Effect.runPromise(
+        review.decide({
+          ...args,
+          signal: new AbortController().signal,
+          scopeId: "native-turn:2",
+          expected: result.file,
+          decision: "approve",
+        }),
+      ),
+    ).toEqual({ status: "applied" });
+    expect(client.loadSession).not.toHaveBeenCalled();
+    await registry.closeAll();
+    expect(review.available?.(resumeCursor)).toBe(false);
+    expect(client.call).toHaveBeenLastCalledWith("_review/approve", {
+      sessionId: "agent-session-1",
+      target: { kind: "scopeFile", owner, path },
+    });
   });
-
+  it("never invents a checkpoint on a cold Vibe session", async () => {
+    const f = fixture(vibe, { runtimeVersion: "3.2.0" });
+    const review = f.driver.fileReview;
+    expect(review).toBeDefined();
+    if (!review) throw new Error("No native review");
+    const answer = await Effect.runPromise(
+      review.read({
+        sessionId,
+        path: "sample.txt",
+        current: () => true,
+        acquire: { instanceId, projectRoot, mode: "code" },
+        resume: {
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          resumeCursor: {
+            driverKind: "mistral-vibe",
+            value: "agent-session-1",
+            binding: { sessionId, modelId, instanceId, projectRoot, mode: "code" },
+          },
+        },
+      }),
+    );
+    expect(answer).toEqual({ status: "refused", reason: "cold-unavailable" });
+    expect(f.client.loadSession).not.toHaveBeenCalled();
+    expect(f.client.call).not.toHaveBeenCalled();
+  });
   it("allows a source-injected verified profile to refuse an absent session without native calls", async () => {
     const f = fixture({ ...vibe, fileReviewVersions: ["3.0.3"] }, { runtimeVersion: "3.0.3" });
     expect(f.driver.fileReviewReads).toBe(true);
@@ -4173,6 +4880,8 @@ it("never takes up a retained session opened under another reviewer or another o
     { first: { autoApprove: false }, second: { autoApprove: true }, mode: "auto-approve" },
     { first: { nativeSetup: own }, second: {}, mode: "ask" },
     { first: {}, second: { nativeSetup: own }, mode: "ask" },
+    { first: { nativePromptPrediction: true }, second: {}, mode: "ask" },
+    { first: {}, second: { nativePromptPrediction: true }, mode: "ask" },
   ] as const;
   for (const { first, second, mode } of cases) {
     const { driver, client, starts } = fixture(vibe, { runtimeVersion: "2.25.0" });
@@ -5247,6 +5956,231 @@ describe("an added ACP agent's model selection", () => {
     });
     expect(client.call).not.toHaveBeenCalledWith("session/set_model", expect.anything());
     expect(client.setConfigOption).not.toHaveBeenCalled();
+  });
+});
+
+describe("Vibe's native fork and rewind", () => {
+  const target = decodeProviderSessionId("80000000-0000-4000-8000-000000000315");
+  const binding = { instanceId, sessionId, projectRoot, mode: "code" as const, modelId };
+  const input = {
+    ...binding,
+    sessionId: target,
+    source: { driverKind: "mistral-vibe" as const, value: "agent-session-1", binding },
+    anchor: "assistant-1",
+  };
+  function setup(runtimeVersion = "3.2.0", advertised = true) {
+    const f = fixture(vibe, { runtimeVersion });
+    const fork = f.driver.forkSession;
+    if (fork === undefined) throw new Error("Missing Vibe fork port");
+    if (advertised) {
+      Object.assign(f.connection.initialized.agentCapabilities.sessionCapabilities, {
+        fork: {},
+        close: {},
+      });
+    }
+    const message = (id: string, role: "user" | "agent", messageId: string, text: string) =>
+      f.client.emit({
+        kind: "notification",
+        method: "session/update",
+        params: {
+          sessionId: id,
+          update: {
+            sessionUpdate: `${role}_message_chunk`,
+            messageId,
+            content: { type: "text", text },
+          },
+        },
+      });
+    const replay = (id: string, extra = false) => {
+      const copy = id === "child";
+      message(id, "user", copy ? "imported-0" : "user-1", "first");
+      message(id, "agent", copy ? "imported-1" : input.anchor, "answer");
+      if (!copy || extra) {
+        message(id, "user", "user-2", "later");
+        message(id, "agent", "assistant-2", "later response");
+      }
+      return { sessionId: id, configOptions: f.client.configOptions };
+    };
+    f.client.loadSession.mockImplementation(async (id) => replay(id));
+    vi.mocked(f.client.call).mockResolvedValue({ sessionId: "child" });
+    return { ...f, fork, message, replay };
+  }
+
+  it("binds a verified copy through the selected answer, even when the source is warm", async () => {
+    const f = setup();
+    f.client.prompt.mockImplementationOnce(async (id) => {
+      f.message(id, "agent", "intermediate", "checking");
+      f.message(id, "agent", input.anchor, "answer");
+      f.message("other", "agent", "wrong", "unrelated");
+      return { stopReason: "end_turn" };
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* f.driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "first", attachments: [], tools: [] });
+          expect((yield* Fiber.join(collected)).at(-1)).toMatchObject({
+            kind: "completed",
+            nativeAnchor: input.anchor,
+          });
+          expect(yield* f.fork(input)).toBeUndefined();
+          expect(f.client.loadSession).not.toHaveBeenCalled();
+          yield* connection.stop(sessionId);
+          expect(yield* f.fork(input)).toEqual({
+            driverKind: "mistral-vibe",
+            value: "child",
+            binding: { ...binding, sessionId: target },
+          });
+        }),
+      ),
+    );
+    expect(vi.mocked(f.client.call).mock.calls).toEqual([
+      [
+        "session/fork",
+        {
+          sessionId: input.source.value,
+          cwd: projectRoot,
+          mcpServers: [],
+          _meta: { messageId: "user-1" },
+        },
+      ],
+    ]);
+    expect(f.starts.at(-1)).toMatchObject({
+      root: projectRoot,
+      mode: input.mode,
+      executionPolicy: "plan",
+      purpose: "session",
+    });
+    expect(f.client.loadSession).toHaveBeenLastCalledWith("child", projectRoot);
+    expect(f.active()).toBe(0);
+    expect(f.client.notifications.size).toBe(0);
+  });
+
+  it("moves only a closed child to the authorized worktree and verifies a fresh replay", async () => {
+    const f = setup();
+    const destination = "/tmp/octant-worktree";
+    const move = vi.fn(() => {
+      expect(f.active()).toBe(0);
+      expect(f.client.closeSession).toHaveBeenCalledWith("child");
+      return Effect.succeed(true);
+    });
+    Object.assign(f.processPort, { relocateVibeSession: move });
+    const request = {
+      ...input,
+      projectRoot: destination,
+      worktree: { sourceRoot: projectRoot, current: () => true },
+    };
+    vi.mocked(f.client.call)
+      .mockResolvedValueOnce({ sessionId: "child" })
+      .mockResolvedValueOnce({
+        sessions: [
+          { sessionId: input.source.value, cwd: projectRoot },
+          { sessionId: "child", cwd: destination },
+        ],
+      });
+    expect(await Effect.runPromise(f.fork(request))).toMatchObject({
+      value: "child",
+      binding: { projectRoot: destination, sessionId: target },
+    });
+    expect(f.starts.map((start) => start.root)).toEqual([projectRoot, destination]);
+    expect(move).toHaveBeenCalledWith(
+      expect.objectContaining({
+        executionPolicy: "plan",
+        mode: "code",
+        root: destination,
+        readOnlyFolders: [projectRoot],
+        move: expect.objectContaining({
+          childSessionId: "child",
+          sourceSessionId: input.source.value,
+          sourceRoot: projectRoot,
+        }),
+      }),
+    );
+    expect(f.client.loadSession).toHaveBeenLastCalledWith("child", destination);
+    expect(f.active()).toBe(0);
+  });
+
+  it("requires a current worktree grant, a confirmed move, the saved folder and exact history", async () => {
+    const destination = "/tmp/octant-worktree";
+    for (const problem of [
+      "revoked",
+      "different-source",
+      "missing-runtime",
+      "move-failed",
+      "wrong-cwd",
+      "extra-turn",
+    ]) {
+      const f = setup();
+      const move = vi.fn(() => Effect.succeed(problem !== "move-failed"));
+      if (problem !== "missing-runtime")
+        Object.assign(f.processPort, { relocateVibeSession: move });
+      const request = {
+        ...input,
+        projectRoot: destination,
+        worktree: {
+          sourceRoot: problem === "different-source" ? "/another" : projectRoot,
+          current: () => problem !== "revoked",
+        },
+      };
+      vi.mocked(f.client.call)
+        .mockResolvedValueOnce({ sessionId: "child" })
+        .mockResolvedValueOnce({
+          sessions: [
+            { sessionId: "child", cwd: problem === "wrong-cwd" ? projectRoot : destination },
+          ],
+        });
+      f.client.loadSession.mockImplementation(async (id) =>
+        f.replay(id, problem === "extra-turn" && f.starts.length === 2),
+      );
+      expect(await Effect.runPromise(f.fork(request))).toBeUndefined();
+      if (["different-source", "revoked", "missing-runtime"].includes(problem)) {
+        expect(f.client.call).not.toHaveBeenCalled();
+        expect(move).not.toHaveBeenCalled();
+      }
+      expect(f.active()).toBe(0);
+    }
+  });
+
+  it("declines other profiles, mismatched bindings, older releases and absent advertisements", async () => {
+    expect(fixture(kimi).driver.forkSession).toBeUndefined();
+    const f = setup();
+    for (const mismatch of [
+      { instanceId: otherInstanceId },
+      { projectRoot: "/elsewhere" },
+      { mode: "work" as const },
+      { modelId: "changed" as ProviderModelId },
+      { source: { ...input.source, driverKind: "kimi-code" as const } },
+    ]) {
+      expect(await Effect.runPromise(f.fork({ ...input, ...mismatch }))).toBeUndefined();
+    }
+    expect(f.starts).toHaveLength(0);
+    for (const unsupported of [setup("3.1.0"), setup("3.2.0", false)]) {
+      expect(await Effect.runPromise(unsupported.fork(input))).toBeUndefined();
+      expect(unsupported.client.loadSession).not.toHaveBeenCalled();
+      expect(unsupported.active()).toBe(0);
+    }
+  });
+
+  it("rejects stale or ambiguous turns and never accepts the source or a copy with later turns", async () => {
+    const f = setup();
+    expect(await Effect.runPromise(f.fork({ ...input, anchor: "gone" }))).toBeUndefined();
+    f.client.loadSession.mockImplementationOnce(async (id) => {
+      const session = f.replay(id);
+      f.message(id, "agent", input.anchor, "duplicate");
+      return session;
+    });
+    expect(await Effect.runPromise(f.fork(input))).toBeUndefined();
+    expect(f.client.call).not.toHaveBeenCalled();
+    vi.mocked(f.client.call).mockResolvedValueOnce({ sessionId: input.source.value });
+    expect(await Effect.runPromise(f.fork(input))).toBeUndefined();
+    expect(f.client.closeSession).not.toHaveBeenCalledWith(input.source.value);
+    f.client.loadSession.mockImplementation(async (id) => f.replay(id, true));
+    expect(await Effect.runPromise(f.fork(input))).toBeUndefined();
+    expect(f.client.notifications.size).toBe(0);
+    expect(f.active()).toBe(0);
   });
 });
 

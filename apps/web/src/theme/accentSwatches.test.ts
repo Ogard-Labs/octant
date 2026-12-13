@@ -4,7 +4,7 @@ import {
   decodeThemeSemanticOverrides,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { resolveEffectiveTokens } from "@octant/theme";
+import { contrastRatio, hexToOklch, resolveEffectiveTokens } from "@octant/theme";
 import {
   ACCENT_SWATCHES,
   currentAccentSwatch,
@@ -14,6 +14,45 @@ import {
 } from "./accentSwatches";
 
 describe("accent swatches", () => {
+  it("keeps the chosen hue readable on active tools without recolouring status or data", () => {
+    for (const swatch of ACCENT_SWATCHES) {
+      if (swatch.id === "mono" || swatch.id === "theme") continue;
+      for (const [mode, selected] of [
+        ["dark", "#383838"],
+        ["light", "#e0e0e0"],
+      ] as const) {
+        const settings = { ...DEFAULT_THEME_SETTINGS, mode };
+        const preset = resolveEffectiveTokens(settings, false).tokens;
+        const { tokens } = resolveEffectiveTokens(
+          {
+            ...settings,
+            semanticOverrides: overridesForAccent([], swatch.id),
+          },
+          false,
+        );
+        const ink = tokens["accent-text"] ?? "";
+        const fill = hexToOklch(swatch[mode].fill);
+        const detail = hexToOklch(ink);
+        expect(contrastRatio(ink, selected), swatch.label).toBeGreaterThanOrEqual(4.5);
+        if (fill.c < 0.01) expect(detail.c).toBeLessThan(0.01);
+        else
+          expect(Math.abs(((detail.h - fill.h + 540) % 360) - 180), swatch.label).toBeLessThan(3);
+        for (const role of ["success-text", "warning-text", "danger-text", "palette-green"]) {
+          expect(tokens[role]).toBe(preset[role]);
+        }
+      }
+    }
+  });
+
+  it("keeps explicit detail ink when changing or resetting the fill", () => {
+    const overrides = decodeThemeSemanticOverrides([
+      { role: "accent-text", mode: "dark", color: "#f6d59c" },
+    ]);
+    const selected = overridesForAccent(overrides, "amber");
+    expect(selected).toContainEqual(overrides[0]);
+    expect(overridesForAccent(selected, "theme")).toEqual(overrides);
+  });
+
   it("paints every swatch in both modes without the theme dropping its ink", () => {
     for (const swatch of ACCENT_SWATCHES) {
       const settings = {
@@ -107,7 +146,7 @@ describe("accent swatches", () => {
       expect(upgradeLegacyAccent(custom)).toBe(custom);
       expect(currentAccentSwatch(withOverrides(custom))).toBe("custom");
       expect(upgradeLegacyAccent([])).toEqual([]);
-      expect(currentAccentSwatch(withOverrides([]))).toBe("blue");
+      expect(currentAccentSwatch(withOverrides([]))).toBe("theme");
     });
 
     it("leaves an old swatch alone when one of its roles is also set for a single mode", () => {

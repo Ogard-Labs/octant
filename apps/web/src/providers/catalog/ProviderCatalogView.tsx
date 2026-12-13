@@ -87,7 +87,7 @@ export interface ProviderCatalogViewProps {
   /** The outside drivers the host admits, which a provider may be added from. */
   readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing>;
   /**
-   * Installs a missing Claude Code or Codex on the host. Absent where this
+   * Installs a missing provider CLI on the host. Absent where this
    * window may not, so the step keeps only Look again.
    */
   readonly onInstallCli?: (
@@ -803,7 +803,7 @@ function CurrentStep(
           />
         );
       }
-      sentence = `${name} is not in the places Octant looks. Octant installs only Claude Code and Codex itself, so install this one from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
+      sentence = `${name} is not in the places Octant looks. Install it from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
       action = scan("Look again");
       secondary = openProviders;
       break;
@@ -973,7 +973,7 @@ function CurrentStep(
 }
 
 /**
- * Install for a missing Claude Code or Codex: what runs and where it comes
+ * Install for a missing provider CLI: what runs and where it comes
  * from, said before the click; Stop while it runs; and, once the host finds
  * it, the same Add that a found runtime gets, which switches it on.
  */

@@ -67,6 +67,8 @@ import {
 } from "@octant/provider-sdk/chat-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
+  APP_DECLINED,
+  appApprovalResult,
   codexAccountWindowStatus,
   mapCodexMessage,
   mapCodexReviewNote,
@@ -145,6 +147,7 @@ import {
   isUnmodeledThreadItem,
 } from "./codexProtocol";
 import { CodexRpcClientFailure } from "./codexRpcClient";
+import { codexPromptPrediction } from "./codexPromptPrediction";
 import { modelEvidenceFromObservedState } from "./providerContextFacts";
 import type {
   ProviderDriverRuntimeRegistry,
@@ -649,6 +652,10 @@ export interface CodexApprovalResponse {
 }
 
 export interface CodexClientPort {
+  predictNextMessage?(
+    source: { readonly threadId: string; readonly sourceTurnId: string },
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   accountRead(): Promise<CodexAccountReadResult>;
   /**
    * Whether Codex's own Windows sandbox is set up. Optional: a client without
@@ -784,6 +791,8 @@ export interface CodexDriverOptions {
 }
 
 interface SessionState {
+  readonly nativePromptPrediction: boolean;
+  predictionSourceTurn?: string;
   readonly sessionId: ProviderSessionId;
   readonly projectRoot: string;
   readonly modelId: string;
@@ -791,6 +800,7 @@ interface SessionState {
   readonly autoApprove: boolean | undefined;
   readonly fullAccessSandbox: boolean | undefined;
   readonly strict: boolean | undefined;
+  readonly allowsAppApprovals: boolean;
   /**
    * Whether a secret question Codex asks is shown to the person: a session
    * outside Strict, whose surface (a Code, Work or Chat thread, or a subagent
@@ -1926,6 +1936,7 @@ function makeCodexContextFacts(
 export function makeCodexClient(connection: CodexAppServerConnection): CodexClientPort {
   const { rpc } = connection;
   return {
+    predictNextMessage: (source, signal) => codexPromptPrediction(rpc, source, signal),
     accountRead: () =>
       rpc.request("account/read", { refreshToken: false }, decodeAccountReadResult),
     windowsSandboxReadiness: () =>
@@ -3755,6 +3766,22 @@ function makeConnection(
         return;
       }
       const state = stateForMessage(message, sessionsByThread, sessions);
+      // Connector access always needs a live decision by the person, including
+      // at Full access. Never transfer a child's request to a parent account.
+      if (
+        message.kind === "request" &&
+        message.method === "mcpServer/elicitation/request" &&
+        (!state?.allowsAppApprovals ||
+          state.terminal ||
+          state.context === undefined ||
+          state.reviewThreadId !== undefined ||
+          state.pendingQuestion !== undefined ||
+          state.activeTurnId !== message.params.turnId ||
+          state.threadId !== message.params.threadId)
+      ) {
+        refuseSubagentRequest(message.id, { kind: "approval", result: APP_DECLINED });
+        return;
+      }
       if (state === undefined) {
         observeSubagentThread(message);
         return;
@@ -3832,6 +3859,18 @@ function makeConnection(
         ) {
           recordReview(state, item.event, reviewTarget, reviewFindings);
           return;
+        }
+        if (
+          state.nativePromptPrediction &&
+          state.compaction === undefined &&
+          state.reviewThreadId === undefined &&
+          item.event.kind === "completed" &&
+          item.event.nativeAnchor !== undefined &&
+          message.kind === "notification" &&
+          message.method === "turn/completed" &&
+          message.params.turn.status === "completed"
+        ) {
+          state.predictionSourceTurn = item.event.nativeAnchor;
         }
         offer(item.event);
         if (isTerminal(item.event)) {
@@ -4004,12 +4043,14 @@ function makeConnection(
     };
     const register = (
       input: {
+        readonly nativePromptPrediction?: true;
         readonly sessionId: ProviderSessionId;
         readonly executionPolicy: ProviderExecutionPolicy;
         readonly autoApprove?: boolean;
         readonly fullAccessSandbox?: boolean;
         readonly strict?: boolean;
         readonly asksSecretQuestions?: true;
+        readonly nativeSetup?: ProviderNativeSetup;
       },
       thread: CodexThreadResult,
       modelId: string,
@@ -4032,6 +4073,10 @@ function makeConnection(
         turnOverrides,
       );
       const state: SessionState = {
+        nativePromptPrediction:
+          input.nativePromptPrediction === true &&
+          input.executionPolicy !== "plan" &&
+          isAtLeastRelease(version, [0, 165, 0]),
         sessionId: input.sessionId,
         projectRoot,
         modelId,
@@ -4039,6 +4084,10 @@ function makeConnection(
         autoApprove: input.autoApprove,
         fullAccessSandbox: input.fullAccessSandbox,
         strict: input.strict,
+        allowsAppApprovals:
+          input.strict === false &&
+          input.executionPolicy !== "plan" &&
+          input.nativeSetup?.toolServers === true,
         asksSecretQuestions:
           input.strict === false ||
           (input.strict === undefined && input.asksSecretQuestions === true),
@@ -4063,6 +4112,13 @@ function makeConnection(
     };
 
     return {
+      predictNextMessage: async (sessionId, signal) => {
+        const state = sessions.get(sessionId);
+        const sourceTurnId = state?.predictionSourceTurn;
+        if (state === undefined || sourceTurnId === undefined || signal.aborted) return;
+        delete state.predictionSourceTurn;
+        return client.predictNextMessage?.({ threadId: state.threadId, sourceTurnId }, signal);
+      },
       toolRequestSignal: ({ sessionId, requestId }) => {
         const state = sessions.get(sessionId);
         return state?.pendingTools.get(requestId)?.controller.signal ?? abortedToolSignal;
@@ -4663,7 +4719,9 @@ function makeConnection(
             return request(() =>
               client.respondApproval({
                 providerRequestId: pending.question.providerRequestId,
-                result: { answers },
+                result: pending.question.appApproval
+                  ? appApprovalResult(answers.app?.answers[0])
+                  : { answers },
               }),
             ).pipe(
               Effect.catch((providerFailure) =>

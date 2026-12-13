@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import {
   MAX_QUESTION_OPTIONS,
@@ -354,6 +355,7 @@ export interface ChatTurnRunnerInput {
   readonly attachments: ReadonlyArray<ProviderAttachmentInput>;
   /** What the session may load of the provider's own setup; absent keeps it all off. */
   readonly nativeSetup?: ProviderNativeSetup;
+  readonly prediction?: NativePromptPrediction | undefined;
   /** Strict for this launch, as the host resolved it; absent is Strict. */
   readonly strict?: boolean;
   readonly researchRoute: ResearchRouteDecision;
@@ -426,6 +428,7 @@ export interface ChatTurnRunnerInput {
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
   readonly onTurnCompleted?: (input: {
     readonly text: string;
+    readonly nativeNextMessages?: readonly string[] | undefined;
     readonly toolCalls: number;
     readonly turn: TurnEndSummary;
   }) => Promise<void>;
@@ -581,7 +584,11 @@ export class ChatTurnRunner {
       // includes starting the provider's session.
       let timing = startTurnMetrics(turnStartedAt);
       input.liveTurn?.begin(turnStartedAt);
-      yield* Effect.addFinalizer(() => Effect.sync(() => input.liveTurn?.end()));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() =>
+          input.liveTurn?.end(terminalOutcome === "completed" ? "completed" : "stopped"),
+        ),
+      );
       const endOfTurn = (stopReason: TurnStopReason) =>
         summarizeTurnEnd({
           metrics: timing,
@@ -597,12 +604,13 @@ export class ChatTurnRunner {
       let responseText = "";
       let parkedQuestionRequestId: string | undefined;
       const updatedAt = () => decodeTimestamp(clock());
-      const observeCompleted = () =>
+      const observeCompleted = (nativeNextMessages?: readonly string[]) =>
         input.onTurnCompleted === undefined
           ? Effect.void
           : Effect.promise(() =>
               input.onTurnCompleted!({
                 text: responseText,
+                nativeNextMessages,
                 toolCalls: answeredToolRequests.count,
                 turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
               }).catch(() => undefined),
@@ -1107,7 +1115,10 @@ export class ChatTurnRunner {
         Object.keys(input.thread.modelOptionValues).length > 0
           ? { modelOptionValues: input.thread.modelOptionValues }
           : {};
-      const nativeSetup = input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup };
+      const nativeSetup = {
+        ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
+        ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
+      };
       const startHandle = yield* (
         input.resumeCursor !== undefined
           ? connection.resume({
@@ -1957,11 +1968,18 @@ export class ChatTurnRunner {
                         }
                       : {}),
                   };
-                  yield* input.persistAttempt(currentAttempt);
                   if (event.stopReason === "max-tokens") outputLimited = true;
+                  const prediction = input.prediction;
+                  const nativeNextMessages =
+                    !outputLimited && prediction !== undefined
+                      ? yield* Effect.promise(() =>
+                          prediction.read(connection, input.attempt.providerSessionId),
+                        )
+                      : undefined;
+                  yield* input.persistAttempt(currentAttempt);
                   terminalOutcome = "completed";
                   providerEndedTurn = true;
-                  yield* observeCompleted();
+                  yield* observeCompleted(nativeNextMessages);
                   return;
                 }
                 if (event.kind === "interrupted") {

@@ -17,17 +17,18 @@ which stand on the ground itself, then one sheet that holds the central workspac
 A horizontal bottom panel is an optional sibling below
 the central workspace, on the same sheet. The central pane remains the thread, board, Project
 overview, or Project-level list. Nothing runs across the top of the window: each
-column's header is the sheet's top row, 32px, on the Mac window buttons' line
+column's header is the sheet's top row, 42px high
 ([Window frame](../../DESIGN.md#window-frame)). An unsplit conversation's header
 holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
 their own pane headers and lifecycle controls.
 
 Thread and tile headers, the side panel strip, the Environment title and the
-bottom toolbar share the 32px pane height. Browser has a
+bottom toolbar share the 42px pane height. Browser has a
 44px navigation row. Column dividers run from the sheet's top edge. A
 divider between two tools starts below their shared tab strip.
-A tile whose bar would hold only its More menu draws no bar only where the tool
+In a split, each tile keeps a short title and the focused tile has a heavier label and underline.
+A single tile whose bar would hold only its More menu draws no bar only where the tool
 offers the same entries on its own context menu (the Terminal's); there they
 stay on that menu and in the command palette. Any other tool keeps its bar for
 the menu (a turn's Review keeps its More review actions). A 28px ghost button with a 16px glyph is the default
@@ -99,7 +100,7 @@ the account menu.
 
 ## Content tabs
 
-Workspace content and dock tool tabs share a 32px row and centre line.
+Workspace content and dock tool tabs stand 32px tall inside a 42px row, with a 5px inset above and below.
 Tabs within a panel keep their 28px height, raised selected fill and 16px
 close (see DESIGN.md, Panel tabs). A Files tab with unsaved edits shows a dot
 and asks Save, Don't save or Cancel before it closes.
@@ -139,7 +140,7 @@ canvases and a Code thread's pull requests (one tab per pull request, opened fro
 the Environment's list) retain navigation references, and selecting one uses the ordinary
 host-authorized open command. Image creation is a pane-owned view that retains
 its draft while the user switches back to the conversation. The strip occupies
-the existing pane title row, the 32px header, rather than adding a second header.
+the existing pane title row, the 42px header, rather than adding a second header.
 
 ## Sidebar
 
@@ -863,7 +864,7 @@ below menus, popovers, tooltips and dialogs. It draws the composer's level, the 
 ([DESIGN.md: Depth](../../DESIGN.md#depth)): the card fill, the 16px corner and one
 hairline inside its edge, with no shadow and no frost; reduced transparency and
 increased contrast give it the dense fill, and increased contrast the strong edge.
-A 32px Environment title row keeps **Pin Environment to thread** and **Close
+A 42px Environment title row keeps **Pin Environment to thread** and **Close
 Environment** visible while the groups scroll. Its region is named Environment. The card stays open, pinned, until
 it is closed: by Close, by its button in the thread's header, or by Escape while
 focus is inside it (unless a menu inside handled the key first). Opening it moves no
@@ -1217,7 +1218,7 @@ after the +, which closes the sheet. A stored split stays for a wider window.
 The thread header opens Environment in the [right dock](#right-dock-and-bottom-panel).
 A 328px inspector floats over the focused thread or pins alongside the
 conversation from 729px of pane width. In the narrow sheet it is a tool tab.
-The pinned title spans the full 32px top row, with the name at the leading
+The pinned title spans the full 42px top row, with the name at the leading
 edge and keyboard-accessible Pin and Close controls at the end. Groups are
 separated by inset hairlines. Each uses a medium heading and 32px rows, with
 the icon, primary label and trailing value or action aligned to shared edges

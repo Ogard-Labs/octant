@@ -199,6 +199,7 @@ function ollamaTransport(
               system: request.system,
               history: request.history,
               tools: request.tools,
+              maxOutputTokens: request.maxOutputTokens,
               contextWindow: requestContextWindow(options, String(request.modelId)),
               signal: stream.signal,
               onEvent: stream.onEvent,
@@ -260,6 +261,7 @@ function requestFits(
     system: request.system,
     history: request.history,
     tools: request.tools,
+    maxOutputTokens: request.maxOutputTokens,
     contextWindow,
   };
   if (!ollamaChatInputFits(endpoint, input)) return false;

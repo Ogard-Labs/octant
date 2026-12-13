@@ -8,7 +8,15 @@ import {
   type AcpSessionLister,
 } from "./acpNativeSessions";
 import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
-import { readAcpFileReview } from "./acpFileReview";
+import { decideAcpFileReview, readAcpFileReview, type AcpFileReviewRead } from "./acpFileReview";
+import {
+  canForkAcpSource,
+  forkAcpSession,
+  acpForkAvailable,
+  acpMessageId,
+  verifyVibeWorktree,
+  acpCopyCursor,
+} from "./acpSessionFork";
 import { isAbsolute, resolve } from "node:path";
 import { providerCommandOf } from "@octant/domain";
 import { advertisedSlashCommands } from "./providerSlashCommands";
@@ -18,6 +26,7 @@ import {
   decodeProviderAuthenticationAttempt,
   decodeProviderFailure,
   decodeProviderModelId,
+  MAX_NATIVE_HARNESS_FOLLOW_UPS,
   decodeProviderProbeResult,
   acpAgentProfile,
   isAcpAgentKind,
@@ -46,8 +55,11 @@ import { attachedFileText } from "../attachments/attachedFiles";
 import type {
   ProviderConnection,
   ProviderDriver,
+  ProviderFileReview,
+  ProviderSessionResume,
   ProviderOwnChannels,
   ProviderSessionOwnership,
+  ProviderSessionForkRequest,
 } from "@octant/provider-sdk/driver";
 import { launchOwnChannels } from "./providerOwnChannels";
 import {
@@ -56,6 +68,7 @@ import {
   type AcpElicitation,
 } from "./acpElicitation";
 import { outputStopReason } from "./outputStopReason";
+import { readNextMessage } from "../followUps/followUpSuggestionParsing";
 import {
   acpReportedUsageState,
   beginAcpReportedTurn,
@@ -64,6 +77,7 @@ import {
   finishAcpUsageTurn,
   observeAcpUsage,
   observeAcpUsageUpdate,
+  observeAcpContext,
   observedAcpUsageTurn,
   type AcpReportedUsageState,
   type AcpUsageState,
@@ -105,6 +119,7 @@ import {
 import { createAcpManagedToolsBridge, type AcpManagedToolsBridge } from "./acpManagedTools";
 import {
   AcpFailure,
+  isAcpTextSuggestion,
   type AcpBrowserAuthenticationAttempt,
   type AcpConfigOptionsResult,
   type AcpMcpHttpServer,
@@ -242,11 +257,16 @@ interface AcpRetainedRuntime {
   readonly client: AcpClientPort;
   readonly managedTools: AcpManagedToolsLease | undefined;
   readonly appManagedTools: ProviderCapabilitySupport;
+  readonly promptSuggestions: boolean;
   /** The prompt blocks this process's `initialize` reply advertised beyond text. */
   readonly promptInputs: AcpPromptInputs;
   readonly version: string;
+  readonly forkable: boolean;
   readonly commands: Set<string>;
+  readonly commandsReady: Promise<void>;
+  readonly onCommands: () => void;
   readonly compatibility: string;
+  readonly reviewIdentity: string;
   readonly history: AcpEventContext["tools"];
   readonly close: () => Promise<void>;
   readonly idle: () => void;
@@ -254,8 +274,26 @@ interface AcpRetainedRuntime {
   readonly isClosed: () => boolean;
 }
 
+/** A session update replaces the whole list. A prompt containing an
+ * unrenderable part is skipped while the following choices keep their rank. */
+function promptSuggestions(raw: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(raw)) return [];
+  const candidates: readonly unknown[] = raw;
+  const choices = new Set<string>();
+  for (const candidate of candidates) {
+    if (!isAcpTextSuggestion(candidate)) continue;
+    const text = readNextMessage(candidate.prompt.map((part) => part.text).join(""));
+    if (text !== undefined) choices.add(text);
+    if (choices.size === MAX_NATIVE_HARNESS_FOLLOW_UPS) break;
+  }
+  return [...choices];
+}
+
 interface SessionState {
   readonly runtime: AcpRetainedRuntime;
+  suggestions?: ReadonlyArray<string>;
+  predictionRead?: boolean;
+  finishPrediction?: () => void;
   readonly activeSession: ProviderActiveSessionHandle | undefined;
   completed: boolean;
   readonly releaseOwnership: () => void;
@@ -279,6 +317,7 @@ interface SessionState {
   readonly appManagedTools: ProviderCapabilitySupport;
   managedTools: AcpManagedToolsLease | undefined;
   promptActive: boolean;
+  nativeAnchor?: string | undefined;
   /** The turn's prompts the agent has not answered: more than one once steered. */
   openPrompts: number;
   compacting: boolean;
@@ -296,6 +335,7 @@ interface AcpManagedToolsLease {
 }
 
 interface Factories {
+  promptSuggestionsObserved: boolean;
   readonly clientFactory: (connection: AcpAgentConnection) => AcpClientPort;
   readonly clock: () => string;
   readonly makeCorrelation: () => string;
@@ -308,7 +348,10 @@ interface Factories {
 }
 
 function hasVerifiedCompaction(profile: AcpProviderProfile): boolean {
-  return profile.kind === "mistral-vibe" && profile.compactionVersions?.includes("3.0.3") === true;
+  return (
+    (profile.kind === "mistral-vibe" || profile.kind === "antigravity") &&
+    (profile.compactionVersions?.length ?? 0) > 0
+  );
 }
 
 /**
@@ -320,12 +363,13 @@ function baseCapabilities(
   profile: AcpProviderProfile,
   appManagedTools: ProviderCapabilitySupport = "unsupported",
   version?: string,
+  compactListed = true,
 ) {
   const claims = (reviewed: ReadonlyArray<string> | undefined) =>
     acpReleaseClaim(reviewed, version) !== "absent";
   const compaction: ProviderCapabilitySupport = !hasVerifiedCompaction(profile)
     ? "unsupported"
-    : claims(profile.compactionVersions)
+    : compactListed && claims(profile.compactionVersions)
       ? "supported"
       : "unavailable";
   return {
@@ -508,13 +552,27 @@ function acceptedPromptInputs(initialized: AcpConnection["initialized"]): AcpPro
   };
 }
 
-function promptInputModalities(inputs: AcpPromptInputs): readonly ProviderInputModality[] {
+// ACP has no video block. Antigravity accepts a video resource for a
+// Gemini model only. Check the actual session as well as the saved probe.
+function takesEmbeddedVideo(
+  profile: AcpProviderProfile,
+  modelId: string,
+  inputs: AcpPromptInputs,
+): boolean {
+  return profile.kind === "antigravity" && inputs.embeddedContext && /^gemini[-.]/iu.test(modelId);
+}
+
+function promptInputModalities(
+  inputs: AcpPromptInputs,
+  video: boolean,
+): readonly ProviderInputModality[] {
   if (!inputs.image && !inputs.embeddedContext && !inputs.audio) return textOnlyInputModalities;
   return [
     "text",
     ...(inputs.image ? (["image"] as const) : []),
     ...(inputs.audio ? (["audio"] as const) : []),
     ...(inputs.embeddedContext ? (["document"] as const) : []),
+    ...(video ? (["video"] as const) : []),
   ];
 }
 
@@ -551,7 +609,7 @@ function acpPromptAttachment(
   // A PDF or office file goes as its bytes even when they decode as UTF-8:
   // its raw syntax is not its text, and the agent reads the format itself.
   const text =
-    modality === "document" && !attachment.mediaType.startsWith("text/")
+    modality === "video" || (modality === "document" && !attachment.mediaType.startsWith("text/"))
       ? undefined
       : attachedFileText(attachment.bytes);
   return {
@@ -578,10 +636,10 @@ function normalizeModels(
   // The config option and the session's model state are two ACP spellings of
   // the same list. Reading only the first reported an agent that speaks the
   // second as having nothing selectable, which left it unusable in every mode.
-  const selectable =
-    model !== undefined
-      ? model.options.map((item) => ({ value: item.value, name: item.name }))
-      : (models?.availableModels.map((item) => ({ value: item.modelId, name: item.name })) ?? []);
+  const selectable: AcpSessionConfigOption["options"] =
+    model?.options ??
+    models?.availableModels.map((item) => ({ value: item.modelId, name: item.name })) ??
+    [];
   if (selectable.length === 0) return [];
 
   const modelMeta = new Map(
@@ -606,7 +664,16 @@ function normalizeModels(
     // every one of its models as unable to reason.
     const declaredLevels =
       profile.sessionMetaReasoning?.levelsOf(modelMeta.get(item.value) ?? {}) ?? [];
-    const levels = reasoningValues.length > 0 ? reasoningValues : declaredLevels;
+    // Vibe's session-wide thinking selector describes only the active model.
+    // An explicitly empty per-model list means this model has no levels.
+    const advertised =
+      profile.kind === "mistral-vibe" ? item._meta?.["thinking_levels"] : undefined;
+    const perModel = Array.isArray(advertised)
+      ? advertised.flatMap((level) =>
+          typeof level === "string" && level.trim().length > 0 ? [level.trim()] : [],
+        )
+      : undefined;
+    const levels = perModel ?? (reasoningValues.length > 0 ? reasoningValues : declaredLevels);
     return {
       id: decodeProviderModelId(item.value),
       displayName: item.name,
@@ -614,12 +681,13 @@ function normalizeModels(
       source: "discovered" as const,
       verification: "verified" as const,
       reasoning:
-        reasoning !== undefined || declaredLevels.length > 0
+        (perModel === undefined && reasoning !== undefined) || levels.length > 0
           ? ("supported" as const)
           : ("unavailable" as const),
-      // ACP advertises prompt blocks for the agent, not per model, so every
-      // model it lists carries what the agent said it accepts.
-      inputModalities: promptInputModalities(promptInputs),
+      inputModalities: promptInputModalities(
+        promptInputs,
+        takesEmbeddedVideo(profile, item.value, promptInputs),
+      ),
       // The agent reasons, and that capability is reported above. A level is
       // declared only because the session applies it: the driver sets the
       // profile's reasoning option, or carries it in the session metadata, when
@@ -680,7 +748,10 @@ function resolveReasoningOption(
   const byProfileId = options.find((option) => option.id === profile.reasoningOptionId);
   if (byProfileId !== undefined) return byProfileId;
   return options.find(
-    (option) => option.category === "thought_level" || option.category === "thinking",
+    (option) =>
+      option.category === "thought_level" ||
+      option.category === "thinking" ||
+      (profile.kind === "antigravity" && option.id === "thinking"),
   );
 }
 
@@ -692,6 +763,7 @@ function normalizeProbe(
   options: ReadonlyArray<AcpSessionConfigOption>,
   sessionModels: AcpSessionModelState | undefined,
   observedAt: string,
+  compactListed: boolean,
   credentialStatus?: "stored",
   optionsByModel?: ReadonlyMap<string, ReadonlyArray<AcpSessionConfigOption>>,
 ): ProviderProbeResult {
@@ -708,8 +780,17 @@ function normalizeProbe(
       ? ("supported" as const)
       : ("unsupported" as const);
   const appManagedTools = negotiatedAppManagedTools(initialized, profile, version);
-  const capabilities = baseCapabilities(profile, appManagedTools, version);
+  const modelSwitch =
+    acpReleaseClaim(profile.modelSwitchVersions, version) !== "absent" &&
+    initialized.agentCapabilities.loadSession === true &&
+    options.some((option) => option.id === "model" && option.options.length > 0);
+  const rollback = acpForkAvailable(profile, version, initialized);
+  const capabilities = baseCapabilities(profile, appManagedTools, version, compactListed);
   const unverified = unverifiedFeatures(profile, version, initialized, capabilities);
+  if (modelSwitch && acpReleaseClaim(profile.modelSwitchVersions, version) === "unverified")
+    unverified.push("model switching");
+  if (rollback && acpReleaseClaim(profile.forkVersions, version) === "unverified")
+    unverified.push("fork and rewind");
   return decodeProviderProbeResult({
     instanceId,
     readiness: models.length === 0 ? "degraded" : "ready",
@@ -719,6 +800,10 @@ function normalizeProbe(
     models,
     capabilities: {
       ...capabilities,
+      ...(profile.forkVersions === undefined
+        ? {}
+        : { sessionRollback: rollback ? "supported" : "unsupported" }),
+      ...(modelSwitch ? { modelSwitch: "supported" as const } : {}),
       nativeAttachments:
         promptInputs.image || promptInputs.embeddedContext || promptInputs.audio
           ? "supported"
@@ -748,7 +833,7 @@ function unverifiedFeatures(
   version: string,
   initialized: AcpConnection["initialized"],
   capabilities: ReturnType<typeof baseCapabilities>,
-): ReadonlyArray<string> {
+): string[] {
   const unverified = (reviewed: ReadonlyArray<string> | undefined) =>
     acpReleaseClaim(reviewed, version) === "unverified";
   return [
@@ -794,7 +879,7 @@ function commandInventory(notification: AcpServerNotification): ReadonlyArray<st
     ) {
       return [];
     }
-    names.push(candidate.name);
+    names.push(candidate.name.replace(/^\//u, ""));
   }
   return names;
 }
@@ -887,13 +972,140 @@ function selectSignIn(
 }
 
 function hasVerifiedFileReview(profile: AcpProviderProfile): boolean {
-  return profile.kind === "mistral-vibe" && profile.fileReviewVersions?.includes("3.0.3") === true;
+  return profile.kind === "mistral-vibe" && (profile.fileReviewVersions?.length ?? 0) > 0;
+}
+
+// Checkpoint access cannot start a turn, attach tools or change settings.
+// Bind it to the original launch and its current host authority.
+function reviewIdentity(
+  options: AcpDriverOptions,
+  root: string,
+  extra: ReadonlyArray<string>,
+  mode: AcpSessionMode,
+  input: Pick<
+    ProviderSessionResume,
+    | "sessionId"
+    | "modelOptionValues"
+    | "executionPolicy"
+    | "fullAccessSandbox"
+    | "strict"
+    | "ownChannels"
+    | "autoApprove"
+    | "nativeSetup"
+  > & { readonly modelId?: string },
+) {
+  return JSON.stringify([
+    options.instanceId,
+    options.binaryPath,
+    options.managedHome,
+    options.authentication,
+    input.sessionId,
+    root,
+    extra,
+    mode,
+    input.modelId,
+    input.modelOptionValues ?? {},
+    input.executionPolicy,
+    input.executionPolicy === "full-access" && input.fullAccessSandbox === true,
+    input.strict !== false,
+    launchOwnChannels(input.strict !== false, input.ownChannels),
+    input.autoApprove === true,
+    input.nativeSetup ?? null,
+  ]);
+}
+
+function retainedFileReview(options: AcpDriverOptions): ProviderFileReview {
+  const { profile, instanceId, runtimeRegistry } = options;
+  const use = <T>(
+    input: Parameters<ProviderFileReview["read"]>[0],
+    run: (read: AcpFileReviewRead) => Promise<T>,
+  ) =>
+    Effect.tryPromise({
+      try: async () => {
+        const { acquire, resume } = input;
+        const cursor = resume.resumeCursor;
+        const binding = cursor.binding;
+        if (
+          acquire.instanceId !== instanceId ||
+          acquire.mode !== "code" ||
+          resume.sessionId !== input.sessionId ||
+          cursor.driverKind !== profile.kind ||
+          binding?.instanceId !== instanceId ||
+          binding.mode !== acquire.mode ||
+          binding.projectRoot !== acquire.projectRoot ||
+          binding.sessionId !== input.sessionId ||
+          binding.modelId !== resume.modelId ||
+          !input.current()
+        )
+          return { status: "refused", reason: "stale" } as const;
+        const identity = reviewIdentity(
+          options,
+          acquire.projectRoot,
+          acquire.extraFolders ?? [],
+          acquire.mode,
+          resume,
+        );
+        const key = JSON.stringify(["acp-native", profile.kind, cursor.value]);
+        const lease = await runtimeRegistry.takeNativeSessionRuntime<AcpRetainedRuntime>(
+          instanceId,
+          key,
+          (idle) =>
+            idle.reviewIdentity === identity &&
+            idle.source.sessionId === cursor.value &&
+            !idle.isClosed(),
+        );
+        if (!lease) return { status: "refused", reason: "cold-unavailable" } as const;
+        const runtime = lease.value;
+        try {
+          if (acpReleaseClaim(profile.fileReviewVersions, runtime.version) === "absent")
+            return { status: "refused", reason: "unsupported" } as const;
+          return await run({
+            sourceSessionId: cursor.value,
+            root: acquire.projectRoot,
+            path: input.path,
+            ...(input.scopeId === undefined ? {} : { scopeId: input.scopeId }),
+            ...(input.signal === undefined ? {} : { signal: input.signal }),
+            current: () => input.current() && !runtime.isClosed(),
+            call: (method, params) => runtime.client.call(method, { ...params }),
+          });
+        } finally {
+          if (runtime.isClosed()) await runtime.close();
+          else await runtimeRegistry.retainNativeSessionRuntime(instanceId, key, lease);
+        }
+      },
+      catch: (error) => providerFailure(profile, error),
+    });
+  return {
+    available: (cursor) =>
+      cursor.driverKind === profile.kind &&
+      cursor.binding?.instanceId === instanceId &&
+      runtimeRegistry.hasIdleNativeSession<AcpRetainedRuntime>(
+        instanceId,
+        JSON.stringify(["acp-native", profile.kind, cursor.value]),
+        (runtime) =>
+          !runtime.isClosed() &&
+          acpReleaseClaim(profile.fileReviewVersions, runtime.version) !== "absent",
+      ),
+    read: (input) => use(input, readAcpFileReview),
+    decide: (input) =>
+      input.resume.executionPolicy === "plan"
+        ? Effect.succeed({ status: "refused", reason: "unauthorized" } as const)
+        : use(input, (read) =>
+            decideAcpFileReview({
+              ...read,
+              decision: input.decision,
+              scopeId: input.scopeId,
+              expected: input.expected,
+            }),
+          ),
+  };
 }
 
 export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
   const { profile } = options;
   const name = profile.displayName;
   const factories: Factories = {
+    promptSuggestionsObserved: false,
     clientFactory: options.clientFactory ?? makeClient,
     clock: options.clock ?? (() => new Date().toISOString()),
     makeCorrelation: options.correlationId ?? (() => crypto.randomUUID()),
@@ -910,32 +1122,38 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
       catch: (error) => providerFailure(profile, error, processContext),
     });
 
-  /** A managed-home process used for probing and delegated authentication. */
-  const managedHomeClient = Effect.gen(function* () {
-    const apiKey = yield* resolveApiKey(options);
-    let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
-    const connection = yield* options.process.start({
-      profile,
-      binaryPath: options.binaryPath,
-      root: options.managedHome,
-      managedHome: options.managedHome,
-      mode: "chat",
-      executionPolicy: "approval-gated",
-      purpose: "probe",
-      ...(apiKey === undefined ? {} : { apiKey }),
-      ...(options.googleCloud === undefined ? {} : { googleCloud: options.googleCloud }),
-      onProcessStarted: async (process) => {
-        receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
-        return receipt;
-      },
+  // A fork needs the Project as its read-only root so the same workspace
+  // guards apply on load as during a turn. Probes stay in the managed home.
+  const readOnlyClient = (project?: Pick<ProviderSessionForkRequest, "projectRoot" | "mode">) =>
+    Effect.gen(function* () {
+      const apiKey = yield* resolveApiKey(options);
+      let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
+      const connection = yield* options.process.start({
+        profile,
+        binaryPath: options.binaryPath,
+        root: project?.projectRoot ?? options.managedHome,
+        managedHome: options.managedHome,
+        mode: project?.mode ?? "chat",
+        executionPolicy: project === undefined ? "approval-gated" : "plan",
+        purpose: project === undefined ? "probe" : "session",
+        ...(project === undefined || options.sandboxPolicy === undefined
+          ? {}
+          : { sandboxPolicy: options.sandboxPolicy }),
+        ...(apiKey === undefined ? {} : { apiKey }),
+        ...(options.googleCloud === undefined ? {} : { googleCloud: options.googleCloud }),
+        onProcessStarted: async (process) => {
+          receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
+          return receipt;
+        },
+      });
+      if (receipt === undefined) {
+        yield* trackProviderProcess(options.runtimeRegistry, options.instanceId, connection);
+      }
+      const client = factories.clientFactory(connection);
+      yield* selectSignIn(options, client, connection);
+      return { connection, client };
     });
-    if (receipt === undefined) {
-      yield* trackProviderProcess(options.runtimeRegistry, options.instanceId, connection);
-    }
-    const client = factories.clientFactory(connection);
-    yield* selectSignIn(options, client, connection);
-    return { connection, client };
-  });
+  const managedHomeClient = readOnlyClient();
 
   const validateAuthenticationInput = (instanceId: ProviderInstanceId) => {
     if (instanceId !== options.instanceId) {
@@ -1068,7 +1286,96 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           }),
         }
       : {}),
-    ...(hasVerifiedFileReview(profile) ? { fileReviewReads: true as const } : {}),
+    ...(profile.forkVersions !== undefined
+      ? {
+          forkRequiresSameModel: true as const,
+          forkSession: (input: ProviderSessionForkRequest) =>
+            Effect.scoped(
+              Effect.gen(function* () {
+                if (!canForkAcpSource(profile, options.instanceId, input)) return undefined;
+                const identity = JSON.stringify(["acp-native", profile.kind, input.source.value]);
+                // A warm ACP process holds the session lease. Retire it before
+                // the isolated read, but leave an active owner's session alone.
+                const registry = options.runtimeRegistry;
+                yield* request(() =>
+                  registry.takeNativeSessionRuntime(options.instanceId, identity, "fork"),
+                );
+                const claim = yield* Effect.acquireRelease(
+                  Effect.sync(() => registry.claimNativeSession(options.instanceId, identity)),
+                  (owned) =>
+                    Effect.sync(() => {
+                      if (owned.status === "claimed") owned.release();
+                    }),
+                );
+                if (claim.status === "refused") return undefined;
+                const grant = input.worktree;
+                const relocate = options.process.relocateVibeSession;
+                if (grant && (!relocate || !grant.current())) return undefined;
+                // Close the isolated source process before the companion takes
+                // the child lease. A second process must see the moved copy.
+                const verified = yield* Effect.scoped(
+                  Effect.gen(function* () {
+                    const { client, connection } = yield* readOnlyClient({
+                      mode: input.mode,
+                      projectRoot: grant?.sourceRoot ?? input.projectRoot,
+                    });
+                    if (!acpForkAvailable(profile, connection.version, connection.initialized))
+                      return undefined;
+                    if (
+                      grant &&
+                      (connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                        undefined ||
+                        acpReleaseClaim(profile.forkVersions, connection.version) !== "reviewed")
+                    )
+                      return undefined;
+                    const copy = yield* request(() => forkAcpSession(client, input));
+                    return copy && { copy, version: connection.version };
+                  }),
+                );
+                if (!verified) return undefined;
+                const { copy, version } = verified;
+                if (!grant) return acpCopyCursor(input, copy);
+                if (!relocate || !grant.current()) return undefined;
+                const apiKey = yield* resolveApiKey(options);
+                const moved = yield* relocate({
+                  profile,
+                  binaryPath: options.binaryPath,
+                  managedHome: options.managedHome,
+                  mode: "code",
+                  executionPolicy: "plan",
+                  purpose: "session",
+                  root: input.projectRoot,
+                  readOnlyFolders: [grant.sourceRoot],
+                  ...(options.sandboxPolicy === undefined
+                    ? {}
+                    : { sandboxPolicy: options.sandboxPolicy }),
+                  ...(apiKey === undefined ? {} : { apiKey }),
+                  onProcessStarted: (process) => registry.trackProcess(options.instanceId, process),
+                  move: {
+                    version,
+                    childSessionId: copy.child,
+                    sourceSessionId: input.source.value,
+                    ...grant,
+                  },
+                });
+                if (!moved || !grant.current()) return undefined;
+                const { client, connection } = yield* readOnlyClient(input);
+                if (
+                  connection.version !== version ||
+                  !acpForkAvailable(profile, version, connection.initialized) ||
+                  connection.initialized.agentCapabilities.sessionCapabilities?.list ===
+                    undefined ||
+                  !(yield* request(() => verifyVibeWorktree(client, input, copy)))
+                )
+                  return undefined;
+                return acpCopyCursor(input, copy);
+              }),
+            ),
+        }
+      : {}),
+    ...(hasVerifiedFileReview(profile)
+      ? { fileReviewReads: true as const, fileReview: retainedFileReview(options) }
+      : {}),
     ...(profile.authentication.kind === "delegated-browser"
       ? {
           beginAuthentication: ({ instanceId }) => {
@@ -1114,9 +1421,15 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
         // The agent lists its commands after `session/new`; the probe's
         // client closes with its scope, and the listener with it.
         let advertised: ReadonlyArray<ProviderSlashCommand> = [];
+        let commandSession: string | undefined;
+        let compactListed = false;
         client.onNotification((notification) => {
           const commands = advertisedCommandsOf(notification);
-          if (commands !== undefined) advertised = commands;
+          if (commands !== undefined) {
+            advertised = commands;
+            commandSession = notification.params.sessionId;
+            compactListed = commandInventory(notification)?.includes("compact") === true;
+          }
         });
         if (profile.authenticateOnProbe) {
           yield* request(() => client.authenticate(), {
@@ -1125,7 +1438,8 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           });
         }
         const scratch =
-          profile.listedCommandsOnly !== true
+          profile.listedCommandsOnly !== true &&
+          acpReleaseClaim(profile.compactionVersions, connection.version) === "absent"
             ? yield* request(() => client.newSession(connection.root), {
                 stage: "model-discovery",
                 detectedVersion: connection.version,
@@ -1133,7 +1447,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
             : yield* probeCommandListing(client, connection.root, connection.version);
         const optionsByModel = new Map<string, ReadonlyArray<AcpSessionConfigOption>>();
         if (profile.discoverModelOptions === true) {
-          // Devin's first session reports only its default model's settings.
+          // The first session reports only its default model's settings.
           // Selecting every advertised model in this disposable, non-generating
           // session reveals its actual effort and speed choices.
           for (const model of normalizeModels(
@@ -1172,10 +1486,14 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           scratch.configOptions ?? [],
           scratch.models,
           factories.clock(),
+          commandSession === scratch.sessionId && compactListed,
           options.authentication === "api-key" ? "stored" : undefined,
           profile.discoverModelOptions === true ? optionsByModel : undefined,
         );
-        const listed = advertised.length === 0 ? observed : { ...observed, commands: advertised };
+        const listed =
+          advertised.length === 0 || commandSession !== scratch.sessionId
+            ? observed
+            : { ...observed, commands: advertised };
         const stored = options.runtimeRegistry.setObservedState(listed);
         return stored.processState === listed.processState
           ? listed
@@ -1269,6 +1587,7 @@ function makeConnection(
         return;
       }
       state.closed = true;
+      state.finishPrediction?.();
       state.removeNotification();
       state.removeRequest();
       for (const pending of state.approvals.values()) {
@@ -1305,6 +1624,20 @@ function makeConnection(
 
     const offer = (event: ProviderRuntimeEvent) => {
       Effect.runFork(PubSub.publish(queue, event));
+    };
+    const endTurn = (state: SessionState, commandReturned = false) => {
+      state.context.terminal = true;
+      const goal = state.context.goalCommand;
+      if (goal !== undefined) {
+        delete state.context.goalCommand;
+        offer(
+          eventFor(state, factories.clock, {
+            kind: "task-progress",
+            ...goal,
+            status: commandReturned ? "completed" : "failed",
+          }),
+        );
+      }
     };
     // A turn's consumer stops reading at its failure, and a failed turn's
     // reply (if one ever comes) arrives after that, so the usage a pinned
@@ -1446,8 +1779,23 @@ function makeConnection(
     };
 
     const handleNotification = (state: SessionState, notification: AcpServerNotification) => {
+      if (notification.params.update.sessionUpdate === "prompt_suggestions_update") {
+        if (
+          state.runtime.promptSuggestions &&
+          notification.params.sessionId === state.sourceSessionId &&
+          (state.promptActive || state.completed) &&
+          !state.compacting &&
+          !state.closed
+        ) {
+          factories.promptSuggestionsObserved = true;
+          state.suggestions = promptSuggestions(notification.params.update.suggestions);
+          if (state.suggestions.length) state.finishPrediction?.();
+        }
+        return;
+      }
       const commands = commandInventory(notification);
       if (notification.params.sessionId === state.sourceSessionId && commands !== undefined) {
+        state.runtime.onCommands();
         state.runtime.commands.clear();
         for (const command of commands) state.runtime.commands.add(command);
         options.runtimeRegistry.setObservedCommands(
@@ -1483,6 +1831,15 @@ function makeConnection(
       // does while parked.
       const update = notification.params.update.sessionUpdate;
       if (
+        state.runtime.forkable &&
+        state.promptActive &&
+        !state.context.terminal &&
+        notification.params.sessionId === state.sourceSessionId &&
+        update === "agent_message_chunk"
+      ) {
+        state.nativeAnchor = acpMessageId(notification.params.update.messageId);
+      }
+      if (
         state.context.terminal &&
         profile.toleratesStrayUpdates !== true &&
         notification.params.sessionId === state.sourceSessionId &&
@@ -1493,7 +1850,7 @@ function makeConnection(
         if (mapped.kind === "event") offer(mapped.event);
         else if (mapped.kind === "protocol-failure") {
           state.completed = false;
-          state.context.terminal = true;
+          endTurn(state);
           offerObservedUsage(state);
           offer(
             eventFor(state, factories.clock, {
@@ -1552,7 +1909,7 @@ function makeConnection(
           for (const [key, pending] of state.forms) {
             if (pending.id === requestMessage.id) {
               state.forms.delete(key);
-              state.context.terminal = true;
+              endTurn(state);
               offerObservedUsage(state);
               offer(
                 eventFor(state, factories.clock, {
@@ -1590,7 +1947,7 @@ function makeConnection(
       const mapped = mapAcpPermissionRequest(state.context, requestMessage);
       if (mapped.kind === "protocol-failure") {
         state.completed = false;
-        state.context.terminal = true;
+        endTurn(state);
         offerObservedUsage(state);
         offer(eventFor(state, factories.clock, { kind: "failed", failure: mapped.failure }));
         void state.client.respondPermission(requestMessage.id).catch(() => undefined);
@@ -1634,7 +1991,7 @@ function makeConnection(
         void state.client
           .respondPermission(mapped.providerRequestId, mapped.skipOptionId)
           .catch(() => undefined);
-        state.context.terminal = true;
+        endTurn(state);
         offerObservedUsage(state);
         offer(
           eventFor(state, factories.clock, {
@@ -1692,6 +2049,7 @@ function makeConnection(
         ...(profile.childRunMetaKey === undefined
           ? {}
           : { childRunMetaKey: profile.childRunMetaKey }),
+        ...(profile.kind === "antigravity" ? { observesSubagentBatches: true as const } : {}),
         ...unnamedPermission(profile, mode, input.executionPolicy, input.nativeSetup),
         ...(profile.unseenChildCalls === undefined
           ? {}
@@ -1756,6 +2114,7 @@ function makeConnection(
       loopbackPorts: ReadonlyArray<number> = [],
       tools: ReadonlyArray<ProviderToolDefinition> = [],
       nativeSetup?: ProviderNativeSetup,
+      advertiseSuggestions = false,
       signal?: AbortSignal,
     ): Promise<{
       readonly scope: Scope.Closeable;
@@ -1763,6 +2122,7 @@ function makeConnection(
       readonly connection: AcpAgentConnection;
     }> => {
       const clientCapabilities = {
+        ...(advertiseSuggestions ? { promptSuggestions: true } : {}),
         readTextFile: tools.some((tool) => tool.name === ACP_CLIENT_TOOL_NAMES.readTextFile),
         writeTextFile:
           profile.withholdsClientWrites !== true &&
@@ -1857,6 +2217,7 @@ function makeConnection(
       readonly modelId: string;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly singleUse?: boolean;
+      readonly nativePromptPrediction?: true;
       readonly answersOncePerCall?: boolean;
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
@@ -1865,6 +2226,7 @@ function makeConnection(
       readonly autoApprove?: boolean;
       readonly nativeSetup?: ProviderNativeSetup;
       readonly sourceSessionId?: string;
+      readonly switchingModel?: boolean;
       readonly tools: ReadonlyArray<ProviderToolDefinition>;
       readonly current?: () => boolean;
     }) =>
@@ -1937,7 +2299,14 @@ function makeConnection(
           let removeUsage = () => {};
           let removeCommands = () => {};
           let runtime: AcpRetainedRuntime | undefined;
+          const advertiseSuggestions =
+            input.nativePromptPrediction === true &&
+            input.executionPolicy !== "plan" &&
+            input.singleUse !== true;
           const compatibility = JSON.stringify([
+            // This capability is negotiated once at launch. Opting out must
+            // retire a process that can still make predictions.
+            advertiseSuggestions,
             options.sandboxPolicy ?? null,
             profile.kind,
             input.sessionId,
@@ -2064,11 +2433,18 @@ function makeConnection(
               managedTools?.bridge.port === undefined ? [] : [managedTools.bridge.port],
               input.tools,
               input.nativeSetup,
+              advertiseSuggestions,
               signal,
             );
             scope = started.scope;
             assertCurrent();
             const { client, connection } = started;
+            // Recheck the actual binary, which may have changed since the probe.
+            const canSwitch =
+              acpReleaseClaim(profile.modelSwitchVersions, connection.version) !== "absent" &&
+              connection.initialized.agentCapabilities.loadSession === true;
+            if (input.switchingModel && !canSwitch)
+              throw failure("unsupported", `${name} cannot change models on this release.`);
             let connectionExited = false;
             void connection.exited.then(
               () => {
@@ -2078,6 +2454,10 @@ function makeConnection(
                 connectionExited = true;
               },
             );
+            let onCommands = () => {};
+            const commandsReady = new Promise<void>((resolve) => {
+              onCommands = resolve;
+            });
             let commandSessionId: string | undefined;
             let startupCommands: ReadonlyArray<string> = [];
             let commandsMismatch = false;
@@ -2087,6 +2467,7 @@ function makeConnection(
               commandSessionId ??= notification.params.sessionId;
               if (commandSessionId !== notification.params.sessionId) commandsMismatch = true;
               startupCommands = commands;
+              onCommands();
               options.runtimeRegistry.setObservedCommands(
                 options.instanceId,
                 advertisedCommandsOf(notification) ?? [],
@@ -2216,12 +2597,27 @@ function makeConnection(
             // the reply to each standard call carries the current set; keep the
             // newest one rather than the session's original list.
             let configOptions = source.configOptions ?? [];
+            if (
+              input.switchingModel &&
+              !configOptions.some(
+                (option) =>
+                  option.id === "model" &&
+                  option.options.some((choice) => choice.value === input.modelId),
+              )
+            )
+              throw failure("invalid-configuration", `${name} no longer offers that model.`);
             if (!modelOpenedWithSession) {
               if (setModelCall === undefined) {
                 const result = await awaitStartup(() =>
                   client.setConfigOption(source.sessionId, "model", input.modelId),
                 );
                 configOptions = result.configOptions;
+                if (
+                  canSwitch &&
+                  configOptions.find((option) => option.id === "model")?.currentValue !==
+                    input.modelId
+                )
+                  throw failure("invalid-configuration", `${name} did not select that model.`);
               } else {
                 await awaitStartup(() => client.call(setModelCall.method, setModelCall.params));
               }
@@ -2260,6 +2656,8 @@ function makeConnection(
             // selected session's fresh choices before it can send; apply effort
             // first because dependent controls can change with it.
             const reasoningId = resolveReasoningOption(profile, configOptions)?.id;
+            const confirmSettings =
+              profile.discoverModelOptions === true || (canSwitch && sourceSessionId !== undefined);
             const requestedSettings = Object.entries(input.modelOptionValues ?? {}).sort(
               ([left], [right]) => Number(right === reasoningId) - Number(left === reasoningId),
             );
@@ -2276,7 +2674,7 @@ function makeConnection(
                 option === undefined ||
                 !option.options.some((choice) => choice.value === value)
               ) {
-                if (profile.discoverModelOptions === true)
+                if (confirmSettings)
                   throw failure(
                     "invalid-configuration",
                     `${name} no longer offers the selected model setting.`,
@@ -2288,7 +2686,7 @@ function makeConnection(
               );
               configOptions = result.configOptions;
               if (
-                profile.discoverModelOptions === true &&
+                confirmSettings &&
                 result.configOptions.find((candidate) => candidate.id === id)?.currentValue !==
                   value
               )
@@ -2298,7 +2696,12 @@ function makeConnection(
                 );
             }
             if (
-              profile.discoverModelOptions === true &&
+              canSwitch &&
+              configOptions.find((option) => option.id === "model")?.currentValue !== input.modelId
+            )
+              throw failure("invalid-configuration", `${name} did not retain the selected model.`);
+            if (
+              confirmSettings &&
               requestedSettings.some(
                 ([id, value]) =>
                   configOptions.find((option) => option.id === id)?.currentValue !== value,
@@ -2364,11 +2767,16 @@ function makeConnection(
               managedTools: runtimeTools,
               appManagedTools,
               promptInputs: acceptedPromptInputs(connection.initialized),
+              promptSuggestions: advertiseSuggestions,
               version: connection.version,
+              forkable: acpForkAvailable(profile, connection.version, connection.initialized),
+              commandsReady,
+              onCommands,
               commands: new Set(
                 !commandsMismatch && commandSessionId === source.sessionId ? startupCommands : [],
               ),
               compatibility,
+              reviewIdentity: reviewIdentity(options, projectRoot, extraFolders, mode, input),
               history: new Map(),
               close,
               isClosed: () => closed || connectionExited,
@@ -2386,11 +2794,31 @@ function makeConnection(
                 // Google Antigravity sends a finished turn's usage and trailing
                 // chunks after its prompt answered; closing on them threw away
                 // the warm process it keeps open precisely to avoid a cold
-                // launch. Its updates are dropped while parked; a request,
-                // which needs an answer no turn is there to give, still closes.
+                // launch. Keep only its latest context reading for compaction.
+                // A request still closes it because no turn can answer.
                 const removeNotification = client.onNotification((message) => {
+                  if (
+                    profile.kind === "antigravity" &&
+                    runtime?.reported &&
+                    message.params.sessionId === source.sessionId &&
+                    message.params.update.sessionUpdate === "usage_update"
+                  ) {
+                    observeAcpContext(runtime.reported, message.params.update);
+                    return;
+                  }
+                  // Vibe finishes title generation after the turn. It may deliver
+                  // the title while the checkpoint is on screen.
+                  if (
+                    profile.kind === "mistral-vibe" &&
+                    message.params.sessionId === source.sessionId &&
+                    message.params.update.sessionUpdate === "session_info_update"
+                  )
+                    return;
                   if (profile.toleratesStrayUpdates === true && message.method === "session/update")
                     return;
+                  // Predictions can arrive after completion. They never
+                  // belong to the next turn or invalidate a parked process.
+                  if (message.params.update.sessionUpdate === "prompt_suggestions_update") return;
                   refuse();
                 });
                 const removeRequest = client.onRequest(refuse);
@@ -2497,7 +2925,7 @@ function makeConnection(
         } else if (reported !== undefined) {
           offer(eventFor(state, factories.clock, reported));
         }
-        state.context.terminal = true;
+        endTurn(state, result.stopReason === "end_turn");
         if (result.stopReason === "cancelled") {
           offer(
             eventFor(state, factories.clock, {
@@ -2510,6 +2938,7 @@ function makeConnection(
           outputStopReason(result.stopReason) !== undefined
         ) {
           const stop = outputStopReason(result.stopReason);
+          if (stop !== undefined) state.predictionRead = true;
           state.completed = true;
           // A call the agent never finished (a subagent's read)
           // is done once its turn is.
@@ -2528,6 +2957,7 @@ function makeConnection(
           offer(
             eventFor(state, factories.clock, {
               kind: "completed",
+              ...(state.nativeAnchor === undefined ? {} : { nativeAnchor: state.nativeAnchor }),
               resumeCursor: {
                 driverKind: profile.kind,
                 value: state.sourceSessionId,
@@ -2563,7 +2993,7 @@ function makeConnection(
       if (state.runtime.reported !== undefined && state.openPrompts === 0)
         finishAcpReportedTurn(state.runtime.reported, undefined);
       if (state.closed || state.context.terminal) return;
-      state.context.terminal = true;
+      endTurn(state);
       offerObservedUsage(state);
       offer(
         eventFor(state, factories.clock, {
@@ -2584,12 +3014,38 @@ function makeConnection(
                     return { kind: "refused", reason: "no-session" } as const;
                   if (state.promptActive || state.compacting)
                     return { kind: "refused", reason: "turn-running" } as const;
+                  // Commands may arrive just after the load or resume reply.
                   if (
-                    acpReleaseClaim(profile.compactionVersions, state.runtime.version) ===
-                      "absent" ||
-                    !state.runtime.commands.has("compact")
+                    acpReleaseClaim(profile.compactionVersions, state.runtime.version) === "absent"
                   )
                     return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                  if (!state.runtime.commands.has("compact")) {
+                    let timer: ReturnType<typeof setTimeout> | undefined;
+                    try {
+                      await Promise.race([
+                        state.runtime.commandsReady,
+                        new Promise<void>((resolve) => {
+                          timer = setTimeout(resolve, 1000);
+                        }),
+                      ]);
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                    if (state.closed || state.runtime.isClosed() || signal.aborted)
+                      return { kind: "refused", reason: "no-session" } as const;
+                    if (state.promptActive || state.compacting)
+                      return { kind: "refused", reason: "turn-running" } as const;
+                  }
+                  if (!state.runtime.commands.has("compact"))
+                    return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                  const before =
+                    profile.kind === "antigravity" ? state.runtime.reported?.context : undefined;
+                  if (profile.kind === "antigravity") {
+                    if (before === undefined || before.used > before.size)
+                      return { kind: "refused", reason: "runtime-version-unsupported" } as const;
+                    if (before.used === 0)
+                      return { kind: "refused", reason: "nothing-to-compact" } as const;
+                  }
                   // This private connection stays quarantined until the host
                   // closes its scope; later turns resume the saved history.
                   state.compacting = true;
@@ -2598,6 +3054,7 @@ function makeConnection(
                     state.client,
                     state.sourceSessionId,
                     signal,
+                    before,
                   );
                   if (state.closed || state.runtime.isClosed())
                     return {
@@ -2654,6 +3111,41 @@ function makeConnection(
         sessions.get(sessionId)?.pendingToolAnswers.get(requestId)?.controller.signal ??
         AbortSignal.abort(),
       subscribe: Effect.map(PubSub.subscribe(queue), Stream.fromSubscription),
+      predictNextMessage: async (sessionId, signal) => {
+        const state = sessions.get(sessionId);
+        if (
+          !state?.runtime.promptSuggestions ||
+          !state.completed ||
+          state.closed ||
+          state.predictionRead ||
+          signal.aborted
+        )
+          return;
+        state.predictionRead = true;
+        // ACP has no server acknowledgement and most agents send nothing.
+        // After even a withdrawal, allow the full prediction window for a
+        // replacement. Silent agents only get a short initial grace period.
+        if (!state.suggestions?.length) {
+          await new Promise<void>((resolve) => {
+            const finish = () => {
+              clearTimeout(timer);
+              clearTimeout(deadline);
+              signal.removeEventListener("abort", finish);
+              delete state.finishPrediction;
+              resolve();
+            };
+            const timer = setTimeout(() => {
+              if (!factories.promptSuggestionsObserved) finish();
+            }, 200);
+            const deadline = setTimeout(finish, 2000);
+            signal.addEventListener("abort", finish, { once: true });
+            state.finishPrediction = finish;
+          });
+        }
+        if (signal.aborted || state.closed || !state.completed || !state.suggestions?.length)
+          return;
+        return state.suggestions;
+      },
       start: (input) =>
         createState({ ...input, tools: input.tools ?? [] }).pipe(
           Effect.map((state) => ({
@@ -2701,14 +3193,20 @@ function makeConnection(
             failure("stale-resume", `${name} resume identity does not match this Project.`),
           );
         }
+        const changedModel =
+          profile.modelSwitchVersions !== undefined && input.modelId !== identity.modelId
+            ? input.modelId
+            : undefined;
         return createState({
           sessionId: input.sessionId,
-          modelId: identity.modelId,
+          modelId: changedModel ?? identity.modelId,
+          switchingModel: changedModel !== undefined,
           executionPolicy: input.executionPolicy,
           ...(input.answersOncePerCall === true ? { answersOncePerCall: true } : {}),
           ...(input.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
           ...(input.strict === false ? { strict: false } : {}),
           ...(input.ownChannels === undefined ? {} : { ownChannels: input.ownChannels }),
+          ...(input.nativePromptPrediction === true ? { nativePromptPrediction: true } : {}),
           sourceSessionId: input.resumeCursor.value,
           ...(input.current === undefined ? {} : { current: input.current }),
           ...(input.autoApprove === undefined ? {} : { autoApprove: input.autoApprove }),
@@ -2718,12 +3216,29 @@ function makeConnection(
             ? {}
             : { modelOptionValues: input.modelOptionValues }),
         }).pipe(
-          Effect.map(() => ({ sessionId: input.sessionId, resumeCursor: input.resumeCursor })),
+          Effect.map(() => ({
+            sessionId: input.sessionId,
+            resumeCursor:
+              changedModel === undefined
+                ? input.resumeCursor
+                : {
+                    ...input.resumeCursor,
+                    binding: {
+                      instanceId: options.instanceId,
+                      sessionId: input.sessionId,
+                      projectRoot,
+                      mode,
+                      modelId: changedModel,
+                    },
+                  },
+          })),
           // A refusal outlives resume: fx still cannot serve Chat or Plan on an
           // existing session, and reporting that as a stale cursor would hide
           // the reason and invite a pointless retry.
           Effect.mapError((error) =>
-            error.category === "incompatible" || error.category === "unsupported"
+            error.category === "incompatible" ||
+            error.category === "unsupported" ||
+            (changedModel !== undefined && error.category === "invalid-configuration")
               ? error
               : failure("stale-resume", `${name} session could not be resumed.`),
           ),
@@ -2746,6 +3261,14 @@ function makeConnection(
               return Effect.fail(failure("unsupported", "Native attachments are unsupported."));
             const attachments: AcpPromptAttachment[] = [];
             for (const attachment of input.attachments) {
+              if (
+                attachment.mediaType.startsWith("video/") &&
+                (attachmentMediaTypeToModality(attachment.mediaType) !== "video" ||
+                  !takesEmbeddedVideo(profile, state.modelId, promptInputs))
+              )
+                return Effect.fail(
+                  failure("unsupported", "The selected session cannot take this video."),
+                );
               const block = acpPromptAttachment(attachment, promptInputs);
               if (block === undefined)
                 return Effect.fail(
@@ -2821,7 +3344,28 @@ function makeConnection(
                 if (state.runtime.reported !== undefined)
                   beginAcpReportedTurn(state.runtime.reported);
                 state.promptActive = true;
+                state.nativeAnchor = undefined;
                 state.openPrompts = 1;
+                // The command is the observed unit of work. Its reply is
+                // not independent verification that the objective was met.
+                if (
+                  profile.kind === "antigravity" &&
+                  command === "goal" &&
+                  state.runtime.commands.has("goal") &&
+                  input.prompt.trim().length > 5
+                ) {
+                  state.context.goalCommand = {
+                    taskId: `goal-${state.context.correlationId}`,
+                    summary: "Run Antigravity’s /goal command",
+                  };
+                  offer(
+                    eventFor(state, factories.clock, {
+                      kind: "task-progress",
+                      ...state.context.goalCommand,
+                      status: "in-progress",
+                    }),
+                  );
+                }
                 void state.client.prompt(state.sourceSessionId, promptBlocks, attachments).then(
                   (result) => settlePrompt(state, { status: "answered", result }),
                   (error: unknown) => settlePrompt(state, { status: "failed", error }),
@@ -2853,6 +3397,7 @@ function makeConnection(
                   input.message.trimStart().startsWith("/")
                 )
                   return "unsupported" as const;
+                delete state.suggestions;
                 state.openPrompts += 1;
                 void state.client.prompt(state.sourceSessionId, [input.message]).then(
                   (result) => settlePrompt(state, { status: "answered", result }),
@@ -2893,6 +3438,7 @@ function makeConnection(
                 !state.runtime.isClosed()
               ) {
                 state.closed = true;
+                state.finishPrediction?.();
                 state.removeNotification();
                 state.removeRequest();
                 state.runtime.history.clear();
@@ -2995,7 +3541,7 @@ function makeConnection(
                   });
                 } catch (error) {
                   state.completed = false;
-                  state.context.terminal = true;
+                  endTurn(state);
                   offerObservedUsage(state);
                   offer(
                     eventFor(state, factories.clock, {

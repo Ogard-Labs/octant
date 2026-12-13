@@ -12,6 +12,7 @@ import type {
   ProviderSessionId,
   UtcTimestamp,
 } from "@octant/contracts";
+import { validateChatTurnInput } from "./chatConformance";
 import { Effect, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -420,6 +421,25 @@ function makeChatFixture(options?: {
 }
 
 describe("runProviderChatConformance", () => {
+  it("accepts a known video container only for models that take video", () => {
+    const movie = {
+      ...chatTurn,
+      attachments: [{ ...chatTurn.attachments[0], mediaType: "video/mp4" }],
+    };
+    const video = { ...supportedModel, inputModalities: ["text", "video"] as const };
+    expect(validateChatTurnInput(movie, supportedChatCapabilities, video)).toBeUndefined();
+    expect(validateChatTurnInput(movie, supportedChatCapabilities, supportedModel)?.category).toBe(
+      "unsupported",
+    );
+    const other = {
+      ...chatTurn,
+      attachments: [{ ...chatTurn.attachments[0], mediaType: "video/example" }],
+    };
+    expect(validateChatTurnInput(other, supportedChatCapabilities, video)?.category).toBe(
+      "unsupported",
+    );
+  });
+
   it("proves honest supported attachment, tool, and citation behavior", async () => {
     const evidence = await runProviderChatConformance(makeChatFixture());
 

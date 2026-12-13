@@ -4,7 +4,14 @@ import {
   type ThemeSemanticOverrideEntry,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { applyPresetContrast, meetsContrast } from "./contrast";
+import {
+  applyPresetContrast,
+  labelSurfaces,
+  meetsContrast,
+  readableAccent,
+  workspaceSurfaces,
+  type WorkspaceSurfaces,
+} from "./contrast";
 import { parseHexColor } from "./color";
 import {
   DEFAULT_DARK_TOKENS,
@@ -23,6 +30,7 @@ export interface DroppedOverride {
 
 export interface ResolvedTheme {
   readonly mode: "light" | "dark";
+  readonly surfaces: WorkspaceSurfaces;
   readonly tokens: Readonly<Record<string, string>>;
   readonly droppedOverrides: ReadonlyArray<DroppedOverride>;
 }
@@ -69,6 +77,7 @@ export function applySemanticOverrides(
 ): {
   tokens: Readonly<Record<string, string>>;
   droppedOverrides: ReadonlyArray<DroppedOverride>;
+  applied: ReadonlySet<string>;
 } {
   const tokens: Record<string, string> = { ...base };
   const dropped: DroppedOverride[] = [];
@@ -90,7 +99,7 @@ export function applySemanticOverrides(
     const reading = tokens["text-primary"];
     if (reading !== undefined) tokens["text-strong"] = reading;
   }
-  return { tokens, droppedOverrides: dropped };
+  return { tokens, droppedOverrides: dropped, applied };
 }
 
 // Only the override that wins a role in this mode is applied: one scoped to
@@ -136,27 +145,46 @@ export function resolveEffectiveTokens(
     custom?.status === "built"
       ? custom.tokens
       : resolveThemePresetTokens(selectedPresetId, mode, contributedPresets);
-  const styled: Record<string, string> =
-    settings.style === "mono" || settings.increasedContrast
-      ? withMonoRoles(preset, mode)
-      : { ...preset };
-  const base: Record<string, string> =
+  const mono = settings.style === "mono" || settings.increasedContrast;
+  const {
+    tokens: base,
+    applied,
+    droppedOverrides,
+  } = applySemanticOverrides(
+    mono ? withMonoRoles(preset, mode) : preset,
+    settings.semanticOverrides,
+    mode,
+  );
+  const surfaces = workspaceSurfaces(base, mode, {
+    presetId: selectedPresetId,
+    increasedContrast: settings.increasedContrast,
+    overrides: applied,
+  });
+  const tokens =
     selectedPresetId !== CUSTOM_THEME_PRESET_ID &&
     !settings.increasedContrast &&
     settings.presetContrast !== undefined &&
     settings.presetContrast !== DEFAULT_PRESET_CONTRAST
-      ? applyPresetContrast(styled, settings.presetContrast)
-      : styled;
-  const { tokens, droppedOverrides } = applySemanticOverrides(
-    base,
-    settings.semanticOverrides,
-    mode,
-  );
-  return { mode, tokens, droppedOverrides };
+      ? applyPresetContrast(base, settings.presetContrast, surfaces, applied)
+      : { ...base };
+  // A swatch stores its fill and the ink *on* the fill. The ink on the page
+  // follows that hue at paint time, including for swatches already saved.
+  if (
+    !mono &&
+    applied.has("accent") &&
+    !applied.has("accent-text") &&
+    tokens.accent !== undefined
+  ) {
+    tokens["accent-text"] = readableAccent(tokens.accent, mode, [
+      tokens.workspace ?? surfaces.base,
+      ...labelSurfaces(surfaces),
+    ]);
+  }
+  return { mode, surfaces, tokens, droppedOverrides };
 }
 
-// Swaps only roles still at the colour default, so a tinted preset's own accent
-// survives Mono exactly as it did before colour became the default.
+// Mono keeps a tinted preset's own fill while active glyphs use neutral ink.
+// A validated explicit override still wins when applied above.
 function withMonoRoles(
   preset: Readonly<Record<string, string>>,
   mode: "light" | "dark",
@@ -164,7 +192,7 @@ function withMonoRoles(
   const defaults = mode === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
   const tokens: Record<string, string> = { ...preset };
   for (const [role, mono] of Object.entries(MONO_STYLE_TOKENS[mode])) {
-    if (tokens[role] === defaults[role]) tokens[role] = mono;
+    if (role === "accent-text" || tokens[role] === defaults[role]) tokens[role] = mono;
   }
   return tokens;
 }
@@ -172,5 +200,5 @@ function withMonoRoles(
 export function safeFallbackTheme(systemPrefersDark: boolean): ResolvedTheme {
   const mode = systemPrefersDark ? "dark" : "light";
   const base = mode === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
-  return { mode, tokens: base, droppedOverrides: [] };
+  return { mode, tokens: base, surfaces: workspaceSurfaces(base, mode), droppedOverrides: [] };
 }

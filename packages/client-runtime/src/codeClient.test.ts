@@ -3,7 +3,10 @@ import {
   decodeCodeLanguageReadRequest,
 } from "@octant/contracts/code-language";
 import { describe, expect, it, vi } from "vitest";
-import { decodeCodeProviderFileReviewRequest } from "@octant/contracts/code-provider-file-review";
+import {
+  decodeCodeProviderFileReviewDecisionRequest,
+  decodeCodeProviderFileReviewRequest,
+} from "@octant/contracts/code-provider-file-review";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeCodeCommand, decodeCodeThreadId } from "@octant/contracts/code";
 import {
@@ -154,6 +157,36 @@ describe("code client", () => {
       client.readProviderFileReview?.({ ...input, sessionId: "forged" } as never),
     ).rejects.toThrow();
     expect(fetch).toHaveBeenCalledOnce();
+  });
+  it("sends only an explicit scoped provider decision with the server revision", async () => {
+    const fetch = vi.fn(async () => Response.json({ status: "applied" }));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    const input = decodeCodeProviderFileReviewDecisionRequest({
+      kind: "decide",
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      path: "sample.txt",
+      scopeId: "native-turn:1",
+      revision: "c".repeat(64),
+      decision: "approve",
+    });
+    await expect(client.readProviderFileReview?.(input as never)).rejects.toThrow();
+    await expect(
+      client.decideProviderFileReview?.({ ...input, sessionId: "forged" } as never),
+    ).rejects.toThrow();
+    await expect(
+      client.decideProviderFileReview?.({ ...input, revision: "" } as never),
+    ).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(client.decideProviderFileReview?.(input)).resolves.toEqual({ status: "applied" });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/provider-file-review`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(input),
+        headers: expect.objectContaining({ "x-octant-window-capability": capability }),
+      }),
+    );
   });
   it("classifies a fetch rejection as a disconnected transport", async () => {
     const fetch = vi.fn().mockRejectedValue(new Error("socket closed"));

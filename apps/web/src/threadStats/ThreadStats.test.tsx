@@ -16,8 +16,7 @@ import {
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThreadStatsBlock } from "./ThreadStats";
-import { ThreadStatsDetailDialog } from "./ThreadStatsDetail";
-import { ThreadStatsProvider } from "./threadStatsScope";
+import { ThreadStatsDetailDialog, ThreadStatsProvider } from "./threadStatsScope";
 
 function turn(overrides: Partial<TurnMetricsRecord> = {}): TurnMetricsRecord {
   return {
@@ -239,7 +238,7 @@ describe("turn details", () => {
 
     await user.click(screen.getByRole("button", { name: "Turn details" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Turn details" });
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(within(dialog).getByText("48,000")).toBeInTheDocument();
     expect(within(dialog).getByText("44,160")).toBeInTheDocument();
     expect(within(dialog).getByText("3,100")).toBeInTheDocument();
@@ -255,7 +254,7 @@ describe("turn details", () => {
     await user.click(screen.getByRole("button", { name: /Show context usage/ }));
     await user.click(screen.getByRole("button", { name: "Turn details" }));
 
-    expect(screen.getByRole("dialog", { name: "Turn details" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Turn details" })).toBeInTheDocument();
   });
 
   it("is reachable for a provider whose turns carry no usage, and says so", async () => {
@@ -266,7 +265,7 @@ describe("turn details", () => {
     await user.click(screen.getByRole("button", { name: /Show context usage/ }));
     await user.click(screen.getByRole("button", { name: "Turn details" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Turn details" });
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(dialog).toHaveTextContent("The provider reported no token usage for this turn.");
     expect(dialog).toHaveTextContent("Speed was not measured");
     expect(within(dialog).queryByText("Input")).not.toBeInTheDocument();
@@ -279,7 +278,7 @@ describe("turn details", () => {
     render(<Harness summary={{ ...summaryOf([older, newer]), turnCount: 12 }} />);
 
     await user.click(screen.getByRole("button", { name: "Turn details" }));
-    const dialog = screen.getByRole("dialog", { name: "Turn details" });
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(within(dialog).getByText("Turn 12 of 12")).toBeInTheDocument();
     expect(within(dialog).getByText("2,000")).toBeInTheDocument();
 
@@ -307,7 +306,7 @@ describe("turn details", () => {
 
     await user.click(screen.getByRole("button", { name: "Turn details" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Turn details" });
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(dialog).toHaveTextContent("~41 tok/s");
     expect(dialog).toHaveTextContent("Speed is measured per turn and includes some tool time.");
     expect(within(dialog).getByText("Tool time")).toBeInTheDocument();

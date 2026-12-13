@@ -3,6 +3,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
+import { OptionalQuestions } from "./questionnaire";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { SendChatTurnCommand } from "./chat";
 import { CodeAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./code";
@@ -153,7 +154,10 @@ export const ThreadMessageQueueItem = Schema.Struct({
   waitsForNextTurn: Schema.optional(Schema.Literal(true)),
 });
 export type ThreadMessageQueueItem = typeof ThreadMessageQueueItem.Type;
+const QuestionId = Schema.String.check(Schema.isGUID());
 export const ThreadMessageQueueSnapshot = Schema.Struct({
+  /** The live provider's latest optional ask, including after the turn finished. */
+  question: Schema.optional(Schema.Struct({ id: QuestionId, questions: OptionalQuestions })),
   scope: ThreadMessageQueueScope,
   version: AggregateVersion,
   paused: Schema.Boolean,
@@ -170,7 +174,13 @@ const command = {
 };
 export const ThreadMessageQueueCommand = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("dismiss-question"),
+    ...command,
+    questionId: QuestionId,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("enqueue"),
+    questionId: Schema.optional(QuestionId),
     ...command,
     messageId: ThreadQueueMessageId,
     payload: ThreadMessageQueuePayload,
