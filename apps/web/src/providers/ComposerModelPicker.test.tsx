@@ -35,6 +35,7 @@ import {
   readRememberedModelOptions,
   readLastModelChoice,
 } from "./modelChoiceMemory";
+import { ThreadNativeSetupProvider } from "./ThreadNativeSetupControl";
 import { ComposerModelPicker } from "./ComposerModelPicker";
 import { decodeContextCompactionReceipt } from "@octant/contracts/context";
 import { CompactionDivider } from "../context/CompactionDivider";
@@ -56,6 +57,47 @@ const modelThree = decodeProviderModelId("model-three");
 describe("ComposerModelPicker", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it("refreshes Project-only models on opening the picker and sends the actual model id", async () => {
+    const user = userEvent.setup();
+    const projectId = decodeProjectId("80000000-0000-4000-8000-0000000000d1");
+    const id = decodeProviderModelId("lab/solver");
+    const readModels = vi.fn(async () => [
+      {
+        ...model(id, "Solver · Project"),
+        source: "manual" as const,
+        verification: "unverified" as const,
+      },
+    ]);
+    const onSelect = vi.fn();
+    const allGroups = groups();
+    render(
+      <ThreadNativeSetupProvider
+        services={{
+          instances: allGroups.map((g) => g.instance),
+          read: async () => "inherit",
+          change: async () => "inherit",
+          readModels,
+        }}
+      >
+        <ComposerModelPicker
+          groups={allGroups}
+          onSelect={onSelect}
+          draftScope={{ mode: "code", projectId }}
+        />
+      </ThreadNativeSetupProvider>,
+    );
+    expect(readModels).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await user.click(await screen.findByRole("option", { name: /Solver/ }));
+    expect(readModels).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "draft-mentions", projectId, modelsFor: providerA }),
+    );
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ providerInstanceId: providerA, modelId: id }),
+    );
+    expect(readLastModelChoice()).toBeUndefined();
   });
 
   it("shows a better ranked model only for the matching Project and kind and dismisses per Project", async () => {

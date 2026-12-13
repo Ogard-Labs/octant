@@ -546,6 +546,37 @@ needs a later release is switched off on an older supported one and never
 refuses the session: file changes and compaction from 2.2.0, the person's
 own configuration and steering from 2.4.1.
 
+**Native goals.** From OpenCode 2.2.5 the driver subscribes to the session
+before reading its goal with `opencode.goal/get`. A newer
+`rpc.opencode.goal.changed` wins over the read. The task list shows the
+objective, status, rounds and any reason alongside OpenCode's todos. Idle
+between rounds leaves the turn open while the goal is active. Pausing,
+clearing or completing the goal releases an idle turn. `/goal`, `/goal pause`
+and `/goal clear` need no new execution. These are OpenCode's own goals.
+They never set or complete an Octant thread goal.
+
+**Project models.** Opening the Work or Code picker asks the host for the
+chosen account's models in the authorized Project or checkout. This requires
+native Project configuration. The local driver reads static model
+entries under `providers` or the legacy `provider` key in regular
+`opencode.json` and `opencode.jsonc` files at the root and
+under `.opencode/`. It skips links and files over 2 MiB and runs no Project
+code for the picker. Extra rows marked **Project** are unverified. Admission
+checks the selected model against OpenCode's connected providers for that
+folder. No Project row enters the account catalogue or another Project.
+
+**External servers.** A separate account can connect to an existing OpenCode
+2.x server from 2.4.1. Its fixed address is an HTTPS origin or HTTP on
+loopback. The server must reject anonymous access to `/api/info` with 401.
+Octant then uses the account's stored password with the default `opencode`
+username and refuses redirects. The server must see the same absolute
+Project paths. Only trusted Work and Code sessions with native Project
+configuration outside Strict, Plan and the local sandbox can run there.
+Octant applies session permissions but cannot confine that process or
+control the server's plugins. It never adopts its PID, installs a local
+tool bridge, imports local sessions or manages that server's installation.
+The launch and isolation rules below apply to local servers.
+
 A session's events come from the server's event stream (`/api/event`), one
 subscription per server. Ending it cancels the open stream rather than
 aborting its request; an abort while the stream is still opening cancels the

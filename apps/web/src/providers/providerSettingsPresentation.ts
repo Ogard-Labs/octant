@@ -523,6 +523,8 @@ export function isDetectedLocally(
 }
 
 export function providerBinaryPath(instance: ProviderInstance): string | undefined {
+  if (instance.driverKind === "opencode" && instance.configuration.serverUrl !== undefined)
+    return undefined;
   return "binaryPath" in instance.configuration ? instance.configuration.binaryPath : undefined;
 }
 

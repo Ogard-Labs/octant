@@ -460,6 +460,9 @@ so engineering effort matches real protocol depth:
   structured retry metadata, Gemini CLI lacking a non-mutating telemetry flag,
   and CLIs keeping private folder-trust lists — are documented plainly as
   upstream limits.
+- **External servers.** [External OpenCode servers](design/provider-runtimes.md#opencode) run under
+  the operator's control. Only trusted Work and Code Projects with native
+  setup outside Strict, Plan and the host sandbox can use them.
 - **Provider subscription sign-ins stay with each provider.** The proposed
   `Subscription sign-in inside the provider's terms` design is retired
   (maintainer decision, 2026-12-11); Octant never mints or copies provider

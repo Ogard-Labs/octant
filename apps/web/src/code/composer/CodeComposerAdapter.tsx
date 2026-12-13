@@ -1848,6 +1848,11 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                       ariaLabel="Provider and model"
                       setupVariant={props.folderSetupPrimary ? "secondary" : "default"}
                       groups={providerGroups}
+                      draftScope={{
+                        mode: "code",
+                        projectId: isServer ? undefined : props.projectId,
+                        executionPolicy,
+                      }}
                       disabled={props.creating === true || submitting}
                       modelOptionValues={modelOptionValues}
                       onModelOptionChange={(id, value) => {

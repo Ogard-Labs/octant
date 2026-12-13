@@ -87,6 +87,7 @@ export interface ProviderSettingsViewProps {
     displayName: string,
     binaryPath: string,
     accent?: string,
+    external?: { readonly serverUrl: string; readonly credential: TransientProviderCredential },
   ) => Promise<boolean>;
   /** Creates any ACP agent; an API-key posture carries the key to store. */
   readonly onCreateAcpAgent: (
@@ -607,7 +608,10 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
       {props.discovery}
       <OpenCodeManagedUpdate
         instances={props.instances
-          .filter((instance) => instance.driverKind === "opencode")
+          .filter(
+            (instance) =>
+              instance.driverKind === "opencode" && instance.configuration.serverUrl === undefined,
+          )
           .map((instance) => ({
             id: instance.id,
             displayName: instance.displayName,

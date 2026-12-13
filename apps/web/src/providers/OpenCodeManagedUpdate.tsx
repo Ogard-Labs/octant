@@ -72,10 +72,9 @@ export function OpenCodeManagedUpdate(props: {
   }, [bridge]);
 
   const tool = status?.tools.find((entry) => entry.tool === "opencode");
-  const installed =
-    tool === undefined || !tool.available || tool.version === "0.0.0"
-      ? "Not installed"
-      : tool.version;
+  const missing = tool === undefined || !tool.available || tool.version === "0.0.0";
+  const installed = missing ? "Not installed" : tool.version;
+  const action = missing ? "Install" : "Update";
   const available =
     tool?.availableVersion ?? (tool?.update === "current" ? tool.version : undefined);
   const updateFailure =
@@ -128,7 +127,7 @@ export function OpenCodeManagedUpdate(props: {
           </SettingRow>
           <SettingRow
             settingId="opencode-managed-update-action"
-            label="Update"
+            label={action}
             description="Downloads a verified release into Octant's managed location and keeps the previous copy if it does not start."
             scope="host"
           >
@@ -137,16 +136,16 @@ export function OpenCodeManagedUpdate(props: {
               size="sm"
               variant="secondary"
               disabled={
-                busy || bridge?.checkManagedToolUpdates === undefined || status?.supported === false
+                busy || bridge?.checkManagedToolUpdates === undefined || status?.supported !== true
               }
               onClick={() => void update()}
             >
-              {busy ? "Updating…" : "Update"}
+              {busy ? (missing ? "Installing…" : "Updating…") : action}
             </OctantButton>
           </SettingRow>
           {outside.map((instance) => {
             const agreed = consented.has(String(instance.id));
-            const managedPath = tool?.executablePath;
+            const managedPath = missing ? undefined : tool.executablePath;
             return (
               <SettingRow
                 key={String(instance.id)}

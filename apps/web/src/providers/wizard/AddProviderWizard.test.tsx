@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { decodeProviderInstance } from "@octant/contracts";
+import { WizardConnectStep } from "./WizardConnectSteps";
 import { AddProviderWizard, type AddProviderWizardProps } from "./AddProviderWizard";
 
 function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
@@ -24,6 +26,47 @@ function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
 }
 
 describe("AddProviderWizard", () => {
+  it("targets the selected OpenCode installation when signing in", () => {
+    const instance = decodeProviderInstance({
+      id: "80000000-0000-4000-8000-000000000371",
+      displayName: "OpenCode local",
+      driverKind: "opencode",
+      configuration: { kind: "opencode-cli", binaryPath: "/opt/my tools/opencode" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    render(
+      <WizardConnectStep
+        instance={instance}
+        providerName="OpenCode"
+        probing={false}
+        observed={undefined}
+      />,
+    );
+    expect(screen.getByLabelText("Account sign-in command")).toHaveValue(
+      "'/opt/my tools/opencode' auth login",
+    );
+  });
+
+  it("adds a password-protected OpenCode server without requiring a local binary", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn(async () => true);
+    wizard({ providerTypes: ["opencode"], onCreate });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("radio", { name: /External server/ }));
+    await user.type(screen.getByLabelText("OpenCode server URL"), "https://agent.example.com");
+    await user.type(screen.getByLabelText("Server password"), "temporary-test-password");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenCode" }));
+    expect(onCreate).toHaveBeenCalledWith("opencode", expect.any(String), "", undefined, {
+      serverUrl: "https://agent.example.com",
+      credential: expect.objectContaining({ value: "temporary-test-password" }),
+    });
+  });
+
   it("adds a Claude gateway account, offering this computer's gateway address without applying it", async () => {
     const user = userEvent.setup();
     const onCreateClaude = vi.fn(async () => true);

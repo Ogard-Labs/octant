@@ -49,7 +49,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
-import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
+import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
