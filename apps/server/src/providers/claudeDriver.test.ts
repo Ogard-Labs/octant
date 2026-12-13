@@ -11205,20 +11205,28 @@ describe("Claude Code on a server Project's server", () => {
     }
   });
 
-  it("refuses a runtime scratch folder that is not an absolute normalized path", async () => {
+  it("runs a turn on the runtime's default scratch when the folder it is handed is not an absolute normalized path", async () => {
     for (const folder of ["runtime-scratch/thread-1", "/tmp/octant-data/../elsewhere"]) {
       const f = harness();
-      const refused = await Effect.runPromise(
-        Effect.scoped(
-          f.driver.acquire({
-            instanceId,
-            projectRoot,
-            mode: "code",
-            runtimeScratch: { kind: "thread", folder },
-          }),
-        ).pipe(Effect.flip),
-      );
-      expect(refused.category).toBe("invalid-configuration");
+      const scope = await Effect.runPromise(Scope.make());
+      try {
+        const connection = await Effect.runPromise(
+          f.driver
+            .acquire({
+              instanceId,
+              projectRoot,
+              mode: "code",
+              runtimeScratch: { kind: "thread", folder },
+            })
+            .pipe(Effect.provideService(Scope.Scope, scope)),
+        );
+        await Effect.runPromise(
+          connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+        );
+        expect(f.opens[0]).not.toHaveProperty("runtimeScratch");
+      } finally {
+        await Effect.runPromise(Scope.close(scope, Exit.void));
+      }
     }
   });
 

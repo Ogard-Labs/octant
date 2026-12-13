@@ -3412,9 +3412,6 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
           projectRoot,
           ...extraFolders,
           ...(attachmentsFolder === undefined ? [] : [attachmentsFolder]),
-          ...(runtimeScratch?.kind === "thread" && serverPlacement === undefined
-            ? [runtimeScratch.folder]
-            : []),
         ].some((root) => !normalized(root))
       ) {
         return Effect.fail(
@@ -3443,8 +3440,14 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
         workRequest === undefined ? undefined : String(workRequest.threadId),
         attachmentsFolder,
         serverPlacement,
-        // A folder on this host means nothing to a session on a server.
-        serverPlacement === undefined ? runtimeScratch : undefined,
+        // A folder on this host means nothing to a session on a server. A
+        // durable scratch folder protects no hard line, so one that is not an
+        // absolute normalized path leaves the runtime on its default instead
+        // of refusing the turn.
+        serverPlacement === undefined &&
+          (runtimeScratch?.kind !== "thread" || normalized(runtimeScratch.folder))
+          ? runtimeScratch
+          : undefined,
       );
     },
   };

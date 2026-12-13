@@ -952,10 +952,11 @@ server), Windows (the private-folder checks have no Windows form yet),
 single-use sessions (nothing resumes them) and readiness checks. A folder that
 cannot be made or fails its checks leaves the launch on the default with a
 logged diagnostic. Nothing is refused, because durability protects no hard
-line. The host hands the folder to drivers as
-`ProviderAcquireInput.runtimeScratch` (`{ kind: "thread", folder }` or
-`{ kind: "launch" }`), and other runtimes ignore it. A kept Work or Code
-session starts anew when the value changes.
+line. The host makes the folder for every local turn, whatever its provider,
+and hands it to drivers as `ProviderAcquireInput.runtimeScratch`
+(`{ kind: "thread", folder }` or `{ kind: "launch" }`). Other runtimes ignore
+it, so their threads' folders stay empty. A kept Work or Code session starts
+anew when the value changes.
 
 Octant adds no sandbox grant for the folder. Observed on macOS with Claude
 Code 2.1.346 (2026-12-14): with the sandbox on, background-command output is

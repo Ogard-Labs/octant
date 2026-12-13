@@ -135,6 +135,21 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
     expect(diagnostics).toHaveLength(1);
   });
 
+  it("makes a thread folder that others can read private again before a launch uses it", async () => {
+    const data = temporary();
+    const threadId = randomUUID();
+    const folder = join(data, RUNTIME_SCRATCH_DIRECTORY, threadId);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    chmodSync(folder, 0o755);
+    const diagnostics: string[] = [];
+
+    await expect(
+      store(data, { diagnostics }).forLaunch({ mode: "work", threadId }),
+    ).resolves.toEqual({ kind: "thread", folder });
+    expect(lstatSync(folder).mode & 0o777).toBe(0o700);
+    expect(diagnostics).toEqual([]);
+  });
+
   it("gives a Leave no trace thread a folder that lasts only as long as its launch", async () => {
     const data = temporary();
     const threadId = randomUUID();

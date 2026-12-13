@@ -1,4 +1,4 @@
-import { lstat, readdir, rm, unlink } from "node:fs/promises";
+import { chmod, lstat, readdir, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { CommittedAppend, OctantMode } from "@octant/contracts";
@@ -73,11 +73,25 @@ export class ThreadRuntimeScratch {
     const folder = runtimeScratchFolderPath(dataDirectory, thread.threadId);
     if (folder === undefined) return undefined;
     const prepared = await prepareScratchRoot(folder, uid, home);
-    if (prepared.status === "ready") return { kind: "thread", folder: prepared.root };
-    this.#diagnose(
-      `Claude runtime scratch for this thread is unavailable (${prepared.reason}); the runtime keeps its default.`,
-    );
-    return undefined;
+    if (prepared.status !== "ready") {
+      this.#diagnose(
+        `Claude runtime scratch for this thread is unavailable (${prepared.reason}); the runtime keeps its default.`,
+      );
+      return undefined;
+    }
+    // The launch accepts only a folder nobody else can read, because it holds
+    // command output. A runtime that recreates its tree after an archive
+    // removed the folder makes it with the default mode, which other users can
+    // read; without this every later launch of the thread would fall back.
+    try {
+      await chmod(prepared.root, 0o700);
+    } catch {
+      this.#diagnose(
+        "Claude runtime scratch for this thread could not be made private; the runtime keeps its default.",
+      );
+      return undefined;
+    }
+    return { kind: "thread", folder: prepared.root };
   }
 
   /** Removes the thread's folder. A link left in its place is unlinked, never followed. */
