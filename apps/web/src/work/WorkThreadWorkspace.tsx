@@ -3729,6 +3729,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 return true;
               }}
               {...(revealKey === undefined ? {} : { revealKey })}
+              hostFind={{
+                mode: "work",
+                threadId: String(props.threadId),
+                loadedTurns: loadedTurnIds,
+              }}
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>

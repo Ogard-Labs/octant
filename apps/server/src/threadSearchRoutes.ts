@@ -1,6 +1,8 @@
 import {
   decodeProjectId,
+  decodeThreadFind,
   decodeThreadSearch,
+  MAX_THREAD_FIND_MATCHES,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_THREAD_SEARCH_PROJECTS,
@@ -96,6 +98,16 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
     }
     const parsed = parseSearchRequest(url);
     if (parsed.status === "refused") return failure("invalid", parsed.message, 400, origin);
+    if (parsed.thread !== undefined) {
+      const found = await findInThread(dependencies.sources, windowId, parsed, parsed.thread);
+      if (found === undefined) {
+        return failure("invalid", "Search thread is not available.", 404, origin);
+      }
+      return Response.json(decodeThreadFind(found), {
+        status: 200,
+        headers: corsHeaders(origin),
+      });
+    }
     const answer = await searchAcrossModes(dependencies.sources, windowId, parsed);
     return Response.json(decodeThreadSearch(answer), { status: 200, headers: corsHeaders(origin) });
   };
@@ -106,6 +118,8 @@ interface SearchRequest {
   readonly scope: ThreadSearchScope;
   /** Absent searches every Project, and threads filed in none. */
   readonly projectIds?: ReadonlySet<string>;
+  /** Narrows the search to this one thread; it takes no scope or Project. */
+  readonly thread?: { readonly mode: ThreadSearchMode; readonly id: string };
 }
 
 type ParsedSearch =
@@ -114,9 +128,31 @@ type ParsedSearch =
 
 function parseSearchRequest(url: URL): ParsedSearch {
   for (const key of url.searchParams.keys()) {
-    if (key !== "q" && key !== "scope" && key !== "project") {
+    if (key !== "q" && key !== "scope" && key !== "project" && key !== "thread") {
       return { status: "refused", message: "Search request is invalid." };
     }
+  }
+  const threads = url.searchParams.getAll("thread");
+  if (threads.length > 0) {
+    const thread = /^(chat|work|code):([0-9a-f-]{36})$/.exec(threads[0] ?? "");
+    const query = (url.searchParams.get("q") ?? "").trim();
+    if (
+      threads.length > 1 ||
+      thread === null ||
+      url.searchParams.has("scope") ||
+      url.searchParams.has("project") ||
+      url.searchParams.getAll("q").length !== 1 ||
+      query.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH
+    ) {
+      return { status: "refused", message: "Search request is invalid." };
+    }
+    const mode = thread[1] as ThreadSearchMode;
+    return {
+      status: "parsed",
+      query,
+      scope: mode,
+      thread: { mode, id: thread[2] ?? "" },
+    };
   }
   if (url.searchParams.getAll("q").length > 1 || url.searchParams.getAll("scope").length > 1) {
     return { status: "refused", message: "Search request is invalid." };
@@ -184,13 +220,57 @@ async function searchAcrossModes(
     })),
     MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   );
-  const hits: unknown[] = [];
-  for (const match of found.matches) {
-    const thread = listed.get(`${match.mode}:${match.threadId}`);
-    if (thread === undefined) continue;
-    const anchorKey =
-      match.field === "canvas" ? "canvasId" : match.mode === "code" ? "operationId" : "turnId";
-    hits.push({
+  const hits = found.matches.flatMap((match) =>
+    hitOf(match, listed.get(`${match.mode}:${match.threadId}`)),
+  );
+  const answer: Record<keyof ThreadSearch, unknown> = {
+    query: request.query,
+    scope: request.scope,
+    hits,
+    truncated: found.truncated,
+    unavailable,
+  };
+  return answer;
+}
+
+/**
+ * Every match in one thread, when the caller lists it. A thread the caller
+ * does not list, or that does not exist, answers `undefined` alike, so the
+ * answer never confirms a thread that is not theirs.
+ */
+async function findInThread(
+  sources: ThreadSearchSources,
+  windowId: WindowId,
+  request: SearchRequest,
+  target: { readonly mode: ThreadSearchMode; readonly id: string },
+): Promise<unknown> {
+  const threads = await listMode(sources, target.mode, windowId);
+  const thread = threads?.find((candidate) => candidate.id === target.id);
+  if (thread === undefined) return undefined;
+  if (request.query.length === 0) {
+    return { query: "", scope: target.mode, hits: [], truncated: false, unavailable: [] };
+  }
+  const found = sources.search(
+    request.query,
+    [{ mode: target.mode, threadId: thread.id, updatedAt: thread.updatedAt }],
+    MAX_THREAD_FIND_MATCHES,
+  );
+  return {
+    query: request.query,
+    scope: target.mode,
+    hits: found.matches.flatMap((match) => hitOf(match, thread)),
+    truncated: found.truncated,
+    unavailable: [],
+  };
+}
+
+/** One match as a hit on the thread that holds it; none when no mode listed that thread. */
+function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThread | undefined) {
+  if (thread === undefined) return [];
+  const anchorKey =
+    match.field === "canvas" ? "canvasId" : match.mode === "code" ? "operationId" : "turnId";
+  return [
+    {
       mode: match.mode,
       threadId: thread.id,
       ...(match.anchorId === "" ? {} : { [anchorKey]: match.anchorId }),
@@ -206,16 +286,8 @@ async function searchAcrossModes(
       ...(match.imported === true ? { imported: true } : {}),
       snippet: match.snippet,
       ...(match.matchRanges.length === 0 ? {} : { matchRanges: match.matchRanges }),
-    });
-  }
-  const answer: Record<keyof ThreadSearch, unknown> = {
-    query: request.query,
-    scope: request.scope,
-    hits,
-    truncated: found.truncated,
-    unavailable,
-  };
-  return answer;
+    },
+  ];
 }
 
 async function listMode(

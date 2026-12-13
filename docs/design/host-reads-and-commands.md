@@ -271,6 +271,16 @@ Canvas matches as a whole. Title matches come first, then message and Canvas
 matches, then tool matches, each newest
 thread first and newest turn first within a thread.
 
+`GET /api/search?q=&thread=<mode>:<id>` searches one thread, for the transcript's
+Find. It takes no `scope` or `project`, and a thread the caller does not list
+(or that does not exist) answers 404 `invalid`, so the answer never confirms a
+thread that is not theirs. It answers the same hits, one per turn, ranked as
+above, up to 500 with `truncated`, in a `ThreadFind` answer that differs from
+`ThreadSearch` only in that cap. A host that predates the parameter refuses the
+key with 400, which a client reads as "unavailable". Code reply text past the
+256 parts the conversation keeps is not indexed, so a long reply may hold
+words the host does not report.
+
 The `thread-search` projection holds a trigram full-text index, so any run of
 three or more characters matches without reading every row; a shorter term is
 read from the matching rows. It holds each thread's title; each turn's prompt;

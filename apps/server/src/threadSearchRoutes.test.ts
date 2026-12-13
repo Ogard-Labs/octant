@@ -264,6 +264,63 @@ describe("search across modes", () => {
     expect(await status(`/api/search?q=a&${projects(32)}`)).toBe(200);
   });
 
+  it("finds every match in one listed thread, past the cap of a search across threads", async () => {
+    const turns = Array.from(
+      { length: 120 },
+      (_, index) => `86000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
+    );
+    const search = vi.fn(
+      (): ThreadSearchRows => ({
+        truncated: false,
+        matches: turns.map((turn) => ({
+          mode: "code" as const,
+          threadId: codeThread,
+          anchorId: turn,
+          field: "reply" as const,
+          snippet: "release",
+          matchRanges: [],
+        })),
+      }),
+    );
+    const route = fixture({
+      search,
+      code: async () => [
+        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+      ],
+    });
+
+    const response = await route(request(`/api/search?q=release&thread=code:${codeThread}`));
+
+    expect(response?.status).toBe(200);
+    expect(search).toHaveBeenCalledWith(
+      "release",
+      [{ mode: "code", threadId: codeThread, updatedAt: now }],
+      500,
+    );
+    const answer = (await response?.json()) as { hits: ReadonlyArray<{ operationId: string }> };
+    expect(answer.hits.map((hit) => hit.operationId)).toEqual(turns);
+  });
+
+  it("refuses to search a thread the caller cannot list, as for one that does not exist", async () => {
+    const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
+    const route = fixture({
+      search,
+      code: async () => [
+        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+      ],
+    });
+    const status = async (path: string) => (await route(request(path)))?.status;
+
+    expect(await status(`/api/search?q=release&thread=code:${hiddenThread}`)).toBe(404);
+    expect(await status(`/api/search?q=release&thread=chat:${codeThread}`)).toBe(404);
+    expect(await status(`/api/search?q=release&thread=code:${codeThread}&scope=code`)).toBe(400);
+    expect(
+      await status(`/api/search?q=release&thread=code:${codeThread}&thread=code:${codeThread}`),
+    ).toBe(400);
+    expect(await status("/api/search?q=release&thread=code:not-an-id")).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it("answers an empty search with no hits and without reading any mode", async () => {
     const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
     const chat = vi.fn(() => []);

@@ -13,7 +13,15 @@ import type {
 } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
-import { decodeWorkThreadId } from "@octant/contracts";
+import {
+  decodeChatThreadId,
+  decodeChatTurnId,
+  decodeCodeOperationId,
+  decodeWorkThreadId,
+  decodeWorkTurnId,
+} from "@octant/contracts";
+import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
+import { ThreadFindContext, type ThreadFindHost } from "../transcript/threadFind";
 import type {
   buildModelPickerGroups,
   CreateHostViewScope,
@@ -281,6 +289,10 @@ export interface ThreadPaneContainerProps {
   readonly projectClient: ProjectController["client"];
   readonly providerController: ProviderController;
   readonly revealTurn?: RevealedThreadTurn;
+  /** Shows a turn of a thread that is already open, as a search hit does, and opens its Find. */
+  readonly onRevealThreadTurn: (turn: RevealedThreadTurn) => void;
+  /** Reads the host's index of one thread for Find; absent, Find counts the loaded rows only. */
+  readonly threadSearchClient?: ThreadSearchClient;
   readonly serverUrl: string;
   readonly settings: NonNullable<ShellController["settings"]>;
   readonly settingsOpen: boolean;
@@ -381,6 +393,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     projectClient,
     providerController,
     revealTurn,
+    onRevealThreadTurn,
+    threadSearchClient,
     serverUrl,
     settings,
     tabActivation,
@@ -1319,13 +1333,58 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       </RoutineOpenContext.Provider>
     </VideoClientContext.Provider>
   );
+  // Find asks the host's index for the turns of the open thread that hold the
+  // words, which a long thread's loaded rows cannot show. A host that refuses
+  // the read answers nothing, and Find keeps to the rows it holds.
+  const threadFindHost = useMemo<ThreadFindHost | undefined>(() => {
+    const findInThread = threadSearchClient?.findInThread?.bind(threadSearchClient);
+    if (findInThread === undefined) return undefined;
+    return {
+      turnsMatching: async (mode, threadId, query, signal) => {
+        const read = await findInThread({ mode, threadId }, query, { signal });
+        if (read.status !== "ready") return undefined;
+        const turns: string[] = [];
+        // The host lists a thread's newest turns first within each kind of match;
+        // Find steps oldest to newest, so the list is turned around.
+        for (const hit of read.find.hits.toReversed()) {
+          const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
+          if (turn !== undefined && !turns.includes(turn)) turns.push(turn);
+        }
+        return turns;
+      },
+      reveal: (mode, threadId, turnId, query) => {
+        if (mode === "chat") {
+          onRevealThreadTurn({
+            mode,
+            threadId: decodeChatThreadId(threadId),
+            turnId: decodeChatTurnId(turnId),
+            findText: query,
+          });
+        } else if (mode === "work") {
+          onRevealThreadTurn({
+            mode,
+            threadId: decodeWorkThreadId(threadId),
+            turnId: decodeWorkTurnId(turnId),
+            findText: query,
+          });
+        } else {
+          onRevealThreadTurn({
+            mode,
+            threadId: decodeCodeThreadId(threadId),
+            operationId: decodeCodeOperationId(turnId),
+            findText: query,
+          });
+        }
+      },
+    };
+  }, [onRevealThreadTurn, threadSearchClient]);
   // A turn that kept only its earliest steps links to the setting that keeps
   // more. This container serves this window's own host, which it may change.
   return (
     <ToolStepSettingsContext.Provider
       value={() => void openSettings({ section: "limits", setting: "tool-steps-per-turn" })}
     >
-      {threadPane}
+      <ThreadFindContext value={threadFindHost}>{threadPane}</ThreadFindContext>
     </ToolStepSettingsContext.Provider>
   );
 });

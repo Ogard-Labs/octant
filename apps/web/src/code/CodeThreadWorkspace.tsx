@@ -2743,6 +2743,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 }}
                 key={String(props.threadId)}
                 {...(revealKey === undefined ? {} : { revealKey })}
+                hostFind={{
+                  mode: "code",
+                  threadId: String(props.threadId),
+                  loadedTurns: loadedOperationIds,
+                }}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                 listClassName="code-thread-workspace__transcript thread-column"
                 {...(confirmingRestore === undefined
