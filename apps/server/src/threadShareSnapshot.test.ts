@@ -14,6 +14,27 @@ const share = (texts: readonly string[], changes?: string) => {
 };
 
 describe("reviewed thread snapshots", () => {
+  it.each([
+    { text: "Check /workspace/project/src/app.ts", changes: "+new line" },
+    { text: "Add a file", changes: "--- /dev/null\n+++ b/app.ts" },
+  ])(
+    "keeps paths editable in private but refuses publication until removed ($text)",
+    ({ text, changes }) => {
+      const definition = buildThreadSnapshot({
+        title: "Changes",
+        entries: [{ role: "user", text }],
+        changes,
+      });
+      expect(definition.blocks).toMatchObject([
+        { text: "You\n" + text },
+        { text: "Changes\n\n" + changes },
+      ]);
+      expect(() =>
+        buildCanvasPublicShareDocument({ definition, publishedAt, markupAcknowledged: false }),
+      ).toThrow(/forbidden secret or path shape/);
+    },
+  );
+
   it("keeps exactly 200 short entries and labels unavailable evidence", () => {
     const messages = Array.from({ length: 200 }, (_, i) => "message " + i + ".");
     const doc = share(messages, "");

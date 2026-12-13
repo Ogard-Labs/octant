@@ -21,6 +21,7 @@ import {
   type CanvasChartPoint,
   type CanvasBlock,
   type CanvasDefinition,
+  type CanvasRichTextBlock,
   type CanvasDesignAsset,
   type CanvasVersion,
 } from "@octant/contracts/canvas";
@@ -29,6 +30,7 @@ import { Schema } from "effect";
 import {
   CANVAS_PUBLIC_SHARE_SUMMARY_MAX_CHARS,
   CANVAS_PUBLIC_SHARE_WIRE_VERSION,
+  canvasPublicShareDocumentTextBytes,
   decodeCanvasPublicShareDocument,
   type CanvasPublicShareDocument,
 } from "@octant/contracts/canvas-public-share";
@@ -772,21 +774,43 @@ export function buildCanvasPublicShareDocument(input: {
   const blocks = activeBlocks.map((block) =>
     sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images)),
   );
-  const summary = publicShareSummary(blocks);
   try {
-    return decodeCanvasPublicShareDocument({
-      schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
-      kind: "canvas-public-share-document",
-      shareSchemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
-      title: definition.title,
-      ...(summary === undefined ? {} : { summary }),
-      publishedAt: String(input.publishedAt),
-      blocks,
-      ...(images.images.length === 0 ? {} : { images: images.images }),
-    });
+    return decodeCanvasPublicShareDocument(
+      publicShareFields(definition.title, blocks, String(input.publishedAt), images.images),
+    );
   } catch {
     return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
   }
+}
+
+function publicShareFields(
+  title: string,
+  blocks: readonly CanvasStaticExportBlock[],
+  publishedAt: string,
+  images: readonly CanvasShareImage[],
+) {
+  const summary = publicShareSummary(blocks);
+  return {
+    schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
+    kind: "canvas-public-share-document",
+    shareSchemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
+    title,
+    ...(summary === undefined ? {} : { summary }),
+    publishedAt,
+    blocks,
+    ...(images.length === 0 ? {} : { images }),
+  };
+}
+
+/** Measure a private text draft without approving its contents for publication.
+ * Every publication timestamp has the same width on the wire. */
+export function canvasPublicTextDraftBytes(definition: {
+  readonly title: string;
+  readonly blocks: readonly CanvasRichTextBlock[];
+}): number {
+  return canvasPublicShareDocumentTextBytes(
+    publicShareFields(definition.title, definition.blocks, "1970-01-01T00:00:00.000Z", []),
+  );
 }
 
 /** The first reading text, on one line and cut at a word, for a link preview. */

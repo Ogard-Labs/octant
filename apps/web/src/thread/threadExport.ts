@@ -17,7 +17,7 @@ export async function prepareThreadLink(
     open(result.card);
     return "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Permissions → Public links.";
   } catch {
-    return "This host could not prepare the snapshot. Nothing was published.";
+    return "Octant could not prepare the snapshot. Nothing was published.";
   }
 }
 

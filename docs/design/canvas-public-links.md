@@ -61,7 +61,9 @@ reads and omitted or truncated messages are marked in the document.
 Each text block fits 32,768 characters. The host checks the finished share
 projection including title, summary and JSON escaping against 262,144 UTF-8
 bytes and the Canvas limit of 128 blocks. It drops older groups first and
-refuses a copy that still cannot fit.
+refuses a copy that still cannot fit. An absolute path in a message or a diff
+can stay in the private draft for review. The public-link checks still
+refuse it until the person removes it.
 
 Preparation makes no external request. In the Canvas, **Export → Public link**
 shows the configured service and payload. The ordinary approval, revision,

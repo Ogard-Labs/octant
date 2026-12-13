@@ -1,22 +1,21 @@
 import {
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_TEXT_LENGTH,
-  decodeCanvasBlock,
+  CanvasRichTextBlock,
 } from "@octant/contracts/canvas";
 import { CANVAS_CARD_TITLE_MAX_CHARS } from "@octant/contracts/canvas-cards";
-import {
-  CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
-  canvasPublicShareDocumentTextBytes,
-} from "@octant/contracts/canvas-public-share";
+import { CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES } from "@octant/contracts/canvas-public-share";
 import type {
   ThreadExportTranscriptEntry,
   ThreadExportOmission,
 } from "@octant/contracts/thread-export";
-import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
+import { canvasPublicTextDraftBytes } from "@octant/domain/canvas-share-policy";
+import { Schema } from "effect";
 
 const MAX_MESSAGES = 200;
 export const MAX_CHANGE_BYTES = 40 * 1024;
 const encoder = new TextEncoder();
+const decodeTextBlock = Schema.decodeUnknownSync(CanvasRichTextBlock);
 
 function prefix(text: string, count: number) {
   const end = Math.min(text.length, count);
@@ -100,7 +99,7 @@ export function buildThreadSnapshot(input: {
       ...groups.map((group) => group.text).reverse(),
       ...changes,
     ].map((text, i) =>
-      decodeCanvasBlock({
+      decodeTextBlock({
         schemaVersion: 1,
         blockId: "thread-" + (i + 1),
         kind: "rich-text",
@@ -108,12 +107,7 @@ export function buildThreadSnapshot(input: {
       }),
     );
     const definition = { title, blocks };
-    const document = buildCanvasPublicShareDocument({
-      definition,
-      publishedAt: new Date().toISOString(),
-      markupAcknowledged: false,
-    });
-    if (canvasPublicShareDocumentTextBytes(document) <= CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES)
+    if (canvasPublicTextDraftBytes(definition) <= CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES)
       return definition;
     const dropped = groups.pop();
     if (!dropped) break;
