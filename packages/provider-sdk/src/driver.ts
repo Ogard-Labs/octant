@@ -91,6 +91,15 @@ export interface ProviderServerPlacement {
   ) => Promise<ProviderServerRun>;
 }
 
+/**
+ * `thread` is a private folder the host owns under its data directory: it
+ * survives a restart, and the host removes it. `launch` asks the driver for a
+ * private folder for each launch, removed when that launch exits.
+ */
+export type ProviderRuntimeScratch =
+  | { readonly kind: "thread"; readonly folder: string }
+  | { readonly kind: "launch" };
+
 export interface ProviderAcquireInput {
   /** Immutable host-admitted sandbox authority; included in every process reuse key. */
   readonly sandboxPolicy?: SandboxPolicySelection;
@@ -114,6 +123,13 @@ export interface ProviderAcquireInput {
    * Absent means the thread has none.
    */
   readonly attachmentsFolder?: string;
+  /**
+   * Where the runtime keeps its own scratch, never the temporary folder of
+   * the commands the agent runs. Absent means the runtime's default. Never
+   * given with `serverPlacement`, and a runtime with no such setting ignores
+   * it.
+   */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /**
    * Present when the turn runs on a server Project's server: `projectRoot` is
    * then a folder on that server, and the runtime's program must be started
