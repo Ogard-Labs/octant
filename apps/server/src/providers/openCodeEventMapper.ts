@@ -55,8 +55,22 @@ export interface OpenCodeShutdownInterruption {
   readonly properties: { readonly sessionID: string; readonly reason: "shutdown" };
 }
 
-/** Every event the mapper reads: the SDK's, plus the 2.0.22 one it lacks. */
-export type OpenCodeEvent = Event | OpenCodeShutdownInterruption;
+export interface OpenCodeGoal {
+  readonly id: string;
+  readonly objective: string;
+  readonly status: "active" | "paused" | "complete";
+  readonly rounds: number;
+  readonly maxRounds: number;
+  readonly reason?: string;
+}
+
+interface OpenCodeGoalChanged {
+  readonly type: "rpc.opencode.goal.changed";
+  readonly properties: { readonly sessionID: string; readonly goal: OpenCodeGoal | null };
+}
+
+/** The SDK predates shutdown reasons and plugin RPC events. */
+export type OpenCodeEvent = Event | OpenCodeShutdownInterruption | OpenCodeGoalChanged;
 
 /**
  * OpenCode's own tools that fetch from outside the machine and hand the model
@@ -361,6 +375,8 @@ export function mapOpenCodeEvent(
     // as a Stop; nothing sends it again on its own.
     return [mappedEvent(context, { kind: "waiting", message: OPENCODE_SHUTDOWN_MESSAGE })];
   }
+  // The session tracks the native goal across executions, including idle periods.
+  if (event.type === "rpc.opencode.goal.changed") return [];
   const parts = context.messageParts?.accept(event);
   if (parts !== undefined) return parts.map((part, index) => mappedEvent(context, part, index));
   switch (event.type) {

@@ -9,14 +9,15 @@ import {
   CODEX_ACCOUNT_PROFILE,
   formatProviderAccountSignInCommand,
   formatProviderAccountStatusCommand,
+  formatOpenCodeAuthCommand,
 } from "@octant/domain";
-import { Check, Copy } from "../../ui/icons";
-import { useState } from "react";
+import { Check, Copy, Terminal } from "../../ui/icons";
+import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { ProviderGlyph } from "../ProviderGlyph";
 import { providerRefusalGuidance } from "../providerSettingsPresentation";
-import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 
 /** The command the host shows for this account's sign-in, or the guidance text. */
 function signInFor(instance: ProviderInstance): {
@@ -24,6 +25,18 @@ function signInFor(instance: ProviderInstance): {
   readonly status?: string;
   readonly guidance: string;
 } {
+  if (instance.driverKind === "opencode") {
+    if (instance.configuration.serverUrl !== undefined)
+      return {
+        guidance: `Check the connection to ${instance.configuration.serverUrl}. Manage providers and updates on that server.`,
+      };
+    return {
+      command: formatOpenCodeAuthCommand(instance.configuration.binaryPath, "login"),
+      status: formatOpenCodeAuthCommand(instance.configuration.binaryPath, "list"),
+      guidance:
+        "Sign in to a model provider in your terminal, then check the connection. Install or update Octant’s copy in Providers and Models.",
+    };
+  }
   const configuration = instance.configuration;
   if (instance.driverKind === "claude" || instance.driverKind === "codex") {
     const claude = instance.driverKind === "claude";
@@ -84,7 +97,7 @@ interface ConnectProps {
 function ConnectionResult(props: ConnectProps & { readonly probing: boolean }) {
   if (props.probing) return <p role="status">Checking the connection…</p>;
   if (props.observed === undefined || props.instance === undefined) {
-    return <p className="add-provider-wizard__hint">Not checked yet.</p>;
+    return null;
   }
   if (props.observed.readiness === "ready") {
     const count = props.observed.models.length;
@@ -104,61 +117,90 @@ function ConnectionResult(props: ConnectProps & { readonly probing: boolean }) {
   );
 }
 
-export function WizardConnectStep(
-  props: ConnectProps & {
-    readonly probing: boolean;
-    readonly onProbe: ProviderSettingsViewProps["onProbe"];
-  },
-) {
-  const [copied, setCopied] = useState<"sign-in" | "status" | undefined>(undefined);
+export function WizardConnectStep(props: ConnectProps & { readonly probing: boolean }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  const command = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const instance = props.instance;
-  if (instance === undefined) {
-    return <p role="status">Adding the account…</p>;
-  }
+  if (instance === undefined) return <p role="status">Adding the account…</p>;
   const signIn = signInFor(instance);
-  const copy = (which: "sign-in" | "status", text: string) => {
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => setCopied(which))
-      .catch(() => setCopied(undefined));
+  const copy = async () => {
+    if (!signIn.command) return;
+    try {
+      await navigator.clipboard.writeText(signIn.command);
+      setCopyState("copied");
+    } catch {
+      command.current?.focus();
+      command.current?.select();
+      setCopyState("manual");
+    }
   };
   return (
-    <section>
-      <p className="add-provider-wizard__lead">
-        {instance.displayName} is added. Sign in, then check the connection.
-      </p>
-      {signIn.command === undefined ? null : (
-        <div className="add-provider-wizard__field">
-          <span>Sign-in command</span>
-          <div className="add-provider-wizard__command">
-            <OctantInput aria-label="Account sign-in command" readOnly value={signIn.command} />
-            <OctantButton
-              aria-label="Copy sign-in command"
-              onClick={() => copy("sign-in", signIn.command ?? "")}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {copied === "sign-in" ? <Check size={16} /> : <Copy size={16} />}
-              {copied === "sign-in" ? "Copied" : "Copy"}
-            </OctantButton>
-          </div>
-        </div>
-      )}
-      <p className="add-provider-wizard__hint">{signIn.guidance}</p>
-      <div className="add-provider-wizard__check">
-        <OctantButton
-          disabled={props.probing}
-          onClick={() => void props.onProbe(instance.id)}
-          type="button"
-          variant="secondary"
-        >
-          {props.probing ? "Checking…" : "Check connection"}
-        </OctantButton>
-        <div aria-live="polite" className="add-provider-wizard__result">
-          <ConnectionResult {...props} />
-        </div>
+    <section className="add-provider-wizard__connect">
+      <h3 className="add-provider-wizard__account">
+        <ProviderGlyph
+          driverKind={instance.driverKind}
+          displayName={props.providerName}
+          size={20}
+        />
+        {instance.displayName}
+      </h3>
+      <div aria-live="polite" className="add-provider-wizard__result">
+        <ConnectionResult {...props} />
       </div>
+      {props.observed?.readiness === "ready" ? null : (
+        <>
+          <p className="add-provider-wizard__lead">{signIn.guidance}</p>
+          {signIn.command === undefined ? null : (
+            <div className="add-provider-wizard__command" data-expanded={expanded}>
+              <div className="add-provider-wizard__command-head">
+                <span>
+                  <Terminal size={16} aria-hidden="true" />
+                  Sign-in command
+                </span>
+                <OctantButton
+                  aria-label="Copy sign-in command"
+                  onClick={() => void copy()}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
+                  <span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy"}</span>
+                </OctantButton>
+              </div>
+              <div className="add-provider-wizard__command-body">
+                <OctantTextarea
+                  unstyled
+                  ref={command}
+                  className="add-provider-wizard__command-text"
+                  aria-label="Account sign-in command"
+                  readOnly
+                  spellCheck={false}
+                  rows={5}
+                  value={signIn.command}
+                />
+              </div>
+              {signIn.command.length > 180 ? (
+                <OctantButton
+                  className="add-provider-wizard__expand"
+                  variant="ghost"
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? "Show less" : "Show full command"}
+                </OctantButton>
+              ) : null}
+              {copyState === "manual" ? (
+                <p className="add-provider-wizard__hint" role="status">
+                  Copy the selected command using your keyboard.
+                </p>
+              ) : null}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -169,7 +211,7 @@ export function WizardDoneStep(props: ConnectProps) {
   return (
     <section>
       <p className="add-provider-wizard__lead">
-        {instance?.displayName ?? props.providerName} is set up.
+        {instance?.displayName ?? props.providerName} was added.
       </p>
       <dl className="add-provider-wizard__summary">
         <dt>Provider</dt>
@@ -180,7 +222,14 @@ export function WizardDoneStep(props: ConnectProps) {
             ? "Connected"
             : "Not confirmed yet. Check the connection from its row in Providers."}
         </dd>
-        {instance !== undefined && "binaryPath" in instance.configuration ? (
+        {instance?.driverKind === "opencode" && instance.configuration.serverUrl !== undefined ? (
+          <>
+            <dt>Server</dt>
+            <dd>
+              <code>{instance.configuration.serverUrl}</code>
+            </dd>
+          </>
+        ) : instance !== undefined && "binaryPath" in instance.configuration ? (
           <>
             <dt>Binary</dt>
             <dd>

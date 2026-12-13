@@ -10,6 +10,7 @@ import type {
   ProjectId,
   ProviderAuthenticationAttempt,
   ProviderMention,
+  ProviderModel,
   ProviderModelId,
   ProviderModelOptionValues,
   ProviderNativeSetup,
@@ -729,6 +730,16 @@ export interface ProviderDriver {
   readonly probe: (
     input: ProviderProbeInput,
   ) => Effect.Effect<ProviderProbeResult, ProviderFailure, Scope.Scope>;
+  /** Non-executing model discovery in a host-authorized folder. Never part of the account catalogue. */
+  readonly listProjectModels?: (input: {
+    readonly instanceId: ProviderInstanceId;
+    readonly projectRoot: string;
+    readonly nativeSetup: ProviderNativeSetup;
+    /** The same thread or draft policy that allowed this Project configuration. */
+    readonly strict?: boolean;
+    /** Present only when the host is admitting a selected model, never on picker reads. */
+    readonly verifyModelId?: ProviderModelId;
+  }) => Effect.Effect<ReadonlyArray<ProviderModel>, ProviderFailure>;
   /**
    * The provider's own skills and plugins available for a thread in one
    * folder, for the composer's `@` menu. `nativeSetup` is what the thread's

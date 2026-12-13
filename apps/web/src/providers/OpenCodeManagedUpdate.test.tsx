@@ -35,6 +35,34 @@ function status(overrides: Record<string, unknown> = {}) {
 }
 
 describe("OpenCode managed update", () => {
+  it("offers Install for a missing managed copy and Update once installed", async () => {
+    const user = userEvent.setup();
+    const checkManagedToolUpdates = vi.fn(async () =>
+      status({ update: "current", message: undefined }),
+    );
+    render(
+      <OpenCodeManagedUpdate
+        bridge={{
+          getManagedToolsStatus: async () =>
+            status({
+              available: false,
+              installed: false,
+              version: "0.0.0",
+              update: "idle",
+              executablePath: undefined,
+              message: undefined,
+            }),
+          checkManagedToolUpdates,
+        }}
+        instances={[]}
+        onChangeBinary={vi.fn(async () => true)}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Install" }));
+    expect(checkManagedToolUpdates).toHaveBeenCalledWith("opencode");
+    expect(await screen.findByRole("button", { name: "Update" })).toBeEnabled();
+  });
+
   it("shows the installed and available versions and why an update failed", async () => {
     const user = userEvent.setup();
     const checkManagedToolUpdates = vi.fn(async () =>

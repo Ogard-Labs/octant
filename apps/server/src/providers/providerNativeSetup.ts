@@ -20,6 +20,7 @@ export interface ProviderNativeSetupSources {
   /** The thread's own choice, or undefined when it inherits. */
   readonly readThreadNativeSetup?: (threadId: string) => "on" | "off" | undefined;
   /** Strict for the thread, read as the session starts; absent reads Strict. */
+  readonly readDraftStrict?: () => boolean;
   readonly readStrict?: (threadId: string) => boolean;
 }
 
@@ -84,7 +85,10 @@ export function sessionNativeSetup(
       ? undefined
       : sources.readProject(input.projectId);
   const folderProject = project !== undefined && project.type !== "chat" ? project : undefined;
-  const strict = input.threadId === undefined || (sources.readStrict?.(input.threadId) ?? true);
+  const strict =
+    input.threadId === undefined
+      ? (sources.readDraftStrict?.() ?? true)
+      : (sources.readStrict?.(input.threadId) ?? true);
   const threadChoice =
     input.threadId === undefined ? undefined : sources.readThreadNativeSetup?.(input.threadId);
   return resolveProviderNativeSetup({

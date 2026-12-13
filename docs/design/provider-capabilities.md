@@ -114,7 +114,10 @@
     as mixed at Full access and outside Strict below it
     ([detail](provider-runtimes.md#octants-tools-outside-strict)). A runtime
     whose confined jail cannot serve a Git work tree is listing-only: models
-    show, no turn is offered. Upstream limits: OpenCode's single-process server
+    show, no turn is offered. Native goal progress requires 2.2.5 or later.
+    [External servers](provider-runtimes.md#opencode) require 2.4.1 or later
+    in the 2.x series and offer no Octant tools or host sandbox.
+    Upstream limits: OpenCode's single-process server
     declines per-turn `forceStop`, omits structured tool-call input/output
     payloads, and keeps no bespoke PR/issue link extraction.
   - **Pi** (generic CLI runtime) reports no user questions, file changes,

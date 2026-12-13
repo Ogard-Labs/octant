@@ -641,7 +641,7 @@ import {
   RemotePairingView,
   RemoteTodoDraft,
 } from "./shell/deferredSurfaces";
-import { providerGroupsForProject } from "./projects/ProjectProviderPolicySection";
+import { providerGroupsForProject } from "./projects/providerGroupsForProject";
 import { firstSelectableProviderSelection } from "./providers/firstSelectableProviderSelection";
 import {
   isAuthorizedCanvasDocument,
@@ -690,7 +690,8 @@ import {
 } from "./navigator/useNavigatorAssistant";
 import { useNavigatorShortcut } from "./navigator/useNavigatorShortcut";
 import { PERMISSION_MODE_LABEL } from "./code/PermissionModePicker";
-import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupControl";
+import { withProjectModels } from "./providers/useProjectModels";
+import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupContext";
 import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
 import { useThreadTurnMetrics } from "./threadStats/useThreadTurnMetrics";
 import { useContextController } from "./context/useContextController";
@@ -5700,9 +5701,42 @@ function LaunchedShell(
       ),
     [chatProviderGroups],
   );
+  // Only the draft being composed can select one of its Project's extra
+  // models. Global choices, other panes and automation defaults stay unchanged.
+  const draftModelProject = draftProjectSelection[activeMode] ?? activeProjectId;
+  const scopedCodeGroups = useMemo(
+    () =>
+      withProjectModels(
+        codeProviderGroups,
+        activeMode === "code" ? draftModelProject : undefined,
+        providerController.draftModels,
+      ),
+    [activeMode, codeProviderGroups, draftModelProject, providerController.draftModels],
+  );
+  const scopedWorkChoices = useMemo(() => {
+    if (activeMode !== "work" || draftModelProject === undefined) return workProviderChoices;
+    const additions = workProviderGroups.flatMap((group) =>
+      (
+        providerController.draftModels.get(
+          String(draftModelProject) + ":" + String(group.instance.id),
+        ) ?? []
+      ).map((model) => ({
+        instanceId: group.instance.id,
+        modelId: model.id,
+        label: model.displayName,
+      })),
+    );
+    return [...workProviderChoices, ...additions];
+  }, [
+    activeMode,
+    draftModelProject,
+    workProviderChoices,
+    workProviderGroups,
+    providerController.draftModels,
+  ]);
   const workSelection = linkedModels.work ?? workComposerSelection;
   const workProviderChoice = resolveWorkDraftChoice({
-    choices: workProviderChoices,
+    choices: scopedWorkChoices,
     settingsStatus: workSettings.status,
     defaults: workSettings.settings,
     ...(workSelection === undefined ? {} : { workSelection }),
@@ -5736,8 +5770,10 @@ function LaunchedShell(
   const visibleDraftSelection =
     activeMode === "chat"
       ? preferredChatSelection
-      : (resolveDraftProviderSelection(draftProviderGroups, rawDraftSelection) ??
-        firstSelectableProviderSelection(draftProviderGroups));
+      : (resolveDraftProviderSelection(
+          activeMode === "code" ? scopedCodeGroups : draftProviderGroups,
+          rawDraftSelection,
+        ) ?? firstSelectableProviderSelection(draftProviderGroups));
   const effectiveDraftProviderInstanceId =
     activeMode === "work"
       ? workProviderChoice?.instanceId
@@ -10367,7 +10403,10 @@ function LaunchedShell(
       // still admits it like any other.
       const codeSelection =
         input.providerSelection ??
-        resolveDraftProviderSelection(codeProviderGroups, codeDraftPreferredSelection);
+        resolveDraftProviderSelection(
+          project.id === draftModelProject ? scopedCodeGroups : codeProviderGroups,
+          codeDraftPreferredSelection,
+        );
       const providerInstanceId =
         codeSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
       const modelId = codeSelection?.modelId ?? codeProviderChoices[0]?.modelId;

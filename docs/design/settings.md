@@ -155,7 +155,13 @@ lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them; Octant Harness
+OpenCode copy, with the Provider catalog under them. For OpenCode, choose
+**OpenCode login** to use a local copy and `opencode auth login`, or
+**External server** to enter a server origin and password. Only local copies
+use Octant's installer and updater. For an external account, manage model
+sign-ins and updates on that server and replace the password through
+`octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
+which Projects can connect. Octant Harness
 opens with Model endpoints, every endpoint Octant calls over an API itself
 (OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
 by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
@@ -404,6 +410,15 @@ a Smooth text switch for grayscale smoothing (on by default), shown only on a Ma
 in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
+
+**Add provider account** keeps its five steps on one line, with a compact
+progress indicator on narrow screens. Only the content scrolls. On Connect
+the account name, instructions and selectable command identify the sign-in.
+Copy takes the entire command, including when the preview is shortened.
+If copying fails, Octant selects the text for manual copying. **Check
+connection** is the primary action until the host reports Ready. **Skip for
+now** leaves the saved account unconfirmed. A failed check keeps the host's
+reason and retry action available.
 
 Chat and Navigator defaults use the same compact model chooser as composers,
 with the current selection in the row and the searchable catalog in a bounded

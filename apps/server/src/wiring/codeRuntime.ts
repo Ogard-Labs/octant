@@ -2149,7 +2149,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           readReviewFinding: persistence.readCodeReviewFinding,
           readReviewFindings: persistence.readCodeReviewFindings,
         },
-        probeProvider: (instanceId) => probeProviderForThreads(instanceId),
+        probeProvider: probeProviderForThreads,
         isProviderModelAllowed: (thread) =>
           isCodeProviderModelAllowed({
             projectId: thread.projectId,

@@ -9,7 +9,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
-import { useThreadNativeSetupServices } from "./ThreadNativeSetupControl";
+import { useThreadNativeSetupServices } from "./ThreadNativeSetupContext";
 import { keyProviderLabel } from "./providerSettingsPresentation";
 
 const KIND_WORDS: Readonly<Record<ProjectCodeKind, string>> = {

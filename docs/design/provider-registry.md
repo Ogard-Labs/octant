@@ -575,7 +575,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   picker), and ACP-based agent CLIs
   (Kilo, Devin, Mistral Vibe, Kimi Code, Grok Build, Goose, GLM Agent, Gemini CLI,
   GitHub Copilot, Cline, Qwen Code, fx).
-  OpenCode's minimum release, written session posture, tool-bridge
+  An [external OpenCode account](provider-runtimes.md#opencode) keeps its
+  server origin fixed. It stores the password in the host credential store
+  and offers no Octant tool bridge. Changing servers takes a new account.
+  Local OpenCode's minimum release, written session posture, tool-bridge
   registration, event mapping, approvals, and readiness probe are specified in
   [Provider runtimes](provider-runtimes.md#opencode-2-on-the-persons-own-configuration). Their boundaries:
   each launch writes its posture into its connection-private configuration,
@@ -984,7 +987,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   direct endpoints (OpenAI-compatible, Anthropic-compatible, Azure AI Foundry,
   Ollama) use `request-tool-calls`; Claude uses `sdk-tool-server`, the in-process tool
   server its Agent SDK connection owns; Codex uses `app-server-dynamic-tools`;
-  OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
+  Local OpenCode and every ACP driver use `session-mcp-bridge`, a loopback HTTP MCP
   server registered with one session; Pi uses `session-tool-bridge`, a
   loopback bridge its extension calls; Oh My Pi and image profiles
   have none. Each transport is owned by the provider connection, so none writes

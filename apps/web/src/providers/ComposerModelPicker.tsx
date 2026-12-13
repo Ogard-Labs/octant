@@ -1,3 +1,4 @@
+import { useProjectModels, type ProjectPickerScope } from "./useProjectModels";
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
 import { useComposerControl } from "../composer/composerControl";
 import { useKeybindings } from "../keybindings/useKeybindings";
@@ -85,6 +86,7 @@ const DEFAULT_LEVEL_LABEL = "Default";
 const STANDARD_TIER_ID = "__standard__";
 
 export interface ComposerModelPickerProps {
+  readonly draftScope?: ProjectPickerScope;
   readonly benchmarkScope?: ComposerBenchmarkScope | undefined;
   readonly threadId?: string;
   readonly rememberChoice?: boolean;
@@ -190,8 +192,18 @@ function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined 
   return undefined;
 }
 
-export function ComposerModelPicker(props: ComposerModelPickerProps) {
+export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
+  const bound = input.benchmarkScope;
+  const projectScope: ProjectPickerScope | undefined =
+    input.draftScope ??
+    (bound !== undefined &&
+    input.threadId !== undefined &&
+    (bound.kind === "code" || bound.kind === "work")
+      ? { mode: bound.kind, threadId: input.threadId, projectId: bound.projectId }
+      : undefined);
+  const groups = useProjectModels(input.groups, open, projectScope);
+  const props = { ...input, groups };
   const [selectionPending, setSelectionPending] = useState(false);
   const controlsDisabled = props.disabled === true || props.locked === true || selectionPending;
   // A request from outside the picker (the limit notice under a compaction)
@@ -757,8 +769,11 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   }
   function chooseModel(selection: ModelPickerSelection) {
     if (controlsDisabled) return;
-    rememberModel(selection.providerInstanceId, selection.modelId);
-    if (props.rememberChoice !== false) rememberModelChoice(selection);
+    // A Project-only row must not become the default for another folder.
+    if (findPickerModel(input.groups, selection) !== undefined) {
+      rememberModel(selection.providerInstanceId, selection.modelId);
+      if (props.rememberChoice !== false) rememberModelChoice(selection);
+    }
     selectModel(selection);
   }
   shortcuts.current = { rows: shortcutRows, choose: chooseRow };

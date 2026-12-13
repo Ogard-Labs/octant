@@ -13,6 +13,7 @@ import type {
 import { ProviderRuntimeIntegrationFacts } from "./ProviderRuntimeIntegrationFacts";
 import { acpAgentProfile, type AcpAgentProviderInstance } from "@octant/contracts";
 import {
+  formatOpenCodeAuthCommand,
   canLocateRuntimeBinary,
   claudeAccountUsesAssignedDirectory,
   codexAccountUsesAssignedDirectory,
@@ -975,6 +976,7 @@ function ProviderRow(props: ProviderRowProps) {
         isAnthropicHttp ||
         isFoundry ||
         isMediaProfile ||
+        (isCli && props.instance.configuration.serverUrl !== undefined) ||
         (isClaude && props.instance.configuration.authentication !== "subscription") ||
         acpInstance?.configuration.authentication === "api-key";
   const browserClaudeKeySetup = isClaude && usesCredential && !props.credentialManagementAvailable;
@@ -1309,6 +1311,7 @@ function ProviderRow(props: ProviderRowProps) {
               />
             ) : null}
             {props.onLocateBinary !== undefined &&
+            providerBinaryPath(props.instance) !== undefined &&
             canLocateRuntimeBinary(props.instance.driverKind) ? (
               <OctantButton
                 aria-label={`Locate binary for ${name}`}
@@ -1435,7 +1438,16 @@ function ProviderRow(props: ProviderRowProps) {
                   </span>
                 </div>
               </form>
-              {isCli ? (
+              {isCli && props.instance.configuration.serverUrl !== undefined ? (
+                <SettingRow
+                  settingId={`provider-${props.instance.id}-server`}
+                  scope="host"
+                  label="External server"
+                  description="To replace the server password, run octant provider key set with this account’s name."
+                >
+                  <code>{props.instance.configuration.serverUrl}</code>
+                </SettingRow>
+              ) : isCli ? (
                 <form
                   className="provider-card__edit"
                   key={`binary:${props.instance.version}`}
@@ -1824,9 +1836,11 @@ function ProviderRow(props: ProviderRowProps) {
                   <div className="provider-card__facts provider-card__facts--cli-update">
                     <span>
                       CLI updates:{" "}
-                      {supportsProviderCliUpdate(props.instance.driverKind)
-                        ? "Provider-owned update available on this computer"
-                        : "Manual installation required on this computer"}
+                      {isCli
+                        ? "Install or update Octant’s copy under OpenCode in Providers and Models"
+                        : supportsProviderCliUpdate(props.instance.driverKind)
+                          ? "Provider-owned update available on this computer"
+                          : "Manual installation required on this computer"}
                     </span>
                   </div>
                 )}
@@ -2406,7 +2420,9 @@ function authenticationGuidance(
     case "codex":
       return "Run codex login in your terminal, then check the connection again.";
     case "opencode":
-      return "Authenticate with OpenCode, then check the connection again.";
+      return instance.configuration.serverUrl === undefined
+        ? `Authenticate with OpenCode by running ${formatOpenCodeAuthCommand(instance.configuration.binaryPath, "login")}, then check the connection. Install or update Octant’s copy in Providers and Models.`
+        : "Check the server password and sign in to a model provider on that server, then check the connection.";
     case "pi":
       return "Authenticate with the official Pi CLI, then check the connection again.";
     case "oh-my-pi":

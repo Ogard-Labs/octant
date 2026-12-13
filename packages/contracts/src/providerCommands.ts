@@ -26,6 +26,7 @@ import {
   OhMyPiProviderConfiguration,
   OllamaProviderConfiguration,
   OpenAiCompatibleProviderConfiguration,
+  OpenCodeServerUrl,
   OpenAiImageProviderConfiguration,
   OutsideHarnessEndpointProviderConfiguration,
   OutsideImageProviderConfiguration,
@@ -141,8 +142,11 @@ export const ProviderRegistryCommand = Schema.Union([
     kind: Schema.Literal("create-opencode-provider"),
     ...CreateProviderCommandFields,
     displayName: NonEmptyTrimmedString,
-    binaryPath: NonEmptyTrimmedString,
-  }),
+    binaryPath: Schema.Trimmed,
+    serverUrl: Schema.optional(OpenCodeServerUrl),
+  }).check(
+    Schema.makeFilter((value) => (value.serverUrl === undefined) === value.binaryPath.length > 0),
+  ),
   Schema.Struct({
     kind: Schema.Literal("create-openai-compatible-provider"),
     ...CreateProviderCommandFields,

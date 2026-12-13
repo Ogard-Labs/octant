@@ -89,6 +89,11 @@ export function defaultProviderAccountDirectory(
   return `${home}/${profile.defaultHostDirectoryName}`;
 }
 
+/** OpenCode signs in through the selected installation's own provider store. */
+export function formatOpenCodeAuthCommand(binaryPath: string, action: "login" | "list"): string {
+  return shellSingleQuote(binaryPath.trim()) + " auth " + action;
+}
+
 export function formatProviderAccountCommand(input: {
   readonly profile: ProviderAccountProfile;
   readonly binaryPath: string;

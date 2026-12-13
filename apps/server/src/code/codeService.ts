@@ -1,3 +1,4 @@
+import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import { projectConversationId } from "./projectConversationBinding";
 import { isExternalLinkedWorktreeCheckout } from "./codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
@@ -1136,6 +1137,7 @@ export interface CodeServiceOptions {
   };
   readonly probeProvider?: (
     providerInstanceId: CodeThread["providerInstanceId"],
+    selection?: ProjectModelSelection,
   ) => Promise<ProviderProbeResult>;
   /** Server-authoritative Project provider/model policy gate. */
   readonly isProviderModelAllowed?: (input: {
@@ -4536,6 +4538,16 @@ export class CodeService {
           command.providerInstanceId,
           command.modelId,
           command.modelOptionValues,
+          {
+            windowId: authenticatedWindowId,
+            modelId: command.modelId,
+            request: {
+              kind: "mentions",
+              mode: "code",
+              threadId: String(current.id),
+              modelsFor: command.providerInstanceId,
+            },
+          },
         );
         if (
           this.#isProviderModelAllowed?.({
@@ -7675,6 +7687,7 @@ export class CodeService {
     providerInstanceId: CodeThread["providerInstanceId"],
     modelId: ProviderModelId,
     modelOptionValues?: ProviderModelOptionValues,
+    selection?: ProjectModelSelection,
   ): Promise<void> {
     if (this.#probeProvider === undefined) {
       if (Object.keys(modelOptionValues ?? {}).length > 0)
@@ -7683,7 +7696,7 @@ export class CodeService {
     }
     let probe: ProviderProbeResult;
     try {
-      probe = await this.#probeProvider(providerInstanceId);
+      probe = await this.#probeProvider(providerInstanceId, selection);
     } catch {
       throw this.#failure("unavailable", "Selected Code provider is unavailable.");
     }
