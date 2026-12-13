@@ -1194,30 +1194,34 @@ after the +, which closes the sheet. A stored split stays for a wider window.
 The thread header opens Environment using the
 [inspector placement rules](#right-dock-and-bottom-panel).
 The pinned title spans the full 42px top row, with the name at the leading
-edge and keyboard-accessible Pin and Close controls at the end. Groups are
-separated by inset hairlines. Each uses a medium heading and 32px rows, with
-the icon, primary label and trailing value or action aligned to shared edges
-20px from the sides. A menu ends in a chevron. An action that opens a tool
-has no chevron. Omit empty groups.
+edge and keyboard-accessible Pin and Close controls at the end.
 
-1. **Workspace** identifies the computer, Project, working folder and branch.
-   A copy action on the Project row copies the full checkout path even when the
-   visible path is shortened. In a desktop Code thread,
-   **Open in** follows the computer as a row of the list, not a bordered split button: its
-   label opens the checkout in the application last chosen from its chevron (else the first
-   detected one in Settings' order). The chevron ends on the content edge and its
-   target reaches the panel edge. Both actions share a hover fill with a short
-   divider. The menu lists every detected enabled application. Choosing one opens it and makes it the row's
-   (maintainer request, 2026-12-07; as a row, 2026-12-10). With no application
-   detected it is absent. The **Project row** shows the Project
-   name and its home-relative folder in the mono face (with the gap after the name as its only
-   separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog
-   whenever another active Code Project exists. The **Branch row** shows the branch glyph, the
-   branch name, and what kind of checkout the branch is on ("Main checkout" for the Project's
-   own checkout, else the worktree or shared-folder marker), and opens the Branch menu; it never
-   reads "folder", keeping it distinct from the Working folder row.
-   The full summary (working folder, running servers) is kept as one sentence for assistive
-   technology. Missing checkout context is neutral explanatory text rather than a warning callout.
+Use a 16px inset, 16px icons and the navigation row height (32px by default).
+Group captions use medium weight. Captions and secondary labels share the 12px
+section size. Tabular figures align at the trailing edge, before any row action.
+Only a change of purpose gets an inset hairline. Changes and Pull requests
+stay together. A menu ends in a chevron. Omit empty groups.
+
+1. **Workspace** is the accessible group name. The Project leads without a
+   generic heading. The Project row opens Move to Project whenever another
+   active Code Project exists. Its separate **Copy checkout path** control
+   shows the full path on keyboard focus or hover. The next row names the
+   branch or detached head, its main checkout or worktree, and opens the
+   Branch menu when available. The computer follows, including the host name
+   when remote. On desktop **Open in** follows the computer when an enabled
+   application is detected. Its label opens the checkout in the last chosen
+   application, defaulting to the first in Settings order. The chevron opens
+   the list and choosing an application opens it and remembers the choice.
+   The two targets share one hover fill with a short divider.
+   **Working folder** shows where commands run even in a read-only view.
+   Name the root or show the relative directory in full. Name a shared folder
+   and explain that Git, Review and pull requests still use the checkout.
+   An unavailable binding stays unavailable. **Checkout details** opens the
+   full Project path, repository root if distinct, worktree and working
+   directory, each labelled with its own copy action. Paths wrap. A shared
+   folder label alone cannot establish an absolute directory. Never append
+   that folder's subdirectory to the worktree. Keep the full summary,
+   including running servers, as one sentence for assistive technology.
 2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
    Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
    reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`, a row
@@ -1228,26 +1232,26 @@ has no chevron. Omit empty groups.
    `Commit or push` (for changes or a named branch) and `Create pull request` (for a named branch)
    sitting side by side when readable. A `…` menu (`More for changes`) at the group
    header's right edge holds `New thread in this Project`. **Delivers** opens its choices here.
-3. **Pull requests** (omitted when the Project is not on GitHub): lists only pull requests linked
-   to this thread (stacks kept together bottom first, with the Merge shortcut on the bottom layer).
+3. **Pull requests** lists only requests linked to this thread. Keep stacks
+   together, bottom first, with the Merge shortcut on the bottom layer.
    Clicking a row opens that pull request in its own `#N` tab in the side panel, and right-clicking
    or pressing its `…` button opens the shared pull request actions menu. The group header's `…`
    menu holds **All pull requests in this Project** and **Pull request review settings**.
 4. **Session** brings together activity and usage, showing only applicable rows.
+   - **Agents** leads with waiting runs, then other active runs. Show the
+     task, provider mark or state glyph, and elapsed time. Keep Waiting
+     visible beside its time. The accessible name includes task, state,
+     elapsed time, provider and model where reported. Each row opens that
+     run in Agents and offers **Stop** in its menu when available. **Previous
+     agents** folds completed, stopped and failed runs behind a count.
+     Opening it shows three, with **Show N more** for the rest.
    - **Local servers** (only while a server runs on this computer; other servers stay behind a
      nested disclosure; hiding them never stops or removes them).
    - **Computer use** (only while a session exists; offers Picture in Picture show/hide for its
      floating live activity card; hiding never stops the session, and approval/stop controls stay
      on its card). A hidden active Browser can show a live preview over the thread
      while its pages stay in the [side panel](#side-panel-tabs).
-   - **Agents** (moved here from above the composer; maintainer decision, 2026-12-06): lists
-     running subagents first — one compact row per active run with provider logo (or status mark
-     when no provider was reported), title on one line, and ticking run time (or state word when
-     no start time is known), model in tooltip/accessible name, clicking opens the subagent in
-     Agents, and **Stop** lives inside an active row's `…` menu when stoppable. Finished, stopped,
-     or failed subagents fold under **Previous agents**, showing up to five rows with **Show N
-     more** to reveal the rest.
-   - **Context** shows the reported percentage used, a single meter and the
+   - **Current context** shows the reported percentage used, a single meter and the
      token counts. **Details** reveals the reported categories and their
      counts. The figures use right-aligned tabular digits. A reported estimate
      carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum it shows the used figure alone, with no
@@ -1255,22 +1259,25 @@ has no chevron. Omit empty groups.
      zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
-   - **Sources**: lists the current thread's journaled image attachments when present, one to a
-     line under the row's name: a 20px thumbnail, then the file's name.
-   - **Routines**: shows routines linked to the thread, with `+` aligned in the trailing column.
-   - **Memory** (Chat only, shown only when memory is unavailable; maintainer request, 2026-11-17).
-   - **Usage**: totals (or "No usage yet"), request count ("· N without usage" when some requests
-     reported none), **Open Usage dashboard**, and a **Spend ceiling** row shown only when
+   - **Thread usage** uses a bar chart glyph for cumulative input and output
+     tokens across this thread's recorded requests, with no date filter.
+     A capped scan or excluded record reads **Incomplete**. Withhold the
+     total if a request has no usage. Show **No usage yet** for an empty
+     reading. Opening the row shows the request count and how many lack
+     usage, **Open Usage dashboard**, and a **Spend ceiling** row when
      Settings › Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
      thread or its Project, or has refused a turn (the Project page follows the same rule;
      maintainer request, 2026-11-17). Its popover holds the four fields (tokens, turns, hours, US
      dollars), Set, Raise and Clear, the money note and every refusal message; Escape or a press
      outside closes it without changing the ceiling.
+   - **Automations** keeps the Project's routines folded behind a count.
+     The separate **Add an automation** (+) menu includes **New automation**
+     even when the list is empty.
+   - **Sources** in Code opens the thread's image attachments from a folded
+     count, one 20px thumbnail and filename per line.
+   - **Memory** appears in Chat only when unavailable.
 
-Every row shares one quiet grammar: glyph, label, trailing meta, lifting its
-ink on hover rather than painting a heavy card fill, with paths in mono wherever shown.
-
-The rows in **Where** are themselves the actions their facts describe.
+The rows in **Workspace** are themselves the actions their facts describe.
 The **Branch row** opens a menu (Branch) with Switch branch…, Move to a new
 worktree…, New thread on another branch…, and Worktrees. Move to a new
 worktree… appears only for a thread on the checkout it shares with its
@@ -1337,31 +1344,25 @@ and move now interrupts only the turn this window started — it names that
 turn's operation, and when the running turn's identity is not this window's
 to stop, the choice refuses with the reason rather than cancelling whatever
 turn happens to run; the move itself still waits for the stopped turn to
-settle before it dispatches. Routines keeps its row; Follow up later and
-New routine are the two items of one "+" menu (Add a routine) at its right
-end.
+settle before it dispatches.
 
-**The thread's pull requests.** Under its other rows, a Code thread's Changes
-section lists the pull requests this thread opened or is tied to, up to 50, in
-flight first (open and draft), then merged, then closed, each group newest
-first, under a small "Pull requests" caption. A stack's layers stay together, bottom
-first, joined by a line, each with its place ("2 of 4") above its checks at the
-row's end ([Stacks](#pull-requests-and-issues)); the place is not on the second
-line, which gives way to the row's next step. Past ten, the rest fold behind
-one quiet "Show more (n)" row that becomes "Show less", as the sidebar folds a
-long thread list. Each pull request is one row of fixed height with the
-state's mark in its colour (open, draft, merged, closed, or a neutral mark when
-the state is not known), the title on up to two lines, then the repository, the
-number and the state in the meta ink, with "Ready to merge" and a stale or
-unavailable reading said in words, then the pull request's added and removed
-lines as "+A −D" in the two inks of the changes row. An open pull request that
-is on its way in says so instead of "Open": "Merging" while it sits in the
-repository's merge queue (its glyph stays the open one, since it is still open), "Merges
-when ready" while auto-merge is switched on. An open or draft pull request ends
-with a small dot for its checks (passing, failing, pending), preceded by
-"passed/total" in tabular digits (19/26) until every counted check has passed;
-skipped, neutral and cancelled checks are not counted. The trailing cluster
-holds one width on every row, so a count arriving moves nothing. The row's name
+**The thread's pull requests.** After Changes, the Pull requests group lists
+up to 50 linked requests, open and draft first, then merged, then closed.
+Each group runs newest first. A [stack](#pull-requests-and-issues) keeps its
+layers together, bottom first, joined by a line. Past ten, the rest fold
+behind **Show more (n)**, which becomes **Show less**.
+
+Each row leads with the state glyph, the full number and up to two title
+lines. The metadata wraps to keep the state, stack position and parent,
+review, readiness, freshness and added and removed line counts readable.
+A queued request reads **Merging** and an auto-merging one **Merges when
+ready**. Both keep the open glyph.
+
+An open or draft request gets a separate line for its checks and the next
+action. Show one checks glyph and the result in words. When individual runs
+are available, this opens their popover. Show passed/total in tabular digits
+until all counted checks pass, excluding skipped, neutral and cancelled
+checks. Allow the action to wrap before clipping the reading. The row's name
 says the state, the checks, the counts and the lines in words, so colour is
 never the only sign. The host sends each of these facts only when its refresh
 read it: the line counts and checks come with the list read, auto-merge with it
@@ -1390,8 +1391,8 @@ the hub introduced are refused (maintainer decision, 2026-11-25). A "…" menu b
 GitHub and Copy link. The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
 taken as text. The host sends at most 50 and a count of the rest, which the
-list says as "N more not shown". A thread with no pull request shows no caption
-and no row, and the folded Changes summary adds the count ("Clean · 1 PR").
+list says as "N more not shown". With no linked requests, retain the group
+only when it offers a Project action or refresh, and say **None**.
 An open or draft pull request ends with the one next step it waits on, by
 what blocks it first: **Resolve ↗** while it has conflicts, which opens its
 conflicts on GitHub; **Fix ↗** while its checks fail, which opens its checks on

@@ -97,6 +97,8 @@ describe("EnvironmentSubagents", () => {
     expect(
       within(screen.getByRole("list", { name: "Running agents" })).getAllByRole("listitem"),
     ).toHaveLength(2);
+    expect(screen.queryByRole("list", { name: "Previous agents" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Previous agents 3" }));
     expect(
       within(screen.getByRole("list", { name: "Previous agents" })).getAllByRole("listitem"),
     ).toHaveLength(3);
@@ -107,6 +109,26 @@ describe("EnvironmentSubagents", () => {
       screen.getByRole("button", { name: new RegExp(`^Task ${String(reviewRunId)}`) }),
     );
     expect(onOpenAgents).toHaveBeenLastCalledWith(String(reviewRunId));
+  });
+
+  it("keeps a waiting agent's state and elapsed time visible alongside running work", async () => {
+    render(
+      <EnvironmentSubagents
+        client={summaryClient([
+          entry(liveRunId, "running", { required: false, acknowledged: false }),
+          entry(otherLiveRunId, "waiting", { required: false, acknowledged: false }, CLAUDE),
+        ])}
+        onOpenAgents={vi.fn()}
+        providers={providers}
+        threadId={String(parentThreadId)}
+      />,
+    );
+    expect(await screen.findByText("1 waiting · 1 working")).toBeVisible();
+    const waiting = screen.getByRole("button", { name: /Claude, Opus Sonata, Waiting, 4m/ });
+    expect(waiting).toHaveTextContent(/Waiting.*4m/);
+    expect(screen.getByRole("list", { name: "Running agents" }).firstElementChild).toContainElement(
+      waiting,
+    );
   });
 
   it("shows no mark or model for a running subagent whose host reported no route", async () => {
@@ -167,7 +189,7 @@ describe("EnvironmentSubagents", () => {
     expect(cancel).toHaveBeenCalledWith({ runId: liveRunId, scope: "subtree" });
 
     // Previous agents show a few at a time with "Show N more".
-    expect(screen.getByText("Previous agents")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Previous agents 5" }));
     const showMore = screen.getByRole("button", { name: "Show 2 more" });
     expect(showMore).toBeVisible();
     await user.click(showMore);
@@ -205,7 +227,7 @@ function summaryClient(entries: ReadonlyArray<ReturnType<typeof entry>>): AgentR
 
 function entry(
   runId: typeof liveRunId,
-  lifecycleStatus: "running" | "completed",
+  lifecycleStatus: "running" | "waiting" | "completed",
   resultAcknowledgement: { readonly required: boolean; readonly acknowledged: boolean },
   provider?: string,
 ) {

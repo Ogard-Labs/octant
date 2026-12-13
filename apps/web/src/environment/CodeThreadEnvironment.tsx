@@ -15,6 +15,7 @@ import type {
   CodeCommand,
   CodeCommandResult,
   CodeDeliveryOutcomeKind,
+  CodeEnvironmentObservation,
   CodeOperationId,
   CodeProjectPullRequestRow,
   CodeThreadId,
@@ -33,6 +34,7 @@ import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ChevronRight,
   Eye,
   FolderOpen,
   GitBranch,
@@ -52,7 +54,7 @@ import {
 import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAttachmentGallery";
 import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
 import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
-import { CodeCheckoutProvider } from "./CodeCheckoutContext";
+import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import {
   EnvironmentCard,
@@ -70,7 +72,7 @@ import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { EnvironmentThreadIssues } from "./EnvironmentThreadIssues";
 import { countGroupedLocalServerListenersByScope } from "./localServerGroups";
 import { LocalServersGroup } from "./LocalServersGroup";
-import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
+import { EnvironmentPathButton, ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import {
   ThreadMoveComputerCard,
   type ThreadMoveEnvironment,
@@ -669,8 +671,18 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   // Open by default only when this checkout is serving something; a list of
   // servers elsewhere on the computer is a count until asked for.
   const [serversOpen, setServersOpen] = useState<boolean>();
-  const workingDirectory = readyObservation?.workingDirectory;
+  const workingDirectory = observed?.workingDirectory;
   const threadVersion = readyObservation?.threadVersion;
+  const workingFolder = observed?.workingFolder;
+  const folderUnavailable = observed?.workingFolderUnavailable === true;
+  const sharedFolder = workingFolder?.kind === "extra";
+  const checkoutKind =
+    readyObservation?.worktreeRoot === readyObservation?.repositoryRoot
+      ? "Main checkout"
+      : "Worktree";
+  const folderSummary = codeWorkingFolderLabel(observed);
+  const canChangeFolder =
+    workingDirectory !== undefined && threadVersion !== undefined && props.onExecute !== undefined;
   // Applying a working folder re-reads the checkout without the old facts, so
   // the field, its group, and the button that held focus are all unmounted
   // before the new reading lands. The Working folder row is what comes back,
@@ -742,17 +754,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                           ? readyObservation.branch.name
                           : `Detached ${readyObservation.branch.oid.slice(0, 7)}`}
                       </span>
-                      {readyObservation.workingFolder?.kind === "extra" ? (
-                        <span className="environment-row__detail">Shared folder</span>
-                      ) : (
-                        <span className="environment-row__detail">
-                          {/* The checkout the branch is on: "Main folder" here
-                              read the same as the Working folder row above it. */}
-                          {readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                            ? "Main checkout"
-                            : "Worktree"}
-                        </span>
-                      )}
+                      <span className="environment-row__detail">{checkoutKind}</span>
                       <EnvironmentMenuMark />
                     </>
                   }
@@ -769,30 +771,22 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         open={environmentOpen}
         whereExtras={
           <>
-            {workingDirectory === undefined ||
-            threadVersion === undefined ||
-            props.onExecute === undefined ? null : (
+            {folderSummary === undefined ? null : (
               <EnvironmentGroup
+                expandable={folderUnavailable || workingFolder !== undefined || canChangeFolder}
                 headerRef={workingFolderRow}
                 icon={FolderOpen}
-                summary={
-                  readyObservation?.workingFolderUnavailable === true
-                    ? "Working folder unavailable"
-                    : `${readyObservation?.workingFolder?.label ?? workingFolderLabel(workingDirectory)}${String(workingDirectory) === "." || readyObservation?.workingFolder === undefined ? "" : ` / ${workingDirectory}`}`
-                }
+                summary={folderSummary}
                 title="Working folder"
-                {...(readyObservation?.workingFolder?.kind === "extra"
-                  ? {
-                      hint: "Shared folder, outside this thread's worktree. Git, changed files, Review and pull requests cover the Code checkout only.",
-                    }
-                  : {})}
               >
-                {readyObservation?.workingFolderUnavailable === true ? (
+                {folderUnavailable ? (
                   <p>
                     The recorded working folder is unavailable. Restore its original binding or
                     start a new thread in a current approved folder; output is never redirected.
                   </p>
-                ) : readyObservation?.workingFolder === undefined ? (
+                ) : workingFolder !== undefined ? (
+                  <p>Fixed for this thread. Start a new thread to change it.</p>
+                ) : canChangeFolder ? (
                   <ChangeWorkingFolder
                     row={workingFolderRow}
                     value={workingDirectory}
@@ -814,10 +808,22 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       await controller.refresh();
                     }}
                   />
-                ) : (
-                  <p>Fixed for this thread. Start a new thread to change it.</p>
-                )}
+                ) : null}
               </EnvironmentGroup>
+            )}
+            {sharedFolder && !folderUnavailable ? (
+              <p className="environment-row__note">
+                Shared folder outside this thread&apos;s worktree. Git, Review and pull requests use
+                the checkout.
+              </p>
+            ) : null}
+            {readyObservation === undefined ? null : (
+              <CheckoutDetails
+                observation={readyObservation}
+                projectRoot={
+                  props.project?.type === "code" ? props.project.binding.canonicalRoot : undefined
+                }
+              />
             )}
             <EnvironmentExtraFolders
               folders={props.project?.type === "code" ? props.project.extraFolders : undefined}
@@ -1044,18 +1050,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 threadId={String(props.tab.threadId)}
               />
             )}
-            {props.automationClient === undefined || props.project === undefined ? null : (
-              <EnvironmentRoutines
-                client={props.automationClient}
-                mode="code"
-                {...(props.onOpenRoutine === undefined
-                  ? {}
-                  : { onOpenRoutine: props.onOpenRoutine })}
-                {...(props.coordinator === true ? { coordinator: true } : {})}
-                projectId={String(props.project.id)}
-                threadId={String(props.tab.threadId)}
-              />
-            )}
             {serversShown ? (
               <EnvironmentGroup
                 icon={HostTower}
@@ -1086,20 +1080,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         }
         context={
           <>
-            {(props.sources?.length ?? 0) === 0 ? null : (
-              <EnvironmentGroup
-                icon={Paperclip}
-                title="Sources"
-                summary={String(props.sources?.length ?? 0)}
-                defaultOpen
-              >
-                <CodeAttachmentGallery
-                  attachments={props.sources ?? []}
-                  threadId={props.tab.threadId}
-                  {...(props.sourceClient === undefined ? {} : { client: props.sourceClient })}
-                />
-              </EnvironmentGroup>
-            )}
             {props.usageDashboardClient === undefined &&
             props.spendCeilingClient === undefined ? null : (
               <ThreadUsagePanel
@@ -1116,6 +1096,31 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
               />
             )}
+            {props.automationClient === undefined || props.project === undefined ? null : (
+              <EnvironmentRoutines
+                client={props.automationClient}
+                mode="code"
+                {...(props.onOpenRoutine === undefined
+                  ? {}
+                  : { onOpenRoutine: props.onOpenRoutine })}
+                {...(props.coordinator === true ? { coordinator: true } : {})}
+                projectId={String(props.project.id)}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+            {(props.sources?.length ?? 0) === 0 ? null : (
+              <EnvironmentGroup
+                icon={Paperclip}
+                title="Sources"
+                summary={String(props.sources?.length ?? 0)}
+              >
+                <CodeAttachmentGallery
+                  attachments={props.sources ?? []}
+                  threadId={props.tab.threadId}
+                  {...(props.sourceClient === undefined ? {} : { client: props.sourceClient })}
+                />
+              </EnvironmentGroup>
+            )}
           </>
         }
         mode="code"
@@ -1130,14 +1135,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                     : `Detached ${readyObservation.branch.oid.slice(0, 7)}`,
                 changes: readyObservation.changes,
                 path: readyObservation.worktreeRoot,
-                checkout:
-                  readyObservation.workingFolder?.kind === "extra"
-                    ? "Shared folder"
-                    : readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                      ? "Main checkout"
-                      : "Worktree",
+                checkout: checkoutKind,
               }),
-          ...(workingDirectory === undefined ? {} : { workingLocation: String(workingDirectory) }),
+          ...(folderSummary === undefined ? {} : { workingLocation: folderSummary }),
           ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
         }}
       />
@@ -1209,6 +1209,97 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           </Suspense>
         </OctantDialog>
       ) : null}
+    </div>
+  );
+}
+
+function codeWorkingFolderLabel(observation: CodeEnvironmentObservation | undefined) {
+  if (observation === undefined) return undefined;
+  const { workingFolder, workingDirectory } = observation;
+  if (observation.workingFolderUnavailable === true) return "Unavailable";
+  if (workingFolder !== undefined) {
+    return workingDirectory === undefined || workingDirectory === "."
+      ? workingFolder.label
+      : `${workingFolder.label} / ${workingDirectory}`;
+  }
+  if (workingDirectory === undefined) return undefined;
+  if (
+    workingDirectory === "." &&
+    observation.status === "ready" &&
+    observation.repositoryRoot !== observation.worktreeRoot
+  )
+    return "Worktree root";
+  return workingFolderLabel(workingDirectory);
+}
+
+function CheckoutDetails({
+  observation,
+  projectRoot,
+}: {
+  readonly observation: CodeCheckoutFacts;
+  readonly projectRoot: string | undefined;
+}) {
+  const { repositoryRoot, worktreeRoot, workingDirectory } = observation;
+  // An approved extra folder is identified by an opaque id and a display
+  // label. Its relative directory never resolves against the Git worktree.
+  const separator = worktreeRoot.includes("\\") && !worktreeRoot.includes("/") ? "\\" : "/";
+  const directory =
+    workingDirectory === undefined ||
+    observation.workingFolderUnavailable === true ||
+    observation.workingFolder?.kind === "extra"
+      ? undefined
+      : workingDirectory === "."
+        ? worktreeRoot
+        : [
+            worktreeRoot.endsWith(separator) ? worktreeRoot.slice(0, -1) : worktreeRoot,
+            ...workingDirectory.split("/"),
+          ].join(separator);
+  return (
+    <EnvironmentGroup icon={ChevronRight} title="Checkout details">
+      <dl className="environment-paths">
+        {projectRoot === undefined ? null : (
+          <CheckoutPath label="Project folder" action="Copy project path" path={projectRoot} />
+        )}
+        {repositoryRoot === projectRoot ? null : (
+          <CheckoutPath
+            label="Repository root"
+            action="Copy repository path"
+            path={repositoryRoot}
+          />
+        )}
+        <CheckoutPath
+          label={worktreeRoot === repositoryRoot ? "Main checkout" : "Worktree"}
+          action="Copy worktree path"
+          path={worktreeRoot}
+        />
+        {directory === undefined ? null : (
+          <CheckoutPath
+            label="Working directory"
+            action="Copy working directory"
+            path={directory}
+          />
+        )}
+      </dl>
+    </EnvironmentGroup>
+  );
+}
+
+function CheckoutPath({
+  label,
+  action,
+  path,
+}: {
+  readonly label: string;
+  readonly action: string;
+  readonly path: string;
+}) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <code>{path}</code>
+        <EnvironmentPathButton key={path} label={action} path={path} />
+      </dd>
     </div>
   );
 }

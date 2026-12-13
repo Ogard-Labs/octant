@@ -1001,7 +1001,7 @@ report), stays text.
 ## Subagents in a thread
 
 A thread's subagents live in the transcript (under the turn that started them,
-plus quiet delivered-result lines) and in Environment's **Running** group (and
+plus quiet delivered-result lines) and in Environment's **Session** group (and
 the Agents dock), not as a separate tray above the composer (maintainer
 decision, 2026-12-06). Waiting approvals or questions from a child stay in the
 ask stack above the composer, one at a time with a choice between them when
@@ -1012,13 +1012,14 @@ working children. The same request also shows as the same card above the
 composer of the child's own thread, scoped to that child. An answer in either
 place settles both, because both read and answer the parent's one pending
 request; the parent thread is where the person is asked first (**Review
-request** still opens the parent thread). In Environment's Running group, active children appear first
+request** still opens the parent thread). In Environment's Session group,
+waiting children appear first, followed by the other active children
 with their status, task, and ticking run time — measured from request (or first
-sight of a provider's own) to last update, at the trailing edge in a fixed-width
-slot so nothing shifts when a run finishes — with **Stop** inside an active
+sight of a provider's own) until the last update for settled runs, or now for
+active runs — with **Stop** inside an active
 row's `…` menu where stoppable (withheld while a Chat thread's host connection
 is lost); finished, stopped, or failed children fold under **Previous agents**
-(up to five shown with **Show N more**). Every row opens the child as a thread
+(three shown on expansion with **Show N more**). Every row opens the child as a thread
 of its own in Agents. Task-plan completion is never counted as child completion.
 Raw identifiers and workspace paths belong in details.
 
@@ -1035,7 +1036,7 @@ it opens too, its name is the task and its state, and it keeps its look on
 hover and press. A subagent
 belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
-to the next turn's. The transcript rows and Environment's Running group read one
+to the next turn's. The transcript rows and Environment's Session group read one
 shared summary for the pane (maintainer request, 2026-11-17).
 
 A result the host delivers into the parent thread is a turn the person did
@@ -1208,8 +1209,9 @@ nothing.
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
 centred under the composer, and in Settings › Usage. It
-does not stand beside a thread's composer, and the Environment panel's Usage row
-shows the thread's own tokens and cost, not the plan. Its form is the start
+does not stand beside a thread's composer. Environment shows the current
+context window and **Thread usage**, the cumulative tokens recorded for this
+thread. The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as

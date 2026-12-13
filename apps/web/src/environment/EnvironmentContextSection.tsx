@@ -41,7 +41,7 @@ export function EnvironmentContextSection() {
     <div className="environment-context">
       <EnvironmentRow
         icon={Gauge}
-        label="Context"
+        label="Current context"
         detail={
           <span className="environment-context__percent">
             {`${percent === undefined ? used : formatShare(percent)} used`}
