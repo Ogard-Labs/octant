@@ -78,6 +78,7 @@ import {
   mergeOutcomeCopy,
   safeGithubUrl,
 } from "./ProjectPullRequestSupport";
+import { pullRequestLineDraftsKey, usePullRequestLineDrafts } from "./pullRequestLineDrafts";
 import "./project-pull-request-review.css";
 
 // The Guide tab and the Viewed checkboxes load with their client on first use.
@@ -193,6 +194,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     readonly tone: "done" | "refused";
     readonly text: string;
   }>();
+  const lineDrafts = usePullRequestLineDrafts(
+    pullRequestLineDraftsKey(detail.baseRepository, detail.number),
+  );
   const pullRequestActions = usePullRequestActions();
   const linkActions = useContext(MarkdownLinkActionsContext);
   const sidePanel = props.layout === "side-panel";
@@ -977,6 +981,18 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     emptyClassName="pr-detail__quiet"
                     linkedThreads={props.linkedThreads}
                     noticeClassName="pr-detail__quiet"
+                    {...(props.onAct === undefined ||
+                    detail.pullRequestState === "closed" ||
+                    detail.pullRequestState === "merged" ||
+                    detail.headSha === ""
+                      ? {}
+                      : {
+                          githubDrafts: {
+                            headSha: detail.headSha,
+                            count: lineDrafts.drafts.length,
+                            onAdd: lineDrafts.add,
+                          },
+                        })}
                     {...(requestedFile === undefined ? {} : { requestedFile })}
                     {...(props.onSendLineNotes === undefined
                       ? {}
@@ -1066,6 +1082,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   <ProjectPullRequestActions
                     headSha={detail.headSha}
                     layout="timeline"
+                    lineDrafts={{
+                      drafts: lineDrafts.drafts,
+                      onRemove: lineDrafts.remove,
+                      onSent: lineDrafts.clearHead,
+                    }}
                     loadContext={props.onLoadActionContext}
                     onAct={props.onAct}
                     pullRequestState={detail.pullRequestState}

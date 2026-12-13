@@ -11,6 +11,7 @@ import {
   type CodeLineNoteAnchor,
   type CodeLineNotesSendResult,
 } from "./CodeLineNotes";
+import { MAX_PULL_REQUEST_LINE_DRAFTS, type PullRequestLineDraft } from "./pullRequestLineDrafts";
 import { parseUnifiedDiff } from "./unifiedDiff";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 
@@ -22,6 +23,15 @@ export interface PullRequestDiffWithNotesProps {
     threadId: CodeThreadId,
     message: string,
   ) => Promise<CodeLineNotesSendResult>;
+  /**
+   * Where a line comment for GitHub is drafted. Absent where the person cannot
+   * review (no actions, or the pull request is closed or merged).
+   */
+  readonly githubDrafts?: {
+    readonly headSha: string;
+    readonly count: number;
+    readonly onAdd: (draft: PullRequestLineDraft) => void;
+  };
   readonly noticeClassName: string;
   readonly emptyClassName?: string;
   /** A file to scroll to, such as a guide stop's anchor. */
@@ -31,7 +41,9 @@ export interface PullRequestDiffWithNotesProps {
 /**
  * Renders a pull request's unified diff with clickable line numbers and
  * window-local line notes that deliver as one ordinary follow-up to a chosen
- * linked Code thread. Posting to GitHub stays a separate explicit action.
+ * linked Code thread. A note never reaches GitHub from there; "Comment on
+ * GitHub" is a separate, explicit destination that only drafts a review
+ * comment, which the person submits from the Review box.
  */
 export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
@@ -44,6 +56,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
     props.linkedThreads.find((thread) => String(thread.threadId) === String(chosenThreadId)) ??
     props.linkedThreads[0];
   const sendLineNotes = props.onSendLineNotes;
+  const githubDrafts = props.githubDrafts;
   const sendUnavailable =
     props.linkedThreads.length === 0
       ? "Link a Code thread to send notes"
@@ -93,6 +106,26 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
               onSend: (message) => sendLineNotes(selectedThread.threadId, message),
             })}
         {...(sendUnavailable === undefined ? {} : { sendUnavailable })}
+        {...(githubDrafts === undefined
+          ? {}
+          : {
+              onCommentOnGitHub: (note) =>
+                githubDrafts.onAdd({
+                  id: globalThis.crypto.randomUUID(),
+                  headSha: githubDrafts.headSha,
+                  path: note.path,
+                  side: note.side === "modified" ? "RIGHT" : "LEFT",
+                  line: note.endLine,
+                  ...(note.endLine > note.startLine ? { startLine: note.startLine } : {}),
+                  excerpt: note.excerpt,
+                  body: note.text,
+                }),
+              ...(githubDrafts.count >= MAX_PULL_REQUEST_LINE_DRAFTS
+                ? {
+                    commentOnGitHubUnavailable: `A review holds at most ${String(MAX_PULL_REQUEST_LINE_DRAFTS)} line comments. Submit these first.`,
+                  }
+                : {}),
+            })}
         {...(props.linkedThreads.length === 0 || selectedThread === undefined
           ? {}
           : {

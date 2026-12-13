@@ -84,6 +84,14 @@ export function CodeLineNotes(props: {
   readonly sendUnavailable?: string;
   /** Optional compact control rendered directly under the Send notes button. */
   readonly sendFooter?: ReactNode;
+  /**
+   * A second, explicit destination for the note being written: a comment the
+   * person drafts for GitHub instead of a note for a thread. It leaves this
+   * list at once, so "Send notes" never carries it.
+   */
+  readonly onCommentOnGitHub?: (note: Omit<CodeLineNote, "id">) => void;
+  /** Why drafting for GitHub is not possible right now, shown beside the button. */
+  readonly commentOnGitHubUnavailable?: string;
 }) {
   const [notes, setNotes] = useState<ReadonlyArray<CodeLineNote>>([]);
   const [draft, setDraft] = useState<Draft>();
@@ -147,6 +155,18 @@ export function CodeLineNotes(props: {
         : current.map((entry) => (entry.id === draft.editingId ? note : entry)),
     );
     setDraft(undefined);
+  }
+
+  function commentOnGitHub() {
+    if (draft === undefined || draft.text.trim().length === 0 || !throughValid) return;
+    props.onCommentOnGitHub?.({
+      ...draft.anchor,
+      endLine: draft.through.trim().length === 0 ? draft.anchor.startLine : Number(draft.through),
+      text: draft.text.trim(),
+    });
+    setDraft(undefined);
+    setPendingAnchor(undefined);
+    setNotice("Drafted for GitHub. Submit your review comments from the Timeline tab.");
   }
 
   async function send() {
@@ -276,7 +296,28 @@ export function CodeLineNotes(props: {
             >
               Cancel
             </OctantButton>
+            {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
+              <OctantButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={
+                  draft.text.trim().length === 0 ||
+                  !throughValid ||
+                  props.commentOnGitHubUnavailable !== undefined
+                }
+                onClick={commentOnGitHub}
+              >
+                Comment on GitHub
+              </OctantButton>
+            )}
           </div>
+          {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
+            <p className="code-line-notes__hint" role="status">
+              {props.commentOnGitHubUnavailable ??
+                "Add note keeps it for a thread. Comment on GitHub drafts it for your review."}
+            </p>
+          )}
         </div>
       )}
       {notes.length === 0 ? null : (

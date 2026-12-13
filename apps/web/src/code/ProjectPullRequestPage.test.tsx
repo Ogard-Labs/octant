@@ -19,6 +19,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary } from "./ProjectPullRequestSupport";
+import { pullRequestLineDraftsKey } from "./pullRequestLineDrafts";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
@@ -543,6 +544,156 @@ describe("the pull-request reading pane", () => {
     await waitFor(() =>
       expect(within(notes).queryByRole("button", { name: /^Send/ })).not.toBeInTheDocument(),
     );
+  });
+
+  it("two line comments drafted on the diff are posted as one GitHub review on the head the person read", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    const act = vi.fn(async (_command: CodeProjectPullRequestActionCommand) => ({
+      status: "done" as const,
+    }));
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act,
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
+    );
+    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    expect(act).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this pull request" });
+    expect(within(review).getByText("2 line comments for GitHub")).toBeVisible();
+    await user.click(within(review).getByRole("button", { name: "Submit review comments" }));
+
+    await waitFor(() => expect(act).toHaveBeenCalledTimes(1));
+    expect(act).toHaveBeenCalledWith({
+      kind: "review-comment",
+      ...query,
+      headSha: "9".repeat(40),
+      comments: [
+        { path: "src/refresh.ts", side: "RIGHT", line: 12, body: "Why 42?" },
+        { path: "src/refresh.ts", side: "LEFT", line: 11, body: "Keep oldValue named." },
+      ],
+    });
+    await waitFor(() =>
+      expect(within(review).queryByText("2 line comments for GitHub")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the drafted line comments when the review is refused because the head moved", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    const act = vi.fn(async (_command: CodeProjectPullRequestActionCommand) => ({
+      status: "refused" as const,
+      reason: "stale" as const,
+    }));
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act,
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this pull request" });
+    await user.click(within(review).getByRole("button", { name: "Submit review comments" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("newer commit");
+    expect(within(review).getByText("1 line comment for GitHub")).toBeVisible();
+  });
+
+  it("shows line comments drafted on an older head as outdated and does not send them", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", { diff: sampleDiff });
+    const draft = (id: string, headSha: string, body: string) => ({
+      id,
+      headSha,
+      path: "src/refresh.ts",
+      side: "RIGHT",
+      line: 12,
+      excerpt: "const answer = 42;",
+      body,
+    });
+    globalThis.sessionStorage.setItem(
+      pullRequestLineDraftsKey("octant/octant", 12),
+      JSON.stringify([
+        draft("old", "8".repeat(40), "Written before the push"),
+        draft("now", "9".repeat(40), "Still applies"),
+      ]),
+    );
+    const act = vi.fn(async (_command: CodeProjectPullRequestActionCommand) => ({
+      status: "done" as const,
+    }));
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      act,
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this pull request" });
+    expect(within(review).getByText("1 line comment for GitHub")).toBeVisible();
+    expect(within(review).getByText(/Outdated, not sent/)).toBeVisible();
+    await user.click(within(review).getByRole("button", { name: "Submit review comments" }));
+
+    await waitFor(() => expect(act).toHaveBeenCalledTimes(1));
+    expect(act.mock.calls[0]?.[0]).toMatchObject({
+      kind: "review-comment",
+      comments: [{ body: "Still applies" }],
+    });
+    expect(within(review).getByText(/Written before the push/)).toBeVisible();
+  });
+
+  it("a line note sent to a linked thread still posts nothing to GitHub", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Adds manual refresh.", {
+      diff: sampleDiff,
+      linkedThreads: [linkedThreadOne],
+    });
+    const onSendLineNotes = vi.fn(async () => ({ status: "sent" as const }));
+    const act = vi.fn(async (_command: CodeProjectPullRequestActionCommand) => ({
+      status: "done" as const,
+    }));
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      onSendLineNotes,
+      act,
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    await user.click(within(notes).getByRole("button", { name: "Send 1 note" }));
+
+    await waitFor(() => expect(onSendLineNotes).toHaveBeenCalledTimes(1));
+    expect(act).not.toHaveBeenCalled();
   });
 
   it("with no linked thread the notes stay and Send notes says to link a thread", async () => {
