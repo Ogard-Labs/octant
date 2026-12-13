@@ -612,6 +612,14 @@ export function boundedBenchmarkReason(
   return `${oneLine.slice(0, Math.max(0, maximum - 1)).trimEnd()}…`;
 }
 
+/** Metrics lack a turn id, so a follow-up makes the trial ambiguous for every consumer. */
+export function benchmarkTrialMetrics(
+  records: ReadonlyArray<TurnMetricsRecord>,
+): BenchmarkCellMetrics | undefined {
+  const record = records.length === 1 ? records[0] : undefined;
+  return record === undefined ? undefined : benchmarkCellMetrics(record);
+}
+
 /** One cell's figures, read from the turn the host recorded for its thread. */
 export function benchmarkCellMetrics(record: TurnMetricsRecord): BenchmarkCellMetrics {
   const { metrics, usage, diagnostics } = record;
@@ -620,7 +628,12 @@ export function benchmarkCellMetrics(record: TurnMetricsRecord): BenchmarkCellMe
       ? Math.round((metrics.decodeOutputTokens / metrics.decodeMs) * 10_000) / 10
       : undefined;
   const cost = usage?.costUsd ?? usage?.estimatedCostUsd ?? undefined;
+  const requestedInput =
+    (diagnostics?.inputRequests ?? 0) + (diagnostics?.approvalRequests ?? 0) > 0
+      ? true
+      : diagnostics?.hostRequestedInput;
   return {
+    ...(record.mode === "code" && requestedInput !== undefined ? { requestedInput } : {}),
     stopReason: record.stopReason,
     wallMs: metrics.wallMs,
     ...(metrics.timeToFirstTokenMs === undefined
@@ -646,13 +659,64 @@ function mean(values: ReadonlyArray<number>): number | undefined {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+export function isCheckedCodeCase(task: BenchmarkCase): boolean {
+  return task.kind === "code" && task.checks.some((check) => check.kind === "command-exits-zero");
+}
+
+/** Only a checked Code task can supply evidence of autonomous completion.
+ * A request can be mandatory. Only a reviewer can call a handoff avoidable. */
+function codeAutonomy(
+  cases: BenchmarkRun["cases"],
+  cells: BenchmarkRun["cells"],
+  metrics: ReadonlyMap<string, BenchmarkCellMetrics>,
+) {
+  let attempts = 0,
+    completed = 0,
+    unknown = 0,
+    reviewed = 0,
+    avoidable = 0;
+  for (const cell of cells) {
+    if (
+      cell.state !== "answered" &&
+      cell.state !== "blocked-on-approval" &&
+      cell.state !== "failed"
+    )
+      continue;
+    const task = cases.find((entry) => entry.caseId === cell.caseId);
+    if (task === undefined || !isCheckedCodeCase(task)) continue;
+    attempts++;
+    if (cell.state !== "answered") continue;
+    const handoff = cell.rating?.handoff;
+    if (handoff !== undefined) reviewed++;
+    if (handoff === "avoidable") avoidable++;
+    if (handoff === "necessary" || handoff === "avoidable") continue;
+    if (
+      cell.checks.length !== task.checks.length ||
+      !task.checks.every((_, index) =>
+        cell.checks.some((check) => check.index === index && check.passed),
+      )
+    )
+      continue;
+    const turn = cell.threadId === undefined ? undefined : metrics.get(cell.threadId);
+    if (turn !== undefined && turn.stopReason !== "end-of-turn") continue;
+    if (turn?.requestedInput === undefined) unknown++;
+    else if (!turn.requestedInput) completed++;
+  }
+  if (attempts === 0) return {};
+  return {
+    autonomy: { attempts, completed, unknown, reviewed, avoidable },
+    ...(attempts === unknown ? {} : { autonomousCompletionRate: completed / (attempts - unknown) }),
+    ...(reviewed === 0 ? {} : { avoidableHandoffRate: avoidable / reviewed }),
+  };
+}
+
 /**
  * One row per contender. Figures that were not measured are absent, never
  * zero: a contender with no tool calls has no failure rate, and one whose
  * provider reported no cost has no cost.
  */
 export function benchmarkLeaderboard(
-  run: Pick<BenchmarkRun, "cells" | "contenders">,
+  run: Pick<BenchmarkRun, "cells" | "contenders" | "cases">,
   metricsByThread: ReadonlyMap<string, BenchmarkCellMetrics>,
 ): ReadonlyArray<BenchmarkLeaderboardRow> {
   return run.contenders.map((_, contenderIndex) => {
@@ -700,6 +764,7 @@ export function benchmarkLeaderboard(
       contenderIndex,
       cells: cells.length,
       answered: answeredCells.length,
+      ...codeAutonomy(run.cases, cells, metricsByThread),
       ...(scored === 0 ? {} : { checkPassRate: passed / scored }),
       ...(meanJudgeScore === undefined ? {} : { meanJudgeScore }),
       ...(meanStars === undefined ? {} : { meanStars }),

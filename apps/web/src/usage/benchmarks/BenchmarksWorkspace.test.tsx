@@ -9,6 +9,7 @@ import {
 import { BenchmarksClientError, type BenchmarksClient } from "@octant/client-runtime";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { UsageWorkspace } from "../UsageWorkspace";
+import { BenchmarkCaseCompare } from "./BenchmarkCaseCompare";
 import { BENCHMARK_POLL_MS, BenchmarksWorkspace } from "./BenchmarksWorkspace";
 import { exportSuiteJson } from "./benchmarkPresentation";
 import {
@@ -829,6 +830,96 @@ describe("rating an answer", () => {
       column: await screen.findByRole("region", { name: "Answers from Provider A · Deep model" }),
     };
   }
+
+  it("shows a saved handoff in read-only Compare and offers no handoff review for unchecked Code", () => {
+    const response = readResponse("finished");
+    const cases = suite({
+      cases: [
+        {
+          caseId: CASE_ONE,
+          kind: "code",
+          title: "Parser",
+          prompt: "Fix it",
+          code: { codeProjectId: "77000000-0000-4000-8000-0000000000f9", ref: "main" },
+          checks: [{ kind: "command-exits-zero", command: "bun run test", timeoutSeconds: 120 }],
+        },
+      ],
+    }).cases;
+    const rating = decodeBenchmarkCellRateResponse({
+      runId: RUN_ID,
+      cellId: deepCell,
+      rating: { stars: 4, handoff: "necessary", ratedAt: NOW },
+    }).rating;
+    const props = {
+      run: {
+        ...response.run,
+        cases,
+        cells: response.run.cells.map((cell) =>
+          String(cell.cellId) === deepCell ? { ...cell, rating } : cell,
+        ),
+      },
+      names: { instanceName: () => "A", modelName: () => "Deep" },
+      metricsByCell: new Map(),
+      selectedCaseId: CASE_ONE,
+      onSelectCase: vi.fn(),
+    };
+    const view = render(<BenchmarkCaseCompare {...props} />);
+    expect(screen.getByText(/Rated 4 of 5.*Necessary handoff/)).toBeVisible();
+    view.rerender(
+      <BenchmarkCaseCompare
+        {...props}
+        run={{ ...props.run, cases: cases.map((task) => ({ ...task, checks: [] })) }}
+        onRate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("combobox", { name: "Handoff" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Save rating" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows measured Code attempts and lets the reviewer distinguish avoidable handoffs", async () => {
+    const actor = user();
+    const response = readResponse("finished");
+    const cases = suite({
+      cases: [
+        {
+          caseId: CASE_ONE,
+          kind: "code",
+          title: "Parser",
+          prompt: "Fix it",
+          code: { codeProjectId: "77000000-0000-4000-8000-0000000000f9", ref: "main" },
+          checks: [{ kind: "command-exits-zero", command: "bun run test", timeoutSeconds: 120 }],
+        },
+      ],
+    }).cases;
+    const { client, column } = await deepColumn(
+      actor,
+      makeClient({
+        readRun: vi.fn(async () => ({
+          ...response,
+          run: { ...response.run, cases },
+          leaderboard: response.leaderboard.map((row) => ({
+            ...row,
+            autonomy: { attempts: 2, completed: 1, unknown: 0, reviewed: 1, avoidable: 0 },
+            autonomousCompletionRate: 0.5,
+            avoidableHandoffRate: 0,
+          })),
+        })),
+      }),
+    );
+    expect(screen.getAllByText("50% (1/2)")).toHaveLength(2);
+    await actor.click(within(column).getByRole("combobox", { name: "Handoff" }));
+    await actor.click(await screen.findByRole("option", { name: "Avoidable handoff" }));
+    await actor.click(within(column).getByRole("radio", { name: "3 of 5 stars" }));
+    await actor.click(within(column).getByRole("button", { name: "Save rating" }));
+    await waitFor(() =>
+      expect(client.rateCell).toHaveBeenCalledWith({
+        runId: RUN_ID,
+        cellId: deepCell,
+        stars: 3,
+        handoff: "avoidable",
+      }),
+    );
+  });
 
   it("posts the stars and note for the answer, then reads the run again", async () => {
     const actor = user();

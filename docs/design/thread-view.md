@@ -363,6 +363,9 @@ observed file and line totals must agree with a complete single-repository
 file list. A captured review must be ready, final and untruncated. The summary
 shows passed checks and line totals with Review and Undo where available.
 Expanding it reveals paths, the completion summary, checks and their output.
+Both forms of receipt show the reported end-to-end scenario and command when
+present, plus the observed screenshot source and a failed-then-passed result
+when the host recorded them.
 
 Other receipts retain a separate **Finished, with proof** card inside the
 turn, before its actions. This keeps stale, claimed, unavailable or conflicting

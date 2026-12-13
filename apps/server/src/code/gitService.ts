@@ -17,6 +17,7 @@ import type {
 } from "./gitObservationPort";
 
 interface ObservationPort {
+  coveredByCheckout?: GitObservationPort["coveredByCheckout"];
   observe(
     root: string,
     signal?: AbortSignal,
@@ -177,6 +178,14 @@ export class GitService {
   ) {
     this.#observation = observation;
     this.#mutation = mutation;
+  }
+
+  async coveredByCheckout(
+    folder: string,
+    observedRoots: ReadonlyArray<string>,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    return this.#observation.coveredByCheckout?.(folder, observedRoots, signal) ?? false;
   }
 
   observe(

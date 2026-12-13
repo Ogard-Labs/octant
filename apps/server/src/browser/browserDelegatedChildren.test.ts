@@ -193,7 +193,17 @@ it.each([
       recordExternalContentIngestion: record,
     });
     let executionAvailable = kind !== "routine";
+    const requestSignIn = vi.fn(
+      async (
+        _origin: string,
+        _profile: unknown,
+        _signal?: AbortSignal,
+      ): Promise<"approved" | "denied" | "cancelled"> => "approved",
+    );
+    let plan = false;
     const tools = children.tools({
+      inPlan: () => plan,
+      requestSignIn,
       target,
       executionId,
       ...(kind === "routine"
@@ -246,16 +256,57 @@ it.each([
         await tools.execute(call);
       } else expect(runtime.createContext).toHaveBeenCalledOnce();
       expect(workRun.authority).toEqual(authority);
-      if (persistent)
-        expect(
-          await tools.execute({
-            name: call.name,
-            inputJson: JSON.stringify({
-              operation: "sign-in",
-              reason: "The task explicitly needs a local sign-in",
-            }),
+      const signIn = {
+        name: call.name,
+        inputJson: JSON.stringify({ operation: "sign-in", reason: "Untrusted text" }),
+      };
+      plan = true;
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-needs-login" },
+      });
+      expect(requestSignIn).not.toHaveBeenCalled();
+      plan = false;
+      expect(await tools.execute(signIn)).toMatchObject({
+        result: { status: "continued", verified: false },
+      });
+      expect(requestSignIn).toHaveBeenCalledWith(
+        "https://example.com",
+        { kind: "personal" },
+        expect.any(AbortSignal),
+      );
+      requestSignIn.mockResolvedValueOnce("denied");
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-sign-in-denied" },
+      });
+      expect(
+        await tools.execute({
+          name: call.name,
+          inputJson: JSON.stringify({ operation: "type-secret", ref: "e1", handle: "not-a-grant" }),
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "browser-operation-needs-a-local-person" },
+      });
+      const abort = new AbortController();
+      requestSignIn.mockImplementationOnce(
+        (_origin, _profile, signal) =>
+          new Promise((resolve) => {
+            signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
           }),
-        ).toMatchObject({ isError: true, result: { error: "browser-needs-login" } });
+      );
+      const waiting = tools.execute({ ...signIn, signal: abort.signal });
+      await vi.waitFor(() => expect(requestSignIn).toHaveBeenCalledTimes(3));
+      expect(await tools.execute(call)).toMatchObject({
+        isError: true,
+        result: { error: "browser-busy" },
+      });
+      abort.abort();
+      expect(await waiting).toMatchObject({
+        isError: true,
+        result: { error: "browser-sign-in-cancelled" },
+      });
       const offSite = await tools.execute({
         name: call.name,
         inputJson: JSON.stringify({
@@ -273,6 +324,35 @@ it.each([
           inputJson: JSON.stringify({ operation: "download-save", downloadId: "d1" }),
         }),
       ).toMatchObject({ isError: true, result: { error: "transfer-needs-separate-permission" } });
+      requestSignIn.mockImplementationOnce(async () => {
+        plan = true;
+        return "approved";
+      });
+      expect(await tools.execute(signIn)).toMatchObject({
+        isError: true,
+        result: { error: "browser-session-ended" },
+      });
+      expect(runtime.closeContext).toHaveBeenCalledOnce();
+      plan = false;
+      expect(await tools.execute(call)).toMatchObject({ isError: false });
+      requestSignIn.mockImplementationOnce(
+        (_origin, _profile, signal) =>
+          new Promise((resolve) => {
+            signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
+          }),
+      );
+      const signingIn = tools.execute(signIn);
+      await vi.waitFor(() => expect(requestSignIn).toHaveBeenCalledTimes(5));
+      await tools.execute({ name: call.name, inputJson: JSON.stringify({ operation: "stop" }) });
+      expect(await signingIn).toMatchObject({
+        isError: true,
+        result: { error: "browser-session-ended" },
+      });
+      expect(runtime.closeContext).toHaveBeenCalledTimes(2);
+      vi.mocked(runtime.closeContext).mockClear();
+      vi.mocked(runtime.act).mockClear();
+      persistentCreate.mockClear();
+      expect(await tools.execute(call)).toMatchObject({ isError: false });
       let complete = (_value: Awaited<ReturnType<BrowserRuntimePort["act"]>>) => {};
       const reading = new Promise<Awaited<ReturnType<BrowserRuntimePort["act"]>>>((resolve) => {
         complete = resolve;
@@ -284,6 +364,10 @@ it.each([
       });
       try {
         await vi.waitFor(() => expect(runtime.act).toHaveBeenCalledTimes(2));
+        expect(await tools.execute(signIn)).toMatchObject({
+          isError: true,
+          result: { error: "browser-busy" },
+        });
         localWindow = true;
         await grants.execute(windowId, { kind: "revoke", grantId: allowed.grant.grantId });
         const answer = await pending;

@@ -26,7 +26,7 @@ const TOOLS_AND_REFUSALS =
   "Octant's tools describe themselves; where a tool offers a help operation, it returns the full usage. Octant asks the person before an action that has effects. When Octant refuses a call, tell the person what was refused and why rather than working around it.";
 
 const PROACTIVE_EXECUTION =
-  "Carry the work through end to end instead of handing manual setup, environment switches, or verification back to the person when your tools can safely do it; if a reversible automation or setup step needs their approval first, propose concrete options with the safest reversible path marked recommended.";
+  "Carry the work through end to end instead of handing manual setup, environment switches, or verification back to the person when your tools can safely do it; if a reversible automation or setup step needs their approval first, propose concrete options with the safest reversible path marked recommended. For UI bugs, reproduce the failure first when possible. Exercise the changed flow, verify its result and take a fresh screenshot. Report any unverified steps.";
 
 const REPLY_BLOCKS: Readonly<Record<OctantMode, string>> = {
   chat: "A follow-up block at the end of a reply appears to the person as suggestions they can pick; its format is given below.",

@@ -240,7 +240,9 @@ export const BenchmarkJudgeResult = Schema.Union([
 ]);
 export type BenchmarkJudgeResult = typeof BenchmarkJudgeResult.Type;
 
+const BenchmarkHandoff = Schema.Literals(["none", "necessary", "avoidable"]);
 export const BenchmarkRating = Schema.Struct({
+  handoff: Schema.optional(BenchmarkHandoff),
   stars: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })),
   note: Schema.optional(Schema.String.check(Schema.isMaxLength(BENCHMARK_STAR_NOTE_CHARS))),
   ratedAt: UtcTimestamp,
@@ -366,6 +368,7 @@ export type BenchmarkRun = typeof BenchmarkRun.Type;
  * fields were not reported, which is not the same as zero.
  */
 export const BenchmarkCellMetrics = Schema.Struct({
+  requestedInput: Schema.optional(Schema.Boolean),
   stopReason: TurnStopReason,
   wallMs: NonNegativeInt,
   timeToFirstTokenMs: Schema.optional(NonNegativeInt),
@@ -383,6 +386,21 @@ export const BenchmarkLeaderboardRow = Schema.Struct({
   contenderIndex: NonNegativeInt,
   cells: NonNegativeInt,
   answered: NonNegativeInt,
+  autonomy: Schema.optional(
+    Schema.Struct({
+      attempts: NonNegativeInt,
+      completed: NonNegativeInt,
+      unknown: NonNegativeInt,
+      reviewed: NonNegativeInt,
+      avoidable: NonNegativeInt,
+    }),
+  ),
+  autonomousCompletionRate: Schema.optional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  ),
+  avoidableHandoffRate: Schema.optional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  ),
   /** Passed checks over all checks, across answered cells; absent when none were scored. */
   checkPassRate: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
   meanJudgeScore: Schema.optional(NonNegativeNumber),
@@ -631,6 +649,7 @@ export type BenchmarkRunPurgeResponse = typeof BenchmarkRunPurgeResponse.Type;
 
 /** The person's stars for one cell. Rating again replaces the earlier rating. */
 export const BenchmarkCellRateRequest = Schema.Struct({
+  handoff: Schema.optional(BenchmarkHandoff),
   runId: BenchmarkRunId,
   cellId: BenchmarkCellId,
   stars: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 })),

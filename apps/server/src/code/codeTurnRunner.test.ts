@@ -447,6 +447,7 @@ describe("CodeTurnRunner", () => {
     // the measured interval.
     let nowMs = 0;
     let answerSent = false;
+    const onHostAsk = vi.fn();
     const connection = fakeConnection({
       subscribe: Effect.succeed(
         Stream.fromIterable([
@@ -473,6 +474,7 @@ describe("CodeTurnRunner", () => {
           input({
             provider: { acquire: () => Effect.succeed(connection) },
             clock: () => at(nowMs),
+            onHostAsk,
             appManagedTools: {
               definitions: [{ name: "octant_browser", inputSchema: { type: "object" } }],
               execute: async () => ({ result: { ok: true } }),
@@ -483,6 +485,7 @@ describe("CodeTurnRunner", () => {
                 execute: (call) => {
                   // The recorded call measured the wait inside its own run.
                   nowMs += 242_000;
+                  call.onApprovalWaitStarted?.();
                   call.onApprovalWait?.(240_000);
                   return set.execute(call);
                 },
@@ -495,6 +498,7 @@ describe("CodeTurnRunner", () => {
       ),
     );
     expect(answerSent).toBe(true);
+    expect(onHostAsk).toHaveBeenCalledOnce();
     expect(observed).toContainEqual(
       expect.objectContaining({
         category: "tool",

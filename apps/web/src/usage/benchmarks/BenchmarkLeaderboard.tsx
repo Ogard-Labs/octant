@@ -42,6 +42,26 @@ const COLUMNS: ReadonlyArray<ColumnSpec> = [
     show: (row) => formatRatio(row.checkPassRate),
   },
   {
+    column: "autonomousCompletionRate",
+    label: "Autonomous completion",
+    show: ({ autonomy: a, autonomousCompletionRate: rate }) => {
+      if (a === undefined) return formatRatio(undefined);
+      const reading =
+        rate === undefined
+          ? formatRatio(undefined)
+          : `${formatRatio(rate)} (${a.completed}/${a.attempts - a.unknown})`;
+      return a.unknown === 0 ? reading : `${reading} · ${a.unknown} unknown`;
+    },
+  },
+  {
+    column: "avoidableHandoffRate",
+    label: "Avoidable handoffs",
+    show: ({ autonomy: a, avoidableHandoffRate: rate }) =>
+      a === undefined || rate === undefined
+        ? formatRatio(undefined)
+        : `${formatRatio(rate)} (${a.avoidable}/${a.reviewed})`,
+  },
+  {
     column: "meanJudgeScore",
     label: "Judge score",
     show: (row) => formatScore(row.meanJudgeScore),
@@ -120,6 +140,12 @@ export function BenchmarkLeaderboard(props: BenchmarkLeaderboardProps) {
     () => sortLeaderboard(props.rows, sort.column, sort.direction, labelOf),
     [props.rows, sort, labelOf],
   );
+  const showAutonomy = props.rows.some((row) => row.autonomy !== undefined);
+  const columns = showAutonomy
+    ? COLUMNS
+    : COLUMNS.filter(
+        ({ column }) => column !== "autonomousCompletionRate" && column !== "avoidableHandoffRate",
+      );
   const headline = leaderboardHeadline(props.rows, labelOf);
   const blocks = useMemo(() => comparisonBlocks(props.rows, labelOf), [props.rows, labelOf]);
 
@@ -161,12 +187,19 @@ export function BenchmarkLeaderboard(props: BenchmarkLeaderboardProps) {
           {formatOverhead(props.overhead)}
         </p>
       )}
+      {showAutonomy ? (
+        <p className="usage-workspace__note">
+          Autonomous completion counts Code cases that passed all checks without an input or
+          approval request or a reported handoff. Unknown results are excluded. Avoidable handoffs
+          use reviewed answers only.
+        </p>
+      ) : null}
       <div className="usage-table-scroll">
         <table aria-label="Leaderboard" className="usage-table">
           <thead>
             <tr>
               {header("contender", "Contender")}
-              {COLUMNS.map((spec) => header(spec.column, spec.label))}
+              {columns.map((spec) => header(spec.column, spec.label))}
             </tr>
           </thead>
           <tbody>
@@ -187,7 +220,7 @@ export function BenchmarkLeaderboard(props: BenchmarkLeaderboardProps) {
                     {labelOf(row)}
                   </OctantButton>
                 </th>
-                {COLUMNS.map((spec) => (
+                {columns.map((spec) => (
                   <td key={spec.column}>{spec.show(row, labelOf)}</td>
                 ))}
               </tr>

@@ -973,9 +973,11 @@ a centered 36px Octant aperture mark above one editorial 28px semibold question
 the accent in any style; maintainer redesign, 2026-12-11) directly above one
 two-zone composer; once a thread starts, its composer is docked at the pane's
 foot. The hero asks "What are we building today?" by default, and with a Project
-chosen names it, "What should we build in {Project}?", on one line: a long name
-truncates with an ellipsis and the full name is its title, and choosing another
-Project changes the words in place without moving anything below. In a
+chosen names it, "What should we build in {Project}?", on one line. Below 16em
+of available width at the title size the heading reads "Build in {Project}?"
+to keep the Project picker in reach. Its accessible name stays the full question.
+A long name truncates with an ellipsis and the full name is its title. Choosing
+another Project changes the words in place without moving anything below. In a
 [draft](#new-thread) the underlined Project name acts as a direct inline Project
 picker. Fresh installs open welcome screens on the Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
@@ -1129,8 +1131,8 @@ reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto us
 [Octant Shield](shield.md#octant-shield-1), so it is listed for every
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread
-until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a task,
-that opens the new-task composer in that Project. Setup also asks once whether
+until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a thread,
+that opens the new-thread composer in that Project. Setup also asks once whether
 Octant may check for updates, and does not ask again whatever the answer
 (maintainer request, 2026-11-12). The question is an Updates card on the
 readiness view with one switch, Check for updates automatically, off until the
@@ -1143,8 +1145,11 @@ step's controls. Skipping preserves settled answers, waits for pending writes,
 grants no authority, and creates no thread: provider, Project, model, and
 permission readiness are checked again when work is requested. After Skip, or
 in a later session with no ready instance, the New thread composer in Work and
-Code shows a primary **Set up a provider** action that opens Providers &
-Models and returns to the same draft. The action leaves once any instance is
+Code shows **Set up a provider**, which opens Providers & Models and returns
+to the same draft. It is primary unless Code also offers **Add a folder**
+below the composer. In that case the folder action is primary, beside a short
+instruction on the page, and provider setup stays available as a secondary
+button in the composer. The action leaves once any instance is
 ready; the model picker takes its place. Profile,
 appearance, the mode switches, and Navigator are not first-run steps: Profile
 lives in Settings › General, Appearance in Settings › Look & feel, and
@@ -1158,11 +1163,11 @@ ready shows **Set up a provider** in the composer's model control.
 
 First run is a four-step wizard with a progress rail: Providers, Project, Model,
 and Mode, in that order, followed by an uncounted readiness view titled Your first
-task. Each step is pending, current, or completed. The marks are one set in one
+thread. Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
-The step's body is the one scroller; Back, Skip setup and Continue stand
-below it, outside, so a long step never carries them out of view. Back, Skip
+The step body scrolls, keeping save warnings and Back, Skip setup and Continue
+in view below it. Back, Skip
 setup, Check this Mac again and Scan again are `secondary` buttons with their
 fill at rest, never bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
@@ -1186,7 +1191,7 @@ own default, so the readiness view's model line names the mode it sets ("Opus
 5.5 on Claude Code, for new Code threads"); a bare model name read as the
 composer's, and Chat's composer showed a different one straight after
 (maintainer request, 2026-11-29). The readiness view reports provider, Project,
-and model separately; a missing fact opens its exact setup surface, and Start a task
+and model separately; a missing fact opens its exact setup surface, and Start a thread
 appears only when all three hold. Its heading reads Ready to start only then and
 otherwise names what is missing (Needs a provider and a model). Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
@@ -1203,18 +1208,19 @@ it changes no setting or readiness answer. It adds no step or progress count.
 [Start screen](#optional-capability-card-in-your-first-task)
 owns its behavior.
 
-The dialog reads like Settings' calm rows. It holds one height for every step and
-draws to its edges, with a subtly recessed step rail on the left, an open step
-header without a dividing rule, generous bottom scroll padding inside the panel,
-and a borderless footer anchoring Back on the left and Skip setup / Continue on
-the right without a heavy dividing band; when a step outgrows it, the dialog
-scrolls as a whole, and no step or list draws a scroller of its own inside the
-card.
+The dialog holds one height across steps. A recessed rail pairs the Octant
+mark with a welcome, four short step names and a quiet line drawing. Step
+descriptions stay available to assistive technology. The main column pairs
+an action heading with the step count. The borderless footer anchors Back on
+the left and Skip setup and Continue on the right. In a narrow dialog the
+steps move above the answers and scroll with them. At the smallest widths
+only their numbered or checked markers show. In a very short window the
+dialog can also scroll to keep the footer reachable.
 
-The Providers step opens with one sentence, "Choose the AI providers Octant uses.
-You can change this later in Settings.", with the rest behind **More**: Octant
-runs on this computer, first run enables a detected Claude Code or Codex, and
-other detected CLIs stay off until the person turns them on. A summary then names
+The Providers step opens with **Choose your providers** and a reminder that
+connections can be changed in Settings. **More** explains that Octant runs on
+this computer, first run enables a detected Claude Code or Codex, and other
+detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
 yet. The rows follow directly on the dialog surface with clean hairline row

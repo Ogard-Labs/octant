@@ -402,13 +402,38 @@ cost. Judging of cells already answered is not itself stopped by the budget: the
 budget gates only which contender cells start.
 
 **Stars.** `POST /api/benchmarks/cells/rate` takes `{runId, cellId, stars 1-5,
-note?}` for an answered cell and journals `benchmark-cell-rated`; rating again
+note?, handoff?}` for an answered cell and journals `benchmark-cell-rated`; rating again
 replaces the earlier rating. It is open to the same principals as the reads, a
 local window and a paired remote device (the host owner's devices), and is
 forwarded on the remote list as `benchmark.rate-cell`, a remote-approvable action
 because it is a note on an answer already on screen that spends nothing and
 changes no thread. An anonymous request is refused with 401. The leaderboard's
 mean stars reads these ratings.
+
+**Autonomous completion.** The leaderboard and JSON export compare contenders
+on Code cases with at least one host-run command. Each answered, failed or
+approval-blocked cell counts once. A completion needs every configured check
+to pass, a normal end of turn, no recorded approval or input request (including
+automatic responses) and no reported handoff. Alongside provider request
+counts, Code turn diagnostics record whether the host or native harness asked,
+including tool approval waits and automated reviews. Cards raised during a
+turn count on the thread that receives them, even when a managed child,
+terminal or service raised the request. This flag contains no
+question, answer or approval text. Any observed request rules out autonomy.
+An abnormal stop also counts against the rate, even without request data.
+If an otherwise successful answer lacks complete request observations, show
+it as unknown and exclude it from the denominator.
+
+Turn metrics lack a turn identifier. A trial with zero or several records
+has no attributable turn figures in the leaderboard, advice, history, export
+or budget calculation. Its checks and rating still count.
+
+Only a Code answer with a command check accepts a handoff review of `none`,
+`necessary` or `avoidable`. Absence means unreviewed. Show the saved choice
+with the rating even in read-only Compare. The avoidable rate uses only
+explicitly reviewed answers to these checked tasks. Never infer avoidability
+from a request, a timeout or an approval. Show counts with both rates and
+a dash when a rate cannot be computed.
 
 **History and export.** `POST /api/benchmarks/suites/history` takes `{suiteId}` and
 returns that suite's runs, newest first and at most 50. Each run carries its

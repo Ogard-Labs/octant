@@ -31,22 +31,41 @@ import {
 import type { GitObservationPort } from "../code/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ThreadFinishedReceiptStore } from "./finishedReceiptStore";
+import { verificationNeeds, type VerificationScope } from "./turnVerification";
 
 const CHECK_TIMEOUT_MS = 120_000;
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
 
 export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
   name: REPORT_FINISHED_TOOL_NAME,
-  description: [
-    "Report that this thread's task is finished with proof built by Octant.",
-    "Pass a concise summary (at most 1,000 characters) and up to 12 check commands (each at most 200 characters) that you rely on.",
-    "Octant runs each check command and any thread goal checks itself in the thread's folder or checkout and records the observed diff.",
-    "If any check fails, nothing is recorded as finished and the failed check output is returned to you so you can fix it and report again.",
-    "This tool never marks a thread Done; only the person (or a met Code delivery target) marks Done.",
-  ].join(" "),
+  description:
+    "Octant runs checks and goal commands. All must pass. Include endToEnd for code changes. For UI, exercise the flow and take a screenshot. Reproduce bugs before fixing when possible. Never marks Done.",
   inputSchema: {
     type: "object",
     properties: {
+      endToEnd: {
+        type: "object",
+        properties: {
+          command: {
+            type: "string",
+            maxLength: MAX_FINISHED_CHECK_COMMAND_LENGTH,
+            description: "Exact command in checks or a goal that tests the user journey.",
+          },
+          scenario: {
+            type: "string",
+            maxLength: 300,
+            description: "Steps and expected result, without credentials.",
+          },
+          correctsCommand: {
+            type: "string",
+            maxLength: MAX_FINISHED_CHECK_COMMAND_LENGTH,
+            description: "Exact mistyped command replaced for the same scenario.",
+          },
+          ui: { type: "boolean", description: "Set true for user interface work." },
+        },
+        required: ["command", "scenario"],
+        additionalProperties: false,
+      },
       summary: {
         type: "string",
         maxLength: MAX_FINISHED_SUMMARY_LENGTH,
@@ -95,6 +114,7 @@ export interface ReportFinishedToolOptions {
   readonly readGoal?: () => ThreadGoal | undefined;
   /** Observes diff file and line counts in the thread's checkout or folder. */
   readonly observeDiff: (signal?: AbortSignal) => Promise<FinishedReceiptDiff>;
+  readonly verificationScope?: (signal?: AbortSignal) => Promise<VerificationScope>;
   readonly store: Pick<ThreadFinishedReceiptStore, "record">;
   readonly uuid: () => string;
   readonly clock: () => string;
@@ -103,7 +123,21 @@ export interface ReportFinishedToolOptions {
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
 
 function refused(reason: string, message: string): ToolOutcome {
-  return { result: { status: "refused", reason, message }, isError: true };
+  return { result: { status: "refused", recorded: false, reason, message }, isError: true };
+}
+
+function screenshotRefusal(scope?: VerificationScope): ToolOutcome | undefined {
+  if (scope?.screenshot !== undefined && scope.revision === undefined)
+    return refused(
+      "revision-unavailable",
+      "Octant could not compare the screenshot with the current files. Restore checkout access or report the blocker.",
+    );
+  if (scope?.screenshot?.revision === undefined || scope.screenshot.revision !== scope.revision)
+    return refused(
+      "screenshot-required",
+      "Exercise the changed UI, verify the expected result and take a fresh screenshot with Octant's Browser, computer or device tool. If blocked, report why.",
+    );
+  return undefined;
 }
 
 function shellRunToOutcome(run: NativeHarnessShellRun): FinishedCheckExecutionOutcome {
@@ -197,6 +231,9 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
   }
 
   const initialPosture = options.readPosture();
+  let failedJourney:
+    | { readonly command: string; readonly scenario: string; readonly confirmed: boolean }
+    | undefined;
   // Omit the tool when the turn starts in Plan; keep execute refusing live too
   // in case a runtime retains tool definitions across turns.
   const definitions: ReadonlyArray<ProviderToolDefinition> =
@@ -242,6 +279,51 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           seenNamed.add(command);
           namedChecks.push(command);
         }
+      }
+
+      const journey = input.endToEnd;
+      const goal = options.readGoal?.();
+      const willRun = (command: string) =>
+        namedChecks.some((check) => check === command) ||
+        goal?.criteria?.some((criterion) => criterion.check === command) === true;
+      const correcting = journey?.correctsCommand !== undefined;
+      if (
+        correcting &&
+        (failedJourney === undefined ||
+          journey.correctsCommand !== failedJourney.command ||
+          journey.scenario !== failedJourney.scenario ||
+          journey.command === journey.correctsCommand)
+      )
+        return refused(
+          "invalid-correction",
+          "A correction must name the previous failing command and retain its scenario.",
+        );
+      if (failedJourney !== undefined && !correcting && journey?.command !== failedJourney.command)
+        return refused(
+          "recheck-required",
+          `Rerun the failed scenario with ${failedJourney.command}. For a typo, name that command in correctsCommand and keep the scenario.`,
+        );
+      if (journey !== undefined && !willRun(journey.command))
+        return refused(
+          "end-to-end-required",
+          "Use the exact end-to-end command from checks or a goal.",
+        );
+      if (
+        namedChecks.length === 0 &&
+        !goal?.criteria?.some((criterion) => criterion.check !== undefined)
+      )
+        return refused("verification-required", "Supply a runnable check for the outcome.");
+      const start = await options.verificationScope?.(signal);
+      const required = verificationNeeds(mode, start);
+      if (required.journey && journey === undefined)
+        return refused(
+          "end-to-end-required",
+          "Include endToEnd with the scenario and the command that tests it.",
+        );
+
+      if (required.ui || journey?.ui) {
+        const missing = screenshotRefusal(start);
+        if (missing !== undefined) return missing;
       }
 
       // Cache results by exact command within this single report so a goal
@@ -313,18 +395,39 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           }
         }
 
+        if (signal?.aborted || options.readPosture() === "plan") {
+          const outcome: FinishedCheckExecutionOutcome = {
+            status: "approval-cancelled",
+            reason: "The turn can no longer run checks.",
+          };
+          outcomesByCommand.set(command, outcome);
+          return outcome;
+        }
         const run = await options.shell.run({
           command,
           cwd: options.folder,
           ...(options.extraFolders === undefined || options.extraFolders.length === 0
             ? {}
             : { extraRoots: options.extraFolders }),
-          timeoutMs: CHECK_TIMEOUT_MS,
+          timeoutMs: input.endToEnd?.command === command ? 600_000 : CHECK_TIMEOUT_MS,
           callId: options.uuid(),
           outputRetention: "newest",
           ...(signal === undefined ? {} : { signal }),
         });
         const outcome = shellRunToOutcome(run);
+        if (
+          command === journey?.command &&
+          (outcome.status === "timed-out" ||
+            outcome.status === "unconfirmed" ||
+            (outcome.status === "ran" && outcome.exitCode !== 0 && outcome.exitCode !== 127))
+        )
+          failedJourney = {
+            command,
+            scenario: journey.scenario,
+            confirmed:
+              (run.status === "ran" && run.exitCode !== undefined) ||
+              (failedJourney?.command === command && failedJourney.confirmed),
+          };
         outcomesByCommand.set(command, outcome);
         return outcome;
       };
@@ -342,7 +445,6 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         );
       }
 
-      const goal = options.readGoal?.();
       for (const criterion of goal?.criteria ?? []) {
         if (criterion.check === undefined) {
           items.push(deriveClaimedGoalCriterionItem({ id: criterion.id, text: criterion.text }));
@@ -362,6 +464,12 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
 
       const evaluation = evaluateFinishedReport(items);
       if (!evaluation.accepted) {
+        if (evaluation.failedItems.length === 0)
+          return refused(
+            "verification-required",
+            items.find((item) => item.status === "unavailable")?.reason ??
+              "Supply a runnable check or report the blocker.",
+          );
         return {
           result: {
             status: "failed",
@@ -382,8 +490,40 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         };
       }
 
+      // Read the diff before the last revision check. An edit during that
+      // read must still invalidate the capture before we journal the proof.
       const diff = await options.observeDiff(signal);
+      const scope = await options.verificationScope?.(signal);
+      const needs = verificationNeeds(mode, scope);
+      if (
+        (needs.journey && journey === undefined) ||
+        (journey !== undefined &&
+          !items.some((item) => item.status === "proven" && item.command === journey.command))
+      )
+        return refused(
+          "end-to-end-required",
+          "Include endToEnd with scenario and the exact passing command from checks or a goal that exercises that scenario.",
+        );
+      const ui = required.ui || needs.ui || journey?.ui;
+      if (ui) {
+        const missing = screenshotRefusal(scope);
+        if (missing !== undefined) return missing;
+      }
+      if (signal?.aborted || options.readPosture() === "plan")
+        return refused("tool-interrupted", "The turn can no longer report completion.");
       const recorded = decodeFinishedReceiptRecorded({
+        ...(journey === undefined
+          ? {}
+          : {
+              verification: {
+                command: journey.command,
+                scenario: journey.scenario,
+                ...(ui ? { ui: true, screenshot: scope?.screenshot?.source } : {}),
+                ...(failedJourney?.confirmed && failedJourney.command === journey.command
+                  ? { reproducedFailure: true }
+                  : {}),
+              },
+            }),
         receiptId: decodeFinishedReceiptId(options.uuid()),
         threadId: options.threadId,
         mode,
@@ -395,6 +535,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         recordedAt: decodeUtcTimestamp(options.clock()),
       });
       const projected = options.store.record(recorded);
+      failedJourney = undefined;
 
       return {
         result: {

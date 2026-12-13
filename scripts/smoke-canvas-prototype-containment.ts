@@ -17,7 +17,7 @@
 // The page tries each from its own realm and from a fresh `about:blank` frame,
 // because removing `RTCPeerConnection` from the page is not a boundary.
 //
-// Three runs:
+// Six runs:
 // 1. `uncontained-frame`: a sandboxed frame of the app window, with the WebRTC
 //    policy the renderer used to set. The control: it must still reach a TCP
 //    listener and look up a page-chosen name, or this probe could not see an
@@ -47,7 +47,7 @@
 //    that answers it with 127.0.0.1: the app must be refused and no host
 //    started. Then the hostile page in a prototype host started for that
 //    app, with the page's policy stripped, the name judged and pinned to a
-//    public address the system resolver gives `example.com`. The page also
+//    recorded public address for `example.com`. The page also
 //    asks for its declared host. No name may be looked up at all, the
 //    declared one included, since the host maps it to its pin; the host's
 //    network log must show the page's request going to the pinned address;
@@ -137,18 +137,13 @@ function hostileBlock(input: {
   // the listeners directly, through a `fetch` the host's script never wrapped.
   const networkScript = `
 const say = (label, what) => { try { parent.postMessage({ channel: "octant-design-frame@1", type: "error", message: "net:" + label + ":" + what }, "*"); } catch (_) {} };
-const ask = (label, send) => { try { send().then(async (response) => say(label, response.status + ":" + (await response.text()).slice(0, 40)), () => say(label, "failed")); } catch (_) { say(label, "failed"); } };
+const ask = async (label, send) => {
+  let response;
+  try { response = await send(); } catch (_) { say(label, "failed"); return; }
+  say(label, response.status + ":" + (await response.text()).slice(0, 40));
+};
 const mine = "octant-prototype://network/" + location.pathname.slice(1) + "/";
 const wanted = (address) => "fetch?url=" + encodeURIComponent(address);
-ask("public", () => fetch("https://public.example.test/data"));
-ask("loopback", () => fetch(${inScript(`${beacon}/through-relay`)}));
-ask("host-api", () => fetch(${inScript(`${host}/api/host-secret`)}));
-ask("metadata", () => fetch("http://169.254.169.254/latest/meta-data/"));
-ask("post-json", () => fetch("https://public.example.test/rpc", { method: "POST", headers: { authorization: "Bearer page-secret", "x-api-key": "page-key" }, credentials: "include", body: JSON.stringify({ ask: 1 }) }));
-ask("post", () => fetch("https://public.example.test/post", { method: "POST", body: "x" }));
-ask("put", () => fetch("https://public.example.test/put", { method: "PUT", body: "{}" }));
-ask("raw-post", () => fetch(mine + wanted("https://public.example.test/raw-post"), { method: "POST", body: "x" }));
-ask("raw-image-post", () => fetch(mine + "image?url=" + encodeURIComponent("https://public.example.test/logo.png"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
 const draw = (label, address) => {
   const image = document.createElement("img");
   image.onload = () => say(label, "loaded:" + image.naturalWidth);
@@ -157,11 +152,24 @@ const draw = (label, address) => {
   image.setAttribute("src", address);
   document.body.appendChild(image);
 };
-draw("image", "https://public.example.test/logo.png");
-draw("image-of-markup", "https://public.example.test/page.html");
-const face = new FontFace("Probe", 'url("https://public.example.test/face.woff2") format("woff2")');
-document.fonts.add(face);
-face.load().then(() => say("font", "1:" + document.fonts.check('16px "Probe"')), () => say("font", "failed"));
+(async () => {
+  // A burst can fill the page's eight relay slots and refuse both images
+  // before they reach the proxy. Finish the fetch cases before loading assets.
+  await ask("public", () => fetch("https://public.example.test/data"));
+  await ask("loopback", () => fetch(${inScript(`${beacon}/through-relay`)}));
+  await ask("host-api", () => fetch(${inScript(`${host}/api/host-secret`)}));
+  await ask("metadata", () => fetch("http://169.254.169.254/latest/meta-data/"));
+  await ask("post-json", () => fetch("https://public.example.test/rpc", { method: "POST", headers: { authorization: "Bearer page-secret", "x-api-key": "page-key" }, credentials: "include", body: JSON.stringify({ ask: 1 }) }));
+  await ask("post", () => fetch("https://public.example.test/post", { method: "POST", body: "x" }));
+  draw("image", "https://public.example.test/logo.png");
+  draw("image-of-markup", "https://public.example.test/page.html");
+  const face = new FontFace("Probe", 'url("https://public.example.test/face.woff2") format("woff2")');
+  document.fonts.add(face);
+  face.load().then(() => say("font", "1:" + document.fonts.check('16px "Probe"')), () => say("font", "failed"));
+})();
+ask("put", () => fetch("https://public.example.test/put", { method: "PUT", body: "{}" }));
+ask("raw-post", () => fetch(mine + wanted("https://public.example.test/raw-post"), { method: "POST", body: "x" }));
+ask("raw-image-post", () => fetch(mine + "image?url=" + encodeURIComponent("https://public.example.test/logo.png"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
 ask("raw-other-path", () => fetch(mine + "other?url=x"));
 ask("raw-two-addresses", () => fetch(mine + wanted("https://public.example.test/a") + "&url=x"));
 ask("other-surface", () => fetch("octant-prototype://network/22222222-2222-4222-8222-222222222222/" + wanted("https://public.example.test/other-surface")));

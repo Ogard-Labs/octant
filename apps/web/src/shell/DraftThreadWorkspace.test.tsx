@@ -1151,6 +1151,7 @@ describe("DraftThreadWorkspace", () => {
 
   it("offers folder setup and Code settings before an empty workspace can start work", async () => {
     const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
     const onAttachFolder = vi.fn();
     const onOpenCodeSettings = vi.fn();
     const onEnsureDefaultProject = vi.fn(async () => undefined);
@@ -1163,11 +1164,18 @@ describe("DraftThreadWorkspace", () => {
         defaultFolder="/Users/ada/Octant"
         onAttachFolder={onAttachFolder}
         onOpenCodeSettings={onOpenCodeSettings}
+        onOpenSettings={onOpenSettings}
         onEnsureDefaultProject={onEnsureDefaultProject}
         onCreateThread={onCreateThread}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Add a folder" }));
+    const folder = screen.getByRole("button", { name: "Add a folder" });
+    const provider = screen.getByRole("button", { name: "Set up a provider" });
+    expect(folder).toHaveAttribute("data-variant", "default");
+    expect(provider).toHaveAttribute("data-variant", "secondary");
+    await user.click(provider);
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    await user.click(folder);
     expect(onAttachFolder).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Open Code settings" }));
     expect(onOpenCodeSettings).toHaveBeenCalledOnce();
