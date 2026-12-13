@@ -1,6 +1,6 @@
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
 import type { OctantMode } from "@octant/contracts/modes";
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
@@ -35,6 +35,8 @@ export interface PaneDockTools {
   readonly narrow?: boolean;
   /** The side panel is on screen beside the focused thread. */
   readonly sidePanelShown: boolean;
+  /** The opener held focus when the thread handed the toggle to the side panel. */
+  readonly pendingSidePanelFocus?: RefObject<boolean>;
   /** Requests on the focused thread, announced while its conversation is out of view. */
   readonly pendingCount?: number;
   /** The bottom panel is on screen; absent where the thread can have none. */
@@ -126,9 +128,21 @@ function PanelToggleButtons(props: {
   readonly bottomShown: boolean;
   readonly bottomToggled: boolean;
   readonly sideShown: boolean;
+  readonly pendingFocus?: RefObject<boolean> | undefined;
   readonly sideShortcut: string | undefined;
   readonly onToggle: (panel: ThreadPanel, opener: HTMLElement) => void;
 }) {
+  const sideButton = useRef<HTMLButtonElement>(null);
+  const pendingFocus = props.pendingFocus;
+  // On first open the panel may finish loading after the header toggle is gone.
+  // Follow it to the bar unless the person already moved focus elsewhere.
+  useLayoutEffect(() => {
+    if (!pendingFocus?.current) return;
+    pendingFocus.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      sideButton.current?.focus({ preventScroll: true });
+    }
+  }, [pendingFocus]);
   const bottomLabel = props.bottomShown ? "Hide bottom panel" : "Show bottom panel";
   const sideLabel = props.sideShown ? "Hide side panel" : "Show side panel";
   return (
@@ -161,6 +175,7 @@ function PanelToggleButtons(props: {
           // One 16px drawing in both states, as the bottom panel's toggle.
           icon={PanelRight}
           label={sideLabel}
+          ref={sideButton}
           onClick={(event) => props.onToggle("side", event.currentTarget)}
           // The tooltip names the button; a native title would say it twice.
           title=""
@@ -292,6 +307,7 @@ export function SidePanelWindowToggles() {
         bottomToggled={tools.bottomPanelShown !== undefined}
         onToggle={(panel, opener) => tools.onTogglePanel(paneId, panel, opener, false)}
         sideShortcut={sideShortcut}
+        pendingFocus={tools.pendingSidePanelFocus}
         sideShown={tools.sidePanelShown}
       />
     </span>

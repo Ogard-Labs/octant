@@ -122,6 +122,22 @@ describe("the thread's own controls at the end of its header", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
   });
 
+  it("follows the focused header toggle when the side panel finishes loading", () => {
+    const pendingSidePanelFocus = { current: true };
+    header({ sidePanelShown: true, pendingSidePanelFocus });
+    expect(screen.getByRole("button", { name: "Hide side panel" })).toHaveFocus();
+  });
+
+  it("leaves focus in the thread if it moved while the side panel was loading", () => {
+    const pendingSidePanelFocus = { current: true };
+    render(<input aria-label="Draft" />);
+    const draft = screen.getByRole("textbox", { name: "Draft" });
+    draft.focus();
+    header({ sidePanelShown: true, pendingSidePanelFocus });
+    expect(draft).toHaveFocus();
+    expect(pendingSidePanelFocus.current).toBe(false);
+  });
+
   it("hands each press to the shell with its pane, its panel and the button", async () => {
     const tools = header();
     const side = screen.getByRole("button", { name: "Show side panel" });

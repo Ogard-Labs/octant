@@ -8307,17 +8307,10 @@ function LaunchedShell(
       setSidePanelMaximizedFor(undefined);
     }
   }, [sidePanelMaximized, sidePanelMaximizedFor]);
-  // Showing the side panel's column on a wide window unmounts the header toggle
-  // that was pressed: both toggles move to the panel's bar. Focus follows the
-  // toggle there; without this the press left it on the document body. It is
-  // the column that moves the toggles, so the column is what this follows.
+  // Cancel the handoff if the panel closes or becomes a sheet before its bar loads.
   useEffect(() => {
-    const held = dockToggleHeldFocus.current;
-    dockToggleHeldFocus.current = false;
-    if (!dockColumnOpen || !held) return;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>('.side-panel-bar [data-panel-toggle="side"]')?.focus();
-  }, [dockColumnOpen]);
+    if (!dockColumnOpen || isNarrow) dockToggleHeldFocus.current = false;
+  }, [dockColumnOpen, isNarrow]);
   // The bottom panel steps aside for the same reason, and it had not been:
   // a terminal opened on a thread kept a quarter of the viewport on Board,
   // Inbox, and the pull request list, pages that are about many threads and
@@ -8519,6 +8512,7 @@ function LaunchedShell(
       ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
+      pendingSidePanelFocus: dockToggleHeldFocus,
       pendingCount,
       // Maximized, the bottom panel is covered, so its button offers to show it.
       ...(bottomPanelToggled
