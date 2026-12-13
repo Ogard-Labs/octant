@@ -1011,7 +1011,8 @@
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,
-      `.../operations/:id/events`, `.../operations/:id/evidence/:id`, and
+      `.../operations/:id/events`, `.../operations/:id/steps`,
+      `.../operations/:id/evidence/:id`, and
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;

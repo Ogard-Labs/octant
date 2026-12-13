@@ -1245,6 +1245,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     props.attempt.toolSteps,
     props.attempt.toolStepsTruncated,
     props.attempt.reasoningMs,
+    props.attempt.toolStepsSkipped,
   );
   const workedFor = turnWorkedFor(
     props.attempt.outcome,

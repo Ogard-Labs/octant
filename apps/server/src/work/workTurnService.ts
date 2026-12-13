@@ -3571,6 +3571,9 @@ export class WorkTurnService {
               : {
                   toolSteps: liveSteps.steps,
                   ...(liveSteps.truncated ? { toolStepsTruncated: true } : {}),
+                  ...(liveSteps.skipped === undefined
+                    ? {}
+                    : { toolStepsSkipped: liveSteps.skipped }),
                 }),
             ...(liveReasoningMs === undefined ? {} : { reasoningMs: liveReasoningMs }),
             ...(liveTasks === undefined ? {} : { tasks: liveTasks }),
@@ -4171,10 +4174,17 @@ export class WorkTurnService {
           // Streamed as the one step that changed. The whole list is read
           // from the transcript, which a view that falls behind is sent to.
           const step = changedThreadToolStep(before, toolSteps);
-          if (step === undefined && toolSteps.truncated === (before?.truncated === true)) return;
+          if (
+            step === undefined &&
+            toolSteps.truncated === (before?.truncated === true) &&
+            toolSteps.skipped === before?.skipped
+          ) {
+            return;
+          }
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             ...(step === undefined ? {} : { step: withoutPublishedSnapshot(step) }),
             truncated: toolSteps.truncated,
+            ...(toolSteps.skipped === undefined ? {} : { skipped: toolSteps.skipped }),
           });
         },
         onReasoningMs: (reasoningMs) => {
@@ -4183,6 +4193,7 @@ export class WorkTurnService {
           this.#liveReasoningMs.set(String(input.command.requestId), reasoningMs);
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             truncated: this.#liveToolSteps.get(String(input.command.requestId))?.truncated === true,
+            ...skippedOf(this.#liveToolSteps.get(String(input.command.requestId))),
             reasoningMs,
           });
         },
@@ -4825,7 +4836,11 @@ export class WorkTurnService {
       update.toolSteps ??
       (latest.toolSteps === undefined
         ? undefined
-        : { steps: latest.toolSteps, truncated: latest.toolStepsTruncated === true });
+        : {
+            steps: latest.toolSteps,
+            truncated: latest.toolStepsTruncated === true,
+            ...(latest.toolStepsSkipped === undefined ? {} : { skipped: latest.toolStepsSkipped }),
+          });
     const transcript = [
       { role: "user" as const, text: latest.prompt },
       ...(response === undefined && update.status === "running"
@@ -4857,6 +4872,7 @@ export class WorkTurnService {
           : {
               toolSteps: toolSteps.steps,
               ...(toolSteps.truncated ? { toolStepsTruncated: true } : {}),
+              ...(toolSteps.skipped === undefined ? {} : { toolStepsSkipped: toolSteps.skipped }),
             }),
         ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
         ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
@@ -5246,6 +5262,10 @@ function withoutPublishedSnapshot(step: ThreadToolStep): ThreadToolStep {
   if (step.published?.snapshot === undefined) return step;
   const { snapshot: _settled, ...page } = step.published;
   return { ...step, published: page };
+}
+
+function skippedOf(toolSteps: ThreadToolSteps | undefined): { readonly skipped?: number } {
+  return toolSteps?.skipped === undefined ? {} : { skipped: toolSteps.skipped };
 }
 
 function withoutPublishedSnapshots(toolSteps: ThreadToolSteps): ThreadToolSteps {

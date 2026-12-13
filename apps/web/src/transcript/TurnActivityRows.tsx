@@ -58,6 +58,7 @@ import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
+import { ToolStepSettingsContext } from "./toolStepSettings";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
@@ -109,6 +110,53 @@ export interface TurnActivityRowsProps {
    * where a surface draws none; the row then shows its summary alone.
    */
   readonly connectorApps?: ConnectorAppTurn;
+  /**
+   * Reads every step the host kept for a turn whose page carried only the
+   * first. Absent where the host cannot, and the note then says only that the
+   * earliest steps were kept. Called when the person asks, never before.
+   */
+  readonly loadAllSteps?: () => Promise<TurnActivity>;
+}
+
+type AllStepsState =
+  | { readonly status: "loading" }
+  | { readonly status: "unavailable" }
+  | { readonly status: "read"; readonly activity: TurnActivity };
+
+/**
+ * Says a turn kept only its earliest steps. With the host's count it reads
+ * "64 of 100 steps kept"; without one, as it always did. The Settings link is
+ * offered only where this window may change the limit.
+ */
+function TruncatedNote(props: {
+  readonly activity: TurnActivity;
+  readonly allSteps: AllStepsState | undefined;
+  readonly onShowAll: (() => void) | undefined;
+}) {
+  const openSettings = useContext(ToolStepSettingsContext);
+  const { activity } = props;
+  const kept = activity.rows.length;
+  const text =
+    activity.skippedSteps === undefined
+      ? "Earliest steps kept"
+      : `${kept} of ${kept + activity.skippedSteps} steps kept`;
+  return (
+    <p className="turn-activity__truncated">
+      {text}
+      {props.onShowAll === undefined || props.allSteps?.status === "loading" ? null : (
+        <OctantButton onClick={props.onShowAll} size="sm" type="button" variant="link">
+          Show all steps
+        </OctantButton>
+      )}
+      {props.allSteps?.status === "loading" ? " · Loading steps" : null}
+      {props.allSteps?.status === "unavailable" ? " · Could not load the steps" : null}
+      {openSettings === undefined ? null : (
+        <OctantButton onClick={openSettings} size="sm" type="button" variant="link">
+          Keep more in Settings
+        </OctantButton>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -319,7 +367,23 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       () => setToolCallRecords({ status: "unavailable" }),
     );
   }, []);
-  const { activity, running } = props;
+  const [allSteps, setAllSteps] = useState<AllStepsState>();
+  const loadAllStepsRef = useRef(props.loadAllSteps);
+  loadAllStepsRef.current = props.loadAllSteps;
+  const showAllSteps = useCallback(() => {
+    const load = loadAllStepsRef.current;
+    if (load === undefined) return;
+    setAllSteps({ status: "loading" });
+    load().then(
+      (activity) => setAllSteps({ status: "read", activity }),
+      () => setAllSteps({ status: "unavailable" }),
+    );
+  }, []);
+  // The full read replaces the page's first steps once it arrives.
+  const activity = allSteps?.status === "read" ? allSteps.activity : props.activity;
+  const { running } = props;
+  const offerAllSteps =
+    props.loadAllSteps !== undefined && allSteps?.status !== "read" ? showAllSteps : undefined;
   const settled = props.settled === true;
   const hasRows = activity.rows.length > 0;
   const hasReasoning = activity.reasoning.trim().length > 0;
@@ -563,7 +627,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           </OctantButton>
         ) : null}
         {activity.truncated === true && quiet.open ? (
-          <p className="turn-activity__truncated">Earliest steps kept</p>
+          <TruncatedNote activity={activity} allSteps={allSteps} onShowAll={offerAllSteps} />
         ) : null}
         {thinking}
         {quiet.rows.map((row) => renderDisclosure(row, true))}
@@ -661,7 +725,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   return (
     <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
       {activity.truncated === true ? (
-        <p className="turn-activity__truncated">Earliest steps kept</p>
+        <TruncatedNote activity={activity} allSteps={allSteps} onShowAll={offerAllSteps} />
       ) : null}
       {thinkingDisclosure}
       {runs === undefined

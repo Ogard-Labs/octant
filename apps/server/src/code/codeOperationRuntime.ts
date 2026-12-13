@@ -61,6 +61,7 @@ import {
   MAX_CODE_OPERATION_FAILURE_MESSAGE_BYTES,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationApprovalConfirmation,
   decodeCodeCheckoutId,
@@ -91,6 +92,7 @@ import {
   type CodeConversationPage,
   type CodeTurnReviewCapture,
   type CodeTurnReviewPreview,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeForkMergeBackOutcome,
   type ProviderSessionId,
@@ -163,6 +165,7 @@ import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
+  type CodeTurnStepsRead,
   type CodeOperationEventAuthor,
 } from "./codeOperationEventStore";
 import { chooseCodeForkPoint, codeThreadTurns } from "./codeForkPoint";
@@ -1476,6 +1479,17 @@ export interface CodeOperationRuntime {
     threadId: CodeThreadId,
     request: CodeConversationWindowRequest,
   ): Promise<CodeConversationWindowRead>;
+  /**
+   * One page of a turn's kept steps, past the 64 the conversation page
+   * carries, under the same two checks as the conversation reads. An operation
+   * that is not a turn of the thread is a value, not a failure.
+   */
+  turnSteps(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+  ): Promise<CodeTurnStepsRead>;
   /**
    * Merge a fork's conversation back into the thread it was forked from, for
    * that thread's next turn to carry. Refusals are values.
@@ -3508,6 +3522,26 @@ export function createCodeOperationRuntime(
         ...(request.through === undefined ? {} : { through: request.through }),
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
+      });
+    },
+    turnSteps: async (windowId, threadId, operationId, request) => {
+      const thread = options.persistence.readCodeThread(threadId);
+      if (thread === undefined || thread.id !== threadId) {
+        throw new CodeOperationServiceError("invalid");
+      }
+      if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
+        throw new CodeOperationServiceError("unauthorized");
+      }
+      return events.turnSteps({
+        threadId,
+        operationId,
+        after: request.after,
+        limit: request.limit,
+        // Where the host has no setting to read, a turn below Full access keeps
+        // the default and Full access keeps every call.
+        toolStepLimit:
+          options.toolStepLimit ??
+          ((fullAccess) => (fullAccess ? undefined : DEFAULT_THREAD_TOOL_STEPS_PER_TURN)),
       });
     },
     mergeForkContext: (windowId, forkThreadId, throughOperationId, contextInputPolicy) =>

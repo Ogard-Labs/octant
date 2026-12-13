@@ -7,7 +7,12 @@ import {
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
-import { decodeChatThreadId, decodeEventActor, decodeSideTaskReportOwed } from "@octant/contracts";
+import {
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
+  decodeChatThreadId,
+  decodeEventActor,
+  decodeSideTaskReportOwed,
+} from "@octant/contracts";
 import {
   decodeImageGenerationScopeId,
   decodeProviderInstance,
@@ -12828,7 +12833,7 @@ function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
 }
 
 /** A provider whose reply calls one tool of its own before it answers. */
-function toolCallingDriver(): ProviderDriver {
+function toolCallingDriver(calls = 1): ProviderDriver {
   return {
     acquire: () =>
       Effect.sync(() => {
@@ -12845,8 +12850,18 @@ function toolCallingDriver(): ProviderDriver {
             }),
           send: () =>
             Effect.gen(function* () {
-              yield* emit({ kind: "tool-start", toolCallId: "call-1", toolName: "Web search" });
-              yield* emit({ kind: "tool-success", toolCallId: "call-1", summary: "3 results" });
+              for (let call = 1; call <= calls; call += 1) {
+                yield* emit({
+                  kind: "tool-start",
+                  toolCallId: `call-${call}`,
+                  toolName: "Web search",
+                });
+                yield* emit({
+                  kind: "tool-success",
+                  toolCallId: `call-${call}`,
+                  summary: "3 results",
+                });
+              }
               yield* emit({ kind: "text-delta", text: "Found it." });
               yield* emit({ kind: "usage", inputTokens: 10, outputTokens: 5 });
               yield* emit({ kind: "completed" });
@@ -13114,6 +13129,43 @@ describe("ChatService tool steps", () => {
         frame.event.kind === "attempt-tool-step" ? [frame.event.toolStep?.state] : [],
       ),
     ).toEqual(["started", "completed"]);
+  });
+});
+
+describe("ChatService tool steps past the limit", () => {
+  it("counts the calls that got no row and keeps the count through a projection rebuild", async () => {
+    const { service, persistence } = openFixture({
+      driver: toolCallingDriver(DEFAULT_THREAD_TOOL_STEPS_PER_TURN + 36),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Many tool calls",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+
+    const kept = () => service.read(created.thread.id).turns[0]?.attempts[0];
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
+    expect(kept()?.toolStepsTruncated).toBe(true);
+    expect(kept()?.toolStepsSkipped).toBe(36);
+
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection: new ChatProjection(),
+      clock: () => new Date().toISOString(),
+    });
+    expect(kept()?.toolStepsSkipped).toBe(36);
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
   });
 });
 

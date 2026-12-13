@@ -177,6 +177,19 @@ is left out rather than shown blank; it says when earlier turns exist. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
 
+A Code turn's conversation page carries its first 64 steps and sets
+`stepsTruncated` when it made more. `GET /api/code/threads/:threadId/operations/:operationId/steps?after=&limit=`
+reads the turn's kept steps from the operation's own journal, in arrival order:
+`after` is the count of steps already read (default 0) and `limit` is at most
+256 (default 256), so a reader pages with `nextCursor` and a turn answers at
+most 4,096 steps in all, fewer when Settings › Limits › Tool steps keeps fewer
+(0 at Full access keeps every call, up to that ceiling). The answer holds
+`steps`, an optional `nextCursor` and `truncated` (the turn made more steps than
+the setting keeps), with `cache-control: no-store`. It authorizes like the
+conversation window, an operation that is not a turn of the thread answers 409
+`stale`, and a host without the route answers 404, which leaves the turn showing
+the steps its page carried. Paired computers forward it.
+
 A host without a window route answers 404, and the client reads the thread's
 whole-transcript route instead and shows it as fully loaded. For Code the phone
 and the CLI walk the forward read to its end and keep only its tail, the same

@@ -322,6 +322,8 @@ export function withCodeOperationRuntime(
       runtime.conversation(windowId, threadId, afterCursor, limit),
     conversationWindow: (windowId, threadId, request) =>
       runtime.conversationWindow(windowId, threadId, request),
+    turnSteps: (windowId, threadId, operationId, request) =>
+      runtime.turnSteps(windowId, threadId, operationId, request),
     readContent: (windowId, contentId) => service.readContent(windowId, contentId),
     readOperationContent: (windowId, threadId, operationId, contentId, admissionCurrent) =>
       runtime.readEvidence(
@@ -446,6 +448,7 @@ export function withCodeBoard(
     ...(service.conversationWindow === undefined
       ? {}
       : { conversationWindow: service.conversationWindow.bind(service) }),
+    ...(service.turnSteps === undefined ? {} : { turnSteps: service.turnSteps.bind(service) }),
     ...(service.readOperationContent === undefined
       ? {}
       : { readOperationContent: service.readOperationContent.bind(service) }),

@@ -3062,6 +3062,49 @@ describe("Code routes", () => {
     expect((await routeFixture({})(request(`${path}?limit=20`)))?.status).toBe(503);
   });
 
+  it("reads a turn's steps a page at a time, refuses a foreign operation as stale, and rejects a loose query", async () => {
+    const steps = {
+      steps: [
+        {
+          kind: "tool" as const,
+          toolCallId: "10000000-0000-4000-8000-0000000000c1",
+          toolName: "Read",
+          state: "completed" as const,
+        },
+      ],
+      nextCursor: 1,
+      truncated: false,
+    };
+    const foreign = "10000000-0000-4000-8000-0000000000aa";
+    const turnSteps = vi.fn(async (_windowId: unknown, _threadId: unknown, operation: unknown) =>
+      operation === foreign
+        ? ({ status: "not-found" } as const)
+        : ({ status: "ok", steps } as const),
+    );
+    const route = routeFixture({ turnSteps });
+    const path = `/api/code/threads/${threadId}/operations/${operationId}/steps`;
+
+    const response = await route(request(`${path}?after=256&limit=10`));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    await expect(response?.json()).resolves.toEqual(steps);
+    expect(turnSteps).toHaveBeenCalledWith(windowId, threadId, operationId, {
+      after: 256,
+      limit: 10,
+    });
+
+    const stale = await route(request(`/api/code/threads/${threadId}/operations/${foreign}/steps`));
+    expect(stale?.status).toBe(409);
+    await expect(stale?.json()).resolves.toMatchObject({ category: "stale" });
+
+    turnSteps.mockClear();
+    for (const query of ["?limit=0", "?limit=257", "?after=-1", "?after=1&after=2", "?cursor=1"]) {
+      expect((await route(request(`${path}${query}`)))?.status, query).toBe(400);
+    }
+    expect(turnSteps).not.toHaveBeenCalled();
+    expect((await routeFixture({})(request(path)))?.status).toBe(503);
+  });
+
   it("rejects cursor gaps and overlong replay lines instead of skipping them", async () => {
     const gapRoute = routeFixture({
       subscribe: vi.fn(async function* () {

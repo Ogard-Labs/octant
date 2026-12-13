@@ -175,6 +175,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/threads/:id/follow-up" },
   { method: "GET", path: "/api/code/threads/:id/events", requiredQuery: { wait: "0" } },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/events" },
+  { method: "GET", path: "/api/code/threads/:id/operations/:id/steps" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/evidence/:id" },
   { method: "POST", path: "/api/code/commands" },
   { method: "POST", path: "/api/code/evidence/batch" },

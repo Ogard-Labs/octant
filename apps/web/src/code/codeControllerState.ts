@@ -12,6 +12,7 @@ import type {
 import {
   type ApprovalAnswerOffers,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
+  type CodeConversationStep,
   type CodeConversationTurn,
   type CodeTurnReviewPreview,
   type CodeConversationTurnHandoff,
@@ -85,6 +86,8 @@ export interface CodeConversationMessage {
    * not what the person sent: nothing may send it again as a prompt.
    */
   readonly promptUnavailable?: true;
+  /** The reply had more parts than the host kept, so `text` ends where they were cut. */
+  readonly assistantTruncated?: true;
   readonly operationId?: CodeOperationId;
   readonly sourceThreadId?: CodeThreadId;
   readonly checkoutId?: CodeConversationTurn["checkoutId"];
@@ -684,6 +687,7 @@ async function projectConversationTurns(
       providerInstanceId: turn.providerInstanceId,
       modelId: turn.modelId,
       status: turn.status,
+      ...(turn.assistantTruncated === true ? { assistantTruncated: true as const } : {}),
       startedAt: String(turn.startedAt),
       at: String(turn.updatedAt),
       ...(turn.changedFiles === undefined ? {} : { changedFiles: turn.changedFiles }),
@@ -700,31 +704,15 @@ async function projectConversationTurns(
     const steps = turn.steps ?? [];
     if (steps.length === 0 && turn.stepsTruncated !== true && turn.reasoningMs === undefined)
       continue;
-    let replayed = EMPTY_TURN_ACTIVITY;
-    for (const step of steps) {
-      if (step.kind === "tool") {
-        // A recorded tool step carries exactly the fields of the event that made it.
-        replayed = applyActivityEvent(replayed, { ...step, kind: "tool-activity" });
-        continue;
-      }
-      if (step.kind === "review") {
-        replayed = applyActivityEvent(replayed, {
-          kind: "approval-reviewed",
-          summary: step.summary,
-          decision: step.decision,
-        });
-        continue;
-      }
-      const text = await readConversationText(
-        client,
-        threadId,
-        turn.operationId,
-        step.content.contentId,
-        evidence,
-        signal,
-      );
-      if (text !== undefined) replayed = appendReasoning(replayed, text);
-    }
+    const replayed = await replayConversationSteps(
+      client,
+      threadId,
+      turn.operationId,
+      steps,
+      EMPTY_TURN_ACTIVITY,
+      evidence,
+      signal,
+    );
     activity.set(String(turn.operationId), {
       ...replayed,
       ...(turn.stepsTruncated === true ? { truncated: true } : {}),
@@ -732,6 +720,85 @@ async function projectConversationTurns(
     });
   }
   return { messages, activity };
+}
+
+/**
+ * Replays recorded steps into a turn's activity the way the live events
+ * would have built it, reading a reasoning stretch's text from evidence.
+ */
+async function replayConversationSteps(
+  client: CodeClient,
+  threadId: CodeThreadId,
+  operationId: CodeOperationId,
+  steps: ReadonlyArray<CodeConversationStep>,
+  from: TurnActivity,
+  evidence: ReadonlyMap<string, string> | undefined,
+  signal?: AbortSignal,
+): Promise<TurnActivity> {
+  let replayed = from;
+  for (const step of steps) {
+    if (step.kind === "tool") {
+      // A recorded tool step carries exactly the fields of the event that made it.
+      replayed = applyActivityEvent(replayed, { ...step, kind: "tool-activity" });
+      continue;
+    }
+    if (step.kind === "review") {
+      replayed = applyActivityEvent(replayed, {
+        kind: "approval-reviewed",
+        summary: step.summary,
+        decision: step.decision,
+      });
+      continue;
+    }
+    const text = await readConversationText(
+      client,
+      threadId,
+      operationId,
+      step.content.contentId,
+      evidence,
+      signal,
+    );
+    if (text !== undefined) replayed = appendReasoning(replayed, text);
+  }
+  return replayed;
+}
+
+/**
+ * Every step the host kept for a turn whose conversation page carried only
+ * the first, read a page at a time. Rejects when the host has no such read or
+ * a page fails, so the turn keeps the steps it was opened with.
+ */
+export async function readAllCodeTurnSteps(
+  client: CodeClient,
+  threadId: CodeThreadId,
+  operationId: CodeOperationId,
+  base: TurnActivity,
+  signal?: AbortSignal,
+): Promise<TurnActivity> {
+  if (client.turnSteps === undefined) throw new Error("This host cannot list a turn's steps.");
+  const kept: CodeConversationStep[] = [];
+  let truncated = false;
+  for (let after = 0; ;) {
+    const page = await client.turnSteps(threadId, operationId, { after, limit: 256 }, signal);
+    kept.push(...page.steps);
+    truncated = page.truncated;
+    if (page.nextCursor === undefined) break;
+    after = page.nextCursor;
+  }
+  const replayed = await replayConversationSteps(
+    client,
+    threadId,
+    operationId,
+    kept,
+    EMPTY_TURN_ACTIVITY,
+    undefined,
+    signal,
+  );
+  return {
+    ...replayed,
+    ...(truncated ? { truncated: true } : {}),
+    ...(base.reasoningMs === undefined ? {} : { reasoningMs: base.reasoningMs }),
+  };
 }
 
 /** The person's messages each running turn took in, by its operation. */

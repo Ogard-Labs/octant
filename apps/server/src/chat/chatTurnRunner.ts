@@ -744,6 +744,9 @@ export class ChatTurnRunner {
               : {
                   steps: currentAttempt.toolSteps,
                   truncated: currentAttempt.toolStepsTruncated === true,
+                  ...(currentAttempt.toolStepsSkipped === undefined
+                    ? {}
+                    : { skipped: currentAttempt.toolStepsSkipped }),
                 };
           const after = fold(before);
           if (after === undefined || after === before) return;
@@ -751,6 +754,7 @@ export class ChatTurnRunner {
             ...currentAttempt,
             toolSteps: after.steps,
             ...(after.truncated ? { toolStepsTruncated: true } : {}),
+            ...(after.skipped === undefined ? {} : { toolStepsSkipped: after.skipped }),
             updatedAt: updatedAt(),
           };
           if (input.persistToolStep === undefined) yield* input.persistAttempt(currentAttempt);

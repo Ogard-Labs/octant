@@ -60,6 +60,7 @@ import {
 import { ThreadStatsDetailDialog, ThreadStatsProvider } from "../threadStats/threadStatsScope";
 import type { useThreadTurnMetrics } from "../threadStats/useThreadTurnMetrics";
 import { OutputLimitContinueProvider } from "../transcript/outputLimitNote";
+import { ToolStepSettingsContext } from "../transcript/toolStepSettings";
 import type { useWorkPromotionController } from "../work/useWorkPromotionController";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { useZenController } from "../zen/useZenController";
@@ -742,7 +743,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       void openDraftThread(request.mode, targetProjectId);
     });
   };
-  return (
+  const threadPane = (
     <VideoClientContext.Provider value={videoGenerationClient}>
       <RoutineOpenContext.Provider value={openRoutine}>
         <AgentProfileNamesProvider profiles={agentProfiles}>
@@ -1317,5 +1318,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </AgentProfileNamesProvider>
       </RoutineOpenContext.Provider>
     </VideoClientContext.Provider>
+  );
+  // A turn that kept only its earliest steps links to the setting that keeps
+  // more. This container serves this window's own host, which it may change.
+  return (
+    <ToolStepSettingsContext.Provider
+      value={() => void openSettings({ section: "limits", setting: "tool-steps-per-turn" })}
+    >
+      {threadPane}
+    </ToolStepSettingsContext.Provider>
   );
 });

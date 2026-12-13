@@ -2463,8 +2463,17 @@ export const CodeConversationTurn = Schema.Struct({
       Schema.makeFilter((steps) => steps.length <= MAX_CODE_CONVERSATION_TURN_STEPS),
     ),
   ),
-  /** Whether the turn journaled more steps than `steps` carries. */
+  /**
+   * Whether the turn journaled more steps than `steps` carries. The paged
+   * steps read returns the rest, up to the person's tool-step setting.
+   */
   stepsTruncated: Schema.optional(Schema.Boolean),
+  /**
+   * Whether the turn's reply had more parts than `assistant` carries. The
+   * parts past the limit are not kept, so a reader says the reply was cut
+   * short instead of showing it as whole.
+   */
+  assistantTruncated: Schema.optional(Schema.Literal(true)),
   /**
    * Cumulative reasoning-channel span time in whole milliseconds, from the
    * journaled `reasoning-time` totals. Absent on turns that recorded none and
@@ -2624,6 +2633,34 @@ export const CodeConversationWindow = Schema.Struct({
   rewoundAfterSession: Schema.optional(Schema.Literal(true)),
 });
 export type CodeConversationWindow = typeof CodeConversationWindow.Type;
+
+/** Most steps one page of a turn's steps read carries. */
+export const MAX_CODE_TURN_STEPS_PAGE_SIZE = 256;
+/** Most steps a turn's steps read returns in all, whatever the tool-step setting. */
+export const MAX_CODE_TURN_STEPS_READ = 4096;
+
+/**
+ * One page of a turn's kept steps, in arrival order. The conversation page
+ * carries only the first steps of a turn so reopening a thread stays cheap;
+ * this read returns the rest, up to the tool-step setting. `nextCursor` is
+ * the count of steps already returned and is absent on the last page.
+ * `truncated` says the turn made more steps than the setting keeps.
+ */
+export const CodeConversationTurnSteps = Schema.Struct({
+  steps: Schema.Array(CodeConversationStep).check(
+    Schema.isMaxLength(MAX_CODE_TURN_STEPS_PAGE_SIZE),
+  ),
+  nextCursor: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  truncated: Schema.Boolean,
+});
+export type CodeConversationTurnSteps = typeof CodeConversationTurnSteps.Type;
+
+/** Where a turn's steps read starts: the count of steps already read, and a page size. */
+export const CodeConversationTurnStepsRequest = Schema.Struct({
+  after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_CODE_TURN_STEPS_PAGE_SIZE })),
+});
+export type CodeConversationTurnStepsRequest = typeof CodeConversationTurnStepsRequest.Type;
 
 /** What a window read asks for: a page size and at most one anchor turn of the thread. */
 export const CodeConversationWindowRequest = Schema.Struct({
@@ -3301,6 +3338,14 @@ export const decodeCodeConversationWindow = Schema.decodeUnknownSync(
 );
 export const decodeCodeConversationWindowRequest = Schema.decodeUnknownSync(
   CodeConversationWindowRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeConversationTurnSteps = Schema.decodeUnknownSync(
+  CodeConversationTurnSteps,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeConversationTurnStepsRequest = Schema.decodeUnknownSync(
+  CodeConversationTurnStepsRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationUsageTotals = Schema.decodeUnknownSync(
