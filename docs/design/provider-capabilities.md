@@ -122,8 +122,9 @@
     attests the tool bridge on a reviewed release.
   - **Mistral Vibe** stays on [the ACP bridge](provider-runtimes.md#mistral-vibe-surface).
     The 3.2.0 profile adds private model settings, requested compaction,
-    native session copies for same-folder rewinds and file review while the
-    original process is retained. Newer releases keep these features
+    native copies for rewinds, verified worktree relocation with the matching
+    companion, and native file review while the original process is retained.
+    Saved checkout comparisons belong to Code across providers. Newer releases keep these features
     unverified. The per-file review actions are separate from streamed file
     changes and diffs.
   - **ACP agents** report ACP's standard usage: the prompt reply's tokens,

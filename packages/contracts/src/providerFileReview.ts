@@ -26,7 +26,7 @@ export const ProviderFileReviewScopeId = Schema.Trimmed.check(
 export const ProviderFileReviewScope = Schema.Struct({
   id: ProviderFileReviewScopeId,
   label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
-  source: Schema.Literals(["provider-turn", "manual-edit"]),
+  source: Schema.Literals(["provider-turn", "manual-edit", "checkout-turn"]),
 });
 export type ProviderFileReviewScope = typeof ProviderFileReviewScope.Type;
 

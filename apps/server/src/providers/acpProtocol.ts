@@ -489,6 +489,7 @@ export interface AcpClient {
   respondPermission(id: RpcId, optionId?: string): Promise<void>;
   reject(id: RpcId, code: number, message: string): Promise<void>;
   notify(method: "session/cancel", params: { readonly sessionId: string }): Promise<void>;
+  notify(method: "initialized", params: Readonly<Record<string, never>>): Promise<void>;
   close(): Promise<void>;
 }
 

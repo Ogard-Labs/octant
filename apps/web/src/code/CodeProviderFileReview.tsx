@@ -47,7 +47,7 @@ export function CodeProviderFileReview(props: {
 }) {
   const [result, setResult] = useState<
     | Exclude<CodeProviderFileReviewRead, { status: "available" }>
-    | { status: "applied"; decision: "approve" | "revert" }
+    | { status: "applied"; decision: "approve" | "revert"; saved: boolean }
   >();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -105,6 +105,11 @@ export function CodeProviderFileReview(props: {
     };
   }, [props.read, props.threadId, props.checkoutId, props.path, scopeId, revision]);
   const comparison = result?.status === "ready" ? result.file.comparison : undefined;
+  const saved =
+    result?.status === "ready" &&
+    result.file.scopes.some(
+      (scope) => scope.id === comparison?.scopeId && scope.source === "checkout-turn",
+    );
   const canDecide =
     previewReady &&
     props.decide !== undefined &&
@@ -113,7 +118,7 @@ export function CodeProviderFileReview(props: {
     comparison !== undefined &&
     comparison.change !== "opaque" &&
     result.file.scopes.some(
-      (scope) => scope.id === comparison.scopeId && scope.source === "provider-turn",
+      (scope) => scope.id === comparison.scopeId && scope.source !== "manual-edit",
     );
   async function decide(decision: "approve" | "revert") {
     if (
@@ -142,7 +147,7 @@ export function CodeProviderFileReview(props: {
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      setResult(response.status === "applied" ? { status: "applied", decision } : response);
+      setResult(response.status === "applied" ? { status: "applied", decision, saved } : response);
       if (response.status === "applied" && decision === "revert") props.onRevert?.();
     } catch {
       if (!controller.signal.aborted) setResult({ status: "refused", reason: "unavailable" });
@@ -161,7 +166,7 @@ export function CodeProviderFileReview(props: {
     >
       <header>
         <h2 ref={heading} tabIndex={-1}>
-          Provider checkpoint · {props.path}
+          {saved ? "Saved checkout comparison" : "Provider checkpoint"} · {props.path}
         </h2>
         <OctantButton
           type="button"
@@ -173,7 +178,22 @@ export function CodeProviderFileReview(props: {
           Close checkpoint
         </OctantButton>
       </header>
-      <p>Compare this edit with the file before the selected turn.</p>
+      {saved ? (
+        <p>
+          These changes were saved during the turn and can include other writers. Reviewing them
+          here only updates Octant.
+        </p>
+      ) : (
+        <p>Compare this edit with the file before the selected turn.</p>
+      )}
+      {saved && result?.status === "ready" && result.reviewed ? (
+        <p role="status">Marked reviewed in Octant.</p>
+      ) : null}
+      {saved && result?.status === "ready" && !result.reviewed && !result.revision ? (
+        <p role="status">
+          Check the current file and your write access. This comparison is read-only.
+        </p>
+      ) : null}
       {result === undefined ? (
         <OctantEmpty state="loading" title="Reading provider checkpoint" />
       ) : result.status === "refused" || result.status === "applied" ? (
@@ -196,7 +216,9 @@ export function CodeProviderFileReview(props: {
           {result.status === "refused"
             ? refusal[result.reason]
             : result.decision === "approve"
-              ? "Edit approved in the provider session."
+              ? result.saved
+                ? "Marked reviewed in Octant."
+                : "Edit approved in the provider session."
               : "Edit reverted in the checkout."}
         </OctantAlert>
       ) : (
@@ -239,7 +261,7 @@ export function CodeProviderFileReview(props: {
                 disabled={pending}
                 onClick={() => void decide("approve")}
               >
-                Approve edit
+                {saved ? "Mark reviewed" : "Approve edit"}
               </OctantButton>
               <OctantButton
                 type="button"
@@ -255,7 +277,7 @@ export function CodeProviderFileReview(props: {
           <OctantDialogPresence>
             {canDecide && confirming ? (
               <OctantConfirmDialog
-                title="Revert provider edit?"
+                title={saved ? "Revert saved changes?" : "Revert provider edit?"}
                 confirmLabel="Revert edit"
                 cancelLabel="Keep edit"
                 destructive
@@ -264,11 +286,14 @@ export function CodeProviderFileReview(props: {
                 onConfirm={() => void decide("revert")}
               >
                 {comparison?.change === "created" ? "Delete" : "Restore"} {props.path} in the
-                checkout? This undoes the selected provider edit and cannot be undone.
+                checkout?{" "}
+                {saved
+                  ? "This reverses all changes to this file during the selected turn, including edits by other writers."
+                  : "This undoes the selected provider edit and cannot be undone."}
               </OctantConfirmDialog>
             ) : null}
           </OctantDialogPresence>
-          <OctantCollapsible summary="Session checkpoint">
+          <OctantCollapsible summary={saved ? "File before this turn" : "Session checkpoint"}>
             {result.file.checkpoint.length === 0 ? (
               <p>The checkpoint is empty.</p>
             ) : (

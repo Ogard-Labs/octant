@@ -35,6 +35,7 @@ export const CodeProviderFileReviewRead = Schema.Union([
     status: Schema.Literal("ready"),
     file: ProviderFileReviewSnapshot,
     revision: Schema.optional(reviewRevision),
+    reviewed: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ status: Schema.Literal("refused"), reason: ProviderFileReviewRefusalReason }),
   Schema.Struct({ status: Schema.Literal("available") }),
