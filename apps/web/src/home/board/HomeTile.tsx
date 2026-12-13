@@ -192,6 +192,14 @@ export function HomeTile(props: HomeTileProps) {
   const Glyph = props.glyph === undefined ? undefined : HEAD_GLYPHS[props.glyph];
   const { arrange } = props;
   const arrangeName = props.name ?? props.id;
+  // Settings and the source Canvas remain useful without any list rows.
+  const seeAll = props.view?.piece === "list" && state !== "ready" ? undefined : props.seeAll;
+  const count =
+    reading.status === "ready" &&
+    props.view?.piece === "list" &&
+    (reading.rows.length > 0 || reading.empty === undefined)
+      ? reading.rows.length
+      : undefined;
   return (
     <section
       aria-busy={state === "loading" ? "true" : undefined}
@@ -219,7 +227,7 @@ export function HomeTile(props: HomeTileProps) {
         ) : (
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
-        <h2 className="home-tile__name" id={nameId}>
+        <h2 className="home-tile__name" id={nameId} title={props.name}>
           {props.name === undefined ? (
             <>
               <span className="sr-only">A plugin's widget</span>
@@ -234,33 +242,23 @@ export function HomeTile(props: HomeTileProps) {
             </>
           )}
         </h2>
-        {/* While arranging, the head's end holds the sizes and Remove; a Small
-            tile's name read "Workin…" beside them with the count still there. */}
-        <span
-          className="home-tile__count"
-          data-has-count={
-            reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
-              ? "true"
-              : undefined
-          }
-          hidden={arrange !== undefined}
-        >
-          {reading.status === "ready" && props.view?.piece === "list"
-            ? String(reading.rows.length)
-            : ""}
-        </span>
+        {arrange === undefined && count !== undefined ? (
+          <span className="home-tile__count" data-has-count={count > 0 ? "true" : undefined}>
+            {count}
+          </span>
+        ) : null}
         {arrange !== undefined ? (
           <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
-        ) : props.seeAll === undefined ? null : (
+        ) : seeAll === undefined ? null : (
           <OctantButton
             aria-label={`See all of ${props.name ?? "this widget"}`}
             className="home-tile__see-all window-no-drag"
-            onClick={props.seeAll.onSelect}
+            onClick={seeAll.onSelect}
             size="sm"
             type="button"
             variant="link"
           >
-            {props.seeAll.label}
+            {seeAll.label}
           </OctantButton>
         )}
       </header>

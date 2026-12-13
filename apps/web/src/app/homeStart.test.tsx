@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
 import { HomeBoard } from "../home/board/HomeBoard";
 import { turnsReport } from "../home/board/HomeBoard.test-fixtures";
+import { pullRequestCardCapability } from "../home/pullRequests";
 import { workApproval } from "../palette/pendingRequests.test-fixtures";
 import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useHomeBoardSources, type HomeStartInput } from "./homeStart";
@@ -202,6 +203,52 @@ describe("Home's board sources", () => {
       status: "unavailable",
       sentence: "GitHub is off.",
     });
+  });
+
+  it("offers one route to GitHub settings when secure storage blocks pull requests and checks", () => {
+    const openSettings = vi.fn();
+    const start = input(none);
+    const sources = renderHook(() =>
+      useHomeBoardSources({
+        ...start,
+        actions: { ...start.actions, openSettings },
+        githubPullRequestCapability: pullRequestCardCapability({
+          state: "insecure-storage",
+          capabilities: [],
+        }),
+      }),
+    ).result.current;
+    if (sources === undefined) throw new Error("Home had no sources.");
+    const board = render(
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        placements={[
+          { id: "pull-requests", size: "wide" },
+          { id: "ci-failures", size: "wide" },
+        ]}
+        pullRequestsPart
+        sources={sources}
+      />,
+    );
+
+    expect(screen.getByText(/GitHub sign-in needs secure storage/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
+    screen.getByRole("button", { name: "GitHub settings" }).click();
+    expect(openSettings).toHaveBeenCalledExactlyOnceWith({
+      section: "github",
+      setting: "github-connection",
+    });
+    board.rerender(
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        placements={[{ id: "ci-failures", size: "wide" }]}
+        pullRequestsPart
+        sources={sources}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "GitHub settings" })).toBeVisible();
   });
 
   it("wires Clone and See all on Your repositories through openProjectCreate and excludes active Code Projects", () => {

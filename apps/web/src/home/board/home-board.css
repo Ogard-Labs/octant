@@ -55,8 +55,7 @@
   border-bottom: 1px solid var(--oct-border-faint);
 }
 
-/* Three digits wide whatever it says, blank while loading, so See all after
-   it never moves. Once ready with items, reads as a quiet pill. */
+/* A measured count stays quiet alongside the title. */
 .home-tile__count {
   min-width: 3ch;
   flex: 0 0 auto;
@@ -228,12 +227,25 @@
   grid-column: 1 / -1;
 }
 
-/* The one sentence of an empty, unavailable or failed tile, in the first
-   slot; the slots under it stay blank. It overrides the start-up slot rule,
-   so it outranks it rather than relying on this sheet loading later: where it
-   loaded first, the sentence fell into the 16px glyph column and read "N…". */
+/* A reason and its next step may use the empty slots below them. */
+.home-tile .home-tile__slots:has(> .home-tile__sentence) {
+  grid-auto-rows: minmax(40px, auto);
+  align-content: start;
+}
+
+.home-tile__slots:has(> .home-tile__sentence) > [data-blank] {
+  display: none;
+}
+
 .home-tile__slot.home-tile__sentence {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.home-tile__sentence > .home-tile__quiet {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .home-tile__quiet {
@@ -469,6 +481,25 @@
   min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In a fixed tile, two rows of facts share 128px below the heading. */
+.home-board__grid .home-figures[data-piece="counts"] {
+  row-gap: var(--oct-space-1);
+  padding-block: var(--oct-space-1);
+}
+
+.home-board__grid .home-figure {
+  gap: 0;
+}
+
+.home-board__grid .home-figure :is(.home-figure__caption, .home-figure__note) {
+  line-height: var(--oct-line-chrome-sm);
+}
+
+.home-overview .home-figure :is(.home-figure__caption, .home-figure__note) {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .home-figure__value {
