@@ -158,7 +158,11 @@ export function makeProviderDriver(
       profile,
       instanceId: instance.id,
       binaryPath: configuration.binaryPath,
-      managedHome: acpAccountHome(options.acpHome(instance.driverKind, instance.id), instance),
+      managedHome: acpAccountHome(
+        options.acpHome(instance.driverKind, instance.id),
+        instance.id,
+        configuration.authentication,
+      ),
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
       runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),

@@ -3043,7 +3043,9 @@ export class ProviderService implements ProviderServiceApi {
     const managedHome = this.#acpHome?.("antigravity", instance.id);
     if (!managedHome || !isAbsolute(managedHome)) throw this.#unavailable();
     try {
-      await this.#ensureAccountDirectory(acpAccountHome(managedHome, instance));
+      await this.#ensureAccountDirectory(
+        acpAccountHome(managedHome, instance.id, instance.configuration.authentication),
+      );
     } catch {
       throw this.#invalid("Octant could not create this account's folder.");
     }
@@ -3060,7 +3062,11 @@ export class ProviderService implements ProviderServiceApi {
       return instance;
     return {
       ...instance,
-      isolatedAccountHome: acpAccountHome(this.#acpHome("antigravity", instance.id), instance),
+      isolatedAccountHome: acpAccountHome(
+        this.#acpHome("antigravity", instance.id),
+        instance.id,
+        instance.configuration.authentication,
+      ),
     };
   }
 

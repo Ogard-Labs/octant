@@ -166,7 +166,11 @@ function acpProgram(
   const args = acpAgentProfile(instance.driverKind).interactiveArgs;
   if (args === undefined) return undefined;
   const profile = accountAcpProfile(instance.driverKind, instance.configuration.authentication);
-  const managedHome = acpAccountHome(input.acpHome(instance.driverKind, instance.id), instance);
+  const managedHome = acpAccountHome(
+    input.acpHome(instance.driverKind, instance.id),
+    instance.id,
+    instance.configuration.authentication,
+  );
   try {
     mkdirSync(managedHome, { recursive: true, mode: 0o700 });
   } catch {
