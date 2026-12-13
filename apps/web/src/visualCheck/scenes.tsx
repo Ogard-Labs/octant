@@ -864,6 +864,26 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-disabled-switches",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "general" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={{
+          ...defaultShellSettings(),
+          nextMessageSuggestions: { enabled: false, modes: ["chat", "code"] },
+        }}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
+  {
     // Settings as the sheet over the app, in a wide window, on the Sidebar
     // page: the sheet's size, and the thread rows editor on the page itself
     // with its preview beside it.

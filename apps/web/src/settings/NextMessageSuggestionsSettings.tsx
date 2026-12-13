@@ -75,7 +75,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
           <OctantSwitch
             checked={setting.modes.includes(row.mode)}
             disabled={!setting.enabled}
-            disabledReason="Turn on Suggest my next message first."
+            disabledReason="Turn on suggestions first."
             label={`Suggest my next message ${row.label.toLowerCase()}`}
             onCheckedChange={(on) => setMode(row.mode, on)}
           />

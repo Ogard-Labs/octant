@@ -2079,8 +2079,13 @@ is costly to render mounts only while open.
 - **States.** Keyboard focus mixes the same edge into the control hover fill
   when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
-  A disabled switch dims and names its reason. On glass, the off track uses
-  15% strong ink and the thumb stays solid.
+  Disabled switches dim once and keep their saved position. When checked,
+  they use the theme's secondary text colour for the track and edge and
+  the workspace colour for the thumb. The reason stays in the accessible
+  description and opens beside the switch on hover. It prefers the left
+  and wraps in narrow windows to keep the next control visible.
+  On glass, the off track uses 15%
+  strong ink and the thumb stays solid.
   Forced colours draw the thumb in `CanvasText`, and on, the track in
   `Highlight` with a `HighlightText` thumb: the forced fills otherwise left
   the same empty outline on and off.

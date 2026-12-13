@@ -103,6 +103,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },
   { id: "settings-appearance", narrow: true },
+  {
+    id: "settings-disabled-switches",
+    narrow: true,
+    scrollTo: '[data-setting-id="next-message-suggestions-work"]',
+    hover: '[data-setting-id="next-message-suggestions-work"] .octant-switch__disabled-reason',
+  },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
