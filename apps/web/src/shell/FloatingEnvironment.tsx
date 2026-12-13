@@ -185,6 +185,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         // still bubbles through React: its Escape is its own to handle.
         if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
         event.preventDefault();
+        // Restoring a sheet can reinstall its document listener during this keydown.
+        event.stopPropagation();
         close();
       }}
       style={{ width: placement === "column" ? inspector : "100%" }}

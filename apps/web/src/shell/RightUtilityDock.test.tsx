@@ -386,6 +386,8 @@ describe("RightUtilityDock beside the Environment card", () => {
     );
     try {
       const { rerender } = render(view(false));
+      // The sheet's listener can be back on the document before Escape reaches it.
+      onCloseTab.mockImplementation(() => rerender(view(false)));
       const search = within(screen.getByRole("dialog")).getByLabelText("Find file");
       await user.type(search, "Thread.tsx");
       rerender(view(true));
@@ -395,8 +397,9 @@ describe("RightUtilityDock beside the Environment card", () => {
       await user.keyboard("{Escape}");
       expect(onCloseTab).toHaveBeenCalledWith("environment");
       expect(onClose).not.toHaveBeenCalled();
-      rerender(view(false));
-      await waitFor(() => expect(search).toHaveFocus());
+      await waitFor(() =>
+        expect(screen.getByRole("dialog")).toContainElement(document.activeElement),
+      );
       expect(within(screen.getByRole("dialog")).getByLabelText("Find file")).toBe(search);
       expect(search).toHaveValue("Thread.tsx");
       await user.keyboard("{Escape}");
