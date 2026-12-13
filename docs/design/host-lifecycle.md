@@ -433,6 +433,15 @@ the root, its parent and each new folder owned by the person and the first
 two not writable by others. It is made on first
 use, not at host start.
 
+Inside the data directory the host keeps one more private tree, made and
+checked the same way: `runtime-scratch/<thread id>`, a thread's
+[provider runtime scratch](runtime-claude.md#runtime-scratch).
+`prepareScratchRoot` makes and checks each thread's folder before the turn that
+uses it: no symbolic link below the home folder, the folder and
+`runtime-scratch` 0700, owned by the person and not writable by others. The
+name must be a thread id (a UUID). The host data map lists the tree as Provider
+runtime scratch (maintainer request, 2026-12-13).
+
 ## Host resources
 
 **Host resources.** `GET /api/host/resources` is a read-only snapshot of this
