@@ -551,7 +551,9 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading
-            {...(props.projectId !== undefined && props.projectName !== undefined
+            {...(props.folderControl === undefined &&
+            props.projectId !== undefined &&
+            props.projectName !== undefined
               ? { projectName: props.projectName }
               : {})}
           />

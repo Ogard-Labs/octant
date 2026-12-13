@@ -260,10 +260,10 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
         await verifyPairedDraftPurge(warmPage);
 
         // The narrowest baseline is 760px. A split pane can leave less room
-        // than the words before the Project picker alone used to take.
+        // than the full composer context row normally takes.
         await warmPage.setViewportSize({ width: 320, height: WIDE.height });
         const project = warmPage.getByRole("button", {
-          name: "Start in another Project, now Octant",
+          name: "Project: Octant",
         });
         const bounds = await project.boundingBox();
         if (bounds === null) throw new Error("The Project picker is hidden in a narrow draft.");

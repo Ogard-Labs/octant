@@ -208,6 +208,27 @@ describe("ComposerProjectSelector", () => {
     expect(onSelect).toHaveBeenCalledWith(all[0]);
   });
 
+  it("keeps the numbered and No Project shortcuts while the Project menu is open", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const entries = [...manyProjects(2), { kind: "unfiled" as const }];
+    render(
+      <ComposerProjectSelector
+        entries={entries}
+        selection={projectSelection}
+        onSelect={onSelect}
+        onAddFolder={vi.fn()}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Project: My Project" });
+    await user.click(trigger);
+    await user.keyboard("{Control>}2{/Control}");
+    expect(onSelect).toHaveBeenCalledWith(entries[1]);
+    await user.click(trigger);
+    await user.keyboard("{Control>}{Alt>}n{/Alt}{/Control}");
+    expect(onSelect).toHaveBeenLastCalledWith(entries[2]);
+  });
+
   it("closes on an outside press", async () => {
     const user = userEvent.setup();
     render(

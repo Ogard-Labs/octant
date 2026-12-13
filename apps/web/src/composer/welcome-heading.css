@@ -69,47 +69,6 @@
   white-space: nowrap;
 }
 
-/* In a draft the name is its own inline Project picker: underlined with a
-   quiet dotted rule that sharpens on hover and carries a chevron, so it reads
-   as part of the headline and unmistakably as an interactive switcher. */
-.welcome__project-picker {
-  display: inline-flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  height: auto;
-  align-items: center;
-  gap: 2px;
-  border: 0;
-  margin: 0 0 0 -4px;
-  padding: 0 4px;
-  border-radius: var(--oct-radius-sm);
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-}
-
-.welcome__project-picker .welcome__project {
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: var(--octant-border-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 6px;
-}
-
-.welcome__project-picker:hover {
-  background: var(--octant-control-hover);
-}
-
-.welcome__project-picker:hover .welcome__project {
-  text-decoration-color: var(--oct-fg-strong);
-}
-
-.welcome__project-chevron {
-  flex: none;
-  margin: 0 -4px 0 -2px;
-  color: var(--oct-meta);
-}
-
 /* A caller's own mark (a coordinator's) sits two pixels nearer its heading
    than the heading's usual gap. */
 svg.welcome__mark {

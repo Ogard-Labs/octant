@@ -64,6 +64,18 @@ function summarize(overrides: Partial<FirstRunReadinessInput> = {}) {
 }
 
 describe("first-run provider readiness", () => {
+  it("puts a ready provider above one that can answer with reduced capability", () => {
+    const ready = instance({ id: instanceId("22222222-2222-4222-8222-222222222222") });
+    const summary = summarize({
+      instances: [instance(), ready],
+      observedByInstance: new Map([
+        [instance().id, observed({ readiness: "degraded" })],
+        [ready.id, observed({ instanceId: ready.id })],
+      ]),
+    });
+    expect(summary.providers.map((provider) => provider.state)).toEqual(["ready", "degraded"]);
+  });
+
   it("never reports an unprobed or disabled provider as ready", () => {
     const disabled = instance({
       id: instanceId("22222222-2222-4222-8222-222222222222"),

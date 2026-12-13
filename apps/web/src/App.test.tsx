@@ -1435,6 +1435,7 @@ describe("App", () => {
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
+    await act(() => vi.dynamicImportSettled());
     const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Use the updated default");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -6219,6 +6220,7 @@ describe("App", () => {
         shellClient={client(codeShellBootstrap())}
       />,
     );
+    await act(() => vi.dynamicImportSettled());
     expect(
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
     ).toBeVisible();
@@ -6245,7 +6247,7 @@ describe("App", () => {
     await pickNewThreadProject(user, /Octant/);
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 

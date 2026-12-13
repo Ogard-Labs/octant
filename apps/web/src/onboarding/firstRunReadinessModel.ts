@@ -224,9 +224,10 @@ function listRank(entry: {
   readonly readiness: FirstRunProviderReadiness;
   readonly installation: FirstRunProviderInstallation;
 }): number {
-  if (entry.readiness.usable) return 0;
-  if (entry.readiness.state !== "disabled") return 2;
-  return entry.installation === "installed" ? 1 : 3;
+  if (entry.readiness.state === "ready") return 0;
+  if (entry.readiness.usable) return 1;
+  if (entry.readiness.state !== "disabled") return 3;
+  return entry.installation === "installed" ? 2 : 4;
 }
 
 /**
