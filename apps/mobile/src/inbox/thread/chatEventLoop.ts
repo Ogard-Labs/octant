@@ -4,11 +4,9 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ChatThreadView } from "@octant/contracts";
 import {
   MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  RECONNECTING_AFTER_FAILURES,
   nextMobileChatIdleRefreshDelay,
 } from "../threadRefreshPolicy";
-
-/** Failures in a row before the screen says it is reconnecting. */
-const RECONNECTING_AFTER_FAILURES = 2;
 
 export async function waitForForeground(signal: AbortSignal): Promise<boolean> {
   if (AppState.currentState === "active") return true;

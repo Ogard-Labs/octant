@@ -187,7 +187,7 @@ The phone and the CLI open a Code thread on its newest window and offer no
 Load earlier. The phone asks 20 turns and resolves their text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
-is left out rather than shown blank; it says when earlier turns exist. The CLI
+is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
 

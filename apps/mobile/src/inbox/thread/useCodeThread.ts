@@ -17,8 +17,37 @@ import {
   rereadsCodeThread,
 } from "./codeConversationPage";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
-import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
+import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
+
+/** Longest the thread's own record goes unread while a turn is live. */
+export const CODE_RECORD_REFRESH_INTERVAL_MS = 6_000;
+
+type ShownTurn = MobileCodeConversation["turns"][number];
+
+/**
+ * What changes the thread's record: which turns exist, how each stands, and
+ * whether one is parked at a usage limit. The record (title, execution policy,
+ * the limit's resume state) is read again when this differs.
+ */
+function turnStateSignature(turns: ReadonlyArray<ShownTurn>): string {
+  return turns
+    .map(
+      (turn) =>
+        `${turn.operationId}:${turn.status}:${turn.usageLimit === undefined ? "" : "usage-limit"}`,
+    )
+    .join("|");
+}
+
+/** Anything a person would see move: the state signature plus how much each turn shows. */
+function turnActivitySignature(turns: ReadonlyArray<ShownTurn>): string {
+  return turns
+    .map(
+      (turn) =>
+        `${turn.operationId}:${turn.status}:${turn.updatedAt}:${turn.assistant.join("").length}:${turn.steps.length}`,
+    )
+    .join("|");
+}
 
 /**
  * The selected Code thread. `focusOperationId` is a message search hit's
@@ -43,6 +72,15 @@ export function useCodeThread(
     { readonly providerInstanceId: string; readonly modelId: string } | undefined
   >();
   const attachments = useThreadAttachments("code", input);
+  // What the last reads of this thread showed, so a live tick reads the
+  // conversation alone and the record only when it can have changed.
+  const codeThreadRef = useRef<CodeThread | undefined>(undefined);
+  codeThreadRef.current = codeThread;
+  const lastRecordReadAt = useRef(0);
+  const lastStateSignature = useRef<string | undefined>(undefined);
+  const lastActivitySignature = useRef<string | undefined>(undefined);
+  // The text of the parts shown; a finished turn's text is not asked for again.
+  const knownText = useRef<ReadonlyMap<string, string> | undefined>(undefined);
   // The provider turn the shown page ends with, while it is not the newest.
   const anchor = useRef<string | undefined>(undefined);
   // Bumped whenever the reader leaves a page (Jump to latest, a follow-up). The
@@ -62,46 +100,93 @@ export function useCodeThread(
     setConversation(undefined);
     setToolsChanged(false);
     setThreadModel(undefined);
+    codeThreadRef.current = undefined;
+    lastRecordReadAt.current = 0;
+    lastStateSignature.current = undefined;
+    lastActivitySignature.current = undefined;
+    knownText.current = undefined;
     anchor.current = undefined;
     pendingFocus.current = focus.current;
     pageGeneration.current += 1;
   }, [identity]);
 
   const refresh = useCallback(
-    async (options?: RefreshOptions) => {
+    async (options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
-        return;
+        return undefined;
       }
       const generation = pageGeneration.current;
-      await runLoad({
+      // A live tick reads the conversation alone. The record is read on open,
+      // on a refresh the person or the screen asked for, when a turn changed
+      // state, and every few seconds, because a settled thread's record can
+      // change without a turn doing so.
+      const recordKnown =
+        options?.transcriptOnly === true &&
+        codeThreadRef.current !== undefined &&
+        String(codeThreadRef.current.id) === threadId;
+      const recordDue =
+        !recordKnown || Date.now() - lastRecordReadAt.current >= CODE_RECORD_REFRESH_INTERVAL_MS;
+      const readPage = () =>
+        loadCodeConversationPage(
+          transport,
+          threadId,
+          anchor.current,
+          pendingFocus.current,
+          knownText.current,
+        );
+      let outcome: LiveRefreshOutcome = "unchanged";
+      const result = await runLoad({
         guard,
         identity,
         quiet: options?.quiet === true,
         ui,
         failure: "Could not load the Code thread.",
-        load: () =>
-          Promise.all([
+        load: async () => {
+          if (!recordDue) {
+            const page = await readPage();
+            if (turnStateSignature(page.loaded.turns) === lastStateSignature.current) {
+              return [undefined as CodeThread | undefined, page] as const;
+            }
+            return [await loadMobileCodeThread(transport, threadId), page] as const;
+          }
+          const [thread, page] = await Promise.all([
             loadMobileCodeThread(transport, threadId),
-            loadCodeConversationPage(transport, threadId, anchor.current, pendingFocus.current),
-          ]),
+            readPage(),
+          ]);
+          return [thread as CodeThread | undefined, page] as const;
+        },
         onLoaded: ([thread, { loaded, anchoredAt }]) => {
-          setPolicy(thread.executionPolicy);
-          setCodeThread(thread);
-          setThreadModel({
-            providerInstanceId: String(thread.providerInstanceId),
-            modelId: String(thread.modelId),
-          });
+          if (thread !== undefined) {
+            lastRecordReadAt.current = Date.now();
+            setPolicy(thread.executionPolicy);
+            setCodeThread(thread);
+            setThreadModel({
+              providerInstanceId: String(thread.providerInstanceId),
+              modelId: String(thread.modelId),
+            });
+          }
           if (generation !== pageGeneration.current) return;
           pendingFocus.current = undefined;
           anchor.current = anchoredAt;
+          lastStateSignature.current = turnStateSignature(loaded.turns);
+          const activity = turnActivitySignature(loaded.turns);
+          outcome = activity === lastActivitySignature.current ? "unchanged" : "changed";
+          lastActivitySignature.current = activity;
+          knownText.current = loaded.text;
           setConversation(loaded);
         },
         onFailed: () => {
           setPolicy(undefined);
           setCodeThread(undefined);
           setConversation(undefined);
+          lastRecordReadAt.current = 0;
+          lastStateSignature.current = undefined;
+          lastActivitySignature.current = undefined;
+          knownText.current = undefined;
         },
       });
+      if (result === "failed") return "failed";
+      return result === "stale" ? undefined : outcome;
     },
     [enabled, guard, identity, threadId, transport, ui],
   );
@@ -176,7 +261,9 @@ export function useCodeThread(
         }
       },
       onDone: (loaded) => {
-        if (loaded !== undefined) setConversation(loaded);
+        if (loaded === undefined) return;
+        knownText.current = loaded.text;
+        setConversation(loaded);
       },
     });
   };

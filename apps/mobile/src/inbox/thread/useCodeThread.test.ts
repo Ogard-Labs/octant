@@ -4,18 +4,22 @@ import { createRoot } from "react-dom/client";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { expect, it, vi } from "vitest";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
+import type { RefreshOptions } from "./threadTypes";
 import { useCodeThread } from "./useCodeThread";
 
 const asked = vi.hoisted(() => ({
   reads: [] as Array<{ readonly anchor: string | undefined; readonly focus: string | undefined }>,
+  records: 0,
+  turns: [] as ReadonlyArray<Record<string, unknown>>,
+  failing: false,
+  knownText: [] as Array<ReadonlyMap<string, string> | undefined>,
 }));
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
-  loadMobileCodeThread: async () => ({
-    executionPolicy: undefined,
-    providerInstanceId: "p",
-    modelId: "m",
-  }),
+  loadMobileCodeThread: async () => {
+    asked.records += 1;
+    return { id: "t1", executionPolicy: undefined, providerInstanceId: "p", modelId: "m" };
+  },
 }));
 vi.mock("./codeConversationPage", () => ({
   loadCodeConversationPage: async (
@@ -23,10 +27,16 @@ vi.mock("./codeConversationPage", () => ({
     _threadId: string,
     anchor: string | undefined,
     focus: string | undefined,
+    knownText?: ReadonlyMap<string, string>,
   ) => {
+    if (asked.failing) throw new Error("offline");
     asked.reads.push({ anchor, focus });
+    asked.knownText.push(knownText);
     // A hit's page is an older one, anchored on that hit.
-    return { loaded: { turns: [] }, anchoredAt: focus };
+    return {
+      loaded: { turns: asked.turns, text: new Map([["kept", "text"]]) },
+      anchoredAt: focus,
+    };
   },
   looksForTurnStartedElsewhere: () => false,
   refreshesForNewestTurn: () => false,
@@ -39,7 +49,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const guard = createSelectedThreadGuard();
 const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
-let refresh: (() => Promise<void>) | undefined;
+let refresh: ((options?: RefreshOptions) => Promise<unknown>) | undefined;
 
 function Harness(props: {
   readonly focus: string | undefined;
@@ -59,7 +69,7 @@ function Harness(props: {
     props.focus,
     props.focusNonce,
   );
-  refresh = () => code.refresh();
+  refresh = (options) => code.refresh(options);
   return null;
 }
 
@@ -80,5 +90,69 @@ it("loads a second search hit's page, reloads the same hit when tapped again, an
     { anchor: undefined, focus: undefined },
     { anchor: undefined, focus: "turn-b" },
   ]);
+  act(() => root.unmount());
+});
+
+it("re-reads the thread's record only when a turn changes state or six seconds pass, and the conversation on every tick", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    guard.select("host:t1");
+    asked.reads.length = 0;
+    asked.records = 0;
+    asked.turns = [
+      { operationId: "a", status: "incomplete", updatedAt: "1", assistant: [], steps: [] },
+    ];
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Harness, { focus: undefined })));
+    await act(async () => refresh?.());
+    expect(asked.records).toBe(1);
+
+    const tick = () => act(async () => refresh?.({ quiet: true, transcriptOnly: true }));
+    await tick();
+    await tick();
+    expect(asked.reads.length).toBe(3);
+    expect(asked.records).toBe(1);
+
+    asked.turns = [
+      { operationId: "a", status: "completed", updatedAt: "2", assistant: [], steps: [] },
+    ];
+    await tick();
+    expect(asked.records).toBe(2);
+
+    vi.setSystemTime(Date.now() + 6_001);
+    await tick();
+    expect(asked.records).toBe(3);
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reports whether a live read found the thread changed, unchanged or unreachable, and hands the text it holds to the next read", async () => {
+  guard.select("host:t1");
+  asked.failing = false;
+  asked.knownText.length = 0;
+  asked.turns = [
+    { operationId: "a", status: "incomplete", updatedAt: "1", assistant: [], steps: [] },
+  ];
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  const outcomes: Array<unknown> = [];
+  const tick = async () => {
+    await act(async () => {
+      outcomes.push(await refresh?.({ quiet: true, transcriptOnly: true }));
+    });
+  };
+  await tick();
+  await tick();
+  asked.turns = [
+    { operationId: "a", status: "incomplete", updatedAt: "2", assistant: ["more"], steps: [] },
+  ];
+  await tick();
+  asked.failing = true;
+  await tick();
+  asked.failing = false;
+  expect(outcomes).toEqual(["changed", "unchanged", "changed", "failed"]);
+  expect(asked.knownText.at(-1)?.get("kept")).toBe("text");
   act(() => root.unmount());
 });

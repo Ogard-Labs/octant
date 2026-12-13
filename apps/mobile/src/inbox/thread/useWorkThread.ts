@@ -9,7 +9,7 @@ import {
 import type { ComputerUseDestinationSelection, WorkThread, WorkTurnState } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import { runLoad, runMutation } from "./runMutation";
-import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
+import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { workFollowUpTarget } from "./workFollowUpTarget";
 
@@ -25,6 +25,16 @@ function workTurnsStateSignature(turns: ReadonlyArray<WorkTurnState>): string {
     .join("|");
 }
 
+/** Anything a person would see move in the turns, for the live loop's pace. */
+function workTurnsActivitySignature(turns: ReadonlyArray<WorkTurnState>): string {
+  return turns
+    .map(
+      (turn) =>
+        `${String(turn.turnId)}:${turn.status}:${turn.updatedAt}:${turn.response?.length ?? 0}:${turn.toolSteps?.length ?? 0}`,
+    )
+    .join("|");
+}
+
 export function useWorkThread(input: ThreadHookInput) {
   const { transport, target, guard, ui, gate, prompt, setPrompt } = input;
   const identity = target?.identity;
@@ -35,6 +45,7 @@ export function useWorkThread(input: ThreadHookInput) {
   threadRef.current = thread;
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
+  const lastActivitySignatureRef = useRef<string | undefined>(undefined);
   const [turns, setTurns] = useState<ReadonlyArray<WorkTurnState> | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("work", input);
@@ -43,15 +54,16 @@ export function useWorkThread(input: ThreadHookInput) {
     threadRef.current = undefined;
     lastMetadataReadAtRef.current = 0;
     lastTurnsSignatureRef.current = undefined;
+    lastActivitySignatureRef.current = undefined;
     setThread(undefined);
     setTurns(undefined);
     setToolsChanged(false);
   }, [identity]);
 
   const refresh = useCallback(
-    async (options?: RefreshOptions) => {
+    async (options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
-        return;
+        return undefined;
       }
       // During 750ms live-turn polls, skip re-downloading `/api/work/threads/bootstrap`
       // on steady-state ticks, but still refresh thread metadata on turn-state
@@ -63,7 +75,8 @@ export function useWorkThread(input: ThreadHookInput) {
       const metadataDue =
         !reuseLoadedThread ||
         Date.now() - lastMetadataReadAtRef.current >= WORK_METADATA_REFRESH_INTERVAL_MS;
-      await runLoad({
+      let outcome: LiveRefreshOutcome = "unchanged";
+      const result = await runLoad({
         guard,
         identity,
         quiet: options?.quiet === true,
@@ -96,15 +109,21 @@ export function useWorkThread(input: ThreadHookInput) {
             setThread(loaded);
           }
           setTurns(transcript.turns);
+          const activity = workTurnsActivitySignature(transcript.turns);
+          outcome = activity === lastActivitySignatureRef.current ? "unchanged" : "changed";
+          lastActivitySignatureRef.current = activity;
         },
         onFailed: () => {
           threadRef.current = undefined;
           lastMetadataReadAtRef.current = 0;
           lastTurnsSignatureRef.current = undefined;
+          lastActivitySignatureRef.current = undefined;
           setThread(undefined);
           setTurns(undefined);
         },
       });
+      if (result === "failed") return "failed";
+      return result === "stale" ? undefined : outcome;
     },
     [enabled, guard, identity, threadId, transport, ui],
   );
