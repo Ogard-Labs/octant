@@ -14,7 +14,7 @@ import {
   ChatBootstrap,
   ChatCommandResult,
   ChatNavigation,
-  CodeBootstrap,
+  CodeNavigation,
   WorkThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -362,10 +362,13 @@ export function normalizeMobileInbox(input: {
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
 }): ReadonlyArray<MobileInboxRow> {
-  const reportFor = (
-    reports: ReadonlyArray<MobileThreadRuntimeReport> | undefined,
-    threadId: string,
-  ) => reports?.find((report) => String(report.threadId) === threadId);
+  // One map per report list: finding each thread's report with a scan made
+  // 6,000 Code threads cost about 18 million comparisons on every refresh.
+  const reportsBy = (reports: ReadonlyArray<MobileThreadRuntimeReport> | undefined) =>
+    new Map((reports ?? []).map((report) => [String(report.threadId), report] as const));
+  const chatReports = reportsBy(input.chatRuntime);
+  const workReports = reportsBy(input.workRuntime);
+  const codeReports = reportsBy(input.codeRuntime);
   // An archived thread is put away for good, and at hundreds of new threads a
   // day the archived ones would otherwise be thousands of dead rows drawn. A
   // Code thread that is waiting or interrupted is still in play, so only the
@@ -380,7 +383,7 @@ export function normalizeMobileInbox(input: {
     );
   return sortMobileInboxRows([
     ...listed(input.chatThreads).map((thread) => {
-      const report = reportFor(input.chatRuntime, String(thread.id));
+      const report = chatReports.get(String(thread.id));
       return {
         ...chatRow(
           input.hostId,
@@ -392,7 +395,7 @@ export function normalizeMobileInbox(input: {
       };
     }),
     ...listed(input.workThreads).map((thread) => {
-      const report = reportFor(input.workRuntime, String(thread.id));
+      const report = workReports.get(String(thread.id));
       return {
         ...workRow(
           input.hostId,
@@ -404,7 +407,7 @@ export function normalizeMobileInbox(input: {
       };
     }),
     ...listed(input.codeThreads).map((thread) => {
-      const report = reportFor(input.codeRuntime, String(thread.id));
+      const report = codeReports.get(String(thread.id));
       return {
         ...codeRow(
           input.hostId,
@@ -440,7 +443,9 @@ async function fetchMobileInboxBootstrapRows(
   const settled = await Promise.allSettled([
     transport.authenticatedFetch({ method: "GET", path: "/api/chat/bootstrap" }),
     transport.authenticatedFetch({ method: "GET", path: "/api/work/threads/bootstrap" }),
-    transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
+    // The list needs Code's threads, activity, runtime and planners, which the
+    // navigation read carries without the bootstrap's checkout filesystem work.
+    transport.authenticatedFetch({ method: "GET", path: "/api/code/navigation" }),
     transport.authenticatedFetch({ method: "GET", path: "/api/chat/navigation" }),
   ]);
   const failures: MobileInboxFailure[] = [];
@@ -471,10 +476,18 @@ async function fetchMobileInboxBootstrapRows(
     decodeHostAnswer(WorkThreadBootstrap),
     "Work bootstrap failed over the remote session.",
   );
+  // A host that predates the navigation read answers 404, and its bootstrap
+  // carries the same fields.
+  const codeSettled =
+    settled[2].status === "fulfilled" && settled[2].value.status === 404
+      ? await Promise.allSettled([
+          transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
+        ]).then(([result]) => result)
+      : settled[2];
   const code = await decodeBootstrap(
-    settled[2],
-    decodeHostAnswer(CodeBootstrap),
-    "Code bootstrap failed over the remote session.",
+    codeSettled,
+    decodeHostAnswer(CodeNavigation),
+    "Code threads failed over the remote session.",
   );
 
   // The run state and position of each Chat, which its bootstrap leaves out. A
@@ -593,8 +606,12 @@ function cardPullRequests(card: CodeBoardView["cards"][number]): MobileRowPullRe
 export async function listMobileInbox(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyArray<MobileInboxRow>> {
-  const inboxInput = await fetchMobileInboxBootstrapRows(transport);
-  const board = await fetchMobileCodeBoard(transport);
+  // The board is read beside the bootstraps: after them it cost a second round
+  // trip over the person's network on every refresh.
+  const [inboxInput, board] = await Promise.all([
+    fetchMobileInboxBootstrapRows(transport),
+    fetchMobileCodeBoard(transport),
+  ]);
   return rowsFromMobileInboxBootstrap(inboxInput, board);
 }
 
@@ -788,61 +805,115 @@ function askOnlyRow(hostId: string, entry: MobileListedAsk): MobileInboxRow {
   };
 }
 
+/** What one computer said, once all of its list reads have settled. */
+export interface MobileInboxHostAnswer {
+  readonly hostId: string;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly failure?: MobileInboxHostFailure;
+}
+
+export interface AllHostsMobileInboxOptions {
+  /** Called as each computer settles, so the list shows it before the slowest has answered. */
+  readonly onHost?: (answer: MobileInboxHostAnswer) => void;
+  /** How long one computer may take to answer its list reads. */
+  readonly readTimeoutMs?: number;
+}
+
+/**
+ * A sleeping computer would otherwise hold the list reads open until the
+ * network gave up; past this it is out of reach, with the rows it last gave.
+ */
+export const MOBILE_LIST_READ_TIMEOUT_MS = 20_000;
+
 /**
  * Client-side All Hosts fan-out. One host's failure never clears another host's
  * rows; failures are returned for honest partial-availability UI.
  */
 export async function listAllHostsMobileInbox(
   transports: ReadonlyArray<MobileRemoteTransport>,
+  options: AllHostsMobileInboxOptions = {},
 ): Promise<AllHostsMobileInbox> {
   if (transports.length === 0) return { rows: [], failures: [] };
+  const readTimeoutMs = options.readTimeoutMs ?? MOBILE_LIST_READ_TIMEOUT_MS;
+
+  const readHost = async (transport: MobileRemoteTransport): Promise<MobileInboxHostAnswer> => {
+    const [inboxInput, waitingAsks, boardRead] = await Promise.all([
+      fetchMobileInboxBootstrapRows(transport),
+      readMobileWaitingAsks(transport),
+      // Settled here so a board that fails after the bootstraps are in is a
+      // failure to report beside the rows, not one that discards them.
+      fetchMobileCodeBoard(transport).then(
+        (board) => ({ board }) as const,
+        (reason: unknown) => ({ reason }) as const,
+      ),
+    ]);
+    const rowsWithOffers = (board?: CodeBoardView): ReadonlyArray<MobileInboxRow> => {
+      const unlisted = new Map(waitingAsks);
+      const rows = rowsFromMobileInboxBootstrap(inboxInput, board).map((row) => {
+        const key = `${row.mode}:${row.threadId}`;
+        const entry = waitingAsks.get(key);
+        if (entry === undefined) return row;
+        unlisted.delete(key);
+        return { ...row, live: "needs-input" as const, waitingAsk: entry.ask };
+      });
+      return [
+        ...rows,
+        ...[...unlisted.values()].map((entry) => askOnlyRow(transport.hostId, entry)),
+      ];
+    };
+    if ("board" in boardRead) {
+      return {
+        hostId: transport.hostId,
+        rows: rowsWithOffers(boardRead.board),
+        ...(inboxInput.failure === undefined
+          ? {}
+          : {
+              failure: {
+                hostId: transport.hostId,
+                category: inboxInput.failure.category,
+                message: inboxInput.failure.message,
+              } satisfies MobileInboxHostFailure,
+            }),
+      };
+    }
+    if (!(boardRead.reason instanceof MobileInboxFailure)) throw boardRead.reason;
+    return {
+      hostId: transport.hostId,
+      rows: rowsWithOffers(),
+      failure: {
+        hostId: transport.hostId,
+        category: boardRead.reason.category,
+        message: boardRead.reason.message,
+      } satisfies MobileInboxHostFailure,
+    };
+  };
 
   const settled = await Promise.allSettled(
     transports.map(async (transport) => {
-      const [inboxInput, waitingAsks] = await Promise.all([
-        fetchMobileInboxBootstrapRows(transport),
-        readMobileWaitingAsks(transport),
-      ]);
-      const rowsWithOffers = (board?: CodeBoardView): ReadonlyArray<MobileInboxRow> => {
-        const unlisted = new Map(waitingAsks);
-        const rows = rowsFromMobileInboxBootstrap(inboxInput, board).map((row) => {
-          const key = `${row.mode}:${row.threadId}`;
-          const entry = waitingAsks.get(key);
-          if (entry === undefined) return row;
-          unlisted.delete(key);
-          return { ...row, live: "needs-input" as const, waitingAsk: entry.ask };
-        });
-        return [
-          ...rows,
-          ...[...unlisted.values()].map((entry) => askOnlyRow(transport.hostId, entry)),
-        ];
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(
+            new MobileInboxFailure(
+              "unavailable",
+              "This computer did not answer in time, so its last threads are shown.",
+            ),
+          );
+        }, readTimeoutMs);
+      });
+      const bounded: MobileRemoteTransport = {
+        hostId: transport.hostId,
+        authenticatedFetch: (request) =>
+          transport.authenticatedFetch({ ...request, signal: request.signal ?? controller.signal }),
       };
       try {
-        const board = await fetchMobileCodeBoard(transport);
-        return {
-          hostId: transport.hostId,
-          rows: rowsWithOffers(board),
-          ...(inboxInput.failure === undefined
-            ? {}
-            : {
-                failure: {
-                  hostId: transport.hostId,
-                  category: inboxInput.failure.category,
-                  message: inboxInput.failure.message,
-                } satisfies MobileInboxHostFailure,
-              }),
-        };
-      } catch (reason) {
-        if (!(reason instanceof MobileInboxFailure)) throw reason;
-        return {
-          hostId: transport.hostId,
-          rows: rowsWithOffers(),
-          failure: {
-            hostId: transport.hostId,
-            category: reason.category,
-            message: reason.message,
-          } satisfies MobileInboxHostFailure,
-        };
+        const answer = await Promise.race([readHost(bounded), timeout]);
+        options.onHost?.(answer);
+        return answer;
+      } finally {
+        clearTimeout(timer);
       }
     }),
   );

@@ -15,12 +15,10 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tokens")),
   ...(await import("../../design-system/tone")),
 }));
-vi.mock("../session/MobileSessionContext", () => ({
-  useMobileSession: () => ({ transports: [] }),
-}));
 vi.mock("../outbox/OutboxContext", () => ({ useOutbox: () => ({ waitingFor: () => [] }) }));
 vi.mock("./MobileThreadsContext", () => ({
-  useMobileThreads: () => ({
+  useMobileThreadActions: () => ({
+    transportFor: () => undefined,
     hostLabel: () => "Studio Mac",
     projectName: () => "Octant",
     provider: () => undefined,

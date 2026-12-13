@@ -47,12 +47,12 @@ export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
-  const { rows, loading, refresh } = useMobileThreads();
+  const { rows, loading, refreshIfStale } = useMobileThreads();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void refreshIfStale();
+    }, [refreshIfStale]),
   );
   const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
   // Where a thread row's state moves under its title, three tiles side by

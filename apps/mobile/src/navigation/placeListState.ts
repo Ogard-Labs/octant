@@ -1,10 +1,5 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import type {
-  LayoutChangeEvent,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollViewInstance,
-} from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { MobileInboxFilter } from "../inbox/inboxFilters";
 import type { MobileThreadFilter } from "../inbox/threadFilters";
 
@@ -99,75 +94,20 @@ export function usePlaceList<State>(
 }
 
 /**
- * How long a list may still grow into its kept offset. Search results and
- * recent notifications are read again after the replacing screen opens, so its
- * first layout can be shorter than where the person was.
+ * Keeps where a virtualized list is, and starts it there. The list lays out
+ * only the rows near the screen, so it is given the offset to open at rather
+ * than scrolled to it once its rows are all measured.
  */
-export const KEPT_SCROLL_CONTENT_WAIT_MS = 4000;
-
-/**
- * Where a kept offset puts the list now, and whether it is settled: a list too
- * short to reach it goes as deep as it can and waits for its rows, until the
- * wait runs out.
- */
-export function keptScrollStep(input: {
-  readonly target: number;
-  readonly viewport: number;
-  readonly content: number;
-  readonly waitedMs: number;
-}): { readonly y: number; readonly settled: boolean } {
-  const deepest = Math.max(0, input.content - input.viewport);
-  return {
-    y: Math.min(input.target, deepest),
-    settled: deepest >= input.target || input.waitedMs >= KEPT_SCROLL_CONTENT_WAIT_MS,
-  };
-}
-
-/**
- * Puts a list's ScrollView back where the person left it and keeps where it
- * is now. It moves when the rows are laid out, again as late rows make the
- * list tall enough, and never after the person starts scrolling. The offset is the view's own, so on iOS releases
- * before Liquid Glass, whose one-column list sits under a large title the
- * column's list lacks, it lands a title's height off.
- */
-export function useKeptScroll(list: PlaceList<{ readonly scrollOffset: number }>) {
-  const ref = useRef<ScrollViewInstance>(null);
-  // Read as the screen opens, so an offset the view reports before its rows
-  // are laid out does not replace the one it is to go back to.
-  const pending = useRef<number | undefined>(
-    list.read().scrollOffset > 0 ? list.read().scrollOffset : undefined,
-  );
-  const viewport = useRef<number | undefined>(undefined);
-  const content = useRef<number | undefined>(undefined);
-  const opened = useRef(Date.now());
-  const restore = useCallback(() => {
-    const target = pending.current;
-    if (target === undefined || viewport.current === undefined || content.current === undefined)
-      return;
-    const step = keptScrollStep({
-      target,
-      viewport: viewport.current,
-      content: content.current,
-      waitedMs: Date.now() - opened.current,
-    });
-    if (step.settled) pending.current = undefined;
-    ref.current?.scrollTo({ y: step.y, animated: false });
-  }, []);
-  return {
-    ref,
-    scrollEventThrottle: 16,
-    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
+export function useKeptListScroll(list: PlaceList<{ readonly scrollOffset: number }>) {
+  const opened = useRef(list.read().scrollOffset);
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) =>
       list.keep({ scrollOffset: event.nativeEvent.contentOffset.y }),
-    onScrollBeginDrag: () => {
-      pending.current = undefined;
-    },
-    onLayout: (event: LayoutChangeEvent) => {
-      viewport.current = event.nativeEvent.layout.height;
-      restore();
-    },
-    onContentSizeChange: (_width: number, height: number) => {
-      content.current = height;
-      restore();
-    },
+    [list],
+  );
+  return {
+    ...(opened.current > 0 ? { initialScrollOffset: opened.current } : {}),
+    scrollEventThrottle: 16,
+    onScroll,
   };
 }

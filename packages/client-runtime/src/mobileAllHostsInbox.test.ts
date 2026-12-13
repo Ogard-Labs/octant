@@ -565,6 +565,108 @@ describe("listAllHostsMobileInbox", () => {
     ]);
   });
 
+  it("starts the Code board read before the bootstraps answer", async () => {
+    const host = transportFor({
+      hostId: "studio",
+      threadId: "00000000-0000-4000-8000-000000000001",
+      title: "Studio chat",
+      updatedAt: now,
+    });
+    let boardRequested: () => void = () => undefined;
+    const boardStarted = new Promise<void>((resolve) => {
+      boardRequested = resolve;
+    });
+    const startedBoardFirst: boolean[] = [];
+    const result = await listAllHostsMobileInbox([
+      {
+        hostId: host.hostId,
+        authenticatedFetch: async (request) => {
+          if (request.path === "/api/code/board") boardRequested();
+          if (request.path === "/api/chat/bootstrap") {
+            // The bootstraps only answer once the board read has been asked for.
+            const first = await Promise.race([
+              boardStarted.then(() => true),
+              new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500)),
+            ]);
+            startedBoardFirst.push(first);
+          }
+          return host.authenticatedFetch(request);
+        },
+      },
+    ]);
+    expect(startedBoardFirst).toEqual([true]);
+    expect(result.rows).toHaveLength(1);
+  });
+
+  it("lists a computer as soon as it answers while another is still loading", async () => {
+    const fast = transportFor({
+      hostId: "fast",
+      threadId: "00000000-0000-4000-8000-000000000001",
+      title: "Fast chat",
+      updatedAt: now,
+    });
+    const slow = transportFor({
+      hostId: "slow",
+      threadId: "00000000-0000-4000-8000-000000000002",
+      title: "Slow chat",
+      updatedAt: now,
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const heard: string[] = [];
+    const listing = listAllHostsMobileInbox(
+      [
+        fast,
+        {
+          hostId: slow.hostId,
+          authenticatedFetch: async (request) => {
+            await gate;
+            return slow.authenticatedFetch(request);
+          },
+        },
+      ],
+      { onHost: (answer) => heard.push(`${answer.hostId}:${answer.rows.length}`) },
+    );
+    await vi.waitFor(() => expect(heard).toEqual(["fast:1"]));
+    release();
+    const result = await listing;
+    expect(heard).toEqual(["fast:1", "slow:1"]);
+    expect(result.rows).toHaveLength(2);
+  });
+
+  it("gives up on a computer that never answers, keeping what the others said", async () => {
+    const fast = transportFor({
+      hostId: "fast",
+      threadId: "00000000-0000-4000-8000-000000000001",
+      title: "Fast chat",
+      updatedAt: now,
+    });
+    let aborted = false;
+    const result = await listAllHostsMobileInbox(
+      [
+        fast,
+        {
+          hostId: "asleep",
+          authenticatedFetch: (request) =>
+            new Promise<Response>((_resolve, reject) => {
+              request.signal?.addEventListener("abort", () => {
+                aborted = true;
+                reject(new Error("aborted"));
+              });
+            }),
+        },
+      ],
+      { readTimeoutMs: 20 },
+    );
+    expect(result.rows.map((row) => row.title)).toEqual(["Fast chat"]);
+    expect(result.failures).toEqual([
+      expect.objectContaining({ hostId: "asleep", category: "unavailable" }),
+    ]);
+    expect(aborted).toBe(true);
+  });
+
   it("returns empty when no transports are connected", async () => {
     await expect(listAllHostsMobileInbox([])).resolves.toEqual({ rows: [], failures: [] });
   });
