@@ -294,7 +294,7 @@ export function AcpAgentConfigurationForm(props: {
         saved === "isolated-google" && props.instance.isolatedAccountHome !== undefined ? (
           <SettingRow
             label="Sign-in command"
-            description="Run this command in a terminal on the computer running Octant. Complete Google sign-in there, then check the connection."
+            description="Run this command in a terminal on the computer running Octant, then sign in to Google."
             htmlFor={`provider-${props.instance.id}-sign-in-control`}
             scope="host"
             settingId={`provider-${props.instance.id}-sign-in`}

@@ -832,6 +832,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",
   "provider-*-authentication": "provider-authentication",
+  "provider-*-sign-in": "provider-authentication",
   "provider-*-oauth-offer": "provider-authentication",
   "provider-*-directory-tenant": "provider-authentication",
   "provider-*-directory-client": "provider-authentication",
