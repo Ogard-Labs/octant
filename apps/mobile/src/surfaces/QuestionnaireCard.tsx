@@ -433,7 +433,13 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                       />
                     ) : null}
                     <View style={styles.optionText}>
-                      <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+                      <Text
+                        accessibilityLabel={MOBILE_COPY.questionFileAttached(
+                          item.file.displayName,
+                          name,
+                        )}
+                        style={[mobileTypography.caption, { color: colors.textPrimary }]}
+                      >
                         {item.file.displayName}
                       </Text>
                       {item.excerpt === undefined ? null : (

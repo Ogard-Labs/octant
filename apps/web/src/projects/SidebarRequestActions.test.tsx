@@ -156,12 +156,10 @@ describe("answering a Needs-you row from the sidebar", () => {
     vi.useRealTimers();
   });
 
-  it("keeps a waiting row at its two lines, says in a word what it waits for, and puts what is asked and the answers on its hover card", async () => {
+  it("keeps a Needs you row at two lines and puts the request and answers on its hover card", async () => {
     render(<Sidebar source={source([approval])} />);
     await rowSays("Wants to set a repository secret");
-    // The row: its title line and a second line that ends in the word. No
-    // third line and no buttons under it, so it is as tall as any other row.
-    expect(row()).toHaveTextContent("Permission");
+    expect(row()).toHaveTextContent("Needs you");
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row().querySelector(".sidebar-navigation__thread-detail")).toBeNull();
     expect(answers()).toBeNull();

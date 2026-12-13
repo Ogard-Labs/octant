@@ -1,15 +1,17 @@
-import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   setNativeSurfaceEnvironmentCard,
   signalNativeSurfaceLayoutChange,
 } from "../browser/useNativeBrowserSurface";
+import { useTypographyProjection } from "../theme/TypographyProvider";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
+import { ChevronLeft, EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
 import { useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
-import { ENVIRONMENT_CARD_WIDTH, NARROW_PRIMARY_MIN } from "./rightUtilityDockModel";
+import { environmentWidths } from "./rightUtilityDockModel";
 
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
 
@@ -29,41 +31,31 @@ function writeEnvironmentPinned(pinned: boolean): void {
   }
 }
 
-/**
- * The narrowest pane that takes the pinned column: the one where the thread's
- * text keeps its 360px floor beside the card, with the column's 40px gutter
- * and the pinned column's 1px line. A split's narrow pane can be much
- * smaller than the window, so the card must measure the pane itself.
- */
-const PINNED_COLUMN_MIN_PANE_WIDTH = NARROW_PRIMARY_MIN + 40 + ENVIRONMENT_CARD_WIDTH + 1;
-
-/** Whether the pane that hosts the card is wide enough for the pinned column. */
-function usePaneFitsPinnedColumn(host: HTMLElement | null): boolean {
+/** A split can be much narrower than the window. Observe the whole pane,
+ * whose width does not change when the inspector takes a column inside it. */
+function usePaneFits(host: HTMLElement | null, minimum: number) {
+  const pane = host?.closest(".workspace-pane, .workspace-layer");
   const [fits, setFits] = useState(true);
-  // Measured before the first paint, so a pinned card in a narrow pane is
-  // never drawn docked for a frame.
   useLayoutEffect(() => {
-    const pane = host?.closest(".workspace-pane") ?? null;
-    if (pane === null || typeof ResizeObserver === "undefined") {
-      setFits(true);
-      return;
-    }
+    if (!pane) return;
     const measure = () => {
       const width = pane.getBoundingClientRect().width;
-      // A pane with no box (hidden, or not laid out yet) says nothing about fit.
-      setFits(width === 0 || width >= PINNED_COLUMN_MIN_PANE_WIDTH);
+      setFits(width === 0 || width >= minimum);
     };
     measure();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
     return () => observer.disconnect();
-  }, [host]);
+  }, [pane, minimum]);
   return fits;
 }
 
 export interface FloatingEnvironmentProps {
   /** What the card holds: Environment's panel. */
   readonly children: ReactNode;
+  /** An open side column can lend its space without closing any tool. */
+  readonly tools?: "empty" | "busy" | undefined;
   /** Closes Environment: its Close button, and Escape while focus is inside the card. */
   readonly onClose: () => void;
 }
@@ -74,26 +66,64 @@ export interface FloatingEnvironmentProps {
  * focus and leaves Close within reach on short panes.
  */
 export function FloatingEnvironment(props: FloatingEnvironmentProps) {
-  const host = useEnvironmentCardHost();
+  const place = useEnvironmentCardHost();
+  // Home still uses the shell's floating slot for its gallery. An inspector
+  // without a pane of its own belongs in the stage grid instead.
+  const host = place?.classList.contains("shell-frame__environment")
+    ? (place.closest(".shell-frame")?.querySelector<HTMLElement>(":scope > .workspace-layer") ??
+      place)
+    : place;
   const [card, setCard] = useState<HTMLElement | null>(null);
   const [pinned, setPinned] = useState<boolean>(readEnvironmentPinned);
-  // Only a thread pane host (`.workspace-pane__environment`) can dock the
-  // pinned column; a fallback stage host keeps the floating presentation.
-  const canPin = host !== null && host.classList.contains("workspace-pane__environment");
+  const canPin = host?.classList.contains("workspace-pane__environment") === true;
   const pinnedHere = pinned && canPin;
-  // The pin is kept while the pane is too narrow for the column: the card
-  // floats there and docks again when the pane widens.
-  const paneFits = usePaneFitsPinnedColumn(host);
-  const dockedInPane = pinnedHere && paneFits;
-  // A native Browser page cannot be covered by DOM, so it gives way while
-  // Environment floats; when pinned inside the thread pane it takes grid space
-  // instead of overlapping the Browser, and still signals layout changes.
-  // A maximized side panel hides the card; its rectangle must not clip a page
-  // that is still on screen.
-  const maximized = useContext(PaneDockToolsContext)?.sidePanelMaximized === true;
+  const { inspector, minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
+  const fits = usePaneFits(host, minimum);
+  const panels = useContext(PaneDockToolsContext);
+  const maximized = panels?.sidePanelMaximized === true;
+  // An empty panel already on screen is free space. A panel explicitly
+  // opened during inspection is a request for the tool picker.
+  const [openedBesidePicker] = useState(props.tools === "empty");
+  const useTools =
+    !maximized &&
+    props.tools !== undefined &&
+    (host?.classList.contains("workspace-layer") ||
+      (canPin && ((props.tools === "empty" && openedBesidePicker) || !fits)));
+  const placement = useTools ? "tools" : fits ? "column" : "thread";
+  const back = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const previousPlacement = useRef(placement);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const current = document.activeElement;
+    previousFocus.current =
+      current instanceof HTMLElement && current !== document.body ? current : null;
+  }, [host]);
+  useLayoutEffect(() => {
+    if (!maximized && placement !== "column") back.current?.focus({ preventScroll: true });
+    // A resize can remove Back while it holds focus. Keep Escape available.
+    if (
+      !maximized &&
+      placement === "column" &&
+      previousPlacement.current !== placement &&
+      document.activeElement === document.body
+    )
+      closeButton.current?.focus({ preventScroll: true });
+    previousPlacement.current = placement;
+  }, [placement, maximized, host]);
+  function close() {
+    const target = previousFocus.current;
+    props.onClose();
+    // Let the thread (or the tool) become focusable again before restoring
+    // the exact control that had focus, including a draft opened by shortcut.
+    queueMicrotask(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+    });
+  }
+  const pending = panels?.pendingCount ?? (host?.dataset.waiting === "true" ? 1 : 0);
   useEffect(() => {
     if (card === null) return;
-    if (dockedInPane || maximized) {
+    if ((pinnedHere && placement === "column") || maximized) {
       setNativeSurfaceEnvironmentCard(undefined);
       signalNativeSurfaceLayoutChange();
       return () => {
@@ -110,7 +140,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       observer?.disconnect();
       setNativeSurfaceEnvironmentCard(undefined);
     };
-  }, [card, host, dockedInPane, maximized]);
+  }, [card, host, pinnedHere, placement, maximized]);
 
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const controls = (
@@ -137,7 +167,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         className="floating-environment__control text-muted-foreground"
         icon={X}
         label="Close Environment"
-        onClick={props.onClose}
+        ref={closeButton}
+        onClick={close}
       />
     </>
   );
@@ -145,7 +176,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     <section
       aria-label="Environment"
       className="floating-environment"
-      data-pinned={dockedInPane ? "true" : undefined}
+      data-pinned={pinnedHere ? "true" : undefined}
+      data-placement={placement}
       ref={setCard}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -153,9 +185,11 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         // still bubbles through React: its Escape is its own to handle.
         if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
         event.preventDefault();
-        props.onClose();
+        // Restoring a sheet can reinstall its document listener during this keydown.
+        event.stopPropagation();
+        close();
       }}
-      style={{ width: ENVIRONMENT_CARD_WIDTH }}
+      style={{ width: placement === "column" ? inspector : "100%" }}
     >
       <header className="floating-environment__controls">
         <h2 className="floating-environment__title">
@@ -164,8 +198,19 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         </h2>
         {controls}
       </header>
+      {placement === "column" ? null : (
+        <div className="floating-environment__return">
+          <OctantButton onClick={close} ref={back} size="sm" variant="ghost">
+            <ChevronLeft aria-hidden="true" size={16} />
+            {placement === "thread" ? "Back to thread" : "Back to tools"}
+          </OctantButton>
+          {placement === "thread" ? (
+            <span role="status">{pending > 0 ? `${String(pending)} pending` : null}</span>
+          ) : null}
+        </div>
+      )}
       <div className="floating-environment__body">{props.children}</div>
     </section>
   );
-  return host === null ? element : createPortal(element, host);
+  return host === null || useTools ? element : createPortal(element, host);
 }

@@ -174,9 +174,8 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       actions={
         // A dialog's order: the way out first, the answer that proceeds last at
         // the trailing edge, so the eye and the Tab key meet it in that order.
-        // Remembering is a further choice between them, so it is the quiet one;
-        // where the agent offers no one-call allow, keeping the answer for the
-        // session is the answer that proceeds.
+        // Only a one-call grant wears the primary fill, even where the
+        // runtime offers session access as the sole way to proceed.
         <>
           <AskAnswer
             disabled={busy}
@@ -196,26 +195,28 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
             </AskAnswer>
           )}
           {remember === undefined ? null : (
-            <AskAnswer disabled={busy} onClick={() => void run(remember)} tone="quiet">
+            <AskAnswer grantsAccess disabled={busy} onClick={() => void run(remember)} tone="quiet">
               Remember for this Project
             </AskAnswer>
           )}
           {allowForSession === undefined ? null : (
             <AskAnswer
+              grantsAccess
               disabled={busy}
               onClick={() => void run(allowForSession)}
-              tone={props.sessionOnly === true ? "proceed" : "quiet"}
+              tone="quiet"
             >
               Allow for this session
             </AskAnswer>
           )}
-          {allowForSession !== undefined && props.sessionOnly === true ? null : (
+          {props.sessionOnly === true ? null : (
             <AskAnswer
+              grantsAccess
               disabled={busy}
               onClick={() => void run(() => props.onAnswer("approved"))}
               tone="proceed"
             >
-              {remember === undefined && allowForSession === undefined ? "Approve" : "Allow once"}
+              Allow once
             </AskAnswer>
           )}
         </>
@@ -334,6 +335,7 @@ function LevelChangePrompt(props: {
             </AskAnswer>
           )}
           <AskAnswer
+            grantsAccess
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("approved"))}
             tone="proceed"

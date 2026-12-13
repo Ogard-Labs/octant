@@ -293,7 +293,7 @@ export interface AcpReportedUsageState {
    * it too and cannot be charged to one turn without counting it twice.
    */
   chargedStale?: boolean;
-  /** Context reported during the running turn; an earlier turn's is stale. */
+  /** Current occupancy, retained while idle for compaction and reset before the next turn. */
   context?: { readonly used: number; readonly size: number } | undefined;
 }
 
@@ -306,12 +306,19 @@ export function acpReportedUsageState(opened: "new" | "existing"): AcpReportedUs
   return opened === "new" ? { charged: { amount: 0 } } : {};
 }
 
-export function observeAcpUsageUpdate(
+export function observeAcpContext(
   state: AcpReportedUsageState,
   update: Readonly<Record<string, unknown>>,
 ): void {
   if (count(update.used) && count(update.size) && update.size > 0)
     state.context = { used: update.used, size: update.size };
+}
+
+export function observeAcpUsageUpdate(
+  state: AcpReportedUsageState,
+  update: Readonly<Record<string, unknown>>,
+): void {
+  observeAcpContext(state, update);
   const cost = record(update.cost);
   const amount = cost?.amount;
   const currency = cost?.currency;
@@ -362,7 +369,6 @@ export function finishAcpReportedTurn(
   // A cost arriving while the baseline is stale resets it, and exact
   // attribution resumes on the following turn.
   state.chargedStale = !unsettled;
-  state.context = undefined;
   const tokens = acpTurnUsage(receipt, withoutTotal);
   if (tokens === undefined) return;
   const costUsd =

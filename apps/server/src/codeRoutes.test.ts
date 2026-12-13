@@ -5045,8 +5045,8 @@ describe("Code project pull-request detail routes", () => {
 
 describe("Git history routes", () => {
   it("authenticates and strictly decodes provider file reads without client session authority", async () => {
-    const readProviderFileReview = vi.fn(async () => ({ status: "refused", reason: "no-session" }));
-    const route = routeFixture({ readProviderFileReview });
+    const providerFileReview = vi.fn(async () => ({ status: "refused", reason: "no-session" }));
+    const route = routeFixture({ providerFileReview });
     const input = { kind: "file", threadId, checkoutId, path: "sample.txt" };
     const post = (body: unknown) =>
       request("/api/code/provider-file-review", {
@@ -5065,11 +5065,53 @@ describe("Git history routes", () => {
       )?.status,
     ).toBe(401);
     expect((await route(post({ ...input, sessionId: "native-session" })))?.status).toBe(400);
-    expect(readProviderFileReview).not.toHaveBeenCalled();
+    expect(providerFileReview).not.toHaveBeenCalled();
     const answer = await route(post(input));
     expect(answer?.status).toBe(200);
     expect(await answer?.json()).toEqual({ status: "refused", reason: "no-session" });
-    expect(readProviderFileReview).toHaveBeenCalledWith(
+    expect(providerFileReview).toHaveBeenCalledWith(
+      windowId,
+      input,
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+  });
+  it("requires a human window to decide a provider edit and rejects missing revisions", async () => {
+    const providerFileReview = vi.fn(async () => ({ status: "applied" }));
+    const route = routeFixture({ providerFileReview });
+    const input = {
+      kind: "decide",
+      threadId,
+      checkoutId,
+      path: "sample.txt",
+      scopeId: "native-turn:1",
+      revision: digest,
+      decision: "approve",
+    };
+    const post = (body: unknown) =>
+      request("/api/code/provider-file-review", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await route(post({ ...input, revision: undefined })))?.status).toBe(400);
+    const remote = post(input);
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "00000000-0000-4000-8000-000000000912" as never,
+        credentialGeneration: 1,
+        origin: AGENT_ACCESS_ORIGIN,
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000914" as never,
+      }),
+      scopeId: windowId,
+    });
+    expect((await route(remote))?.status).toBe(403);
+    expect(providerFileReview).not.toHaveBeenCalled();
+    expect(await (await route(post(input)))?.json()).toEqual({ status: "applied" });
+    expect(providerFileReview).toHaveBeenCalledWith(
       windowId,
       input,
       expect.any(Function),
@@ -5079,7 +5121,7 @@ describe("Git history routes", () => {
   it("withholds provider file content after its window capability is revoked", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
-    const readProviderFileReview = vi.fn(async () => {
+    const providerFileReview = vi.fn(async () => {
       store.revoke(windowId);
       return {
         status: "ready",
@@ -5087,7 +5129,7 @@ describe("Git history routes", () => {
       };
     });
     const route = routeFixture(
-      { readProviderFileReview },
+      { providerFileReview },
       undefined,
       undefined,
       [],

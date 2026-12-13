@@ -2027,7 +2027,7 @@ describe("CodeThreadWorkspace", () => {
         .getByText("Waiting for approval · Plan mode cannot approve tools.")
         .closest('[role="status"]'),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -3604,13 +3604,16 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Allow once" }));
     expect(answerProviderRequest).toHaveBeenCalledWith({
       kind: "approval",
       approvalId: "30000000-0000-4000-8000-000000000003",
       decision: "approved",
     });
 
+    const next = await screen.findByRole("button", { name: "Next request" }, { timeout: 5_000 });
+    expect(screen.queryByRole("radio", { name: /npm/ })).toBeNull();
+    await user.click(next);
     await user.click(await screen.findByRole("radio", { name: /npm/ }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(answerProviderRequest).toHaveBeenCalledWith({
@@ -3983,7 +3986,7 @@ describe("CodeThreadWorkspace", () => {
     );
     const card = screen.getByRole("group", { name: "Provider approval" });
     expect(card).toHaveTextContent("Let this thread use Henrik's iPhone?");
-    expect(within(card).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Allow once" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Deny" })).toBeInTheDocument();
     expect(card).not.toHaveTextContent(/on the computer/);
   });
@@ -4005,7 +4008,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     const card = screen.getByRole("group", { name: "Provider approval" });
-    expect(within(card).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Allow once" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Deny" })).toBeInTheDocument();
   });
 

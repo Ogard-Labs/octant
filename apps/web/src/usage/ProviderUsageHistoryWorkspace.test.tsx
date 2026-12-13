@@ -312,6 +312,7 @@ describe("Local provider usage history", () => {
 
   for (const [providerKey, name] of [
     ["pi", "Pi"],
+    ["oh-my-pi", "Oh My Pi"],
     ["opencode", "OpenCode"],
   ] as const) {
     it(`names ${name} in Spending`, async () => {

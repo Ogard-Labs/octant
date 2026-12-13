@@ -169,14 +169,19 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
 
   const run = useCallback(
     async (planned: ProviderToolingPlan) => {
+      const token = ++planRequest.current;
       setStep({ kind: "running", plan: planned });
       try {
         const result = await client.apply({ planId: planned.planId, digest: planned.digest });
+        if (token !== planRequest.current) return;
         if (result.status === "applied") {
           setStep({
             kind: "done",
             ok: true,
-            message: "Done. The provider reported:",
+            message:
+              planned.commandKind === "mcp-login"
+                ? "Sign-in complete."
+                : "Done. The provider reported:",
             output: result.output,
           });
           void refresh();
@@ -187,6 +192,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
           setStep({ kind: "done", ok: false, message: result.message, output: "" });
         }
       } catch {
+        if (token !== planRequest.current) return;
         setStep({
           kind: "done",
           ok: false,
@@ -293,7 +299,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
         busy={busy}
         loaded={loaded}
         onRefresh={() => void refresh()}
-        onRemove={(request) => void plan(request)}
+        onReviewCommand={(request) => void plan(request)}
         product={product}
       />
 
@@ -307,7 +313,12 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
 
       <SettingsSection
         description={`Each form builds one ${product} command. You review it before it runs.`}
-        title="Add to this account"
+        title={
+          (step.kind === "confirm" || step.kind === "running") &&
+          step.plan.commandKind === "mcp-login"
+            ? "Sign in to MCP"
+            : "Add to this account"
+        }
       >
         {step.kind === "confirm" || step.kind === "running" ? (
           <ConfirmCommand
@@ -404,7 +415,7 @@ function ConfiguredSection(props: {
   readonly product: string;
   readonly busy: boolean;
   readonly onRefresh: () => void;
-  readonly onRemove: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
 }) {
   const { loaded } = props;
   return (
@@ -432,7 +443,7 @@ function ConfiguredSection(props: {
           <SectionList
             busy={props.busy}
             key={section.kind}
-            onRemove={props.onRemove}
+            onReviewCommand={props.onReviewCommand}
             product={props.product}
             section={section}
           />
@@ -446,7 +457,7 @@ function SectionList(props: {
   readonly section: ProviderToolingSection;
   readonly product: string;
   readonly busy: boolean;
-  readonly onRemove: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
 }) {
   const { section } = props;
   return (
@@ -482,7 +493,7 @@ function SectionList(props: {
             entry={entry}
             key={`${entry.name}-${entry.marketplace ?? ""}-${index}`}
             kind={section.kind}
-            onRemove={props.onRemove}
+            onReviewCommand={props.onReviewCommand}
           />
         ))
       )}
@@ -494,12 +505,13 @@ function EntryRow(props: {
   readonly entry: ProviderToolingEntry;
   readonly kind: ProviderToolingSectionKind;
   readonly busy: boolean;
-  readonly onRemove: (request: ProviderToolingRequest) => void;
+  readonly onReviewCommand: (request: ProviderToolingRequest) => void;
 }) {
   const { entry } = props;
   const detail = [
     entry.marketplace === undefined ? undefined : `From ${entry.marketplace}`,
     entry.detail,
+    entry.oauth === "signed-in" ? "Signed in" : undefined,
     entry.scope === undefined ? undefined : `Scope: ${entry.scope}`,
     entry.enabled === false ? "Switched off" : undefined,
   ]
@@ -522,10 +534,21 @@ function EntryRow(props: {
       scope="host"
       settingId={`provider-tooling-${props.kind}`}
     >
+      {props.kind === "mcp-servers" && entry.oauth === "signed-out" && entry.enabled !== false ? (
+        <OctantButton
+          aria-label={`Sign in to ${entry.name}`}
+          disabled={props.busy}
+          onClick={() => props.onReviewCommand({ kind: "mcp-login", name: entry.name })}
+          size="sm"
+          type="button"
+        >
+          Sign in
+        </OctantButton>
+      ) : null}
       <OctantButton
         aria-label={`Remove ${entry.name}`}
         disabled={props.busy}
-        onClick={() => props.onRemove(request)}
+        onClick={() => props.onReviewCommand(request)}
         size="sm"
         type="button"
         variant="secondary"
@@ -560,8 +583,18 @@ function ConfirmCommand(props: {
   readonly onCancel: () => void;
 }) {
   const { plan } = props;
+  const review = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (plan.commandKind === "mcp-login") review.current?.focus();
+  }, [plan]);
   return (
-    <div aria-label="Review the command" className="endpoint-flow__form" role="group">
+    <div
+      ref={review}
+      tabIndex={-1}
+      aria-label="Review the command"
+      className="endpoint-flow__form"
+      role="group"
+    >
       <p className="endpoint-flow__detail">{plan.summary}</p>
       <div className="extensions-settings__instruction-review">
         <pre aria-label="The command" className="provider-tooling__command">
@@ -593,7 +626,13 @@ function ConfirmCommand(props: {
           Cancel
         </OctantButton>
         <OctantButton disabled={props.running} onClick={props.onRun} size="sm" type="button">
-          {props.running ? "Running…" : "Run this command"}
+          {plan.commandKind === "mcp-login"
+            ? props.running
+              ? "Waiting for browser…"
+              : "Continue in browser"
+            : props.running
+              ? "Running…"
+              : "Run this command"}
         </OctantButton>
       </div>
     </div>

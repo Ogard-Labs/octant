@@ -6,6 +6,7 @@ import {
   MAX_PROVIDER_MENTIONS,
   ProviderExecutionPolicy,
   ProviderInstanceId,
+  ProviderModel,
   ProviderMention,
 } from "./providers";
 
@@ -66,6 +67,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
      * them (`nativeSetup.skills === true`).
      */
     kind: Schema.Literal("mentions"),
+    modelsFor: Schema.optional(ProviderInstanceId),
     threadId: ThreadNativeSetupThreadId,
     mode: Schema.Literals(["work", "code"]),
   }),
@@ -75,6 +77,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
      * using the Project's root folder and the selected provider.
      */
     kind: Schema.Literal("draft-mentions"),
+    modelsFor: Schema.optional(ProviderInstanceId),
     projectId: ProjectId,
     mode: Schema.Literals(["work", "code"]),
     providerInstanceId: ProviderInstanceId,
@@ -139,6 +142,7 @@ export const decodeThreadProjectCodeResult = Schema.decodeUnknownSync(
 );
 
 export const ThreadProviderMentionsResult = Schema.Struct({
+  models: Schema.optional(Schema.Array(ProviderModel)),
   mentions: Schema.Array(ProviderMention).check(Schema.isMaxLength(MAX_PROVIDER_MENTIONS)),
 });
 export type ThreadProviderMentionsResult = typeof ThreadProviderMentionsResult.Type;

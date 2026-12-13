@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import { DEFAULT_THREAD_TOOL_STEPS_PER_TURN, MAX_PROVIDER_ATTACHMENTS } from "@octant/contracts";
@@ -109,6 +110,7 @@ export type WorkTurnRuntimeOutcome =
       readonly kind: "completed";
       readonly response: string;
       readonly outputLimited?: true;
+      readonly nativeNextMessages?: readonly string[] | undefined;
     }
   | { readonly kind: "cancelled" }
   | { readonly kind: "waiting"; readonly failure: WorkTurnFailure }
@@ -155,6 +157,7 @@ export interface WorkTurnRuntimePort {
     readonly nativeArtifacts?: boolean;
     /** What the session may load of the provider's own setup; absent keeps it all off. */
     readonly nativeSetup?: ProviderNativeSetup;
+    readonly prediction?: NativePromptPrediction | undefined;
     /** The host's schedule for this thread's wake-ups; absent offers the runtime none. */
     readonly wakeups?: ProviderWakeupSchedule;
     /**
@@ -396,7 +399,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     // includes starting the provider's session.
     let timing = startTurnMetrics(startedAt);
     input.liveTurn?.begin(startedAt);
-    let outcome: WorkTurnRuntimeOutcome;
+    let outcome: WorkTurnRuntimeOutcome | undefined;
     try {
       outcome = await this.#runTurn(input, {
         observe: (event) => {
@@ -409,7 +412,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       });
     } finally {
       this.#forceStops.delete(String(input.command.requestId));
-      input.liveTurn?.end();
+      input.liveTurn?.end(outcome?.kind === "completed" ? "completed" : "stopped");
     }
     try {
       input.onTurnEnded?.(
@@ -659,6 +662,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
               fullAccessSandbox: startFullAccessSandbox,
               sandboxPolicy: sandboxPolicy !== undefined,
             },
+            input.runtimeTurn,
           );
       if (input.runtimeTurn === true && connection.attachRuntimeTurn === undefined) {
         return yield* Effect.fail<ProviderFailure>({
@@ -696,6 +700,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         tools: input.appManagedTools?.definitions ?? [],
         ...(input.nativeArtifacts === true ? { nativeArtifacts: true } : {}),
         ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
+        ...(input.prediction === undefined ? {} : { nativePromptPrediction: true as const }),
         ...(input.wakeups === undefined ? {} : { wakeups: input.wakeups }),
         // The agent's own asks to plan first or to leave Plan reach the person
         // as level-change requests, which the Work request service carries out.
@@ -1283,7 +1288,14 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         };
       }
       reachedTerminalEvent = terminal !== undefined;
-      return outcomeFromEvents(terminal, response);
+      const outcome = outcomeFromEvents(terminal, response);
+      const prediction = input.prediction;
+      if (outcome.kind !== "completed" || outcome.outputLimited || prediction === undefined)
+        return outcome;
+      const nativeNextMessages = yield* Effect.promise(() =>
+        prediction.read(connection, input.providerSessionId),
+      );
+      return { ...outcome, nativeNextMessages };
     });
   }
 }

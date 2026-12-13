@@ -48,7 +48,7 @@ import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { parseUnifiedDiff, diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
 import { inferDiffLanguage } from "./inferDiffLanguage";
-import { UnifiedDiffList } from "./UnifiedDiffList";
+import { DiffPath, UnifiedDiffList } from "./UnifiedDiffList";
 import { CodeSelectedHunks } from "./CodeSelectedHunks";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -96,7 +96,11 @@ export interface CodeDiffPaneProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly client: Pick<
     CodeClient,
-    "operationContent" | "executeOperation" | "readProviderFileReview" | "readLineAttribution"
+    | "operationContent"
+    | "executeOperation"
+    | "readProviderFileReview"
+    | "decideProviderFileReview"
+    | "readLineAttribution"
   >;
   readonly createGitOperationId?: () => CodeGitOperationId;
   readonly createOperationId?: () => CodeOperationId;
@@ -761,6 +765,12 @@ function AvailableDiff(
         <CodeProviderFileReview
           key={`${viewKey}:${providerFile.path}`}
           read={providerRead}
+          {...(policy === undefined ||
+          policy === "plan" ||
+          props.client.decideProviderFileReview === undefined
+            ? {}
+            : { decide: props.client.decideProviderFileReview })}
+          {...(props.onRefresh === undefined ? {} : { onRevert: props.onRefresh })}
           threadId={props.diff.threadId}
           checkoutId={props.diff.checkoutId}
           path={providerFile.path}
@@ -879,7 +889,9 @@ function AvailableDiff(
 
           <div className="code-diff-pane__detail">
             <div className="code-diff-pane__detail-header">
-              <h2>{selected.path}</h2>
+              <h2 title={selected.path} aria-label={selected.path}>
+                <DiffPath path={selected.path} />
+              </h2>
               {attribution.control(selected)}
               {props.diff.state === "available" &&
               providerReadsAvailable &&
@@ -990,7 +1002,6 @@ function ChangedFiles(props: {
     <nav aria-label="Changed files" className="code-diff-pane__files">
       <ul>
         {props.files.map((file) => {
-          const slash = file.path.lastIndexOf("/");
           return (
             <li key={file.id}>
               <OctantButton
@@ -1009,21 +1020,7 @@ function ChangedFiles(props: {
                   {CHANGE_LETTERS[file.change]}
                 </span>
                 <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
-                <span className="code-diff-pane__file-path">
-                  {/* The name stays whole and the folder gives way, cut from
-                      its start: cutting the whole path drew "…hreadComposer.tsx".
-                      The folder is one left-to-right run inside the box that
-                      cuts it, or the box's direction moved a leading dot to
-                      the far end (".config/" drew as "config/."). */}
-                  {slash < 0 ? null : (
-                    <span className="code-diff-pane__file-folder">
-                      <bdi className="code-diff-pane__file-run">
-                        {file.path.slice(0, slash + 1)}
-                      </bdi>
-                    </span>
-                  )}
-                  <span className="code-diff-pane__file-name">{file.path.slice(slash + 1)}</span>
-                </span>
+                <DiffPath path={file.path} />
                 {file.binary ? null : (
                   <span className="code-diff-pane__file-counts">
                     {file.additions === 0 ? null : (

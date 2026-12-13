@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { Check, CircleDashed } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -5,6 +7,8 @@ import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHand
 
 export interface FirstRunReadinessStepProps {
   readonly handoff: FirstRunHandoff;
+  readonly children: ReactNode;
+  readonly resumeComputerUse: boolean;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
   /**
    * The one first-run question about updates. Absent in a window that updates
@@ -27,7 +31,7 @@ const MODE_COPY: Record<FirstRunHandoff["mode"], string> = {
 const FACT_TARGET: Record<FirstRunHandoff["facts"][number]["id"], FirstRunHandoffSetupTarget> = {
   provider: "providers",
   project: "project",
-  model: "model",
+  model: "providers",
 };
 
 const FACT_NOUN: Record<FirstRunHandoff["facts"][number]["id"], string> = {
@@ -62,8 +66,9 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        Review the provider, Project and model for your first {MODE_COPY[props.handoff.mode]}{" "}
-        thread.
+        {props.handoff.ready
+          ? `Start with a ${MODE_COPY[props.handoff.mode]} draft. Nothing is sent until you press Send.`
+          : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 
       <section aria-label={heading} className="settings-card-section settings-card-section--open">
@@ -116,9 +121,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
             <li className="setrow first-run__provider">
               <span className="setrow-label">May Octant check for updates?</span>
               <p className="setrow-hint">
-                A check sends only this version, platform and architecture. An update installs only
-                when you ask, on a relaunch you start. Setup does not ask again; the answer stays in
-                Settings under Automatic update checks.
+                Checks send only the version, platform and architecture. You choose when to install
+                and relaunch. Change automatic checks in Settings.
               </p>
               <div className="setrow-control">
                 <OctantSwitch
@@ -132,15 +136,16 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </section>
       )}
 
-      <p className="first-run__caveat" role="note">
-        {FIRST_RUN_MEMORY_NOTICE}
-      </p>
-
-      {props.handoff.ready ? null : (
+      <OctantCollapsible
+        className="first-run__optional"
+        open={props.resumeComputerUse}
+        summary={props.children === null ? "Memory" : "Memory and optional capabilities"}
+      >
         <p className="first-run__caveat" role="note">
-          Skipping setup keeps your choices without starting a thread.
+          {FIRST_RUN_MEMORY_NOTICE}
         </p>
-      )}
+        {props.children}
+      </OctantCollapsible>
     </div>
   );
 }

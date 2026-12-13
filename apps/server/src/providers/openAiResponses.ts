@@ -114,6 +114,7 @@ export interface ProtocolUsage {
 }
 
 export interface ResponsesTurnInput {
+  readonly maxOutputTokens?: number;
   readonly endpoint: OpenAiCompatibleEndpoint;
   readonly modelId: string;
   readonly history: readonly ProtocolHistoryMessage[];
@@ -312,6 +313,7 @@ async function runResponsesTurn(
     ],
     stream: true,
     store: false,
+    ...(input.maxOutputTokens === undefined ? {} : { max_output_tokens: input.maxOutputTokens }),
     // The plan preview does not accept prompt_cache_key; the profile omits it.
     ...(input.profile === "chatgpt-plan" || input.promptCacheKey === undefined
       ? {}

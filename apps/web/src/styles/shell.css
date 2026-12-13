@@ -21,7 +21,7 @@
   grid-template-columns: calc(
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width)
     ) minmax(0, 1fr);
-  grid-template-rows: 34px minmax(0, 1fr);
+  grid-template-rows: var(--oct-window-row-h) minmax(0, 1fr);
   overflow: hidden;
   position: relative;
   /* The window is one ground with one sheet on it. The ground is painted here,
@@ -34,24 +34,6 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-}
-
-/* The rail, reading pane and tools share one neutral. Keep the hue of the
-   selected theme and separate columns with their hairlines. */
-:root {
-  --octant-workspace-base: color-mix(
-    in srgb,
-    var(--octant-workspace) 94%,
-    var(--oct-workspace-tint)
-  );
-}
-
-:root[data-octant-theme-mode="light"] {
-  --octant-workspace-base: color-mix(
-    in srgb,
-    var(--octant-workspace) 97.5%,
-    var(--octant-text-strong)
-  );
 }
 
 :root[data-octant-increased-contrast="true"] {
@@ -397,10 +379,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    Archive), which take z-index 5 from a positioned parent that is not a stacking
    context. Pointer clicks on the dock and bottom-panel toggles then landed on
    the reader, so the one documented way back out of a reader was keyboard-only.
-   The box is the headers' own, the inset down and one header tall, so its
-   controls centre on AppKit's default hiddenInset lights; a further downward
-   shift was once compensating for a custom trafficLightPosition that enlarged
-   the native overlay and ate the whole row. */
+   Match the pane headers without moving native controls. */
 .shell-frame > .window-chrome {
   position: relative;
   top: var(--octant-panel-gap-top, 0px);
@@ -652,9 +631,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --sidebar-rail-fill: var(--oct-wash-pressed);
 }
 
-/* A face whose menu is open or that names the current place lifts to strong
-   ink with the borderless selected wash shared across the sidebar. */
-.sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face,
+/* An open panel can coexist with the current destination. Only that
+   destination gets the selected face and solid glyph. */
+.sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face {
+  --sidebar-rail-fill: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
 .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
@@ -2094,6 +2077,33 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
+.sidebar-navigation__thread-title:has(> .middle-truncated-text__tail) {
+  display: inline-flex;
+  white-space: pre;
+}
+
+.sidebar-navigation__thread-title > .middle-truncated-text__tail {
+  text-overflow: clip;
+}
+
+/* The metadata already has one line. Reserve the measured word and mark
+   before its wrapping chips, leaving the age in its original trailing slot. */
+.sidebar-navigation__thread-copy[data-status-below] {
+  position: relative;
+}
+
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-word {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  line-height: var(--thread-line-context);
+}
+
+.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-context {
+  padding-inline-start: calc(var(--thread-state-width) + var(--oct-space-2));
+  min-block-size: var(--thread-line-context);
+}
+
 /* Idle thread titles stay in the crisp reading ink so the list remains
    scannable; the selected thread lifts to strong ink at medium weight. */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
@@ -2359,7 +2369,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   :is(
     .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
       :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-    .sidebar-navigation__thread-copy[data-custom-layout="true"]
+    .sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-time,
+    .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
       .sidebar-navigation__thread-main
       > :is(
         .sidebar-navigation__thread-when,
@@ -2465,7 +2476,11 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   }
 
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
+    :is(
+      .sidebar-navigation__thread-when,
+      .sidebar-navigation__thread-state,
+      .sidebar-navigation__thread-state-time
+    ) {
     opacity: 1;
   }
 

@@ -1,3 +1,4 @@
+import { modelPickerGroups } from "../visualCheck/fixtures";
 import {
   decodeProjectId,
   type ProjectAvailability,
@@ -84,6 +85,21 @@ const codeTabs: ReadonlyArray<
 
 afterEach(resetBrowserCardActivityForTests);
 
+const codeProject = (lifecycle: "active" | "archived"): ProjectSummary =>
+  ({
+    id: ids.project,
+    type: "code",
+    name: "Octant",
+    lifecycle,
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: "2026-07-21T00:00:00.000Z",
+    updatedAt: "2026-07-21T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/example/code/octant" },
+    codeAccessPersistence: "current-session",
+  }) as never;
+
 describe("WorkspaceView welcome", () => {
   const welcome = {
     id: ids.tab,
@@ -91,21 +107,6 @@ describe("WorkspaceView welcome", () => {
     mode: "code",
     title: "Welcome to Code",
   } as WorkspaceTab;
-  const codeProject = (lifecycle: "active" | "archived"): ProjectSummary =>
-    ({
-      id: ids.project,
-      type: "code",
-      name: "Octant",
-      lifecycle,
-      pinned: false,
-      rank: "0/1",
-      version: 1,
-      createdAt: "2026-07-21T00:00:00.000Z",
-      updatedAt: "2026-07-21T00:00:00.000Z",
-      binding: { canonicalRoot: "/Users/example/code/octant" },
-      codeAccessPersistence: "current-session",
-    }) as never;
-
   it("opens an approved coordinator proposal's thread before the ordinary navigation list has refreshed", async () => {
     const project = codeProject("active");
     const props = propsFor({
@@ -463,9 +464,8 @@ describe("WorkspaceView welcome", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "What should we build in Octant?" }),
-    ).toBeVisible();
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(screen.getAllByText("Octant").length).toBeGreaterThan(0);
     expect(screen.queryByRole("region", { name: "Code welcome" })).not.toBeInTheDocument();
   });
@@ -553,6 +553,9 @@ describe("WorkspaceView New thread", () => {
           mode: "code",
           title: "New Code thread",
         } as WorkspaceTab)}
+        draftProjectSelection={{ code: decodeProjectId(ids.project) }}
+        draftProviderGroups={modelPickerGroups()}
+        projects={[codeProject("active")]}
       />,
     );
     const prompts = await screen.findByRole("group", { name: "Suggested prompts" });
@@ -2052,7 +2055,7 @@ describe("WorkspaceView agent approval card", () => {
       { timeout: 5_000 },
     );
     expectAskAboveComposer(card);
-    await userEvent.click(within(card).getByRole("button", { name: "Allow" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
       expect((client as { decideApproval: unknown }).decideApproval).toHaveBeenCalledWith(
         codeIds.thread,

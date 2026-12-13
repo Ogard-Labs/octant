@@ -1,3 +1,4 @@
+import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import {
   ActorId,
   CorrelationId,
@@ -237,6 +238,7 @@ export interface WorkThreadServiceDependencies {
   readonly isMarked?: (threadId: WorkThreadId) => boolean;
   readonly probeProvider?: (
     providerInstanceId: WorkThread["providerInstanceId"],
+    selection?: ProjectModelSelection,
   ) => Promise<ProviderProbeResult>;
   /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
@@ -1229,6 +1231,18 @@ export class WorkThreadService {
           command.modelId,
           project,
           command.modelOptionValues,
+          {
+            windowId: authenticatedWindowId,
+            modelId: command.modelId,
+            strict: command.strict,
+            request: {
+              kind: "draft-mentions",
+              mode: "work",
+              projectId: project.id,
+              providerInstanceId: command.providerInstanceId,
+              modelsFor: command.providerInstanceId,
+            },
+          },
         );
         const latestBinding = project.bindingHistory.at(-1);
         if (
@@ -1894,6 +1908,16 @@ export class WorkThreadService {
           command.modelId,
           project,
           command.modelOptionValues,
+          {
+            windowId: authenticatedWindowId,
+            modelId: command.modelId,
+            request: {
+              kind: "mentions",
+              mode: "work",
+              threadId: String(current.id),
+              modelsFor: command.providerInstanceId,
+            },
+          },
         );
       } else if (command.kind === "change-work-thread-working-directory") {
         if (
@@ -2427,6 +2451,7 @@ export class WorkThreadService {
      */
     project: Project | undefined,
     modelOptionValues?: ProviderModelOptionValues,
+    selection?: ProjectModelSelection,
   ): Promise<void> {
     const provider = this.#persistence.readProviderInstance(providerInstanceId);
     if (provider === undefined || !provider.enabled) {
@@ -2465,7 +2490,7 @@ export class WorkThreadService {
     await this.#verifyModelToolsOnFirstUse?.(providerInstanceId, modelId).catch(() => undefined);
     let probe: ProviderProbeResult;
     try {
-      probe = await this.#probeProvider(providerInstanceId);
+      probe = await this.#probeProvider(providerInstanceId, selection);
     } catch {
       throw this.#failure("unavailable", "Selected Work provider is unavailable.");
     }

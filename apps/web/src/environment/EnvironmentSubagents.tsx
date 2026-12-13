@@ -2,7 +2,7 @@ import "../styles/environment-details.css";
 import { useContext, useMemo, useState } from "react";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import { Bot, Ellipsis } from "../ui/icons";
+import { Bot, ChevronRight, Ellipsis } from "../ui/icons";
 import { useChildRunStatus, type ChildRunStatusController } from "../agents/useChildRunStatus";
 import { subagentNeedsReview } from "../agents/buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentStatusWord } from "../agents/subagentStatus";
@@ -19,7 +19,7 @@ import { ThreadSubagentsContext } from "../agents/threadSubagents";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { EnvironmentRow } from "./EnvironmentGroup";
+import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 
 /** Previous agents shown before "Show N more" reveals the next batch. */
 const INITIAL_PREVIOUS_ROWS = 3;
@@ -72,7 +72,16 @@ function EnvironmentSubagentsBody(
       }),
     [controller.entries, controller.observations, providers],
   );
-  const running = useMemo(() => rows.filter(isActiveSubagentRow), [rows]);
+  const running = useMemo(
+    () =>
+      rows
+        .filter(isActiveSubagentRow)
+        .sort(
+          (a, b) =>
+            Number(b.lifecycleStatus === "waiting") - Number(a.lifecycleStatus === "waiting"),
+        ),
+    [rows],
+  );
   const previous = useMemo(() => rows.filter((row) => !isActiveSubagentRow(row)), [rows]);
   const [previousLimit, setPreviousLimit] = useState(INITIAL_PREVIOUS_ROWS);
   const visiblePrevious = previous.slice(0, previousLimit);
@@ -149,8 +158,11 @@ function EnvironmentSubagentsBody(
         </ul>
       )}
       {previous.length === 0 ? null : (
-        <div className="environment-subagents__previous">
-          <p className="environment-subagents__subheading">Previous agents</p>
+        <EnvironmentGroup
+          icon={ChevronRight}
+          title="Previous agents"
+          summary={String(previous.length)}
+        >
           <ul aria-label="Previous agents" className="environment-subagents__list">
             {visiblePrevious.map((row) => (
               <AgentRow
@@ -173,7 +185,7 @@ function EnvironmentSubagentsBody(
               {`Show ${String(remainingPrevious)} more`}
             </OctantButton>
           ) : null}
-        </div>
+        </EnvironmentGroup>
       )}
     </div>
   );
@@ -194,7 +206,7 @@ function AgentRow(props: {
   const needsReview = row.kind === "octant-started" && subagentNeedsReview(row.entry);
   const word = needsReview ? "To review" : subagentStatusWord(row.lifecycleStatus);
   const elapsed = subagentRunTime(row, props.now);
-  const trailing = elapsed === "" ? word : elapsed;
+  const state = elapsed === "" || row.lifecycleStatus !== "running" ? word : undefined;
   const content = (
     <>
       {reported && row.driverKind !== undefined ? (
@@ -208,10 +220,14 @@ function AgentRow(props: {
         <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
       )}
       <span className="environment-subagents__task">{row.task}</span>
-      <span className="environment-subagents__state">{trailing}</span>
+      <span className="environment-subagents__state">
+        {state}
+        {state !== undefined && elapsed !== "" ? " · " : ""}
+        {elapsed}
+      </span>
     </>
   );
-  const title = [row.task, ...ranOn].join(" · ");
+  const title = [row.task, ...ranOn, word].join(" · ");
   const name = `${row.task}. ${[...ranOn, elapsed === "" ? word : `${word}, ${elapsed}`].join(", ")}`;
   const menuItems = [
     ...(props.onOpen === undefined ? [] : [{ value: "open", label: "Open in Agents" }]),
@@ -223,7 +239,7 @@ function AgentRow(props: {
   return (
     <li className="environment-subagent-item">
       {props.onOpen === undefined ? (
-        <span className="environment-subagent" title={title}>
+        <span aria-label={name} className="environment-subagent" role="group" title={title}>
           {content}
         </span>
       ) : (
@@ -271,6 +287,7 @@ export function subagentSummary(
   if (entries.length === 0) return "None";
   return summarizeStatuses(
     entries.map((entry) => ({
+      waiting: entry.lifecycleStatus === "waiting",
       active: isActiveSubagentRow({ lifecycleStatus: entry.lifecycleStatus } as SubagentRow),
       needsReview: subagentNeedsReview(entry as Parameters<typeof subagentNeedsReview>[0]),
     })),
@@ -281,6 +298,7 @@ function subagentRowsSummary(rows: ReadonlyArray<SubagentRow>): string {
   if (rows.length === 0) return "None";
   return summarizeStatuses(
     rows.map((row) => ({
+      waiting: row.lifecycleStatus === "waiting",
       active: isActiveSubagentRow(row),
       needsReview: row.kind === "octant-started" && subagentNeedsReview(row.entry),
     })),
@@ -288,17 +306,24 @@ function subagentRowsSummary(rows: ReadonlyArray<SubagentRow>): string {
 }
 
 function summarizeStatuses(
-  items: ReadonlyArray<{ readonly active: boolean; readonly needsReview: boolean }>,
+  items: ReadonlyArray<{
+    readonly waiting: boolean;
+    readonly active: boolean;
+    readonly needsReview: boolean;
+  }>,
 ): string {
+  let waiting = 0;
   let working = 0;
   let toReview = 0;
   let done = 0;
   for (const item of items) {
-    if (item.active) working += 1;
+    if (item.waiting) waiting += 1;
+    else if (item.active) working += 1;
     else if (item.needsReview) toReview += 1;
     else done += 1;
   }
   const parts: string[] = [];
+  if (waiting > 0) parts.push(`${String(waiting)} waiting`);
   if (working > 0) parts.push(`${String(working)} working`);
   if (toReview > 0) parts.push(`${String(toReview)} to review`);
   if (done > 0) parts.push(`${String(done)} done`);

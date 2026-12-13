@@ -153,6 +153,7 @@
     "./theme-client": "./src/themeClient.ts",
     "./thread-folder-client": "./src/threadFolderClient.ts",
     "./usage-client": "./src/usageClient.ts",
+    "./usage-dashboard-client": "./src/usageDashboardClient.ts",
     "./expo-secure-device-key-store": "./src/expoSecureDeviceKeyStore.ts",
     "./mobile-inbox-client": "./src/mobileInboxClient.ts",
     "./mobile-todo-client": "./src/mobileTodoClient.ts",

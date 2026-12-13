@@ -4524,7 +4524,11 @@ describe("CodeService commands", () => {
         message: "Selected Code provider is not ready.",
       }),
     );
-    expect(probeProvider).toHaveBeenCalledWith(ids.provider);
+    expect(probeProvider).toHaveBeenCalledWith(ids.provider, {
+      modelId: "model-b",
+      windowId: ids.window,
+      request: { kind: "mentions", mode: "code", modelsFor: ids.provider, threadId: ids.thread },
+    });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(fixture.persistence.readCodeThread(ids.thread)).toEqual(current);
   });

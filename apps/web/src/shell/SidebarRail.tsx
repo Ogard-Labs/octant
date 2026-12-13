@@ -190,7 +190,9 @@ export function SidebarRail(props: SidebarRailProps) {
             return Icon === undefined ? null : (
               <RailButton
                 active={destination.active}
-                {...(destination.count === undefined ? {} : { badge: destination.count })}
+                {...(destination.id === "inbox" && destination.count !== undefined
+                  ? { badge: destination.count }
+                  : {})}
                 icon={Icon}
                 key={destination.id}
                 label={
@@ -239,7 +241,7 @@ export function SidebarRail(props: SidebarRailProps) {
           {props.navigator === undefined ? null : (
             <>
               <RailButton
-                active={props.navigator.open}
+                expanded={props.navigator.open}
                 badge={props.navigator.activity.asks}
                 icon={Compass}
                 item="navigator"
@@ -343,13 +345,10 @@ function RailButton(props: {
       >
         <span aria-hidden="true" className="sidebar-rail__face">
           {/* Rail glyphs are the family's 24px drawings, shown 1:1 in the
-              36px face: Regular at rest, Filled for the current or open
+              36px face: Regular at rest, Filled for the current
               destination, so the place you are on reads as a solid shape. */}
           {Icon === undefined ? null : (
-            <Icon
-              size={24}
-              weight={props.active === true || props.expanded === true ? "fill" : "regular"}
-            />
+            <Icon size={24} weight={props.active === true ? "fill" : "regular"} />
           )}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (

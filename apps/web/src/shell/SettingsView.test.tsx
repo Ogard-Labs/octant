@@ -1006,6 +1006,33 @@ describe("SettingsView", () => {
     await waitFor(() => expect(discoveryController.scan).toHaveBeenCalledTimes(1));
   });
 
+  it("keeps Chrome and both cache rules off until the person picks them", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings({
+      providerController: providerControllerFixture(),
+      discoveryController: discoveryControllerFixture(),
+      initialDeepLink: { section: "providers" },
+    });
+    const chrome = await screen.findByRole("switch", { name: "Claude in Chrome" });
+    expect(chrome).not.toBeChecked();
+    await user.click(chrome);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeChrome: true });
+    const picker = screen.getByRole("combobox", { name: "Compact Claude threads" });
+    expect(picker).toHaveTextContent("Off");
+    for (const [name, expiry, schedule] of [
+      ["Before cache expiry", true, false],
+      ["Between scheduled runs", false, true],
+      ["Both", true, true],
+    ] as const) {
+      await user.click(picker);
+      await user.click(await screen.findByRole("option", { name }));
+      expect(props.onSettingsChange).toHaveBeenCalledWith({
+        claudeCacheCompaction: expiry,
+        claudeScheduleCompaction: schedule,
+      });
+    }
+  });
+
   it("cuts a silent turn off after 30 minutes by default and saves the limit or Off the person picks", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({

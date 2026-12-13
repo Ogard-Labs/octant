@@ -1607,7 +1607,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("lists Status as one run of rows with no headings unless they are turned on: waiting rows first, working rows at the foot", () => {
+  it("keeps a counted Working group reachable from the flat Status list by keyboard", () => {
     window.localStorage.clear();
     const threads = [
       {
@@ -1655,7 +1655,7 @@ describe("ProjectSidebarSection activity view", () => {
 
     try {
       const { container, rerender } = render(section());
-      for (const heading of ["Needs you", "Idle", "Working"]) {
+      for (const heading of ["Needs you", "Idle"]) {
         expect(screen.queryByRole("heading", { name: new RegExp(`^${heading}`) })).toBeNull();
       }
       const order = [...container.querySelectorAll("[data-thread-id]")].map((row) =>
@@ -1667,6 +1667,18 @@ describe("ProjectSidebarSection activity view", () => {
         "thread-idle-old",
         "thread-working",
       ]);
+      const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
+      const working = screen.getByRole("button", { name: /^Working 1/ });
+      const active = screen.getByRole("button", { name: /Update AuroraDocs logos/ });
+      lastIdle.focus();
+      fireEvent.keyDown(lastIdle, { key: "ArrowDown" });
+      expect(working).toHaveFocus();
+      fireEvent.keyDown(working, { key: "ArrowDown" });
+      expect(active).toHaveFocus();
+      fireEvent.keyDown(active, { key: "ArrowUp" });
+      expect(working).toHaveFocus();
+      fireEvent.keyDown(working, { key: "Home" });
+      expect(screen.getByRole("button", { name: /Approve the migration/ })).toHaveFocus();
 
       rerender(section(true));
       expect(screen.getByRole("heading", { name: /^Needs you/ })).toBeVisible();
@@ -1840,7 +1852,7 @@ describe("ProjectSidebarSection activity view", () => {
       ).toBeVisible();
       expect(within(priority).getAllByText("Test")).toHaveLength(2);
       for (const title of ["Review sidebar activity features", "Draft the release notes"]) {
-        const card = screen.getByText(title).closest("button");
+        const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
         expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
         expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
         expect(card?.querySelector('[data-line="bottom"]')).toHaveTextContent("This computer");

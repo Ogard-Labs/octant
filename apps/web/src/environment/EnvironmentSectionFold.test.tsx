@@ -32,6 +32,7 @@ function Context(props: {
 describe("the Context group", () => {
   it("shows the share, the figures and a meter when the provider names a maximum", () => {
     render(<Context fallback={{ limits: [], contextTokens: 68_000, contextWindow: 200_000 }} />);
+    expect(screen.getByText("Current context")).toBeVisible();
     expect(screen.getByText("34% used")).toBeVisible();
     expect(screen.getByText("68K of 200K tokens")).toBeVisible();
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "34");

@@ -1,3 +1,4 @@
+import { acpAccountHome } from "./acpAccountHome";
 import {
   ActorId,
   CorrelationId,
@@ -41,6 +42,7 @@ import {
   type ProviderExecutionPolicy,
   type OctantMode,
   type AddedAcpAgentConfiguration,
+  type AcpAgentProviderInstance,
   type AddedAcpAgentProviderInstance,
   type ProviderRegistryCommand,
 } from "@octant/contracts";
@@ -304,6 +306,8 @@ export interface ProviderServiceOptions {
    * for it is shown. Defaults to creating it for the owner only.
    */
   readonly ensureAccountDirectory?: (directory: string) => Promise<void>;
+  /** Same host-owned account root the local driver and terminal use. */
+  readonly acpHome?: (kind: "antigravity", id: ProviderInstanceId) => string;
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   /** Installs a missing Claude Code or Codex; absent, nothing installs. */
   readonly cliInstaller?: ProviderCliInstaller;
@@ -374,6 +378,7 @@ export class ProviderService implements ProviderServiceApi {
   readonly #clearResumeIdentities: ProviderServiceOptions["clearResumeIdentities"];
   readonly #clearRuntimeUsageLimits: ProviderServiceOptions["clearRuntimeUsageLimits"];
   readonly #ensureAccountDirectory: (directory: string) => Promise<void>;
+  readonly #acpHome: ProviderServiceOptions["acpHome"];
   readonly #clearProviderCredential: ProviderServiceOptions["clearProviderCredential"];
   readonly #runCliUpdate: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   readonly #cliInstaller: ProviderCliInstaller | undefined;
@@ -417,6 +422,7 @@ export class ProviderService implements ProviderServiceApi {
     this.#outsideVideoDriverModelIds = options.outsideVideoDriverModelIds ?? (() => undefined);
     this.#clearResumeIdentities = options.clearResumeIdentities;
     this.#clearRuntimeUsageLimits = options.clearRuntimeUsageLimits;
+    this.#acpHome = options.acpHome;
     this.#ensureAccountDirectory =
       options.ensureAccountDirectory ??
       (async (directory) => {
@@ -631,7 +637,7 @@ export class ProviderService implements ProviderServiceApi {
       );
       const outsideDrivers = this.#outsideDriverListings();
       return decodeProviderRegistrySnapshot({
-        instances: orderedInstances,
+        instances: orderedInstances.map((instance) => this.#forSettings(instance)),
         defaults,
         observedStates,
         ...(persistedCatalogs === undefined || persistedCatalogs.length === 0
@@ -1174,7 +1180,11 @@ export class ProviderService implements ProviderServiceApi {
             let instance: ProviderInstance;
             switch (command.kind) {
               case "create-opencode-provider":
-                instance = createOpenCodeProvider({ ...common, binaryPath: command.binaryPath });
+                instance = createOpenCodeProvider({
+                  ...common,
+                  binaryPath: command.binaryPath,
+                  serverUrl: command.serverUrl,
+                });
                 break;
               case "create-codex-provider": {
                 // The host profile goes to the first account, and again to a new
@@ -1359,6 +1369,11 @@ export class ProviderService implements ProviderServiceApi {
                 break;
             }
             this.#assertDriverPluginEffective(instance);
+            if (
+              isAcpAgentInstance(instance) &&
+              instance.configuration.authentication === "isolated-google"
+            )
+              await this.#prepareSeparateAccount(instance);
             this.#appendInstance(
               command.expectedVersion,
               "provider.instance-created@1",
@@ -1369,7 +1384,7 @@ export class ProviderService implements ProviderServiceApi {
             this.#publishSelectedAuthenticationObservation(authoritative);
             return decodeProviderRegistryCommandResult({
               kind: "provider-created",
-              instance: authoritative,
+              instance: this.#forSettings(authoritative),
             });
           }
 
@@ -1744,6 +1759,8 @@ export class ProviderService implements ProviderServiceApi {
               updatedAt,
               this.#runtime.activeSessionCount(current.id),
             );
+            if (instance.configuration.authentication === "isolated-google")
+              await this.#prepareSeparateAccount(instance);
             await this.#runtime.invalidateRuntime(current.id);
             eventName = "provider.instance-configuration-changed@1";
           } else if (command.kind === "change-pi-configuration") {
@@ -1967,7 +1984,7 @@ export class ProviderService implements ProviderServiceApi {
           }
           return decodeProviderRegistryCommandResult({
             kind: "provider-updated",
-            instance: authoritative,
+            instance: this.#forSettings(authoritative),
           });
         } finally {
           releaseAcpTrustClaim?.();
@@ -3026,6 +3043,37 @@ export class ProviderService implements ProviderServiceApi {
     );
   }
 
+  async #prepareSeparateAccount(instance: AcpAgentProviderInstance) {
+    const managedHome = this.#acpHome?.("antigravity", instance.id);
+    if (!managedHome || !isAbsolute(managedHome)) throw this.#unavailable();
+    try {
+      await this.#ensureAccountDirectory(
+        acpAccountHome(managedHome, instance.id, instance.configuration.authentication),
+      );
+    } catch {
+      throw this.#invalid("Octant could not create this account's folder.");
+    }
+  }
+
+  // Leave the local path out of the journal. Its location may change when a
+  // person moves the data directory to another computer.
+  #forSettings(instance: ProviderInstance): ProviderInstance {
+    if (
+      !isAcpAgentInstance(instance) ||
+      instance.configuration.authentication !== "isolated-google" ||
+      !this.#acpHome
+    )
+      return instance;
+    return {
+      ...instance,
+      isolatedAccountHome: acpAccountHome(
+        this.#acpHome("antigravity", instance.id),
+        instance.id,
+        instance.configuration.authentication,
+      ),
+    };
+  }
+
   #authoritativeInstance(expected: ProviderInstance): ProviderInstance {
     const authoritative = this.#persistence.readProviderInstance(expected.id);
     if (authoritative === undefined || authoritative.version !== expected.version) {
@@ -3636,6 +3684,8 @@ function providerBinaryPath(instance: ProviderInstance): string {
  * immediately, while authentication and catalog readiness remain probe facts.
  */
 export function isProviderExecutableAvailable(instance: ProviderInstance): boolean {
+  if (instance.driverKind === "opencode" && instance.configuration.serverUrl !== undefined)
+    return true;
   const executable = isAddedAcpAgentInstance(instance)
     ? instance.configuration.install?.executable
     : "binaryPath" in instance.configuration

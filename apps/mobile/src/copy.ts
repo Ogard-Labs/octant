@@ -434,6 +434,7 @@ export const MOBILE_COPY = {
   questionFileUnavailable:
     "Some files cannot be sent to this recipient. Remove them or send text only.",
   questionFileAction: (action: string, name: string) => `${action} for ${name}`,
+  questionFileAttached: (file: string, name: string) => `${file} attached to ${name}`,
   questionFileRemove: (file: string, name: string) => `Remove ${file} from ${name}`,
   questionFileReceived: (name: string, file: string, bytes: number) =>
     `Octant accepted ${name} · ${file} (${bytes} bytes)`,

@@ -12,7 +12,7 @@ export const ThreadConnectionLostContext = createContext(false);
 
 /**
  * Where a thread on this computer reports that the host is out of reach, so
- * the window says it once, in its notice stack, instead of every pane saying
+ * the window says it once, at the foot of the workspace, instead of every pane saying
  * it again (maintainer request, 2026-12-10). `report` registers a loss and
  * returns the call that withdraws it; `retry` tries the host now. Without a
  * window to report to (a pane drawn alone), the thread says it itself.

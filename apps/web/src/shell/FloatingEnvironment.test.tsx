@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   nativeSurfaceEnvironmentCardRect,
@@ -10,7 +10,7 @@ import {
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { EnvironmentCard } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
-import { ENVIRONMENT_CARD_WIDTH } from "./rightUtilityDockModel";
+import { PaneDockToolsContext } from "./PaneDockTools";
 
 /** The rectangle a native page would take, given the card the shell last registered. */
 function pageAround(page: { left: number; top: number; right: number; bottom: number }) {
@@ -125,29 +125,6 @@ describe("the floating Environment card", () => {
     } finally {
       host.remove();
     }
-  });
-
-  it("keeps the thread's column clear of the floating card, by the card's own width, and leaves the pinned column alone", () => {
-    const styles = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
-    const at = styles.indexOf(
-      '> .workspace-pane__environment > .floating-environment:not([data-pinned="true"])',
-    );
-    expect(at).toBeGreaterThan(-1);
-    const rule = styles.slice(at, styles.indexOf("}", at));
-    expect(rule).toContain("> .workspace-pane__panel");
-    expect(rule).toContain(
-      `--environment-card-clear: calc(${String(ENVIRONMENT_CARD_WIDTH)}px + 10px`,
-    );
-    expect(rule).toMatch(/padding-inline-end:\s*max\(\s*0px,/);
-    // In a pane too narrow to keep the thread's text 360px beside the card
-    // (under about 730px), no clearance: the card lies over the column rather
-    // than squeezing it. The step is read from the pane's width, not the
-    // window's.
-    expect(rule).toMatch(
-      /\(100% - 360px - var\(--environment-card-clear\) - var\(--oct-thread-gutter\) \/ 2\) \* 1000/,
-    );
-    // The 10px is the place's own inset from the pane's edge.
-    expect(styles).toMatch(/\.workspace-pane > \.workspace-pane__environment \{[^}]*right: 10px;/);
   });
 
   it("closes from its Close button without taking the keyboard", async () => {
@@ -269,63 +246,83 @@ describe("the floating Environment card", () => {
     }
   });
 
-  it("keeps a pinned Environment floating in a pane too narrow for the column, and docks it when the pane widens", () => {
-    globalThis.localStorage?.setItem("octant:environment-pinned", "true");
-    const resized: Array<() => void> = [];
+  it("keeps the pin on across pane and type changes, returning to a complete thread on Escape", async () => {
+    const user = userEvent.setup();
+    const resized = new Set<() => void>();
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        readonly #changed: () => void;
-        constructor(changed: () => void) {
-          this.#changed = changed;
-        }
+        constructor(readonly changed: () => void) {}
         observe() {
-          resized.push(this.#changed);
+          resized.add(this.changed);
         }
-        disconnect() {}
+        disconnect() {
+          resized.delete(this.changed);
+        }
       },
     );
-    const pane = document.createElement("div");
+    const pane = document.createElement("section");
     pane.className = "workspace-pane";
     const host = document.createElement("div");
     host.className = "workspace-pane__environment";
-    pane.append(host);
+    const draft = document.createElement("textarea");
+    draft.value = "Keep this draft";
+    pane.append(draft, host);
     document.body.append(pane);
     const width = vi.spyOn(pane, "getBoundingClientRect");
-    width.mockReturnValue(new DOMRect(0, 0, 480, 600));
-    act(() => setEnvironmentCardHost(host));
-    try {
-      render(
-        <FloatingEnvironment onClose={vi.fn()}>
-          <p>Checkout facts</p>
-        </FloatingEnvironment>,
-      );
-      const card = within(host).getByRole("region", { name: "Environment" });
-      // A split's 480px pane: the card floats, and the pin stays on.
-      expect(card).not.toHaveAttribute("data-pinned");
-      expect(within(host).getByRole("button", { name: "Unpin Environment" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      width.mockReturnValue(new DOMRect(0, 0, 900, 600));
+    function resize(px: number) {
+      width.mockReturnValue(new DOMRect(0, 0, px, 600));
       act(() => {
         for (const changed of resized) changed();
       });
-      expect(card).toHaveAttribute("data-pinned", "true");
-      // A 700px pane would leave the thread's text 331px beside the column
-      // (its 40px gutter, the 328px card and the column's line), so the card
-      // floats there; from 729px the text keeps 360px and the card docks.
-      for (const [paneWidth, docked] of [
-        [700, false],
-        [728, false],
-        [729, true],
-      ] as const) {
-        width.mockReturnValue(new DOMRect(0, 0, paneWidth, 600));
-        act(() => {
-          for (const changed of resized) changed();
-        });
-        expect(card.hasAttribute("data-pinned"), `a ${String(paneWidth)}px pane`).toBe(docked);
-      }
+    }
+    resize(820);
+    draft.focus();
+    act(() => setEnvironmentCardHost(host));
+    try {
+      const onClose = vi.fn();
+      const typography = DEFAULT_THEME_SETTINGS.typography;
+      const view = (pending: number, size = 13) => (
+        <ThemeTypographyProvider typography={{ ...typography, ui: { ...typography.ui, size } }}>
+          <PaneDockToolsContext.Provider
+            value={{
+              model: { buttons: [], more: [] },
+              sidePanelShown: false,
+              onPress: vi.fn(),
+              onMenuAction: vi.fn(),
+              onTogglePanel: vi.fn(),
+              pendingCount: pending,
+            }}
+          >
+            <FloatingEnvironment onClose={onClose}>
+              <p>Checkout facts</p>
+            </FloatingEnvironment>
+          </PaneDockToolsContext.Provider>
+        </ThemeTypographyProvider>
+      );
+      const { rerender, unmount } = render(view(0));
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "column");
+      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
+      resize(819);
+      expect(card).toHaveAttribute("data-placement", "thread");
+      expect(within(card).getByRole("button", { name: "Back to thread" })).toHaveFocus();
+      expect(within(card).getByRole("button", { name: "Unpin Environment" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      resize(900);
+      expect(card).toHaveAttribute("data-placement", "column");
+      expect(within(card).getByRole("button", { name: "Close Environment" })).toHaveFocus();
+      rerender(view(0, 18));
+      expect(card).toHaveAttribute("data-placement", "thread");
+      rerender(view(2, 18));
+      expect(within(card).getByRole("status")).toHaveTextContent("2 pending");
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledOnce();
+      unmount();
+      await waitFor(() => expect(draft).toHaveFocus());
+      expect(draft.value).toBe("Keep this draft");
     } finally {
       vi.unstubAllGlobals();
       pane.remove();

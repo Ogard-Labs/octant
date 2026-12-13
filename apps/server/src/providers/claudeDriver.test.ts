@@ -281,6 +281,7 @@ function harness(
     readonly runtimeVersion?: string;
     readonly artifactDelivery?: () => boolean;
     readonly codeMode?: () => boolean;
+    readonly chromeAvailable?: () => Promise<boolean>;
     readonly onDiagnostic?: (message: string) => void;
     readonly ownMemory?: () => boolean;
     readonly planMcpServers?: () => ReadonlyArray<string>;
@@ -444,6 +445,9 @@ function harness(
         ? {}
         : { artifactDelivery: options.artifactDelivery }),
       ...(options.codeMode === undefined ? {} : { codeMode: options.codeMode }),
+      ...(options.chromeAvailable === undefined
+        ? {}
+        : { chromeAvailable: options.chromeAvailable }),
       ...(options.onDiagnostic === undefined ? {} : { onDiagnostic: options.onDiagnostic }),
       ...(options.ownMemory === undefined ? {} : { ownMemory: options.ownMemory }),
       ...(options.planMcpServers === undefined ? {} : { planMcpServers: options.planMcpServers }),
@@ -11408,6 +11412,98 @@ describe("Claude native session history", () => {
       { role: "agent", text: "Adding it.", tools: ["Edit"] },
     ]);
   });
+});
+
+describe("Claude in Chrome", () => {
+  it("does not inspect browser profiles for a launch without an explicit Work or Code mode", async () => {
+    const chromeAvailable = vi.fn(async () => true);
+    const f = harness("subscription", "current-session", { chromeAvailable });
+    const acquired = await acquire(f.driver);
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+          nativeSetup: {
+            subagents: false,
+            webTools: false,
+            skills: false,
+            toolServers: true,
+            hooks: false,
+            projectCode: false,
+          },
+        }),
+      );
+      expect(chromeAvailable).not.toHaveBeenCalled();
+      expect(f.opens[0]?.chrome).toBeUndefined();
+    } finally {
+      await acquired.close();
+    }
+  });
+
+  it.each([
+    ["subscription", false, "approval-gated", true, true],
+    ["subscription", false, "approval-gated", false, false],
+    ["subscription", true, "approval-gated", true, false],
+    ["subscription", false, "plan", true, false],
+    ["api-key", false, "approval-gated", true, false],
+  ] as const)(
+    "checks only eligible browser launches for %s strict %s level %s MCP %s",
+    async (auth, strict, executionPolicy, toolServers, expected) => {
+      let inspected = 0;
+      const f = harness(auth, "current-session", {
+        chromeAvailable: async () => {
+          inspected += 1;
+          return true;
+        },
+      });
+      const acquired = await acquire(f.driver, "code");
+      try {
+        await Effect.runPromise(
+          acquired.connection.start({
+            sessionId,
+            modelId,
+            executionPolicy,
+            strict,
+            levelChanges: true,
+            nativeSetup: {
+              subagents: false,
+              webTools: false,
+              skills: false,
+              toolServers,
+              hooks: false,
+              projectCode: false,
+            },
+          }),
+        );
+        expect(inspected).toBe(expected ? 1 : 0);
+        expect(f.opens[0]?.chrome === true).toBe(expected);
+        if (expected) {
+          await Effect.runPromise(
+            acquired.connection.send({
+              sessionId,
+              prompt: "Inspect the current page",
+              attachments: [],
+              tools: [],
+            }),
+          );
+          const change = acquired.connection.changeLevelInPlace;
+          if (!change) throw new Error("Missing in-place level change");
+          expect(
+            await Effect.runPromise(change({ sessionId, change: "enter-plan" })),
+          ).toMatchObject({
+            status: "refused",
+            reason: "Claude session does not take a level change in place.",
+          });
+          await Effect.runPromise(acquired.connection.stop(sessionId));
+        }
+      } finally {
+        await acquired.close();
+      }
+    },
+  );
 });
 
 describe("Claude Code Mode", () => {

@@ -62,9 +62,11 @@ click (continuing existing sessions is already built per provider).
 
 ## Optional capability card in Your first task
 
-The existing first-run readiness view, **Your first task**, includes an optional
-**Explore capabilities** card. It adds no setup step, progress count or readiness
-requirement, and appears on no New thread or Home surface by itself.
+The first-run readiness view, **Your first thread**, puts the memory explanation
+and **Explore capabilities** card under one **Memory and optional capabilities**
+disclosure. Where the card is unavailable or dismissed, **Memory** still opens
+the explanation. The disclosure starts closed unless Computer use setup is
+pending. It adds no setup step, progress count or readiness requirement.
 
 The card explains Browser, Computer use, helper agents and person memory. Browser
 names tool-transport support from the selected model's current host observation,
@@ -81,7 +83,7 @@ person expands its row: Set up Computer use saves enablement and pending setup
 through the existing settings command, then requests macOS permissions. It offers
 separate Accessibility and Screen Recording shortcuts, Recheck and an explicitly
 approved local test. A refused save requests no permissions. Pending setup resumes
-in Your first task after relaunch, even if provider setup is incomplete. When
+in Your first thread after relaunch, even if provider setup is incomplete. When
 onboarding was already completed or skipped, the local desktop opens Computer
 use Settings once on launch instead, preserving the onboarding outcome. Skip for
 now clears pending setup without disabling Computer use; it remains optional for
@@ -94,7 +96,7 @@ acquire no local settings authority.
 Installation, package trust, enablement and task access remain separate.
 
 **Dismiss capability card** hides only this card for the current setup session.
-It records no setting or first-run outcome. Skip setup and Start a task retain
+It records no setting or first-run outcome. Skip setup and Start a thread retain
 their existing behavior and never depend on visiting or dismissing the card.
 Returning from Settings rereads current host facts and preserves the first-task
 draft. The card uses the shared card recipe, stacks at narrow widths and keeps
@@ -123,21 +125,23 @@ picker. Switching between the two keeps unsent content in Drafts.
 
 **The draft.** Picking opens a ready draft: one column holds, top to bottom:
 
-1. **The question**, on one line ([Welcome screen](#welcome-screen)). No quiet
-   line stands under it. With a Project chosen it names it, "What should we
-   build in octant?", and the name is its own picker: it opens the same list,
-   and picking there changes the draft's Project in place. What the composer
-   holds stays: its words and files, Create from, the threads it names, the
+1. **The question**, on one line ([Welcome screen](#welcome-screen)). It stays
+   the same when the Project changes. The composer's context row has the only
+   Project picker. Cmd+1 to Cmd+9 choose a listed Project there too, and
+   Option+Cmd+N clears the selection where allowed. Changing Projects keeps
+   the draft in place with its words and files, Create from, named threads, the
    model and the models added beside it, and an open Environment card. Code's
    branch and Where choices start over, since they belong to the Project they
    were made in. The window moves to the Project picked, as it does for a
    thread opened there, and its panes are drawn again, so the draft keeps all
    of this with the window rather than the pane.
-2. **The composer**, with the row under its box: the Project, Where and
-   Environment at its start and the model and the mode at its end
+2. **The composer**, with the host, Project and checkout in its top context
+   row, and the model and mode below the prompt
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 3. **The mode's suggestions**, one row of plain chips centred under the box:
-   Code's four prompts and Chat's starter ideas; Work has none. A chip fills
+   Code's four prompts appear once a Project is selected and a usable model is
+   available. Until then a short line explains what Send needs. Chat shows
+   starter ideas and Work has none. A chip fills
    the composer with its prompt and does nothing more. Each uses reading ink
    over a quiet wash of the page colour so the artwork stays out of the label.
    Once the person types,
@@ -154,8 +158,9 @@ line.
 **Environment.** A draft's one tool is Environment: its button ends the draft
 pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
-to show or hide. Its card floats over the stage's top-right corner, under the
-sheet's top row, and stays open until it is closed, as a thread's does. The card says where the thread will start: the computer, the Project and
+to show or hide. It follows the [thread inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel).
+In a narrow pane, **Back to thread** or Escape returns to the same draft.
+The inspector shows the computer, the Project and
 its folder and, in Code, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It is read
 from the draft alone; showing it starts no provider and makes no worktree. If
@@ -208,7 +213,8 @@ count of none is left out, and the line keeps its one height whatever it says.
 **Home** opens [Home](#home) as the rail's Home does. The whole run centres
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
 columns the counts shorten with an ellipsis while **Home** stays whole at the
-end.
+end. After Skip setup, a line with no counts offers **Take the tour** beside
+Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen.
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with
@@ -854,7 +860,7 @@ later Octant widgets reach it.
 
 ### The widget gallery
 
-The gallery floats in the same corner as Environment and keeps its own width
+The gallery floats at the top-right of the stage and keeps its own width
 of up to 308px. Its header names it ("Widgets") with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
@@ -972,14 +978,11 @@ a centered 36px Octant aperture mark above one editorial 28px semibold question
 (`--oct-text-title`, strong weight, tight tracking `--oct-tracking-tight`, never
 the accent in any style; maintainer redesign, 2026-12-11) directly above one
 two-zone composer; once a thread starts, its composer is docked at the pane's
-foot. The hero asks "What are we building today?" by default, and with a Project
-chosen names it, "What should we build in {Project}?", on one line. Below 16em
-of available width at the title size the heading reads "Build in {Project}?"
-to keep the Project picker in reach. Its accessible name stays the full question.
-A long name truncates with an ellipsis and the full name is its title. Choosing
-another Project changes the words in place without moving anything below. In a
-[draft](#new-thread) the underlined Project name acts as a direct inline Project
-picker. Fresh installs open welcome screens on the Ridges pixel backdrop (silver
+foot. A draft asks "What are we building today?" in plain text. The Project
+appears once in the composer's picker. A welcome without a picker can still
+name its Project in the question, keeping the full name available to assistive
+technology when it truncates. Fresh installs open welcome screens on the
+Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
 respecting Reduced Motion and Increased Contrast) with a one-click **Plain**
 toggle on Settings › Appearance and Settings › Background. On start screens the
@@ -1018,9 +1021,9 @@ the fixed proposal text directly under them in the composer. Rendered review
 showed the question above a fixed proposal read as an invitation to write a
 different task.
 
-A mode with nothing chosen shows New thread with no Project, and a draft with
-its Project chosen is the same page with the Project named: the same question
-and composer in every mode, then the mode's suggestions and the foot line.
+A mode with nothing chosen shows New thread with no Project. A chosen Project
+appears in the same composer's context row. The mode's suggestions or setup
+guidance and the foot line follow it.
 **Home** is a page of its own ([Home](#home)). No start screen has tabs or
 action tiles: adding a folder lives in the composer's Project picker. Their
 anatomy is in [New thread](#new-thread); the rules are in
@@ -1030,12 +1033,8 @@ Chat, Work, and Code welcome composers share the composer's box (`--oct-radius-m
 `--octant-shadow-md`) and one first-read hierarchy: one question, then the
 composer. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
-as a sunken field. Code welcome keeps one stable question while Project and
-Environment lead the one row of controls under the composer's box
-(`.composer-tray--start`, the first child of `.composer-under`), with the
-model and the mode at its end, on the page ground with no bar behind it
-(maintainer request, 2026-11-29; the rule is in
-[DESIGN.md: Composer row](../../DESIGN.md#composer-row)). The **Where** chip joins that row
+as a sunken field. Code welcome keeps one stable question while Environment
+and Project lead the context strip above the prompt. The **Where** chip joins that row
 once a Project is chosen, beside the Project chip and drawn the same way: a
 quiet chip with its icon, its words and a chevron. It names the branch, such
 as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
@@ -1144,26 +1143,31 @@ provider list does not scroll past its introduction; Tab then reaches the
 step's controls. Skipping preserves settled answers, waits for pending writes,
 grants no authority, and creates no thread: provider, Project, model, and
 permission readiness are checked again when work is requested. After Skip, or
-in a later session with no ready instance, the New thread composer in Work and
-Code shows **Set up a provider**, which opens Providers & Models and returns
-to the same draft. It is primary unless Code also offers **Add a folder**
-below the composer. In that case the folder action is primary, beside a short
-instruction on the page, and provider setup stays available as a secondary
-button in the composer. The action leaves once any instance is
-ready; the model picker takes its place. Profile,
-appearance, the mode switches, and Navigator are not first-run steps: Profile
+in a later session with no ready instance, **Set up a provider** in the
+composer opens Providers & Models and returns to the same draft. In Code it
+is the primary action when both provider and Project are missing. Once a
+model is available, a draft without a Project outlines the Project picker
+and explains that Send starts a thread in the chosen folder. **Save draft** stays available throughout.
+The Project picker groups saved Projects, folder and repository creation,
+and a route to Code settings beside the Git requirement when it applies.
+Clearing a selection where **No Project** is allowed keeps the draft without
+creating a folder. **Create from** appears with the Code Project, or earlier
+if the draft already holds a source.
+
+Profile, appearance, the mode switches, and Navigator are not first-run steps. Profile
 lives in Settings › General, Appearance in Settings › Look & feel, and
 Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
-Empty Code entry offers folder setup and a direct route to Code settings; opening
-that setting never turns on projectless threads.
-A Work or Code pane with no thread and no Project is Home like any other: the
-composer's Project picker offers adding a folder, and a provider that is not
-ready shows **Set up a provider** in the composer's model control.
 
-First run is a four-step wizard with a progress rail: Providers, Project, Model,
-and Mode, in that order, followed by an uncounted readiness view titled Your first
-thread. Each step is pending, current, or completed. The marks are one set in one
+The first-run rail lists Providers, Project, Model when available, and Mode.
+An uncounted readiness view titled **Your first thread** follows these steps.
+The provider step explains how to skip setup and write a draft. The rail,
+step count, Continue and Back omit Model unless a provider can answer and
+the selected workspace offers a selectable model. If that choice disappears
+while Model is open, the wizard returns to Project. A missing model on the
+readiness view opens provider settings.
+
+Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step body scrolls, keeping save warnings and Back, Skip setup and Continue
@@ -1179,7 +1183,7 @@ one. The
 Project step chooses the first thread's **Workspace** (Work or Code; Code alone
 when Work is off; Chat Projects have no folder and are not offered) and its
 folder with `OctantToggleGroup`. The choice is never labelled "Mode": that word
-is the fourth step's (Auto, Ask first and the rest, as in the design system's
+is the last step's (Auto, Ask first and the rest, as in the design system's
 vocabulary), and two steps named "Mode" meant two things (maintainer request,
 2026-11-29); Choose a folder… opens the same Project create surface as
 the empty Work and Code pages, so making the folder a Git repository stays an
@@ -1199,8 +1203,9 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view also offers an optional Explore capabilities card for Browser,
-Computer use, helper agents and person memory. It reports current host settings,
+The readiness view puts provider, Project and model above update checks and
+the optional disclosure. Its last line scrolls clear of the footer. The
+Explore capabilities card covers Browser, Computer use, helper agents and person memory. It reports current host settings,
 uses labelled static examples and links to existing Settings controls. Computer use
 shares the guided permission setup and working test from Settings, with saved
 progress across relaunch. Setup is optional and never grants an agent app access. Dismissing
@@ -1209,7 +1214,7 @@ it changes no setting or readiness answer. It adds no step or progress count.
 owns its behavior.
 
 The dialog holds one height across steps. A recessed rail pairs the Octant
-mark with a welcome, four short step names and a quiet line drawing. Step
+mark with a welcome, short step names and a quiet line drawing. Step
 descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
 the left and Skip setup and Continue on the right. In a narrow dialog the
@@ -1224,7 +1229,7 @@ detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
 yet. The rows follow directly on the dialog surface with clean hairline row
-dividers (no heavy nested rounded box inside the modal) in this order: providers that are on and can answer, then
+dividers. Ready providers come first, then degraded providers that can answer,
 installed ones that are off, then the rest, with a provider that is on and needs
 attention ahead of those that are off or missing. Past the first five, rows fold
 behind **Show N more** with vertical breathing room above the secondary controls
@@ -1233,13 +1238,17 @@ until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one
 vertical edge, with the switch on the trailing edge whose accessible name states
-the provider and that state. The state is
+the provider and that state. Installed providers that are off show **Enable**.
+A sign-in problem offers **Sign in via Settings**, and credential, model,
+connection and compatibility problems link to the corresponding review in
+Providers & Models. These links make no configuration changes. A missing
+runtime that is off has no enable switch. The state is
 Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider
 that is off: Installed · off when the latest scan found it, Not installed only
 when the scan searched where it should be and found that runtime nowhere, and
-Off otherwise. A Not installed Claude Code or Codex row also offers **Install
-Claude Code** or **Install Codex** under its state, after the sentence that
+Off otherwise. A Not installed row for Claude Code, Codex or Google Antigravity also offers
+**Install** with the runtime's name under its state, after the sentence that
 says what runs and from where; while it runs the row says "Installing Codex…"
 and offers **Stop**, and once it is installed first run looks again, then switches
 the row's provider on

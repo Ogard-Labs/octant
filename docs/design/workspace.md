@@ -125,16 +125,13 @@ composer; these rows had each been added to the page on their own, at four
 places, two of them outside the reading column.
 
 The rows stay mounted while the card is closed, so a read or a review in one
-of them does not restart when it opens. Environment defaults to a calm floating
-card beside the thread header and also offers a **Pin** toggle beside Close to
-dock flat as a slim trailing column inside the thread pane (persisted locally;
-maintainer decision, 2026-12-07). Opening Environment never collapses the
-sidebar or closes an open side panel. A row that waits for the person (a
+of them does not restart when it opens. Environment uses the
+[inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel)
+and remembers its pin locally. Opening it keeps the sidebar and all tools. A row that waits for the person (a
 credential command awaiting review) writes "Review required" on the button in
 the warning ink, the one thing the button says in words. A control elsewhere that leads to a row (the access shortcut)
-opens the card. Escape or a press outside closes it and returns focus to the
-button; a dialog or menu a row opened does not count as outside, and Escape
-inside one closes only that. While a move holds the thread and its composer
+opens the inspector. Escape inside it restores the previous focus. A menu
+or dialog opened from a row handles its own Escape first. While a move holds the thread and its composer
 gives way to the held bar, the button stays above the bar: a held thread takes
 no message, but its level and a pending review are still the person's to read
 and answer.
@@ -1473,9 +1470,11 @@ paired with its own glyph; under Mono and Increased contrast the glyphs keep
 the muted ink (maintainer decision, 2026-12-10; the tool stays named Files).
 Dotfolders, dotfiles and ignored folders (`node_modules`, `dist` and the like)
 are drawn in the muted ink. Rows ellipsise long names, mark the selected file
-with the full-row selected fill, take a hover fill on the others, and end a changed file's row with a small dot (warning for modified,
-success for added) read from the host's Git observation; the incomplete-tree
-note is one muted line.
+with the full-row selected fill and take a hover fill on the others. A changed
+file ends in **M** (modified) or **A** (added) from the host's Git observation.
+The row's accessible name includes the full relative path and the change in
+words. Keyboard focus or hover reveals both in a tooltip without moving the
+tree, selecting the file or opening it. The incomplete-tree note is one muted line.
 
 In a Code checkout, select lines or point at one and choose **Which turn wrote
 this?** in the editor. The popover gives the recorded turn's time, provider,
@@ -1701,7 +1700,7 @@ and reads are specified in [Start screen](start-screen.md).
   sends.
 - **Customize Home** arranges the board in place: a grip to drag a tile or move
   it from its menu, the sizes the widget offers, Remove, and an Add tile that
-  opens the widget gallery, which floats where Environment does. Each change is
+  opens the widget gallery at the top-right of the stage. Each change is
   stored at once in the `homeCards` shell setting's `board`; Reset brings back
   Octant's default board.
 - **Widgets from plugins** are data-only `home-widget` components through

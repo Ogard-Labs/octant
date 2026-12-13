@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildFirstRunSteps, nextFirstRunStep, previousFirstRunStep } from "./firstRunStepModel";
+import { buildFirstRunSteps } from "./firstRunStepModel";
 
 describe("first-run steps", () => {
   it("asks for a provider, then a Project, then a model, then a mode, and nothing else", () => {
     const steps = buildFirstRunSteps({
       current: "providers",
-      providersReady: false,
+      providersReady: true,
       projectReady: false,
+      modelAvailable: true,
       modelChosen: false,
     });
 
@@ -14,10 +15,7 @@ describe("first-run steps", () => {
     expect(steps.filter((step) => step.progress === "current").map((step) => step.id)).toEqual([
       "providers",
     ]);
-    expect(steps.every((step) => !step.configured)).toBe(true);
-    expect(nextFirstRunStep("model")).toBe("mode");
-    expect(nextFirstRunStep("mode")).toBeUndefined();
-    expect(previousFirstRunStep("providers")).toBeUndefined();
+    expect(steps.filter((step) => step.configured).map((step) => step.id)).toEqual(["providers"]);
   });
 
   it("marks each step configured only from the fact it asks for", () => {
@@ -25,6 +23,7 @@ describe("first-run steps", () => {
       current: "model",
       providersReady: true,
       projectReady: false,
+      modelAvailable: true,
       modelChosen: true,
     });
 
@@ -44,6 +43,7 @@ describe("first-run steps", () => {
       current: "providers",
       providersReady: false,
       projectReady: false,
+      modelAvailable: false,
       modelChosen: false,
       hostPlatform: host.hostPlatform,
     });
@@ -56,6 +56,7 @@ describe("first-run steps", () => {
       current: "providers",
       providersReady: true,
       projectReady: true,
+      modelAvailable: true,
       modelChosen: true,
     });
 
@@ -69,18 +70,18 @@ describe("first-run steps", () => {
 
   it("completes a step only when the person moved past it with an answer", () => {
     const steps = buildFirstRunSteps({
-      current: "model",
+      current: "mode",
       passed: new Set(["providers", "project"]),
       providersReady: false,
       projectReady: true,
-      modelChosen: true,
+      modelAvailable: false,
+      modelChosen: false,
     });
 
-    expect(steps.map((step) => step.progress)).toEqual([
-      "pending",
-      "completed",
-      "current",
-      "pending",
+    expect(steps.map((step) => [step.id, step.progress])).toEqual([
+      ["providers", "pending"],
+      ["project", "completed"],
+      ["mode", "current"],
     ]);
   });
 });

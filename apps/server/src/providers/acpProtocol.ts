@@ -25,6 +25,8 @@ const InitializeResult = Schema.Struct({
     ),
     sessionCapabilities: Schema.optional(
       Schema.Struct({
+        close: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+        fork: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
         list: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
         resume: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
       }),
@@ -88,6 +90,7 @@ const SessionConfigSelectOption = Schema.Struct({
   value: Schema.Trimmed.check(Schema.isNonEmpty()),
   name: Schema.Trimmed.check(Schema.isNonEmpty()),
   description: Schema.optional(Schema.String),
+  _meta: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 const SessionConfigOption = Schema.Struct({
   type: Schema.Literal("select"),
@@ -160,6 +163,14 @@ const ConfigOptionsResult = Schema.Struct({
 export type AcpConfigOptionsResult = typeof ConfigOptionsResult.Type;
 
 const EmptyResult = Schema.Record(Schema.String, Schema.Unknown);
+
+// Accept the whole suggestion or skip it. Omitting a linked file or media
+// from an otherwise valid prompt could change what the user is proposing.
+export const isAcpTextSuggestion = Schema.is(
+  Schema.Struct({
+    prompt: Schema.Array(Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })),
+  }),
+);
 
 const SessionUpdateParams = Schema.Struct({
   sessionId: Schema.Trimmed.check(Schema.isNonEmpty()),
@@ -348,6 +359,7 @@ export interface AcpClientCapabilities {
   readonly writeTextFile: boolean;
   readonly terminal: boolean;
   readonly elicitationForm?: boolean;
+  readonly promptSuggestions?: boolean;
 }
 
 type FailureKind = "capacity" | "closed" | "protocol" | "remote" | "timeout";
@@ -486,6 +498,7 @@ export interface AcpClient {
   respondPermission(id: RpcId, optionId?: string): Promise<void>;
   reject(id: RpcId, code: number, message: string): Promise<void>;
   notify(method: "session/cancel", params: { readonly sessionId: string }): Promise<void>;
+  notify(method: "initialized", params: Readonly<Record<string, never>>): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -1101,6 +1114,9 @@ export function makeAcpClient(options: AcpClientOptions): AcpClient {
             },
             terminal: capabilities.terminal,
             ...(capabilities.elicitationForm === true ? { elicitation: { form: {} } } : {}),
+            ...(capabilities.promptSuggestions === true
+              ? { session: { promptSuggestions: {} } }
+              : {}),
             ...(resolvedMetadata === undefined ? {} : { _meta: resolvedMetadata }),
           },
           clientInfo: { name: "Octant", version: "1" },

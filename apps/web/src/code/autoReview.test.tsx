@@ -39,6 +39,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     expect(review("claude")).toEqual({ status: "reviewer", reviewer: "provider" });
     expect(review("opencode")).toEqual({ status: "reviewer", reviewer: "octant-shield" });
     expect(review("vibe")).toEqual({ status: "reviewer", reviewer: "octant-shield" });
+    expect(review("omp")).toEqual({ status: "reviewer", reviewer: "octant-shield" });
     expect(review("claude", "octant-shield")).toEqual({
       status: "reviewer",
       reviewer: "octant-shield",
@@ -47,7 +48,6 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
 
   it("says why Auto asks first where no reviewer can run", () => {
     expect(review("off")).toMatchObject({ status: "none" });
-    expect(review("omp")).toMatchObject({ status: "none" });
   });
 
   it("falls back to asking first when the chosen Shield model's provider is disabled or gone", () => {

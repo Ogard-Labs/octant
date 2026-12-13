@@ -1,6 +1,3 @@
-import { createContext, useContext } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
-import { ChevronDown } from "../ui/icons";
 import "./welcome-heading.css";
 
 /** The start screen's question, shared by every mode's welcome. */
@@ -9,13 +6,6 @@ export const WELCOME_QUESTION = "What are we building today?";
 /** The start screen's question when a Project is chosen; the name follows. */
 const PROJECT_INTRO = "What should we ";
 const PROJECT_ACTION = "build in ";
-
-/**
- * Opens the list of Projects from the question. A draft provides it, and the
- * Project's name in its question is then a picker of its own (maintainer
- * decision, 2026-12-05); elsewhere the name is plain words.
- */
-export const WelcomeProjectPickerContext = createContext<(() => void) | undefined>(undefined);
 
 /**
  * New thread's hero header: Octant's slanted aperture mark above a single
@@ -28,7 +18,6 @@ export function WelcomeHeading(props: {
   readonly projectName?: string;
 }) {
   const projectName = props.projectName?.trim();
-  const pickProject = useContext(WelcomeProjectPickerContext);
   return (
     <div className="welcome__hero">
       <svg
@@ -55,24 +44,9 @@ export function WelcomeHeading(props: {
             <span className="welcome__question-intro">{PROJECT_INTRO}</span>
             {PROJECT_ACTION}
           </span>
-          {pickProject === undefined ? (
-            <span className="welcome__project" title={projectName}>
-              {projectName}
-            </span>
-          ) : (
-            <OctantButton
-              aria-haspopup="dialog"
-              aria-label={`Start in another Project, now ${projectName}`}
-              className="welcome__project-picker"
-              onClick={pickProject}
-              title={projectName}
-              type="button"
-              variant="bare"
-            >
-              <span className="welcome__project">{projectName}</span>
-              <ChevronDown aria-hidden="true" className="welcome__project-chevron" size={16} />
-            </OctantButton>
-          )}
+          <span className="welcome__project" title={projectName}>
+            {projectName}
+          </span>
           <span className="welcome__question-tail">?</span>
         </h1>
       )}

@@ -1,7 +1,7 @@
 import { OwnerApprovalAction } from "./providerApprovalAction";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { Questionnaire } from "./questionnaire";
+import { OptionalQuestions, Questionnaire } from "./questionnaire";
 import { AggregateVersion, CorrelationId, UtcTimestamp } from "./events";
 import {
   ExtensionComponentId,
@@ -183,13 +183,19 @@ export const ProviderNativeArtifactsUnsupportedReason = Schema.Literals([
 ]);
 export type ProviderNativeArtifactsUnsupportedReason =
   typeof ProviderNativeArtifactsUnsupportedReason.Type;
-export const ProviderInputModality = Schema.Literals(["text", "image", "audio", "document"]);
+export const ProviderInputModality = Schema.Literals([
+  "text",
+  "image",
+  "audio",
+  "document",
+  "video",
+]);
 export type ProviderInputModality = typeof ProviderInputModality.Type;
 const UniqueInputModalities = Schema.Array(ProviderInputModality).check(
   Schema.makeFilter(
     (modalities) =>
       modalities.length > 0 &&
-      modalities.length <= 4 &&
+      modalities.length <= 5 &&
       new Set(modalities).size === modalities.length,
   ),
 );
@@ -412,10 +418,28 @@ export type ProviderReadiness = typeof ProviderReadiness.Type;
 export const ProviderProcessState = Schema.Literals(["stopped", "starting", "running", "stopping"]);
 export type ProviderProcessState = typeof ProviderProcessState.Type;
 
+/** Credentials belong to the account store. Root URLs keep every request on that origin. */
+export const OpenCodeServerUrl = NonEmptyTrimmedString.check(
+  Schema.makeFilter((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        (value === url.origin || value === url.origin + "/") &&
+        (url.protocol === "https:" ||
+          (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+      );
+    } catch {
+      return false;
+    }
+  }),
+);
 export const OpenCodeProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("opencode-cli"),
-  binaryPath: NonEmptyTrimmedString,
-});
+  binaryPath: Schema.Trimmed,
+  serverUrl: Schema.optional(OpenCodeServerUrl),
+}).check(
+  Schema.makeFilter((value) => (value.serverUrl === undefined) === value.binaryPath.length > 0),
+);
 export type OpenCodeProviderConfiguration = typeof OpenCodeProviderConfiguration.Type;
 
 const WINDOWS_DRIVE_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
@@ -612,6 +636,9 @@ export const PiProviderConfiguration = Schema.Struct({
   binaryPath: AbsoluteBinaryPath,
 });
 export type PiProviderConfiguration = typeof PiProviderConfiguration.Type;
+
+/** The first reviewed RPC dialect with explicit session identity and prompt settlement. */
+export const OH_MY_PI_MINIMUM_VERSION = "19.5.1";
 
 export const OhMyPiProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("oh-my-pi-rpc"),
@@ -1364,9 +1391,14 @@ export const AcpAgentProviderInstance = Schema.Struct({
   ...KeyProviderInstanceFields,
   driverKind: Schema.Literals(ACP_AGENT_KINDS),
   configuration: AcpAgentConfiguration,
+  /** Assigned by the current host for display. The configuration commands carry no path. */
+  isolatedAccountHome: Schema.optional(AbsoluteBinaryPath),
 }).check(
   Schema.makeFilter(
-    (instance) => instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind),
+    (instance) =>
+      instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind) &&
+      (instance.isolatedAccountHome === undefined ||
+        instance.configuration.authentication === "isolated-google"),
   ),
 );
 export type AcpAgentProviderInstance = typeof AcpAgentProviderInstance.Type;
@@ -2332,7 +2364,7 @@ export type ProviderRefusalReason = typeof ProviderRefusalReason.Type;
  *   it starts.
  * - `session-mcp-bridge`: a loopback HTTP MCP server registered with one
  *   session.
- * - `session-tool-bridge`: a loopback bridge the runtime's own extension calls
+ * - `session-tool-bridge`: a bridge scoped to the active session
  *   for one session.
  */
 export const ProviderToolTransport = Schema.Literals([
@@ -3333,6 +3365,11 @@ export const ProviderRuntimeEvent = Schema.Union([
     argument: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
     riskLevel: Schema.optional(Schema.Literals(["low", "medium", "high", "critical"])),
     reason: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(280))),
+  }),
+  Schema.Struct({
+    ...ProviderRuntimeEventFields,
+    kind: Schema.Literal("user-input-offer"),
+    questions: OptionalQuestions,
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

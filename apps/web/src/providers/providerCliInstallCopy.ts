@@ -1,15 +1,18 @@
 import type { ProviderCliInstallDriverKind, ProviderDriverKind } from "@octant/contracts";
 
-/** The runtimes Octant can install on a click: Claude Code and Codex. */
+/** The runtimes Octant can install on request. */
 export function installableDriverKind(
   driverKind: ProviderDriverKind,
 ): ProviderCliInstallDriverKind | undefined {
-  return driverKind === "claude" || driverKind === "codex" ? driverKind : undefined;
+  return driverKind === "claude" || driverKind === "codex" || driverKind === "antigravity"
+    ? driverKind
+    : undefined;
 }
 
 const INSTALLER_SITE: Record<ProviderCliInstallDriverKind, string> = {
   claude: "claude.ai",
   codex: "chatgpt.com",
+  antigravity: "antigravity.google",
 };
 
 /** Says, before the click, what runs and where it comes from. */

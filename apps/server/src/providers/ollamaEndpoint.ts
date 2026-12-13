@@ -48,6 +48,7 @@ export type OllamaTurnEvent =
 
 /** One request of the harness loop, in the loop's own conversation shape. */
 export interface OllamaChatInput {
+  readonly maxOutputTokens?: number | undefined;
   readonly modelId: string;
   readonly system?: string | undefined;
   /** Ends with a user message or with the results of the previous step's calls. */
@@ -489,7 +490,14 @@ export function buildOllamaChatBody(input: OllamaChatInput): Record<string, unkn
     ],
     stream: true,
     ...(tools === undefined ? {} : { tools }),
-    ...(input.contextWindow === undefined ? {} : { options: { num_ctx: input.contextWindow } }),
+    ...(input.contextWindow === undefined && input.maxOutputTokens === undefined
+      ? {}
+      : {
+          options: {
+            ...(input.contextWindow === undefined ? {} : { num_ctx: input.contextWindow }),
+            ...(input.maxOutputTokens === undefined ? {} : { num_predict: input.maxOutputTokens }),
+          },
+        }),
   };
 }
 

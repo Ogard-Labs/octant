@@ -12,6 +12,8 @@ import {
   type ProjectId,
   type ProviderInstance,
   type ProviderInstanceId,
+  type ProviderModel,
+  type ProviderProbeResult,
   type ProviderMention,
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
@@ -21,6 +23,7 @@ import {
   type WorkThreadId,
   type WorktreeReceiptId,
 } from "@octant/contracts";
+import { isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
@@ -34,8 +37,37 @@ export type ThreadProviderMentionsRequest = Extract<
   { readonly kind: "mentions" | "draft-mentions" }
 >;
 
+export interface ProjectModelSelection {
+  readonly windowId: WindowId;
+  readonly request: ThreadProviderMentionsRequest;
+  readonly modelId: ProviderModel["id"];
+  readonly strict?: boolean | undefined;
+}
+
+/** Only the selecting thread sees this verified model. The account observation is unchanged. */
+export function withVerifiedProjectModel(
+  account: ProviderProbeResult,
+  models: readonly ProviderModel[],
+  selected: ProviderModel["id"],
+): ProviderProbeResult {
+  const verified = models.find(
+    (model) => model.id === selected && model.verification === "verified",
+  );
+  if (!verified) return account;
+  if (account.readiness === "unauthenticated") {
+    const { message: _message, unauthenticatedReason: _reason, ...rest } = account;
+    return { ...rest, readiness: "ready", models: [...account.models, verified] };
+  }
+  if (account.readiness !== "ready" && account.readiness !== "degraded") return account;
+  return { ...account, models: [...account.models, verified] };
+}
+
 export type ThreadProviderMentionsOutcome =
-  | { readonly status: "ok"; readonly mentions: ReadonlyArray<ProviderMention> }
+  | {
+      readonly status: "ok";
+      readonly mentions: ReadonlyArray<ProviderMention>;
+      readonly models?: ReadonlyArray<ProviderModel>;
+    }
   | { readonly status: "unauthorized" };
 
 export interface ThreadProviderMentionsAccessOptions {
@@ -100,6 +132,7 @@ export interface ThreadProviderMentionsSources {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   readonly readThreadNativeSetup?: (threadId: string) => "on" | "off" | undefined;
+  readonly readDraftStrict?: () => boolean;
   readonly readStrict?: (threadId: string) => boolean;
   readonly isServerProject: (projectId: ProjectId) => boolean;
   readonly resolveManagedWorktreePath: (
@@ -143,9 +176,14 @@ export async function readThreadProviderMentions(
   sources: ThreadProviderMentionsSources,
   windowId: WindowId,
   request: ThreadProviderMentionsRequest,
+  verifyModelId?: ProviderModel["id"],
 ): Promise<ThreadProviderMentionsOutcome> {
   const accountOnly = (instanceId: ProviderInstanceId): ReadonlyArray<ProviderMention> =>
-    (sources.observedMentions(instanceId) ?? []).filter((mention) => mention.scope !== "project");
+    request.modelsFor === undefined
+      ? (sources.observedMentions(instanceId) ?? []).filter(
+          (mention) => mention.scope !== "project",
+        )
+      : [];
   const isDirectory = sources.isDirectory ?? isRealDirectory;
   const resolveWorkingDirectory =
     sources.resolveWorkingDirectory ?? resolveBoundThreadWorkingDirectory;
@@ -153,6 +191,9 @@ export async function readThreadProviderMentions(
     path !== undefined && (await isDirectory(path)) ? path : undefined;
 
   const nativeSetupSources = {
+    ...(request.modelsFor === undefined || sources.readDraftStrict === undefined
+      ? {}
+      : { readDraftStrict: sources.readDraftStrict }),
     readProviderInstance: sources.readProviderInstance,
     readProject: sources.readProject,
     ...(sources.readThreadNativeSetup === undefined
@@ -162,6 +203,7 @@ export async function readThreadProviderMentions(
   };
 
   let instanceId: ProviderInstanceId;
+  let project: Project | undefined;
   let projectRoot: string | undefined;
   let nativeSetup: ReturnType<typeof sessionNativeSetup>;
 
@@ -170,7 +212,7 @@ export async function readThreadProviderMentions(
       return { status: "unauthorized" };
     }
     instanceId = request.providerInstanceId;
-    const project = sources.readProject(request.projectId);
+    project = sources.readProject(request.projectId);
     if (
       project === undefined ||
       project.type !== request.mode ||
@@ -200,8 +242,8 @@ export async function readThreadProviderMentions(
     if (!(await sources.canAccessProject(windowId, thread.projectId, "code"))) {
       return { status: "unauthorized" };
     }
-    instanceId = thread.providerInstanceId;
-    const project = sources.readProject(thread.projectId);
+    instanceId = request.modelsFor ?? thread.providerInstanceId;
+    project = sources.readProject(thread.projectId);
     const checkout = sources.readCodeCheckout(thread.checkoutId);
     const latest = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
     if (
@@ -270,8 +312,8 @@ export async function readThreadProviderMentions(
     if (!(await sources.canAccessProject(windowId, thread.projectId, "work"))) {
       return { status: "unauthorized" };
     }
-    instanceId = thread.providerInstanceId;
-    const project = sources.readProject(thread.projectId);
+    instanceId = request.modelsFor ?? thread.providerInstanceId;
+    project = sources.readProject(thread.projectId);
     const latest = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
     if (
       project === undefined ||
@@ -306,6 +348,30 @@ export async function readThreadProviderMentions(
   const instance = sources.readProviderInstance(instanceId);
   if (instance === undefined || !instance.enabled) {
     return { status: "ok", mentions: [] };
+  }
+  if (request.modelsFor !== undefined) {
+    if (
+      instanceId !== request.modelsFor ||
+      !isProviderAllowedByProjectPolicy(project, instance) ||
+      nativeSetup?.projectCode !== true ||
+      projectRoot === undefined
+    )
+      return { status: "ok", mentions: [] };
+    const list = sources.resolveDriver(instanceId)?.listProjectModels;
+    if (list === undefined) return { status: "ok", mentions: [] };
+    const models = await Effect.runPromise(
+      list({
+        instanceId,
+        projectRoot,
+        nativeSetup,
+        strict:
+          request.kind === "draft-mentions"
+            ? (sources.readDraftStrict?.() ?? true)
+            : (sources.readStrict?.(request.threadId) ?? true),
+        ...(verifyModelId === undefined ? {} : { verifyModelId }),
+      }),
+    ).catch(() => []);
+    return { status: "ok", mentions: [], models };
   }
   if (nativeSetup?.skills !== true || projectRoot === undefined) {
     return { status: "ok", mentions: accountOnly(instanceId) };

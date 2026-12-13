@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useTypographyProjection } from "../theme/TypographyProvider";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
@@ -17,6 +18,7 @@ import {
   dockColumnIsFixed,
   dockWidthCeiling,
   flexibleDockMinimum,
+  environmentWidths,
   TILED_DOCK_MIN_WIDTH,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceDescriptor,
@@ -78,25 +80,49 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // What is drawn, not what is stored: the stylesheet clamps the stored width
   // to the room the thread leaves, and the separator announced the stored one.
   const [drawnWidth, setDrawnWidth] = useState<number>();
-  // With Environment open it is a card over the thread and takes no part of the
-  // panel: the handle sizes the tools, which are all the panel holds.
   const surfaces = props.tabs.map((tab) => ("surface" in tab ? tab.surface : tab).id);
-  // Only the card is open: the panel has no column, no handle and no width,
-  // and draws nothing of its own, until its toggle asks for it. The stylesheet
-  // hides a dock marked card-only, so a shown panel must never carry the mark.
+  const inspecting = surfaces.includes("environment");
+  // Inspection borrows the pane, not the sheet. Close the modal but keep
+  // its tools under the same React parent, including the open file tabs.
+  // A dock already inspecting when it narrows keeps its original parent too.
+  const [hadSheet, setHadSheet] = useState(false);
+  const sheet = props.isNarrow && (!inspecting || hadSheet);
+  if (hadSheet !== (sheet && props.open)) setHadSheet(sheet && props.open);
+  // Stay mounted through a resize into a narrow inspection view. A native
+  // Browser cannot draw over it, and its page and the split are still there
+  // when the column returns.
   const cardOnly =
-    !props.isNarrow &&
-    surfaces.includes("environment") &&
-    (props.panel.held === true ||
+    inspecting &&
+    (props.isNarrow ||
+      props.panel.held === true ||
       (props.panel.asked !== true && surfaces.every((surface) => surface === "environment")));
-  // Fixed tools never resize, so their column draws no handle.
   const columnFixed = dockColumnIsFixed(surfaces);
-  const tileColumns = props.isNarrow || props.panel.split === undefined ? 1 : 2;
+  const tileColumns = sheet || props.panel.split === undefined ? 1 : 2;
+  const { minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
+  // A wide workspace can show all three columns by lending some of the
+  // Browser's default width to the thread. Never borrow from another pane.
+  const reserve =
+    inspecting &&
+    !cardOnly &&
+    props.primaryMinimum === undefined &&
+    surfaces.some((surface) => surface !== "environment") &&
+    workspaceWidth !== undefined &&
+    workspaceWidth >= minimum + (tileColumns === 2 ? TILED_DOCK_MIN_WIDTH : 400);
+  const primaryMinimum = reserve ? minimum : props.primaryMinimum;
   const ceiling = dockWidthCeiling(workspaceWidth, {
     tileColumns,
     viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
-    primaryMinimum: props.primaryMinimum,
+    primaryMinimum,
   });
+
+  useLayoutEffect(() => {
+    const workspace = dock.current?.parentElement;
+    if (!workspace || !reserve || !props.open) return;
+    workspace.style.setProperty("--octant-inspection-min", `${minimum}px`);
+    return () => {
+      workspace.style.removeProperty("--octant-inspection-min");
+    };
+  }, [reserve, minimum, props.open]);
 
   useLayoutEffect(() => {
     const workspace = dock.current?.parentElement;
@@ -117,7 +143,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     observer.observe(workspace);
     if (dock.current !== null) observer.observe(dock.current);
     return () => observer.disconnect();
-  }, [props.isNarrow, props.open]);
+  }, [sheet, props.open]);
 
   // The two sides of a split stand side by side only where the thread's
   // minimum leaves each its floor; elsewhere no tab is offered a place beside.
@@ -125,10 +151,10 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     dockWidthCeiling(workspaceWidth, {
       tileColumns: 2,
       viewportWidth: typeof window === "undefined" ? undefined : window.innerWidth,
-      primaryMinimum: props.primaryMinimum,
+      primaryMinimum,
     }) >= TILED_DOCK_MIN_WIDTH;
 
-  if (!props.open && !props.isNarrow) return null;
+  if (!props.open && !sheet) return null;
 
   const resizeHandle = (
     <ShellResizeHandle
@@ -156,7 +182,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
 
   // Only the narrow sheet is a modal that nothing else can dismiss. Docked, the
   // thread's header hides it, so the bar carries no second close of its own.
-  const dismiss = props.isNarrow ? { closeButtonRef: closeButton, onClose: props.onClose } : {};
+  const dismiss = sheet ? { closeButtonRef: closeButton, onClose: props.onClose } : {};
   const surface = (
     <RightUtilityDockSurface
       {...(props.activeTabId === undefined ? {} : { activeTabId: props.activeTabId })}
@@ -197,17 +223,18 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
     />
   );
 
-  if (props.isNarrow) {
+  if (sheet) {
     return (
       <OctantDialogPresence>
         {props.open ? (
           <OctantDialog
             initialFocus={closeButton}
+            keepMounted
             label={
               props.resolution.kind === "closed" ? "Side panel" : props.resolution.surface.label
             }
             onClose={props.onClose}
-            open
+            open={!inspecting}
             popupId="right-utility-dock"
             {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
           >

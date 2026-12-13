@@ -65,7 +65,7 @@ const HIGH_CONTRAST_TEXT_ROLES: ReadonlySet<string> = new Set([
  * both levels and is clamped at paint time to the mode's floor; the saved value
  * is untouched.
  */
-function glassCoat(
+export function glassCoat(
   mode: "light" | "dark",
   tint: number | undefined,
 ): { readonly subtle: number; readonly strong: number } {
@@ -110,7 +110,7 @@ const SHEET_STEP_SHARE = 14;
  * Together they are as dense as the coat and the whole veil were. Where less
  * veil than a step is left, the sheet takes it all and the ground is the coat.
  */
-function glassLayers(
+export function glassLayers(
   mode: "light" | "dark",
   coat: number,
 ): { readonly ground: number; readonly sheet: number } {
@@ -230,6 +230,11 @@ export function ThemeSettingsProvider(props: {
     if (applied === undefined) return;
     const { accessible, resolved } = applied;
     const paint = () => {
+      root.style.setProperty("--octant-workspace-base", resolved.surfaces.base);
+      for (const surface of ["--octant-card-surface", "--octant-decision-surface"]) {
+        if (resolved.surfaces.cardOverride === undefined) root.style.removeProperty(surface);
+        else root.style.setProperty(surface, resolved.surfaces.cardOverride);
+      }
       for (const [role, color] of Object.entries(resolved.tokens)) {
         if (!(increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role))) {
           root.style.setProperty(`--octant-${role}`, color);
@@ -317,6 +322,9 @@ export function ThemeSettingsProvider(props: {
           root.style.removeProperty(`--octant-${alias}`);
         }
       }
+      root.style.removeProperty("--octant-workspace-base");
+      root.style.removeProperty("--octant-card-surface");
+      root.style.removeProperty("--octant-decision-surface");
       root.style.removeProperty("--octant-sidebar-translucent");
       root.style.removeProperty("--octant-sidebar-translucent-subtle");
       root.style.removeProperty("--octant-sidebar-translucent-strong");

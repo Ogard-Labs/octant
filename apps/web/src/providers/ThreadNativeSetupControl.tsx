@@ -1,17 +1,16 @@
 import {
   KEY_PROVIDER_DRIVER_KINDS,
-  type KeyProviderDriverKinds,
-  type ProjectId,
-  type ProjectSummary,
   type ProviderInstanceId,
-  type ProviderInstance,
-  type ProviderMention,
   type ThreadNativeSetupChoice,
-  type ThreadNativeSetupRequest,
-  type ThreadProjectCode,
 } from "@octant/contracts";
+import { useThreadNativeSetupServices } from "./ThreadNativeSetupContext";
+export {
+  ThreadNativeSetupProvider,
+  useThreadNativeSetupServices,
+  type ThreadNativeSetupServices,
+} from "./ThreadNativeSetupContext";
 import { ChevronDown } from "../ui/icons";
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantMenuPopup,
@@ -23,55 +22,6 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { useSideWithRoom } from "../ui/base/popupSide";
-
-/** What the control needs from the host: the choice per thread, and the accounts that can have one. */
-export interface ThreadNativeSetupServices {
-  readonly instances: ReadonlyArray<Pick<ProviderInstance, "id" | "driverKind">>;
-  readonly read: (threadId: string) => Promise<ThreadNativeSetupChoice>;
-  readonly change: (
-    threadId: string,
-    providerInstanceId: ProviderInstanceId,
-    choice: ThreadNativeSetupChoice,
-  ) => Promise<ThreadNativeSetupChoice>;
-  /** Whether a Work or Code thread's Project holds its provider's own Project code, and its trust. */
-  readonly readProjectCode?: (
-    threadId: string,
-    mode: "work" | "code",
-  ) => Promise<ThreadProjectCode>;
-  /** Provider skills and plugins available for a Work or Code thread or draft in its bound folder. */
-  readonly readMentions?: (
-    request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
-  ) => Promise<ReadonlyArray<ProviderMention>>;
-  /** Incremented whenever a thread's own setup choice changes, so cached `@` menu reads refresh. */
-  readonly revision?: number;
-  /** The Projects as this window last read them, for their live trust. */
-  readonly projects?: ReadonlyArray<ProjectSummary>;
-  /**
-   * Sends the Project's whole trusted-provider list, as Project settings does.
-   * Absent where this window holds no Project controller.
-   */
-  readonly setProjectNativeProviders?: (
-    projectId: ProjectId,
-    providers: KeyProviderDriverKinds,
-  ) => Promise<boolean>;
-}
-
-export function useThreadNativeSetupServices(): ThreadNativeSetupServices | undefined {
-  return useContext(ThreadNativeSetupContext);
-}
-
-const ThreadNativeSetupContext = createContext<ThreadNativeSetupServices | undefined>(undefined);
-
-export function ThreadNativeSetupProvider(props: {
-  readonly services: ThreadNativeSetupServices | undefined;
-  readonly children: ReactNode;
-}) {
-  return (
-    <ThreadNativeSetupContext.Provider value={props.services}>
-      {props.children}
-    </ThreadNativeSetupContext.Provider>
-  );
-}
 
 const OPTIONS: ReadonlyArray<{
   readonly id: ThreadNativeSetupChoice;
@@ -113,7 +63,7 @@ export function ThreadNativeSetupControl(props: {
   readonly providerInstanceId: ProviderInstanceId;
   readonly disabled?: boolean;
 }) {
-  const services = useContext(ThreadNativeSetupContext);
+  const services = useThreadNativeSetupServices();
   const idPrefix = useId();
   const popupSide = useSideWithRoom<HTMLButtonElement>("top");
   const [choice, setChoice] = useState<ThreadNativeSetupChoice>("inherit");

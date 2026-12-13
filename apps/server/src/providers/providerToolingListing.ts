@@ -161,11 +161,22 @@ function codexServers(json: unknown): ReadonlyArray<ProviderToolingEntry> | unde
     const args = Array.isArray(transport.args)
       ? transport.args.flatMap((argument) => text(argument) ?? [])
       : [];
+    // The CLI uses snake_case. A bearer token, an unrecognized status and a
+    // local command must never look like an offer to authorize a browser.
+    const oauth =
+      transport.type === "streamable_http" && url !== undefined && item.enabled !== false
+        ? item.auth_status === "not_logged_in"
+          ? "signed-out"
+          : item.auth_status === "o_auth" || item.auth_status === "oauth"
+            ? "signed-in"
+            : undefined
+        : undefined;
     const detail = url ?? (command === undefined ? undefined : [command, ...args].join(" "));
     return [
       {
         name,
         ...(detail === undefined ? {} : { detail: clip(detail) }),
+        ...(oauth === undefined ? {} : { oauth }),
         ...(typeof item.enabled === "boolean" ? { enabled: item.enabled } : {}),
       },
     ];

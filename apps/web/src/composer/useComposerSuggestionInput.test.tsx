@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -50,7 +50,7 @@ function Composer() {
       className="composer-input"
       onChange={(event) => setDraft(event.currentTarget.value)}
       onKeyDown={(event) => {
-        input.takeOnTab(event);
+        input.handleSuggestionKey(event);
       }}
       placeholder={input.placeholder}
       value={draft}
@@ -62,10 +62,14 @@ function renderComposer(
   target: "same-thread" | "new-thread",
   nextMessage?: string,
   setting?: { enabled: boolean; modes: ReadonlyArray<"chat" | "work" | "code"> },
+  nextMessageAlternatives?: readonly string[],
 ) {
   let activated: ReadonlyArray<string> = [];
   const client = {
-    suggestions: vi.fn(async () => suggestions(target, activated, nextMessage)),
+    suggestions: vi.fn(async () => ({
+      ...suggestions(target, activated, nextMessage),
+      nextMessageAlternatives,
+    })),
     preview: vi.fn(),
     activate: vi.fn(async () => {
       activated = [suggestionId];
@@ -106,6 +110,75 @@ describe("useComposerSuggestionInput", () => {
         send: false,
       }),
     );
+  });
+
+  it("cycles ranked predictions only in an empty draft and takes the selected text without the hint", async () => {
+    const client = renderComposer("same-thread", "Run tests", undefined, [
+      "Review the diff",
+      "Check CI",
+    ]);
+    const input = screen.getByRole("textbox", { name: "Message" });
+    await waitFor(() =>
+      expect(input).toHaveAttribute("placeholder", expect.stringContaining("1/3")),
+    );
+    input.focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(input).toHaveAttribute("placeholder", expect.stringContaining("Check CI"));
+    await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowDown}{/Alt}");
+    expect(input).toHaveAttribute("placeholder", expect.stringContaining("2/3"));
+    expect(input).toHaveValue("");
+    await userEvent.keyboard("{Tab}{Alt>}{ArrowUp}{/Alt}");
+    expect(input).toHaveValue("Review the diff");
+    expect(client.activate).not.toHaveBeenCalled();
+  });
+
+  it("accepts the whole prediction with Right Arrow without activating a task", async () => {
+    const client = renderComposer("same-thread", "yes, and drop the intro");
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(message).toHaveAttribute("placeholder", "yes, and drop the intro"));
+    message.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(message).toHaveValue("yes, and drop the intro");
+    expect(message).toHaveFocus();
+    expect(client.activate).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, "drop the intro"])(
+    "dismisses only the composer offer for this reply on Escape (%s)",
+    async (prediction) => {
+      const client = renderComposer("same-thread", prediction);
+      const message = screen.getByRole("textbox", { name: "Message" });
+      await waitFor(() =>
+        expect(message).toHaveAttribute(
+          "placeholder",
+          prediction ?? "Make the summary half as long.",
+        ),
+      );
+      message.focus();
+      expect(fireEvent.keyDown(message, { key: "Escape" })).toBe(false);
+      expect(message).toHaveAttribute("placeholder", "Reply…");
+      expect(message).toHaveFocus();
+      expect(fireEvent.keyDown(message, { key: "Escape" })).toBe(true);
+      await userEvent.keyboard("{ArrowRight}");
+      expect(message).toHaveValue("");
+      expect(client.activate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves modified, composing and already handled shortcuts alone", async () => {
+    const client = renderComposer("same-thread", "yes, please");
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(message).toHaveAttribute("placeholder", "yes, please"));
+    for (const key of ["ArrowRight", "Escape", "Tab"]) {
+      expect(fireEvent.keyDown(message, { key, shiftKey: true })).toBe(true);
+      expect(fireEvent.keyDown(message, { key, isComposing: true })).toBe(true);
+      const handled = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      handled.preventDefault();
+      fireEvent(message, handled);
+    }
+    expect(message).toHaveAttribute("placeholder", "yes, please");
+    expect(message).toHaveValue("");
+    expect(client.activate).not.toHaveBeenCalled();
   });
 
   it("keeps Tab's ordinary meaning once the person has typed", async () => {

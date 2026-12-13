@@ -2,7 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
-import { findPickerModel } from "@octant/domain";
+import { findPickerModel, isDraftSelectionSelectable } from "@octant/domain";
 import type { FirstRunReadinessOverall } from "./firstRunReadinessModel";
 
 /**
@@ -21,7 +21,7 @@ import type { FirstRunReadinessOverall } from "./firstRunReadinessModel";
  */
 export type FirstRunTaskMode = Extract<OctantMode, "work" | "code">;
 
-export type FirstRunHandoffSetupTarget = "providers" | "project" | "model";
+export type FirstRunHandoffSetupTarget = "providers" | "project";
 
 export interface FirstRunHandoffProject {
   readonly id: ProjectId;
@@ -112,9 +112,9 @@ function resolveModeModel(
   groups: ReadonlyArray<PickerGroup>,
   preferred: FirstRunHandoffInput["preferredDefault"],
 ): FirstRunHandoffModelChoice | undefined {
-  if (preferred !== undefined) {
+  if (preferred !== undefined && isDraftSelectionSelectable(groups, preferred)) {
     const picker = findPickerModel(groups, preferred);
-    if (picker !== undefined && picker.unavailableReason === undefined) {
+    if (picker !== undefined) {
       const group = groups.find(
         (candidate) => String(candidate.instance.id) === String(preferred.providerInstanceId),
       );
@@ -250,8 +250,8 @@ function primaryAction(
 
 export function resolveFirstRunHandoff(input: FirstRunHandoffInput): FirstRunHandoff {
   const project = projectForMode(input.projects, input.mode, input.preferredProjectId);
-  const model = resolveModeModel(input.groups, input.preferredDefault);
   const provider = providerFact(input);
+  const model = provider.ready ? resolveModeModel(input.groups, input.preferredDefault) : undefined;
   const facts = [provider, projectFact(input.mode, project), modelFact(input.mode, model)] as const;
   const ready = facts.every((fact) => fact.ready);
   return {

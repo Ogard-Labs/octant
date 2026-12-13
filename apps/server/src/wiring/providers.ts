@@ -33,6 +33,7 @@ import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import { homedir, tmpdir } from "node:os";
+import { claudeChromeInstalled } from "../providers/claudeChrome";
 import {
   makeAccountSessionCarrier,
   type AccountSessionCarrier,
@@ -170,14 +171,15 @@ import {
   type NativeHarnessTranscriptStore,
 } from "../harness/nativeHarnessTranscriptStore";
 import { makeOpenCodeProcessLive, type OpenCodeProcessPort } from "../providers/openCodeProcess";
-import { makeOhMyPiProcessLive, type OhMyPiProcessPort } from "../providers/ohMyPiProcess";
 import { makePiProcessLive, type PiProcessPort } from "../providers/piProcess";
 import { createProviderRouteHandler } from "../providers/providerRoutes";
 import { ThreadNativeSetupStore } from "../providers/threadNativeSetupStore";
 import { readThreadProjectCode } from "../providers/threadProjectCode";
 import {
+  type ProjectModelSelection,
   createThreadProviderMentionsAccess,
   readThreadProviderMentions,
+  withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
@@ -233,7 +235,10 @@ import {
   localUsageHistorySourceKey,
 } from "../providers/providerUsageHistorySources";
 import { openCodeDataDirectory } from "../providers/openCodeUsageHistory";
-import { piPersonSessionDirectory } from "../providers/piNativeSessions";
+import {
+  ohMyPiPersonSessionDirectory,
+  piPersonSessionDirectory,
+} from "../providers/piNativeSessions";
 import { BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS } from "../providers/providerFolderDiscoveryAdapters";
 import { createExtensionRouteHandler } from "../extensionRoutes";
 import { createProviderToolingRouteHandler } from "../providerToolingRoutes";
@@ -360,7 +365,7 @@ export interface ConfiguredProviderDriverOptions {
   ) => Promise<boolean>;
   readonly piProcess?: PiProcessPort;
   readonly piHome?: (instanceId: ProviderInstance["id"]) => string;
-  readonly ohMyPiProcess?: OhMyPiProcessPort;
+  readonly ohMyPiProcess?: PiProcessPort;
   readonly ohMyPiHome?: (instanceId: ProviderInstance["id"]) => string;
   readonly claudeProcess?: ClaudeProcessPort;
   readonly claudeSdk?: ClaudeAgentSdkPort;
@@ -391,6 +396,7 @@ export interface ConfiguredProviderDriverOptions {
   /** Whether the host enforces Strict; read on Claude probes so Bedrock/custom routing works outside Strict. */
   readonly hostStrict?: () => boolean;
   readonly claudeInstances?: ReadonlyArray<ProviderInstance>;
+  readonly claudeChromeAvailable?: () => Promise<boolean>;
   readonly codexInstances?: ReadonlyArray<ProviderInstance>;
   readonly runtimeRegistry: ProviderRuntimeRegistry;
   /**
@@ -610,6 +616,9 @@ export function makeConfiguredProviderDriver(
             candidate.driverKind === "claude" &&
             candidate.configuration.artifactDelivery === true,
         ) === true,
+      ...(options.claudeChromeAvailable === undefined
+        ? {}
+        : { claudeChromeAvailable: options.claudeChromeAvailable }),
       claudeCodeMode: (instanceId) =>
         options.claudeInstances?.some(
           (candidate) =>
@@ -1035,7 +1044,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       options.acpProcess ??
       makeAcpProcessLive({ runtimeNetwork, serverAccess, windowsCatalogUnconfined });
     const piProcess = options.piProcess ?? makePiProcessLive({ runtimeNetwork, serverAccess });
-    const ohMyPiProcess = options.ohMyPiProcess ?? makeOhMyPiProcessLive();
+    const ohMyPiProcess = options.ohMyPiProcess ?? piProcess;
     // An outside driver runs on the runtime that runs this server and on
     // nothing else: Bun in development, Electron's Node in the packaged app.
     // A server on any other runtime authorizes and starts no driver.
@@ -2431,6 +2440,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // A host that closes mid-install must not leave the installer running.
     yield* Effect.addFinalizer(() => Effect.promise(() => cliInstaller.stopAll()));
     const providerService = new ProviderService({
+      acpHome,
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
       cliInstaller,
       acpAgentInstall: {
@@ -2558,10 +2568,26 @@ export function wireProviders(deps: ProvidersDependencies) {
     // A host that stopped between a trust and the move it causes makes the
     // move now; with nothing to move this journals nothing and starts nothing.
     yield* Effect.promise(() => reconcileOutsideDriverState().catch(() => undefined));
-    const probeProviderForThreads: (
+    const probeProviderForThreads = async (
       providerInstanceId: ProviderInstance["id"],
-    ) => Promise<ProviderProbeResult> = (providerInstanceId) =>
-      providerService.probe(LOCAL_HOST_ID as never, providerInstanceId);
+      selection?: ProjectModelSelection,
+    ): Promise<ProviderProbeResult> => {
+      const account = await providerService.probe(LOCAL_HOST_ID as never, providerInstanceId);
+      if (
+        selection === undefined ||
+        selection.request.modelsFor !== providerInstanceId ||
+        account.models.some((model) => model.id === selection.modelId)
+      )
+        return account;
+      const scoped = await readScopedProviderData(
+        selection.windowId,
+        selection.request,
+        selection.modelId,
+        selection.strict,
+      );
+      if (scoped.status !== "ok" || scoped.models === undefined) return account;
+      return withVerifiedProjectModel(account, scoped.models, selection.modelId);
+    };
     // Where a turn starts: a direct-endpoint model used for the first time
     // has its tools verified by the host itself. The check updates the
     // endpoint's last observation, so an endpoint the host has not looked at
@@ -2737,6 +2763,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       toolEffects: deps.toolEffectLedger,
       runtimeTurnsPerTurn: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).runtimeTurnsPerTurn,
+      claudeChromeAvailable: async () =>
+        persistence.readShellSettings()?.settings.claudeChrome === true &&
+        claudeChromeInstalled(homedir(), process.platform),
       compactionShare: (keeper) => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return keeper === "octant"
@@ -2787,6 +2816,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           ...(instance.driverKind === "codex" && instance.configuration.codexHome !== undefined
             ? { codexHome: instance.configuration.codexHome }
             : {}),
+          ...(instance.driverKind === "oh-my-pi"
+            ? { piRoots: [ohMyPiPersonSessionDirectory(), dirname(ohMyPiHome(instance.id))] }
+            : {}),
           ...(instance.driverKind === "pi"
             ? { piRoots: [piPersonSessionDirectory(), dirname(piHome(instance.id))] }
             : {}),
@@ -2814,6 +2846,60 @@ export function wireProviders(deps: ProvidersDependencies) {
       approvedByPerson: deps.personDevices.isPersonDevice,
       isRestrictedDeviceScope,
     });
+    const readScopedProviderData = (
+      windowId: ProjectModelSelection["windowId"],
+      request: ProjectModelSelection["request"],
+      verifyModelId?: ProviderModelId,
+      strict?: boolean,
+    ) =>
+      readThreadProviderMentions(
+        {
+          canAccessProject: canAccessMentionProject,
+          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+          readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
+          readWorkThread: (threadId) => workThreadProjection.read(threadId),
+          readProject: (projectId) => persistence.readProject(projectId),
+          readProviderInstance: (id) => persistence.readProviderInstance(id),
+          readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
+          readStrict: (threadId) => deps.resolveThreadStrict(threadId),
+          readDraftStrict: () => strict ?? deps.resolveHostStrict(),
+          isServerProject: (projectId) =>
+            serverProjectStore.project(String(projectId)) !== undefined,
+          resolveCheckoutRoot: async (thread, checkout, project) =>
+            (
+              await resolveCodeCheckoutRoot({
+                project,
+                thread,
+                checkout,
+                loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
+                loadManagedSetForThread: (threadId) =>
+                  managedWorktreeSetReceipts.loadSetForThread(threadId),
+                loadExternalLinkedWorktree: (checkoutId) =>
+                  externalLinkedWorktrees.load(checkoutId),
+                observeRepository: (repositoryRoot, signal) =>
+                  codeRepository.observe(repositoryRoot, signal),
+              })
+            )?.rootPath,
+          resolveManagedWorktreePath: async (receiptId) => {
+            const receipt = await managedWorktreeReceipts.load(receiptId);
+            return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;
+          },
+          observedMentions: (instanceId) =>
+            providerRuntimeRegistry.observedState(instanceId)?.mentions,
+          resolveDriver: (instanceId) => {
+            const instance = persistence.readProviderInstance(instanceId);
+            if (instance === undefined || !instance.enabled) return undefined;
+            try {
+              return makeConfiguredProviderDriver(instance, configuredDriverOptions);
+            } catch {
+              return undefined;
+            }
+          },
+        },
+        windowId,
+        request,
+        verifyModelId,
+      );
     const providerRoutes = createProviderRouteHandler({
       threadNativeSetup: {
         get: (threadId) => threadNativeSetupStore.get(threadId),
@@ -2835,53 +2921,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             },
             request,
           ),
-        mentions: (windowId, request) =>
-          readThreadProviderMentions(
-            {
-              canAccessProject: canAccessMentionProject,
-              readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-              readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-              readWorkThread: (threadId) => workThreadProjection.read(threadId),
-              readProject: (projectId) => persistence.readProject(projectId),
-              readProviderInstance: (id) => persistence.readProviderInstance(id),
-              readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
-              readStrict: (threadId) => deps.resolveThreadStrict(threadId),
-              isServerProject: (projectId) =>
-                serverProjectStore.project(String(projectId)) !== undefined,
-              resolveCheckoutRoot: async (thread, checkout, project) =>
-                (
-                  await resolveCodeCheckoutRoot({
-                    project,
-                    thread,
-                    checkout,
-                    loadManagedReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
-                    loadManagedSetForThread: (threadId) =>
-                      managedWorktreeSetReceipts.loadSetForThread(threadId),
-                    loadExternalLinkedWorktree: (checkoutId) =>
-                      externalLinkedWorktrees.load(checkoutId),
-                    observeRepository: (repositoryRoot, signal) =>
-                      codeRepository.observe(repositoryRoot, signal),
-                  })
-                )?.rootPath,
-              resolveManagedWorktreePath: async (receiptId) => {
-                const receipt = await managedWorktreeReceipts.load(receiptId);
-                return receipt?.state === "ready" ? receipt.canonicalWorktreePath : undefined;
-              },
-              observedMentions: (instanceId) =>
-                providerRuntimeRegistry.observedState(instanceId)?.mentions,
-              resolveDriver: (instanceId) => {
-                const instance = persistence.readProviderInstance(instanceId);
-                if (instance === undefined || !instance.enabled) return undefined;
-                try {
-                  return makeConfiguredProviderDriver(instance, configuredDriverOptions);
-                } catch {
-                  return undefined;
-                }
-              },
-            },
-            windowId,
-            request,
-          ),
+        mentions: (windowId, request) => readScopedProviderData(windowId, request),
       },
       service: providerService,
       windowAuthorityStore,
@@ -3299,7 +3339,11 @@ export type ProvidersWiring = Effect.Success<ReturnType<typeof wireProviders>>;
 
 /** The Settings key for a driver whose tools a person may block, if it is one. */
 function blockableToolProvider(kind: ProviderDriverKind): BlockableToolProvider | undefined {
-  return kind === "claude" || kind === "codex" || kind === "opencode" || kind === "pi"
+  return kind === "claude" ||
+    kind === "codex" ||
+    kind === "opencode" ||
+    kind === "pi" ||
+    kind === "oh-my-pi"
     ? kind
     : undefined;
 }

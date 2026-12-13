@@ -34,7 +34,6 @@ import type { CodexProcessPort } from "../providers/codexProcess";
 import type { AcpProcessPort } from "../providers/acpProcess";
 import type { AcpProviderKind } from "../providers/acpProfiles";
 import type { OpenCodeProcessPort } from "../providers/openCodeProcess";
-import type { OhMyPiProcessPort } from "../providers/ohMyPiProcess";
 import type { PiProcessPort } from "../providers/piProcess";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { LatencyStatsProjection } from "../latencyStatsProjection";
@@ -207,7 +206,7 @@ export interface StartOctantServerOptions {
   readonly acpHome?: (kind: AcpProviderKind, instanceId: ProviderInstance["id"]) => string;
   readonly piProcess?: PiProcessPort;
   readonly piHome?: (instanceId: ProviderInstance["id"]) => string;
-  readonly ohMyPiProcess?: OhMyPiProcessPort;
+  readonly ohMyPiProcess?: PiProcessPort;
   readonly ohMyPiHome?: (instanceId: ProviderInstance["id"]) => string;
   readonly claudeProcess?: ClaudeProcessPort;
   readonly claudeSdk?: ClaudeAgentSdkPort;

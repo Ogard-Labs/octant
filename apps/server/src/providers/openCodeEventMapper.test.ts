@@ -1094,12 +1094,21 @@ describe("OpenCode 2.0.22 events", () => {
     ).toEqual([]);
   });
 
+  it("marks native executions busy without adding a transcript entry", () => {
+    expect(
+      adaptOpenCodeEvent({ type: "session.execution.started", data: { sessionID } }, new Map()),
+    ).toMatchObject({
+      type: "session.status",
+      properties: { sessionID, status: { type: "busy" } },
+    });
+    expect(adaptAndMap("session.execution.started", {})).toEqual([]);
+  });
+
   it.each([
     ["session.inbox.enqueued", { inboxID: "m", item: {} }],
     ["session.inbox.delivered", { inboxID: "m" }],
     ["session.inbox.cancelled", { inboxID: "m" }],
     ["session.inbox.delivery.changed", { inboxID: "m", delivery: "steer" }],
-    ["session.execution.started", {}],
     ["session.instructions.updated", { delta: {} }],
     ["session.usage.updated", { cost: 0, tokens }],
     ["session.usage.recorded", { cost: 0, tokens }],

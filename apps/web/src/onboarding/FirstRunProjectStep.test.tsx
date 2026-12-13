@@ -114,14 +114,14 @@ describe("FirstRunProjectStep provider folder scan", () => {
           },
           {
             label: "local-notes",
-            providers: ["opencode", "pi"],
+            providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
             sessionCount: 4,
             lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
             folders: [
               {
                 id: FOLDER_C,
                 folderName: "local-notes",
-                providers: ["opencode", "pi"],
+                providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
                 sessionCount: 4,
                 lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
                 isGitRepository: false,
@@ -153,7 +153,7 @@ describe("FirstRunProjectStep provider folder scan", () => {
     // Plain non-Git folder is disabled with guidance while Code requires Git.
     expect(screen.getByRole("checkbox", { name: "local-notes" })).toBeDisabled();
     expect(screen.getByText(/Not a Git repository/i)).toBeInTheDocument();
-    expect(screen.getByText(/OpenCode, Pi/i)).toBeInTheDocument();
+    expect(screen.getByText(/OpenCode, Pi, Oh My Pi, acme-agent/i)).toBeInTheDocument();
   });
 
   it("imports only the ticked folders as Code Projects and offers rescan in the ready view", async () => {

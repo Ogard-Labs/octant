@@ -1005,6 +1005,32 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
               requestId: "req-secret",
             },
           } as never,
+          {
+            mode: "code",
+            kind: "question",
+            projectId,
+            threadId: worktreeCaller.id,
+            threadTitle: worktreeCaller.title,
+            text: "Add event?",
+            options: [],
+            questionnaire: {
+              personOnly: true,
+              questions: [
+                {
+                  id: "q0",
+                  prompt: "Add event?",
+                  selection: "single",
+                  options: [{ id: "o0", label: "Allow once" }],
+                },
+              ],
+            },
+            requestedAt: "2026-11-01T00:00:00.000Z",
+            answer: {
+              threadId: worktreeCaller.id,
+              checkoutId: worktreeCaller.checkoutId,
+              requestId: "req-access",
+            },
+          } as never,
         ],
         answerQuestion,
       },
@@ -1104,6 +1130,16 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       ).toMatchObject({ isError: true, result: { error: "conflict" } });
       expect(queueCmds).toHaveLength(0);
 
+      // A sibling cannot see or answer a connector permission.
+      for (const action of ["read", "respond"] as const)
+        expect(
+          await run({
+            operation: "pending-requests",
+            action,
+            requestId: "req-access",
+            ...(action === "respond" ? { answers: { q0: "Allow once" } } : {}),
+          }),
+        ).toMatchObject({ isError: true, result: { error: "request-not-found" } });
       // Secret pending questions are refused before calling answerQuestion.
       expect(
         await run({
@@ -3509,6 +3545,46 @@ describe("thread actions for every running turn", () => {
       mode: "auto",
     });
     expect(events).toEqual([`mark:${workSiblingId}`, `turn:${workSiblingId}`]);
+  });
+
+  it("hides a person-only questionnaire from a Work sibling before any delegated approval", async () => {
+    const answer = vi.fn(async () => ({ status: "answered" as const }));
+    const { port, askApproval } = workPort({
+      questions: {
+        list: () => [
+          {
+            requestId: "q-access",
+            text: "Add event?",
+            requestedAt: "2026-12-08",
+            secret: false,
+            questionnaire: {
+              personOnly: true,
+              questions: [{ id: "q0", options: [{ id: "o0", label: "Allow once" }] }],
+            },
+          },
+        ],
+        answer,
+      },
+    });
+    const base = {
+      windowId,
+      callerThreadId: workCallerId,
+      strict: false,
+      reference: `${workSiblingId}@${String(projectId)}`,
+    } as const;
+    expect(await port.pendingRequests({ ...base, action: "list" })).toMatchObject({
+      result: { requests: [] },
+    });
+    expect(
+      await port.pendingRequests({
+        ...base,
+        action: "respond",
+        requestId: "q-access",
+        answers: { q0: "Allow once" },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "request-not-found" } });
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(answer).not.toHaveBeenCalled();
   });
 
   it("under Strict every action asks, and a decline changes nothing", async () => {

@@ -124,7 +124,7 @@ describe("ModeSwitcher", () => {
     expect(screen.getByRole("menuitemradio", { name: "Code" })).toBeVisible();
   });
 
-  it("names each icon button and shows the mode on hover", async () => {
+  it("names each icon button and shows the mode on keyboard focus and hover", async () => {
     const user = userEvent.setup();
     render(
       <ModeSwitcher
@@ -134,6 +134,10 @@ describe("ModeSwitcher", () => {
         presentation="buttons"
       />,
     );
+    await user.tab();
+    expect(await screen.findByRole("tooltip", { name: "Work" })).toBeVisible();
+    await user.tab();
+    expect(await screen.findByRole("tooltip", { name: "Code" })).toBeVisible();
     await user.hover(screen.getByRole("button", { name: "Work" }));
     expect(await screen.findByRole("tooltip", { name: "Work" })).toBeVisible();
   });

@@ -459,6 +459,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 Deny
               </AskAnswer>
               <AskAnswer
+                grantsAccess
                 disabled={busy}
                 onClick={() => void answer({ kind: "approve" })}
                 tone="proceed"

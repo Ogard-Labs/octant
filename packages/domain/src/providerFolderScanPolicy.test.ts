@@ -108,7 +108,7 @@ describe("providerFolderScanPolicy", () => {
       {
         id: ID_3,
         folderName: "local-notes",
-        providers: ["opencode"],
+        providers: ["acme-agent", "oh-my-pi", "opencode", "pi"],
         sessionCount: 3,
         lastActivityAt: "2026-11-21T08:00:00.000Z" as UtcTimestamp,
         isGitRepository: false,
@@ -146,14 +146,14 @@ describe("providerFolderScanPolicy", () => {
     });
     expect(groups[1]).toEqual({
       label: "local-notes",
-      providers: ["opencode"],
+      providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
       sessionCount: 3,
       lastActivityAt: "2026-11-21T08:00:00.000Z",
       folders: [
         {
           id: ID_3,
           folderName: "local-notes",
-          providers: ["opencode"],
+          providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
           sessionCount: 3,
           lastActivityAt: "2026-11-21T08:00:00.000Z",
           isGitRepository: false,

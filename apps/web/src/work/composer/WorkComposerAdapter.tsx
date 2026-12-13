@@ -551,7 +551,9 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading
-            {...(props.projectId !== undefined && props.projectName !== undefined
+            {...(props.folderControl === undefined &&
+            props.projectId !== undefined &&
+            props.projectName !== undefined
               ? { projectName: props.projectName }
               : {})}
           />
@@ -755,6 +757,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   <ComposerModelPicker
                     ariaLabel="Provider and model"
                     groups={props.providerGroups}
+                    draftScope={{ mode: "work", projectId: props.projectId }}
                     menuSide="bottom"
                     disabled={props.creating === true || submitting}
                     modelOptionValues={modelOptionValues}

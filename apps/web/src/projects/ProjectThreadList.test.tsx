@@ -257,7 +257,7 @@ describe("ProjectThreadRows", () => {
       activity: "attention",
       unread: true,
       woke: false,
-      word: "Permission",
+      word: "Needs you",
       label: "Controller foundation, Needs attention, Permission, Ready for review",
     },
     {
@@ -268,14 +268,17 @@ describe("ProjectThreadRows", () => {
       label: "Controller foundation, Snooze ended, Ready for review",
     },
   ] as const)(
-    "draws the strongest of overlapping states as one word, names it in its tooltip, and names them all: $label",
+    "shows the strongest state, gives its detail on hover and names every state: $label",
     (state) => {
       render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, ...state }]} />);
       const row = screen.getByRole("button", { name: /Controller foundation/ });
       expect(row).toHaveAccessibleName(state.label);
       const words = row.querySelectorAll(".sidebar-navigation__thread-word");
       expect(words).toHaveLength(1);
-      expect(words[0]).toHaveAttribute("title", expect.stringContaining(state.word));
+      expect(words[0]).toHaveAttribute(
+        "title",
+        expect.stringContaining(state.activity === "attention" ? "Permission" : state.word),
+      );
       expect(words[0]).toHaveTextContent(state.word);
     },
   );
@@ -799,6 +802,22 @@ describe("ProjectThreadRows", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Export…" }));
 
     expect(onExportThread).toHaveBeenCalledWith("thread-one", "Controller foundation");
+  });
+
+  it("prepares a private snapshot from its own right-click menu", async () => {
+    const onShareThread = vi.fn();
+    render(
+      <ProjectThreadRows actions={{ onShareThread }} onSelectThread={vi.fn()} threads={[thread]} />,
+    );
+
+    await userEvent.pointer({
+      target: screen.getByRole("button", { name: /Controller foundation/ }),
+      keys: "[MouseRight]",
+    });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Share as link" }));
+
+    expect(onShareThread).toHaveBeenCalledWith("thread-one");
   });
 
   it("hands off a thread from its own right-click menu", async () => {

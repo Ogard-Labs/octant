@@ -1669,6 +1669,8 @@ export interface ClaudeDriverOptions {
    * read when a session opens. Absent is off.
    */
   readonly codeMode?: () => boolean;
+  /** Reads the person's opt-in and checks the extension only on an eligible launch. */
+  readonly chromeAvailable?: () => Promise<boolean>;
   /**
    * The person's current switch for this account's own memory, read at each
    * launch. Absent is off.
@@ -1854,6 +1856,8 @@ interface SessionState {
   readonly nativeRuleAskGrants: Map<string, ClaudePreToolGrant>;
   readonly singleUse: boolean;
   readonly codeModeOffered: boolean;
+  /** Entering Plan must relaunch without the native browser connection. */
+  readonly chrome: boolean;
   codeModeRefused: boolean;
   /**
    * True while resuming a previously recorded Code Mode session with Code Mode
@@ -4328,6 +4332,7 @@ function makeConnection(
         readonly autoApprove?: boolean;
         readonly modelOptionValues?: ProviderModelOptionValues;
         readonly singleUse?: boolean;
+        readonly nativePromptPrediction?: true;
         readonly nativeArtifacts?: boolean;
         readonly nativeSetup?: ProviderNativeSetup;
         readonly compactionPoint?: ProviderCompactionPoint;
@@ -5791,6 +5796,18 @@ function makeConnection(
                 })
               : undefined;
         throwIfSetupCancelled(signal);
+        const chrome =
+          serverPlacement === undefined &&
+          options.authentication === "subscription" &&
+          !strict &&
+          (mode === "work" || mode === "code") &&
+          input.executionPolicy !== "plan" &&
+          input.singleUse !== true &&
+          nativeSetup?.toolServers === true &&
+          !octantSandbox &&
+          options.sandboxPolicy === undefined &&
+          (await options.chromeAvailable?.()) === true;
+        throwIfSetupCancelled(signal);
         const query = await runSetupEffect(
           options.sdk
             .openQuery({
@@ -5812,6 +5829,12 @@ function makeConnection(
               ...(keepsOwnMemory ? { ownMemory: true as const } : {}),
               ...(planMcpServers.length === 0 ? {} : { planMcpServers }),
               model: input.modelId,
+              ...(input.nativePromptPrediction === true &&
+              input.singleUse !== true &&
+              input.executionPolicy !== "plan" &&
+              resumeSessionId !== undefined
+                ? { promptSuggestions: true as const }
+                : {}),
               ...(effort === undefined ? {} : { effort }),
               executionPolicy: input.executionPolicy,
               ...(sandboxedFullAccess ? { fullAccessSandbox: true } : {}),
@@ -5835,6 +5858,7 @@ function makeConnection(
               ...(sandbox === undefined ? {} : { sandbox }),
               ...(ownPermissions ? { ownPermissions: true as const } : {}),
               ...(offersCodeMode ? { codeMode: true as const } : {}),
+              ...(chrome ? { chrome: true as const } : {}),
               ...(isAtLeastRelease(runtimeVersion, CLAUDE_HOOK_BLOCK_ON_FAILURE_RELEASE)
                 ? { blockOnHookFailure: true as const }
                 : {}),
@@ -5881,6 +5905,7 @@ function makeConnection(
           nativeRuleAskGrants: new Map(),
           singleUse: input.singleUse === true,
           codeModeOffered: offersCodeMode,
+          chrome,
           codeModeRefused: false,
           pendingOrdinaryToolsResume: resumingCodeModeWithoutCodeMode,
           initialIdentityRecorded: false,
@@ -6009,6 +6034,12 @@ function makeConnection(
 
     return {
       subscribe: Effect.map(PubSub.subscribe(events), Stream.fromSubscription),
+      predictNextMessage: async (sessionId, signal) => {
+        const state = sessions.get(sessionId);
+        if (state === undefined || state.terminal || state.pendingTurns > 0 || state.released)
+          return;
+        return state.query.predictNextMessage?.(signal);
+      },
       start: (input) =>
         withSessionReservation(input.sessionId, (signal) => open(input, signal)).pipe(
           Effect.map((state) =>
@@ -6159,6 +6190,7 @@ function makeConnection(
               ...(input.modelOptionValues === undefined
                 ? {}
                 : { modelOptionValues: input.modelOptionValues }),
+              ...(input.nativePromptPrediction === true ? { nativePromptPrediction: true } : {}),
               ...(input.nativeArtifacts === true ? { nativeArtifacts: true } : {}),
               ...(input.nativeSetup === undefined ? {} : { nativeSetup: input.nativeSetup }),
               ...(input.compactionPoint === undefined
@@ -6494,6 +6526,7 @@ function makeConnection(
             !state.levelChanges ||
             state.executionPolicy === "plan" ||
             state.accountDirectoryBroadensPlan ||
+            state.chrome ||
             (state.codeModeOffered && !state.codeModeRefused)
           ) {
             return Effect.succeed({

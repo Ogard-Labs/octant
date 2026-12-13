@@ -37,7 +37,7 @@ import {
 } from "../personMemory/personMemoryWiring";
 import { createDecisionReviewModelPort } from "../turnDecisions/decisionReviewWiring";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { recordShieldReviewUsage } from "../shield/shieldUsageLedger";
+import { recordShieldReviewUsage, recordOneShotUsage } from "../shield/shieldUsageLedger";
 import { createRuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
 import {
   AggregateId,
@@ -47,6 +47,9 @@ import {
   decodeWorkThreadId,
   LOCAL_HOST_ID,
   type OctantMode,
+  PROMPT_PREDICTION_REQUEST_SHAPE,
+  PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
+  isAcpAgentKind,
   personalSignInRefusals,
   type ProviderInstanceId,
   ToolEgressLaunchId,
@@ -121,6 +124,8 @@ import { defaultShellSettings, nextMessageSuggestionsOn } from "@octant/domain/s
 import { octantOrientation } from "../orientation/octantOrientation";
 import { turnDecisionInstructions } from "../turnDecisions/turnDecisionInstructions";
 import { parseFollowUpSuggestions } from "../followUps/followUpSuggestionParsing";
+import { NativePromptPrediction } from "../followUps/nativePromptPrediction";
+import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { fetchPublicUrl, PublicFetchRefused } from "../harness/nativeHarnessWebFetch";
 import { harnessWebSearch } from "../harness/nativeHarnessWebSearch";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -1109,6 +1114,78 @@ export function wireHarness(deps: HarnessDependencies) {
     scratchRoot: harnessWorkDirectory,
   });
   const nativeHarnessHooks = {
+    predictionFor: (
+      scope: Parameters<NativeHarnessTurnObserver["turnStarted"]>[0],
+      signal: AbortSignal,
+    ): NativePromptPrediction | undefined => {
+      const allowed = () => {
+        const settings = persistence.readShellSettings()?.settings;
+        if (
+          settings?.nextMessageSuggestions?.native !== true ||
+          !nextMessageSuggestionsOn(settings, scope.mode)
+        )
+          return false;
+        const instance = persistence.readProviderInstance(scope.providerInstanceId);
+        if (
+          instance === undefined ||
+          instance.driverKind === "outside-harness-endpoint" ||
+          !(
+            isNativeHarnessDriverKind(instance.driverKind) ||
+            isAcpAgentKind(instance.driverKind) ||
+            ["codex", "claude", "opencode", "pi", "oh-my-pi", "acp-agent"].includes(
+              instance.driverKind,
+            )
+          ) ||
+          ("nativeSetup" in instance && instance.nativeSetup === false) ||
+          persistence.readThreadNativeSetup(scope.threadId) === "off" ||
+          personMemory.leavesNoTrace(scope) ||
+          automaticModelAccountUnavailable(instance.id) !== undefined
+        )
+          return false;
+        // Some providers include the prediction in their usage totals. Never
+        // add a call that cannot be reconciled against a spending ceiling.
+        return (
+          readSpendCeiling(persistence.connection, {
+            kind: "thread",
+            threadType: `${scope.mode}-thread`,
+            threadId: scope.threadId,
+          }) === undefined &&
+          (scope.projectId === undefined ||
+            readSpendCeiling(persistence.connection, {
+              kind: "project",
+              projectId: scope.projectId,
+            }) === undefined)
+        );
+      };
+      try {
+        return !signal.aborted && allowed()
+          ? new NativePromptPrediction(allowed, signal, (usage) => {
+              try {
+                recordOneShotUsage(
+                  {
+                    connection: persistence.connection,
+                    journal: persistence.journal,
+                    clock: () => new Date().toISOString(),
+                    uuid: randomUUID,
+                  },
+                  {
+                    threadId: scope.threadId,
+                    providerInstanceId: scope.providerInstanceId,
+                    modelId: scope.modelId,
+                    aggregateType: PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
+                    requestShape: PROMPT_PREDICTION_REQUEST_SHAPE,
+                    usage,
+                  },
+                );
+              } catch {
+                // A usage write may fail during host shutdown. The turn already completed.
+              }
+            })
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     hostRequestedInput: (threadId: string) => nativeHarnessSessions.hostRequestedInput(threadId),
     toolEffects: (turn: Parameters<ToolEffectLedger["forTurn"]>[0]) =>
       toolEffectLedger.forTurn(turn),
@@ -1194,6 +1271,15 @@ export function wireHarness(deps: HarnessDependencies) {
           turnId: decodeNativeHarnessTurnId(randomUUID()),
           uuid: randomUUID,
         });
+        // Keep the reply's own suggestion as the final choice, even when the
+        // provider offers a different first choice. One send spends all of them.
+        const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+        const enabled = nextMessageSuggestionsOn(settings, input.mode);
+        const ranked = new Set(
+          enabled && settings.nextMessageSuggestions?.native ? input.nativeNextMessages : [],
+        );
+        if (enabled && offered.nextMessage !== undefined) ranked.add(offered.nextMessage);
+        const [nextMessage, ...alternatives] = ranked;
         threadFollowUpSuggestions.recordReply({
           threadId: input.threadId,
           mode: input.mode,
@@ -1202,7 +1288,8 @@ export function wireHarness(deps: HarnessDependencies) {
           followUps: offered.followUps,
           // A prediction from a turn that began before the setting changed is
           // not kept, so switching a mode off empties its composer at once.
-          nextMessage: predictsNextMessage(input.mode) ? offered.nextMessage : undefined,
+          nextMessage,
+          nextMessageAlternatives: alternatives.slice(0, 2),
         });
       } catch {
         // A set the journal refused leaves the reply itself untouched.

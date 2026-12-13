@@ -186,8 +186,26 @@ export function withProviderOwnChannels(
 ): ProviderDriver {
   const choiceFor = (own: ProviderOwnChannels | undefined) =>
     own === undefined ? { ownChannels: current() } : {};
+  const review = driver.fileReview;
   return {
     ...driver,
+    ...(review === undefined
+      ? {}
+      : {
+          fileReview: {
+            ...review,
+            read: (input) =>
+              review.read({
+                ...input,
+                resume: { ...input.resume, ...choiceFor(input.resume.ownChannels) },
+              }),
+            decide: (input) =>
+              review.decide({
+                ...input,
+                resume: { ...input.resume, ...choiceFor(input.resume.ownChannels) },
+              }),
+          },
+        }),
     acquire: (input) =>
       driver.acquire(input).pipe(
         Effect.map((connection) => ({

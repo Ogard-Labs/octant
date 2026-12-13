@@ -1,6 +1,7 @@
 /* One size through every step: the popup is fixed and only the body scrolls. */
 .octant-dialog__popup.add-provider-wizard {
   --octant-dialog-width: 560px;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: min(520px, calc(100vh - 48px));
@@ -12,11 +13,22 @@
 .add-provider-wizard__head {
   display: grid;
   flex: none;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-3);
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-4) var(--oct-space-5);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+.add-provider-wizard__title,
+.add-provider-wizard__command-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+.add-provider-wizard__title .add-provider-wizard__hint {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .add-provider-wizard__head h2 {
   margin: 0;
   color: var(--oct-fg-strong);
@@ -26,9 +38,8 @@
 
 .add-provider-wizard__steps {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-3);
-  row-gap: var(--oct-space-1);
+  justify-content: space-between;
+  gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,14 +57,15 @@
 .add-provider-wizard__steps li > span {
   display: inline-grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--octant-border);
   border-radius: 50%;
 }
 
 .add-provider-wizard__steps li[data-state="current"] {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
 }
 
 .add-provider-wizard__steps li[data-state="current"] > span,
@@ -62,18 +74,54 @@
   border-color: var(--oct-fg);
 }
 
+.add-provider-wizard__steps li[data-state="current"] > span {
+  background: var(--oct-fg-strong);
+  color: var(--octant-floating);
+}
+@container (max-width: 460px) {
+  .add-provider-wizard__steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .add-provider-wizard__steps li {
+    display: grid;
+    text-align: center;
+    gap: var(--oct-space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .add-provider-wizard__steps li > span {
+    display: none;
+  }
+  .add-provider-wizard__steps li::after {
+    content: "";
+    height: 3px;
+    background: var(--octant-border);
+    border-radius: var(--oct-radius-sm);
+  }
+  .add-provider-wizard__steps li[data-state="done"]::after {
+    background: var(--octant-text-muted);
+  }
+  .add-provider-wizard__steps li[data-state="current"]::after {
+    background: var(--oct-fg-strong);
+  }
+}
+
 .add-provider-wizard__body {
   display: grid;
   flex: 1 1 auto;
   align-content: start;
   gap: var(--oct-space-3);
   min-height: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-4) var(--oct-space-5);
   overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  overscroll-behavior: contain;
 }
 
 .add-provider-wizard__body > section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--oct-space-3);
 }
@@ -89,6 +137,8 @@
 
 .add-provider-wizard__lead {
   color: var(--oct-fg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .add-provider-wizard__hint {
@@ -118,6 +168,8 @@
 
 .add-provider-wizard__card[aria-checked="true"] {
   border-color: var(--oct-fg);
+  background: var(--octant-control);
+  color: var(--oct-fg-strong);
 }
 
 .add-provider-wizard__card[data-unavailable="true"] {
@@ -140,6 +192,36 @@
   line-height: 1.5;
 }
 
+.add-provider-wizard__cards[data-methods="compact"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-control);
+}
+.add-provider-wizard__cards[data-methods="compact"] .add-provider-wizard__card {
+  min-height: 34px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  align-items: center;
+  justify-content: center;
+  gap: var(--oct-space-1);
+  text-align: center;
+  border-color: transparent;
+  color: var(--octant-text-muted);
+}
+.add-provider-wizard__cards[data-methods="compact"]
+  .add-provider-wizard__card[aria-checked="true"] {
+  color: var(--oct-fg-strong);
+  background: var(--octant-floating);
+  border-color: var(--octant-float-line);
+}
+
+.add-provider-wizard__cards[data-methods="compact"] .add-provider-wizard__card-name {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
 .add-provider-wizard__field {
   display: grid;
   gap: var(--oct-space-1);
@@ -160,32 +242,97 @@
   gap: var(--oct-space-3);
 }
 
-.add-provider-wizard__binary,
-.add-provider-wizard__command {
+.add-provider-wizard__binary {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
-
 .add-provider-wizard__binary code {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
-.add-provider-wizard__command > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
+.add-provider-wizard__field input {
+  min-height: 34px;
+  font-size: var(--oct-text-sm);
 }
-
-/* The result line keeps its height whether it is empty, checking or answered. */
-.add-provider-wizard__check {
-  display: grid;
+.add-provider-wizard__field > span:first-child {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+.add-provider-wizard__account {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  overflow-wrap: anywhere;
+}
+.add-provider-wizard__account > :first-child {
+  flex: none;
+}
+.add-provider-wizard__command {
+  border: 1px solid var(--octant-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-control);
+  overflow: hidden;
+}
+.add-provider-wizard__command-head {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+  color: var(--octant-text-secondary);
+  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+}
+.add-provider-wizard__command-head > span {
+  display: flex;
+  align-items: center;
   gap: var(--oct-space-2);
 }
-
-.add-provider-wizard__result {
-  min-height: 72px;
+.add-provider-wizard__command[data-expanded="true"] .add-provider-wizard__command-text {
+  max-height: none;
+}
+.add-provider-wizard__command .add-provider-wizard__expand {
+  width: 100%;
+  min-height: 32px;
+  font-size: var(--oct-text-xs);
+}
+.add-provider-wizard__command-head button {
+  min-height: 28px;
+  min-width: 76px;
+}
+.add-provider-wizard__command-body {
+  border-bottom: 1px solid var(--oct-hairline);
+  padding: var(--oct-space-3);
+  background: var(--octant-floating);
+}
+.add-provider-wizard__command .add-provider-wizard__command-text {
+  display: block;
+  width: 100%;
+  max-height: 5lh;
+  min-height: 3lh;
+  field-sizing: content;
+  padding: 0;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--oct-fg);
+  background: var(--octant-floating);
+}
+.add-provider-wizard__command .add-provider-wizard__hint {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+.add-provider-wizard__result:empty,
+.add-provider-wizard__problem:empty {
+  display: none;
 }
 
 .add-provider-wizard__summary {
@@ -200,11 +347,12 @@
   overflow-wrap: anywhere;
 }
 
-/* A refusal has a place of its own, so saying it moves nothing. */
+/* Keep validation visible above the actions, including in short windows. */
 .add-provider-wizard__problem {
   flex: none;
-  min-height: 56px;
-  padding: 0 var(--oct-space-4);
+  max-height: 25%;
+  overflow-y: auto;
+  padding: 0 var(--oct-space-5) var(--oct-space-2);
 }
 
 .add-provider-wizard__foot {
@@ -212,10 +360,33 @@
   flex: none;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-4) var(--oct-space-5);
   border-top: 1px solid var(--oct-hairline);
 }
 
 .add-provider-wizard__spacer {
   flex: 1 1 auto;
+}
+
+.add-provider-wizard__foot button {
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
+}
+@container (max-width: 420px) {
+  .add-provider-wizard__head,
+  .add-provider-wizard__body,
+  .add-provider-wizard__foot {
+    padding-inline: var(--oct-space-4);
+  }
+  .add-provider-wizard__foot button {
+    padding-inline: var(--oct-space-2);
+  }
+}
+@container (max-width: 340px) {
+  .add-provider-wizard__foot {
+    flex-wrap: wrap;
+  }
+  .add-provider-wizard__title {
+    flex-wrap: wrap;
+  }
 }

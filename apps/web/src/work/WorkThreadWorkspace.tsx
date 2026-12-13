@@ -3314,11 +3314,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (fileMentions.handleKeyDown(event)) return;
+    if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
     const intent = sendKeys.intentOf(event, prompt);
     if (intent !== undefined) {
@@ -4285,6 +4285,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     pendingBrowserApproval.secretInput === undefined ? (
                       <>
                         <AskAnswer
+                          grantsAccess
                           disabled={browserApprovalBusy}
                           onClick={() => void decideBrowserApproval("approved", "site")}
                           tone="quiet"
@@ -4295,6 +4296,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         pendingBrowserApproval.upload !== undefined ||
                         pendingBrowserApproval.download !== undefined ? null : (
                           <AskAnswer
+                            grantsAccess
                             disabled={browserApprovalBusy}
                             onClick={() => void decideBrowserApproval("approved", "profile")}
                             tone="quiet"
@@ -4305,6 +4307,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       </>
                     ) : null}
                     <AskAnswer
+                      grantsAccess
                       disabled={browserApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
                       tone="proceed"
@@ -4419,6 +4422,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   threadHasTurns={turns.length > 0}
                 />
                 <ThreadMessageQueue
+                  interrupted={
+                    latestTurn !== undefined && turnHeaderOutcome(latestTurn) === "interrupted"
+                  }
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
@@ -4645,6 +4651,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   if ((creating && !preparingQueue.current) || completionLocked) return;
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
+                aria-description={suggestionInput.hint}
+                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}

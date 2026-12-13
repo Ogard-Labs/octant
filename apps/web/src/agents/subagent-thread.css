@@ -85,6 +85,10 @@
   padding-block: var(--oct-space-2) var(--oct-space-4);
 }
 
+.subagent-thread__footer > .ask-stack:empty {
+  display: none;
+}
+
 .subagent-thread__read-only {
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-border);

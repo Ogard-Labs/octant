@@ -1,11 +1,13 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
+
+const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
 const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
@@ -54,10 +56,12 @@ export function ThreadMessageQueue({
   queue,
   showUnavailable = false,
   connectionLost = false,
+  interrupted = false,
   sendNow,
   onRegisterEditLast,
 }: {
   readonly queue: QueueState;
+  readonly interrupted?: boolean;
   /**
    * Hands the host a way to open Edit on the last editable queued message, for
    * the composer's chord; it answers whether one opened.
@@ -107,6 +111,7 @@ export function ThreadMessageQueue({
     !queue.busy &&
     queue.message === undefined &&
     snapshot?.items.length === 0 &&
+    snapshot.question === undefined &&
     !snapshot.paused &&
     snapshot.holdReason === undefined &&
     !queue.uncertain
@@ -118,7 +123,10 @@ export function ThreadMessageQueue({
   if (
     quiet &&
     (snapshot === undefined ||
-      (snapshot.items.length === 0 && !snapshot.paused && snapshot.holdReason === undefined))
+      (snapshot.items.length === 0 &&
+        snapshot.question === undefined &&
+        !snapshot.paused &&
+        snapshot.holdReason === undefined))
   )
     return null;
   const message = queue.message ?? (queue.available || quiet ? undefined : QUEUE_UNAVAILABLE);
@@ -127,13 +135,97 @@ export function ThreadMessageQueue({
   // A message the running turn's runtime is still considering keeps its place.
   const movable = queued.filter((item) => item.steering !== true);
   const held = snapshot !== undefined && (snapshot.paused || snapshot.holdReason !== undefined);
+  const dispatching = snapshot?.items.some((item) => item.status === "dispatching") === true;
   const holdReason = snapshot?.holdReason ?? (snapshot?.paused === true ? "paused" : undefined);
+  // The host must read every item before resuming. Removing an unreadable
+  // message leaves the hold in place until the person chooses to resume.
+  const missingContent = snapshot?.items.some((item) => item.payload === undefined) === true;
+  const reason =
+    holdReason === "content-unavailable" && !missingContent
+      ? "A message was unreadable. Review the queue before resuming."
+      : holdReason === undefined
+        ? undefined
+        : holdMessage[holdReason];
   return (
     <section
       aria-label="Message queue"
       className="thread-message-queue"
       data-connection={quiet ? "lost" : "ok"}
     >
+      {snapshot?.question === undefined ? null : (
+        <Suspense fallback={null}>
+          <OptionalQuestion
+            key={snapshot.question.id}
+            offer={snapshot.question}
+            mode={snapshot.scope.mode}
+            disabled={disabled}
+            change={queue.change}
+          />
+        </Suspense>
+      )}
+      {snapshot !== undefined && (held || snapshot.items.length > 0) && (
+        <div className="thread-message-queue__state">
+          <p role="status">
+            <strong>
+              {held && interrupted ? "Interrupted · " : null}
+              {snapshot.items.length === 0
+                ? "Queue held"
+                : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${held ? "held" : "in queue"}`}
+            </strong>
+            {reason !== undefined && (
+              <>
+                . {reason}
+                {snapshot.scope.mode !== "chat" && queued.length > 0
+                  ? " Send now is unavailable while held."
+                  : null}
+                {dispatching && holdReason !== "delivery-unknown"
+                  ? " Waiting for delivery confirmation."
+                  : null}
+              </>
+            )}
+          </p>
+          {held && (dispatching || missingContent) ? (
+            queue.available &&
+            !queue.uncertain && (
+              <OctantButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onClick={() => void queue.refresh()}
+              >
+                Check queue
+              </OctantButton>
+            )
+          ) : held || movable.length > 1 ? (
+            <OctantButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
+            >
+              {held ? "Resume queue" : "Pause queue"}
+            </OctantButton>
+          ) : null}
+        </div>
+      )}
+      {message !== undefined && (
+        <p className="thread-message-queue__note" role="status">
+          {message}
+        </p>
+      )}
+      {(queue.uncertain || !queue.available) && !quiet && (
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={queue.busy}
+          onClick={() => void queue.retry()}
+        >
+          Check queue
+        </OctantButton>
+      )}
       {/* Each waiting message stands where it will be sent: a person's bubble
           at the end of the thread, dashed while it waits, its controls under
           it. Listed in a panel with a header they read as a form to fill in. */}
@@ -272,7 +364,7 @@ export function ThreadMessageQueue({
                         <span>Waits for the next turn</span>
                       )}
                     </p>
-                    {snapshot.scope.mode === "chat" ? null : (
+                    {snapshot.scope.mode === "chat" || held ? null : (
                       // Chat never steers; in Work and Code the message goes first
                       // and may steer the running turn where its runtime steers.
                       <OctantButton
@@ -280,7 +372,7 @@ export function ThreadMessageQueue({
                         size="sm"
                         variant="ghost"
                         aria-label={`Send queued message ${index + 1} now`}
-                        disabled={disabled || !editable || held}
+                        disabled={disabled || !editable}
                         onClick={() =>
                           void (sendNow === undefined
                             ? queue.change({ kind: "send-now", messageId: item.messageId })
@@ -316,6 +408,7 @@ export function ThreadMessageQueue({
                           size="icon-sm"
                           variant="ghost"
                           aria-label={`Move queued message ${index + 1} up`}
+                          className="thread-message-queue__move"
                           title="Move up"
                           disabled={disabled || !editable || position <= 0}
                           onClick={() => move(-1)}
@@ -327,6 +420,7 @@ export function ThreadMessageQueue({
                           size="icon-sm"
                           variant="ghost"
                           aria-label={`Move queued message ${index + 1} down`}
+                          className="thread-message-queue__move"
                           title="Move down"
                           disabled={disabled || !editable || position >= movable.length - 1}
                           onClick={() => move(1)}
@@ -355,40 +449,6 @@ export function ThreadMessageQueue({
           );
         })}
       </ol>
-      {snapshot !== undefined &&
-        (held || movable.length > 1) && (
-          // One quiet line for the queue as a whole: why it is held, and its
-          // one pause or resume. A single waiting message has its own controls
-          // and no line, so the usual case is the bubble alone.
-          <div className="thread-message-queue__state">
-            {holdReason !== undefined && <p role="status">Queue held. {holdMessage[holdReason]}</p>}
-            <OctantButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
-            >
-              {held ? "Resume queue" : "Pause queue"}
-            </OctantButton>
-          </div>
-        )}
-      {message !== undefined && (
-        <p className="thread-message-queue__note" role="status">
-          {message}
-        </p>
-      )}
-      {(queue.uncertain || !queue.available) && !quiet && (
-        <OctantButton
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={queue.busy}
-          onClick={() => void queue.retry()}
-        >
-          Check queue
-        </OctantButton>
-      )}
     </section>
   );
 }

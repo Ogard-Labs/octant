@@ -1,3 +1,4 @@
+import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import type { VideoProviderConfiguration } from "./configuration/configurationValues";
 import {
   acpAgentChangeCommandKind,
@@ -387,6 +388,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     for (const instance of current.instances) {
       if (
         !instance.enabled ||
+        (instance.driverKind === "opencode" && instance.configuration.serverUrl !== undefined) ||
         providerLatestVersionNpmPackage(instance.driverKind) === undefined ||
         latestVersionChecked.current.has(instance.id)
       ) {
@@ -465,8 +467,51 @@ export function useProviderController(options: ProviderControllerOptions) {
       displayName: string,
       binaryPath: string,
       accent?: string,
-    ) =>
-      execute(() => {
+      external?: { readonly serverUrl: string; readonly credential: TransientProviderCredential },
+    ) => {
+      if (driverKind === "opencode" && external !== undefined) {
+        const instanceId = decodeProviderInstanceId(crypto.randomUUID());
+        return queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, () =>
+          withTransientCredential(external.credential, async (password) => {
+            if (!hostBridge || !password || !client || !authoritative.current) {
+              if (mounted.current) setMessage("Enter the server password in the desktop app.");
+              return false;
+            }
+            const current = authoritative.current;
+            try {
+              applyResult(
+                await client.execute({
+                  kind: "create-opencode-provider",
+                  instanceId,
+                  expectedVersion: 0 as ProviderDefaults["version"],
+                  displayName,
+                  binaryPath: "",
+                  serverUrl: external.serverUrl,
+                }),
+                current,
+                install,
+              );
+            } catch (error) {
+              await recoverRegistryFailure(error);
+              return false;
+            }
+            try {
+              await hostBridge.addProviderApiKey(instanceId, password);
+              return true;
+            } catch (error) {
+              if (mounted.current)
+                setMessage(
+                  storeFailureMessage(
+                    "Octant added the account but could not save the server password.",
+                    error,
+                  ),
+                );
+              return false;
+            }
+          }),
+        );
+      }
+      return execute(() => {
         const instanceId = decodeProviderInstanceId(crypto.randomUUID());
         const expectedVersion = 0 as ProviderDefaults["version"];
         if (driverKind === "pi") {
@@ -487,8 +532,8 @@ export function useProviderController(options: ProviderControllerOptions) {
             configuration: {
               kind: "oh-my-pi-rpc",
               binaryPath,
-              // Discovery and create share the pinned version used by the fail-closed probe.
-              supportedVersion: "17.2.1",
+              // Manual setup and discovery use the same minimum for turn execution.
+              supportedVersion: OH_MY_PI_MINIMUM_VERSION,
             },
           };
         }
@@ -502,8 +547,9 @@ export function useProviderController(options: ProviderControllerOptions) {
             ? { accent: parseClaudeAccountAccent(accent ?? "") }
             : {}),
         };
-      }),
-    [execute],
+      });
+    },
+    [execute, hostBridge, client, install, recoverRegistryFailure],
   );
   /**
    * Creates any ACP agent from its configuration. An API-key posture stores
@@ -2250,6 +2296,9 @@ export function useProviderController(options: ProviderControllerOptions) {
       }),
     [execute],
   );
+  const [draftModels, setDraftModels] = useState<ReadonlyMap<string, ReadonlyArray<ProviderModel>>>(
+    new Map(),
+  );
   const [threadNativeSetupRevision, setThreadNativeSetupRevision] = useState(0);
   const threadNativeSetup = useMemo(
     () =>
@@ -2286,6 +2335,26 @@ export function useProviderController(options: ProviderControllerOptions) {
             ...(client.threadProviderMentions === undefined
               ? {}
               : {
+                  readModels: async (
+                    request: Parameters<NonNullable<typeof client.threadProviderMentions>>[0],
+                  ) => {
+                    const response = await client.threadProviderMentions?.(request);
+                    const hidden = authoritative.current?.defaults.hiddenModels ?? [];
+                    const models = (response?.models ?? []).filter(
+                      (model) =>
+                        !hidden.some(
+                          (ref) =>
+                            ref.providerInstanceId === request.modelsFor &&
+                            ref.modelId === model.id,
+                        ),
+                    );
+                    if (request.kind === "draft-mentions" && mounted.current) {
+                      const key =
+                        String(request.projectId) + ":" + String(request.providerInstanceId);
+                      setDraftModels((current) => new Map(current).set(key, models));
+                    }
+                    return models;
+                  },
                   readMentions: async (
                     request: Parameters<NonNullable<typeof client.threadProviderMentions>>[0],
                   ) => (await client.threadProviderMentions?.(request))?.mentions ?? [],
@@ -2424,7 +2493,9 @@ export function useProviderController(options: ProviderControllerOptions) {
             ? instance.configuration.configDirectory
             : instance.driverKind === "codex"
               ? instance.configuration.codexHome
-              : undefined;
+              : instance.driverKind === "antigravity"
+                ? instance.isolatedAccountHome
+                : undefined;
         if (accountDirectory !== undefined && mounted.current) {
           setMessage(
             `${instance.displayName} was removed. Its folder ${accountDirectory} still holds that account's sign-in and history. Delete the folder to remove them.`,
@@ -2741,6 +2812,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     setProviderOwnMemory,
     acpAgentStep,
     threadNativeSetup,
+    draftModels,
     setDataTags,
     setModelDataTags,
     setModelContextWindow,

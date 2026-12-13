@@ -53,9 +53,10 @@ current thread or Project spend ceiling.
 ## Key providers
 
 Claude Code, Codex, and the Octant Harness are Octant's **Tier-1 deep
-integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi, Mistral
-Vibe, and other ACP agents run cleanly on their honest generic capabilities and
-the person's own native setup without chasing bespoke per-CLI parity
+integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi and ACP
+agents use the shared provider contracts. [Mistral Vibe](#mistral-vibe-surface)
+and [Google Antigravity](runtime-acp.md#google-antigravity) support
+release-gated ACP operations on that bridge
 ([Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts);
 the other ACP agents are in
 [ACP agents run as themselves](runtime-acp.md#acp-agents-run-as-themselves)).
@@ -272,39 +273,27 @@ denial for any other reason is ignored. Mistral Vibe's
 
 ### Mistral Vibe surface
 
-Mistral Vibe stays on the ACP bridge (`vibe-acp`). Read 2026-11-01 from the
-installed 3.0.3 package, Vibe ships a second stdio surface, `vibe-app-server`
-(JSON-RPC, one object per line), with structured turn history, token and
-price figures, `session/compact`, per-file review diffs, and approval and
-question callbacks. Octant does not adopt it. Rationale: its `initialize`
-negotiates no version, its messages reject any field they do not know, and
-its own model module says client and server ship together, so any Vibe
-release could break a separate client without notice; it is published as an
-entry point but documented nowhere. `vibe-acp` is a projection over the same
-in-process host, so it loses no capability by comparison: the 3.0.3 source
-sends ACP usage updates with context size and cost, a `/compact` command,
-`review/*` extension methods, and questions as elicitation. Usage and context
-updates are consumed from the verified 3.0.3 release on (a later release
-unverified), as specified below. Remaining Vibe Code allowance is not in
-that ACP usage update: when the instance uses API-key authentication,
-Octant reads the monthly window from Mistral's billing endpoint with the
-key Settings already holds, under the
-[account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
-Pay-as-you-go on at a spent included window is extra usage, not an account
-stop. Under the 2026-12-11 generic/ACP provider tiering, Octant keeps Mistral
-Vibe on `vibe-acp`'s honest generic capabilities plus verified usage and form
-questions, without pursuing bespoke Vibe-only native review or extension
-parity. Revisit `vibe-app-server` only if it later negotiates a documented,
-versioned protocol. Vibe's questions reach the shared questionnaire as
-a session-form elicitation on 3.0.3, the one release in its verified-version
-list, and on every later release, unverified (maintainer decisions,
-2026-11-14: Octant adds to a provider and does not take its core features
-away; 2026-11-21: release ranges). An older release reports questions
-`unavailable`. The signed-in 3.0.3 question, answer and cancellation check
-stays a maintainer live check.
+Mistral Vibe uses `vibe-acp`. Its second stdio interface, `vibe-app-server`,
+has no negotiated protocol version and expects its client to ship with the
+server. Octant uses that companion only for a verified worktree move,
+with both executables pinned to the reviewed release. The shared ACP
+driver handles Vibe's other extensions within its profile.
+The 2026-12-11 general ACP policy still applies to other profiles.
 
-The adapter advertises only ACP `elicitation.form`, never URL elicitation,
-on 3.0.3 and later releases. Only an active originating
+Usage, context and forms start at 3.0.3. The model, compaction, session copy
+and file review behavior below was reviewed on 3.2.0. Later releases keep
+each feature unverified, subject to the same live checks. Older or unreadable
+releases cannot claim it on the strength of a newer release.
+
+The ACP usage update omits the remaining Vibe Code allowance. For an API-key
+instance Octant reads the monthly window from Mistral's billing endpoint
+with the key Settings already holds under the
+[account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
+When the included allowance runs out with pay-as-you-go enabled, further
+use counts as extra usage and the account remains available.
+
+**Questions.** The adapter advertises ACP `elicitation.form` on 3.0.3 and
+later releases and declines URL elicitation. Only an active originating
 native session may ask; one form callback is pending at a time. It maps the
 runtime's bounded string/array choice schema to the shared questionnaire,
 refusing unsupported constraints, oversized asks, duplicate choices and
@@ -320,12 +309,35 @@ sanitizes displayed text and accepts a structural response under its existing
 no-path/no-URL boundary before private SDK serialization. No account call,
 source fixture or empty-history probe constitutes signed-in acceptance.
 
-Requested compaction has a separate gated ACP adapter through the existing
-provider SDK `compact` port and host compaction service. Its verified-version
-allowlist is empty: production remains unsupported until signed-in nonempty
-3.0.3 compaction and same-task cold-resume semantics pass. The installed
-command must also advertise `compact` for the exact native session. The host
-never replaces the chosen ACP driver or sends ordinary history as a workaround.
+**Model selection.** When the agent advertises session loading and a selectable
+model, a resumed turn can change models. Vibe writes model and thinking choices
+to `config.toml`. Each process gets a private copy under a temporary `VIBE_HOME`,
+retained with the process and removed when it closes. The account's sign-in,
+native setup and session store stay in place. A linked, protected or unreadable
+configuration refuses the launch to protect the person's files and account.
+
+**Fork and rewind.** Code records the last live assistant message ID when the
+agent offers load, fork and close. A same-folder rewind uses an isolated Plan
+process to load the recorded session and locate the user message whose final
+answer matches that ID. Vibe takes the user ID in `session/fork`'s
+`_meta.messageId`. A top-level field would silently copy later turns too.
+Octant closes and reloads the child and compares a digest of the visible user
+and assistant content through the selected answer. Vibe renumbers the copied
+messages. The original conversation and workspace stay untouched. A missing
+or ambiguous anchor, busy source, changed instance, folder, mode or model, or
+unverified copy uses the [text handoff](provider-sessions.md#native-session-anchors).
+For a new managed worktree of the same bound repository, Octant can move
+a verified child. It rechecks access and both checkout roots and closes the
+copy before starting the same installation's local `vibe-app-server` under
+Plan. Both entry points must report 3.2.0. The companion must confirm an
+idle child of the recorded source in its original folder with no extra roots.
+Only that child's ID goes to `session/relocate`. Its response, the destination
+session list and a fresh ACP replay must agree on the copy and its history.
+A failed check uses the [worktree handoff](provider-sessions.md#native-session-anchors).
+An unused copy may remain. No direct session-file edits or trust changes occur.
+
+**Requested compaction.** The probe and the session must advertise `compact`.
+The host calls the provider SDK's `compact` port for the existing session.
 
 The command runs only while the session is idle, exclusively from ordinary
 turn traffic. Its private connection stays quarantined until the owning host
@@ -343,43 +355,27 @@ five-minute operation bound; cancellation addresses only its owned native
 session and removes the temporary observers before scoped process cleanup.
 This request adapter does not implement an automatic-compaction policy.
 
-The provider SDK's optional file-review read port returns bounded checkpoint
-text, observed edit scopes, per-scope text comparisons and line anchors. It
-never approves or reverts edits and does not report approval-review verdicts.
-The host can offer this supplementary detail from current checkout Changes
-only; historical turn and run comparisons keep their retained Git evidence.
-Git owns baseline, changed-file counts and discard. An empty checkpoint is
-valid content, distinct from no saved session or a refused cold resume.
+**Native file review.** Current checkout Changes can read Vibe's checkpoint,
+edit scopes, comparisons and line anchors only while the original Code
+session is idle and retained. The pool normally keeps a process for 30 seconds
+and holds at most four across providers. Eviction, another turn or process
+exit can end availability earlier. Processes bound to a per-turn sandbox
+policy end with that turn and offer no idle checkpoint. Vibe 3.2.0 loses the review checkpoint on
+cold load. Octant never recreates it from Git, starts a new session or sends
+a prompt for review. After eviction, [saved checkout comparisons](code-worktrees.md#saved-file-review)
+remain available independently of Vibe's decisions.
 
-Each explicit file read resolves window/Project/checkout authority and the
-thread's host-recorded cursor, provider, model and exact runtime root. It
-refuses a running turn or compaction and holds the session against another
-turn while acquiring, resuming, reading and closing its private connection.
-It never creates a new session, prompts a model or takes over a live turn.
-The read always resumes at Plan with no tools, extra folders, automatic
-approval or native setup: subagents, web tools, skills, MCP/connectors,
-hooks and Project code are explicitly off. It cannot inherit Full access
-from the task. The existing Plan launch confines checkout writes and child
-execution and retains guarded provider egress. Compatibility of this
-restricted cold resume is part of the outstanding native gate.
-Selected files pass the existing contained-path and protected-file checks;
-a narrower working-folder session never gains the wider checkout root.
-Authority and file identity are checked again before returning content.
-Host preparation has a 20-second deadline and the runtime operation has a
-12-second deadline. Cancellation interrupts owned process initialization and
-native load/configuration waits; connection finalization cancels pending
-starts before joining them. Stopping the session has a three-second wait;
-scope finalization still joins its owned process cleanup. The native close
-handshake gets at most 500 milliseconds, followed by transport closure and
-the existing process-group termination (two two-second phases, plus the
-25-millisecond transport-exit grace). Thus the read's configured operation
-and process-cleanup budget is about 16.6 seconds after host preparation,
-not a claim that the 12-second operation bound includes cleanup. A process
-that survives the kill deadline reports cleanup failure and keeps its
-registry ownership; it is never reported as a successful read. Unsupported versions,
-malformed/oversized data, cancellation and stale identity refuse the read.
+Only a person in a local window with write access to Code can approve or
+revert an eligible pending text edit for the selected file and provider
+scope. Revert needs explicit confirmation. Octant rechecks authority, the
+bound checkout and working folder, session, provider, model, current policy,
+native review state and file contents before acting. Changes after preview,
+manual or opaque edits, dependent edits, linked paths and protected files
+are refused to prevent overwriting someone else's work. Git still owns the
+checkout comparison and discard. Historical comparisons keep their Git
+evidence.
 
-A read-only signed-in ACP probe on 2026-11-03 confirmed 3.0.3's
+**Usage.** A read-only signed-in ACP probe on 2026-11-03 confirmed 3.0.3's
 `usage_update` with `used`, `size` and cumulative `promptTokens`,
 `completionTokens` and `cachedTokens` in `_meta`, including an initial
 zero-token snapshot. Its installed source confirms that loading a session
@@ -398,7 +394,7 @@ counters its latest valid snapshot added since the baseline, with that
 snapshot's context, before the failure. Late snapshots update
 the next turn's baseline without producing a turn event. Startup captures at
 most one native identity; mixed or mismatched identities leave no baseline.
-Other releases remain unsupported until their wire semantics are verified.
+An older release has no verified baseline and reports no usage.
 
 The runtime's `cost` reprices cumulative tokens at the current model's rates.
 The adapter leaves provider cost absent because this is not a verified
@@ -440,7 +436,8 @@ The managed question tool accepts files when the person writes an answer.
 Direct endpoints use `ask-user`. A Chat, Work or Code lead with
 [managed tools](#managed-runtime-tool-transport) can call `octant_ask_user`
 through a dynamic tool (Codex), the SDK server (Claude Code), a session MCP
-bridge (OpenCode and capable ACP agents), or the Pi extension. Each call uses
+bridge (local OpenCode and capable ACP agents), the Pi extension, or
+Oh My Pi's session host tools over standard input and output. Each call uses
 the same questionnaire and [upload limits](host-protocol.md#question-and-questionnaire-contracts).
 The registry's model capabilities govern images. Pi's bridge takes PNG and
 JPEG only. A session without a suitable transport, including a resumed
@@ -564,6 +561,40 @@ session that is no longer available, and starts on a new one. A feature that
 needs a later release is switched off on an older supported one and never
 refuses the session: file changes and compaction from 2.2.0, the person's
 own configuration and steering from 2.4.1.
+
+**Native goals.** From OpenCode 2.2.5 the driver subscribes to the session
+before reading its goal with `opencode.goal/get`. A newer
+`rpc.opencode.goal.changed` wins over the read. The task list shows the
+objective, status, rounds and any reason alongside OpenCode's todos. Idle
+between rounds leaves the turn open while the goal is active. Pausing,
+clearing or completing the goal releases an idle turn. `/goal`, `/goal pause`
+and `/goal clear` need no new execution. These are OpenCode's own goals.
+They never set or complete an Octant thread goal.
+
+**Project models.** Opening the Work or Code picker asks the host for the
+chosen account's models in the authorized Project or checkout. This requires
+native Project configuration. The local driver reads static model
+entries under `providers` or the legacy `provider` key in regular
+`opencode.json` and `opencode.jsonc` files at the root and
+under `.opencode/`. It skips links and files over 2 MiB and runs no Project
+code for the picker. Extra rows marked **Project** are unverified. Admission
+checks the selected model against OpenCode's connected providers for that
+folder. On Windows this check requires a non-Strict launch and keeps all tools denied.
+A verified model can make the selection ready even when the account has no
+connected models outside the Project. No Project row enters the account
+catalogue or another Project.
+
+**External servers.** A separate account can connect to an existing OpenCode
+2.x server from 2.4.1. Its fixed address is an HTTPS origin or HTTP on
+loopback. The server must reject anonymous access to `/api/info` with 401.
+Octant then uses the account's stored password with the default `opencode`
+username and refuses redirects. The server must see the same absolute
+Project paths. Only trusted Work and Code sessions with native Project
+configuration outside Strict, Plan and the local sandbox can run there.
+Octant applies session permissions but cannot confine that process or
+control the server's plugins. It never adopts its PID, installs a local
+tool bridge, imports local sessions or manages that server's installation.
+The launch and isolation rules below apply to local servers.
 
 A session's events come from the server's event stream (`/api/event`), one
 subscription per server. Ending it cancels the open stream rather than
@@ -1347,6 +1378,53 @@ Windows, so outside Strict the wall below Full access only added a limit of
 Octant's own ([Architecture: Octant adds no restrictions of its own unless
 Strict is on](approvals.md#approval-policies)).
 
+## Oh My Pi
+
+Oh My Pi (`omp`) runs Chat, Work and Code over its own RPC connection.
+The compatibility baseline is 19.5.1. A later release keeps the capabilities
+it demonstrates, marked unverified. The connection check reads the version,
+models and session state. Octant sends images only to models that advertise
+image input. A saved thread resumes with the same runtime, folder, mode and model.
+
+A signed-in launch shares the profile's SQLite database and its write-ahead
+log with the CLI. On Linux a read-only host connection keeps the log and its
+shared-memory index available throughout a confined launch. Only the database
+and its sidecars get write access in the personal profile. On Windows the
+runtime opens the original profile directory directly so SQLite uses one
+database path. The session directory and tool selection remain explicit.
+A managed launch before sign-in uses a separate account directory.
+
+The host registers the session's permitted Octant tools with
+`set_host_tools` on the existing standard input and output streams. The
+session confirms the exact host and built-in tool names with `get_state`.
+When approvals apply, the host also checks its extension's registration.
+The session cannot run with a missing or unexpected tool. A reply
+belongs to the originating call, and cancellation ends that wait. No
+loopback server or persistent change to the person's MCP settings is needed.
+The runtime has no native question callback in this integration.
+
+The launch selects the built-in tools for the mode. Chat has none. Plan
+keeps `read`, `grep` and `glob`. Work and Code outside Plan also have
+`write`, `edit` and `bash`. Octant's own extension forwards approval
+requests under the thread's access level. Work and Code load the person's
+skills, prompt templates and global instructions. When native tools are
+available, Octant trusts its approval extension. With prompt prediction
+enabled, reusable sessions outside Plan can also load Octant's prediction
+extension. A session without native tools loads neither extension.
+Automatic issue reporting is off so it cannot introduce another tool.
+Tool activity, streamed replies,
+interruptions and completed-message usage feed the shared Pi turn handling.
+An intermediate `agent_end` does not settle the turn. Its prompt result
+must say the session has settled or a matching `session_settled` must
+follow. A rejected prompt fails the turn.
+
+A running turn can take a steering message. An idle session accepts
+requested compaction. An empty Work or Code thread can adopt a copy of a
+session from the same folder. Sessions are read under `~/.omp/agent/sessions` or
+the selected profile's session folder. A Code fork or rewind copies the session
+through the kept turn's recorded entry. The source remains untouched.
+See [native session anchors](provider-sessions.md#native-session-anchors).
+
 ## ACP agents
 
 The shared ACP runtime stack, registry coverage, Google Antigravity profile,
@@ -1590,28 +1668,30 @@ installs or updates anything.
 
 ## Installing a missing runtime
 
-When Claude Code or Codex is not on the host, Octant offers **Install** where
+When Claude Code, Codex or Google Antigravity is missing, Octant offers **Install** where
 the person would otherwise be told to install it from its maker: the
 runtime's setup step in the provider catalog, and its "Not installed" row in
 first run. Discovery still never installs anything; only that click does.
 
 - **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
-  (`install.ps1` on Windows) for Claude Code, and
-  `https://chatgpt.com/codex/install.sh` (`install.ps1` on Windows) for Codex.
+  for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex and
+  `https://antigravity.google/cli/install.sh` for Google Antigravity. On Windows
+  all three use `install.ps1` at the same location. **Update CLI** for an
+  existing Antigravity installation runs the configured binary's `update` command.
   The host fetches it over HTTPS only, following each redirect itself and
   refusing one that leaves HTTPS, at most 1 MiB within a minute, into a fresh folder under
   Octant's data folder. These two limits protect no hard line: they keep a
   wrong or hostile answer from filling the host's memory or disk and a stalled
-  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code) or `sh`
+  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code and Antigravity) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
 Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The
   script, its address, its arguments and the program that runs it are the
-  host's; a client sends only which of the two runtimes to install.
-- **What Octant can and cannot check.** Octant cannot check either script,
+  host's; a client sends only which runtime to install.
+- **What Octant can and cannot check.** Octant cannot check the script,
   and says so before the click: "Downloads Claude Code's installer from
   claude.ai and runs it on this computer as you, then switches Claude Code
-  on. Octant cannot check the installer." Each script checks the SHA-256 of
+  on. Octant cannot check the installer." The Claude Code and Codex scripts check the SHA-256 of
   the release it downloads against its maker's published checksums (read
   2026-12-09).
 - **How it runs.** Like the runtime's own updater, the installer runs
@@ -1903,6 +1983,7 @@ through the transport its adapter verified:
 | OpenCode                            | A connection-private loopback MCP endpoint, registered through OpenCode's own server API                                                                                                                                                            |
 | ACP runtimes                        | An HTTP MCP bridge when the runtime advertises and accepts it; ACP client file and terminal capabilities are separate                                                                                                                               |
 | Pi                                  | Octant's own Pi extension, calling a token-authenticated loopback bridge                                                                                                                                                                            |
+| Oh My Pi                            | Session host tools over standard input and output with `set_host_tools`                                                                                                                                                                             |
 | Native harness and direct endpoints | Definitions in the request, for models with verified tool support                                                                                                                                                                                   |
 | Typed CLI in a thread terminal      | Browser only, on a loopback MCP endpoint per grant, reached through `octant mcp`; the person adds that command to their CLI, and Octant writes no provider configuration. The macOS app ships the command too ([detail](terminal-browser-grant.md)) |
 

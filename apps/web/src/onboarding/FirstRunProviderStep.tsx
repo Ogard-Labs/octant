@@ -42,6 +42,17 @@ function providerStateTone(state: FirstRunProviderState): "ok" | "warn" | "dange
   return undefined;
 }
 
+// The host owns authentication and credential repair. The link opens the
+// provider settings that explain the available remedy for this runtime.
+const SETTINGS_ACTIONS: Partial<Record<FirstRunProviderState, string>> = {
+  "authentication-required": "Sign in via Settings",
+  "credential-unavailable": "Review credentials",
+  "no-models": "Review models",
+  unreachable: "Check connection settings",
+  incompatible: "Review compatibility",
+  degraded: "Review details",
+};
+
 export interface FirstRunProviderStepProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
@@ -189,7 +200,11 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     return (
       <div className="first-run__step">
         <div className="first-run__intro">
-          <p>You can change these connections in Settings.</p>
+          <p>
+            {readiness.overall === "ready"
+              ? "You can change these connections in Settings."
+              : "Set up a provider to send messages, or choose Skip setup to write a draft."}
+          </p>
           <OctantCollapsible
             chevronSize={12}
             className="setrow-more"
@@ -218,6 +233,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             <ul className="first-run__providers first-run__providers--flat" role="list">
               {shown.map((provider) => {
                 const tone = providerStateTone(provider.state);
+                const settingsAction = SETTINGS_ACTIONS[provider.state];
                 const installable =
                   provider.installation === "not-installed"
                     ? installableDriverKind(provider.driverKind)
@@ -243,6 +259,20 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                       >
                         {provider.label}
                       </span>
+                      {settingsAction === undefined ? null : (
+                        <>
+                          {" "}
+                          <OctantButton
+                            aria-label={`${settingsAction} for ${provider.displayName}`}
+                            className="first-run__fact-action"
+                            onClick={props.onOpenProviderSettings}
+                            type="button"
+                            variant="link"
+                          >
+                            {settingsAction}
+                          </OctantButton>
+                        </>
+                      )}
                     </p>
                     {installable === undefined ||
                     props.onInstallProviderCli === undefined ? null : (
@@ -261,8 +291,13 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         provider={provider}
                       />
                     )}
-                    {props.onSetProviderEnabled === undefined ? null : (
+                    {props.onSetProviderEnabled === undefined ||
+                    (provider.state === "disabled" &&
+                      provider.installation === "not-installed") ? null : (
                       <div className="setrow-control">
+                        {provider.state === "disabled" ? (
+                          <span className="first-run__provider-state">Enable</span>
+                        ) : null}
                         <OctantSwitch
                           checked={provider.state !== "disabled"}
                           label={`Enable ${provider.displayName}, ${provider.label}`}

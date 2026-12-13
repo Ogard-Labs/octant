@@ -7,6 +7,7 @@ import type {
   ProviderProjectFolderDiscoveryResult,
 } from "@octant/provider-sdk";
 import { openReadOnlySqlite } from "../persistence/sqlitePort";
+import { ohMyPiPersonSessionDirectory, readPiSessionHeader } from "./piNativeSessions";
 
 const SESSION_HEAD_BYTES = 64 * 1024;
 const OPENCODE_JSON_MAX_BYTES = 256 * 1024;
@@ -193,59 +194,70 @@ export const opencodeProjectFolderDiscoveryPort: ProviderProjectFolderDiscoveryP
   },
 };
 
-/**
- * Built-in read-only folder discovery adapter for Pi session directories
- * (`PI_CODING_AGENT_SESSION_DIR`, `$PI_CODING_AGENT_DIR/sessions`,
- * `~/.pi/agent/sessions`).
- */
 export const piProjectFolderDiscoveryPort: ProviderProjectFolderDiscoveryPort = {
   providerId: "pi",
-  discoverFolders: async (context): Promise<ProviderProjectFolderDiscoveryResult> => {
-    const rawDirs: string[] = [];
-    if (isAbsoluteNonEmpty(context.env.PI_CODING_AGENT_SESSION_DIR)) {
-      rawDirs.push(context.env.PI_CODING_AGENT_SESSION_DIR);
-    }
-    if (isAbsoluteNonEmpty(context.env.PI_CODING_AGENT_DIR)) {
-      rawDirs.push(join(context.env.PI_CODING_AGENT_DIR, "sessions"));
-    }
-    rawDirs.push(join(context.homeDirectory, ".pi", "agent", "sessions"));
+  discoverFolders: (context) => discoverPiFolders(context, "pi"),
+};
 
-    const sessionDirs = await uniqueExistingDirectories(rawDirs);
-    for (const sessionsDir of sessionDirs) {
+export const ohMyPiProjectFolderDiscoveryPort: ProviderProjectFolderDiscoveryPort = {
+  providerId: "oh-my-pi",
+  discoverFolders: (context) => discoverPiFolders(context, "oh-my-pi"),
+};
+
+async function discoverPiFolders(
+  context: ProviderProjectFolderDiscoveryContext,
+  provider: "pi" | "oh-my-pi",
+): Promise<ProviderProjectFolderDiscoveryResult> {
+  const env: NodeJS.ProcessEnv = { ...context.env, HOME: context.homeDirectory };
+  for (const key of ["PI_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_DIR", "XDG_DATA_HOME"]) {
+    if (!isAbsoluteNonEmpty(env[key])) delete env[key];
+  }
+  const roots: string[] = [];
+  if (env.PI_CODING_AGENT_SESSION_DIR) roots.push(env.PI_CODING_AGENT_SESSION_DIR);
+  if (env.PI_CODING_AGENT_DIR) roots.push(join(env.PI_CODING_AGENT_DIR, "sessions"));
+  roots.push(join(context.homeDirectory, ".pi", "agent", "sessions"));
+  const piDirs = await uniqueExistingDirectories(roots);
+  const flat = provider === "oh-my-pi" && env.PI_CODING_AGENT_SESSION_DIR !== undefined;
+  const sessionDirs =
+    provider === "pi"
+      ? piDirs
+      : await uniqueExistingDirectories([ohMyPiPersonSessionDirectory(env)]);
+
+  for (const sessionsDir of sessionDirs) {
+    if (context.isCancelled()) return { status: "cancelled" };
+    const folders = flat ? [sessionsDir] : await listSubdirectories(sessionsDir);
+    const shared = provider === "oh-my-pi" && !flat && piDirs.includes(sessionsDir);
+    for (const folder of folders) {
       if (context.isCancelled()) return { status: "cancelled" };
-      const folders = await safeReaddirWithTypes(sessionsDir);
-      for (const folder of folders) {
+      const entries = await safeReaddirWithTypes(folder);
+      for (const entry of entries) {
         if (context.isCancelled()) return { status: "cancelled" };
-        if (!folder.isDirectory() || folder.isSymbolicLink()) continue;
-        const folderPath = join(sessionsDir, folder.name);
-        const entries = await safeReaddirWithTypes(folderPath);
-        for (const entry of entries) {
-          if (context.isCancelled()) return { status: "cancelled" };
-          if (!entry.isFile() || entry.isSymbolicLink() || !entry.name.endsWith(".jsonl")) continue;
-          if (!context.consumeItemBudget()) {
-            return { status: "stopped", reason: "file-limit" };
-          }
-          const filePath = join(folderPath, entry.name);
-          const read = await readFileHead(filePath, SESSION_HEAD_BYTES);
-          if (read === undefined) continue;
-          const header = extractPiHeader(read.text);
-          if (header === undefined) continue;
-          const lastActivityMs = Math.max(read.mtimeMs, header.timestampMs ?? 0);
-          if (
-            !context.observe({
-              workingDirectory: header.cwd,
-              sessionKey: header.id,
-              lastActivityMs,
-            })
-          ) {
-            return { status: "stopped", reason: "entry-limit" };
-          }
+        if (!entry.isFile() || entry.isSymbolicLink() || !entry.name.endsWith(".jsonl")) continue;
+        if (!context.consumeItemBudget()) return { status: "stopped", reason: "file-limit" };
+        const read = await readFileHead(join(folder, entry.name), SESSION_HEAD_BYTES);
+        if (read === undefined) continue;
+        // Pi reads the first line only. In a shared agent directory, the v1 title
+        // slot distinguishes Oh My Pi files from Pi's single-line headers.
+        const firstLine = read.text.split("\n", 1)[0] ?? "";
+        const header = readPiSessionHeader(provider === "pi" ? firstLine : read.text);
+        if (!header || !header.id.trim() || !isAbsolute(header.cwd)) continue;
+        if (shared && readPiSessionHeader(firstLine)) continue;
+        const timestamp =
+          typeof header.timestamp === "string" ? parseIsoMs(header.timestamp) : undefined;
+        if (
+          !context.observe({
+            workingDirectory: header.cwd,
+            sessionKey: header.id,
+            lastActivityMs: Math.max(read.mtimeMs, timestamp ?? 0),
+          })
+        ) {
+          return { status: "stopped", reason: "entry-limit" };
         }
       }
     }
-    return { status: "completed" };
-  },
-};
+  }
+  return { status: "completed" };
+}
 
 export const BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS: ReadonlyArray<ProviderProjectFolderDiscoveryPort> =
   [
@@ -253,6 +265,7 @@ export const BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS: ReadonlyArray<ProviderProj
     codexProjectFolderDiscoveryPort,
     opencodeProjectFolderDiscoveryPort,
     piProjectFolderDiscoveryPort,
+    ohMyPiProjectFolderDiscoveryPort,
   ];
 
 async function walkCodexDateTree(
@@ -543,35 +556,6 @@ function extractCodexMeta(
     };
   }
   return undefined;
-}
-
-function extractPiHeader(
-  text: string,
-): { readonly id: string; readonly cwd: string; readonly timestampMs?: number } | undefined {
-  const firstLine = text.split("\n")[0];
-  if (firstLine === undefined || firstLine.trim() === "") return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(firstLine) as unknown;
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(value)) return undefined;
-  if (
-    value.type !== "session" ||
-    typeof value.id !== "string" ||
-    value.id.trim() === "" ||
-    typeof value.cwd !== "string" ||
-    !isAbsolute(value.cwd)
-  ) {
-    return undefined;
-  }
-  const timestampMs = typeof value.timestamp === "string" ? parseIsoMs(value.timestamp) : undefined;
-  return {
-    id: value.id,
-    cwd: value.cwd,
-    ...(timestampMs === undefined ? {} : { timestampMs }),
-  };
 }
 
 async function readFileHead(

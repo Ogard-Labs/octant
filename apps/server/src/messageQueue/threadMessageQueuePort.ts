@@ -35,6 +35,7 @@ export interface ThreadMessageQueueInspectionInput {
 export type ThreadMessageQueueInspection =
   | {
       readonly status: "ready" | "busy";
+      readonly providerInstanceId?: string;
       readonly binding: string;
       readonly tail?: ThreadMessageQueueTail;
       readonly privateContextJson?: string;

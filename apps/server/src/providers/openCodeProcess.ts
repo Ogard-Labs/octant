@@ -916,6 +916,10 @@ export function openCodeReleaseSupported(version: string | undefined): boolean {
   return openCodeVersionAtLeast(version, OPENCODE_MINIMUM_VERSION);
 }
 
+export function openCodeServesGoals(version: string | undefined): boolean {
+  return openCodeVersionAtLeast(version, [2, 2, 5]);
+}
+
 /** Whether this runtime version string names a release read for the routes above. */
 export function openCodeServesNativeRoutes(version: string | undefined): boolean {
   return openCodeVersionAtLeast(version, OPEN_CODE_2_NATIVE_ROUTES_SINCE);

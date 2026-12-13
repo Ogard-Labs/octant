@@ -49,8 +49,8 @@ numbered list of steps (Find it on this host, for runtimes only; Add it to
 Octant or Add the endpoint; Turn it on; Sign in; Check the connection). Done
 steps carry a check. The current step carries one sentence, one action, and a
 polite live region where a refusal shows the host's reason with Try again. A
-missing Claude Code or Codex's Find step offers **Install Claude Code** or
-**Install Codex**, with the sentence that says what runs and from where, and
+missing runtime's Find step offers **Install Claude Code**, **Install Codex**
+or **Install Google Antigravity** when applicable, with the sentence that says what runs and from where, and
 **Look again**; while it installs, "Installing Codex…" in the live region and
 **Stop**. Once the host finds it, the step adds it and switches it on
 ([Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)).

@@ -552,7 +552,7 @@ describe("New thread's drafts", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
 
     await waitFor(() => expect(composer).toHaveValue(""));
-    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(
       await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
         name: "Draft: Fix the parser, in Octant",
@@ -656,10 +656,20 @@ describe("New thread's drafts", () => {
       within(header).queryByRole("button", { name: /(Show|Hide) (side|bottom) panel/ }),
     ).toBeNull();
 
+    const pane = header.closest(".workspace-pane");
+    if (!pane) throw new Error("Expected a draft pane");
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 540, 650));
+    const draft = screen.getByRole("textbox", { name: "First message" });
+    await user.type(draft, "Keep this unfinished message");
     const sentBefore = vi.mocked(shell.execute).mock.calls.length;
     await user.click(environment);
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(environment).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Back to thread" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(environment).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(draft);
+    expect(draft).toHaveValue("Keep this unfinished message");
     // Showing where the thread will start asks the host nothing.
     expect(vi.mocked(shell.execute).mock.calls).toHaveLength(sentBefore);
   });
@@ -720,7 +730,7 @@ describe("New thread's drafts", () => {
       "Half a thought",
     );
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
   it("opens a coordinator's draft from New coordinator while an ordinary draft holds words, and keeps those words as a saved draft", async () => {
@@ -773,7 +783,7 @@ describe("New thread's drafts", () => {
         name: /Octant/,
       }),
     );
-    await screen.findByRole("heading", { name: "What should we build in Octant?" });
+    await screen.findByRole("button", { name: "Project: Octant" });
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Coordinate work");
   });
 
@@ -800,10 +810,10 @@ describe("New thread's drafts", () => {
         name: /Planning/,
       }),
     );
-    await screen.findByRole("heading", { name: "What should we build in Planning?" });
+    await screen.findByRole("button", { name: "Project: Planning" });
 
     await user.click(await screen.findByRole("button", { name: "New chat in Site" }));
-    await screen.findByRole("heading", { name: "What should we build in Site?" });
+    await screen.findByRole("button", { name: "Project: Site" });
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix X");
 
     // Listed in the Project it was started in.
@@ -817,9 +827,7 @@ describe("New thread's drafts", () => {
     await user.click(screen.getByRole("button", { name: "Home" }));
     await screen.findByRole("region", { name: "Home" });
     await user.keyboard("{Control>}n{/Control}");
-    expect(
-      await screen.findByRole("heading", { name: "What should we build in Site?" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Project: Site" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Fix X");
 
     // Leaving it for another Project's row keeps it under its own.
@@ -928,7 +936,7 @@ describe("New thread's drafts", () => {
   it.each([
     ["Work", "Strategy Docs"],
     ["Code, where threads may start in a plain folder", "Octant"],
-  ] as const)("takes No project from the question in place in %s", async (mode, projectName) => {
+  ] as const)("takes No project from the composer in place in %s", async (mode, projectName) => {
     const user = userEvent.setup();
     const codeApi = codes();
     const codeBootstrap = codeApi.bootstrap;
@@ -960,18 +968,19 @@ describe("New thread's drafts", () => {
 
     await user.click(
       await screen.findByRole("button", {
-        name: `Start in another Project, now ${projectName}`,
+        name: `Project: ${projectName}`,
       }),
     );
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
-        name: /No project/,
+      within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
+        name: /No Project/,
       }),
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "What are we building today?" }),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: `Project: ${projectName}` })).toBeNull(),
+    );
+    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
     expect(

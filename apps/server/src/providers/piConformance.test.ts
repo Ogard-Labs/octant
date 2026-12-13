@@ -23,7 +23,7 @@ const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-00000000071
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000712");
 const modelId = "anthropic/claude-sonnet" as ProviderModelId;
 
-describe("Pi provider conformance", () => {
+describe.each(["pi", "oh-my-pi"] as const)("%s provider conformance", (driverKind) => {
   it("passes lifecycle, capability, resume, approval, interruption, and cleanup conformance", async () => {
     const clients: ConformanceClient[] = [];
     let active = 0;
@@ -36,7 +36,7 @@ describe("Pi provider conformance", () => {
             const client = new ConformanceClient(String(input.sessionId));
             clients.push(client);
             return {
-              version: "0.80.10",
+              version: driverKind === "pi" ? "0.80.10" : "19.5.1",
               pid: 711,
               root: input.root,
               rpc: {} as PiRpcConnection["rpc"],
@@ -53,6 +53,7 @@ describe("Pi provider conformance", () => {
     const registry = new ProviderRuntimeRegistry();
     let approval = 0;
     const driver = makePiDriver({
+      ...(driverKind === "oh-my-pi" ? { ohMyPi: { supportedVersion: "19.5.1" } } : {}),
       instanceId,
       binaryPath: "/opt/homebrew/bin/pi",
       piHome: "/managed/pi",
@@ -73,12 +74,12 @@ describe("Pi provider conformance", () => {
       turn: { sessionId, prompt: "hello", attachments: [], tools: [] },
       resume: {
         sessionId,
-        resumeCursor: { driverKind: "pi", value: sessionId },
+        resumeCursor: { driverKind, value: sessionId },
         executionPolicy: "approval-gated",
       },
       staleResume: {
         sessionId,
-        resumeCursor: { driverKind: "pi", value: "stale" },
+        resumeCursor: { driverKind, value: "stale" },
         executionPolicy: "approval-gated",
       },
       unknownApproval: { sessionId, requestId: "unknown", approved: false },
@@ -98,7 +99,8 @@ describe("Pi provider conformance", () => {
       },
       isReleased: () => active === 0 && released >= 3,
     });
-    recordProviderConformanceEvidence("pi", evidence);
+    expect(driver.kind).toBe(driverKind);
+    recordProviderConformanceEvidence(driverKind, evidence);
 
     expect(evidence).toEqual({
       probed: true,
@@ -118,7 +120,7 @@ describe("Pi provider conformance", () => {
   });
 
   it("passes chat conformance with explicit unsupported native attachments", async () => {
-    const fixture = createPiConformanceFixture();
+    const fixture = createPiConformanceFixture(driverKind);
     const evidence = await runProviderChatConformance({
       driver: fixture.driver,
       probeInput: { instanceId },
@@ -139,12 +141,12 @@ describe("Pi provider conformance", () => {
       },
       isReleased: fixture.isReleased,
     });
-    recordProviderChatConformanceEvidence("pi", evidence);
+    recordProviderChatConformanceEvidence(driverKind, evidence);
     expect(evidence).toMatchObject({ nativeAttachmentHonest: true, released: true });
   });
 });
 
-function createPiConformanceFixture() {
+function createPiConformanceFixture(driverKind: "pi" | "oh-my-pi") {
   const clients: ConformanceClient[] = [];
   let active = 0;
   let released = 0;
@@ -156,7 +158,7 @@ function createPiConformanceFixture() {
           const client = new ConformanceClient(String(input.sessionId));
           clients.push(client);
           return {
-            version: "0.80.10",
+            version: driverKind === "pi" ? "0.80.10" : "19.5.1",
             pid: 711,
             root: input.root,
             rpc: {} as PiRpcConnection["rpc"],
@@ -174,6 +176,7 @@ function createPiConformanceFixture() {
   let approval = 0;
   return {
     driver: makePiDriver({
+      ...(driverKind === "oh-my-pi" ? { ohMyPi: { supportedVersion: "19.5.1" } } : {}),
       instanceId,
       binaryPath: "/opt/homebrew/bin/pi",
       piHome: "/managed/pi",

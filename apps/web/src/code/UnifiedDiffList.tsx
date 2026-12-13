@@ -531,6 +531,24 @@ function clusterByFile(
   return clusters;
 }
 
+/** Cut the folder first, then the start of a long name. Isolate each
+ * left-to-right run so a leading dot stays with its folder or filename. */
+export function DiffPath({ path }: { readonly path: string }) {
+  const slash = path.lastIndexOf("/");
+  return (
+    <span className="code-diff-pane__file-path">
+      {slash < 0 ? null : (
+        <span className="code-diff-pane__file-folder">
+          <bdi className="code-diff-pane__file-run">{path.slice(0, slash + 1)}</bdi>
+        </span>
+      )}
+      <span className="code-diff-pane__file-name">
+        <bdi className="code-diff-pane__file-run">{path.slice(slash + 1)}</bdi>
+      </span>
+    </span>
+  );
+}
+
 function renderFileSection(input: {
   readonly file: ParsedDiffFile;
   readonly bodyRows: ReadonlyArray<{
@@ -565,11 +583,13 @@ function renderFileSection(input: {
         data-index={input.headerVirtualIndex}
         ref={input.headerVirtualIndex === undefined ? undefined : input.measureRef}
       >
-        <h2 className="unified-diff__path" title={file.path}>
-          {file.path}
+        <h2 className="unified-diff__path" title={file.path} aria-label={file.path}>
+          <DiffPath path={file.path} />
         </h2>
         {file.previousPath === undefined ? null : (
-          <span className="unified-diff__renamed">from {file.previousPath}</span>
+          <span className="unified-diff__renamed" title={file.previousPath}>
+            from <DiffPath path={file.previousPath} />
+          </span>
         )}
         {modeWords(file) === undefined ? null : (
           <span className="unified-diff__mode">{modeWords(file)}</span>

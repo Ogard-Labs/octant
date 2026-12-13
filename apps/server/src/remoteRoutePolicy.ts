@@ -2030,16 +2030,18 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 16 * 1_024,
   },
-  // Thread exports and Chat/Work tool-call records. Restricted devices may
+  // Preparing a private snapshot requires the host person. Restricted devices may
   // export without captures or tool records and are refused tool-call records;
   // person-paired devices read both as a local window does.
-  ...["/api/threads/export", "/api/threads/tool-call-records"].map((path) => ({
-    kind: "exact" as const,
-    path,
-    methods: ["POST"] as const,
-    allowedContentTypes: ["application/json"] as const,
-    maxBodyBytes: 16 * 1_024,
-  })),
+  ...["/api/threads/share-snapshot", "/api/threads/export", "/api/threads/tool-call-records"].map(
+    (path) => ({
+      kind: "exact" as const,
+      path,
+      methods: ["POST"] as const,
+      allowedContentTypes: ["application/json"] as const,
+      maxBodyBytes: 16 * 1_024,
+    }),
+  ),
   // Provider tooling management, for a device the host's own person paired.
   ...[
     "/api/provider-tooling/list",

@@ -1,40 +1,34 @@
 /* The cards that ask, above the composer: their layout and the well that
    shows what an ask is about. Loaded with the card (`OctantApprovalCard`), so
-   a window that opens with nothing asking does not carry it; the floating
+   a window that opens with nothing asking does not carry it; the decision
    material and its fallbacks stay in components.css beside the other floats. */
 
-/* ─── the cards that ask ───────────────────────────────────────────────
-   The card every ask is drawn on (`OctantApprovalCard`, and the question
-   cards that keep their own form or section root): the kind and its glyph in
-   the quiet ink, the stacked question and rationale, a recessed context well,
-   and the answers at the trailing edge. LOCKED (maintainer decision,
-   2026-12-08): no card carries a status colour, a rail, a tinted badge or a
-   banded footer, and every kind looks the same. A 3px coloured rail, a tinted
-   badge and then the kind in the waiting colour were each drawn and rejected
-   on sight that day. Its surface is in components.css. */
+/* LOCKED (maintainer decision, 2026-12-13). The same quiet head, clear
+   title, recessed well and unbanded foot for every kind of request. */
 .ask-card {
   display: grid;
   min-width: 0;
-  /* `clip` rather than `hidden` keeps intrinsic min-content height inside the
-     grid stack (.ask-stack) so multiple queued cards scroll instead of
-     squashing each other vertically, while the foot still follows the rounded
-     corners. */
   overflow: clip;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
+/* Author display rules can override the browser's hidden attribute. */
+.ask-card[hidden] {
+  display: none;
+}
 /* The kind and its glyph in the quiet ink, with the card's place in the stack
    at the trailing edge. The words say what waits; no colour does. */
 .ask-card__head {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-4) var(--oct-space-5) 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
 .ask-card__badge {
@@ -47,19 +41,30 @@
   flex: none;
 }
 .ask-card__place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
   margin-inline-start: auto;
+  white-space: nowrap;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-regular);
 }
+.ask-card > .ask-card__question {
+  margin: var(--oct-space-2) var(--oct-space-4) 0;
+}
 .ask-card__body {
   display: grid;
+  grid-auto-rows: max-content;
   gap: var(--oct-space-3);
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-5) 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
 }
-.ask-card__body:last-child {
+.ask-card__body:empty {
+  display: none;
+}
+.ask-card:has(> .ask-card__body:last-child) {
   padding-bottom: var(--oct-space-4);
 }
 /* Stack the question and why it is asked cleanly so the rationale never
@@ -79,6 +84,7 @@
 }
 .ask-card__reason {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
   line-height: 1.5;
@@ -91,7 +97,7 @@
   min-width: 0;
   /* No rule and no band: a banded footer made the card two surfaces. */
   margin-top: var(--oct-space-3);
-  padding: 0 var(--oct-space-5) var(--oct-space-4);
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
 }
 .ask-card__where {
   display: flex;
@@ -111,10 +117,63 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline-start: auto;
+  max-width: 100%;
+}
+/* Permission choices keep their reading and keyboard order at every width.
+   The extra space follows Deny. In narrow cards the one-call pair share
+   the first row and each longer choice has a full row below them. */
+.approval-card[data-ask-kind="permission"] .ask-card__foot {
+  container: decision / inline-size;
+}
+.approval-card[data-ask-kind="permission"] .ask-card__answers:only-child {
+  width: 100%;
+}
+.approval-card[data-ask-kind="permission"]
+  .ask-card__answers
+  > [data-ask-answer="way-out"]:first-child {
+  margin-inline-end: auto;
+}
+.approval-card[data-ask-kind="permission"] .ask-card__answers:has(> [data-ask-answer="proceed"]) {
+  flex-wrap: nowrap;
+}
+.approval-card[data-ask-kind="permission"] .ask-card__answer {
+  flex-shrink: 1;
+}
+.ask-card__answers > .ask-card__answer {
+  height: auto;
+  min-height: round(2rem, 2px);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container decision (width < 26rem) {
+  .ask-card__answers:has(> [data-ask-answer="proceed"]):has(> [data-ask-answer="way-out"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+@container decision (width < 40rem) {
+  .ask-card__answers:has(> :nth-child(4)):has(> [data-ask-answer="proceed"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .ask-card__answers > [data-ask-answer="quiet"] {
+    grid-column: 1 / -1;
+  }
+  .ask-card__answers > [data-ask-answer="proceed"] {
+    grid-area: 1 / 2;
+  }
+  .ask-card__answers > [data-ask-answer="way-out"]:first-child {
+    grid-area: 1 / 1;
+    width: 100%;
+    flex-basis: max-content;
+  }
 }
 .ask-card__error {
   margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-5) var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-xs);
 }
@@ -160,6 +219,8 @@
 }
 .approval-row__well > code {
   grid-column: 1;
+  min-width: 0;
+  user-select: text;
   display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
@@ -176,8 +237,9 @@
 }
 .approval-row__well > .approval-row__well-copy {
   grid-column: 2;
+  grid-row: 1;
   justify-self: end;
-  margin-block: -2px;
+  margin-block: -3px;
   margin-inline-end: calc(-1 * var(--oct-space-1));
 }
 .approval-row__well > .approval-row__well-toggle {

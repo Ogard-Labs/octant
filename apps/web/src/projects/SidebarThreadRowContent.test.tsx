@@ -1,6 +1,6 @@
 import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { ProjectIconContext } from "./ProjectIcon";
 import { iconSourceFor } from "./projectIcon.test-support";
@@ -470,6 +470,65 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(line("bottom")).toBeNull();
   });
 
+  it("keeps the distinguishing end of similar one-line titles beside their pinned age", () => {
+    for (const ending of ["desktop", "mobile"]) {
+      const title = `Tidy the release notes for ${ending}`;
+      const { container, unmount } = defaultRow({ title });
+      const top = container.querySelector('[data-line="top"]');
+      expect(top?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+      expect(top?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
+      expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
+      unmount();
+    }
+  });
+
+  it("moves the status only when the title and age need the space and restores it on resize", () => {
+    let resize = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { container } = defaultRow({ state: working });
+      const copy = container.querySelector(".sidebar-navigation__thread-copy");
+      const top = container.querySelector<HTMLElement>('[data-line="top"]');
+      const state = container.querySelector<HTMLElement>(".sidebar-navigation__thread-state");
+      if (!state || !top) throw new Error("Missing the labelled title line");
+      top.style.columnGap = "8px";
+      state.style.columnGap = "4px";
+      let width = 200;
+      Object.defineProperty(top, "clientWidth", { get: () => width });
+      Object.defineProperty(top.querySelector(".sidebar-navigation__thread-title"), "scrollWidth", {
+        value: 135,
+      });
+      Object.defineProperty(
+        state.querySelector(".sidebar-navigation__thread-state-word"),
+        "offsetWidth",
+        { value: 70 },
+      );
+      Object.defineProperty(
+        state.querySelector(".sidebar-navigation__thread-state-time"),
+        "offsetWidth",
+        { value: 20 },
+      );
+      resize();
+      expect(copy).toHaveAttribute("data-status-below");
+      expect(top.querySelector(".sidebar-navigation__thread-state-time")).toHaveTextContent("3h");
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
+      width = 300;
+      resize();
+      expect(copy).not.toHaveAttribute("data-status-below");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows the age alone on the first line of a row with no state", () => {
     const { container } = defaultRow({});
     const top = container.querySelector('[data-line="top"]');
@@ -641,13 +700,13 @@ describe("SidebarThreadRowContent custom layouts", () => {
       {
         name: "Permission, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(3) },
-        shown: "Permission 3m",
+        shown: "Needs you 3m",
         spoken: "Needs attention, Permission, 3 minutes",
       },
       {
         name: "Input, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "user-input", updatedAt: minutesAgo(6) },
-        shown: "Input 6m",
+        shown: "Needs you 6m",
         spoken: "Needs attention, Input, 6 minutes",
       },
       {

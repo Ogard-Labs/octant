@@ -22,6 +22,7 @@ import {
 import { MAX_HARNESS_QUESTION_FILES, ProviderChildObservationState } from "./providers";
 import { Effect, Schema } from "effect";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
+export { NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES } from "./attachmentMediaType";
 import { DescribedImageName, ImageDescribedBy } from "./imageDescription";
 import {
   AgentResultsSteeredIntoTurn,

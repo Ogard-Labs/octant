@@ -33,6 +33,9 @@
   --octant-border-strong: #43434a;
   --octant-app-background: #0e0e0f;
   --octant-workspace: #121214;
+  --octant-workspace-base: #232322;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97.5%, #ffffff);
+  --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
   --octant-surface: #121214;
   --octant-surface-canvas: #121214;
   --octant-chrome: #0e0e0f;
@@ -51,10 +54,9 @@
   --octant-surface-selected: #242429;
   --octant-surface-raised: #1b1b1e;
   --octant-surface-inset: #080809;
-  /* Deeper obsidian surface for embedded developer instruments (Terminal,
-     Browser stage, Device stage) so tools stand apart from the reading canvas. */
+  /* The terminal gutter and the terminal cells use the same resolved ground. */
   --octant-instrument-well: #080808;
-  --octant-terminal-well: #080808;
+  --octant-terminal-well: var(--octant-workspace);
   /* Derived roles the theme engine does not persist. A soft hairline is the
      border mixed toward the surface it sits on; a card is the workspace in
      light (white on the grey well) and the floating step in dark, where a
@@ -195,6 +197,9 @@ html[data-octant-theme-mode="light"] {
   --octant-sidebar: #f8f8f7;
   --octant-sidebar-opaque: #f8f8f7;
   --octant-workspace: #ffffff;
+  --octant-workspace-base: #f7f7f6;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 40%, #ffffff);
+  --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 24%, #ffffff);
   --octant-surface: #ffffff;
   --octant-surface-canvas: #ffffff;
   --octant-floating: #fcfcfb;
@@ -240,7 +245,6 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-pink: #b3356e;
   --octant-surface-inset: #f2f2f1;
   --octant-instrument-well: var(--octant-surface-inset);
-  --octant-terminal-well: var(--octant-workspace);
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
@@ -251,7 +255,6 @@ html[data-octant-theme-mode="light"] {
   --octant-float-hover: var(--octant-control-hover);
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
-  --octant-float-meta: var(--octant-text-muted);
   --octant-ask-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
@@ -1238,7 +1241,7 @@ strong {
    region at its asked width (640px) leaves where that is less. The tool region
    takes only the room past it, and the thread header's tool row ends on it (see
    .workspace-pane__lead), so opening or closing a tool, stacking one, or a
-   second column never moves the row. Environment floats and adds nothing. The
+   second column never moves the row. The
    shell publishes the workspace's width; in the grid's own template the
    fallback is the same number. */
 .workspace-layer {
@@ -1257,7 +1260,8 @@ strong {
      gives before a pane's header loses its tool buttons. */
   --octant-dock-thread-keep: max(
     var(--octant-wide-primary-min),
-    var(--octant-split-primary-min, 0px)
+    var(--octant-split-primary-min, 0px),
+    var(--octant-inspection-min, 0px)
   );
 }
 
@@ -1572,8 +1576,7 @@ strong {
   gap: 4px;
 }
 
-/* The thread's own controls end its header: Environment, whose card floats
-   over this thread, then the side panel's and the bottom panel's toggles. */
+/* The inspector and panel toggles end the thread header. */
 .workspace-pane__header-tools {
   display: flex;
   flex: 0 0 auto;
@@ -1587,101 +1590,72 @@ strong {
   display: contents;
 }
 
-/* Where Environment's card floats: over the focused thread, 8px under its
-   header and 10px inside its right edge, as tall as its content down to 12px
-   above the pane's foot (the card's body scrolls past that). Placed in the
-   pane's last grid row, so it starts under the header whatever its height,
-   and out of the flow, so the thread keeps its width whether the card is open
-   or not. It stands above the thread's content and under every menu, popover
-   and dialog, which stand on the popup layer; only the card takes presses.
-   Over the stage's corner it stood over the first tool opened beside the
-   thread, not over the thread it describes. */
-.workspace-pane > .workspace-pane__environment {
-  position: absolute;
-  z-index: var(--oct-z-sticky);
-  top: var(--oct-space-2);
-  right: 10px;
-  display: flex;
-  max-height: calc(100% - var(--oct-space-2) - 12px);
-  flex-direction: column;
+/* The inspector takes a real track. Never put a decision, the queue or a
+   draft behind it, even if they arrive after the inspector opens. */
+.workspace-pane > .workspace-pane__environment:empty {
+  display: none;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > [data-placement="column"]),
+.workspace-layer:has(> .floating-environment[data-placement="column"]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment)
+  > :is(.workspace-pane__header, .workspace-pane__panel) {
+  grid-column: 1;
+}
+
+.workspace-pane:has(> .workspace-pane__environment > .floating-environment)
+  > .workspace-pane__panel {
   grid-row: -2 / -1;
-  grid-column: 1 / -1;
-  pointer-events: none;
 }
 
-/* When Environment is pinned on wide windows, dock it as a slim inspector
-   column along the trailing inside edge of the thread pane so it shares the
-   canvas calmly without floating over prose or bouncing the sidebar
-   (maintainer decision, 2026-12-07). Narrow windows keep floating so the
-   328px column never crushes the thread, and FloatingEnvironment marks the
-   card pinned only in a pane that keeps the thread's text 360px beside it
-   (729px), since a split's pane is narrower than its window. */
-@media (min-width: 681px) {
-  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
-    > .workspace-pane__header {
-    grid-column: 1;
-  }
-
-  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
-    > .workspace-pane__panel {
-    grid-column: 1;
-    grid-row: -2 / -1;
-  }
-
-  .workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
-    position: relative;
-    top: auto;
-    right: auto;
-    height: 100%;
-    min-height: 0;
-    max-height: none;
-    grid-column: 2;
-    grid-row: 1 / -1;
-    border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
-    pointer-events: auto;
-  }
+.workspace-pane > .workspace-pane__environment:has(> .floating-environment),
+.workspace-layer > .floating-environment {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  grid-row: 1 / -1;
+  grid-column: 2;
 }
 
-/* While Environment floats over a thread, the thread's column keeps clear of
-   it: the panel takes just enough room at its end that the centred column
-   (`--oct-thread-column`, read here against the pane's width) ends 12px
-   before the card; capped at half the gutter's share, the cap is what the
-   column's own narrowing would need anyway.
-   Floating over the column's corner, the card covered transcript text at 1280
-   and 760 wide. Where the pane is wide enough nothing moves. The card's width
-   is ENVIRONMENT_CARD_WIDTH (rightUtilityDockModel.ts) and its 10px inset is
-   the place's own, above. The pinned column is a grid column instead.
-   Every term is the pane's own width (a padding's percentage is the pane's),
-   not the window's: in a split a 400px pane took the 310px cap and left the
-   transcript 50px wide. Below the pane width at which the capped clearance
-   would leave the column under the thread text's 360px floor (a pane of about
-   730px) the panel takes none, and the card lies over the column as it does in
-   a narrow window: the third term is that step, 0 under the width and past the
-   other two above it. With a 264px floor, panes from about 615px to 710px kept
-   clear by squeezing the text to between 264px and 360px, too narrow to read
-   (maintainer request, 2026-12-09). The pane is not made a
-   size container for a query instead: containment would make it a stacking
-   context and the containing block of its fixed descendants, and the native
-   header's z-index has to outrank the rails beside the pane. */
-@media (min-width: 681px) {
-  .workspace-pane:has(
-      > .workspace-pane__environment > .floating-environment:not([data-pinned="true"])
-    )
-    > .workspace-pane__panel {
-    --environment-card-clear: calc(328px + 10px + var(--oct-space-3));
-    padding-inline-end: max(
-      0px,
-      min(
-        calc(2 * var(--environment-card-clear) + var(--oct-thread-column) - 100%),
-        calc(var(--environment-card-clear) - var(--oct-thread-gutter) / 2),
-        calc((100% - 360px - var(--environment-card-clear) - var(--oct-thread-gutter) / 2) * 1000)
-      )
-    );
-  }
+/* The dedicated view borrows only its own pane. The previous view stays
+   mounted and keeps its scroll position, with no controls left in tab order. */
+.workspace-pane:has(> .workspace-pane__environment > [data-placement="thread"])
+  > :is(.workspace-pane__header, .workspace-pane__panel, .draft-environment__button),
+.workspace-layer:has(> .floating-environment[data-placement="thread"]) > .primary-workspace-layer {
+  display: none;
+}
+
+.workspace-pane > .workspace-pane__environment:has(> [data-placement="thread"]),
+.workspace-layer > .floating-environment[data-placement="thread"] {
+  grid-column: 1;
+}
+
+/* When the inspector takes the tool column the Browser loses its client
+   rectangle, which detaches its native view while its page keeps running. */
+.right-utility-dock__surface > .floating-environment[data-placement="tools"] {
+  min-width: 0;
+  grid-row: 1 / -1;
+}
+
+.right-utility-dock__surface:has(> .floating-environment[data-placement="tools"])
+  > :is(.side-panel-bar, .right-utility-dock__content),
+.right-utility-dock:has(.floating-environment[data-placement="tools"])
+  > .right-utility-dock__resize {
+  display: none;
+}
+
+.floating-environment__return {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  font-size: var(--oct-type-row-label);
 }
 
 /* A pane with no title to show has a header of the thread's own controls
@@ -1860,7 +1834,7 @@ html[data-octant-native-host="true"]
 
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. It names the pane, so
-   it goes last: it keeps about six characters with its ellipsis, less only
+   it goes last: it keeps about ten characters with its ellipsis, less only
    where the handle itself is narrower. With no floor it gave way to nothing
    first, and at 760 wide the squeezed handle showed the environment mark and
    no title at all. What follows it then overflows the handle and is hidden
@@ -1869,7 +1843,7 @@ html[data-octant-native-host="true"]
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: min(6ch, 100%);
+  min-width: min(10ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1947,21 +1921,27 @@ html[data-octant-native-host="true"]
   container-type: inline-size;
 }
 
-/* A header too narrow for its end controls draws fewer of them, never a
-   clipped one. The folds stop at the stage's floor (a 360px pane), and a
-   split's pane has no floor of its own: it goes down to a fifth of the stage.
-   Measured at that fifth in a 760px window (a 139px pane), "Show side panel"
-   ended 34px past the pane's edge and Environment stood under the pane's
-   close button, each still in the tab order. Under 166px the lead cannot hold
-   the three end tools beside the compact Project actions (the handle's own
-   14px of padding and border, the 28px menu, 12px of free run, 92px of tools,
-   their gaps and the 8px end margin), so the two panel toggles are not drawn.
-   Under 102px it cannot hold Environment beside the Project actions either,
-   and neither is drawn. Widening the pane brings them back, and the side
-   panel keeps its key meanwhile. */
-@container pane-header (max-width: 165px) {
+/* Once the menu has folded, give the title the toggles' room. At a
+   narrow split's limit even the project mark yields to the thread name. */
+@container pane-header (max-width: 244px) {
+  .workspace-pane__window-drag-space {
+    min-width: 0;
+  }
+
   .workspace-pane__header-tools [data-panel-toggle] {
     display: none;
+  }
+}
+
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+    display: none;
+  }
+
+  .workspace-pane__header[data-name-folded="true"]
+    .workspace-pane__context
+    ~ .workspace-pane__title {
+    min-width: min(10ch, 100%);
   }
 }
 
@@ -1988,7 +1968,7 @@ html[data-octant-native-host="true"]
 }
 
 .workspace-pane__header[data-name-folded="true"] .workspace-pane__context ~ .workspace-pane__title {
-  min-width: min(6ch, 100% - 16px - var(--oct-space-2));
+  min-width: min(10ch, 100% - 16px - var(--oct-space-2));
 }
 
 /* The slash goes with the name it followed. It does not shrink, so in a
@@ -4817,13 +4797,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .panel-tabs > .panel-tabs__new {
   flex: none;
 }
-/* The conversation and tool strips share the pane header's height.
+/* The conversation and tool strips leave an equal inset inside the header.
    Pages inside a tool keep the smaller tab above. */
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 216px;
   min-width: 88px;
   max-width: 216px;
-  height: var(--oct-pane-header-h);
+  height: var(--oct-workspace-tab-h);
   color: var(--oct-fg-2);
   background: transparent;
   border-radius: var(--oct-radius-sm);
@@ -4866,8 +4846,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
   flex: 1 1 auto;
-  height: var(--oct-pane-header-h);
-  min-height: var(--oct-pane-header-h);
+  height: var(--oct-workspace-tab-h);
+  min-height: var(--oct-workspace-tab-h);
   max-width: none;
   padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
   justify-content: flex-start;

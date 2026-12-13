@@ -437,7 +437,8 @@ html:not([data-octant-reduced-transparency="true"])
 }
 
 .code-provider-file-review {
-  flex: 0 1 45%;
+  flex: 0 1 auto;
+  max-height: 60%;
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-3);
@@ -462,7 +463,17 @@ html:not([data-octant-reduced-transparency="true"])
 }
 .code-provider-file-review__comparison {
   height: 220px;
-  min-height: 0;
+  margin-block: var(--oct-space-2);
+}
+/* Monaco sizes its own editor to 100% of the mount point. */
+.code-provider-file-review__comparison > .code-diff-pane__editor {
+  height: 100%;
+}
+.code-provider-file-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-block: var(--oct-space-2);
 }
 .code-provider-file-review__anchors {
   color: var(--oct-fg-2);
@@ -691,6 +702,7 @@ html:not([data-octant-reduced-transparency="true"])
 
 .code-diff-pane__detail-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
@@ -700,6 +712,7 @@ html:not([data-octant-reduced-transparency="true"])
 
 .code-diff-pane__detail-header h2 {
   min-width: 0;
+  flex: 1 1 18ch;
   margin: 0;
   overflow: hidden;
   font-size: var(--oct-text-sm);
@@ -1655,23 +1668,25 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 /* The folder gives way first, cut from its start ("…composer/"), so the name
    a person scans for stays whole; it goes entirely before the name is cut. */
-.code-diff-pane__file-folder {
+.code-diff-pane__file-folder,
+.code-diff-pane__file-name {
   min-width: 0;
-  flex: 0 1 auto;
   overflow: hidden;
-  color: var(--oct-muted);
   direction: rtl;
   text-align: left;
   text-overflow: ellipsis;
 }
 
+.code-diff-pane__file-folder {
+  flex: 0 1 auto;
+  color: var(--oct-muted);
+}
+
 .code-diff-pane__file-name {
   max-width: 100%;
   flex: none;
-  overflow: hidden;
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
 }
 
 .code-review-pane__header {

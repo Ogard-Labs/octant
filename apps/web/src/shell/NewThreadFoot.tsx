@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { Fragment, useSyncExternalStore } from "react";
+import { openGuidedTour, readGuidedTourRecord, subscribeGuidedTour } from "../tour/guidedTourState";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface NewThreadFootProps {
@@ -19,6 +20,7 @@ export interface NewThreadFootProps {
  * The counts repeat the rail's own numbers; nothing is read for them here.
  */
 export function NewThreadFoot(props: NewThreadFootProps) {
+  const tour = useSyncExternalStore(subscribeGuidedTour, readGuidedTourRecord, () => undefined);
   const parts: ReadonlyArray<{
     readonly key: string;
     readonly count: number;
@@ -45,6 +47,19 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           </Fragment>
         ))}
       </span>
+      {tour === "due" && parts.length === 0 ? (
+        <>
+          <OctantButton
+            className="new-thread-foot__home"
+            onClick={openGuidedTour}
+            type="button"
+            variant="link"
+          >
+            Take the tour
+          </OctantButton>
+          <span aria-hidden="true"> · </span>
+        </>
+      ) : null}
       <OctantButton
         aria-label="Open Home"
         className="new-thread-foot__home"

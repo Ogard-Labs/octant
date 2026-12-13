@@ -21,8 +21,10 @@
   color-scheme: light dark;
 
   /* ── ground and type ── */
-  --oct-workspace-tint: #cec9ae;
-  --oct-composer-tint: light-dark(#ffffff, #2a2a2a);
+  --oct-composer-tint: light-dark(
+    color-mix(in srgb, var(--octant-workspace-base) 10%, white),
+    color-mix(in srgb, var(--octant-workspace-base) 93.8%, white)
+  );
   --oct-bg: light-dark(#ffffff, #121214);
   --oct-surface: light-dark(#fcfcfb, #1b1b1e);
   --oct-surface-warm: light-dark(#f0f0ef, #222226);
@@ -292,18 +294,11 @@
      carry no vertical padding, so changing these actually resizes them. */
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
-  /* The window's rows. The stage is a sheet whose top edge stands 2px inside
-     the window, and every header on it (a pane's, a tile's bar, a tool's own
-     row, the bottom panel's) is one 32px row, so a top header's 28px controls
-     centre on y 18, where macOS draws a window's buttons. At 36px behind the
-     4px inset of the sheet's other edges they centred on y 22 and stood 4px
-     under those buttons (measured on a packaged build, 2026-12-03). The window
-     row is the two together, 34px: where the rail, the list and every pane
-     body start, and the height of the layer that drags the window. It is
-     written as their sum because one number for all three could not be a
-     header's height and a pane's start at once. */
+  /* All panes and the rail start together. The inset belongs to the bar
+     so the selected tab and its keyboard outline clear both edges. */
   --oct-sheet-top: 2px;
-  --oct-pane-header-h: 32px;
+  --oct-pane-header-h: 42px;
+  --oct-workspace-tab-h: 32px;
   --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
@@ -5400,6 +5395,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 /* A neutral writing surface, independent of the denser approval cards.
    Start opaque so engines without backdrop filters keep a readable field. */
 .thread-composer__surface {
+  --oct-meta: var(--octant-text-secondary);
   min-width: 0;
   background: var(--oct-composer-tint);
   border: 0;
@@ -5415,9 +5411,19 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface {
-      background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
-      backdrop-filter: blur(9px) saturate(140%);
+      background-color: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
       -webkit-backdrop-filter: blur(9px) saturate(140%);
+      backdrop-filter: blur(9px) saturate(140%);
+    }
+
+    /* Keep the picture visible behind the writing area. A denser lower
+       edge protects the smaller controls over bright or busy artwork. */
+    .shell--app-backdrop .thread-composer__surface {
+      background-image: linear-gradient(
+        to top,
+        color-mix(in srgb, var(--oct-composer-tint) 80%, transparent) 32px,
+        transparent 66px
+      );
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending
@@ -5433,7 +5439,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
       ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
       --oct-composer-overlap: 88px;
       --oct-composer-fade:
-        color-mix(in srgb, currentColor 18%, transparent) calc(100% - 64px), transparent;
+        color-mix(in srgb, currentColor 40%, transparent) calc(100% - 64px), transparent;
       margin-bottom: calc(-1 * var(--oct-composer-overlap));
     }
   }

@@ -8,7 +8,7 @@ import type { ApprovalSurfacePalette } from "../shell/hostBridge";
  * desktop keeps drawing the system palette on its own.
  */
 export function approvalSurfacePalette(
-  resolved: ResolvedTheme,
+  resolved: Pick<ResolvedTheme, "mode" | "tokens">,
 ): ApprovalSurfacePalette | undefined {
   const role = (id: string): string | undefined => resolved.tokens[id];
   const surface = role("floating");

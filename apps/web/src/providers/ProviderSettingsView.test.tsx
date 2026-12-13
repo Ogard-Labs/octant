@@ -426,6 +426,14 @@ describe("ProviderSettingsView", () => {
     await waitFor(() => expect(status).toHaveTextContent(""));
   });
 
+  it("does not carry an OpenCode executable over to a different provider", async () => {
+    const user = userEvent.setup();
+    renderExpanded(<InlineCreateView {...fixture()} />);
+    await user.type(screen.getByLabelText("OpenCode binary"), "/opt/bin/opencode");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Kimi Code ACP");
+    expect(screen.getByLabelText("Kimi Code binary")).toHaveValue("");
+  });
+
   it("creates Codex from the shared accessible provider form", async () => {
     const user = userEvent.setup();
     const props = fixture();
@@ -781,7 +789,7 @@ describe("ProviderSettingsView", () => {
       },
       expect.objectContaining({ value: "" }),
     );
-    expect(await within(dialog).findByText(/is added\. Sign in, then check/)).toBeVisible();
+    expect(await within(dialog).findByRole("heading", { name: "Claude local (2)" })).toBeVisible();
   });
 
   it("signs a Claude account in from its card and takes a pasted code", async () => {
@@ -905,8 +913,18 @@ describe("ProviderSettingsView", () => {
     );
     const command = await within(dialog).findByLabelText("Account sign-in command");
     expect(command).toHaveAttribute("readonly");
-    expect((command as HTMLInputElement).value).toContain("'/opt/homebrew/bin/codex' login");
-    expect(within(dialog).getByRole("button", { name: "Copy sign-in command" })).toBeVisible();
+    expect(command.tagName).toBe("TEXTAREA");
+    expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");
+    expect(within(dialog).getByText("Step 4 of 5")).toBeVisible();
+    expect(within(dialog).queryByText("Not checked yet.")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Check connection" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Skip for now" })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "Copy sign-in command" }));
+    expect(await navigator.clipboard.readText()).toBe((command as HTMLTextAreaElement).value);
+    await user.click(within(dialog).getByRole("button", { name: "Skip for now" }));
+    expect(within(dialog).getByText(/Not confirmed yet/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Finish" })).toBeEnabled();
   });
 
   it("walks OpenCode through the same steps as Claude and shows the host's reason on a failed check", async () => {
@@ -1515,14 +1533,14 @@ describe("ProviderSettingsView", () => {
     expect(card.textContent).not.toMatch(/auth\.json|oauth token|raw rpc/i);
   });
 
-  it("renders Oh My Pi identity as distinct from Pi with pinned version and no secrets", () => {
+  it("renders Oh My Pi identity as distinct from Pi with the current minimum even on a saved discovery-only configuration", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
           instance: ohMyPiProvider(),
           observed: observation({
             readiness: "unavailable",
-            message: "Oh My Pi reported 1 model, but Octant cannot start turns on it yet.",
+            message: "Oh My Pi did not confirm the selected tools.",
           }),
         })}
       />,
@@ -1531,14 +1549,14 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Oh My Pi local" });
     expect(within(card).getByText("Oh My Pi RPC")).toBeVisible();
     expect(card.querySelector(".prov-state")).toHaveTextContent("Unavailable");
-    expect(within(card).getByText(/cannot start turns on it yet/i)).toBeVisible();
+    expect(within(card).getByText(/did not confirm the selected tools/i)).toBeVisible();
     expect(card.textContent).not.toMatch(/verify the binary path/i);
     expect(within(card).getByRole("button", { name: "Connection details" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     expect(within(card).getByText(/provider-owned Oh My Pi credentials/i)).toBeVisible();
-    expect(within(card).getByText(/Supported version: 17.2.1/)).toBeVisible();
+    expect(within(card).getByText(/Minimum version: 19.5.1/)).toBeVisible();
     expect(within(card).getByLabelText("Binary path for Oh My Pi local")).toHaveValue(
       "/Users/example/.bun/bin/omp",
     );

@@ -221,6 +221,10 @@ describe("a Chat question on the phone", () => {
         continue;
       }
       expect(card.textContent).toContain("sketch.png");
+      expect(card.querySelector('[aria-label="sketch.png attached to Dates"]')).not.toBeNull();
+      expect(
+        card.querySelector('[role="button"][aria-label="Remove sketch.png from Dates"]'),
+      ).not.toBeNull();
       await press(card, "button", "Next");
       await press(card, "radio", "Under 1000");
       await press(card, "button", "Send answers");

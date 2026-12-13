@@ -419,6 +419,11 @@ function openAiCompatibleTransport(
   };
 }
 
+interface SuccessfulRoute {
+  readonly protocol: CompatibleProtocol;
+  readonly streaming: boolean;
+}
+
 /** One harness session over an endpoint whose credential path is already settled. */
 function sessionOver(
   options: OpenAiCompatibleDriverOptions,
@@ -430,19 +435,32 @@ function sessionOver(
   },
 ): Awaited<ReturnType<HarnessEndpointTransport["open"]>> {
   let endpoint: OpenAiCompatibleEndpoint | undefined = opened;
+  let lastRoute: SuccessfulRoute | undefined;
   // What each protocol's last successful call measured and billed. A
   // responses token count must not calibrate a request automatic mode may
   // send as chat completions.
   const calibration: Partial<Record<CompatibleProtocol, ObservedRequestCalibration>> = {};
   return {
     fits: (request) =>
-      endpoint !== undefined && requestFits(options, endpoint, request, calibration),
+      endpoint !== undefined &&
+      // The plan preview forbids output caps. Skip the request before accounting.
+      (request.maxOutputTokens === undefined || plan.profile !== "chatgpt-plan") &&
+      requestFits(options, endpoint, request, calibration),
     send: async (request, stream) => {
       const active = endpoint;
       if (active === undefined) throw failure("protocol", "Provider session is not active.");
-      const result = await sendCompatibleRequest(options, active, request, stream, plan);
-      recordObservedTurn(options, result, clock);
-      if (result.usage !== undefined && result.usage.inputTokens > 0) {
+      // Stick to the protocol and stream mode that answered this session.
+      // A small prediction must neither renegotiate nor recalibrate a normal turn.
+      const pinned = request.maxOutputTokens === undefined ? undefined : lastRoute;
+      const result = await sendCompatibleRequest(options, active, request, stream, plan, pinned);
+      if (pinned === undefined) {
+        lastRoute = {
+          protocol: result.protocol,
+          streaming: result.protocol === "responses" || result.streaming === "supported",
+        };
+        recordObservedTurn(options, result, clock);
+      }
+      if (pinned === undefined && result.usage !== undefined && result.usage.inputTokens > 0) {
         calibration[result.protocol] = {
           measured: JSON.stringify(estimateBody(request, result.protocol)).length,
           tokens: result.usage.inputTokens,
@@ -509,6 +527,7 @@ async function sendCompatibleRequest(
     readonly profile: "chatgpt-plan" | undefined;
     readonly subscriptionUsageGranted: boolean | undefined;
   } = { profile: undefined, subscriptionUsageGranted: undefined },
+  pinned?: SuccessfulRoute,
 ): Promise<CompatibleTurnResult> {
   const { history, prompt, promptImages, toolAnswers } = protocolInput(request);
   const onEvent = (event: ProtocolTurnEvent) => {
@@ -528,6 +547,7 @@ async function sendCompatibleRequest(
   };
   const shared = {
     endpoint: forOpenCodeGoConversation(endpoint, request.sessionId),
+    ...(request.maxOutputTokens === undefined ? {} : { maxOutputTokens: request.maxOutputTokens }),
     modelId: request.modelId,
     history,
     prompt,
@@ -545,7 +565,7 @@ async function sendCompatibleRequest(
   const { signal } = stream;
   return selectCompatibleProtocol({
     instanceId: options.instanceId,
-    preference: options.configuration.protocol,
+    preference: pinned?.protocol ?? options.configuration.protocol,
     cache: protocolCache(options),
     attempt: async (protocol): Promise<CompatibleProtocolAttemptResult<CompatibleTurnResult>> => {
       // The plan profile never speaks Chat Completions: an explicit
@@ -557,7 +577,15 @@ async function sendCompatibleRequest(
       }
       if (protocol === "chat-completions") {
         try {
-          return { ok: true, value: await runProviderEffect(sendChatCompletionsTurn(shared)) };
+          return {
+            ok: true,
+            value: await runProviderEffect(
+              sendChatCompletionsTurn({
+                ...shared,
+                ...(pinned === undefined ? {} : { fixedStreaming: pinned.streaming }),
+              }),
+            ),
+          };
         } catch (error) {
           return {
             ok: false,
@@ -1057,6 +1085,9 @@ function responsesEstimateBody(request: HarnessEndpointRequest): Record<string, 
     input,
     stream: true,
     store: false,
+    ...(request.maxOutputTokens === undefined
+      ? {}
+      : { max_output_tokens: request.maxOutputTokens }),
     prompt_cache_key: String(request.sessionId),
     ...(request.tools.length === 0
       ? {}
@@ -1106,7 +1137,15 @@ function compatibleEstimateBody(request: HarnessEndpointRequest): Record<string,
     request.tools.length === 0
       ? {}
       : { tools: request.tools.map((tool) => ({ type: "function", function: tool })) };
-  return { model: request.modelId, messages, stream: true, ...tools };
+  return {
+    model: request.modelId,
+    messages,
+    stream: true,
+    ...tools,
+    ...(request.maxOutputTokens === undefined
+      ? {}
+      : { max_completion_tokens: request.maxOutputTokens }),
+  };
 }
 
 function sanitizeFailure(error: unknown): ProviderFailure {

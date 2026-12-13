@@ -16,6 +16,8 @@ export interface OctantDialogProps {
   readonly children: ReactNode;
   readonly className?: string;
   readonly initialFocus?: RefObject<HTMLElement | null>;
+  /** Preserve a temporarily hidden sheet's tool state while another view has focus. */
+  readonly keepMounted?: boolean;
   readonly label: string;
   /** Existing visible heading; omitting it retains the hidden title for specialized layouts. */
   readonly labelledBy?: string;
@@ -76,6 +78,7 @@ export function OctantDialog(props: OctantDialogProps) {
       open={open}
     >
       <DialogPortal
+        keepMounted={props.keepMounted === true}
         {...(props.portalContainer == null ? {} : { container: props.portalContainer })}
       >
         {/* A dialog that is leaving is only there to be seen. Its scrim and its

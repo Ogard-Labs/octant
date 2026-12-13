@@ -1,7 +1,13 @@
 import type { ThemeCustomContrast, ThemeCustomSeeds } from "@octant/contracts/theme";
-import { contrastRatio, parseHexColor, type RgbChannels } from "./color";
+import { contrastRatio } from "./color";
+import { labelSurfaces, mixHex as mix, readableText, workspaceSurfaces } from "./contrast";
 import { validateThemePreset } from "./presets";
-import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "./tokens";
+import {
+  DEFAULT_DARK_TOKENS,
+  DEFAULT_LIGHT_TOKENS,
+  getRoleDefinition,
+  isKnownThemeTokenRole,
+} from "./tokens";
 
 /**
  * The factor each contrast step puts on every derived mix: the card, control,
@@ -15,28 +21,12 @@ export const CUSTOM_CONTRAST_SCALE: Readonly<Record<ThemeCustomContrast, number>
 
 export type CustomPresetResult =
   | { readonly status: "built"; readonly tokens: Readonly<Record<string, string>> }
-  | { readonly status: "refused"; readonly role: string; readonly reason: string };
-
-const toHex = (channels: RgbChannels): string =>
-  `#${[channels.r, channels.g, channels.b]
-    .map((value) =>
-      Math.round(Math.min(255, Math.max(0, value)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-
-/** `base` with `amount` (0 to 1) of `toward` mixed in, in sRGB. */
-function mix(base: string, toward: string, amount: number): string {
-  const a = parseHexColor(base);
-  const b = parseHexColor(toward);
-  const t = Math.min(1, Math.max(0, amount));
-  return toHex({
-    r: a.r + (b.r - a.r) * t,
-    g: a.g + (b.g - a.g) * t,
-    b: a.b + (b.b - a.b) * t,
-  });
-}
+  | {
+      readonly status: "refused";
+      readonly role: string;
+      readonly reason: string;
+      readonly sample?: { readonly foreground: string; readonly background: string };
+    };
 
 /**
  * Builds the full role map for one mode from three seeds and a contrast step.
@@ -61,15 +51,15 @@ export function customThemeTokens(
   const surface = (amount: number) => mix(ground, ink, amount);
   const onAccent =
     contrastRatio("#ffffff", accent) >= contrastRatio("#000000", accent) ? "#ffffff" : "#000000";
+  const workspace = surface(0.035);
+  const floating = surface(0.09);
   const tokens: Record<string, string> = {
     ...defaults,
     "app-background": surface(0.015),
     chrome: surface(0.02),
     sidebar: ground,
-    "sidebar-opaque": ground,
-    workspace: surface(0.035),
-    surface: surface(0.035),
-    floating: surface(0.09),
+    workspace,
+    floating,
     control: wash(0.1),
     "control-hover": wash(0.15),
     "control-pressed": wash(0.2),
@@ -79,8 +69,6 @@ export function customThemeTokens(
     selection: wash(0.14),
     "text-strong": mix(ink, ground, 0.1),
     "text-primary": mix(ink, ground, 0.24),
-    "text-secondary": mix(ink, ground, 0.38),
-    "text-muted": mix(ink, ground, 0.46),
     "text-faint": mix(ink, ground, 0.64),
     accent,
     "accent-text": accent,
@@ -88,10 +76,16 @@ export function customThemeTokens(
     "accent-foreground": onAccent,
     "primary-foreground": onAccent,
   };
-  const known = new Set(Object.keys(defaults));
-  for (const role of Object.keys(tokens)) {
-    if (!known.has(role)) delete tokens[role];
-  }
+  const paint = workspaceSurfaces(tokens, mode);
+  tokens["text-muted"] = readableText(mix(ink, ground, 0.46), ink, [
+    workspace,
+    floating,
+    paint.base,
+  ]);
+  tokens["text-secondary"] = readableText(mix(ink, ground, 0.38), ink, [
+    workspace,
+    ...labelSurfaces(paint),
+  ]);
   const validation = validateThemePreset({
     id: "custom",
     displayName: "Custom",
@@ -102,7 +96,15 @@ export function customThemeTokens(
   if (!validation.valid) {
     const first = validation.errors[0] ?? "";
     const role = /tokens\.(?:light|dark)\.([a-z-]+)/.exec(first)?.[1] ?? "unknown";
-    return { status: "refused", role, reason: first };
+    const target = isKnownThemeTokenRole(role) ? getRoleDefinition(role).contrastTarget : undefined;
+    const foreground = tokens[role];
+    const background = target === undefined ? undefined : tokens[target];
+    return {
+      status: "refused",
+      role,
+      reason: first,
+      ...(foreground && background ? { sample: { foreground, background } } : {}),
+    };
   }
   return { status: "built", tokens };
 }

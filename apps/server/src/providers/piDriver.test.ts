@@ -394,6 +394,99 @@ describe("Pi provider driver", () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 
+  it("starts a single completion only after success and accepts only its own result", async () => {
+    const { driver, client, starts } = fixture("1.6.0");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot: root, mode: "code" });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          });
+          expect(starts.at(-1)?.nativePromptPrediction).toBe(true);
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          const signal = new AbortController().signal;
+          const report = vi.fn();
+          const read = () => connection.predictNextMessage?.(sessionId, signal, report);
+          client.emit({
+            type: "extension_ui_request",
+            id: "candidate",
+            method: "input",
+            title: "Octant next message",
+            placeholder: modelId,
+          });
+          expect(yield* Effect.promise(async () => read())).toBeUndefined();
+          expect(client.responses).toHaveLength(0);
+          client.emit({ type: "agent_settled" });
+          const result = read();
+          const token = client.responses.at(-1)?.response.value;
+          expect(typeof token).toBe("string");
+          client.emit({
+            type: "extension_ui_request",
+            id: "stale",
+            method: "notify",
+            message: "Octant next message:stale:ignore",
+          });
+          client.emit({
+            type: "extension_ui_request",
+            id: "reply",
+            method: "notify",
+            message:
+              "Octant next message:" +
+              String(token) +
+              ":" +
+              JSON.stringify({
+                text: "Check the results",
+                usage: { input: 16, output: 4, cacheRead: 3, cacheWrite: 2, cost: { total: 0.03 } },
+              }),
+          });
+          expect(yield* Effect.promise(async () => result)).toBe("Check the results");
+          expect(report).toHaveBeenCalledExactlyOnceWith({
+            inputTokens: 21,
+            outputTokens: 4,
+            cacheReadInputTokens: 3,
+            cacheWriteInputTokens: 2,
+            costUsd: 0.03,
+          });
+          expect(yield* Effect.promise(async () => read())).toBeUndefined();
+          expect(client.request.mock.calls.filter(([type]) => type === "prompt")).toHaveLength(1);
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+  });
+
+  it.each([
+    { executionPolicy: "plan", nativePromptPrediction: true },
+    { executionPolicy: "approval-gated", singleUse: true, nativePromptPrediction: true },
+    { executionPolicy: "approval-gated" },
+  ] as const)("does not load or admit the prediction extension under %o", async (options) => {
+    const { driver, client, starts } = fixture("1.6.0");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot: root, mode: "code" });
+          yield* connection.start({ sessionId, modelId, ...options });
+          expect(starts.at(-1)?.nativePromptPrediction).toBeUndefined();
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          client.emit({
+            type: "extension_ui_request",
+            id: "candidate",
+            method: "input",
+            title: "Octant next message",
+            placeholder: modelId,
+          });
+          expect(client.responses).toEqual([{ id: "candidate", response: { cancelled: true } }]);
+          client.emit({ type: "agent_settled" });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+  });
+
   it("reports a run Pi settled because it was aborted as interrupted, not completed", async () => {
     const { driver, client } = fixture("1.1.0");
     const scope = Effect.runSync(Scope.make());

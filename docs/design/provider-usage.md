@@ -24,8 +24,11 @@ usage files under the adapter's documented roots, keeping accounting facts
 only; malformed input makes coverage partial, never a false zero. The
 accounting checkpoint is a versioned, bounded, rebuildable cache apart from
 the journal and ledger, and opaque identities prevent double counting. History
-readers exist for Claude Code, Codex, Pi and OpenCode. Pi's reader reads the
-person's own Pi sessions and every Octant Pi home together, and OpenCode's
+readers exist for Claude Code, Codex, Pi, Oh My Pi and OpenCode. Pi and Oh
+My Pi each read the person's sessions and Octant's own sessions for that
+runtime. Oh My Pi counts assistant records and background `model_usage`
+entries. The reader includes the runtime in each record's identity so a Pi entry and
+an Oh My Pi entry cannot displace one another. OpenCode's reader
 opens OpenCode's databases (`opencode.db` and each channel's
 `opencode-<channel>.db` in its data folder) in SQLite's read-only mode with a
 short busy wait, reading only the message tables (and the older per-message
@@ -35,9 +38,9 @@ when OpenCode left it in WAL mode. The database is read in chunks of 1,000
 rows that yield to other work between them, up to the 100,000-entry limit,
 and a message file is read only as a plain file inside the data folder,
 never through a link, and only up to 1 MiB; a larger one makes coverage
-partial. Both take the cost the runtime itself recorded and
+partial. Pi, Oh My Pi and OpenCode take the cost the runtime itself recorded and
 change no pricing table. Adopting a session, a fork and a rewind copy entries
-into a new session, so a Pi or OpenCode entry's identity is its own id or
+into a new session, so a Pi, Oh My Pi or OpenCode entry's identity is its own id or
 creation time, model and counts, never a file or session, and a copied entry
 counts once. A response that ended before any tokens is skipped; usage the
 reader cannot parse makes coverage partial. History
@@ -392,22 +395,22 @@ Octant sent inside the prompt is counted. Per runtime:
   leave it.
 - Codex app-server (`thread/tokenUsage/updated`: `last`/`total` input, cached,
   output and reasoning tokens, plus `modelContextWindow`), OpenCode (per-step
-  tokens and the model's `limit.context`) and Pi (assistant `message_end` usage;
-  the occupancy is the last message's input, cache and output) report one
+  tokens and the model's `limit.context`), Pi and Oh My Pi (the last completed
+  assistant message's input, cache and output) report one
   figure and no categories. Verified Mistral Vibe 3.0.3 ACP updates also report
   an independent context reading and per-turn token deltas, as specified in
   [Provider runtimes](provider-runtimes.md#mistral-vibe-surface). Every
   other ACP agent reports ACP's standard usage: the prompt reply's tokens and
   a `usage_update`'s context ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
-  A runtime that reports no usage through the driver (Vibe on another
-  release) has a context meter that says the runtime reports no usage (from
+  A runtime that reports no usage through the driver (Vibe before
+  3.0.3) has a context meter that says the runtime reports no usage (from
   integration `context.usage`) rather than that none has arrived yet. That holds in every mode: a Work or Chat thread is planned by
   Octant, so its meter still shows Octant's own estimate, and the line stands
   where a window's share would be. Lists of tools, MCP servers, skills or instruction
   files exist in some runtimes but carry no token weight, so they are not parts.
 
-  Pi usage is accumulated from completed assistant messages, not streaming usage
-  snapshots. Input totals include uncached, cache-read, and cache-write tokens; context
+  Pi and Oh My Pi count each completed assistant message once.
+  Input totals include uncached, cache-read, and cache-write tokens; context
   occupancy describes the latest model call. Totals reset for each turn, including
   retained native processes. If a completed assistant message omits valid usage,
   the turn remains unknown rather than presenting a partial total. Only provider-reported
@@ -441,7 +444,7 @@ the turn runner reports `compacted` for the rest of a turn once the adapter's
 | Codex app-server  | Each turn's input is a `userMessage` in the thread and is sent with every later request. Compaction rebuilds the thread from a summary and as many recent user messages as fit in 20,000 tokens, so what survives is Codex's choice. Octant sees compaction as the `contextCompaction` item.                                                                                                                               | `kept`, or `compacted` for the rest of a turn in which a `contextCompaction` item arrived | `build_compacted_history` and `COMPACT_USER_MESSAGE_MAX_TOKENS` in codex-rs `core/src/compact.rs`; the item in `codexProtocol.ts` |
 | OpenCode          | Each prompt is a user message sent again with every request. A completed compaction sends the summary and at most a recent tail of messages. Octant sees `session.compaction.ended` (2.0.22), and reads the earlier names `session.next.compaction.ended` and `session.compacted` the same way.                                                                                                                            | `kept`, or `compacted` for the rest of a prompt in which compaction ended                 | `filterCompacted` in opencode `packages/opencode/src/session/message-v2.ts`; the events in `@opencode-ai/sdk`                     |
 | Pi                | Each prompt is a session entry sent with every request. A compaction keeps a summary and the entries from `firstKeptEntryId` on. Octant sees `compaction_end`; one without `result` (aborted or failed) changed nothing.                                                                                                                                                                                                   | `kept`, or `compacted` when a `compaction_end` with a `result` arrived during the prompt  | Pi's JSON event stream docs (`packages/coding-agent/docs/json.md`, `compaction_start`/`compaction_end`)                           |
-| ACP agents        | Each agent manages its own history; Octant has no verified prompt-retention or compaction evidence. Vibe 3.0.3 reports usage and context without that breakdown; other ACP agents report ACP's standard usage.                                                                                                                                                                                                             | absent                                                                                    | ACP driver; verified Vibe usage in [Provider runtimes](provider-runtimes.md#mistral-vibe-surface)                                 |
+| ACP agents        | The agent controls history. Vibe 3.2.0+ can confirm requested compaction. Its receipt does not identify which earlier prompts remain in context.                                                                                                                                                                                                                                                                           | absent                                                                                    | ACP driver; verified Vibe usage in [Provider runtimes](provider-runtimes.md#mistral-vibe-surface)                                 |
 | Any other adapter | Not determined.                                                                                                                                                                                                                                                                                                                                                                                                            | absent                                                                                    | —                                                                                                                                 |
 
 From that the turn runner builds the parts (`octantWindowBreakdown` in
@@ -777,10 +780,9 @@ ceiling. The host decides by provider, not by row: a ledger row's
 `provider_instance_id` names the instance, and the instance's runtime
 capability as the host observes it now (`ProviderRuntimeRegistry`, the same
 observation that gates app-managed tools and model switches) decides whether
-its unreported rows count. Only `usage: "unsupported"` leaves them out: Mistral
-Vibe older than its verified release declares it because it never emits usage,
-and Oh My Pi because it runs no turns; every other ACP agent declares usage
-supported, so its unreported turns count. Every level reads that one
+its unreported rows count. Only `usage: "unsupported"` leaves them out.
+Mistral Vibe before 3.0.3 declares it because it never emits usage. Every
+other ACP agent declares usage supported, so its unreported turns count. Every level reads that one
 capability: an ACP release newer than the one Octant reviewed keeps its usage
 at every level (maintainer decision, 2026-11-21), so such a release counts as
 any measuring provider at every level, its reported usage counting and a turn

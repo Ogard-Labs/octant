@@ -69,6 +69,23 @@ function chatStream(text: string): Response {
  * key would silently re-bill the whole prefix on every turn.
  */
 describe("native harness request prefix stability", () => {
+  it("keeps the short prediction and its tool-free context outside the next request prefix", async () => {
+    const bodies: string[] = [];
+    await runTurns(
+      harnessDriver(bodies),
+      ["first", "next"],
+      [...NATIVE_HARNESS_TOOL_DEFINITIONS],
+      true,
+    );
+    expect(bodies).toHaveLength(3);
+    const prediction = JSON.parse(bodies[1] ?? "{}");
+    expect(prediction).toMatchObject({ model: modelId, max_completion_tokens: 96 });
+    expect(prediction.tools).toBeUndefined();
+    expect(bodies[1]).not.toContain("Stable harness instructions.");
+    expect(bodies[1]).toContain("first answer");
+    expect(bodies[2]).not.toContain("second answer");
+    expect(bodies[2]).not.toContain("max_completion_tokens");
+  });
   it("sends the first turn's tools and history unchanged at the front of the second turn", async () => {
     const bodies: string[] = [];
     await runTurns(
@@ -174,6 +191,7 @@ async function runTurns(
   driver: ProviderDriver,
   prompts: readonly string[],
   tools: readonly ProviderToolDefinition[],
+  predictFirst = false,
 ): Promise<void> {
   await Effect.runPromise(
     Effect.scoped(
@@ -183,7 +201,12 @@ async function runTurns(
           projectRoot: "/tmp/project",
           mode: "chat",
         });
-        yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+        yield* connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          ...(predictFirst ? { nativePromptPrediction: true as const } : {}),
+        });
         for (const prompt of prompts) {
           const events = yield* Effect.forkChild(
             Stream.runCollect(
@@ -203,6 +226,11 @@ async function runTurns(
           const collected = Array.from(yield* Fiber.join(events));
           const last = collected.at(-1);
           if (last?.kind !== "completed") throw new Error(`terminal: ${JSON.stringify(last)}`);
+          if (predictFirst && prompt === prompts[0]) {
+            yield* Effect.promise(async () =>
+              connection.predictNextMessage?.(sessionId, new AbortController().signal),
+            );
+          }
         }
         yield* connection.stop(sessionId);
       }),

@@ -20,7 +20,8 @@ import {
  * Claude Agent SDK connection owns an in-process tool server, Codex registers
  * dynamic tools on its app-server thread, the ACP drivers and OpenCode register
  * a loopback MCP server with one session, and Pi's extension calls a loopback
- * bridge. Oh My Pi and the image profiles have none. A settings card
+ * bridge. Oh My Pi registers host tools over stdio. The image profiles
+ * have no tool transport. A settings card
  * that named a transport the adapter does not use would be the very guess this
  * mirror exists to prevent, so a new native driver kind must be placed here;
  * an ACP agent is placed by being one.
@@ -50,8 +51,8 @@ export function providerToolTransport(
     case "acp-agent":
       return "session-mcp-bridge";
     case "pi":
-      return "session-tool-bridge";
     case "oh-my-pi":
+      return "session-tool-bridge";
     case "openai-image":
     case "gemini-native-image":
     case "bfl-image":

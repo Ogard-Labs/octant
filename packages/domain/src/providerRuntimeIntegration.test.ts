@@ -68,8 +68,8 @@ describe("provider runtime integration", () => {
       reason: "model-verification-required",
     });
     expect(describeProviderRuntimeIntegration("oh-my-pi", ready)?.tools).toEqual({
-      status: "unavailable",
-      reason: "no-transport",
+      status: "available",
+      transport: "session-tool-bridge",
     });
     expect(
       describeProviderRuntimeIntegration("kilo", {

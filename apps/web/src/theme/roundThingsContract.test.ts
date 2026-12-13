@@ -64,8 +64,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // A question set's step dots: filled once answered, a ring while waiting.
   ".questionnaire__step > span",
   ".endpoint-state__dot",
-  ".environment-thread-pr__checks",
-  ".environment-thread-pr__meta-dot",
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
   '.code-diff-pane__controls .octant-menu__trigger[data-active="true"]::after',
@@ -90,7 +88,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
   ".chat-composer__model-options-dot",
   ".board-status-mark__dot",
-  ".code-file-explorer__mark",
   ".content-tab__attention",
   ".content-tab__busy",
   ".content-tab__dirty",

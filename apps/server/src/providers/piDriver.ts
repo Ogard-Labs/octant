@@ -30,6 +30,7 @@ import type {
   ProviderOwnChannels,
   ProviderSessionForkRequest,
 } from "@octant/provider-sdk/driver";
+import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import { launchOwnChannels } from "./providerOwnChannels";
 import {
   rejectUnsupportedChatTurn,
@@ -47,6 +48,7 @@ import {
 } from "./piProcess";
 import { forkPiSession, makePiNativeSessions, piSessionLastEntryId } from "./piNativeSessions";
 import { PiRpcFailure, type PiRpcEvent, type PiRpcResponse } from "./piRpcClient";
+import { PiPromptPrediction } from "./piPromptPrediction";
 import { outputStopReason } from "./outputStopReason";
 import { providerApprovalCall } from "./providerApprovalCall";
 import { releaseAtLeast } from "./acpProfiles";
@@ -76,6 +78,9 @@ export interface PiClientPort {
       readonly cancelled?: boolean;
     },
   ) => Promise<void>;
+  readonly bindTools?: (
+    handler: ((call: PiManagedToolCall) => Promise<PiManagedToolAnswer>) | undefined,
+  ) => void;
   readonly onEvent: (listener: (event: PiRpcEvent) => void) => () => void;
 }
 
@@ -84,6 +89,7 @@ export interface PiDriverOptions {
   readonly instanceId: ProviderInstanceId;
   readonly binaryPath: string;
   readonly piHome: string;
+  readonly ohMyPi?: { readonly supportedVersion: string };
   readonly process: PiProcessPort;
   readonly runtimeRegistry: ProviderDriverRuntimeRegistry;
   readonly runtimeLifecycle?: ProviderRuntimeLifecyclePort;
@@ -129,6 +135,7 @@ interface PiRuntime {
 }
 
 interface SessionState {
+  readonly prediction?: PiPromptPrediction;
   readonly sessionId: ProviderSessionId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly modelId: string;
@@ -272,6 +279,49 @@ function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
     : undefined;
 }
 
+/** The completion API and streamed assistant messages use the same token counts. */
+function piUsage(value: unknown, previous?: SessionState["usage"]) {
+  const usage = record(value);
+  if (!usage) return;
+  const { input, output, cacheRead: read, cacheWrite: write } = usage;
+  if (
+    typeof input !== "number" ||
+    typeof output !== "number" ||
+    typeof read !== "number" ||
+    typeof write !== "number" ||
+    ![input, output, read, write].every((n) => Number.isSafeInteger(n) && n >= 0)
+  )
+    return;
+  const inputTokens = (previous?.inputTokens ?? 0) + input + read + write;
+  const outputTokens = (previous?.outputTokens ?? 0) + output;
+  const cacheReadInputTokens = (previous?.cacheReadInputTokens ?? 0) + read;
+  const cacheWriteInputTokens = (previous?.cacheWriteInputTokens ?? 0) + write;
+  const contextTokens = input + read + write + output;
+  if (
+    ![inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens, contextTokens].every(
+      Number.isSafeInteger,
+    )
+  ) {
+    return;
+  }
+  const cost = record(usage.cost)?.total;
+  const costUsd =
+    typeof cost === "number" &&
+    Number.isFinite(cost) &&
+    cost >= 0 &&
+    (previous === undefined || previous.costUsd !== undefined)
+      ? (previous?.costUsd ?? 0) + cost
+      : undefined;
+  return {
+    inputTokens,
+    outputTokens,
+    cacheReadInputTokens,
+    cacheWriteInputTokens,
+    contextTokens,
+    ...(costUsd !== undefined && Number.isFinite(costUsd) ? { costUsd } : {}),
+  };
+}
+
 function bounded(value: unknown, maximum = 1024): string | undefined {
   if (typeof value !== "string") return undefined;
   const normalized = value.trim();
@@ -325,6 +375,20 @@ function modelSelection(modelId: string): { provider: string; modelId: string } 
   return { provider: modelId.slice(0, separator), modelId: modelId.slice(separator + 1) };
 }
 
+async function verifyToolCatalog(
+  rpc: PiClientPort,
+  version: string,
+  tools: ReadonlyArray<ProviderToolDefinition>,
+) {
+  // The stdio adapter verifies the host and native catalogs in get_state.
+  if (rpc.bindTools) return true;
+  if (!piVerifiesManagedTools(version)) return false;
+  return hasToolAttestation(
+    await rpc.request("get_commands", { expected: "octant-tool-attestation" }),
+    tools,
+  );
+}
+
 function hasToolAttestation(
   response: PiRpcResponse,
   tools: ReadonlyArray<ProviderToolDefinition>,
@@ -347,6 +411,7 @@ function client(connection: PiRpcConnection): PiClientPort {
 }
 
 export function makePiDriver(options: PiDriverOptions): ProviderDriver {
+  const driverKind = options.ohMyPi ? "oh-my-pi" : "pi";
   const clientFactory = options.clientFactory ?? client;
   const managedToolsFactory = options.managedToolsFactory ?? createPiManagedToolsBridge;
   const clock = options.clock ?? (() => new Date().toISOString());
@@ -356,10 +421,12 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
   let appManagedToolsVerified = false;
 
   return {
-    kind: "pi",
+    kind: driverKind,
     conversationOwnership: "provider",
+    forkRequiresSameModel: true,
     forkSession: (input) => Effect.sync(() => forkPiDriverSession(options, input)),
     nativeSessions: makePiNativeSessions({
+      driverKind,
       instanceId: options.instanceId,
       octantSessionDirectory: join(options.piHome, "sessions"),
       ...(options.personSessionDirectory === undefined
@@ -390,7 +457,9 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           mode: "chat",
           executionPolicy: "approval-gated",
           tools: [probeTool],
-          toolBridge: PROBE_TOOL_BRIDGE,
+          ...(options.ohMyPi
+            ? { ohMyPi: { ...options.ohMyPi, probe: true as const } }
+            : { toolBridge: PROBE_TOOL_BRIDGE }),
           onProcessStarted: async (process) => {
             receipt = await options.runtimeRegistry.trackProcess(instanceId, process);
             return receipt;
@@ -402,12 +471,9 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
         const rpc = clientFactory(connection);
         const modelResponse = yield* request(() => rpc.request("get_available_models"));
         yield* request(() => rpc.request("get_state"));
-        const attestation = yield* request(() =>
-          rpc.request("get_commands", { expected: "octant-tool-attestation" }),
+        appManagedToolsVerified = yield* request(() =>
+          verifyToolCatalog(rpc, connection.version, [probeTool]),
         );
-        appManagedToolsVerified =
-          piVerifiesManagedTools(connection.version) &&
-          hasToolAttestation(attestation, [probeTool]);
         const models = normalizeModels(modelResponse);
         const observedAt = clock();
         const result = decodeProviderProbeResult({
@@ -423,12 +489,18 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
               : "unsupported",
           ),
           ...(models.length === 0
-            ? { message: "Pi did not report an authenticated selectable model." }
-            : appManagedToolsVerified && piManagedToolsUnverified(connection.version)
+            ? {
+                message: `${options.ohMyPi ? "Oh My Pi" : "Pi"} did not report an authenticated selectable model.`,
+              }
+            : options.ohMyPi && connection.version !== OH_MY_PI_MINIMUM_VERSION
               ? {
-                  message: `Pi ${connection.version} keeps Octant's tools, unverified: Octant reviewed them on another release.`,
+                  message: `Oh My Pi ${connection.version} is unverified. Octant checked turn execution on ${OH_MY_PI_MINIMUM_VERSION}.`,
                 }
-              : {}),
+              : appManagedToolsVerified && piManagedToolsUnverified(connection.version)
+                ? {
+                    message: `Pi ${connection.version} keeps Octant's tools, unverified: Octant reviewed them on another release.`,
+                  }
+                : {}),
           lastSuccessfulProbeAt: observedAt,
           observedAt,
         });
@@ -511,7 +583,7 @@ function forkPiDriverSession(
   const binding = input.source.binding;
   if (
     String(input.instanceId) !== String(options.instanceId) ||
-    input.source.driverKind !== "pi" ||
+    input.source.driverKind !== (options.ohMyPi ? "oh-my-pi" : "pi") ||
     binding === undefined ||
     String(binding.instanceId) !== String(options.instanceId) ||
     binding.projectRoot !== input.projectRoot ||
@@ -534,7 +606,7 @@ function forkPiDriverSession(
     return undefined;
   }
   return {
-    driverKind: "pi",
+    driverKind: input.source.driverKind,
     value: String(input.sessionId),
     binding: {
       instanceId: options.instanceId,
@@ -566,6 +638,8 @@ function makeConnection(
     };
   },
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
+  const driverKind = options.ohMyPi ? ("oh-my-pi" as const) : ("pi" as const);
+  const runtimeName = options.ohMyPi ? "Oh My Pi" : "Pi";
   return Effect.gen(function* () {
     const queue = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessions = new Map<ProviderSessionId, SessionState>();
@@ -613,6 +687,7 @@ function makeConnection(
     const closeState = async (state: SessionState) => {
       if (state.closed) return;
       state.closed = true;
+      state.prediction?.close();
       state.removeEvent();
       for (const approval of state.approvals.values()) {
         await state.client.respondToUi(approval.uiId, { confirmed: false }).catch(() => undefined);
@@ -638,7 +713,7 @@ function makeConnection(
     ): Effect.Effect<SessionState, ProviderFailure> => {
       const state = sessions.get(sessionId);
       return state === undefined || state.closed
-        ? Effect.fail(failure("protocol", "Pi session is not active."))
+        ? Effect.fail(failure("protocol", `${runtimeName} session is not active.`))
         : Effect.succeed(state);
     };
 
@@ -686,7 +761,7 @@ function makeConnection(
       }
       const requestId = factories.makeRequestId();
       if (state.pendingTools.has(requestId)) {
-        protocolFailure(state, "Pi app-managed tool request identity was repeated.");
+        protocolFailure(state, `${runtimeName} app-managed tool request identity was repeated.`);
         return { resultJson: JSON.stringify({ error: "tool-unavailable" }), isError: true };
       }
       const controller = new AbortController();
@@ -724,65 +799,9 @@ function makeConnection(
           typeof message.stopReason === "string" ? message.stopReason : undefined,
         );
         if (stop !== undefined) state.outputStopReason = stop;
-        if (usage === undefined) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const counts = [usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
-        if (
-          !counts.every(
-            (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0,
-          )
-        ) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const input = usage.input;
-        const output = usage.output;
-        const read = usage.cacheRead;
-        const write = usage.cacheWrite;
-        if (
-          typeof input !== "number" ||
-          typeof output !== "number" ||
-          typeof read !== "number" ||
-          typeof write !== "number"
-        )
-          return;
-        const previous = state.usage;
-        const inputTokens = (previous?.inputTokens ?? 0) + input + read + write;
-        const outputTokens = (previous?.outputTokens ?? 0) + output;
-        const cacheReadInputTokens = (previous?.cacheReadInputTokens ?? 0) + read;
-        const cacheWriteInputTokens = (previous?.cacheWriteInputTokens ?? 0) + write;
-        const contextTokens = input + read + write + output;
-        if (
-          ![
-            inputTokens,
-            outputTokens,
-            cacheReadInputTokens,
-            cacheWriteInputTokens,
-            contextTokens,
-          ].every(Number.isSafeInteger)
-        ) {
-          state.usageIncomplete = true;
-          return;
-        }
-        const cost = record(usage.cost)?.total;
-        const costUsd =
-          typeof cost === "number" &&
-          Number.isFinite(cost) &&
-          cost >= 0 &&
-          (previous === undefined || previous.costUsd !== undefined)
-            ? (previous?.costUsd ?? 0) + cost
-            : undefined;
-        state.usage = {
-          kind: "usage",
-          inputTokens,
-          outputTokens,
-          cacheReadInputTokens,
-          cacheWriteInputTokens,
-          contextTokens,
-          ...(costUsd !== undefined && Number.isFinite(costUsd) ? { costUsd } : {}),
-        };
+        const total = piUsage(usage, state.usage);
+        if (total === undefined) state.usageIncomplete = true;
+        else state.usage = { kind: "usage", ...total };
         return;
       }
       if (event.type === "message_update") {
@@ -799,7 +818,7 @@ function makeConnection(
         const toolCallId = bounded(event.toolCallId, 256);
         const toolName = bounded(event.toolName, 256);
         if (toolCallId === undefined || toolName === undefined || state.tools.has(toolCallId)) {
-          return protocolFailure(state, "Pi tool start was invalid.");
+          return protocolFailure(state, `${runtimeName} tool start was invalid.`);
         }
         state.tools.set(toolCallId, {
           terminal: false,
@@ -815,7 +834,7 @@ function makeConnection(
         const toolCallId = bounded(event.toolCallId, 256);
         const tool = toolCallId === undefined ? undefined : state.tools.get(toolCallId);
         if (toolCallId === undefined || tool === undefined || tool.terminal) {
-          return protocolFailure(state, "Pi tool progress was invalid.");
+          return protocolFailure(state, `${runtimeName} tool progress was invalid.`);
         }
         emit(state, { kind: "tool-progress", toolCallId, message: "Tool is running." });
         return;
@@ -824,7 +843,7 @@ function makeConnection(
         const toolCallId = bounded(event.toolCallId, 256);
         const tool = toolCallId === undefined ? undefined : state.tools.get(toolCallId);
         if (toolCallId === undefined || tool === undefined || tool.terminal) {
-          return protocolFailure(state, "Pi tool completion was invalid.");
+          return protocolFailure(state, `${runtimeName} tool completion was invalid.`);
         }
         tool.terminal = true;
         if (event.isError === true) {
@@ -833,6 +852,7 @@ function makeConnection(
         return;
       }
       if (event.type === "extension_ui_request") {
+        if (state.prediction?.observe(event, state.promptActive && !state.terminal)) return;
         const uiId = bounded(event.id, 256);
         const title = bounded(event.title, 1024);
         const match = title?.match(/^Octant approval:([^:]+):([^:]+)$/);
@@ -859,7 +879,7 @@ function makeConnection(
           match === undefined ||
           match === null
         ) {
-          return protocolFailure(state, "Pi approval request was invalid.");
+          return protocolFailure(state, `${runtimeName} approval request was invalid.`);
         }
         const toolCallId = match[1];
         const toolName = match[2];
@@ -872,7 +892,7 @@ function makeConnection(
           tool.name !== toolName
         ) {
           void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
-          return protocolFailure(state, "Pi approval correlation was invalid.");
+          return protocolFailure(state, `${runtimeName} approval correlation was invalid.`);
         }
         if (!decidesCodeEffectsByApproval(state.executionPolicy)) {
           void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
@@ -881,7 +901,7 @@ function makeConnection(
         const requestId = factories.makeRequestId();
         if (state.approvals.has(requestId)) {
           void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
-          return protocolFailure(state, "Pi approval identity was repeated.");
+          return protocolFailure(state, `${runtimeName} approval identity was repeated.`);
         }
         const call = providerApprovalCall({ tool: toolName, arguments: tool.args });
         state.approvals.set(requestId, {
@@ -893,7 +913,7 @@ function makeConnection(
           kind: "approval-request",
           requestId,
           action: toolName,
-          description: `Allow Pi ${toolName} for this session?`,
+          description: `Allow ${runtimeName} ${toolName} for this session?`,
           toolCallId,
         });
         return;
@@ -909,9 +929,19 @@ function makeConnection(
         }
         return;
       }
+      if (event.type === "prompt_error" && options.ohMyPi) {
+        reportSpentUsage(state);
+        state.terminal = true;
+        cancelPendingTools(state);
+        emit(state, {
+          kind: "failed",
+          failure: failure("provider-failed", "Oh My Pi could not complete the turn."),
+        });
+        return;
+      }
       if (event.type === "agent_settled") {
         if (!state.promptActive)
-          return protocolFailure(state, "Pi settled without an active turn.");
+          return protocolFailure(state, `${runtimeName} settled without an active turn.`);
         // Pi 1.1.0 says a run settled because it was aborted; reporting that as
         // completed would present a cut-off turn as a finished one. Releases
         // that predate the field never set it.
@@ -920,7 +950,7 @@ function makeConnection(
           state.promptActive = false;
           state.terminal = true;
           cancelPendingTools(state);
-          emit(state, { kind: "interrupted", message: "Pi turn was aborted." });
+          emit(state, { kind: "interrupted", message: `${runtimeName} turn was aborted.` });
           return;
         }
         if (state.usage !== undefined && !state.usageIncomplete)
@@ -942,7 +972,7 @@ function makeConnection(
         emit(state, {
           kind: "completed",
           resumeCursor: {
-            driverKind: "pi",
+            driverKind,
             value: state.sessionId,
             binding: {
               instanceId: options.instanceId,
@@ -964,17 +994,20 @@ function makeConnection(
         // on as it does on its own. An error naming no path, or a path that
         // could be the bridge's, still fails the turn.
         if (
+          !options.ohMyPi &&
           typeof event.extensionPath === "string" &&
           event.extensionPath.length > 0 &&
           basename(event.extensionPath) !== PI_BRIDGE_FILE_NAME
         ) {
           return;
         }
-        return protocolFailure(state, "Pi approval bridge failed.");
+        return protocolFailure(state, `${runtimeName} approval bridge failed.`);
       }
     };
 
     const createState = (input: {
+      readonly nativePromptPrediction?: true;
+      readonly singleUse?: boolean;
       readonly resume?: boolean;
       readonly sessionId: ProviderSessionId;
       readonly modelId: string;
@@ -987,26 +1020,37 @@ function makeConnection(
     }) =>
       request(() => {
         const pending = (async () => {
-          if (connectionClosing) throw failure("interrupted", "Pi connection is closing.");
+          if (connectionClosing)
+            throw failure("interrupted", `${runtimeName} connection is closing.`);
           const selection = modelSelection(input.modelId);
           if (selection === undefined)
-            throw failure("invalid-configuration", "Pi model ID must include provider/model.");
+            throw failure(
+              "invalid-configuration",
+              `${runtimeName} model ID must include provider/model.`,
+            );
           const previous = sessions.get(input.sessionId);
           if (previous !== undefined && !previous.closed) {
             if (input.resume !== true || (previous.promptActive && !previous.terminal))
-              throw failure("protocol", "Pi session already has an active owner.");
+              throw failure("protocol", `${runtimeName} session already has an active owner.`);
             await closeState(previous);
             sessions.delete(input.sessionId);
           }
+          const predict =
+            input.nativePromptPrediction === true &&
+            input.executionPolicy !== "plan" &&
+            input.singleUse !== true;
           // Plan carries the tools it is handed: the server offers a Plan turn
           // only the read tools and refuses a write call, and Pi's own built-ins
           // are already narrowed to read-only. Dropping them here left the
           // attestation (and so the capability flag) unset and every Plan turn
           // that named a tool refused as unsupported.
-          const tools = input.tools;
+          const tools =
+            options.ohMyPi && input.blockedTools?.length
+              ? input.tools.filter((tool) => !input.blockedTools?.includes(tool.name))
+              : input.tools;
           const compatibility = JSON.stringify([
             options.sandboxPolicy ?? null,
-            "pi",
+            driverKind,
             options.binaryPath,
             options.piHome,
             projectRoot,
@@ -1021,6 +1065,7 @@ function makeConnection(
             // Strict changes the launch's environment, channels and protected
             // files, so a warm runtime never crosses a change of it.
             input.strict,
+            predict,
             // Its telemetry and release-check guards are fixed at start too.
             launchOwnChannels(input.strict !== false, input.ownChannels),
             tools,
@@ -1080,7 +1125,7 @@ function makeConnection(
               await close();
             });
             try {
-              if (tools.length > 0)
+              if (!options.ohMyPi && tools.length > 0)
                 managedTools = await factories.managedToolsFactory(tools, async () => ({
                   resultJson: '{"error":"tool-unavailable"}',
                   isError: true,
@@ -1101,6 +1146,7 @@ function makeConnection(
                     piHome: options.piHome,
                     sessionDirectory: join(options.piHome, "sessions"),
                     sessionId: input.sessionId,
+                    ...(predict ? { nativePromptPrediction: true as const } : {}),
                     ...(input.resume === true ? { resume: true } : {}),
                     mode,
                     executionPolicy: input.executionPolicy,
@@ -1108,6 +1154,9 @@ function makeConnection(
                     ...(input.strict === false ? { strict: false } : {}),
                     ...(input.ownChannels === undefined ? {} : { ownChannels: input.ownChannels }),
                     modelProvider: selection.provider,
+                    ...(options.ohMyPi
+                      ? { ohMyPi: { ...options.ohMyPi, model: input.modelId } }
+                      : {}),
                     ...(tools.length === 0 ? {} : { tools }),
                     ...(managedTools === undefined ? {} : { toolBridge: managedTools.config }),
                     ...(input.blockedTools === undefined || input.blockedTools.length === 0
@@ -1144,10 +1193,12 @@ function makeConnection(
                 bind: (event, exit, tool) => {
                   binding = { event, exit };
                   managedTools?.bind(tool);
+                  rpc.bindTools?.(tool);
                 },
                 detach: () => {
                   binding = undefined;
                   managedTools?.bind(undefined);
+                  rpc.bindTools?.(undefined);
                 },
               };
               removeEvent = rpc.onEvent((event) => {
@@ -1176,19 +1227,18 @@ function makeConnection(
               acquiredRuntime.isClosed() ||
               connectionClosing
             )
-              throw failure("protocol", "Pi session identity missing.");
+              throw failure("protocol", `${runtimeName} session identity missing.`);
             if (tools.length > 0) {
-              const attestation = await acquiredRuntime.client.request("get_commands", {
-                expected: "octant-tool-attestation",
-              });
-              if (!hasToolAttestation(attestation, tools))
+              if (
+                !(await verifyToolCatalog(acquiredRuntime.client, acquiredRuntime.version, tools))
+              )
                 throw failure(
                   "unsupported",
-                  "Pi runtime did not attest the app-managed tool catalog.",
+                  `${runtimeName} runtime did not attest the app-managed tool catalog.`,
                 );
               factories.appManagedTools.set(true);
               if (acquiredRuntime.isClosed() || connectionClosing)
-                throw failure("interrupted", "Pi process exited during startup.");
+                throw failure("interrupted", `${runtimeName} process exited during startup.`);
             }
             const priorToolCalls = new Map(
               [
@@ -1204,6 +1254,13 @@ function makeConnection(
               scope: acquiredRuntime.scope,
               client: acquiredRuntime.client,
               runtime: acquiredRuntime,
+              ...(predict
+                ? {
+                    prediction: new PiPromptPrediction(input.modelId, (id, response) =>
+                      acquiredRuntime.client.respondToUi(id, response),
+                    ),
+                  }
+                : {}),
               activeSession,
               removeEvent: acquiredRuntime.detach,
               approvals: new Map(),
@@ -1235,7 +1292,7 @@ function makeConnection(
                   reportSpentUsage(state);
                   emit(state, {
                     kind: "failed",
-                    failure: failure("interrupted", "Pi process disconnected."),
+                    failure: failure("interrupted", `${runtimeName} process disconnected.`),
                   });
                 }
                 void closeState(state)
@@ -1265,6 +1322,16 @@ function makeConnection(
       });
 
     return {
+      predictNextMessage: async (sessionId, signal, onUsage) => {
+        const state = sessions.get(sessionId);
+        if (!state?.completed || state.closed || state.runtime.isClosed()) return;
+        return state.prediction?.read(signal, (raw) => {
+          const usage = piUsage(raw);
+          if (!usage) return onUsage?.();
+          const { contextTokens: _contextTokens, ...counts } = usage;
+          onUsage?.(counts);
+        });
+      },
       toolRequestSignal: ({ sessionId, requestId }) =>
         sessions.get(sessionId)?.pendingTools.get(requestId)?.controller.signal ??
         AbortSignal.abort(),
@@ -1274,7 +1341,7 @@ function makeConnection(
           Effect.map(() => ({
             sessionId: input.sessionId,
             resumeCursor: {
-              driverKind: "pi" as const,
+              driverKind,
               value: input.sessionId,
               binding: {
                 instanceId: options.instanceId,
@@ -1287,8 +1354,10 @@ function makeConnection(
           })),
         ),
       resume: (input) => {
-        if (input.resumeCursor.driverKind !== "pi") {
-          return Effect.fail(failure("stale-resume", "Pi resume identity is incompatible."));
+        if (input.resumeCursor.driverKind !== driverKind) {
+          return Effect.fail(
+            failure("stale-resume", `${runtimeName} resume identity is incompatible.`),
+          );
         }
         const binding = input.resumeCursor.binding;
         if (
@@ -1321,11 +1390,14 @@ function makeConnection(
           (input.modelId !== undefined && String(input.modelId) !== String(identity.modelId))
         ) {
           return Effect.fail(
-            failure("stale-resume", "Pi resume identity does not match this Project."),
+            failure("stale-resume", `${runtimeName} resume identity does not match this Project.`),
           );
         }
         return createState({
           resume: true,
+          ...(input.nativePromptPrediction === true
+            ? { nativePromptPrediction: true as const }
+            : {}),
           sessionId: input.sessionId,
           modelId: identity.modelId,
           executionPolicy: input.executionPolicy,
@@ -1343,7 +1415,7 @@ function makeConnection(
             error.category === "unavailable" ||
             error.category === "invalid-configuration"
               ? error
-              : failure("stale-resume", "Pi session could not be resumed."),
+              : failure("stale-resume", `${runtimeName} session could not be resumed.`),
           ),
         );
       },
@@ -1367,9 +1439,11 @@ function makeConnection(
             ).pipe(
               Effect.flatMap(() => {
                 if (state.terminal)
-                  return Effect.fail(failure("protocol", "Pi session is terminal."));
+                  return Effect.fail(failure("protocol", `${runtimeName} session is terminal.`));
                 if (state.promptActive)
-                  return Effect.fail(failure("protocol", "Pi already has an active turn."));
+                  return Effect.fail(
+                    failure("protocol", `${runtimeName} already has an active turn.`),
+                  );
                 delete state.usage;
                 delete state.usageIncomplete;
                 state.promptActive = true;
@@ -1458,7 +1532,7 @@ function makeConnection(
             error instanceof PiRpcFailure && error.kind === "remote"
               ? Effect.succeed({
                   kind: "failed" as const,
-                  message: "Pi did not compact the session.",
+                  message: `${runtimeName} did not compact the session.`,
                   sessionMayHaveChanged: true,
                 })
               : Effect.fail(providerFailure(error)),
@@ -1483,7 +1557,10 @@ function makeConnection(
                     state.promptActive = false;
                     state.terminal = true;
                     cancelPendingTools(state);
-                    emit(state, { kind: "interrupted", message: "Pi turn was interrupted." });
+                    emit(state, {
+                      kind: "interrupted",
+                      message: `${runtimeName} turn was interrupted.`,
+                    });
                   }
                 }),
               ),
@@ -1508,6 +1585,7 @@ function makeConnection(
                 !state.runtime.isClosed()
               ) {
                 state.closed = true;
+                state.prediction?.close();
                 state.runtime.detach();
                 state.runtime.history.clear();
                 for (const [id, tool] of [...state.tools].slice(-MAX_REMEMBERED_TOOL_CALLS))
@@ -1537,7 +1615,9 @@ function makeConnection(
           Effect.flatMap((state) => {
             const pending = state.approvals.get(input.requestId);
             if (pending === undefined) {
-              return Effect.fail(failure("protocol", "Pi approval request is not pending."));
+              return Effect.fail(
+                failure("protocol", `${runtimeName} approval request is not pending.`),
+              );
             }
             state.approvals.delete(input.requestId);
             if (!decidesCodeEffectsByApproval(state.executionPolicy) && input.approved) {
@@ -1545,7 +1625,9 @@ function makeConnection(
                 state.client.respondToUi(pending.uiId, { confirmed: false }),
               ).pipe(
                 Effect.andThen(
-                  Effect.fail(failure("unauthorized", "This mode cannot approve Pi actions.")),
+                  Effect.fail(
+                    failure("unauthorized", "This mode cannot approve provider actions."),
+                  ),
                 ),
               );
             }
@@ -1555,14 +1637,16 @@ function makeConnection(
           }),
         ),
       answerUserInput: () =>
-        Effect.fail(failure("unsupported", "Pi does not expose provider user questions.")),
+        Effect.fail(
+          failure("unsupported", `${runtimeName} does not expose provider user questions.`),
+        ),
       answerTool: (input: ProviderToolAnswer) =>
         stateFor(input.sessionId).pipe(
           Effect.flatMap((state) => {
             const pending = state.pendingTools.get(input.requestId);
             if (pending === undefined) {
               return Effect.fail(
-                failure("protocol", "Pi app-managed tool request is not pending."),
+                failure("protocol", `${runtimeName} app-managed tool request is not pending.`),
               );
             }
             const answer = managedToolAnswer(input);

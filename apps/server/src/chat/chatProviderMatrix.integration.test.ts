@@ -76,7 +76,7 @@ const CHAT_OUTCOMES = {
   antigravity: "complete",
   devin: "complete",
   pi: "complete",
-  "oh-my-pi": "unavailable",
+  "oh-my-pi": "complete",
   ollama: "complete",
   "openai-compatible": "complete",
   "anthropic-compatible": "complete",

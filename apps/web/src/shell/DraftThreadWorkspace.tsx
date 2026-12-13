@@ -93,9 +93,8 @@ import {
   type PickerGroup,
   type WorkerRoles,
 } from "@octant/domain";
-import { Folder, FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
+import { Folder, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
-  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -115,6 +114,7 @@ import {
 } from "../code/composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "../code/composer/useWorktreeRemoteFacts";
 import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
+import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import {
   ComposerProjectSelector,
@@ -136,7 +136,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
-import { WelcomeHeading, WelcomeProjectPickerContext } from "../composer/WelcomeHeading";
+import { WelcomeHeading } from "../composer/WelcomeHeading";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -150,16 +150,9 @@ import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSession
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
-import type { NewThreadProjectChoice } from "./NewThreadProjectList";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
-
-const NewThreadProjectList = lazy(() =>
-  import("./NewThreadProjectList").then((module) => ({
-    default: module.NewThreadProjectList,
-  })),
-);
 
 export interface DraftThreadWorkspaceProps {
   readonly mode: OctantMode;
@@ -371,9 +364,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     readonly choice: ThreadWorkingFolderChoice;
   }>();
   const [localProjectId, setLocalProjectId] = useState<ProjectId | undefined>(props.projectId);
-  // The question's Project name opens the same list New thread starts from.
-  const [projectListOpen, setProjectListOpen] = useState(false);
-  const openProjectList = useCallback(() => setProjectListOpen(true), []);
   // The shell owns a persisted selection when supplied; refused transitions
   // must keep its former Project without replacing the composer's draft.
   const selectedProjectId = props.onSelectProject === undefined ? localProjectId : props.projectId;
@@ -710,6 +700,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             : {}),
         } satisfies ComposerProjectEntry)
       : undefined;
+  // A selected Project can be cleared without provisioning a folder. Choosing
+  // the default folder on a blank draft still provisions it on the host.
+  const canClearProject =
+    selectedProjectId !== undefined &&
+    scratchFolderEntry === undefined &&
+    (props.mode === "work" || (props.mode === "code" && props.codeDefaultFolderThreads === true));
   const projectEntries: ReadonlyArray<ComposerProjectEntry> = [
     ...serverProjectEntries(offeredServerProjects),
     ...compatibleProjects.map(
@@ -724,7 +720,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? [{ kind: "unfiled" as const }]
       : [
           ...(scratchFolderEntry === undefined ? [] : [scratchFolderEntry]),
-          ...(defaultFolderEntry === undefined ? [] : [defaultFolderEntry]),
+          ...(canClearProject
+            ? [{ kind: "unfiled" as const, clearSelection: true }]
+            : defaultFolderEntry === undefined
+              ? []
+              : [defaultFolderEntry]),
           { kind: "add-folder" as const },
         ]),
   ];
@@ -809,48 +809,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         : {})}
     />
   );
-  const projectChoices: ReadonlyArray<NewThreadProjectChoice> = compatibleProjects.map(
-    (project) => ({
-      id: project.id,
-      name: project.name,
-      location: "Local",
-      folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
-    }),
-  );
-  // Picking here changes the draft's Project in place, and what the composer
-  // holds stays. In the window the pick moves it to that Project and its
-  // panes mount again, so what the draft holds is kept with the window's
-  // draft, not in this component.
-  const projectList = projectListOpen ? (
-    <Suspense fallback={null}>
-      <NewThreadProjectList
-        currentProjectId={selectedProjectId}
-        offersNoProject={props.mode !== "code" || props.codeDefaultFolderThreads === true}
-        {...(props.onCreateProject === undefined
-          ? {}
-          : {
-              onAddProject: () => {
-                setProjectListOpen(false);
-                addFolder();
-              },
-            })}
-        onClose={() => setProjectListOpen(false)}
-        onPick={(projectId) => {
-          setProjectListOpen(false);
-          if (projectId === undefined) {
-            selectUnfiled();
-            return;
-          }
-          selectProject(projectId);
-          setSelectedProjectLabel(
-            projectChoices.find((choice) => String(choice.id) === String(projectId))?.name,
-          );
-        }}
-        projects={projectChoices}
-      />
-    </Suspense>
-  ) : null;
-
   // D3: fetch server-authoritative remote facts for the selected Code Project
   // so the composer can decide whether "Start from origin" is available.
   const { remoteFacts: worktreeRemoteFacts } = useWorktreeRemoteFacts({
@@ -921,13 +879,28 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         inline
       />
     );
+  const codeGroups =
+    props.mode === "code" && selectedServerProject !== undefined
+      ? serverCodeThreadProviderGroups(props.providerGroups)
+      : props.providerGroups;
+  const hasCodeModel =
+    props.mode === "code" &&
+    codeGroups.some((group) =>
+      group.sections.some((section) =>
+        section.models.some((model) => model.unavailableReason === undefined),
+      ),
+    );
   const folderControl =
     props.mode === "chat" || props.mode === "code" || props.mode === "work" ? (
       <>
         <ComposerProjectSelector
           {...(props.creating === undefined ? {} : { disabled: props.creating })}
           entries={projectEntries}
+          emphasize={hasCodeModel && selectedProjectId === undefined}
           onAddFolder={addFolder}
+          {...(defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined
+            ? { onOpenCodeSettings: props.onOpenCodeSettings }
+            : {})}
           onSelect={(entry) => {
             if (entry.kind === "saved-project" || entry.kind === "server-project") {
               selectProject(entry.projectId);
@@ -1007,11 +980,18 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           )}
         </CoordinatorDraftSettings>
       );
-    const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
-    const canAddFolder = props.onCreateProject !== undefined || props.onAttachFolder !== undefined;
+    const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
+    const nextStep = !hasCodeModel
+      ? !pickerHasReadyInstance(codeGroups)
+        ? "Set up a provider before sending. You can save a draft now."
+        : "No model is available for Code. Review Providers & Models in Settings before sending."
+      : selectedProjectId === undefined
+        ? "Choose a Project. Send starts a Code thread in its folder."
+        : undefined;
     const composer = (
       <CodeComposerAdapter
-        suggestions={CODE_SUGGESTIONS}
+        {...(nextStep === undefined ? {} : { setupHint: nextStep })}
+        {...(projectAvailable && hasCodeModel ? { suggestions: CODE_SUGGESTIONS } : {})}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
           : {})}
@@ -1020,7 +1000,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
         {...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId })}
-        projectAvailable={selectedProject !== undefined || selectedServerProject !== undefined}
+        projectAvailable={projectAvailable}
         {...(selectedServerProject === undefined
           ? {}
           : { server: { location: selectedServerProject.location } })}
@@ -1047,42 +1027,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : { onPermissionModeChange: props.onPermissionModeChange })}
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
-        folderSetupPrimary={needsProjectSetup && canAddFolder}
-        projectSetup={
-          needsProjectSetup ? (
-            <div aria-label="Set up a Code project" className="code-home__project-setup">
-              <div className="code-home__project-setup-copy">
-                <p className="code-home__project-setup-title">
-                  Choose where this thread will work.
-                </p>
-                {defaultFolderEntry?.disabled === true ? (
-                  <p className="code-home__project-setup-note">
-                    Code needs a Git repository, so it cannot start in the default folder. You can
-                    change this in Code settings.
-                  </p>
-                ) : null}
-              </div>
-              <div className="code-home__project-setup-actions">
-                {defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined ? (
-                  <OctantButton
-                    onClick={props.onOpenCodeSettings}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Open Code settings
-                  </OctantButton>
-                ) : null}
-                {canAddFolder ? (
-                  <OctantButton onClick={addFolder} disabled={props.creating} variant="default">
-                    <FolderOpen aria-hidden="true" size={16} />
-                    Add a folder
-                  </OctantButton>
-                ) : null}
-              </div>
-            </div>
-          ) : undefined
-        }
         folderControl={folderControl}
         {...(subfolderRow === null
           ? {}
@@ -1103,7 +1047,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                 },
               },
             })}
-        {...(sourceSlot === null ? {} : { createFromControl: sourceSlot })}
+        {...(sourceSlot === null ||
+        (selectedProjectId === undefined && createFromSelection === undefined)
+          ? { createFromControl: todoSourceLabel }
+          : { createFromControl: sourceSlot })}
         stashSource={{ current: createFromSelection, change: setCreateFromSelection }}
         {...(todoSource === undefined ? {} : { stashTodo: todoSource })}
         {...(props.codeExecute === undefined ? {} : { execute: props.codeExecute })}
@@ -1166,12 +1113,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       />
     );
     return (
-      <WelcomeProjectPickerContext.Provider value={openProjectList}>
+      <>
         {composer}
         {addFolderDialog}
         {environment}
-        {projectList}
-      </WelcomeProjectPickerContext.Provider>
+      </>
     );
   }
 
@@ -1180,7 +1126,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // this host: no extension, and no issue or terminal session to start from.
     const onServer = selectedServerProject !== undefined;
     return (
-      <WelcomeProjectPickerContext.Provider value={openProjectList}>
+      <>
         <WorkComposerAdapter
           {...(props.startsInBackground === true ? { startsInBackground: true } : {})}
           {...(props.workScratchFolders === true ? { allowNoProject: true } : {})}
@@ -1313,8 +1259,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         />
         {addFolderDialog}
         {environment}
-        {projectList}
-      </WelcomeProjectPickerContext.Provider>
+      </>
     );
   }
 
@@ -1555,11 +1500,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     <section aria-label={`New ${presentation.eyebrow} thread`} className="draft-thread">
       <div className="welcome">
         <div className="welcome__heading">
-          <WelcomeProjectPickerContext.Provider value={openProjectList}>
-            <WelcomeHeading
-              {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
-            />
-          </WelcomeProjectPickerContext.Provider>
+          <WelcomeHeading />
         </div>
         <div className="composer-stack">
           <ThreadComposer
@@ -1731,7 +1672,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {footNode}
       </div>
       {environment}
-      {projectList}
     </section>
   );
 }

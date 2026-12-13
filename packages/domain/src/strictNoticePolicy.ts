@@ -25,11 +25,17 @@ export function strictKeptAtLaunch(input: {
   if (!input.strict) return undefined;
   const kind = input.driverKind;
   const acp = isAcpAgentKind(kind);
-  const ownShell = kind === "claude" || kind === "codex" || kind === "opencode" || kind === "pi";
+  const ownShell =
+    kind === "claude" ||
+    kind === "codex" ||
+    kind === "opencode" ||
+    kind === "pi" ||
+    kind === "oh-my-pi";
   const kept: Array<StrictKeptProtection> = [];
   if (input.sandboxed) kept.push("octant-sandbox");
   kept.push("protected-files");
-  if (kind === "claude" || kind === "codex" || kind === "pi" || acp) kept.push("fixed-environment");
+  if (kind === "claude" || kind === "codex" || kind === "pi" || kind === "oh-my-pi" || acp)
+    kept.push("fixed-environment");
   if (kind === "claude" || kind === "pi" || acp) kept.push("provider-channels-off");
   if (kind === "claude" || kind === "codex") kept.push("octant-project-trust");
   kept.push("outside-content-withdrawal");

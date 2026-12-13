@@ -1,3 +1,4 @@
+import { acpAccountHome } from "./acpAccountHome";
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import { openCodeDataDirectory } from "./openCodeUsageHistory";
@@ -43,7 +44,7 @@ import type { CodexProcessPort } from "./codexProcess";
 import { makeAcpDriver } from "./acpDriver";
 import { addedAcpAgentProfile, withAddedAcpAgentLaunch } from "./addedAcpAgent";
 import type { AcpProcessPort } from "./acpProcess";
-import { acpProviderProfiles, type AcpProviderKind } from "./acpProfiles";
+import { accountAcpProfile, type AcpProviderKind } from "./acpProfiles";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
   type AntigravityStatusLineBridge,
@@ -51,6 +52,7 @@ import {
 } from "./antigravityStatusLineUsage";
 import { makeDevinPlanUsageFacts } from "./devinPlanUsage";
 import { makeMistralVibeUsageFacts } from "./mistralVibeUsage";
+import { makeExternalOpenCodeProcess } from "./openCodeExternal";
 import { makeOpenCodeDriver, type OpenCodeProtectedPaths } from "./openCodeDriver";
 import { makeOpenCodeGoUsageFacts } from "./openCodeGoUsage";
 import type { OpenCodeProcessPort } from "./openCodeProcess";
@@ -78,7 +80,7 @@ export interface ProviderDriverFactoryOptions {
   readonly hasPendingAcpInstallScripts?: (
     instance: Extract<ProviderInstance, { readonly driverKind: "acp-agent" }>,
   ) => Promise<boolean>;
-  readonly ohMyPiProcess?: import("./ohMyPiProcess").OhMyPiProcessPort;
+  readonly ohMyPiProcess?: PiProcessPort;
   readonly ohMyPiHome?: (instanceId: ProviderInstance["id"]) => string;
   readonly piProcess?: PiProcessPort;
   readonly piHome?: (instanceId: ProviderInstance["id"]) => string;
@@ -113,6 +115,7 @@ export interface ProviderDriverFactoryOptions {
    * launch. Absent leaves Code Mode off.
    */
   readonly claudeCodeMode?: (instanceId: ProviderInstanceId) => boolean;
+  readonly claudeChromeAvailable?: () => Promise<boolean>;
   /** The person's runtime-turn count from Settings, read each time Claude starts a turn itself. */
   readonly runtimeTurnsPerTurn?: () => number;
   /** The person's current own-memory switch for a Claude Code or Codex account. */
@@ -152,12 +155,16 @@ export function makeProviderDriver(
       throw new ProviderDriverConfigurationError();
     }
     const configuration = instance.configuration;
-    const profile = acpProviderProfiles[instance.driverKind];
+    const profile = accountAcpProfile(instance.driverKind, configuration.authentication);
     const driver = makeAcpDriver({
       profile,
       instanceId: instance.id,
       binaryPath: configuration.binaryPath,
-      managedHome: options.acpHome(instance.driverKind, instance.id),
+      managedHome: acpAccountHome(
+        options.acpHome(instance.driverKind, instance.id),
+        instance.id,
+        configuration.authentication,
+      ),
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
       runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
@@ -200,6 +207,9 @@ export function makeProviderDriver(
       };
     }
     if (instance.driverKind === "antigravity") {
+      // The CLI usage reader and the legacy status line both follow the
+      // computer's personal sign-in. Never attribute either to this account.
+      if (configuration.authentication === "isolated-google") return driver;
       return {
         ...driver,
         contextFacts: makeAntigravityStatusLineUsageFacts({
@@ -250,6 +260,26 @@ export function makeProviderDriver(
   const readPlanMcpServers = options.planMcpServers;
   switch (instance.driverKind) {
     case "opencode":
+      if (instance.configuration.serverUrl !== undefined) {
+        const credentials = options.credentialResolver;
+        if (credentials === undefined)
+          throw new ProviderDriverConfigurationError(
+            "The OpenCode server password store is unavailable.",
+          );
+        return makeOpenCodeDriver({
+          instanceId: instance.id,
+          binaryPath: "",
+          external: true,
+          process: makeExternalOpenCodeProcess(instance.configuration.serverUrl, () =>
+            credentials.resolve(instance.id),
+          ),
+          runtimeRegistry: options.runtimeRegistry,
+          permissionPersistence: options.permissionPersistence,
+          ...(options.protectedPaths === undefined
+            ? {}
+            : { protectedPaths: options.protectedPaths }),
+        });
+      }
       // Compatibility follows the version the process reads, not the
       // binary's file name: an OpenCode 1 install shares the name `opencode`
       // and is reported incompatible by the launch.
@@ -422,6 +452,9 @@ export function makeProviderDriver(
           ? {}
           : { artifactDelivery: () => readArtifactDelivery(instance.id) }),
         ...(readCodeMode === undefined ? {} : { codeMode: () => readCodeMode(instance.id) }),
+        ...(options.claudeChromeAvailable === undefined
+          ? {}
+          : { chromeAvailable: options.claudeChromeAvailable }),
         gitIdentity: readClaudeGitIdentity,
         instanceId: instance.id,
         binaryPath: instance.configuration.binaryPath,
@@ -507,6 +540,7 @@ export function makeProviderDriver(
         managedHome: options.ohMyPiHome(instance.id),
         supportedVersion: instance.configuration.supportedVersion,
         process: options.ohMyPiProcess,
+        runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
         runtimeRegistry: options.runtimeRegistry,
       });
     case "ollama":

@@ -907,6 +907,59 @@ describe("WorkRequestService.resolve", () => {
     }
   });
 
+  it("keeps a person-only questionnaire open until an authorized answer arrives", async () => {
+    const deliver = vi.fn(async () => undefined);
+    const { service, projection } = createService({
+      providerSessions: { answerApproval: async () => undefined, answerUserInput: deliver },
+    });
+    const recorded = service.record({
+      requestId: ids.request,
+      projectId: ids.project,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      providerCallbackId: "app-access",
+      detail: {
+        kind: "user-input",
+        prompt: "Add event?",
+        options: [],
+        questionnaire: {
+          personOnly: true,
+          allowComment: false,
+          questions: [
+            {
+              id: "q0",
+              prompt: "Add event?",
+              selection: "single",
+              options: [{ id: "o0", label: "Allow once" }],
+            },
+          ],
+        },
+      },
+    });
+    if (recorded.status !== "ok") throw new Error("setup failed");
+    const command = {
+      kind: "resolve-work-request",
+      requestId: ids.request,
+      expectedVersion: recorded.request.version,
+      resolution: {
+        kind: "user-input",
+        answer: { version: 1, answers: [{ questionId: "q0", selectedOptionIds: ["o0"] }] },
+      },
+    } as const;
+    for (const initiator of ["agent", undefined] as const)
+      expect(await service.resolve(command, undefined, undefined, initiator)).toMatchObject({
+        status: "failure",
+        failure: { code: "unauthorized" },
+      });
+    expect(deliver).not.toHaveBeenCalled();
+    expect(projection.lookup(ids.request)?.request.status).toBe("pending");
+    expect(await service.resolve(command, undefined, undefined, "user")).toMatchObject({
+      status: "ok",
+    });
+    expect(deliver).toHaveBeenCalledOnce();
+  });
+
   it("validates the full questionnaire before delivery and preserves the exact durable answer", async () => {
     const delivered: string[] = [];
     const { service, projection } = createService({

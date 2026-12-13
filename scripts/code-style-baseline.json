@@ -51,7 +51,6 @@
     "apps/server/src/providers/claudeAgentSdkPort.ts": 5,
     "apps/server/src/providers/claudeDriver.ts": 5,
     "apps/server/src/providers/codexDriver.ts": 3,
-    "apps/server/src/providers/ohMyPiProcess.ts": 1,
     "apps/server/src/providers/openCodeDriver.ts": 1,
     "apps/server/src/providers/openCodeProcess.ts": 2,
     "apps/server/src/providers/piProcess.ts": 2,

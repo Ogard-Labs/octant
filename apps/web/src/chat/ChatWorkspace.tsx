@@ -1766,6 +1766,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>
               <ChatThreadActionsMenu
+                {...(readOnly || !props.onOpenCanvas ? {} : { onOpenCanvas: props.onOpenCanvas })}
                 {...(readOnly || props.moveToProject === undefined
                   ? {}
                   : {
@@ -2290,6 +2291,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                       Deny
                     </AskAnswer>
                     <AskAnswer
+                      grantsAccess
                       disabled={toolApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
                       tone="proceed"
@@ -2458,6 +2460,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             threadBusy={threadBusy}
             queue={
               <ThreadMessageQueue
+                interrupted={stoppedAttempt?.outcome === "interrupted"}
                 connectionLost={connectionLost}
                 queue={messageQueue}
                 showUnavailable={queueFollowUp}

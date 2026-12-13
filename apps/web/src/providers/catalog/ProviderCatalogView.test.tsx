@@ -237,6 +237,22 @@ describe("ProviderCatalogView", () => {
     await waitFor(() => expect(view.onConnect).toHaveBeenCalledWith(codexCandidate));
   });
 
+  it("discloses the Google installer before a person requests Antigravity", async () => {
+    const onInstallCli = vi.fn(async () => ({
+      status: "failed" as const,
+      message: "Installation stopped.",
+    }));
+    const view = props({ onInstallCli });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Google Antigravity, /);
+    expect(screen.getByText(/installer from antigravity\.google/)).toBeDefined();
+    expect(onInstallCli).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install Google Antigravity" }));
+    expect(onInstallCli).toHaveBeenCalledWith("antigravity");
+    expect(await screen.findByText("Installation stopped.")).toBeDefined();
+  });
+
   it("says why an install failed and offers Try again", async () => {
     const view = props({
       onInstallCli: vi.fn(async () => ({
@@ -376,14 +392,12 @@ describe("ProviderCatalogView", () => {
     expect(view.onOpenModelEndpoints).toHaveBeenCalledTimes(1);
   });
 
-  it("states modes and agent loop honestly, including a driver that runs no turns", () => {
+  it("offers checked Oh My Pi models with the same modes and agent loop as Pi", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Oh My Pi, /);
     const section = screen.getByRole("heading", { name: "What it can do" }).closest("section")!;
-    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("No");
-    expect(
-      within(section).getByText("Octant lists its models but does not start turns with it yet"),
-    ).toBeDefined();
+    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("Yes");
+    expect(within(section).getByText(/Runs its own agent loop/)).toBeDefined();
   });
 
   it.each([

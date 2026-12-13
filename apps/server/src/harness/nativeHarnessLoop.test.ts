@@ -1047,6 +1047,42 @@ const backupTarget = {
 };
 
 describe("a lead whose model keeps failing", () => {
+  it("never sends a backup answer to the original account for a prediction", async () => {
+    const primary = downEndpoint();
+    const backup = answeringEndpoint("A reply from another account.");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(
+            { open: async () => primary.session },
+            new MemoryNativeHarnessTranscriptStore(),
+            {
+              next: async () => ({
+                status: "switched",
+                target: backupTarget,
+                endpoint: backup.session,
+              }),
+            },
+          );
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            nativePromptPrediction: true,
+          });
+          const events = yield* sendAndCollect(connection, "first", isTerminal);
+          expect(events.at(-1)?.kind).toBe("completed");
+          const prediction = yield* Effect.promise(async () =>
+            connection.predictNextMessage?.(sessionId, new AbortController().signal),
+          );
+          expect(prediction).toBeUndefined();
+        }),
+      ),
+    );
+    expect(primary.requests).toHaveLength(1);
+    expect(backup.requests).toHaveLength(1);
+  });
+
   const run = (
     primary: NativeHarnessTransportSession,
     leadFallback: NativeHarnessLeadFallback | undefined,

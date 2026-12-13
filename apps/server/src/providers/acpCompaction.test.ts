@@ -135,6 +135,46 @@ describe("requested ACP context compaction", () => {
       expect(f.listeners.size).toBe(0);
     },
   );
+  it.each([
+    { name: "no receipt", updates: [] },
+    {
+      name: "ordinary answer",
+      updates: [
+        { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Compacted" } },
+      ],
+    },
+    { name: "changed model", updates: [{ sessionUpdate: "usage_update", used: 20, size: 500 }] },
+    {
+      name: "unchanged count",
+      updates: [{ sessionUpdate: "usage_update", used: 100, size: 1000 }],
+    },
+    { name: "zero after reset", updates: [{ sessionUpdate: "usage_update", used: 0, size: 1000 }] },
+    {
+      name: "tool traffic",
+      updates: [start, end, { sessionUpdate: "usage_update", used: 10, size: 1000 }],
+    },
+    {
+      name: "transient drop",
+      updates: [
+        { sessionUpdate: "usage_update", used: 20, size: 1000 },
+        { sessionUpdate: "usage_update", used: 150, size: 1000 },
+      ],
+    },
+  ])(
+    "requires a confirmed reduction on an isolated command for Antigravity ($name)",
+    async ({ updates }) => {
+      const f = fixture(updates);
+      expect(
+        await compactAcpConversation(
+          f.client,
+          "owned-native-session",
+          new AbortController().signal,
+          { used: 100, size: 1000 },
+        ),
+      ).toMatchObject({ kind: "failed", sessionMayHaveChanged: true });
+    },
+  );
+
   it("does not use another native session's receipt", async () => {
     const f = fixture([start, end], "other-native-session");
     expect(

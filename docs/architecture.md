@@ -54,10 +54,9 @@ native apps.
    (Claude Code, Codex, and the Octant Harness) get deep native integration for
    their workflows, tools, subagents, skills, hooks, and sandboxes inside
    Octant, with Octant adding its journal, views, approvals, and guardrails on
-   top (maintainer decisions, 2026-11-14 and 2026-12-11). Generic and ACP
-   providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) keep their
-   native setup and run cleanly on their honest generic capabilities without
-   chasing bespoke per-CLI parity
+   top (maintainer decisions, 2026-11-14 and 2026-12-11). OpenCode, Pi and ACP
+   agents use the shared provider contracts with native setup enabled.
+   Mistral Vibe adds release-gated operations on the same bridge
    ([Driver policy, catalog, and accounts](design/provider-registry.md#driver-policy-catalog-and-accounts)).
    Upstream SDK and protocol ceilings are documented plainly as upstream limits.
 5. **Honesty never softens.** Octant always says what a provider or tool can
@@ -452,7 +451,10 @@ so engineering effort matches real protocol depth:
 - **Honest generic and ACP runtimes (OpenCode, Pi, Mistral Vibe, and other ACP
   agents).** These run cleanly on the shared provider and ACP contracts with
   the person's own native setup enabled by default, reporting their real
-  capabilities honestly without chasing bespoke per-CLI feature parity.
+  capabilities per installation. The [Mistral Vibe profile](design/provider-runtimes.md#mistral-vibe-surface)
+  adds model selection, requested compaction, session copies and file review
+  through `vibe-acp` 3.2.0. Moving a verified child between worktrees also
+  uses that release's local companion.
 - **Upstream limits are not Octant defects.** Third-party SDK and protocol
   ceilings — such as shared-process runtimes declining single-turn force stop
   (Codex, OpenCode), ACP lacking a built-in search toggle or `stopChildAgent`
@@ -460,6 +462,9 @@ so engineering effort matches real protocol depth:
   structured retry metadata, Gemini CLI lacking a non-mutating telemetry flag,
   and CLIs keeping private folder-trust lists — are documented plainly as
   upstream limits.
+- **External servers.** [External OpenCode servers](design/provider-runtimes.md#opencode) run under
+  the operator's control. Only trusted Work and Code Projects with native
+  setup outside Strict, Plan and the host sandbox can use them.
 - **Provider subscription sign-ins stay with each provider.** The proposed
   `Subscription sign-in inside the provider's terms` design is retired
   (maintainer decision, 2026-12-11); Octant never mints or copies provider
@@ -800,8 +805,9 @@ require an approved design change to revisit:
   listener administration, whole-host export) (settled 2026-12-11).
 - AppContainer-boxing arbitrary Windows shells and non-Codex CLIs below Full
   access (dropped 2026-12-11).
-- Bespoke per-CLI parity for OpenCode, Pi, Mistral Vibe, and generic ACP
-  agents, and the proposed `Subscription sign-in inside the provider's terms`
+- General per-CLI parity for OpenCode, Pi and ACP agents beyond the
+  [reviewed Vibe operations](design/provider-runtimes.md#mistral-vibe-surface),
+  and the proposed `Subscription sign-in inside the provider's terms`
   mechanism (settled 2026-12-11).
 - File/event routines in Chat, `readOnlyHint` pre-suggestion, multi-repo
   submodule commits/rewinds, deferred board stack/host badges, a separate Chat

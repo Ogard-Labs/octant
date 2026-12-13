@@ -510,6 +510,7 @@ export function ProviderCreateForm(
               <label>
                 <span>{selectedDriverLabel} binary</span>
                 <OctantInput
+                  key={providerType}
                   aria-label={`${selectedDriverLabel} binary`}
                   className="settings-view__text-input window-no-drag"
                   name="binaryPath"

@@ -20,7 +20,7 @@ import { eventActorForPrincipal } from "./principalEventActor";
 import {
   authenticateRouteWindowId,
   boundPrincipalIsHubIntroduced,
-  boundPrincipalIsRestricted,
+  boundPrincipalIsThePerson,
   readPrincipalRouteContext,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
@@ -164,7 +164,7 @@ export function createWorkRequestRouteHandler(dependencies: WorkRequestRouteDepe
           command,
           eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
           // The person: a window on this host or a device they paired.
-          boundPrincipalIsRestricted(request) ? "agent" : "user",
+          boundPrincipalIsThePerson(request) ? "user" : "agent",
         ),
       );
       return jsonResponse(answersRead.reads ? result : withoutApprovalAnswers(result), 200, origin);

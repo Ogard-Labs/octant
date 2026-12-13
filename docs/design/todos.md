@@ -242,9 +242,9 @@ A to-do may be started again; each start adds a link.
 
 - **Rail and sidebar.** To-dos is a sidebar destination like Board or Inbox,
   shown or hidden by Settings › Sidebar › Sidebar destinations, after Inbox
-  in the canonical order. Its mark is a checked box; the count badge on the
-  sidebar row and on the rail icon is the number of open to-dos that are not
-  started.
+  in the canonical order. Its mark is a checked box. The sidebar row counts
+  open to-dos that have yet to start. The rail shows this total in the tooltip
+  and accessible name, with no unread dot for the total alone.
 - **Page.** Flat on the page, like Agents, Artifacts and Automations: no card.
   A display title "To-dos", one sentence of state in the meta ink ("4 open, 1
   started", or "Nothing is open." when every to-do is done or dropped), and one

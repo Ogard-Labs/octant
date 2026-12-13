@@ -61,7 +61,7 @@ import { PublishedSnapshot } from "./PublishedSnapshot";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
-  alwaysVisibleActivityRows,
+  settledActivityRuns,
   groupActivityRows,
   settledTurnActivitySummary,
   type ActivityItem,
@@ -73,9 +73,8 @@ export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
   readonly running: boolean;
   /**
-   * When true, the turn has finished and its machinery folds behind one summary
-   * line. While a turn is live or waiting on approval, the fold stays open so
-   * pending work and diffs remain visible.
+   * When true, runs of completed actions can fold. Pending work and diffs
+   * remain visible.
    */
   readonly settled?: boolean;
   /**
@@ -215,7 +214,24 @@ function rowKey(row: TurnActivityRow): string {
 
 /** Disclosure ids beside the rows', which are always `kind:id` and cannot collide. */
 const THINKING_ID = "thinking";
-const TOOL_CALLS_ID = "tool-calls";
+
+/** Only a file-like argument or summary belongs in a fold. A result such as
+ * "Updated pane" and a command's output are not filenames. */
+function activityFiles(rows: ReadonlyArray<TurnActivityRow>): string | undefined {
+  const files = new Set<string>();
+  for (const row of rows) {
+    if (row.kind !== "tool") continue;
+    const kind = toolKind(row.toolName);
+    if (kind !== "read" && kind !== "edit") continue;
+    const path = (row.argument ?? row.summary)?.trim().replace(/^[A-Za-z]+:\s+/, "");
+    if (!path || /[\r\n]/.test(path)) continue;
+    const name = path.split(/[\\/]/).at(-1);
+    if (name && (name !== path || /^\S+\.[\w-]+$/.test(name))) files.add(name);
+  }
+  if (files.size === 0) return undefined;
+  const rest = files.size > 2 ? ` +${files.size - 2}` : "";
+  return [...files].slice(0, 2).join(", ") + rest;
+}
 
 function boundAccessibleSummary(text: string): string {
   if (text.length <= ACCESSIBLE_SUMMARY_LIMIT) return text;
@@ -263,10 +279,8 @@ function setHas(values: ReadonlySet<string>, id: string, present: boolean): Read
  * this turn stays mounted and the Reply detail level is unchanged, so a
  * streaming state change does not collapse a row the user opened.
  *
- * When the turn has settled, the whole toolchain folds behind one summary line.
- * At the low Reply detail level that fold starts closed; at medium and high it
- * starts open. Waiting or in-flight rows never hide inside that outer fold — an
- * approval-pending edit stays visible so it can be judged.
+ * Adjacent completed actions share a summary. A failure or request stays in
+ * place between groups, so an approval-pending edit can still be judged.
  */
 export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivityRowsProps) {
   // The outer fold is one of these choices too, so it is remembered on this
@@ -345,23 +359,6 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     };
   })();
 
-  const pinnedRows = alwaysVisibleActivityRows(activity);
-  const pinnedIds = new Set(pinnedRows.map(rowKey));
-  const foldableRows = activity.rows.filter((row) => !pinnedIds.has(rowKey(row)));
-  const summary = settledTurnActivitySummary(activity, props.workedFor);
-  const toolNames = activity.rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
-  const kindCounts = countToolKinds(toolNames);
-  const baseName = toolNames.length > 0 ? toolCallsAccessibleName(toolNames) : summary;
-  // The duration leads the fold's name and its drawn line; the kind marks follow.
-  const groupName =
-    props.workedFor !== undefined && toolNames.length > 0
-      ? `${props.workedFor} · ${baseName}`
-      : baseName;
-  const foldSettledToolchain =
-    settled &&
-    !running &&
-    settledTurnActivitySummary(activity).length > 0 &&
-    foldableRows.length > 0;
   // A published page is what the turn delivered, so it stays in view below the
   // rows even when the settled toolchain folds away.
   const routineRows = activity.rows.filter(
@@ -372,41 +369,21 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   );
 
   const { opening } = disclosures;
-  const isOpen = (id: string): boolean =>
-    disclosures.isOpen(
-      id,
-      id === THINKING_ID
-        ? opening.thinking
-        : id === TOOL_CALLS_ID
-          ? opening.toolCalls
-          : opening.toolDetail,
-    );
-
   const onToggle = (id: string) => (event: ToggleEvent<HTMLDetailsElement>) => {
     disclosures.choose(id, event.currentTarget.open);
   };
 
   const onSummaryKeyDown =
-    (id: string, currentlyOpen?: boolean) => (event: KeyboardEvent<HTMLElement>) => {
+    (id: string, currentlyOpen: boolean) => (event: KeyboardEvent<HTMLElement>) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
-      disclosures.choose(id, !(currentlyOpen ?? isOpen(id)));
+      disclosures.choose(id, !currentlyOpen);
     };
 
-  const renderGroup = (
-    item: Extract<ActivityItem, { readonly kind: "group" }>,
-    enclosingOpen: boolean,
-  ) => {
-    // A lone read becomes a group when the next look arrives; it keeps the
-    // open state the person gave that row. A failed call starts expanded so
-    // failures stay visible by default, while still allowing manual collapse.
-    const first = item.rows[0];
-    const hasFailure = item.rows.some((row) => row.state === "failed");
+  const renderGroup = (item: Extract<ActivityItem, { readonly kind: "group" }>) => {
+    // Preserve the choice made while each read still stood alone.
     const seeded =
-      hasFailure ||
-      (first === undefined
-        ? opening.toolCalls
-        : disclosures.isOpen(rowKey(first), opening.toolCalls));
+      opening.toolCalls || item.rows.some((row) => disclosures.isOpen(rowKey(row), false));
     const groupOpen = disclosures.isOpen(item.id, seeded);
     return (
       <ExploreGroup
@@ -415,37 +392,29 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         onKeyDown={onSummaryKeyDown(item.id, groupOpen)}
         onToggle={onToggle(item.id)}
         open={groupOpen}
-        settled={settled && !running}
       >
-        {item.rows.map((row) => renderDisclosure(row, enclosingOpen && groupOpen))}
+        {item.rows.map((row) => renderDisclosure(row, groupOpen))}
       </ExploreGroup>
     );
   };
 
-  /**
-   * `enclosingOpen` is false inside a closed fold: a closed `<details>` still
-   * mounts its children, and a mounted app asks for its ticket and loads its
-   * page, so a settled turn would start every past app on open.
-   */
-  const renderRows = (rows: ReadonlyArray<TurnActivityRow>, enclosingOpen: boolean) =>
-    groupActivityRows(rows).map((item) =>
-      item.kind === "group"
-        ? renderGroup(item, enclosingOpen)
-        : renderDisclosure(item.row, enclosingOpen),
-    );
-
+  /** Closed folds keep their text for Find, but must never start a connector app. */
   function renderDisclosure(row: TurnActivityRow, enclosingOpen: boolean) {
     const id = rowKey(row);
     if (row.kind === "review") return <ShieldReviewLine key={id} row={row} />;
     const connectorApps = props.connectorApps;
+    const open = disclosures.isOpen(
+      id,
+      opening.toolDetail || row.state === "failed" || row.state === "waiting",
+    );
     // A fragment for every row, app or not, so a call that gains its app as
     // it finishes keeps its disclosure mounted.
     return (
       <Fragment key={id}>
         <ActivityDisclosure
-          onKeyDown={onSummaryKeyDown(id)}
+          onKeyDown={onSummaryKeyDown(id, open)}
           onToggle={onToggle(id)}
-          open={isOpen(id)}
+          open={open}
           revealed={revealedSummaryIds.has(id)}
           {...(readRecords === undefined || row.kind !== "tool"
             ? {}
@@ -472,7 +441,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     );
   }
 
-  const thinkingOpen = isOpen(THINKING_ID);
+  const thinkingOpen = disclosures.isOpen(THINKING_ID, opening.thinking);
   const thinkingLabel = thinkingDurationLabel(activity.reasoningMs);
   const thinkingPreview =
     opening.thinkingPreview && !thinkingOpen ? thinkingPreviewLine(activity.reasoning) : "";
@@ -485,7 +454,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       <summary
         aria-expanded={thinkingOpen}
         aria-label={thinkingLabel}
-        onKeyDown={onSummaryKeyDown(THINKING_ID)}
+        onKeyDown={onSummaryKeyDown(THINKING_ID, thinkingOpen)}
         role="button"
       >
         <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
@@ -610,66 +579,104 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     );
   }
 
-  // Live turns keep every row in one stable list so a tool finishing does not
-  // remount its disclosure (and clear the open state the user just set). The
-  // pinned/foldable split only applies once the outer settled fold is active.
+  const runs = settled && !running ? settledActivityRuns(activity.rows) : undefined;
+  const firstFold = runs?.find((item) => item.kind === "fold");
+  function renderFold(
+    rows: ReadonlyArray<TurnActivityRow>,
+    id: string,
+    workedFor: string | undefined,
+  ) {
+    const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
+    const files = activityFiles(rows);
+    const kindCounts = countToolKinds(toolNames);
+    const summary = settledTurnActivitySummary({ rows, reasoning: "" }, workedFor);
+    const groupName =
+      toolNames.length === 0
+        ? summary
+        : [workedFor, toolCallsAccessibleName(toolNames)].filter(Boolean).join(" · ");
+    const open = disclosures.isOpen(
+      id,
+      opening.toolCalls || rows.some((row) => disclosures.isOpen(rowKey(row), false)),
+    );
+    return (
+      <details
+        key={id}
+        className="turn-activity__disclosure turn-activity__disclosure--toolchain"
+        onToggle={onToggle(id)}
+        open={open}
+      >
+        <summary
+          aria-expanded={open}
+          aria-label={groupName}
+          aria-description={files}
+          onKeyDown={onSummaryKeyDown(id, open)}
+          role="button"
+        >
+          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+          <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
+          {kindCounts.length === 0 ? (
+            <span className="turn-activity__name">{summary}</span>
+          ) : workedFor === undefined ? null : (
+            <span aria-hidden="true" className="turn-activity__duration">
+              {workedFor}
+            </span>
+          )}
+          {kindCounts.length > 0 ? (
+            <span className="turn-activity__count">
+              {toolNames.length} {toolNames.length === 1 ? "tool call" : "tool calls"}
+            </span>
+          ) : null}
+          {files === undefined ? null : (
+            <span className="turn-activity__files" title={files}>
+              {files}
+            </span>
+          )}
+          {kindCounts.length === 0 ? null : (
+            <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
+              {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
+                const Icon = TOOL_KIND_ICONS[kind];
+                return (
+                  <span className="turn-activity__kind-count" key={kind}>
+                    <Icon className="turn-activity__kind-icon" size={16} />
+                    {count}
+                  </span>
+                );
+              })}
+              {kindCounts.length > GROUP_KINDS_SHOWN ? (
+                <span className="turn-activity__kind-count">
+                  +{kindCounts.length - GROUP_KINDS_SHOWN}
+                </span>
+              ) : null}
+            </span>
+          )}
+          <span className="turn-activity__status" />
+        </summary>
+        <div className="turn-activity__toolchain">
+          {rows.map((row) => renderDisclosure(row, open))}
+        </div>
+      </details>
+    );
+  }
+
   return (
     <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
       {activity.truncated === true ? (
         <p className="turn-activity__truncated">Earliest steps kept</p>
       ) : null}
       {thinkingDisclosure}
-      {foldSettledToolchain ? (
-        <>
-          {renderRows(pinnedRows, true)}
-          <details
-            className="turn-activity__disclosure turn-activity__disclosure--toolchain"
-            onToggle={onToggle(TOOL_CALLS_ID)}
-            open={isOpen(TOOL_CALLS_ID)}
-          >
-            <summary
-              aria-expanded={isOpen(TOOL_CALLS_ID)}
-              aria-label={groupName}
-              onKeyDown={onSummaryKeyDown(TOOL_CALLS_ID)}
-              role="button"
-            >
-              <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-              <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
-              {kindCounts.length === 0 ? (
-                <span className="turn-activity__name">{summary}</span>
-              ) : props.workedFor === undefined ? null : (
-                <span aria-hidden="true" className="turn-activity__duration">
-                  {props.workedFor}
-                </span>
-              )}
-              {kindCounts.length === 0 ? null : (
-                <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
-                  {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
-                    const Icon = TOOL_KIND_ICONS[kind];
-                    return (
-                      <span className="turn-activity__kind-count" key={kind}>
-                        <Icon className="turn-activity__kind-icon" size={16} />
-                        {count}
-                      </span>
-                    );
-                  })}
-                  {kindCounts.length > GROUP_KINDS_SHOWN ? (
-                    <span className="turn-activity__kind-count">
-                      +{kindCounts.length - GROUP_KINDS_SHOWN}
-                    </span>
-                  ) : null}
-                </span>
-              )}
-              <span className="turn-activity__status" />
-            </summary>
-            <div className="turn-activity__toolchain">
-              {renderRows(foldableRows, isOpen(TOOL_CALLS_ID))}
-            </div>
-          </details>
-        </>
-      ) : (
-        <>{renderRows(activity.rows, true)}</>
-      )}
+      {runs === undefined
+        ? groupActivityRows(activity.rows).map((item) =>
+            item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row, true),
+          )
+        : runs.map((item) =>
+            item.kind === "row"
+              ? renderDisclosure(item.row, true)
+              : renderFold(
+                  item.rows,
+                  `fold:${rowKey(item.first)}`,
+                  item === firstFold ? props.workedFor : undefined,
+                ),
+          )}
       {props.subagents === undefined ? null : (
         <TurnSubagentRows rows={subagentRows} window={props.subagents} />
       )}
@@ -686,40 +693,23 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
 function ExploreGroup(props: {
   readonly item: Extract<ActivityItem, { readonly kind: "group" }>;
   readonly open: boolean;
-  readonly settled: boolean;
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   readonly onToggle: (event: ToggleEvent<HTMLDetailsElement>) => void;
   readonly children: ReactNode;
 }) {
   const { item } = props;
-  const running =
-    !props.settled && item.rows.some((row) => row.state === "started" || row.state === "running");
-  const failed = item.rows.filter((row) => row.state === "failed").length;
-  // A settled turn never saw these calls end, so the group is not done.
-  const unfinished =
-    props.settled && item.rows.some((row) => row.state === "started" || row.state === "running");
-  const outcome = running
-    ? "running"
-    : unfinished
-      ? "unfinished"
-      : failed > 0
-        ? `${failed} failed`
-        : "done";
-  const stateIcon = running ? "running" : unfinished ? Circle : failed > 0 ? X : Check;
   const open = props.open;
   return (
     <details
       className="turn-activity__disclosure turn-activity__disclosure--group"
       data-kind="group"
-      data-state={
-        running ? "running" : unfinished ? "unfinished" : failed > 0 ? "failed" : "completed"
-      }
+      data-state="completed"
       onToggle={props.onToggle}
       open={open}
     >
       <summary
         aria-expanded={open}
-        aria-label={`${item.label}, ${outcome}`}
+        aria-label={`${item.label}, done`}
         onKeyDown={props.onKeyDown}
         role="button"
       >
@@ -727,8 +717,8 @@ function ExploreGroup(props: {
         <Search aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{item.label}</span>
         <span className="turn-activity__status">
-          <span className="visually-hidden turn-activity__outcome">{outcome}</span>
-          <StatusMark icon={stateIcon} />
+          <span className="visually-hidden turn-activity__outcome">done</span>
+          <StatusMark icon={Check} />
         </span>
       </summary>
       <div className="turn-activity__toolchain">{props.children}</div>
@@ -830,7 +820,9 @@ function ActivityDisclosure(props: {
   const stateIcon = outcomeIcon(row, props.settled);
   const KindIcon = rowKindIcon(row);
   const preview =
-    row.kind === "tool" ? toolPreview(toolKind(row.toolName), row.summary) : undefined;
+    row.kind === "tool"
+      ? toolPreview(toolKind(row.toolName), row.argument ?? row.summary)
+      : undefined;
   const { onLoadRecords, open } = props;
   const state = row.state;
   useEffect(() => {

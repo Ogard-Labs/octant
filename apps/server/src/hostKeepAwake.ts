@@ -32,8 +32,8 @@ export const HOST_KEEP_AWAKE_BATTERY_READ_INTERVAL_MS = 30_000;
  * as work runs instead of backing off.
  */
 export const HOST_KEEP_AWAKE_SETTLED_HOLD_MS = 30_000;
-/** How long a Windows hold may take to say it holds before it counts as failed. */
-const READY_LINE_TIMEOUT_MS = 15_000;
+/** A cold Windows PowerShell must start and compile the native call before it can confirm the hold. */
+const READY_LINE_TIMEOUT_MS = 30_000;
 /** How long a released Windows hold may take to exit before it is killed. */
 const RELEASE_GRACE_MS = 2_000;
 const BATTERY_READ_TIMEOUT_MS = 10_000;
@@ -377,7 +377,8 @@ export function createProcessKeepAwakeInhibitor(
             if (stdout.includes("\n")) markHeld();
           });
           readyTimer = setTimeout(
-            () => fail("did not say it held within 15 seconds"),
+            () =>
+              fail(`did not say it held within ${String(READY_LINE_TIMEOUT_MS / 1000)} seconds`),
             READY_LINE_TIMEOUT_MS,
           );
           readyTimer.unref?.();

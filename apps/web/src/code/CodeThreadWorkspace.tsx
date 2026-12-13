@@ -2057,11 +2057,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   }
 
   function onKeyDown(event: KeyboardEvent<ComposerInputElement>) {
-    if (suggestionInput.takeOnTab(event)) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (pathMentions.handleKeyDown(event)) return;
+    if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
     const intent = sendKeys.intentOf(event, draft);
     if (intent === undefined) return;
@@ -3796,6 +3796,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   }
                 />
                 <ThreadMessageQueue
+                  interrupted={props.controller.turnStatus === "interrupted"}
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
@@ -4088,6 +4089,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 onPaste={(event) => {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
+                aria-description={suggestionInput.hint}
+                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}

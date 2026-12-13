@@ -677,6 +677,20 @@ describe("a waiting request in a Home slot", () => {
       }));
   }
 
+  it("only activates a focused in-place permission with Space or a click", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    const request = workApproval();
+    render(
+      <PendingRequestRow now={NOW} onAnswer={onAnswer} onOpenThread={vi.fn()} request={request} />,
+    );
+    screen.getByRole("button", { name: "Approve" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.keyboard(" ");
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "approve" });
+  });
+
   it("answers an approval from the row's end through the request's own answer path", async () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
@@ -704,7 +718,11 @@ describe("a waiting request in a Home slot", () => {
     expect(within(row).queryByRole("combobox")).toBeNull();
     expect(within(row).queryByRole("button", { name: /Defer|Add note|Reply/ })).toBeNull();
 
-    await user.click(within(row).getByRole("button", { name: "Approve" }));
+    const approve = within(row).getByRole("button", { name: "Approve" });
+    approve.focus();
+    await user.keyboard("{Enter}");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.click(approve);
 
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "approve" });
     expect(within(row).getByRole("status")).toHaveTextContent("Approved here");

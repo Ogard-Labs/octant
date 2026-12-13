@@ -11,6 +11,7 @@ import { relativeTimeLabel } from "../lib/relativeTime";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
+import { AskStack } from "../ui/base/OctantApprovalCard";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -348,12 +349,14 @@ export function SubagentThread(props: {
       </div>
       <footer className="subagent-thread__footer thread-column">
         {props.requests === undefined || !active ? null : (
-          <ChildRunRequests
-            client={props.requests}
-            disconnected={connectionLost || conversation.reconnecting}
-            entries={ownEntries}
-            threadId={String(props.parentThreadId)}
-          />
+          <AskStack>
+            <ChildRunRequests
+              client={props.requests}
+              disconnected={connectionLost || conversation.reconnecting}
+              entries={ownEntries}
+              threadId={String(props.parentThreadId)}
+            />
+          </AskStack>
         )}
         {conversation.reconnecting ? (
           <OctantAlert layout="row" tone="neutral">

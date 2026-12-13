@@ -19,6 +19,8 @@ import {
 import {
   IMAGE_DESCRIPTION_REQUEST_SHAPE,
   IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE,
+  PROMPT_PREDICTION_REQUEST_SHAPE,
+  PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE,
   WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE,
 } from "@octant/contracts";
@@ -441,6 +443,72 @@ describe("SpendCeilingService", () => {
     });
     expect(admission.status).toBe("refused");
   });
+
+  it.each(["chat-thread", "work-thread", "code-thread"] as const)(
+    "counts each prediction for its %s, including requests with unknown spend",
+    (threadType) => {
+      const { connection, journal, service } = openService();
+      const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
+      connection
+        .prepare(
+          `INSERT INTO event_journal (
+          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+        ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, '{}')`,
+        )
+        .run(
+          crypto.randomUUID(),
+          threadType,
+          ids.thread,
+          threadType.split("-")[0] + ".thread-created@1",
+          crypto.randomUUID(),
+          "local",
+          now,
+        );
+      service.execute("local-window", {
+        kind: "set-spend-ceiling",
+        scope: { kind: "thread", threadType, threadId: ids.thread },
+        expectedVersion: decodeAggregateVersion(0),
+        policy: { tokenBudget: 1_000 },
+        window: { kind: "lifetime" },
+      });
+      const request = {
+        threadId: ids.thread,
+        providerInstanceId: ids.provider as never,
+        modelId: "model-a" as never,
+        aggregateType: PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
+        requestShape: PROMPT_PREDICTION_REQUEST_SHAPE,
+      };
+      recordOneShotUsage(ledger, { ...request, usage: { inputTokens: 64, outputTokens: 8 } });
+      expect(
+        remainingOf(
+          service.snapshot({
+            principalKind: "local-window",
+            threadId: ids.thread,
+            threadType,
+          }),
+          "thread",
+        ),
+      ).toMatchObject({ committedTokens: 72 });
+      expect(
+        connection
+          .prepare(
+            "SELECT subject_type, planning_available FROM usage_record_projection WHERE request_shape = ?",
+          )
+          .get(request.requestShape),
+      ).toMatchObject({ subject_type: threadType, planning_available: 0 });
+      recordOneShotUsage(ledger, request);
+      expect(
+        service.admit({
+          reservationId: ids.reservationA,
+          threadId: ids.thread,
+          threadType,
+          turnUpperBoundTokens: 1,
+          countsAsTurn: false,
+        }),
+      ).toMatchObject({ status: "refused", refusal: { kind: "unknown-spend" } });
+    },
+  );
 
   it("counts an image Sees images described against the thread's ceiling", () => {
     const { connection, journal, service } = openService();

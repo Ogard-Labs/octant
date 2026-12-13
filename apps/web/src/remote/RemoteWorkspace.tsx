@@ -1,4 +1,5 @@
 import type { CodeOperationId } from "@octant/contracts/code-operations";
+import { prepareThreadLink } from "../thread/threadExport";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { readContinuationLink } from "../continuity/continuationLink";
@@ -50,7 +51,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
-import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
+import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -556,6 +557,10 @@ function RemoteChatSurface(
       readOnly={props.readOnly === true}
       threads={threads}
       activeThreadId={activeThreadId}
+      shareSnapshot={
+        props.actsAsHostPerson && !props.readOnly ? props.clients.shareSnapshot : undefined
+      }
+      onOpenCanvas={props.onOpenCanvas}
       onSelect={(thread) => {
         props.onNavigate();
         setActiveThreadId(thread.id);
@@ -695,6 +700,10 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
       readOnly={props.readOnly === true}
       threads={threads}
       activeThreadId={activeThreadId}
+      shareSnapshot={
+        props.actsAsHostPerson && !props.readOnly ? props.clients.shareSnapshot : undefined
+      }
+      onOpenCanvas={props.onOpenCanvas}
       onSelect={(thread) => {
         props.onNavigate();
         setActiveThreadId(thread.id);
@@ -889,6 +898,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   readonly worktreePort?: RemoteProductPort;
   /** Canvas is absent where its routes do not reach the host (a desktop window's paired computer). */
   readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
+    readonly shareSnapshot?: RemoteProductClients["shareSnapshot"];
     readonly desktop?: RemoteProductClients["desktop"];
     readonly canvas?: RemoteProductClients["canvas"];
     readonly canvasImportHtml?: RemoteProductClients["canvasImportHtml"];
@@ -1147,6 +1157,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       readOnly={props.readOnly === true}
       threads={threads}
       activeThreadId={activeThreadId}
+      shareSnapshot={
+        props.actsAsHostPerson && !threadReadOnly ? props.clients.shareSnapshot : undefined
+      }
+      onOpenCanvas={props.onOpenCanvas}
       onSelect={(thread) => {
         props.onNavigate();
         setActiveThreadId(thread.id);
@@ -1523,6 +1537,8 @@ interface RemoteThreadPaneProps<T extends RemoteThread> {
   readonly mode: OctantMode;
   readonly threads: ReadonlyArray<T>;
   readonly activeThreadId: T["id"] | undefined;
+  readonly shareSnapshot: RemoteProductClients["shareSnapshot"];
+  readonly onOpenCanvas: (card: CanvasThreadReferenceCard) => void;
   readonly onSelect: (thread: T) => void;
   readonly status: "loading" | "ready" | "disconnected";
   readonly readOnly: boolean;
@@ -1539,6 +1555,9 @@ const modeLabels: Record<OctantMode, string> = { chat: "Chat", work: "Work", cod
 
 function RemoteThreadPane<T extends RemoteThread>(props: RemoteThreadPaneProps<T>) {
   const label = modeLabels[props.mode];
+  const [sharing, setSharing] = useState(false);
+  const [shareNotice, setShareNotice] = useState("");
+  const prepare = props.shareSnapshot;
   return (
     <section aria-label={`${label} threads`} className="remote-workspace">
       <nav aria-label={`${label} thread list`} className="remote-workspace__threads">
@@ -1547,6 +1566,32 @@ function RemoteThreadPane<T extends RemoteThread>(props: RemoteThreadPaneProps<T
           {props.action}
         </div>
         {props.start}
+        {prepare && props.activeThreadId ? (
+          <OctantButton
+            variant="ghost"
+            type="button"
+            disabled={sharing}
+            onClick={() => {
+              setSharing(true);
+              setShareNotice("");
+              void prepareThreadLink(
+                prepare,
+                props.mode,
+                String(props.activeThreadId),
+                props.onOpenCanvas,
+              )
+                .then(setShareNotice)
+                .finally(() => setSharing(false));
+            }}
+          >
+            {sharing ? "Preparing snapshot…" : "Share as link"}
+          </OctantButton>
+        ) : null}
+        {shareNotice ? (
+          <p role="status" className="remote-shell__hint">
+            {shareNotice}
+          </p>
+        ) : null}
         {props.status === "disconnected" ? (
           /* ui-boundary-exception: empty-state */
           <div role="alert">

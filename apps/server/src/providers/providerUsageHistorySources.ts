@@ -38,7 +38,7 @@ export function createLocalUsageHistorySourceForDriver(input: {
   readonly home: string;
   readonly claudeConfigDirectory?: string;
   readonly codexHome?: string;
-  /** The person's Pi session folder and the folder holding every Octant Pi home. */
+  /** The selected Pi runtime's own session folder and Octant-managed homes. */
   readonly piRoots?: ReadonlyArray<string>;
   readonly openCodeDataDirectory?: string;
   readonly checkpointStore?: LocalUsageHistoryCheckpointStore;
@@ -60,8 +60,12 @@ export function createLocalUsageHistorySourceForDriver(input: {
         : { checkpointStore: input.checkpointStore, checkpointRevision: LOCAL_PRICING_REVISION }),
     });
   }
-  if (input.driverKind === "pi" && input.piRoots !== undefined) {
+  if (
+    (input.driverKind === "pi" || input.driverKind === "oh-my-pi") &&
+    input.piRoots !== undefined
+  ) {
     return createPiLocalUsageHistorySource({
+      driverKind: input.driverKind,
       roots: input.piRoots,
       ...(input.checkpointStore === undefined
         ? {}

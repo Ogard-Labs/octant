@@ -347,8 +347,8 @@ name at the body size and the state at the right as detail text with a 12px
 mark (spinner, check, cross), indented together and parted by their height
 alone, with no line between them (a hairline under every row made a turn's
 steps read as a table); at
-the default Reply detail (below) a settled turn folds them behind "N tool
-calls". An approval Octant Shield
+the default Reply detail (below) a settled turn folds consecutive successful
+calls behind "N tool calls". An approval Octant Shield
 answered is a 28px line among them, not a disclosure: a 14px shield mark
 (check, alert, or cross, the cross in the danger ink), "Octant Shield
 allowed", "asked you", or "denied", the call in detail-size mono, the
@@ -375,10 +375,11 @@ each check or criterion with its status and expandable output, and any
 A turn paused on the person is a card in the stack above the composer, one of
 the family whose look is [DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer):
 a head naming the kind of ask (Permission, Question, Input, Sign-in, Proposal)
-and, when several wait, the card's place ("2 of 3"), then the question, the
-reason, the call in a quiet well, and a foot with the answers at its end. A
-provider approval reads as a plain
-question: the agent's ask, one quiet line saying why the thread asks, taken
+and, when several wait, Previous request and Next request around the card's
+place ("2 of 3"). One card shows at a time and the others keep their drafts.
+The question and reason stay above the scrolling call or choices and the
+actions stay below them. A provider approval shows the agent's question,
+then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before it runs commands."), the
 gated call in a well when the runtime named what that call runs (its command
@@ -386,12 +387,11 @@ line or the file's checkout-relative path, redacted and bounded to one line
 by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
-all, and the answers in the foot at the trailing edge in a dialog's
-order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
-remembered, Allow for this session as a secondary button when its runtime can keep the answer
-for the session, and Allow once last in the ink (Approve when it can be
-neither; Allow for this session in the ink, with no Allow once, when the agent
-offers no one-call answer). The well never shows the row's
+all. Deny comes first, followed by the available secondary choices, then
+Allow once when the provider offers one call. Remember for this Project and
+Allow for this session stay secondary even without Allow once. Narrow cards
+pair Deny with Allow once above the longer choices and keep the same Tab
+order. The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work
@@ -470,20 +470,20 @@ folded as at Low, and at Answers only a turn's whole task list is drawn open
 and nothing hidden is lost.
 
 - **Low** (default): "Thinking stays folded, and a finished turn's tool calls
-  fold behind one line." Thinking is shut, tool rows are listed while the turn
-  runs and fold behind "N tool calls" once it settles, and each row's detail is
-  shut. A run of two or more consecutive reads, searches, and folder listings
-  (recognised by tool name; a call carrying a published page, an automation, or
-  an outside-content tag stays its own row) is one row such as "Read 4 files,
-  searched 2 times", shut at Low and listed at Medium and High, in running and
-  settled turns; any other row ends the run, and a lone look stays a plain row.
-  The settled fold's line leads with the turn's duration: "Worked for 1m 5s · 12
-  tool calls · 4 files edited". This is the transcript as it was before the setting.
+  fold behind one line." Thinking starts shut. During a turn, consecutive
+  completed reads, searches and folder listings can share a disclosure. A
+  running action, a failure or a row carrying a receipt, app or outside-content
+  tag ends that run. When the turn settles, each run of successful steps folds
+  in place. The first summary carries the duration once. Opening a summary
+  reveals the individual steps for inspection and copying in one level.
+  Failed calls and waiting tasks start expanded and can be closed by hand.
+  Unfinished steps, reviewer decisions and outside-content marks keep their
+  own rows. These exceptions hold at Medium and High as well.
 - **Medium**: "Thinking stays folded with its first line showing, and tool
   calls stay listed." A shut Thinking row carries the reasoning's first line
   after its name, as plain words in the muted ink, clipped to the row with an
   ellipsis; it goes away while Thinking is open. A settled turn's "N tool
-  calls" fold starts open, and each row's detail stays shut.
+  calls" fold starts open, with successful calls’ details shut.
 - **High**: "Thinking, tool calls, and each call's recorded result stay open."
   Thinking, the fold and every row start open on the summary the transcript
   already holds, still clipped behind Show all past 1,200 characters. While a
@@ -516,8 +516,12 @@ opens nothing. The phone draws one Thinking row in Chat, Work and Code: a bulb
 in the marks' column, the name, and a chevron only where there is thinking
 text to open.
 
-The folded "tool calls" group says what ran in marks, not only a count: an icon
-and a number per kind, most frequent first ("terminal 4, file 5, pencil 2"), at
+A running action's name and preview use the reading ink at medium weight.
+When available the preview uses the recorded argument, so a progress message
+cannot displace the command or file. A folded group shows its count and up to
+two distinct filenames from recorded reads and edits, then a count of the
+remaining names. Where space allows, an icon and number per kind follow,
+most frequent first ("terminal 4, file 5, pencil 2"), at
 most four kinds and then "+n" for the rest. Its accessible name carries the
 total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
 each call is one row of fixed height: the kind icon, the name, a one-line
@@ -534,7 +538,7 @@ does not end the wait; it runs on to the person's next answer. A
 call still running, and any call whose bounds are missing or cannot be
 trusted, shows no time rather than an invented one. The preview is drawn, not read: the detail under the row
 stays the one place the summary's words are, and clicking the row opens it as
-before. A call that finishes changes its mark only.
+before. A completed call returns to the meta ink.
 
 A Code turn's checkout capture notes are one quiet, closed line below the
 reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
@@ -1001,24 +1005,27 @@ report), stays text.
 ## Subagents in a thread
 
 A thread's subagents live in the transcript (under the turn that started them,
-plus quiet delivered-result lines) and in Environment's **Running** group (and
+plus quiet delivered-result lines) and in Environment's **Session** group (and
 the Agents dock), not as a separate tray above the composer (maintainer
 decision, 2026-12-06). Waiting approvals or questions from a child stay in the
-ask stack above the composer, one at a time with a choice between them when
-several wait, naming the child's task, provider and model with **Open child**
+ask stack above the composer. Each pending child request has its own place in
+the same Previous request and Next request sequence as the parent's requests.
+A child card keeps unsent answers when another request arrives or the person
+steps away and back. It names the child's task, provider and model with **Open child**
 and the child's connection and folder (on an approval, at the foot's start), and
 an idle thread's unified waiting row above the composer continues to surface
 working children. The same request also shows as the same card above the
 composer of the child's own thread, scoped to that child. An answer in either
 place settles both, because both read and answer the parent's one pending
 request; the parent thread is where the person is asked first (**Review
-request** still opens the parent thread). In Environment's Running group, active children appear first
+request** still opens the parent thread). In Environment's Session group,
+waiting children appear first, followed by the other active children
 with their status, task, and ticking run time — measured from request (or first
-sight of a provider's own) to last update, at the trailing edge in a fixed-width
-slot so nothing shifts when a run finishes — with **Stop** inside an active
+sight of a provider's own) until the last update for settled runs, or now for
+active runs — with **Stop** inside an active
 row's `…` menu where stoppable (withheld while a Chat thread's host connection
 is lost); finished, stopped, or failed children fold under **Previous agents**
-(up to five shown with **Show N more**). Every row opens the child as a thread
+(three shown on expansion with **Show N more**). Every row opens the child as a thread
 of its own in Agents. Task-plan completion is never counted as child completion.
 Raw identifiers and workspace paths belong in details.
 
@@ -1035,7 +1042,7 @@ it opens too, its name is the task and its state, and it keeps its look on
 hover and press. A subagent
 belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
-to the next turn's. The transcript rows and Environment's Running group read one
+to the next turn's. The transcript rows and Environment's Session group read one
 shared summary for the pane (maintainer request, 2026-11-17).
 
 A result the host delivers into the parent thread is a turn the person did
@@ -1141,6 +1148,12 @@ the full list.
 
 ## Suggested follow-ups
 
+When the empty composer has several predicted messages, it shows the current
+position and up to three choices in rank order, one at a time. Alt or Option
+with Down or Up cycles forward or backward. Tab or Right Arrow copies only the
+chosen text. Escape hides the set for this reply in this pane. These shortcuts
+yield to composition, open pickers and typed drafts.
+
 A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
 Each card is the radius-md bordered card on the surface fill: a small meta line
@@ -1202,8 +1215,9 @@ nothing.
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
 centred under the composer, and in Settings › Usage. It
-does not stand beside a thread's composer, and the Environment panel's Usage row
-shows the thread's own tokens and cost, not the plan. Its form is the start
+does not stand beside a thread's composer. Environment shows the current
+context window and **Thread usage**, the cumulative tokens recorded for this
+thread. The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
@@ -1228,13 +1242,16 @@ follow-up composer says "Reply…" in Chat, Work, and Code, and shows no rotatin
 tip. When the latest reply predicted the person's next message, or suggested a
 next message for this thread ("Next step here"), the empty follow-up composer
 shows it in place of "Reply…", with a quiet Tab key cap at its top-right, and a
-bare Tab puts it in the draft (a "Next step here" suggestion is then marked
-used). The prediction leads when there are both, because it is written as the
-person would type it; it has no card, and it leaves the composer once the
-person sends anything. Once anything is typed, or with a modifier held, Tab
-keeps its ordinary meaning. Settings › General › Composer turns this off
-everywhere or per mode ([Settings](settings.md)); off, the composer says
-"Reply…" and Tab offers nothing, while the suggestion cards stay.
+bare Tab or Right Arrow puts it in the draft without sending. Taking a "Next
+step here" suggestion marks it used. Escape hides the placeholder for this
+reply in the current pane and leaves the action cards alone. The prediction
+leads when there are both, because it is written as the person would type it.
+It has no card and leaves the composer once the person sends anything.
+Open pickers take precedence. With text in the draft or an input method composing, the keys keep their
+ordinary meaning. Only Alt or Option with Up or Down cycles through choices. Settings ›
+General › Composer turns this off everywhere or per mode
+([Settings](settings.md)). When off, the composer says "Reply…" and the
+suggestion cards stay.
 
 Settings › Keybindings › Composer › **Send with** chooses, for this client only,
 which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
@@ -1863,13 +1880,19 @@ its last line). Each waiting message is drawn where it will be sent: a
 person's bubble at the trailing edge, at the sent bubble's measure and type,
 with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
-and holds its controls: **Send now** in words with the send arrow (Work and
-Code), then Edit, Move up, Move down and Remove as icon buttons, each with its
-label and tooltip; the move controls show only when more than one message
-waits. Edit turns the bubble into a field in place with **Save message** and
-**Cancel edit**. Below the bubbles one quiet line speaks for the queue as a
-whole: the reason it is held, ending in **Resume queue**, or **Pause queue**
-when more than one message waits; a single unheld message has no such line.
+and holds its controls. Work and Code offer **Send now** with the send arrow
+when the queue is free. Edit, Move up, Move down and Remove are icon buttons
+with labels and tooltips. For multiple messages the move controls appear on
+hover and keyboard focus, and stay visible on touch. Edit turns the bubble
+into a field in place with **Save message** and **Cancel edit**.
+
+The count precedes the bubbles. A held queue groups the latest turn's
+interruption, if any, with the host's reason, why **Send now** is unavailable
+and one **Resume queue** action. While a delivery is being confirmed the
+person can **Check queue** instead. If the host cannot read a message, the
+person can check the queue or remove the unreadable message. Resume becomes
+available once the host can read every remaining item. A hold remains visible
+even with no messages. An unheld queue offers **Pause queue** for multiple movable messages.
 The waiting messages scroll in place past about 40% of the window's height.
 The thread's waiting line and its saved-session row stand above them, and all
 of it above any notice card. Controls operate on the
@@ -2339,12 +2362,13 @@ answer and the entries it reads are in
 
 ## When the host is out of reach
 
-A lost connection to this computer's host is said once, by the window, in its
-notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
-drafts are kept.", with **Retry now**, which tries the host through every open
-pane (maintainer request, 2026-12-10). The thread panes dim and stay as
-interactive as they were; no pane repeats the sentence. When the host answers,
-the stack says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
+A lost connection to this computer's host gets one persistent row at the
+foot of the workspace, clear of the thread, search and dock. It names this
+computer, reassures the person that drafts are kept and offers **Retry now**
+through every affected pane. A downloaded update stays available from an icon
+beside Retry while its ordinary notice waits for the outage to end. Other
+failures and requests stay visible. The thread panes dim and stay interactive.
+When the host answers, the row says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
 withdraws without that message, since the host has not answered. A thread on
 another computer, including one on a paired computer, says its own loss in its pane, as one notice above the transcript with **Retry
 now**; Chat, Code and Work each offer it (Work's restarts its transcript read).
@@ -2399,9 +2423,11 @@ thread's authority, level or Done.
   place of a prompt read as noise to someone who already knew the feature and
   said nothing to someone who did not. When the latest reply predicted the
   person's next message, or suggested a next message for this thread, the
-  empty composer shows it instead and Tab takes it; the prediction leads,
-  and it is gone once the person sends anything. In a mode where Suggest my
-  next message is off, Tab offers neither. A start screen's composer asks "Ask anything…" in every mode, because a
+  empty composer shows it instead. Tab or Right Arrow takes it, Escape
+  hides it, and none of those keys sends. When several predictions are available,
+  Alt or Option with Up or Down cycles through them. The set is gone
+  once the person sends anything. Turning off Suggest my next message
+  removes both offers from the placeholder. A start screen's composer asks "Ask anything…" in every mode, because a
   first-time person has not started a conversation to reply to. Neither
   changes while a response runs, and accessible input labels remain stable.
 

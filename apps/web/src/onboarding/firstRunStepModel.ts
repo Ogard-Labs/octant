@@ -4,7 +4,7 @@ import { thisComputerName } from "../platform";
 /**
  * The shape of first run.
  *
- * Four steps, in the order a first task needs them: what the host can reach,
+ * Up to four steps, in the order a first task needs them: what the host can reach,
  * the folder the task works in, the model it starts with, and the mode it
  * starts in. The mode comes after the model because Auto depends on whether
  * that provider has a reviewer of its own. Providers come
@@ -45,6 +45,7 @@ export interface FirstRunStepInputs {
   readonly passed?: ReadonlySet<FirstRunStepId>;
   readonly providersReady: boolean;
   readonly projectReady: boolean;
+  readonly modelAvailable: boolean;
   readonly modelChosen: boolean;
   /** Whether the host holds a default mode the person chose. */
   readonly modeChosen?: boolean;
@@ -78,7 +79,7 @@ export function buildFirstRunSteps(
     model: inputs.modelChosen,
     mode: inputs.modeChosen === true,
   };
-  return FIRST_RUN_STEP_IDS.map((id) => ({
+  return FIRST_RUN_STEP_IDS.filter((id) => id !== "model" || inputs.modelAvailable).map((id) => ({
     id,
     title: TITLES[id],
     summary: summary[id],
@@ -90,13 +91,4 @@ export function buildFirstRunSteps(
           ? "completed"
           : "pending",
   }));
-}
-
-export function nextFirstRunStep(current: FirstRunStepId): FirstRunStepId | undefined {
-  return FIRST_RUN_STEP_IDS[FIRST_RUN_STEP_IDS.indexOf(current) + 1];
-}
-
-export function previousFirstRunStep(current: FirstRunStepId): FirstRunStepId | undefined {
-  const index = FIRST_RUN_STEP_IDS.indexOf(current);
-  return index <= 0 ? undefined : FIRST_RUN_STEP_IDS[index - 1];
 }

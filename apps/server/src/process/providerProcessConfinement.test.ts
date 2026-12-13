@@ -60,11 +60,6 @@ const UNWRAPPED: ReadonlyArray<{
     reason:
       "Spawns nothing on this host: Codex runs on a server Project's server over SSH, where Octant's sandbox cannot run, so Strict refuses it and Octant claims no sandbox there.",
   },
-  {
-    file: "ohMyPiProcess.ts",
-    reason:
-      "A probe with no turn, unconfined against the sandbox and readiness-probe rules both. Held, not excused.",
-  },
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -196,12 +191,14 @@ describe("provider runtime confinement", () => {
       claude: providerCatalogCapabilities("claude").sandbox,
       opencode: providerCatalogCapabilities("opencode").sandbox,
       pi: providerCatalogCapabilities("pi").sandbox,
+      omp: providerCatalogCapabilities("oh-my-pi").sandbox,
       goose: providerCatalogCapabilities("goose").sandbox,
     }).toEqual({
       codex: claimed("codexProcess.ts"),
       claude: claimed("claudeProcess.ts"),
       opencode: claimed("openCodeProcess.ts"),
       pi: claimed("piProcess.ts"),
+      omp: claimed("piProcess.ts"),
       goose: claimed("acpProcess.ts"),
     });
   });

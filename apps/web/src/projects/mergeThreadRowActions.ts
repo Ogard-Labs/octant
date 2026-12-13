@@ -42,6 +42,9 @@ export function mergeThreadRowActions(
     ...(either("onMarkFollowUp")
       ? { onMarkFollowUp: (id: string) => pick(id).onMarkFollowUp?.(id) }
       : {}),
+    ...(either("onShareThread")
+      ? { onShareThread: (id: string) => pick(id).onShareThread?.(id) }
+      : {}),
     ...(either("onExportThread")
       ? {
           onExportThread: (id: string, title: string) => pick(id).onExportThread?.(id, title),

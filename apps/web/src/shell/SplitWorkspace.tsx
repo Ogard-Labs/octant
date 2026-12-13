@@ -82,6 +82,7 @@ import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 
@@ -971,14 +972,14 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                                 /
                               </span>
                             )}
-                            <span
-                              className="oct-nav-name workspace-pane__title"
-                              title={
-                                projectName === undefined ? title : `${projectName} / ${title}`
+                            <OctantTooltip
+                              label={
+                                projectName === undefined ? title : [projectName, title].join(" / ")
                               }
+                              side="bottom"
                             >
-                              {title}
-                            </span>
+                              <span className="oct-nav-name workspace-pane__title">{title}</span>
+                            </OctantTooltip>
                           </>
                         )}
                         {projectViews}
@@ -1254,13 +1255,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
             targetPaneId={String(pane.paneId)}
           />
         )}
-        {/*
-          Where Environment's card floats: over the focused thread it describes,
-          under the pane's header at its right edge. Over the stage's corner it
-          stood over the first tool to open beside the thread.
-        */}
-        {active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind) ? (
-          <div className="workspace-pane__environment" ref={holdThreadEnvironmentCardHost} />
+        {showDraftTools ||
+        (active && paneTools !== undefined && TOOL_OWNER_SURFACE_KINDS.has(surface.kind)) ? (
+          <div
+            className="workspace-pane__environment"
+            data-waiting={waiting ? "true" : undefined}
+            ref={holdThreadEnvironmentCardHost}
+          />
         ) : null}
       </section>
     </WorkspaceContentViewContext.Provider>

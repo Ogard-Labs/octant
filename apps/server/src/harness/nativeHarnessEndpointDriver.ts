@@ -164,6 +164,8 @@ function hostedTransport(
       return {
         fits: (request) => session.fits(request),
         send: (request, stream: NativeHarnessSendContext) => {
+          // Repeating a charged background request would spend more than the person opted into.
+          if (stream.prediction) return session.send(request, stream);
           // What the endpoint reports is untrusted and the observation it
           // lands in is schema-checked, so a lesson the host cannot keep (a
           // blank or overlong model name, a fractional token count) is

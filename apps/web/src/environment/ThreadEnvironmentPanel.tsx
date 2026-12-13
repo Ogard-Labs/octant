@@ -1,4 +1,5 @@
 import { Check, Copy, Folder, GitBranch, TriangleAlert } from "../ui/icons";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { copyText } from "../transcript/TurnActionMenu";
 import { EnvironmentCard, EnvironmentRow } from "./EnvironmentGroup";
@@ -15,9 +16,9 @@ import type { LocalServerGroupCounts } from "./localServerGroups";
 export interface ThreadEnvironmentSummaryFacts {
   readonly identity: EnvironmentCompactIdentity;
   readonly branch?: string;
-  /** The checkout's folder on disk, shown under the name. */
+  /** The checkout's folder on disk, available from the Project row. */
   readonly path?: string;
-  /** What kind of checkout the branch is on: a worktree, the main checkout or a shared folder. */
+  /** The main checkout or a separate worktree, independent of the command directory. */
   readonly checkout?: string;
   readonly changes?: "clean" | "dirty";
   readonly workingLocation?: string;
@@ -32,7 +33,7 @@ export interface ThreadEnvironmentPanelProps {
   readonly active?: boolean;
   /**
    * The computer row: where the thread runs, and the one place it moves to
-   * another of the person's computers. First row of the opening group.
+   * another of the person's computers.
    */
   readonly computer?: ReactNode;
   /**
@@ -45,7 +46,7 @@ export interface ThreadEnvironmentPanelProps {
    * could take this thread. Absent, the row states the Project as a fact.
    */
   readonly projectAction?: (() => void) | undefined;
-  /** Working folder and extra folders, directly under the Project folder row. */
+  /** Working folder, checkout details and extra folders. */
   readonly whereExtras?: ReactNode;
   /**
    * What the branch row becomes when it has actions of its own (the branch
@@ -56,7 +57,7 @@ export interface ThreadEnvironmentPanelProps {
   readonly changes?: ReactNode;
   /** Group 3 (Code): Pull requests. */
   readonly pullRequests?: ReactNode;
-  /** Session activity, including agents, routines and local servers. */
+  /** Session activity, including agents and local servers. */
   readonly running?: ReactNode;
   /** Session details after the context meter (Sources, Chat facts, Usage). */
   readonly context?: ReactNode;
@@ -75,7 +76,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const active = props.active !== false;
   const shown = active && props.open;
   const facts = summaryFacts(props.summary);
-  const headline = headlineFacts(props.summary);
+  const { branch, identity, path } = props.summary;
   const sentence = [props.summary.identity.label, ...facts].join(" · ");
 
   // The dock host can mount after the panel opens, and the dock replaces it
@@ -124,37 +125,42 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           four plain groups below read in work order. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentCard caption="Workspace" groupId="workspace">
-          {props.computer}
-          {props.openIn}
+        <div
+          aria-label="Workspace"
+          className="environment-card"
+          data-environment-group="workspace"
+          role="group"
+        >
           <div className="environment-project">
             <EnvironmentRow
               icon={Folder}
               label={props.summary.identity.label}
               {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
-              path={headline.place}
-              title={
-                props.summary.path === undefined
-                  ? sentence
-                  : [sentence, props.summary.path].join(" · ")
+              path={
+                path === undefined && branch === undefined && identity.detail !== identity.label
+                  ? identity.detail
+                  : undefined
               }
+              title={sentence}
             />
-            {props.summary.path ? (
-              <CheckoutPathButton key={props.summary.path} path={props.summary.path} />
+            {path ? (
+              <EnvironmentPathButton key={path} label="Copy checkout path" path={path} />
             ) : null}
           </div>
-          {props.whereExtras}
-          {headline.branch === undefined
+          {branch === undefined
             ? null
             : (props.branchRow ?? (
                 <EnvironmentRow
                   detail={props.summary.checkout}
                   icon={GitBranch}
-                  label={headline.branch}
-                  title={headline.branch}
+                  label={branch}
+                  title={branch}
                 />
               ))}
-        </EnvironmentCard>
+          {props.computer}
+          {props.openIn}
+          {props.whereExtras}
+        </div>
         {props.changes}
         {props.pullRequests}
         <EnvironmentCard caption="Session" groupId="session">
@@ -173,49 +179,38 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
 }
 
 /** A sibling of the project trigger so copying never opens Move to Project. */
-function CheckoutPathButton({ path }: { readonly path: string }) {
+export function EnvironmentPathButton({
+  label,
+  path,
+}: {
+  readonly label: string;
+  readonly path: string;
+}) {
   const [copied, setCopied] = useState<boolean>();
   const Icon = copied === undefined ? Copy : copied ? Check : TriangleAlert;
   const message = copied === undefined ? "" : copied ? "Path copied" : "Could not copy path";
   return (
-    <OctantIconButton
-      label="Copy checkout path"
-      onBlur={() => setCopied(undefined)}
-      onClick={() => void copyText(path).then(setCopied)}
-      title={message || `Copy checkout path · ${path}`}
+    <OctantTooltip
+      align="end"
+      label={
+        <span className="environment-path-tooltip">
+          {label} · {path}
+        </span>
+      }
     >
-      <Icon aria-hidden="true" size={16} />
-      <span className="sr-only" role="status">
-        {message}
-      </span>
-    </OctantIconButton>
+      <OctantIconButton
+        label={label}
+        onBlur={() => setCopied(undefined)}
+        onClick={() => void copyText(path).then(setCopied)}
+        title={message}
+      >
+        <Icon aria-hidden="true" size={16} />
+        <span className="sr-only" role="status">
+          {message}
+        </span>
+      </OctantIconButton>
+    </OctantTooltip>
   );
-}
-
-/** Where the thread works, under its name: the branch, then the folder. */
-function headlineFacts(summary: ThreadEnvironmentSummaryFacts): {
-  readonly branch?: string;
-  readonly place?: string;
-} {
-  const folder =
-    summary.path !== undefined
-      ? homeRelative(summary.path)
-      : summary.identity.detail !== summary.identity.label
-        ? summary.identity.detail
-        : undefined;
-  return {
-    ...(summary.branch === undefined ? {} : { branch: summary.branch }),
-    ...(folder === undefined ? {} : { place: folder }),
-  };
-}
-
-/**
- * A home-directory path read from its home: the account folder repeats on
- * every row and pushed the part that tells two checkouts apart out of a
- * 320px dock.
- */
-function homeRelative(path: string): string {
-  return path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
 function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<string> {

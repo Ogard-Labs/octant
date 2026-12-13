@@ -2261,9 +2261,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("button", { name: /2 tool calls: 1 read, 1 search$/ }),
-    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: /1 tool call: 1 read$/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Search, unfinished" })).toBeInTheDocument();
     expect(screen.getByText("Done.")).toBeVisible();
   });
@@ -2642,10 +2640,10 @@ describe("WorkThreadWorkspace", () => {
 
     expect(await screen.findByText("Summarize the brief")).toBeInTheDocument();
     expect(screen.getByText("Here is the confined summary.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("button", { name: "Allow once" })).not.toBeInTheDocument(),
     );
     expect(requestClient.execute).toHaveBeenCalledWith({
       kind: "resolve-work-request",

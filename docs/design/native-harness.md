@@ -807,9 +807,10 @@ the model at another size.
   approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
-  choices, host ticks, and outside-content note as the Agents tab: Deny, Allow
-  for this session (unless the approval is single-use) and Allow last. The card decides nothing:
-  it posts to `POST /api/native-harness/sessions/:thread/approvals`, so the host
+  choices, host ticks, and outside-content note as the Agents tab. Deny comes
+  first and Allow once last. Allow for this session is a secondary choice
+  between them, omitted for single-use approvals. The card posts to
+  `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or
   cancellation from any surface (web, CLI, phone) clears every one of these. A
@@ -1130,7 +1131,9 @@ the model at another size.
      Escape stay with the shell, and that the pane names a way out even when
      another action has taken the chord.
 
-Follow-up suggestions are every provider's, not the harness's
+### Next-message predictions
+
+All providers use the same follow-up parser
 (`apps/server/src/followUps`). Every Chat, Work, and Code turn, on any
 provider, carries one fixed instructions block that has the model end a reply
 with an `octant-follow-ups` fenced block: up to three suggestions, and `next`,
@@ -1142,10 +1145,46 @@ three; worded as required, the two wrote one on seven of eight, the miss a
 conversation that had ended (measured 2026-11-18). So the empty composer
 usually has something to offer at no extra request; an unreadable suggestion
 list leaves the prediction standing. Settings › General › Composer's **Suggest
-my next message** (`nextMessageSuggestions` in shell settings: a switch and the
-modes it covers, absent meaning on in every mode) is read by the host on each
-turn: in a mode where it is off the turn carries a second fixed block that asks
-for suggestions only, and a prediction the reply still carries is not kept.
+my next message** (`nextMessageSuggestions` in shell settings) defaults to **In reply**
+in every mode. **Off** or switching off a mode asks only for action cards and
+discards any prediction returned for that mode.
+
+**Prefer provider** additionally allows a request against the same account
+and conversation that can count toward usage. The host respects account and
+thread opt-outs, the mode setting, limits and background-call restrictions.
+It skips the request in Plan, for unattended work, in Leave no trace and under
+a thread or Project spending ceiling. It checks permission again when reading
+the result. An opt-out cannot recall a request already in flight.
+
+- Codex 0.165 and later can answer `thread/prediction/request` after success.
+  Only the matching thread and source turn count. Claude Code can emit a
+  `prompt_suggestion` after a successful result in a resumed session.
+- ACP sessions can negotiate the draft `session.promptSuggestions` client
+  capability. A matching `prompt_suggestions_update` replaces the list.
+  An empty list withdraws it. Skip the entire choice if it needs files or
+  media. Give silent agents 200 ms for a trailing update. Once an agent
+  sends an update, even an empty one, allow the full two-second window.
+- OpenCode uses `session.generate` in the current session. This transient
+  generation counts toward account usage without appending a turn.
+- Pi uses an explicit extension on launches that permit it. It requests one
+  tool-free completion from the active model after the host confirms the
+  successful turn. Oh My Pi uses its ephemeral turn API where the runtime
+  supports that extension. Neither path writes a side conversation.
+- Built-in harness endpoints use a bounded excerpt of the latest exchange
+  with the same model and account, no tools or attachments and at most 96
+  output tokens. Skip fallback models and outside endpoints without a limit.
+
+Record usage for OpenCode, Pi, Oh My Pi and built-in endpoint predictions separately from
+normal turns, even if the suggestion is discarded. When a provider supplies
+no figures, leave the usage unknown. Other runtimes can include the cost in
+their own account totals.
+
+The host waits at most two seconds, validates each line and rejects
+secret-shaped text. Keep up to three distinct choices in provider order,
+including the reply's own prediction last if there is room. Missing support,
+a refusal or a timeout leaves the reply and action cards intact. A send
+spends every alternative for that reply.
+
 `ThreadFollowUpSuggestionStore` journals the latest reply's set and prediction
 per thread (`thread-follow-up-suggestions`), retires them when a later reply
 suggests nothing, and replays sets a harness session journaled earlier. A turn

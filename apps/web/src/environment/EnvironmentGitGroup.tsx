@@ -1,5 +1,5 @@
 import type { CodeEnvironmentObservation } from "@octant/contracts";
-import { ReviewDiff, Files, GitBranch, Plus, TriangleAlert } from "../ui/icons";
+import { ReviewDiff, GitBranch, Plus, TriangleAlert } from "../ui/icons";
 import type { Ref } from "react";
 import type { CodeEnvironmentControllerStatus } from "./useCodeEnvironmentController";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -53,9 +53,6 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
     );
   }
   const observation = props.observation;
-  // A thread bound to the checkout itself worktrees nowhere; only a checkout
-  // that really is somewhere else is worth a line.
-  const separateWorktree = observation.worktreeRoot !== observation.repositoryRoot;
   const changesLabel =
     observation.changes === "clean"
       ? "No uncommitted changes"
@@ -92,18 +89,6 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
           label="Detached HEAD"
         />
       )}
-      {separateWorktree ? (
-        <EnvironmentRow
-          detail={
-            <span className="environment-git-group__mono">
-              {shortPath(observation.worktreeRoot)}
-            </span>
-          }
-          icon={Files}
-          label="Worktree"
-          title={observation.worktreeRoot}
-        />
-      ) : null}
     </div>
   );
 }
@@ -145,12 +130,6 @@ function ChangeCount(props: {
       <span className="environment-git-group__deletions">{`\u2212${deletions.toLocaleString("en")}`}</span>
     </span>
   );
-}
-
-/** The last two folders of a path behind an ellipsis; the full path is the line's title. */
-function shortPath(path: string): string {
-  const parts = path.split("/").filter(Boolean);
-  return parts.length <= 2 ? path : `…/${parts.slice(-2).join("/")}`;
 }
 
 function WayOut(props: {

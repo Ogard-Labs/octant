@@ -492,17 +492,47 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   useEffect(() => {
     if (firstVisitDue && firstVisitFetch.claim()) void runRefresh({ kind: "refresh-all" });
   });
-  const staleProjects =
-    view === undefined
-      ? 0
-      : connectedProjects.filter(
-          (project) => projectFreshnessFor(view, project.projectId).status === "stale",
-        ).length;
+  // A successful refresh elsewhere can leave one host signed out. With
+  // more than one host, only a Project's own result can name its host.
+  const disconnected = new Map<string, CodeProjectPullRequestFreshness>();
+  let staleProjects = 0;
+  if (view !== undefined) {
+    const hosts = new Set(
+      view.projects.flatMap((project) =>
+        project.kind === "connected" ? [project.host ?? "github.com"] : [],
+      ),
+    );
+    for (const project of connectedProjects) {
+      const result = view.projectFreshness?.find(
+        (entry) => String(entry.projectId) === String(project.projectId),
+      );
+      const freshness = result?.freshness ?? view.freshness;
+      if (freshness.status !== "stale") continue;
+      if (freshness.staleReason !== "disconnected" || (hosts.size > 1 && result === undefined)) {
+        staleProjects++;
+        continue;
+      }
+      const host = project.host ?? "github.com";
+      const previous = disconnected.get(host);
+      if (
+        previous === undefined ||
+        (freshness.lastSuccessfulRefreshAt ?? "") > (previous.lastSuccessfulRefreshAt ?? "")
+      ) {
+        disconnected.set(host, freshness);
+      }
+    }
+  }
+  const recovering = disconnected.size > 0;
+  function refreshList() {
+    void runRefresh(
+      projectId === undefined ? { kind: "refresh-all" } : { kind: "refresh-project", projectId },
+    );
+  }
   // With no Project on GitHub there is nothing to count or refresh: the state
   // says so, and "Refresh to load pull requests" in the bar above it pointed
   // at a refresh the pane does not have.
   const countCopy =
-    view === undefined || !onGitHub
+    view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
       ? undefined
       : pullRequestCountCopy(scopedFreshness ?? view.freshness, visibleRows.length);
 
@@ -643,6 +673,13 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           return copy === undefined ? [] : [{ project, copy }];
         });
 
+  const otherFailure =
+    scopedFreshness?.status === "stale" && scopedFreshness.staleReason !== "disconnected";
+  const freshnessMessage =
+    scopedFreshness !== undefined && (!recovering || otherFailure)
+      ? freshnessCopy(scopedFreshness)
+      : "";
+  const truncation = view === undefined ? "" : truncationCopy(view, dock);
   const body = (
     <div
       className="code-project-pull-requests"
@@ -654,7 +691,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       {!ready || firstLoad ? null : dock ? (
         <div className="surface-toolbar">
           {searchField}
-          {countInBar ? null : (
+          {countInBar || countCopy === undefined ? null : (
             <span
               className="oct-meta code-project-pull-requests__count"
               data-freshness={scopedFreshness?.status}
@@ -782,13 +819,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           action={
             <OctantButton
               disabled={busy}
-              onClick={() =>
-                void runRefresh(
-                  projectId === undefined
-                    ? { kind: "refresh-all" }
-                    : { kind: "refresh-project", projectId },
-                )
-              }
+              onClick={refreshList}
               size="sm"
               type="button"
               variant="outline"
@@ -813,13 +844,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           action={
             <OctantButton
               disabled={busy}
-              onClick={() =>
-                void runRefresh(
-                  projectId === undefined
-                    ? { kind: "refresh-all" }
-                    : { kind: "refresh-project", projectId },
-                )
-              }
+              onClick={refreshList}
               size="sm"
               type="button"
               variant="outline"
@@ -836,14 +861,25 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         />
       ) : (
         <>
-          <p
-            className="code-project-pull-requests__status"
-            data-state={scopedFreshness?.status}
-            role="status"
-          >
-            {freshnessCopy(scopedFreshness ?? view.freshness, signInHost(connectedProjects))}
-            {truncationCopy(view, dock)}
-          </p>
+          {Array.from(disconnected, ([host, freshness]) => (
+            <PullRequestSignIn
+              key={host}
+              host={host}
+              freshness={freshness}
+              busy={busy}
+              onRetry={refreshList}
+            />
+          ))}
+          {freshnessMessage !== "" || truncation !== "" ? (
+            <p
+              className="code-project-pull-requests__status"
+              data-state={scopedFreshness?.status}
+              role="status"
+            >
+              {freshnessMessage}
+              {truncation}
+            </p>
+          ) : null}
           {workspace.status === "error" ? (
             <OctantAlert className="code-project-pull-requests__status" tone="warning">
               {workspace.message}
@@ -876,7 +912,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               title={`No pull requests match “${search.trim()}”`}
             />
           ) : null}
-          {visibleRows.length === 0 && normalizedSearch === "" && filterCount > 0 ? (
+          {visibleRows.length === 0 &&
+          normalizedSearch === "" &&
+          filterCount > 0 &&
+          (!recovering || scopedRows.length > 0) ? (
             <OctantEmpty
               layout="line"
               action={
@@ -896,11 +935,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               title="No pull requests match these filters"
             />
           ) : null}
-          {/* A stale list's count line already says nothing is cached. */}
+          {/* A disconnected host and a stale list each explain the missing rows. */}
           {visibleRows.length === 0 &&
           normalizedSearch === "" &&
           filterCount === 0 &&
           !showGroups &&
+          !recovering &&
           (scopedFreshness ?? view.freshness).status !== "stale" ? (
             <p className="code-project-pull-requests__empty">
               {listEmptyCopy(scopedFreshness ?? view.freshness)}
@@ -939,11 +979,14 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               {emptyConnected.map((project) => (
                 <RepositoryGroup
                   busy={busy}
-                  emptyCopy={
-                    normalizedSearch !== "" || filterCount > 0
-                      ? "Nothing matches"
-                      : projectEmptyCopy(projectFreshnessFor(view, project.projectId), project.host)
-                  }
+                  {...(disconnected.has(project.host ?? "github.com")
+                    ? {}
+                    : {
+                        emptyCopy:
+                          normalizedSearch !== "" || filterCount > 0
+                            ? "Nothing matches"
+                            : projectEmptyCopy(projectFreshnessFor(view, project.projectId)),
+                      })}
                   key={String(project.projectId)}
                   onRefresh={() =>
                     void runRefresh({ kind: "refresh-project", projectId: project.projectId })
@@ -1142,7 +1185,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             )}
             <h1 className="pr-page__list-title">Pull requests</h1>
             <div className="pr-page__list-actions">{listActions}</div>
-            {ready && !firstLoad ? (
+            {ready &&
+            !firstLoad &&
+            (countCopy !== undefined || repositoriesSpanned >= 2 || repositories.length > 0) ? (
               <div className="pr-page__list-sub">
                 {countCopy === undefined ? null : (
                   <span className="oct-meta pr-page__list-count">{countCopy}</span>
@@ -1938,19 +1983,60 @@ export function truncationCopy(view: CodeProjectPullRequestView, dock: boolean):
   return `${repositories}${pullRequests}`;
 }
 
-/**
- * The one GitHub host other than github.com that every listed Project lives
- * on, whose own sign-in a signed-out list names; github.com keeps its words.
- */
-function signInHost(
-  projects: ReadonlyArray<Extract<CodeProjectPullRequestConnection, { kind: "connected" }>>,
-): string | undefined {
-  const hosts = new Set(projects.map((project) => project.host ?? "github.com"));
-  const [host] = hosts;
-  return hosts.size === 1 && host !== "github.com" ? host : undefined;
+function PullRequestSignIn(props: {
+  readonly host: string;
+  readonly freshness: CodeProjectPullRequestFreshness;
+  readonly busy: boolean;
+  readonly onRetry: () => void;
+}) {
+  const command = `gh auth login --hostname ${props.host}`;
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  async function copyCommand() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  }
+  return (
+    <section className="pr-page__sign-in" aria-label={`GitHub access on ${props.host}`}>
+      <div role="status">
+        {props.host === "github.com"
+          ? "Check the GitHub CLI connection to github.com. Sign in if needed, then retry."
+          : `Sign in to ${props.host} in a terminal, then retry.`}
+        {props.freshness.lastSuccessfulRefreshAt === undefined
+          ? null
+          : ` Last successful refresh ${formatUpdatedAt(props.freshness.lastSuccessfulRefreshAt)}.`}
+        {props.freshness.retryAfter === undefined
+          ? null
+          : ` Retry after ${formatUpdatedAt(props.freshness.retryAfter)}.`}
+      </div>
+      <code>{command}</code>
+      <div className="pr-page__sign-in-actions">
+        <OctantButton onClick={() => void copyCommand()} size="sm" type="button" variant="outline">
+          {copy === "copied" ? "Copied" : "Copy command"}
+        </OctantButton>
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onRetry}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {props.busy ? "Retrying…" : "Retry"}
+        </OctantButton>
+      </div>
+      {copy === "failed" ? (
+        <OctantAlert layout="row" tone="warning">
+          Could not copy. Select the command above to copy it manually.
+        </OctantAlert>
+      ) : null}
+    </section>
+  );
 }
 
-export function freshnessCopy(freshness: CodeProjectPullRequestFreshness, host?: string): string {
+export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): string {
   if (freshness.status === "empty") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "No GitHub snapshot yet. Refresh a connected Project to load active pull requests."
@@ -1970,9 +2056,7 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness, host?:
         ? "The last refresh timed out"
         : freshness.staleReason === "malformed"
           ? "The last refresh returned unreadable output"
-          : freshness.staleReason === "disconnected"
-            ? "GitHub was disconnected on the last refresh"
-            : "The last refresh failed";
+          : "The last refresh failed";
   const last =
     freshness.lastSuccessfulRefreshAt === undefined
       ? ""
@@ -1982,9 +2066,7 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness, host?:
       ? ""
       : ` Retry after ${formatUpdatedAt(freshness.retryAfter)}.`;
   if (freshness.staleReason === "disconnected") {
-    return host === undefined
-      ? `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`
-      : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then refresh.${last}${retry}`;
+    return `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`;
   }
   return `${reason}.${last}${retry} Cached results remain visible until a refresh succeeds.`;
 }
@@ -2005,14 +2087,7 @@ export function pullRequestCountCopy(
   return count === 1 ? "1 pull request" : `${String(count)} pull requests`;
 }
 
-export function projectEmptyCopy(
-  freshness: CodeProjectPullRequestFreshness,
-  host?: string,
-): string {
-  // A Project on a GitHub host gh is not signed in to says how to sign in.
-  if (freshness.staleReason === "disconnected" && host !== undefined) {
-    return `Not signed in to ${host}. Run gh auth login --hostname ${host}, then refresh.`;
-  }
+export function projectEmptyCopy(freshness: CodeProjectPullRequestFreshness): string {
   if (freshness.status === "empty") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "Not refreshed yet. Refresh this Project to load pull requests."

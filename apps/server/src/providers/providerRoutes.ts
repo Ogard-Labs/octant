@@ -232,7 +232,10 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
             );
           }
           return response(
-            decodeThreadProviderMentionsResult({ mentions: outcome.mentions }),
+            decodeThreadProviderMentionsResult({
+              mentions: outcome.mentions,
+              ...(outcome.models === undefined ? {} : { models: outcome.models }),
+            }),
             200,
             origin,
           );

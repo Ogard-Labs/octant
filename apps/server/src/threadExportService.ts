@@ -57,6 +57,8 @@ import {
 import { browserCaptureExportAttachments, generatedImageExportAttachments } from "@octant/domain";
 import { redactHostSecretsInValue } from "./process/secretRedaction";
 
+import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
+
 const IN_PROGRESS = new Set(["queued", "streaming", "waiting", "running", "accepted"]);
 const MAX_CODE_EXPORT_CONVERSATION_PAGES = 100;
 const decodeCut = Schema.decodeUnknownSync(UtcTimestamp);
@@ -271,6 +273,29 @@ export class ThreadExportService {
       return decodeThreadExportOutcome({ kind: "refused", reason: "unauthorized" });
     }
     return this.#export(windowId, input, true, true);
+  }
+
+  async shareSnapshot(windowId: WindowId, input: unknown) {
+    const request = decodeThreadExportRequest(input);
+    const changes: string[] = [];
+    const source =
+      request.mode === "code"
+        ? await this.#assembleCode(windowId, request.threadId, false, false, changes)
+        : await this.#assemble(windowId, request, false, false);
+    if (!source) return undefined;
+    const bundle = buildThreadExportBundle(redactHostSecretsInValue(source));
+    if (threadExportContainsForbiddenKey(bundle)) return undefined;
+    return {
+      mode: source.mode,
+      threadId: source.threadId,
+      projectId: source.projectId ?? null,
+      ...buildThreadSnapshot({
+        title: bundle.octant.title,
+        entries: bundle.transcript.entries.filter((entry) => entry.status !== "unreadable"),
+        omissions: bundle.omissions,
+        ...(request.mode === "code" ? { changes: changes.join("\n\n") } : {}),
+      }),
+    };
   }
 
   async #export(
@@ -541,6 +566,7 @@ export class ThreadExportService {
     threadId: ThreadExportId,
     withCaptures: boolean,
     hostExportScope: boolean,
+    changes?: string[],
   ): Promise<ThreadExportSource | undefined> {
     const hostCode = hostExportScope ? this.#hostExportCode : undefined;
     const thread =
@@ -556,6 +582,7 @@ export class ThreadExportService {
       windowId,
       decodeCodeThreadId(threadId),
       hostCode,
+      changes,
     );
     const attachments = this.#threadAttachments(threadId, withCaptures);
     const branched =
@@ -601,6 +628,7 @@ export class ThreadExportService {
     windowId: WindowId,
     threadId: CodeThreadId,
     hostCode: ThreadExportHostCodePort | undefined,
+    changes?: string[],
   ): Promise<{
     readonly entries: ReadonlyArray<ThreadExportTranscriptEntry>;
     readonly inProgress: number;
@@ -675,6 +703,46 @@ export class ThreadExportService {
           status: transcriptStatus(turn.status, false),
         });
       }
+    }
+    if (changes !== undefined) {
+      // A capture is evidence of what changed while the turn ran, never
+      // attribution. Never fall back to the checkout's current contents.
+      let bytes = 0;
+      let missing = 0;
+      for (const turn of collected.toReversed()) {
+        const capture = turn.reviewPreview?.capture;
+        if (!capture?.final) {
+          missing++;
+          continue;
+        }
+        if (bytes >= MAX_CHANGE_BYTES) break;
+        const files = capture.changedFiles;
+        if (files.total === 0) continue;
+        const diff = await this.#readEvidenceText(
+          windowId,
+          threadId,
+          turn.operationId,
+          [capture.diff.contentId],
+          decoder,
+          hostCode,
+        );
+        const excerpt = redactHostSecretsInValue(
+          [
+            "Changed during turn " + turn.startedAt,
+            ...files.files.map((file) => file.path),
+            ...(files.truncated ? ["Some filenames omitted."] : []),
+            diff ?? "[Captured diff unavailable]",
+          ].join("\n"),
+        );
+        changes.push(excerpt);
+        bytes += new TextEncoder().encode(excerpt).length;
+      }
+      if (missing)
+        changes.unshift(
+          "Final captures unavailable for " + missing + (missing === 1 ? " turn." : " turns."),
+        );
+      if (!changes.length && collected.length)
+        changes.push("No changes recorded in the available captures.");
     }
     return { entries, inProgress, unreadable, truncated };
   }

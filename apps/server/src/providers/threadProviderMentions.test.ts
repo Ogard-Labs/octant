@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { decodeProviderInstance } from "@octant/contracts";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -15,6 +16,7 @@ import {
   type CodeThread,
   type ProviderMention,
 } from "@octant/contracts";
+import { openCodeProjectModels } from "./openCodeProjectModels";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +69,7 @@ function fixture(
     readonly accountNativeSetup?: boolean;
     readonly nativeProviders?: ReadonlyArray<string>;
     readonly threadChoice?: "on" | "off";
+    readonly excludeProvider?: boolean;
     readonly strict?: boolean;
     readonly canAccessProject?: boolean;
     readonly serverProject?: boolean;
@@ -113,6 +116,9 @@ function fixture(
             id: projectId,
             type: projectType,
             lifecycle: "active",
+            ...(overrides.excludeProvider
+              ? { providerPolicy: { mode: "whitelist", providerInstanceIds: [] } }
+              : {}),
             binding: { canonicalRoot: root },
             bindingHistory: [{ revisionId }],
             ...(overrides.nativeProviders === undefined
@@ -139,6 +145,121 @@ function fixture(
 }
 
 describe("reading a thread's provider mentions for the composer @ menu", () => {
+  it("reads OpenCode 2 providers and excludes disabled and tool-less Project models", async () => {
+    const folder = makeFolder();
+    writeFileSync(
+      join(folder, "opencode.json"),
+      JSON.stringify({
+        providers: {
+          lab: {
+            models: {
+              solver: { name: "Local Solver" },
+              off: { disabled: true },
+              chat: { capabilities: { tools: false } },
+            },
+          },
+        },
+      }),
+    );
+    expect(await openCodeProjectModels(folder)).toMatchObject([
+      { id: "lab/solver", displayName: "Local Solver · Project" },
+    ]);
+  });
+
+  it("checks the destination account when switching an existing thread to a Project model", async () => {
+    const destination = decodeProviderInstanceId("80000000-0000-4000-8000-000000000016");
+    const f = fixture({ checkoutKind: "managed-worktree", worktreePath: makeFolder() });
+    const listProjectModels = vi.fn(() => Effect.succeed([]));
+    const sources = {
+      ...f.sources,
+      readProviderInstance: (id: typeof destination) =>
+        id === destination
+          ? decodeProviderInstance({
+              id,
+              driverKind: "opencode",
+              enabled: true,
+              displayName: "Local",
+              configuration: { kind: "opencode-cli", binaryPath: "/opt/opencode" },
+              version: 1,
+              createdAt: "2026-12-01T00:00:00.000Z",
+              updatedAt: "2026-12-01T00:00:00.000Z",
+              environmentPolicy: "inherit-host",
+            })
+          : f.sources.readProviderInstance(id),
+      resolveDriver: (id: typeof destination) =>
+        id === destination
+          ? ({ kind: "opencode", listProjectModels } as never)
+          : f.sources.resolveDriver(id),
+    };
+    await readThreadProviderMentions(sources, windowId, {
+      kind: "mentions",
+      mode: "code",
+      threadId: String(codeThreadId),
+      modelsFor: destination,
+    });
+    expect(listProjectModels).toHaveBeenCalledWith(
+      expect.objectContaining({ instanceId: destination, strict: false }),
+    );
+    expect(f.listMentions).not.toHaveBeenCalled();
+  });
+
+  it("offers only static project model names in the bound checkout, under its native setup and policy", async () => {
+    const folder = makeFolder();
+    writeFileSync(
+      join(folder, "opencode.jsonc"),
+      `{
+      // Static model identity only. Never resolve settings or expose provider keys.
+      "provider":{"lab":{"options":{"apiKey":"omitted"},"models":{"solver":{"name":"Solver"},"{env:TOKEN}":{}}}},
+    }`,
+    );
+    const request = {
+      kind: "mentions",
+      mode: "code",
+      threadId: String(codeThreadId),
+      modelsFor: instanceId,
+    } as const;
+    const read = async (extra: Parameters<typeof fixture>[0]) => {
+      const f = fixture({ checkoutKind: "managed-worktree", worktreePath: folder, ...extra });
+      return readThreadProviderMentions(
+        {
+          ...f.sources,
+          resolveDriver: () =>
+            ({
+              listProjectModels: ({ projectRoot }: { projectRoot: string }) =>
+                Effect.promise(() => openCodeProjectModels(projectRoot)),
+            }) as never,
+        },
+        windowId,
+        request,
+      );
+    };
+    const result = await read({});
+    expect(result).toMatchObject({
+      status: "ok",
+      models: [
+        {
+          id: "lab/solver",
+          displayName: "Solver · Project",
+          source: "manual",
+          verification: "unverified",
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("omitted");
+    expect(await read({ canAccessProject: false })).toEqual({ status: "unauthorized" });
+    for (const option of [
+      { excludeProvider: true },
+      { strict: true },
+      { executionPolicy: "plan" as const },
+      { threadChoice: "off" as const },
+    ]) {
+      expect(await read(option)).not.toHaveProperty("models.0");
+    }
+    const other = makeFolder();
+    symlinkSync(join(folder, "opencode.jsonc"), join(other, "opencode.json"));
+    expect(await openCodeProjectModels(other)).toEqual([]);
+  });
+
   it("queries the Code thread's checkout folder and returns Project skills when nativeSetup.skills is on", async () => {
     const worktreePath = makeFolder();
     const f = fixture({ checkoutKind: "managed-worktree", worktreePath });

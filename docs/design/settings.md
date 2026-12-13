@@ -44,12 +44,16 @@ workspace at every width.
 Settings is a full-canvas two-column studio: a 232px left navigation rail parted
 by one vertical hairline from a centered 760px reading column without an inset
 outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
-a live preview of sample project rows and conversation text at the current
-interface and reading sizes. A narrow preview keeps the selected row above the
-conversation. **Theme** offers System, Light and Dark in one segmented control.
-**Accent** shows six colours and keeps any other selected swatch visible.
-**More** reveals the full palette. Custom seed swatches retain hex readouts
-and one-click Reset. Quick-access **UI font**, **Code font**, **Font size**
+a live workspace preview at the current interface and reading sizes. It shows
+project rows, conversation text, a request, the composer and an inspector with
+a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
+affect only the sample. Reduced transparency and increased contrast keep it
+opaque. In a narrow preview the selected row sits above the conversation.
+**Theme** offers System, Light and Dark in one segmented control.
+**Accent** shows six swatches and keeps any other selected swatch visible.
+**Theme accent** shows and restores the preset's own colour. **More** reveals
+the full palette. Custom seed swatches retain hex readouts and one-click Reset.
+Quick-access **UI font**, **Code font**, **Font size**
 and macOS **Smooth text** controls under **Fonts** stay in sync with Settings ›
 Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
@@ -115,11 +119,16 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-has a Composer group after Available modes with **Suggest my next message** (on
-by default) and one switch each for Chat, Work, and Code (all on by default;
-greyed while the main switch is off, keeping their choice for when it comes
-back), which control the composer's Tab suggestion ([Thread view](thread-view.md)),
-and **While a turn runs** (Steer or Queue, Steer by default, kept on this
+has a Composer group after Available modes with **Suggest my next message**
+(**In reply** by default, **Prefer provider**, or **Off**) and one switch each
+for Chat, Work, and Code (all on by default, disabled with their choices kept
+while Off). In reply works with every provider. Prefer provider allows a supported provider to
+make an extra request on the same account. It can count toward usage.
+See [prediction sources](native-harness.md#next-message-predictions) for
+eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
+with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
+Up or Down cycles through the available choices. The group also has
+**While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Work or Code message sent during a turn does
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,
@@ -150,7 +159,13 @@ lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes), and its manual add form offers only those kinds. It opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them; Octant Harness
+OpenCode copy, with the Provider catalog under them. For OpenCode, choose
+**OpenCode login** to use a local copy and `opencode auth login`, or
+**External server** to enter a server origin and password. Only local copies
+use Octant's installer and updater. For an external account, manage model
+sign-ins and updates on that server and replace the password through
+`octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
+which Projects can connect. Octant Harness
 opens with Model endpoints, every endpoint Octant calls over an API itself
 (OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
 by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
@@ -391,14 +406,25 @@ itself.
 
 Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
 for built-in presets that softens or sharpens borders, controls, and muted text
-while holding readable text above WCAG contrast floors (disabled when Increased
-contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
-built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
-set whose text cannot stay readable is refused with the failing role named), and
+while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
+cards and opaque composer. Increased contrast disables this slider. Density
+offers Compact, Comfortable or Spacious. A Custom preset per mode starts with
+readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused
+edit shows the failing role, a colour sample and its contrast ratio while
+keeping the last valid palette. Appearance also offers
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
 in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
+
+**Add provider account** keeps its five steps on one line, with a compact
+progress indicator on narrow screens. Only the content scrolls. On Connect
+the account name, instructions and selectable command identify the sign-in.
+Copy takes the entire command, including when the preview is shortened.
+If copying fails, Octant selects the text for manual copying. **Check
+connection** is the primary action until the host reports Ready. **Skip for
+now** leaves the saved account unconfirmed. A failed check keeps the host's
+reason and retry action available.
 
 Chat and Navigator defaults use the same compact model chooser as composers,
 with the current selection in the row and the searchable catalog in a bounded

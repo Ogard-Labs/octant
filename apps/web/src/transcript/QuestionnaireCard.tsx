@@ -49,6 +49,8 @@ export { QuestionnaireSummary, type QuestionnaireAnswerRule };
 export interface QuestionnaireCardProps {
   readonly draftIdentity?: QuestionnaireDraftIdentity | undefined;
   readonly fileTarget?: QuestionFileTarget | undefined;
+  /** A disconnected child still shows the question and lets the person leave it. */
+  readonly disabled?: boolean | undefined;
   readonly prompt: string;
   readonly questionnaire: Questionnaire;
   /**
@@ -171,7 +173,8 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
   ) => draft.setDraft((current) => ({ ...current, answers: update(current.answers) }));
   const setComment = (comment: string) => draft.setDraft((current) => ({ ...current, comment }));
   const [notice, setNotice] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || props.disabled === true;
   const [sent, setSent] = useState<{
     answer: string;
     files: ReadonlyArray<Pick<HarnessQuestionFile, "questionId" | "displayName">>;
@@ -294,7 +297,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       !answers.find((answer) => answer.questionId === entry.questionId)?.customAnswer?.trim(),
   );
   const addFiles = (questionId: string, additions: ReadonlyArray<File>) => {
-    if (target === undefined || submitting.current) return;
+    if (busy || target === undefined || submitting.current) return;
     const staged = stageQuestionFiles(questionId, additions, target, files.length);
     if (typeof staged === "string") {
       setNotice(staged);
@@ -306,9 +309,9 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
 
   const send = async (textOnly = false) => {
     if (!textOnly && blocked !== undefined) return;
-    if (!valid || submitting.current || sent !== undefined) return;
+    if (busy || !valid || submitting.current || sent !== undefined) return;
     submitting.current = true;
-    setBusy(true);
+    setSending(true);
     setNotice(undefined);
     try {
       let attachments: ReadonlyArray<HarnessQuestionFile> = [];
@@ -345,7 +348,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       );
     } finally {
       submitting.current = false;
-      setBusy(false);
+      setSending(false);
     }
   };
 
@@ -408,6 +411,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
     <form
       aria-label="Questionnaire"
       className={`ask-card questionnaire${props.className === undefined ? "" : ` ${props.className}`}`}
+      hidden={place?.hidden}
       data-ask-kind="question"
       data-layout={paged ? "paged" : "all"}
       noValidate
@@ -718,7 +722,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
               tone="proceed"
               type="submit"
             >
-              {busy ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
+              {sending ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
             </AskAnswer>
           ) : (
             <AskAnswer disabled={busy} key="next" onClick={() => goTo(step + 1)} tone="proceed">

@@ -29,20 +29,12 @@
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
 }
 
-/* The one in-page card: a card that sits in the page, not a float, wears
-   the shared card surface, edge and corner (Home's tiles, a notice, the
-   merge confirmation, OctantCard, a frozen thread's move card). No shadow, no
-   coloured rail, no tinted ring and no filled badge: those made each card a
-   different object from the next one (a 2% wash on Home, a 12px corner on a
-   pull request, a tinted icon dot on a notice). A feature sheet lays a card
-   out but never repaints it. The Environment card, which stands over the
-   thread, wears this look too (dock.css), with no float shadow or frost.
-   Floats (menus, popovers, dialogs, tooltips) keep the float recipe below. A card in the page
-   is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
-   2026-12-03), so the card draws no blur of its own. The cards that ask above
-   the composer have this look by their own locked rule, not this one. */
+/* In-page cards have a small opaque lift above the workspace. The
+   inspector shares the workspace itself and decisions have their own step. */
 .octant-card {
-  background: var(--octant-float-glass);
+  --oct-meta: var(--octant-text-secondary);
+  --muted-foreground: var(--octant-text-secondary);
+  background: var(--octant-card-surface);
   border: 0;
   border-radius: var(--oct-radius-lg);
   box-shadow: none;
@@ -52,19 +44,6 @@
 
 html[data-octant-increased-contrast="true"] .octant-card {
   outline-color: var(--octant-border-strong);
-}
-
-/* Reduced transparency and increased contrast take the dense float fill, as
-   the floats below do. */
-html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .octant-card {
-  background: var(--octant-float);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .octant-card {
-    background: var(--octant-float);
-  }
 }
 
 /* Compact chip. */
@@ -250,13 +229,11 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .ask-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ),
@@ -275,13 +252,11 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .ask-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ) {
@@ -305,13 +280,11 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .floating-environment,
     .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast,
-    .ask-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ) {
@@ -335,28 +308,18 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* The cards that ask (an approval, a question, a sign-in, a proposal) in the
-   stack above the composer keep the dense float fill and frost, large
-   corner, strong hairline and quiet grounding shadow. No rail, tint,
-   status colour or banded footer. The prompt's translucency never
-   carries through to the card's reason and meta lines.
-   LOCKED (maintainer decisions, 2026-12-08 and 2026-12-11): it changes
-   only when the maintainer asks for that change, and
-   visualLanguageContract.test.ts holds it. A Canvas form is a page and keeps
-   the card above. It enters as a notice does: a fade and a 4px rise, none
-   under reduced motion. */
+/* LOCKED (maintainer decision, 2026-12-13). Every decision above the
+   composer has one opaque surface and a quiet edge. The writing field's
+   blur stays with the field. Canvas forms keep the page material above. */
 .ask-card:not(.canvas-choice *) {
-  /* Locked with the rest: its meta stays on the reading ink in dark, as it was
-     before the other floats stepped down to the secondary ink. */
+  --oct-surface: var(--octant-decision-surface);
   --octant-float-meta: var(--octant-ask-meta);
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-lg);
-  background: var(--octant-float-glass);
-  backdrop-filter: var(--octant-float-blur);
-  -webkit-backdrop-filter: var(--octant-float-blur);
+  background: var(--octant-decision-surface);
   box-shadow: var(--octant-shadow-card-float);
-  outline: 1px solid var(--oct-hairline-strong);
+  outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
@@ -585,7 +548,7 @@ html[data-octant-increased-contrast="true"]
    they keep the strong edge there: without the frost or the see-through fill,
    the faint outline alone no longer parts them from the page. A card that asks
    takes the strong border under increased contrast, and under reduced
-   transparency keeps its own hairline, on the opaque float fill. */
+   transparency keeps its own hairline on the decision surface. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);
@@ -1409,6 +1372,38 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__disclosure[data-kind="tool"] > summary .turn-activity__name {
   flex: 0 1 auto;
   max-width: 45%;
+}
+
+/* Keep the current action and its argument distinct from completed work. */
+.turn-activity__disclosure:is([data-state="running"], [data-state="started"])
+  > summary
+  :is(.turn-activity__name, .turn-activity__preview) {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.turn-activity__count {
+  flex: none;
+  color: var(--oct-fg);
+}
+
+.turn-activity__files {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.turn-activity__disclosure--toolchain > summary {
+  column-gap: var(--oct-space-2);
+}
+
+.turn-activity__disclosure--toolchain .turn-activity__kinds {
+  flex-wrap: wrap;
+  max-height: max(16px, 1lh);
+  align-content: start;
+  row-gap: var(--oct-space-2);
 }
 
 /* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like

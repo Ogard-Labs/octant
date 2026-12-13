@@ -852,7 +852,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("keeps the same dense float, strong hairline and quiet lift on every card that asks, 24px above the composer", () => {
+  it("keeps each request on one opaque decision surface with a quiet edge, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -869,23 +869,24 @@ describe("the public-block visual language", () => {
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
     // LOCKED (maintainer decisions, 2026-12-08: "I essentially want all cards
     // to look the same. and I don't like that yellow accent", updated
-    // 2026-12-11 for Option A Material Match). The assertions from here to the
+    // 2026-12-13 for the permission redesign). The assertions from here to the
     // answers are that lock. A wider redesign that touches the card does not
     // get to change them: stop and ask the maintainer.
     //
     // The cards keep their material independently of the translucent prompt.
     const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1] ?? "";
     for (const declaration of [
-      "background: var(--octant-float-glass);",
-      "backdrop-filter: var(--octant-float-blur);",
+      "background: var(--octant-decision-surface);",
       "border-radius: var(--oct-radius-lg);",
       "box-shadow: var(--octant-shadow-card-float);",
-      "outline: 1px solid var(--oct-hairline-strong);",
+      "outline: 1px solid var(--oct-hairline);",
       "outline-offset: -1px;",
     ]) {
       expect(panel, `the card: ${declaration}`).toContain(declaration);
     }
     expect(panel).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    expect(panel).not.toMatch(/backdrop-filter|float-glass/);
+    expect(block(cards, ".ask-card[hidden]")).toContain("display: none");
     // No rail, no tint and no colour per kind: every kind is one card.
     expect(cards).not.toContain(".ask-card:not(.canvas-choice *)::before");
     expect(cards).not.toContain("--ask-card-");
@@ -921,6 +922,11 @@ describe("the public-block visual language", () => {
     expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
       "min-width: 72px",
     );
+    // Keep the one-call and denial controls paired on a narrow card.
+    expect(cards).toMatch(
+      /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+    );
+    expect(cards).toMatch(/\[data-ask-answer="quiet"\]\s*\{\s*grid-column: 1 \/ -1/);
     // The call sits in a recessed terminal well with a hairline edge, mono,
     // wrapped, and three lines before Show all.
     const well = block(cards, ".approval-row__well");
@@ -931,15 +937,18 @@ describe("the public-block visual language", () => {
     expect(code).toContain("font-family: var(--oct-font-mono)");
     expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/-webkit-line-clamp:\s*3/);
+    expect(code).toContain("user-select: text");
+    expect(block(cards, ".approval-row__well > .approval-row__well-copy")).toContain(
+      "grid-column: 2",
+    );
     // A card takes the floats' own roles, so an answer with an edge rests clear
     // on it and its lines are the float's.
     const flat = components.replace(/\s+/g, " ");
     expect(flat).toMatch(
       /\.floating-environment, \.ask-card:not\(\.canvas-choice \*\),[^{]*\{ \/\*[^*]*\*\/ --oct-surface: var\(--octant-float\); --octant-outline-rest: transparent;/,
     );
-    // Reduced transparency and increased contrast make it the opaque float,
-    // increased contrast and forced colours give it the strong edge and clear
-    // its elevation shadow.
+    // The decision stays opaque under reduced transparency. Increased
+    // contrast and forced colours give it a strong edge and clear its shadow.
     const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
     expect(runtime).toMatch(
       /html\[data-octant-increased-contrast="true"\]\s*\{\s*--octant-shadow-card-float:\s*none;/,
@@ -947,17 +956,8 @@ describe("the public-block visual language", () => {
     expect(runtime).toMatch(
       /@media \(forced-colors: active\)\s*\{\s*:root\s*\{\s*--octant-shadow-card-float:\s*none;/,
     );
-    const members =
-      "\\.ask-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
-    expect(flat).toMatch(
-      new RegExp(
-        `html\\[data-octant-reduced-transparency="true"\\] :is\\([^)]*${members}, html\\[data-octant-increased-contrast="true"\\] :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
-      ),
-    );
-    expect(flat).toMatch(
-      new RegExp(
-        `@media \\(prefers-reduced-transparency: reduce\\) \\{ :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
-      ),
+    expect(flat).not.toMatch(
+      /\.ask-card:not\(\.canvas-choice \*\)[^{]*\{[^}]*background: var\(--octant-float\)/,
     );
     expect(flat).toMatch(
       /@media \(forced-colors: active\) \{ :is\([^)]*\.ask-card:not\(\.canvas-choice \*\)[^{]*\{ border: 1px solid CanvasText;/,
@@ -2533,7 +2533,7 @@ describe("shared recipes against the global stylesheets", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
     const recipe = /(?:^|\n)\.octant-card \{([^}]*)\}/.exec(components)?.[1] ?? "";
-    expect(recipe).toMatch(/background:\s*var\(--octant-float-glass\);/);
+    expect(recipe).toMatch(/background:\s*var\(--octant-card-surface\);/);
     expect(recipe).toMatch(/outline:\s*1px solid var\(--oct-hairline\);/);
     expect(recipe).toMatch(/outline-offset:\s*-1px;/);
     expect(recipe).toMatch(/border:\s*0;/);

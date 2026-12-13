@@ -136,9 +136,7 @@ describe("ThreadUsagePanel", () => {
         subjectType="chat-thread"
       />,
     );
-    await waitFor(() =>
-      expect(document.querySelector(".environment-group__summary")).toHaveTextContent("tokens"),
-    );
+    expect(await screen.findByRole("button", { name: /^Thread usage .* tokens$/ })).toBeVisible();
     unmount();
 
     const partial = vi.fn().mockResolvedValue(dashboard(4, 1));
@@ -152,6 +150,20 @@ describe("ThreadUsagePanel", () => {
     await waitFor(() => expect(partial).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText(/Loading thread usage/)).toBeNull());
     expect(document.querySelector(".environment-group__summary")).toBeNull();
+  });
+
+  it("does not present a capped ledger scan as the thread total", async () => {
+    const load = vi.fn().mockResolvedValue({ ...dashboard(5000, 0), scanTruncated: true });
+    renderElement(
+      <ThreadUsagePanel
+        client={{ load } as UsageDashboardClient}
+        subjectId="thread-1"
+        subjectType="chat-thread"
+      />,
+    );
+    const button = await screen.findByRole("button", { name: "Thread usage Incomplete" });
+    await userEvent.click(button);
+    expect(screen.getByText(/Only part of this thread/)).toBeVisible();
   });
 
   it("hands the same filter to the full dashboard", async () => {
@@ -316,7 +328,7 @@ describe("ThreadUsagePanel", () => {
       />
     );
     const { rerender } = renderElement(element("73000000-0000-4000-8000-000000000001"));
-    await userEvent.click(screen.getByRole("button", { name: /^Usage/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Thread usage/ }));
     await userEvent.click(await screen.findByRole("button", { name: /^Spend ceiling/ }));
     await userEvent.type(await screen.findByLabelText("Token spend ceiling"), "123");
     rerender(element("73000000-0000-4000-8000-000000000002"));
@@ -592,5 +604,5 @@ async function openSpendCeiling(): Promise<void> {
 /** Usage is a closed Environment row until the reader opens it. */
 async function renderOpen(element: ReactElement): Promise<void> {
   renderElement(element);
-  await userEvent.click(screen.getByRole("button", { name: /^Usage/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Thread usage/ }));
 }

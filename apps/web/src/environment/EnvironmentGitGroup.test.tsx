@@ -71,25 +71,11 @@ describe("EnvironmentGitGroup", () => {
     expect(changes).not.toHaveAttribute("aria-current");
   });
 
-  it("says what the checkout holds and names a worktree that lives somewhere else", () => {
+  it("reports changes without repeating the worktree path from the checkout details", () => {
     renderGroup();
-
     expect(screen.getByText("Uncommitted changes")).toBeVisible();
-    const worktree = screen.getByTitle(readyObservation.worktreeRoot);
-    // The worktree is a row that says so, with where it lives as its detail.
-    expect(worktree).toHaveTextContent(
-      "Worktree…/.agent-worktrees/issue-52-reference-faithful-shell",
-    );
-    // The header names the repository; the card does not repeat it.
-    expect(screen.queryByText("Octant")).not.toBeInTheDocument();
-  });
-
-  it("does not mention a worktree when the thread works in the checkout itself", () => {
-    renderGroup({
-      observation: { ...readyObservation, worktreeRoot: readyObservation.repositoryRoot },
-    });
-
-    expect(screen.queryByText("Worktree")).not.toBeInTheDocument();
+    expect(screen.queryByTitle(readyObservation.worktreeRoot)).toBeNull();
+    expect(screen.queryByText("Worktree")).toBeNull();
   });
 
   it.each([

@@ -141,7 +141,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
             <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Cancel
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              tone="proceed"
+            >
               {pending.secretInput !== undefined
                 ? "Fill secret"
                 : pending.pageTool !== undefined
@@ -195,10 +200,20 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
             <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
               Deny
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void decide("approved", "site")} tone="quiet">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved", "site")}
+              tone="quiet"
+            >
               Always allow
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              tone="proceed"
+            >
               {pending.download === undefined ? "Upload once" : "Save once"}
             </AskAnswer>
           </>
@@ -223,12 +238,18 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
             Deny
           </AskAnswer>
           {pending.script === undefined ? (
-            <AskAnswer disabled={busy} onClick={() => void decide("approved", "site")} tone="quiet">
+            <AskAnswer
+              grantsAccess
+              disabled={busy}
+              onClick={() => void decide("approved", "site")}
+              tone="quiet"
+            >
               Always allow
             </AskAnswer>
           ) : null}
           {pending.script === undefined && pending.profile !== undefined ? (
             <AskAnswer
+              grantsAccess
               disabled={busy}
               onClick={() => void decide("approved", "profile")}
               tone="quiet"
@@ -236,7 +257,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
               Allow all sites in this profile
             </AskAnswer>
           ) : null}
-          <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+          <AskAnswer
+            grantsAccess
+            disabled={busy}
+            onClick={() => void decide("approved")}
+            tone="proceed"
+          >
             Approve once
           </AskAnswer>
         </>

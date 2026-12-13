@@ -131,18 +131,40 @@ Section "Uninstall"
     Quit
   ${EndIf}
 
+  ; Updates keep both shell entries. On removal, the shell may still have
+  ; the shortcut open. Resolve that before deleting any installed files so
+  ; the person can retry from Apps if the shortcut stays busy.
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/update" $R1
+  ${If} ${Errors}
+    StrCpy $R1 "remove"
+    StrCpy $1 20
+    ${DoWhile} ${FileExists} "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+      ClearErrors
+      Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+      ${IfNot} ${Errors}
+        ${Break}
+      ${EndIf}
+      ${If} $1 == 0
+        IfSilent +2
+          MessageBox MB_ICONSTOP "Could not remove the ${PRODUCT_NAME} Start menu shortcut. Close anything using it and try again."
+        SetErrorLevel 3
+        Quit
+      ${EndIf}
+      Sleep 500
+      IntOp $1 $1 - 1
+    ${Loop}
+  ${Else}
+    StrCpy $R1 "update"
+  ${EndIf}
+
   ; Exactly the files this version installed, then each of its folders if it
   ; is empty. Nothing the app or the person wrote elsewhere is touched: data
   ; lives under $LOCALAPPDATA\${PRODUCT_NAME} and $APPDATA, never here.
   !include "${UNINSTALL_FILES}"
 
-  ; An update keeps what the person sees (the Start menu entry they may have
-  ; pinned, the Apps list entry); the new version writes them again.
-  ${GetParameters} $R0
-  ClearErrors
-  ${GetOptions} $R0 "/update" $R1
-  ${If} ${Errors}
-    Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+  ${If} $R1 == "remove"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
     ; Registrations the app wrote for itself, removed only while they still
     ; name this copy's program.

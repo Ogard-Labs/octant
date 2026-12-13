@@ -1,3 +1,4 @@
+import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import {
@@ -979,6 +980,10 @@ export interface ChatServiceOptions {
      */
     readonly acceptTurn?: (scope: NativeHarnessTurnScope) => TurnAcceptance;
     readonly turnStarted: (scope: NativeHarnessTurnScope) => void;
+    readonly predictionFor?: (
+      scope: NativeHarnessTurnScope,
+      signal: AbortSignal,
+    ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
     /** The host's keyed prompt digest; absent when the host has no key. */
@@ -987,6 +992,7 @@ export interface ChatServiceOptions {
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
         readonly text: string;
+        readonly nativeNextMessages?: readonly string[] | undefined;
         readonly toolCalls: number;
         readonly turn?: TurnEndSummary;
         readonly contextSubject?: ContextSubjectRef;
@@ -2060,7 +2066,9 @@ export class ChatService {
     attempt: ChatAttempt,
     question: NonNullable<ChatAttempt["pendingQuestion"]>,
   ): boolean {
-    if (question.secret === true) return false;
+    // A permission decision belongs to its original live callback. Never
+    // turn an answer into a new conversational message after a restart.
+    if (question.secret === true || question.questionnaire?.personOnly === true) return false;
     if (thread.lifecycle !== "active") return false;
     if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId))
       return false;
@@ -5739,7 +5747,10 @@ export class ChatService {
       });
     // A secret is the person's own to give: only a window on this host or a
     // device they paired answers one, never an agent acting for them.
-    if (command.secretAnswer !== undefined && initiator !== "user")
+    if (
+      command.secretAnswer !== undefined &&
+      (initiator !== "user" || context?.fromOutsideAgent === true)
+    )
       throw new ChatServiceError({
         category: "unauthorized",
         message: "Only you, from a window or a device you paired, can answer a secret question.",
@@ -5773,6 +5784,14 @@ export class ChatService {
           message: "Chat attempt has no open question by that identity.",
         });
       }
+      if (
+        question.questionnaire?.personOnly === true &&
+        (initiator !== "user" || context?.fromOutsideAgent === true)
+      )
+        throw new ChatServiceError({
+          category: "unauthorized",
+          message: "Only you can answer this permission request.",
+        });
       // An outside agent's grant checked the thread's providers before the
       // request reached here; the answer goes to the attempt's own provider,
       // which a pool or fallback chose, so that is read too.
@@ -8658,6 +8677,13 @@ export class ChatService {
         ...(input.thread.projectId === undefined ? {} : { projectId: input.thread.projectId }),
       };
       this.#nativeHarness?.turnStarted(harnessScope);
+      const prediction =
+        input.mode !== "resume" &&
+        input.turn.delivery === undefined &&
+        input.windowId !== undefined &&
+        !isRoutineHostScope(input.windowId)
+          ? this.#nativeHarness?.predictionFor?.(harnessScope, controller.signal)
+          : undefined;
       const toolEffects = this.#nativeHarness?.toolEffects?.({
         threadId: String(input.thread.id),
         turnId: String(input.attempt.id),
@@ -8678,6 +8704,7 @@ export class ChatService {
         await Effect.runPromise(
           Effect.scoped(
             this.#turnRunner.run({
+              prediction,
               thread: input.thread,
               attempt: input.attempt,
               prompt: input.prompt,

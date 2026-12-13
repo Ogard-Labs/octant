@@ -10,7 +10,11 @@ import {
   type RefObject,
 } from "react";
 import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
+  Copy,
   KeyRound,
   MessageSquare,
   Shield,
@@ -18,13 +22,13 @@ import {
   type IconComponent,
 } from "../icons";
 import { cn } from "../shadcn/utils";
-import { OctantButton } from "./OctantButton";
+import { OctantButton, OctantIconButton } from "./OctantButton";
 import "../../styles/ask-cards.css";
 
 export { AskAnswer } from "./AskAnswer";
 
 /**
- * What a card asks for, named in its head in the waiting colour. The head
+ * What a card asks for, named in its head in the quiet ink. The head
  * says the kind before the card says the question, so a person who sees only
  * the stack's tops knows what each one waits on: the same words the sidebar's
  * row ends in ("Permission", "Input") and the ones only a card has room for.
@@ -47,8 +51,7 @@ export interface OctantApprovalCardProps {
   /** The question, in the strong ink: what the person is asked to decide. */
   readonly summary: ReactNode;
   /**
-   * Why it is asked, in the quiet ink: at the question's end when it is short,
-   * on its own line under the question when it is not.
+   * Why it is asked, on its own line under the question in the quiet ink.
    */
   readonly detail?: ReactNode;
   /** What the card asks for; a permission when absent. */
@@ -80,8 +83,8 @@ export interface OctantApprovalCardProps {
 /**
  * The one card every ask is drawn on: a head that names the kind of ask (and
  * "1 of N" when several wait), the question, what it is about, and a foot with
- * where it applies at its start and the answers at its end. Above the composer
- * it is drawn as the composer's box is; it never takes focus when it appears.
+ * where it applies at its start and the answers at its end. A new request
+ * never takes focus away from the composer.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
   const root = useRef<HTMLElement>(null);
@@ -92,15 +95,16 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
       aria-label={props.label}
       className={cn("ask-card approval-card", props.className)}
       data-ask-kind={props.kind ?? "permission"}
+      hidden={place?.hidden}
       ref={root}
       role="group"
     >
       <AskCardHead kind={props.kind ?? "permission"} place={place} />
+      <AskCardQuestion
+        question={props.summary}
+        {...(props.detail === undefined ? {} : { reason: props.detail })}
+      />
       <div className="ask-card__body">
-        <AskCardQuestion
-          question={props.summary}
-          {...(props.detail === undefined ? {} : { reason: props.detail })}
-        />
         {props.context}
         {props.children}
       </div>
@@ -118,7 +122,7 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
 }
 
 /**
- * The card's head: the kind of ask with its glyph in the waiting colour, and
+ * The card's head: the kind of ask with its glyph in the quiet ink, and
  * this card's place in the stack at the trailing edge when more than one
  * waits. A card whose root is its own form or section (a question set) draws
  * the same head through this part, with the place `useAskPlace` reads for its
@@ -128,8 +132,14 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
   const kind = ASK_KIND[props.kind];
   const Icon = kind.icon;
   const place = props.place;
+  const head = useRef<HTMLDivElement>(null);
+  // Only an explicit step moves focus. Landing on an answer could let a
+  // repeated Enter grant the next request.
+  useLayoutEffect(() => {
+    if (place?.focus) head.current?.focus();
+  }, [place?.focus]);
   return (
-    <div className="ask-card__head">
+    <div className="ask-card__head" ref={head} tabIndex={-1}>
       <span className="ask-card__badge">
         <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
         <span className="ask-card__kind">{kind.label}</span>
@@ -139,8 +149,26 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
         // the words a question set uses for its own progress; it is spoken as
         // a count of what waits, in the words the phone's stack uses.
         <span className="ask-card__place">
-          <span aria-hidden="true">{`${String(place.index)} of ${String(place.total)}`}</span>
-          <span className="visually-hidden">{`, ${String(place.index)} of ${String(place.total)} waiting on you`}</span>
+          <OctantIconButton
+            disabled={place.index === 1}
+            label="Previous request"
+            onClick={() => place.show(place.index - 1)}
+            size="icon-sm"
+            type="button"
+          >
+            <ChevronLeft aria-hidden="true" size={16} />
+          </OctantIconButton>
+          <span aria-hidden="true">{`${place.index} of ${place.total}`}</span>
+          <span className="visually-hidden">{`${place.index} of ${place.total} waiting on you`}</span>
+          <OctantIconButton
+            disabled={place.index === place.total}
+            label="Next request"
+            onClick={() => place.show(place.index + 1)}
+            size="icon-sm"
+            type="button"
+          >
+            <ChevronRight aria-hidden="true" size={16} />
+          </OctantIconButton>
         </span>
       )}
     </div>
@@ -237,16 +265,15 @@ export function AskWell(props: {
     >
       <code ref={code}>{props.text}</code>
       {props.copyable === true ? (
-        <OctantButton
-          aria-label={`Copy ${props.label.toLowerCase()}`}
+        <OctantIconButton
+          label={copied ? "Copied" : `Copy ${props.label.toLowerCase()}`}
           className="approval-row__well-copy"
           onClick={() => void copyFullText()}
-          size="xs"
+          size="icon-sm"
           type="button"
-          variant="ghost"
         >
-          {copied ? "Copied" : "Copy"}
-        </OctantButton>
+          {copied ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}
+        </OctantIconButton>
       ) : null}
       {cut || open ? (
         <OctantButton
@@ -273,7 +300,7 @@ export function AskWell(props: {
 interface AskStackStore {
   readonly register: (element: HTMLElement) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
-  readonly place: (element: HTMLElement) => string;
+  readonly place: (element: HTMLElement) => AskPlace;
   readonly reorder: () => void;
 }
 
@@ -282,20 +309,43 @@ const AskStackContext = createContext<AskStackStore | undefined>(undefined);
 function createAskStackStore(): AskStackStore {
   const elements = new Set<HTMLElement>();
   const listeners = new Set<() => void>();
-  let places = new Map<HTMLElement, string>();
+  let places = new Map<HTMLElement, AskPlace>();
+  let ordered: ReadonlyArray<HTMLElement> = [];
+  let selected: HTMLElement | undefined;
+  const show = (index: number) => {
+    const element = ordered[index - 1];
+    if (element !== undefined && element !== selected) publish(element, true);
+  };
+  function publish(active: HTMLElement | undefined, focus = false) {
+    selected = active;
+    places = new Map(
+      ordered.map((element, index) => [
+        element,
+        {
+          index: index + 1,
+          total: ordered.length,
+          hidden: element !== active,
+          focus: focus && element === active,
+          show,
+        },
+      ]),
+    );
+    for (const listener of listeners) listener();
+  }
   const reorder = () => {
-    const ordered = Array.from(elements).sort((a, b) =>
+    const next = Array.from(elements).sort((a, b) =>
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
     );
-    const next = new Map<HTMLElement, string>();
-    ordered.forEach((element, index) => {
-      next.set(element, `${String(index + 1)}/${String(ordered.length)}`);
-    });
-    const changed =
-      next.size !== places.size ||
-      Array.from(next).some(([element, place]) => places.get(element) !== place);
-    places = next;
-    if (changed) for (const listener of listeners) listener();
+    if (next.length === ordered.length && next.every((item, i) => item === ordered[i])) return;
+    // A late arrival must not replace the request being read. When that
+    // request settles, show its successor or the previous one at the end.
+    const index = selected === undefined ? 0 : ordered.indexOf(selected);
+    ordered = next;
+    publish(
+      selected !== undefined && elements.has(selected)
+        ? selected
+        : next[Math.min(index, next.length - 1)],
+    );
   };
   return {
     register(element) {
@@ -312,7 +362,7 @@ function createAskStackStore(): AskStackStore {
         listeners.delete(listener);
       };
     },
-    place: (element) => places.get(element) ?? "",
+    place: (element) => places.get(element),
     reorder,
   };
 }
@@ -320,7 +370,15 @@ function createAskStackStore(): AskStackStore {
 const NO_STACK = () => () => undefined;
 
 /** A card's place in its stack, "2 of 3"; undefined outside a stack. */
-export type AskPlace = { readonly index: number; readonly total: number } | undefined;
+export type AskPlace =
+  | {
+      readonly index: number;
+      readonly total: number;
+      readonly hidden: boolean;
+      readonly focus: boolean;
+      readonly show: (index: number) => void;
+    }
+  | undefined;
 
 /**
  * Registers a card's root with the stack it stands in and reads its place.
@@ -334,15 +392,11 @@ export function useAskPlace(root: RefObject<HTMLElement | null>): AskPlace {
     if (stack === undefined || element === null) return;
     return stack.register(element);
   }, [stack, root]);
-  const place = useSyncExternalStore(
+  return useSyncExternalStore(
     stack?.subscribe ?? NO_STACK,
-    () => (stack === undefined || root.current === null ? "" : stack.place(root.current)),
-    () => "",
+    () => (root.current === null ? undefined : stack?.place(root.current)),
+    () => undefined,
   );
-  const [index, total] = place.split("/").map(Number);
-  return index === undefined || total === undefined || Number.isNaN(total)
-    ? undefined
-    : { index, total };
 }
 
 /**

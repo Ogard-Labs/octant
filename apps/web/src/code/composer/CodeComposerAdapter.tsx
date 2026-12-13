@@ -230,8 +230,7 @@ export interface CodeComposerAdapterProps {
   readonly subfolderValid?: boolean;
   /** The Project's remembered workspace and how to change it; absent where it cannot be recorded. */
   readonly rememberedWorkspace?: CodeWhereControlProps["remembered"];
-  readonly projectSetup?: ReactNode;
-  readonly folderSetupPrimary?: boolean;
+  readonly setupHint?: string;
   /**
    * Optional GitHub repository selection slot rendered on the context tray.
    * Host, Octant Project, and GitHub repository stay distinct visible selections.
@@ -720,7 +719,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     keptCheckout?.fanOutModels ?? [],
   );
   // A notice about the Project no longer applies once another is chosen.
-  useEffect(() => setSendNotice(undefined), [props.projectId]);
+  useEffect(() => setSendNotice(undefined), [props.projectId, props.setupHint]);
   // Whether the chosen model is one the server runs. Neither this nor the
   // menu grants anything: the host admits the turn itself.
   const serverRefusal = isServer
@@ -1139,7 +1138,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       // one is chosen. Send stays live and says so: a Send greyed out for this
       // alone left people guessing why nothing happened.
       if (props.projectId === undefined) {
-        setSendNotice("Choose a Project first. A Code thread works in a folder.");
+        setSendNotice(
+          props.setupHint ?? "Choose a Project first. A Code thread works in a folder.",
+        );
         return;
       }
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
@@ -1553,7 +1554,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         <div className="welcome__heading">
           {props.heading ?? (
             <WelcomeHeading
-              {...(props.projectId !== undefined && props.projectName !== undefined
+              {...(props.folderControl === undefined &&
+              props.projectId !== undefined &&
+              props.projectName !== undefined
                 ? { projectName: props.projectName }
                 : {})}
             />
@@ -1846,8 +1849,12 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   <span className="code-composer-adapter__context-picker">
                     <ComposerModelPicker
                       ariaLabel="Provider and model"
-                      setupVariant={props.folderSetupPrimary ? "secondary" : "default"}
                       groups={providerGroups}
+                      draftScope={{
+                        mode: "code",
+                        projectId: isServer ? undefined : props.projectId,
+                        executionPolicy,
+                      }}
                       disabled={props.creating === true || submitting}
                       modelOptionValues={modelOptionValues}
                       onModelOptionChange={(id, value) => {
@@ -1936,7 +1943,11 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             <WorktreeLaunchProgress key={worktreeLaunch.threadId} launch={worktreeLaunch} />
           </Suspense>
         )}
-        {props.projectSetup}
+        {props.setupHint === undefined || sendNotice !== undefined ? null : (
+          <p className="code-home__project-setup" role="status">
+            {props.setupHint}
+          </p>
+        )}
 
         {/* Settings for what the composer starts (a new coordinator's) belong
             to the box itself, so they come before the suggestions. */}

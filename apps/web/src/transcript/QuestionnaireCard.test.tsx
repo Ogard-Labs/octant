@@ -190,6 +190,45 @@ describe("inline questionnaires", () => {
     expect(screen.queryByText("steps.txt")).not.toBeInTheDocument();
   });
 
+  it("keeps a disconnected answer and its files unchanged until the card reconnects", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn(async () => true);
+    const card = (disabled: boolean) =>
+      wrap(
+        <QuestionnaireCard
+          draftIdentity={draftIdentity}
+          disabled={disabled}
+          fileTarget={{ threadId: "thread", kinds: ["text"] }}
+          prompt="Choices"
+          questionnaire={{ questions: [openQuestion] }}
+          onAnswer={submit}
+        />,
+      );
+    const { rerender } = render(card(false));
+    await user.type(await openOther(user, screen.getByRole("form")), "Use the instructions");
+    await user.upload(
+      screen.getByLabelText("Files for After exporting?"),
+      new File(["save"], "steps.txt", { type: "text/plain" }),
+    );
+    rerender(card(true));
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send text only" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove steps.txt" })).toBeDisabled();
+    fireEvent.drop(screen.getByRole("group", { name: /After exporting/ }), {
+      dataTransfer: { files: [new File(["no"], "extra.txt", { type: "text/plain" })] },
+    });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(submit).not.toHaveBeenCalled();
+    rerender(card(false));
+    expect(screen.queryByText("extra.txt")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
+        expect.objectContaining({ displayName: "steps.txt", questionId: "open" }),
+      ]),
+    );
+  });
+
   it("leaves the answer alone when a disabled option's number is pressed", async () => {
     const user = userEvent.setup();
     render(

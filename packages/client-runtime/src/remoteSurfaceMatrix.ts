@@ -236,7 +236,7 @@ const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
     id: "provider-setup",
     label: "Provider setup",
     description:
-      "Add, change, and remove providers, install a missing Claude Code or Codex, and start a provider sign-in.",
+      "Add, change, and remove providers, install Claude Code, Codex or Google Antigravity, and start a provider sign-in.",
     availability: "local-host-only",
     catalogAction: "provider.oauth.begin",
   },

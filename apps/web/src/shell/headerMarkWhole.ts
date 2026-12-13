@@ -34,6 +34,12 @@ export function holdHandleMarksWhole(grip: HTMLElement | null): (() => void) | u
         updates.push([part, cut]);
       }
     }
+    // Only a clipped breadcrumb needs a tab stop for its full name.
+    const title = grip.querySelector<HTMLElement>(".workspace-pane__title");
+    if (title !== null) {
+      if (title.scrollWidth > title.clientWidth) title.tabIndex = 0;
+      else title.removeAttribute("tabindex");
+    }
     for (const [part, cut] of updates) {
       part.toggleAttribute("data-handle-cut", cut);
     }

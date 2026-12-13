@@ -318,6 +318,8 @@ export interface RemoteProductClients {
    * as the host's person at Full access, and refused by the host otherwise.
    */
   readonly replicaMembership?: ReplicaMembershipClient;
+  /** Only a writable Full session may prepare a thread snapshot. */
+  readonly shareSnapshot?: ThreadExportClient["shareSnapshot"];
   /**
    * Bounded, redacted structured tool-call records for Chat and Work turns;
    * offered only when this browser acts as the host's person at Full access.
@@ -597,6 +599,7 @@ export function createRemoteProductClients(
     replyDetail: createReplyDetailClient(port),
     syncStatus: createReplicaSyncStatusClient(port),
     replicaMembership: createReplicaMembershipClient(port),
+    shareSnapshot: threadExport.shareSnapshot,
     toolCallRecords: { readToolCallRecords: threadExport.readToolCallRecords },
     canvasImportHtml: (request) =>
       canvas.importHtml?.(request) ?? Promise.reject(new Error("Import is unavailable.")),

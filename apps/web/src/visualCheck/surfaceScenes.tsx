@@ -537,7 +537,7 @@ function MessageQueueScene() {
           />
         }
         notices={[]}
-        queue={<ThreadMessageQueue queue={HELD_QUEUE} />}
+        queue={<ThreadMessageQueue interrupted queue={HELD_QUEUE} />}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
@@ -1627,9 +1627,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "pull-requests-signed-out-host",
     render: () => <SignedOutHostPullRequestsScene />,
-    // The foot note is drawn once the stale view has loaded; a stale list
-    // draws no empty line of its own, so it cannot be waited on.
-    settled: drawn(".pr-page__soft-note"),
+    settled: drawn(".pr-page__sign-in button"),
   },
   {
     id: "browser-pane",
