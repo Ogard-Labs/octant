@@ -16,7 +16,7 @@ describe("the settings Navigator may manage", () => {
     expect(isNavigatorManagedSetting("threadSettleRules")).toBe(true);
     const shown = navigatorManagedSettings(defaultShellSettings());
     expect(shown.putAwayThreadsWhenDone).toBe(true);
-    expect(shown.threadSettleRules).toBeNull();
+    expect(shown.threadSettleRules).toEqual({ afterInactiveDays: 7 });
   });
 
   it("leaves out the removed Thread filter setting, which nothing reads, while its stored field stays", () => {

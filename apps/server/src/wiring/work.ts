@@ -194,6 +194,7 @@ import {
   browserTransferLimits,
   chosenAutoReviewer,
   defaultShellSettings,
+  effectiveThreadSettleRules,
   enabledModes,
   isAgentRunActiveStatus,
   projectExtraFolderRoots,
@@ -768,8 +769,9 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).markedDone,
       unfinishedWork: threadUnfinishedWork,
       openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
       ...(deps.threadsWaitingSince === undefined
@@ -4147,8 +4149,9 @@ export function wireWork(deps: WorkDependencies) {
         );
       },
       enabled: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).finishedReport,
       settle: async (threadId) => {
         const id = decodeWorkThreadId(threadId);
         const thread = workThreadProjection.read(id);

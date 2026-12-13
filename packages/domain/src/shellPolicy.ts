@@ -88,6 +88,7 @@ import type { ChatThreadId, CodeEnvironmentObservation } from "@octant/contracts
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
+import { DEFAULT_SETTLE_AFTER_INACTIVE_DAYS } from "./threadCompletionPolicy";
 
 export const MAX_LAYOUT_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 8;
@@ -236,6 +237,7 @@ export function defaultShellSettings(): ShellSettings {
     marketplaceFetchesEnabled: true,
     completedThreadArchiveAfterDays: DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS,
     putAwayThreadsWhenDone: true,
+    threadSettleRules: { afterInactiveDays: DEFAULT_SETTLE_AFTER_INACTIVE_DAYS },
     autoCompactOctantWindowPercent: DEFAULT_AUTO_COMPACT_OCTANT_WINDOW_PERCENT,
     autoCompactRuntimeWindowPercent: null,
     autoCompactIdleMinutes: null,

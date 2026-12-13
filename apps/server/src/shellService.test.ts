@@ -1835,6 +1835,7 @@ describe("ShellService", () => {
       lastContextSurface: "project-memory",
       sidebarMaterial: "opaque",
       modeSwitcherPresentation: "dropdown",
+      threadSettleRules: {},
     });
     const command = decodeShellCommand({
       kind: "replace-settings",
@@ -1866,6 +1867,38 @@ describe("ShellService", () => {
     ).toThrowError(
       expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
     );
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the stored settle rules when a client that does not know them saves its settings", () => {
+    const stored = decodeShellSettings({
+      ...defaultShellSettings(),
+      threadSettleRules: { whenPullRequestMerges: false, afterInactiveDays: 14 },
+    });
+    const { persistence, append } = persistenceStub({
+      workspace: {
+        workspace: { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const },
+        aggregateVersion: 0 as never,
+      },
+      settings: { settings: stored, aggregateVersion: 3 as never },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    service.bootstrap(ids.window);
+    const { threadSettleRules: _unknown, ...fromStaleClient } = stored;
+    const command = decodeShellCommand({
+      kind: "replace-settings",
+      windowId: ids.window,
+      expectedVersion: 3,
+      settings: { ...fromStaleClient, sidebarWidth: 300 },
+    });
+
+    expect(service.execute(command)).toMatchObject({
+      kind: "settings-replaced",
+      settings: {
+        sidebarWidth: 300,
+        threadSettleRules: { whenPullRequestMerges: false, afterInactiveDays: 14 },
+      },
+    });
     expect(append).toHaveBeenCalledTimes(1);
   });
 

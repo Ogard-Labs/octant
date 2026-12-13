@@ -166,6 +166,14 @@ interface ActingCaller {
   readonly fromComputer?: string;
 }
 
+/**
+ * Never guards against the host's own rules, not against a deliberate organize
+ * action, so the settle goes through and the agent is told whose choice it
+ * overrode. A refusal would be a new one with Strict off that protects no hard line.
+ */
+const NEVER_SETTLE_NOTE =
+  "This thread is set to never settle automatically. Your settle went through because settling it was an explicit action; the person can lift that choice.";
+
 function ok(result: unknown): ThreadLifecycleToolOutcome {
   return { result, isError: false };
 }
@@ -660,7 +668,7 @@ export function createWorkThreadLifecyclePort(
           : input.action === "unsnooze"
             ? { kind: "wake-work-thread", ...fields }
             : input.action === "settle"
-              ? { kind: "complete-work-thread", ...fields }
+              ? { kind: "complete-work-thread", ...fields, settledBy: "agent" }
               : input.action === "unsettle"
                 ? { kind: "reopen-work-thread", ...fields }
                 : {
@@ -670,7 +678,14 @@ export function createWorkThreadLifecyclePort(
                   };
       const refused = await runCommand(input.windowId, command, "organize-failed");
       if (refused !== undefined) return refused;
-      return ok({ status: "organized", action: input.action, reference: referenceOf(target) });
+      return ok({
+        status: "organized",
+        action: input.action,
+        reference: referenceOf(target),
+        ...(input.action === "settle" && target.autoSettle === "never"
+          ? { note: NEVER_SETTLE_NOTE }
+          : {}),
+      });
     },
 
     update: async (input, signal) => {

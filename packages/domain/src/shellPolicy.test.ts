@@ -225,6 +225,9 @@ describe("shell settings policy", () => {
       // A completed thread rests a week before the host archives it.
       completedThreadArchiveAfterDays: 7,
       putAwayThreadsWhenDone: true,
+      // A new store settles a thread after a week without activity; a store
+      // saved before the rule has no such field and never does.
+      threadSettleRules: { afterInactiveDays: 7 },
       autoCompactOctantWindowPercent: 85,
       autoCompactRuntimeWindowPercent: null,
       autoCompactIdleMinutes: null,

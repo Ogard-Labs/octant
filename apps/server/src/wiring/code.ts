@@ -73,6 +73,7 @@ import {
 } from "@octant/contracts";
 import {
   defaultShellSettings,
+  effectiveThreadSettleRules,
   folderContainsPath,
   projectExtraFolderRoots,
   resolveStrict,
@@ -99,6 +100,8 @@ import {
   CodeService,
 } from "../code/codeService";
 import type { CompletedThreadArchiveInput } from "../completedThreadArchiveSweep";
+import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
+import { readCodeThreadActivityTimes } from "../inactiveThreadActivity";
 import {
   pullRequestIdentitiesFromHistory,
   touchedIssuesFromHistory,
@@ -1588,8 +1591,9 @@ export function wireCode(deps: CodeDependencies) {
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>
-            (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-              .putAwayThreadsWhenDone,
+            effectiveThreadSettleRules(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).markedDone,
           gitHistory: new GitHistoryPort(),
           lineAttribution: {
             history: (threadId, checkoutId) =>
@@ -1892,7 +1896,18 @@ export function wireCode(deps: CodeDependencies) {
                 codeService.archiveCompletedThread(decodeCodeThreadId(threadId), input),
             }
           : undefined;
-      return { codeCompletedThreadSource, codeService };
+      // What the Code service lends the host's quiet-thread timer.
+      const codeInactiveThreadSource =
+        codeService instanceof CodeService
+          ? {
+              mode: "code" as const,
+              threads: () => persistence.readCodeThreads(),
+              lastActivity: () => readCodeThreadActivityTimes(persistence.connection),
+              settle: (threadId: string, input: InactiveSettleInput) =>
+                codeService.settleInactiveThread(decodeCodeThreadId(threadId), input),
+            }
+          : undefined;
+      return { codeCompletedThreadSource, codeInactiveThreadSource, codeService };
     };
     const projectPullRequestPorts = createProjectPullRequestPorts(options.ghExecutable);
     // Host-wide on purpose: the snapshot cache is shared across windows, so

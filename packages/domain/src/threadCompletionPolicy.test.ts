@@ -17,6 +17,8 @@ import {
   effectiveThreadSettleRules,
   settledCauseText,
   inactiveSettleDue,
+  effectiveInactiveSettleDays,
+  DEFAULT_SETTLE_AFTER_INACTIVE_DAYS,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -401,5 +403,34 @@ describe("inactiveSettleDue", () => {
     expect(inactiveSettleDue({ ...quiet, now: "2026-09-08T10:00:00.000Z" })).toBe(true);
     expect(inactiveSettleDue({ ...quiet, lastActivityAt: undefined })).toBe(false);
     expect(inactiveSettleDue({ ...quiet, lastActivityAt: "not a time" })).toBe(false);
+  });
+});
+
+describe("effectiveInactiveSettleDays", () => {
+  const stored = { putAwayThreadsWhenDone: true };
+
+  it("settles nothing for being quiet in a store saved before the rule, and follows a stored choice", () => {
+    expect(effectiveInactiveSettleDays(stored, true)).toBeNull();
+    expect(
+      effectiveInactiveSettleDays(
+        { ...stored, threadSettleRules: { afterInactiveDays: 14 } },
+        true,
+      ),
+    ).toBe(14);
+  });
+
+  it("gives a new store the default week, and a store that already holds threads without saved settings none", () => {
+    expect(DEFAULT_SETTLE_AFTER_INACTIVE_DAYS).toBe(7);
+    expect(effectiveInactiveSettleDays(undefined, false)).toBe(7);
+    expect(effectiveInactiveSettleDays(undefined, true)).toBeNull();
+  });
+
+  it("settles nothing while the main switch is off, whatever the rule says", () => {
+    expect(
+      effectiveInactiveSettleDays(
+        { putAwayThreadsWhenDone: false, threadSettleRules: { afterInactiveDays: 7 } },
+        false,
+      ),
+    ).toBeNull();
   });
 });

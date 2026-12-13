@@ -164,6 +164,14 @@ interface ActingCaller {
   readonly fromComputer?: string;
 }
 
+/**
+ * Never guards against the host's own rules, not against a deliberate organize
+ * action, so the settle goes through and the agent is told whose choice it
+ * overrode. A refusal would be a new one with Strict off that protects no hard line.
+ */
+const NEVER_SETTLE_NOTE =
+  "This thread is set to never settle automatically. Your settle went through because settling it was an explicit action; the person can lift that choice.";
+
 function ok(result: unknown): ThreadLifecycleToolOutcome {
   return { result, isError: false };
 }
@@ -820,6 +828,7 @@ export function createCodeThreadLifecyclePort(
                     kind: "complete-code-thread",
                     threadId: target.id,
                     expectedVersion: target.version,
+                    settledBy: "agent",
                   }
                 : input.action === "unsettle"
                   ? {
@@ -845,6 +854,9 @@ export function createCodeThreadLifecyclePort(
         status: "organized",
         action: input.action,
         reference: `${String(target.id)}@${String(target.projectId)}`,
+        ...(input.action === "settle" && target.autoSettle === "never"
+          ? { note: NEVER_SETTLE_NOTE }
+          : {}),
       });
     },
 

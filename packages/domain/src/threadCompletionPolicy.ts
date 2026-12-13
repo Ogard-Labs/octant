@@ -346,6 +346,37 @@ export function effectiveThreadSettleRules(settings: {
 }
 
 /**
+ * Days without activity before a new store settles a thread (maintainer
+ * decision, 2026-12-13). A store saved before the rule has no such field and
+ * stays off, which is how the host tells the two apart.
+ */
+export const DEFAULT_SETTLE_AFTER_INACTIVE_DAYS = 7;
+
+/**
+ * The inactivity window the host applies, or null when it settles nothing for
+ * being quiet. The main switch off turns it off with the other rules. A store
+ * that has never saved settings is new only while it holds no thread: one that
+ * already holds threads keeps today's behavior until the person picks a window.
+ */
+export function effectiveInactiveSettleDays(
+  settings:
+    | {
+        readonly putAwayThreadsWhenDone: boolean;
+        readonly threadSettleRules?:
+          | { readonly afterInactiveDays?: number | undefined }
+          | undefined;
+      }
+    | undefined,
+  storeHoldsThreads: boolean,
+): number | null {
+  if (settings === undefined) {
+    return storeHoldsThreads ? null : DEFAULT_SETTLE_AFTER_INACTIVE_DAYS;
+  }
+  if (!settings.putAwayThreadsWhenDone) return null;
+  return settings.threadSettleRules?.afterInactiveDays ?? null;
+}
+
+/**
  * Whether the host should settle a quiet thread now. Activity is a turn or a
  * message the caller found, never the record's `updatedAt`: renames, pins,
  * snoozes, pull-request link changes and follow-up dismissals all move that
@@ -367,7 +398,8 @@ export function inactiveSettleDue(input: {
   if (input.afterDays === null || input.lifecycle !== "active") return false;
   if (input.completedAt !== undefined || input.snooze !== undefined) return false;
   if (input.pinned || input.autoSettle === "never") return false;
-  const activity = input.lastActivityAt === undefined ? undefined : parseInstant(input.lastActivityAt);
+  const activity =
+    input.lastActivityAt === undefined ? undefined : parseInstant(input.lastActivityAt);
   if (activity === undefined) return false;
   const returned = input.unsettledAt === undefined ? undefined : parseInstant(input.unsettledAt);
   const now = parseInstant(input.now);

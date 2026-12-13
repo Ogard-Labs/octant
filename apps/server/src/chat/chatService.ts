@@ -208,6 +208,7 @@ import {
 import { findTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import {
   completedThreadArchiveDue,
+  inactiveSettleDue,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -215,6 +216,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
   CompletedThreadArchiveOutcome,
@@ -1291,10 +1293,11 @@ const CHAT_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze">>(
+function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy">>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> {
-  const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "snooze" | "settledBy"> {
+  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
+  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
   return rest;
 }
 
@@ -2267,6 +2270,7 @@ export class ChatService {
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
         case "complete-chat-thread":
+        case "set-chat-thread-auto-settle":
         case "reopen-chat-thread":
         case "snooze-chat-thread":
         case "wake-chat-thread":
@@ -3306,12 +3310,24 @@ export class ChatService {
       next = {
         ...withoutThreadRest(current),
         completedAt: timestamp,
+        settledBy: command.settledBy ?? "person",
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "set-chat-thread-auto-settle") {
+      const { autoSettle: _lifted, ...withoutChoice } = current;
+      next = {
+        ...(command.autoSettle === "never"
+          ? { ...current, autoSettle: "never" as const }
+          : withoutChoice),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
     } else if (command.kind === "reopen-chat-thread" || command.kind === "wake-chat-thread") {
       next = {
         ...withoutThreadRest(current),
+        // The inactivity window restarts from the person's return.
+        unsettledAt: timestamp,
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -9634,6 +9650,67 @@ export class ChatService {
       ],
     });
     return { status: "archived" };
+  }
+
+  /**
+   * Settle a quiet Chat thread on the host's behalf, for the inactivity rule.
+   * Chat's own Settle passes `awaitingInput: false` on purpose (its durable
+   * follow-up is the person's own mark as often as the agent's question), so
+   * the holds here are a running answer and unfinished side work; a queued
+   * message and an armed resume keep the thread too.
+   */
+  settleInactiveThread(threadId: ChatThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+    const thread = this.#persistence.readChatThread(threadId);
+    if (thread === undefined) return { status: "skipped", reason: "not-found" };
+    if (
+      !inactiveSettleDue({
+        lifecycle: thread.lifecycle,
+        completedAt: thread.completedAt,
+        snooze: thread.snooze,
+        pinned: false,
+        autoSettle: thread.autoSettle,
+        lastActivityAt: input.lastActivityAt,
+        unsettledAt: thread.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    if (thread.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
+    const decision = decideCompleteThread({
+      lifecycle: thread.lifecycle,
+      executing: this.isTurnActive(thread.id),
+      awaitingInput: false,
+      unfinishedWork: this.#unfinishedWork?.(String(thread.id)),
+    });
+    if (decision.status === "refused") {
+      return {
+        status: "skipped",
+        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
+      };
+    }
+    const current = this.#withAggregateHeadVersion(thread);
+    const updatedAt = decodeTimestamp(this.#clock());
+    const next = decodeChatThread({
+      ...withoutThreadRest(current),
+      completedAt: updatedAt,
+      settledBy: "inactivity",
+      version: (current.version + 1) as AggregateVersion,
+      updatedAt,
+    });
+    this.#persistence.journal.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      expectedVersion: current.version,
+      events: [
+        this.#pending(
+          "chat.thread-updated@1",
+          { kind: "thread-updated", thread: next },
+          { actorKind: "system" },
+        ),
+      ],
+    });
+    return { status: "settled" };
   }
 
   /** The turn a side task's report started here failed, so a person's snooze ends. */

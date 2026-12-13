@@ -1452,6 +1452,8 @@ export function startOctantServer(
       outlivingCodeSessions,
       pullRequestReviewRoutes,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
       codeOperationRuntime,
       isCodeThreadFollowUpOpen,
       codeService,
@@ -2581,6 +2583,7 @@ export function startOctantServer(
       automationCommandService,
       automationScheduler,
       completedThreadArchiveSweep,
+      inactiveThreadSettleSweep,
       directPushSender,
       hasPushStanding,
       heldSecretValues,
@@ -2611,6 +2614,9 @@ export function startOctantServer(
       capacityScheduler,
       chatService,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
+      threadWakeups,
       codeService,
       contributeChatTools,
       contributeCodeTools,
@@ -4085,6 +4091,7 @@ export function startOctantServer(
           // so a host that fails to bind never archives anything on its own,
           // and the stop below is registered before the first pass runs.
           completedThreadArchiveSweep.start();
+          inactiveThreadSettleSweep.start();
           mergedThreadPutAway?.start();
           linkedIssueWriteBack?.start();
           worktreeReclaimSweep.start();
@@ -4211,6 +4218,7 @@ export function startOctantServer(
           }
           stopRemoteBackgroundTimers();
           completedThreadArchiveSweep.stop();
+          inactiveThreadSettleSweep.stop();
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();
           worktreeReclaimSweep.stop();

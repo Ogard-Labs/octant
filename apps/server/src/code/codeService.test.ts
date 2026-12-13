@@ -8414,6 +8414,99 @@ describe("completing and snoozing a Code thread", () => {
     });
   });
 
+  it("keeps a thread set to Never in the list when its pull request merges or its agent finishes, and still lets a person settle it", async () => {
+    const pr42 = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof pr42, right: typeof pr42) => left.number === right.number;
+    const never = serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+      putAwayWhenDone: () => true,
+    });
+    expect(never.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+    expect(never.service.settleFinishedThread(ids.thread)).toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+    const marked = await never.service.execute(ids.window, {
+      kind: "mark-code-thread-done",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.markedDoneAt).toBe(now);
+    expect(marked.thread).not.toHaveProperty("completedAt");
+
+    const settledByPerson = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    await expect(
+      settledByPerson.service.execute(ids.window, {
+        kind: "complete-code-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { completedAt: now, settledBy: "person", autoSettle: "never" },
+    });
+  });
+
+  it("lets a person set and lift Never, and keeps the choice through Un-settle", async () => {
+    const fixture = serviceFixture({
+      threads: [thread({ completedAt: decodeUtcTimestamp(now), settledBy: "agent" })],
+    });
+    const set = await fixture.service.execute(ids.window, {
+      kind: "set-code-thread-auto-settle",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      autoSettle: "never",
+    });
+    expect(set).toMatchObject({
+      kind: "thread-updated",
+      thread: { autoSettle: "never", version: 2 },
+    });
+
+    const reopened = await fixture.service.execute(ids.window, {
+      kind: "reopen-code-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in reopened)) throw new Error("expected the reopened thread");
+    expect(reopened.thread).not.toHaveProperty("completedAt");
+    expect(reopened.thread).not.toHaveProperty("settledBy");
+
+    const lifted = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    const result = await lifted.service.execute(ids.window, {
+      kind: "set-code-thread-auto-settle",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      autoSettle: "default",
+    });
+    if (!("thread" in result)) throw new Error("expected the updated thread");
+    expect(result.thread).not.toHaveProperty("autoSettle");
+  });
+
+  it("records why the host settled a thread", async () => {
+    const pr42 = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof pr42, right: typeof pr42) => left.number === right.number;
+    const append = (service: ReturnType<typeof serviceFixture>) =>
+      (
+        service.persistence.journal.append.mock.calls.at(-1)?.[0] as {
+          events: Array<{ payload: { thread: Record<string, unknown> } }>;
+        }
+      ).events[0]?.payload.thread;
+    const merged = serviceFixture();
+    merged.service.putAwayMergedThread(ids.thread, [pr42], same);
+    expect(append(merged)?.settledBy).toBe("pull-request-merged");
+    const closed = serviceFixture();
+    closed.service.putAwayMergedThread(ids.thread, [{ ...pr42, outcome: "closed" }], same);
+    expect(append(closed)?.settledBy).toBe("pull-request-closed");
+    expect(append(closed)?.putAwayForPullRequests).toEqual([{ ...pr42, outcome: "closed" }]);
+    const finished = serviceFixture();
+    finished.service.settleFinishedThread(ids.thread);
+    expect(append(finished)?.settledBy).toBe("finished-report");
+  });
+
   it("puts a thread away once for its merged pull request, as the host, and not again after the person takes it back", async () => {
     const pr41 = { baseRepository: "acme/app", number: 41 };
     const pr42 = { baseRepository: "acme/app", number: 42 };
@@ -8834,6 +8927,40 @@ describe("completing and snoozing a Code thread", () => {
       });
     });
     expect(() => stuck.service.noteProviderTurnRequested(ids.thread)).toThrow();
+  });
+
+  it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
+    const quiet = "2026-07-01T00:00:00.000Z";
+    const input = { afterDays: 7, now, lastActivityAt: quiet };
+    const settled = serviceFixture({ threads: [thread()] });
+    expect(settled.service.settleInactiveThread(ids.thread, input)).toEqual({ status: "settled" });
+    expect(settled.persistence.journal.append).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            actor: expect.objectContaining({ kind: "system" }),
+            payload: expect.objectContaining({
+              thread: expect.objectContaining({ settledBy: "inactivity" }),
+            }),
+          }),
+        ],
+      }),
+    );
+
+    const never = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    expect(never.service.settleInactiveThread(ids.thread, input)).toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    const returned = serviceFixture({
+      threads: [thread({ unsettledAt: decodeUtcTimestamp(now) })],
+    });
+    expect(returned.service.settleInactiveThread(ids.thread, input)).toEqual({
+      status: "skipped",
+      reason: "not-due",
+    });
+    expect(never.persistence.journal.append).not.toHaveBeenCalled();
+    expect(returned.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("archives a completed thread on the host's timer only once its completion is old enough", () => {

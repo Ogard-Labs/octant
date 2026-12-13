@@ -3424,6 +3424,30 @@ describe("thread actions for every running turn", () => {
     expect(askApproval).not.toHaveBeenCalled();
   });
 
+  it("an agent's settle of a Work thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
+    const { port, commands } = workPort({
+      readThread: () =>
+        ({
+          ...(workThread(workSiblingId, "Sibling report") as object),
+          autoSettle: "never",
+        }) as never,
+    });
+    const outcome = await port.organize({
+      windowId,
+      callerThreadId: workCallerId,
+      strict: false,
+      reference: `${workSiblingId}@${String(projectId)}`,
+      action: "settle",
+    });
+    expect(outcome).toMatchObject({
+      isError: false,
+      result: { status: "organized", note: expect.stringContaining("never settle automatically") },
+    });
+    expect(commands).toEqual([
+      expect.objectContaining({ kind: "complete-work-thread", settledBy: "agent" }),
+    ]);
+  });
+
   it("a Work turn is refused an action Work has no command for, by name", async () => {
     const { port, commands } = workPort();
     const reference = `${workSiblingId}@${String(projectId)}`;

@@ -100,6 +100,7 @@ import {
 } from "@octant/domain";
 import {
   completedThreadArchiveDue,
+  inactiveSettleDue,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -109,6 +110,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
   THREAD_MOVE_REFUSALS,
@@ -1065,6 +1067,7 @@ export class WorkThreadService {
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
+    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
     const decision = decideCompleteThread({
       lifecycle: current.lifecycle,
       ...(await this.#restSignals(current.id)),
@@ -1088,6 +1091,75 @@ export class WorkThreadService {
     const settled = decodeWorkThread({
       ...withoutThreadRest(latest),
       completedAt: updatedAt,
+      settledBy: "finished-report",
+      version: latest.version + 1,
+      updatedAt,
+    });
+    this.#append(
+      latest.id,
+      latest.version,
+      "work.thread-updated@1",
+      { kind: "thread-updated", thread: settled },
+      "system",
+    );
+    this.#projection.apply({ kind: "thread-updated", thread: settled });
+    return { status: "settled" };
+  }
+
+  /**
+   * Settle a quiet thread on the host's behalf, for the inactivity rule. It
+   * re-decides from the thread's record and the runtime, so a thread the person
+   * brought back, snoozed or set to Never since the sweep read its list, one
+   * with a turn running or waiting on the person, unfinished child work, an
+   * open follow-up, or a resume the usage limit armed, is left alone.
+   */
+  async settleInactiveThread(
+    threadId: WorkThreadId,
+    input: InactiveSettleInput,
+  ): Promise<InactiveSettleOutcome> {
+    this.#assertReady();
+    const current = this.#projection.read(threadId);
+    if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (
+      !inactiveSettleDue({
+        lifecycle: current.lifecycle,
+        completedAt: current.completedAt,
+        snooze: current.snooze,
+        pinned: false,
+        autoSettle: current.autoSettle,
+        lastActivityAt: input.lastActivityAt,
+        unsettledAt: current.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    if (current.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
+    const decision = decideCompleteThread({
+      lifecycle: current.lifecycle,
+      ...(await this.#restSignals(current.id)),
+      unfinishedWork: this.#unfinishedWork?.(String(current.id)),
+    });
+    if (decision.status === "refused") {
+      return {
+        status: "skipped",
+        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
+      };
+    }
+    if (this.#openFollowUps?.(String(current.id)) === true) {
+      return { status: "skipped", reason: "follow-ups-open" };
+    }
+    // The read above awaited the runtime; a person's change meanwhile wins.
+    const latest = this.#projection.read(threadId);
+    if (latest === undefined || latest.version !== current.version) {
+      return { status: "skipped", reason: "busy" };
+    }
+    const updatedAt = decodeTimestamp(this.#clock());
+    const settled = decodeWorkThread({
+      ...withoutThreadRest(latest),
+      completedAt: updatedAt,
+      settledBy: "inactivity",
       version: latest.version + 1,
       updatedAt,
     });
@@ -1495,13 +1567,20 @@ export class WorkThreadService {
         const markedAt = decodeTimestamp(this.#clock());
         const putAway =
           this.#putAwayWhenDone() &&
+          current.autoSettle !== "never" &&
           decideCompleteThread({
             lifecycle: current.lifecycle,
             ...(await this.#restSignals(current.id)),
             unfinishedWork: this.#unfinishedWork?.(String(current.id)),
           }).status !== "refused";
         const confirmed = decodeWorkThread({
-          ...(putAway ? { ...withoutThreadRest(current), completedAt: markedAt } : current),
+          ...(putAway
+            ? {
+                ...withoutThreadRest(current),
+                completedAt: markedAt,
+                settledBy: "marked-done" as const,
+              }
+            : current),
           completionConfirmed: true,
           ...(command.satisfactionEvidence === undefined
             ? {}
@@ -2027,78 +2106,89 @@ export class WorkThreadService {
                 {
                   ...withoutThreadRest(current),
                   completedAt: updatedAt,
+                  settledBy: command.settledBy ?? "person",
                   version: command.expectedVersion + 1,
                   updatedAt,
                 }
-              : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
+              : command.kind === "set-work-thread-auto-settle"
                 ? {
-                    // Reopen undoes both ways a person closed the thread: put
-                    // away, and marked Done. A wake leaves the mark alone.
-                    ...withoutThreadRest(
-                      command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
-                    ),
+                    ...(command.autoSettle === "never"
+                      ? { ...current, autoSettle: "never" as const }
+                      : withoutAutoSettle(current)),
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
-                : command.kind === "snooze-work-thread" ||
-                    command.kind === "snooze-work-thread-at-usage-reset"
+                : command.kind === "reopen-work-thread" || command.kind === "wake-work-thread"
                   ? {
-                      ...withoutThreadRest(current),
-                      snooze: {
-                        until:
-                          command.kind === "snooze-work-thread"
-                            ? command.until
-                            : this.#usageResetUntil(command),
-                        at: updatedAt,
-                        // A limit-owned snooze is what lets the resume service
-                        // lift it when it dispatches without touching a snooze
-                        // the person set. For a person's own snooze, a turn
-                        // running now is what "something happened" means
-                        // later: its end wakes the thread early.
-                        ...(command.kind === "snooze-work-thread-at-usage-reset"
-                          ? { origin: "usage-limit" as const }
-                          : restSignals?.executing === true
-                            ? { duringTurn: true }
-                            : {}),
-                      },
+                      // Reopen undoes both ways a person closed the thread: put
+                      // away, and marked Done. A wake leaves the mark alone.
+                      ...withoutThreadRest(
+                        command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
+                      ),
+                      // The inactivity window restarts from the person's return.
+                      unsettledAt: updatedAt,
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }
-                  : command.kind === "change-work-thread-provider"
+                  : command.kind === "snooze-work-thread" ||
+                      command.kind === "snooze-work-thread-at-usage-reset"
                     ? {
-                        ...withoutModelOptions,
-                        ...(command.modelOptionValues === undefined
-                          ? {}
-                          : { modelOptionValues: command.modelOptionValues }),
-                        providerInstanceId: command.providerInstanceId,
-                        modelId: command.modelId,
-                        ...(String(command.providerInstanceId) ===
-                          String(current.providerInstanceId) &&
-                        String(command.modelId) === String(current.modelId)
-                          ? {}
-                          : {
-                              providerHandoff: {
-                                previousProviderInstanceId: current.providerInstanceId,
-                                previousModelId: current.modelId,
-                                nextProviderInstanceId: command.providerInstanceId,
-                                nextModelId: command.modelId,
-                                changedAt: updatedAt,
-                                ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                              },
-                            }),
+                        ...withoutThreadRest(current),
+                        snooze: {
+                          until:
+                            command.kind === "snooze-work-thread"
+                              ? command.until
+                              : this.#usageResetUntil(command),
+                          at: updatedAt,
+                          // A limit-owned snooze is what lets the resume service
+                          // lift it when it dispatches without touching a snooze
+                          // the person set. For a person's own snooze, a turn
+                          // running now is what "something happened" means
+                          // later: its end wakes the thread early.
+                          ...(command.kind === "snooze-work-thread-at-usage-reset"
+                            ? { origin: "usage-limit" as const }
+                            : restSignals?.executing === true
+                              ? { duringTurn: true }
+                              : {}),
+                        },
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }
-                    : {
-                        ...current,
-                        workingDirectory: command.workingDirectory,
-                        ...(command.workingFolderId === undefined
-                          ? {}
-                          : { workingFolderId: command.workingFolderId }),
-                        bindingRevisionId: bindingRevision?.revisionId,
-                        version: command.expectedVersion + 1,
-                        updatedAt,
-                      },
+                    : command.kind === "change-work-thread-provider"
+                      ? {
+                          ...withoutModelOptions,
+                          ...(command.modelOptionValues === undefined
+                            ? {}
+                            : { modelOptionValues: command.modelOptionValues }),
+                          providerInstanceId: command.providerInstanceId,
+                          modelId: command.modelId,
+                          ...(String(command.providerInstanceId) ===
+                            String(current.providerInstanceId) &&
+                          String(command.modelId) === String(current.modelId)
+                            ? {}
+                            : {
+                                providerHandoff: {
+                                  previousProviderInstanceId: current.providerInstanceId,
+                                  previousModelId: current.modelId,
+                                  nextProviderInstanceId: command.providerInstanceId,
+                                  nextModelId: command.modelId,
+                                  changedAt: updatedAt,
+                                  ...(releasedStopId === undefined ? {} : { releasedStopId }),
+                                },
+                              }),
+                          version: command.expectedVersion + 1,
+                          updatedAt,
+                        }
+                      : {
+                          ...current,
+                          workingDirectory: command.workingDirectory,
+                          ...(command.workingFolderId === undefined
+                            ? {}
+                            : { workingFolderId: command.workingFolderId }),
+                          bindingRevisionId: bindingRevision?.revisionId,
+                          version: command.expectedVersion + 1,
+                          updatedAt,
+                        },
       );
       this.#append(
         current.id,
@@ -3152,10 +3242,19 @@ const WORK_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<WorkThread, "completedAt" | "snooze">>(
+function withoutThreadRest<T extends Pick<WorkThread, "completedAt" | "snooze" | "settledBy">>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> {
-  const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "snooze" | "settledBy"> {
+  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
+  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+  return rest;
+}
+
+/** The thread without its Never choice, as the person lifts it. */
+function withoutAutoSettle<T extends Pick<WorkThread, "autoSettle">>(
+  thread: T,
+): Omit<T, "autoSettle"> {
+  const { autoSettle: _autoSettle, ...rest } = thread;
   return rest;
 }
 
