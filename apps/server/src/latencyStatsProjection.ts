@@ -231,13 +231,28 @@ export function withServerTiming(
 }
 
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const OPAQUE_SEGMENT = /^[A-Za-z0-9_-]{16,}$/;
+/**
+ * A long token holding a digit or an uppercase letter. Route words in Octant
+ * are lowercase and hyphenated, so `xcode-build-data` stays readable while a
+ * generated id does not.
+ */
+const OPAQUE_SEGMENT = /^(?=.*[0-9A-Z])[A-Za-z0-9_-]{16,}$/;
 
+/**
+ * A segment holding `%` or `.` is a decoded value (an email address, a file
+ * name), not a route word, and would otherwise reach the host log verbatim.
+ */
 export function slowRequestRoute(pathname: string): string {
   return pathname
     .split("/")
     .map((segment) =>
-      UUID_SEGMENT.test(segment) || OPAQUE_SEGMENT.test(segment) ? ":id" : segment,
+      UUID_SEGMENT.test(segment) ||
+      OPAQUE_SEGMENT.test(segment) ||
+      segment.includes("%") ||
+      segment.includes(".") ||
+      segment.includes("@")
+        ? ":id"
+        : segment,
     )
     .join("/");
 }

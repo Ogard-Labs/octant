@@ -6,8 +6,9 @@ import {
   startEventLoopLagDetector,
   takeEventLoopLagWindow,
 } from "./eventLoopLag";
+import { createStallAttribution, type StallAttribution } from "./stallAttribution";
 
-function harness(thresholdMs: number) {
+function harness(thresholdMs: number, attribution?: StallAttribution) {
   let clock = 0;
   let tick: () => void = () => undefined;
   let unrefCalls = 0;
@@ -16,6 +17,7 @@ function harness(thresholdMs: number) {
     thresholdMs,
     intervalMs: 50,
     now: () => clock,
+    ...(attribution === undefined ? {} : { attribution }),
     log: (line) => lines.push(line),
     setTimer: (callback) => {
       tick = callback;
@@ -70,5 +72,72 @@ describe("event loop lag detector", () => {
   it("reads its threshold from the variable with a default", () => {
     expect(eventLoopLagThresholdFromEnvironment({})).toBe(DEFAULT_EVENT_LOOP_LAG_MS);
     expect(eventLoopLagThresholdFromEnvironment({ OCTANT_EVENT_LOOP_LAG_MS: "250" })).toBe(250);
+  });
+
+  it("logs the statement shape a stall ran and counts it as database time in the next window", () => {
+    const attribution = createStallAttribution();
+    const h = harness(100, attribution);
+    attribution.recordSpan("sql", 100, 400, "SELECT payload FROM events WHERE id = ?");
+    attribution.recordSpan("route", 60, 405, "GET /api/chat/threads/:id/messages");
+    h.fire(405);
+
+    expect(h.lines).toHaveLength(1);
+    expect(h.lines[0]).toContain("SELECT payload FROM events WHERE id = ?");
+    expect(h.lines[0]).toContain("GET /api/chat/threads/:id/messages");
+    expect(attribution.takeWindow()).toEqual({
+      sqlMs: 300,
+      projectionMs: 0,
+      gcMs: 0,
+      unattributedMs: 55,
+    });
+    expect(attribution.takeWindow()).toEqual({
+      sqlMs: 0,
+      projectionMs: 0,
+      gcMs: 0,
+      unattributedMs: 0,
+    });
+    h.stop();
+  });
+
+  it("counts a stall with nothing recorded in its window as unattributed", () => {
+    const attribution = createStallAttribution();
+    const h = harness(100, attribution);
+    attribution.recordSpan("sql", 1_000, 1_200, "SELECT 1");
+    h.fire(405);
+
+    expect(attribution.takeWindow()).toEqual({
+      sqlMs: 0,
+      projectionMs: 0,
+      gcMs: 0,
+      unattributedMs: 355,
+    });
+    h.stop();
+  });
+
+  it("does not count a statement twice when a projection apply ran it", () => {
+    const attribution = createStallAttribution();
+    const h = harness(100, attribution);
+    attribution.recordSpan("projection", 100, 300, "thread-summary");
+    attribution.recordSpan("sql", 150, 250, "UPDATE thread_summary SET title = ?");
+    h.fire(405);
+
+    expect(attribution.takeWindow()).toEqual({
+      sqlMs: 100,
+      projectionMs: 100,
+      gcMs: 0,
+      unattributedMs: 155,
+    });
+    expect(h.lines[0]).toContain("thread-summary");
+    h.stop();
+  });
+
+  it("ignores spans too short to explain a stall", () => {
+    const attribution = createStallAttribution();
+    const h = harness(100, attribution);
+    attribution.recordSpan("sql", 100, 103, "SELECT 1");
+    h.fire(405);
+
+    expect(attribution.takeWindow().sqlMs).toBe(0);
+    h.stop();
   });
 });
