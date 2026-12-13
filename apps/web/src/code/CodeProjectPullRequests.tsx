@@ -35,6 +35,13 @@ import {
 } from "../ui/icons";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./pull-request-page.css";
+import { SavedPullRequestViewsMenu } from "./SavedPullRequestViewsMenu";
+import {
+  readSavedPullRequestViews,
+  sameViewName,
+  writeSavedPullRequestViews,
+  type DesktopPullRequestView,
+} from "./savedPullRequestViews";
 import { pullRequestRowStateMark } from "./pullRequestState";
 import { stackJoin, stackPlaceSentence, stackPlaceWords } from "./stackPlace";
 import {
@@ -262,6 +269,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const [repositories, setRepositories] = useState<ReadonlyArray<string>>(() =>
     parseRepositories(readStoredValue(storage, REPOSITORIES_STORAGE_KEY, (value) => value) ?? ""),
   );
+  const [savedViews, setSavedViews] = useState<ReadonlyArray<DesktopPullRequestView>>(() =>
+    readSavedPullRequestViews(storage),
+  );
   const [pinnedKeysList, setPinnedKeysList] = useState<ReadonlyArray<string>>(() =>
     parseRepositories(readStoredValue(storage, PINNED_STORAGE_KEY, (value) => value) ?? ""),
   );
@@ -375,6 +385,33 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   function chooseRepositories(next: ReadonlyArray<string>): void {
     setRepositories(next);
     writeStoredValue(storage, REPOSITORIES_STORAGE_KEY, JSON.stringify(next));
+  }
+
+  function changeSavedViews(next: ReadonlyArray<DesktopPullRequestView>): void {
+    setSavedViews(next);
+    writeSavedPullRequestViews(storage, next);
+  }
+
+  function saveCurrentView(name: string): void {
+    const saved: DesktopPullRequestView = {
+      id: globalThis.crypto.randomUUID(),
+      name,
+      filters,
+      repositories,
+      grouped,
+      sort,
+    };
+    changeSavedViews([...savedViews.filter((entry) => !sameViewName(entry.name, name)), saved]);
+  }
+
+  // An explicitly saved view restores Involvement, Review and Checks, which a
+  // visit alone does not keep: the person chose it, and the Filter marker and
+  // Clear filters still say the list is narrowed.
+  function openSavedView(saved: DesktopPullRequestView): void {
+    chooseFilters(saved.filters);
+    chooseRepositories(saved.repositories);
+    chooseGrouped(saved.grouped);
+    chooseSort(saved.sort);
   }
 
   const view =
@@ -1119,6 +1156,17 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           onValueChange={chooseSort}
           options={PULL_REQUEST_SORT_OPTIONS}
           value={sort}
+        />
+        <SavedPullRequestViewsMenu
+          onDelete={(id) => changeSavedViews(savedViews.filter((entry) => entry.id !== id))}
+          onOpen={openSavedView}
+          onRename={(id, name) =>
+            changeSavedViews(
+              savedViews.map((entry) => (entry.id === id ? { ...entry, name } : entry)),
+            )
+          }
+          onSave={saveCurrentView}
+          views={savedViews}
         />
         <FilterMenu
           filters={filters}

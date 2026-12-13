@@ -2039,6 +2039,18 @@ behind chips that counted the unfiltered list. A filter that is narrowing the
 list marks its button, and an empty list names the choices that are narrowing it
 beside Clear filters.
 
+A **Views** menu beside Filter saves the current choices (Status, Involvement,
+Review, Checks, Repository, grouping and sort) under a name in this window's
+local storage (`octant.pullRequests.views.v1`): per person and per client, with
+no host state and no sync. It offers **Save current view…**, and for each saved
+view Open, Rename and Delete. Saving under a name a view already has replaces
+it; renaming to a taken name is refused. Opening a view applies all of its
+choices, including the Involvement, Review and Checks the visit rule above does
+not keep, because the person chose that view by name. The restored choices mark
+the Filter button and offer Clear filters as any narrowing does. Deleting a view
+leaves the current choices as they are. The desktop's view carries the desktop's
+own dimensions (several repositories, Involvement and Checks), not the phone's.
+
 The **Repository** control is a menu in the list header, at one fixed width, on
 the count's row. It lists every repository the list spans, each with how many
 rows it holds under the other choices, as check items: **All repositories** (the
