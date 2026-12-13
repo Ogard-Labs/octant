@@ -4,7 +4,8 @@ import {
   type ThemeSemanticOverrideEntry,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { meetsContrast } from "./contrast";
+import { meetsContrast, mixHex } from "./contrast";
+import { THEME_PRESETS } from "./presets";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS, MONO_STYLE_TOKENS } from "./tokens";
 import {
   applySemanticOverrides,
@@ -310,16 +311,53 @@ describe("theme fallback policy", () => {
   });
 
   describe("presetContrast", () => {
+    it("keeps popups in the workspace palette and labels readable across desktop backgrounds", () => {
+      for (const { id, supportedModes } of THEME_PRESETS) {
+        for (const mode of supportedModes) {
+          for (const presetContrast of [0, 50, 100]) {
+            const { tokens, surfaces } = resolveEffectiveTokens(
+              makeSettings({ mode, [mode + "PresetId"]: id, presetContrast }),
+              false,
+            );
+            const label = `${id} ${mode} ${presetContrast}`;
+            const popup = mixHex(surfaces.base, "#ffffff", mode === "light" ? 0.75 : 0.04);
+            expect(surfaces.popup, label).toBe(popup);
+            const limit = mixHex(popup, mode === "light" ? "#000000" : "#ffffff", 0.04);
+            expect(surfaces.popupLimit, label).toBe(limit);
+            const control = mixHex(popup, tokens["text-strong"] ?? "", 0.04);
+            for (const fill of [popup, limit, control]) {
+              expect(
+                meetsContrast(tokens["text-secondary"] ?? "", fill, "normal-text"),
+                label,
+              ).toBe(true);
+            }
+            const pressed = mixHex(popup, tokens["text-strong"] ?? "", 0.1);
+            expect(meetsContrast(tokens["text-primary"] ?? "", pressed, "normal-text"), label).toBe(
+              true,
+            );
+          }
+        }
+      }
+    });
+
+    it("honours an explicit floating colour in its own mode only", () => {
+      const settings = makeSettings({
+        semanticOverrides: [{ role: "floating", mode: "dark", color: "#312728" }],
+      });
+      expect(resolveEffectiveTokens(settings, true).surfaces.popup).toBe("#312728");
+      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#fdfdfd");
+    });
+
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       // The popup column includes the brightest or darkest background
       // showing through the 96% desktop material.
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#232322", "#292928", "#313130", "#383838", "#2d2d30"],
-        ["dark", "moss", "#202420", "#262926", "#2e322e", "#313431", "#303530"],
-        ["dark", "norway", "#1c232b", "#222930", "#2a3138", "#2d343b", "#2c343c"],
-        ["dark", "ink", "#020405", "#080a0b", "#121415", "#161819", "#1e2123"],
-        ["light", "system", "#f7f7f6", "#fcfcfb", "#fefefe", "#e0e0e0", "#f2f2f1"],
-        ["light", "octant", "#ecebe7", "#f7f7f5", "#fdfdfd", "#dad9d5", "#dddcd7"],
+        ["dark", "system", "#232322", "#292928", "#313130", "#383838", "#343433"],
+        ["dark", "moss", "#202420", "#262926", "#2e322e", "#313431", "#323532"],
+        ["dark", "norway", "#1c232b", "#222930", "#2a3138", "#2d343b", "#2e343b"],
+        ["dark", "ink", "#020405", "#080a0b", "#121415", "#161819", "#161819"],
+        ["light", "system", "#f7f7f6", "#fcfcfb", "#fefefe", "#e0e0e0", "#f3f3f3"],
+        ["light", "octant", "#ecebe7", "#f7f7f5", "#fdfdfd", "#dad9d5", "#f0f0ef"],
       ] as const) {
         const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });
         const { tokens, surfaces } = resolveEffectiveTokens(settings, false);

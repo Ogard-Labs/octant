@@ -139,7 +139,7 @@ accent; light mode uses clean paper surfaces with crisp dark ink.
 | Application background | `--octant-app-background`    | `#0e0e0f` | `#f8f8f7` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
 | Sidebar                | `--octant-sidebar(-opaque)`  | `#0b0b0c` | `#f8f8f7` | Source of the window's ground; sidebar role                                                                                                                         |
 | Workspace              | `--octant-workspace`         | `#121214` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
-| Floating               | `--octant-floating`          | `#1b1b1e` | `#fcfcfb` | Source of the float tone                                                                                                                                            |
+| Floating               | `--octant-floating`          | `#1b1b1e` | `#fcfcfb` | Editor widgets and explicit floating colour overrides                                                                                                               |
 | Control                | `--octant-control`           | `#222226` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
 | Control hover          | `--octant-control-hover`     | `#2b2b30` | `#e4e4e3` | Pointed-at control                                                                                                                                                  |
 | Control pressed        | `--octant-control-pressed`   | `#34343a` | `#d6d6d5` | Pressed control                                                                                                                                                     |
@@ -192,16 +192,12 @@ before the strong step colours titles too, as it did.
 
 _Why light secondary is `#58585c`._ Secondary (`#646468`) and meta (`#6e6e72`) were 10 units apart in light, so an idle thread title and its meta line read as one step; secondary now sits between the reading ink (`#4a4a4e`) and meta, at 6.38:1 on the shell's sidebar ground and 7.08:1 on the page (maintainer decision, 2026-12-10).
 
-_Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
-(`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every
-menu shows under reduced transparency. `#9b9b9b` was the first grey that clears
-4.55:1 there and stays 6:1 or more on the page. Under the five steps a float
-takes the secondary ink for meta in dark (`--octant-float-meta`; muted itself in
-light), because the quiet meta ink reads 3.6:1 on a dark float and the reading
-ink drew a float's captions, such as the Environment card's "Workspace", brighter than
-their rows (maintainer decision, 2026-12-10).
+Menus use the secondary ink for shortcuts and descriptions in both modes.
+On a highlighted row they move to the reading ink. Destructive menu items
+retain their hue, mixing in 8% strong ink at rest and 24% on a highlighted
+or pressed row to keep the label legible.
 
-**Derived surfaces.** These are mixed in the stylesheets, never persisted. The
+**Derived surfaces.** The theme and stylesheets compute these at paint time. The
 resolved values are for the default theme.
 
 | Surface          | Token                                                   | Definition                                                                             | Dark      | Light     |
@@ -211,8 +207,8 @@ resolved values are for the default theme.
 | Bar on the sheet | `--octant-sidebar-fill`                                 | pane at 90% opacity (100% under reduced transparency and increased contrast)           |           |           |
 | Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left |           |           |
 | Card             | `--octant-card`                                         | workspace 95.5% toward the ink (oklab); workspace in light                             | `#222222` | `#ffffff` |
-| Float            | `--octant-float`                                        | floating 91% toward the ink (oklab); floating in light                                 | `#333333` | `#fdfdfc` |
-| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float 94 / 89 / 84 / 88% toward the ink; the control roles in light                    |           |           |
+| Float            | `--octant-float`                                        | workspace base mixed with 4% white in dark and 75% white in light (sRGB)               | `#2c2c2b` | `#fdfdfd` |
+| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float mixed with 4 / 7 / 10 / 10% strong ink (sRGB)                                    |           |           |
 | Settings group   | `--oct-settings-card-fill`                              | ink 2% over the page                                                                   |           |           |
 | Well             | `--octant-well`                                         | black 34% (dark), the theme's ink at 5% (light)                                        |           |           |
 
@@ -221,6 +217,11 @@ share a base colour. Hairlines separate the columns. Toolbars and selected
 items can rise one step. Increased contrast uses the theme's workspace colour
 directly. Sidebar transparency tints the desktop with the same base. Glass
 and background pictures keep their own opacity controls.
+
+Menus, pickers and dialogs take their hue from the resolved workspace base,
+including tinted presets and Custom. An explicit Floating surface override
+sets the popup colour directly for its mode. The same popup fill carries
+sticky headings, and its own line separates the rail, search and settings.
 
 Muted text on the dark base takes 28% of the secondary ink. Hovered and
 selected rows in either theme use secondary ink with 10% primary ink to keep
@@ -482,8 +483,8 @@ transparent desktop window can skip that blur.
 | Composer box                                                                           | neutral tint at 42%, 9px blur, inset hairline and resting shadow                                                                                     | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
 | Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                               | card colour; strong border under increased contrast                   |
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
-| Composer notice                                                                        | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
-| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 66% (dark) / 78% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
+| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
 | Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
 
@@ -539,7 +540,8 @@ transparent desktop window can skip that blur.
 - **Why floats are dense on glass.** A frosted menu works over an opaque
   window because the blur hides the page under it. On a translucent window it
   cannot, so at 66% the text behind a menu would read through it. At 96% the
-  menu's own text holds 5.9:1 (secondary, dark) over a white desktop. An SVG
+  secondary ink keeps at least 4.5:1 over the least favourable desktop in
+  each built-in theme. An SVG
   backdrop frost with a solid flood under it was tried for strong glass
   (maintainer request, 2026-11-29) and is not drawn either: in the packaged
   app on macOS 27, on 2026-11-29, card text behind a 66% model picker spanned
@@ -1011,7 +1013,7 @@ fetched, never emoji.
 | `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble and a card that asks above the composer) |
 | `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                  |
 | `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                    |
-| `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                     |
+| `--octant-float-line`    | float mixed with 10% strong ink (sRGB)                                                                                                                                          | A rule inside a floating surface                                                                                     |
 
 - Lines are 1px and drawn where they cost no layout: an `outline` with a
   negative offset on a card or the composer, a `border` on the sheet's

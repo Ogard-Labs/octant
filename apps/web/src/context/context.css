@@ -527,7 +527,6 @@
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
   color: var(--octant-text-primary);
-  background: var(--octant-workspace);
 }
 
 .context-inspector__header,
@@ -544,7 +543,7 @@
 .context-inspector__header {
   min-height: 48px;
   padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) 12px;
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--octant-float-line);
 }
 
 .context-inspector__header h2,
@@ -575,7 +574,7 @@
   min-height: 28px;
   padding: var(--oct-space-1) var(--oct-space-2);
   color: var(--octant-text-secondary);
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--octant-float-line);
   border-radius: var(--oct-radius-sm);
   cursor: default;
   font-size: var(--oct-text-xs);
@@ -602,7 +601,7 @@
 .context-inspector__section + .context-inspector__section {
   padding-top: var(--oct-space-4);
   margin-top: var(--oct-space-3);
-  border-top: 1px solid var(--octant-border);
+  border-top: 1px solid var(--octant-float-line);
 }
 
 .context-inspector__section h3 {
@@ -619,7 +618,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--octant-float-line);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
 }
@@ -664,7 +663,7 @@
 
 .context-latest-sent__entries article {
   padding: 8px;
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--octant-float-line);
   border-radius: var(--oct-radius-sm);
 }
 

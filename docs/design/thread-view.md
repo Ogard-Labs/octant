@@ -1593,8 +1593,9 @@ load, opening the thumbnail shows a message with how to try again.
 The compact model picker is one float with 12px corners. A provider rail runs
 down its leading edge, its hairline the frame's full height; beside it, from
 the top: a borderless search header (`Search models…`), the model rows, and a
-recessed settings footer. The rail holds Favorites (star) and Recent (clock),
-then one item per provider: its logo at 16px on a 28px face, the ghost hover
+recessed settings footer. The rail groups Favorites (star) and Recent (clock) above the
+providers, with 4px gaps within a group and 8px before the providers and
+the settings action. Each provider has its logo at 16px on a 28px face, the ghost hover
 fill, and the neutral selected fill on the open provider. A logo that is black
 or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
 ink, as the star and the clock do, never in a hue. An item shows no
@@ -1616,6 +1617,10 @@ name in the ordinary meta ink (the blanket disabled opacity left it at 2.11:1)
 and looks unpressable by its dimmed chevron, default cursor and absent hover; a
 picker disabled for any other reason, such as a running turn or no ready
 provider, keeps the ordinary disabled look.
+
+The search, rail and footer use the popup divider. Sticky catalog headings
+stay opaque in the same popup colour. Headings, catalog names and model
+names line up 12px from the edge of the content column.
 
 A row is the menu's 28px row (44px with the account under the model): mixed
 lists (search, Favorites, Recent, Octant Harness) lead each row with its

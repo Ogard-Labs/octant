@@ -124,7 +124,7 @@
 /* The second line of a described menu row: Meta in the menu's own words. A row
    that holds one stands 44px tall (`--oct-menu-row-two-h`). */
 .oct-menu-detail {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
@@ -135,6 +135,16 @@
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
+}
+
+/* Keep the warning hue legible through glass and on the stronger pressed fill. */
+.oct-menu-option[data-destructive] {
+  --destructive: color-mix(in srgb, var(--octant-danger-text) 92%, var(--octant-text-strong));
+}
+
+.oct-menu-option[data-destructive][data-highlighted],
+.oct-menu-option[data-destructive]:active {
+  --destructive: color-mix(in srgb, var(--octant-danger-text) 76%, var(--octant-text-strong));
 }
 
 /* Meta on a lit row reads in the primary ink. A row's hover fill is a step

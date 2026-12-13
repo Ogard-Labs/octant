@@ -40,7 +40,7 @@
   gap: 8px;
   min-height: 36px;
   padding: 0 var(--oct-space-3);
-  background: var(--octant-workspace);
+  background: var(--octant-workspace-base);
   border: 1px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-sm);
 }
@@ -115,8 +115,8 @@
   gap: 4px;
   padding: 4px;
   overflow: auto;
-  background: var(--octant-workspace);
-  border: 1px solid var(--octant-border);
+  background: var(--octant-workspace-base);
+  border: 1px solid var(--octant-float-line);
   border-radius: var(--oct-radius-sm);
 }
 

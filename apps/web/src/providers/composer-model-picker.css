@@ -139,7 +139,7 @@
   gap: var(--oct-space-2);
   min-height: 36px;
   padding: var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--octant-float-line);
   color: var(--oct-meta);
   cursor: text;
 }
@@ -183,6 +183,8 @@
 }
 
 .composer-model-picker__effort-segments {
+  --oct-fill-4: var(--octant-float-control);
+  --oct-fill-2: var(--octant-float-pressed);
   display: flex;
   flex-wrap: wrap;
   width: 100%;

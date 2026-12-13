@@ -71,18 +71,25 @@
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
   --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  --octant-float: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
+  /* First paint mirrors workspaceSurfaces until the active theme is applied. */
+  --octant-float: color-mix(in srgb, var(--octant-workspace-base) 96%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
      own control fills are darker than a lifted menu, so a pointed-at row
      showed as a dent or not at all. */
-  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
+  /* Decisions keep their original answer colours independently of popup elevation. */
+  --octant-ask-base: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
+  --octant-ask-control: color-mix(in oklab, var(--octant-ask-base) 94%, var(--octant-text-strong));
+  --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
+  --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
+  --octant-ask-line: color-mix(in oklab, var(--octant-ask-base) 88%, var(--octant-text-strong));
   --octant-text-strong: #f5f5f7;
   --octant-text-primary: #e2e2e6;
   --octant-text-secondary: #a6a6ae;
@@ -131,13 +138,8 @@
      soft grounding drop, cleared under increased contrast and forced colours. */
   --octant-shadow-card-float:
     inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
-  /* A floating surface is frosted: the lifted fill at 66% over a blur of what
-     is behind it. The blur also dims what is behind to under half. That is what
-     lets the fill be this clear: a white page behind a dark menu lands the fill
-     about where the old 88% fill did, and over the app's own dark page the meta
-     ink reads better than it did. Light has its own pair below. Where the
-     person asks for less transparency, or more contrast, the fill is the opaque
-     float. */
+  /* Browser menus soften the page behind them. Desktop glass uses the
+     denser recipe below. Reduced transparency keeps the opaque fill. */
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 90%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
   --octant-accent-sheen: none;
@@ -248,14 +250,14 @@ html[data-octant-theme-mode="light"] {
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
-  --octant-float: var(--octant-floating);
+  --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
-  --octant-float-control: var(--octant-control);
-  --octant-float-hover: var(--octant-control-hover);
-  --octant-float-pressed: var(--octant-control-pressed);
-  --octant-float-line: var(--octant-border);
   --octant-ask-meta: var(--octant-text-muted);
+  --octant-ask-control: var(--octant-control);
+  --octant-ask-hover: var(--octant-control-hover);
+  --octant-ask-pressed: var(--octant-control-pressed);
+  --octant-ask-line: var(--octant-border);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -2923,7 +2925,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overflow-y: auto;
   display: grid;
   padding: var(--oct-menu-inset);
-  border-top: 1px solid var(--octant-border);
+  border-top: 1px solid var(--octant-float-line);
   background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
@@ -2985,11 +2987,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--oct-space-1);
   min-height: 0;
   padding: var(--oct-menu-inset);
   overflow-y: auto;
-  border-inline-end: 1px solid var(--octant-border);
+  border-inline-end: 1px solid var(--octant-float-line);
+}
+
+.composer-model-picker__rail-item--recent {
+  margin-block-end: var(--oct-space-1);
+}
+
+.composer-model-picker__rail-item--settings {
+  margin-block-start: var(--oct-space-1);
 }
 
 .composer-model-picker__rail-item {
@@ -3038,7 +3048,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail-item--active {
   color: var(--octant-text-primary);
-  background: var(--oct-fill-2);
+  background: var(--octant-float-pressed);
   box-shadow: none;
 }
 
@@ -3178,19 +3188,19 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   flex-wrap: wrap;
   flex: 0 0 auto;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
+  padding: var(--oct-menu-inset) var(--oct-menu-inset) var(--oct-space-2);
   max-height: calc(var(--oct-space-6) * 3 + var(--oct-space-1) * 4 + var(--oct-space-2));
   overflow-y: auto;
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--octant-float-line);
 }
 
 .composer-model-picker__catalog {
   flex: 0 0 auto;
   min-height: 24px;
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-menu-row-inset);
   color: var(--octant-text-secondary);
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--oct-radius-sm);
   cursor: default;
   font: inherit;
@@ -3200,6 +3210,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__catalog:hover {
+  color: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .composer-model-picker__catalog:active {
@@ -3208,8 +3219,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__catalog--on {
   color: var(--octant-text-primary);
-  background: var(--octant-selection);
-  border-color: var(--octant-border);
+  background: var(--octant-float-control);
 }
 
 .composer-model-picker__catalog-group {
@@ -3224,9 +3234,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   top: 0;
   z-index: 1;
   margin: var(--oct-space-1) 0 2px;
-  padding: var(--oct-space-1) var(--oct-space-3);
-  color: var(--octant-text-muted);
-  background: var(--octant-surface);
+  padding: var(--oct-space-1) var(--oct-menu-row-inset);
+  color: var(--octant-float-meta);
+  background: var(--octant-float);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   letter-spacing: 0.01em;

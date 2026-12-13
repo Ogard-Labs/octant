@@ -211,7 +211,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 20px;
-  background: var(--octant-floating);
+  background: var(--octant-float);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-lg);
 }

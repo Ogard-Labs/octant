@@ -60,6 +60,7 @@ describe("ThemeSettingsProvider", () => {
     const read = (role: string) =>
       document.documentElement.style.getPropertyValue("--octant-" + role);
     expect(read("workspace-base")).toBe("#232322");
+    expect(read("float")).toBe("#2c2c2b");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, mode: "light" }}>
         {null}
@@ -68,6 +69,7 @@ describe("ThemeSettingsProvider", () => {
     expect(read("workspace-base")).toBe("#f2efe8");
     expect(read("card-surface")).toBe("#ffffff");
     expect(read("decision-surface")).toBe("#ffffff");
+    expect(read("float")).toBe("#ffffff");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, increasedContrast: true }}>
         {null}
@@ -76,8 +78,10 @@ describe("ThemeSettingsProvider", () => {
     expect(read("workspace-base")).toBe(read("workspace"));
     expect(read("card-surface")).toBe("");
     expect(read("decision-surface")).toBe("");
+    expect(read("float")).toBe("#1b1b1d");
     unmount();
     expect(read("workspace-base")).toBe("");
+    expect(read("float")).toBe("");
   });
 
   it("projects the semantic palette and legacy surface aliases in light mode", () => {
