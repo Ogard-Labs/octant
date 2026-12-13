@@ -4277,6 +4277,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         waitsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitsPerTurn,
+        waitLimitMs: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitLimitSeconds * 1_000,
       });
     };
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);

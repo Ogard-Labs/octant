@@ -132,6 +132,7 @@ const settings = {
   pickComponentPropertyReads: 32,
   pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
+  siblingThreadWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
@@ -264,6 +265,19 @@ describe("shell bootstrap contracts", () => {
       ).toThrow();
     for (const value of [0, 65, 2.5])
       expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
+  });
+
+  it("keeps a 120 second thread wait limit for a store saved before the setting, and lets a person choose up to an hour", () => {
+    const { siblingThreadWaitLimitSeconds: _omitted, ...saved } = settings;
+    expect(decodeShellSettings(saved).siblingThreadWaitLimitSeconds).toBe(120);
+    expect(
+      decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: 3_600 })
+        .siblingThreadWaitLimitSeconds,
+    ).toBe(3_600);
+    for (const value of [0, 3_601, 1.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: value }),
+      ).toThrow();
   });
 
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {

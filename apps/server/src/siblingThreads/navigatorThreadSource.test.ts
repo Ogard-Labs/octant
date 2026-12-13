@@ -30,6 +30,7 @@ function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boole
     strict: () => true,
     readsPerTurn: () => 8,
     waitsPerTurn: () => 4,
+    waitLimitMs: () => 120_000,
     clock: () => "2026-11-30T08:00:00.000Z",
   });
 }
