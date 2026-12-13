@@ -1,5 +1,6 @@
 import type { PendingRequest } from "@octant/contracts/pending-requests";
 import type { ReactNode } from "react";
+import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   approvedOnlyInThread,
@@ -122,6 +123,12 @@ export function PendingRequestSlot(props: {
             disabled={props.busy}
             key={answer.words}
             onClick={answer.select}
+            onKeyDown={
+              answer.tone === "proceed" &&
+              (props.kind === "approval" || props.kind === "tool-approval")
+                ? preventPermissionEnter
+                : undefined
+            }
             type="button"
             variant={answer.tone === "proceed" ? "solid" : "outline"}
           >

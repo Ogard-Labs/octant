@@ -116,6 +116,46 @@ describe("answering a child beside its parent", () => {
     );
   });
 
+  it("keeps a child's draft when another approval arrives and the person moves between cards", async () => {
+    const user = userEvent.setup();
+    const api = client();
+    const questions = [question, { ...question, id: "question-2", prompt: "Which format?" }];
+    const pane = (approvals: ReadonlyArray<typeof approval>) => (
+      <AskStack>
+        <ChildRunRequests
+          client={{
+            ...api,
+            session: async () =>
+              ({ session: { status: "running" }, approvals, questions }) as never,
+          }}
+          threadId={threadId}
+          entries={entries}
+          disconnected={false}
+        />
+      </AskStack>
+    );
+    const rendered = render(pane([]));
+    await user.click(
+      await screen.findByRole("radio", { name: "Type your own answer" }, { timeout: 5_000 }),
+    );
+    const draft = screen.getByLabelText("Your answer");
+    await user.type(draft, "Keep the parser");
+    rendered.rerender(pane([approval]));
+    expect(await screen.findByText("2 of 3 waiting on you")).toBeInTheDocument();
+    expect(draft).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Next request" }));
+    expect(screen.getByText("Which format?")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Previous request" }));
+    expect(screen.getByRole("textbox", { name: "Your answer" })).toHaveValue("Keep the parser");
+    expect(api.decideApproval).not.toHaveBeenCalled();
+    expect(api.answerQuestion).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(api.answerQuestion).toHaveBeenCalledExactlyOnceWith(threadId, {
+      questionId: "question-1",
+      answer: "Keep the parser",
+    });
+  });
+
   it("keeps other requests reachable while a disconnected child's question cannot be answered", async () => {
     const user = userEvent.setup();
     const session = vi.fn(
@@ -218,7 +258,8 @@ describe("answering a child beside its parent", () => {
     const ui = render(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected={false} />,
     );
-    expect(await screen.findByText("Connection: Worker · /checkout/child")).toBeVisible();
+    const approvalCard = await screen.findByRole("group", { name: "Approval requested" });
+    expect(within(approvalCard).getByText("Connection: Worker · /checkout/child")).toBeVisible();
     ui.rerender(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected />,
     );
@@ -250,7 +291,8 @@ describe("a thread's children's requests above its composer", () => {
       </ThreadSubagentsProvider>
     );
     const rendered = render(pane(threadId));
-    await userEvent.click(await screen.findByRole("button", { name: "Open child" }));
+    const approvalCard = await screen.findByRole("group", { name: "Approval requested" });
+    await userEvent.click(within(approvalCard).getByRole("button", { name: "Open child" }));
     expect(onOpenSubagent).toHaveBeenCalledWith(runId);
     rendered.rerender(pane("22222222-2222-4222-8222-222222222222"));
     expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();

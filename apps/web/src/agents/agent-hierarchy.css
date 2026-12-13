@@ -869,6 +869,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Hide the attribution with its editor, including while the editor loads. */
+.ask-stack > .child-requests:not(:has(.ask-card:not([hidden]))) {
+  display: none;
+}
+
 /* Which child asks, with the way to it at the line's end. */
 .child-requests__asker {
   display: flex;

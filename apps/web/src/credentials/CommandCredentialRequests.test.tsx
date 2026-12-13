@@ -98,7 +98,10 @@ describe("named command review", () => {
     await user.click(screen.getByText(/Credential commands/));
     expect(await screen.findByRole("button", { name: "Approve one run" })).toBeInTheDocument();
     expect(screen.getByText(/\/usr\/bin\/client/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Approve one run" }));
+    screen.getByRole("button", { name: "Approve one run" }).focus();
+    await user.keyboard("{Enter}");
+    expect(execute).not.toHaveBeenCalled();
+    await user.keyboard(" ");
     await waitFor(() => expect(execute).toHaveBeenCalledOnce());
     rendered.rerender(
       <CommandCredentialRequests

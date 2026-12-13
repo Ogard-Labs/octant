@@ -1,10 +1,17 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, KeyboardEvent } from "react";
 import { cn } from "../shadcn/utils";
 import { OctantButton } from "./OctantButton";
 
 // Its own module, apart from the card, because a waiting request's row in
 // Needs you and Inbox answers with it, and that row loads with the window
 // while the card and its stylesheet load only when something asks.
+
+/** A focused permission can be granted with Space. Enter must not grant it. */
+export function preventPermissionEnter(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 /**
  * One answer to an ask (maintainer decision, 2026-12-03; secondary middle
@@ -30,12 +37,8 @@ export function AskAnswer(
       onKeyDown={
         grantsAccess
           ? (event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-              }
-              rest.onKeyDown?.(event);
+              preventPermissionEnter(event);
+              if (event.key !== "Enter") rest.onKeyDown?.(event);
             }
           : rest.onKeyDown
       }

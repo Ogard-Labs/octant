@@ -222,6 +222,7 @@ export function CommandCredentialRequests(props: {
                   Deny
                 </AskAnswer>
                 <AskAnswer
+                  grantsAccess
                   disabled={busy}
                   onClick={() => void send({ kind: "approve", requestId: request.requestId })}
                   tone="proceed"

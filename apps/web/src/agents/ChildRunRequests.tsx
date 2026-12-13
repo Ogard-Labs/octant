@@ -1,4 +1,8 @@
-import type { NativeHarnessSessionReadView } from "@octant/contracts";
+import type {
+  NativeHarnessApproval,
+  NativeHarnessQuestion,
+  NativeHarnessSessionReadView,
+} from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -19,23 +23,25 @@ export type ChildRunInteractionsClient = Pick<
 > &
   Partial<Pick<NativeHarnessClient, "childRequests">>;
 
-/** Reads the same requests answered in Agents; the parent never owns a second grant. */
-export function ChildRunRequests(props: {
+interface ChildRunRequestsProps {
   readonly client: ChildRunInteractionsClient;
   readonly threadId: string;
   readonly entries: ReadonlyArray<AgentHierarchyInputEntry>;
   readonly disconnected: boolean;
   readonly onOpenSubagent?: (runId?: string) => void;
-}) {
+}
+
+type SendAnswer = () => Promise<{ readonly kind: string; readonly message?: string }>;
+
+/** Reads the same requests answered in Agents; the parent never owns a second grant. */
+export function ChildRunRequests(props: ChildRunRequestsProps) {
   const [read, setRead] = useState<{
     readonly threadId: string;
     readonly view: NativeHarnessSessionReadView | null;
   }>();
   const [stale, setStale] = useState(false);
-  const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const [notice, setNotice] = useState<string>();
   const generation = useRef(0);
   const reading = useRef<string | undefined>(undefined);
   const reload = useCallback(async () => {
@@ -76,11 +82,7 @@ export function ChildRunRequests(props: {
           isActiveAgentHierarchyStatus(entry.lifecycleStatus),
       ),
   );
-  const request = requests.find((item) => String(item.id) === selected) ?? requests[0];
-  useEffect(() => setNotice(undefined), [props.threadId, request?.id]);
-  if (request === undefined || request.source === undefined) return null;
-  const source = request.source;
-  const entry = props.entries.find((item) => item.runId === String(source.runId));
+  if (requests.length === 0) return null;
   const recovering =
     view === undefined || view === null
       ? false
@@ -88,9 +90,7 @@ export function ChildRunRequests(props: {
         ? view.session.status === "recovery-required"
         : false;
   const disabled = busy || stale || props.disconnected || recovering;
-  const respond = async (
-    send: () => Promise<{ readonly kind: string; readonly message?: string }>,
-  ) => {
+  const respond = async (send: SendAnswer, setNotice: (message: string | undefined) => void) => {
     if (disabled || submitting.current) return false;
     submitting.current = true;
     setBusy(true);
@@ -112,8 +112,36 @@ export function ChildRunRequests(props: {
       setBusy(false);
     }
   };
-  // Which child asks, and the way to it; with several requests waiting, which
-  // one this card answers.
+  // Every pending child keeps its own editor in the pane's stack. A late
+  // approval can move ahead of a question without replacing its draft.
+  return requests.map((request) => (
+    <ChildRequest
+      key={`${props.threadId}:${"toolName" in request ? "approval" : "question"}:${String(request.id)}`}
+      {...props}
+      request={request}
+      disconnected={stale || props.disconnected}
+      disabled={disabled}
+      respond={respond}
+    />
+  ));
+}
+
+function ChildRequest(
+  props: ChildRunRequestsProps & {
+    readonly request: NativeHarnessApproval | NativeHarnessQuestion;
+    readonly disabled: boolean;
+    readonly respond: (
+      send: SendAnswer,
+      setNotice: (message: string | undefined) => void,
+    ) => Promise<boolean>;
+  },
+) {
+  const { request, disabled } = props;
+  const [notice, setNotice] = useState<string>();
+  const source = request.source;
+  if (source === undefined) return null;
+  const entry = props.entries.find((item) => item.runId === String(source.runId));
+  const respond = (send: SendAnswer) => props.respond(send, setNotice);
   const asker = (
     <>
       <p className="oct-row-detail child-requests__asker">
@@ -131,23 +159,7 @@ export function ChildRunRequests(props: {
           </OctantButton>
         )}
       </p>
-      {requests.length < 2 ? null : (
-        <div className="child-requests__choices" role="group" aria-label="Pending child requests">
-          {requests.map((item, index) => (
-            <OctantButton
-              key={String(item.id)}
-              size="xs"
-              variant="ghost"
-              disabled={busy}
-              aria-pressed={item.id === request.id}
-              onClick={() => setSelected(String(item.id))}
-            >
-              Request {index + 1}
-            </OctantButton>
-          ))}
-        </div>
-      )}
-      {stale || props.disconnected ? (
+      {props.disconnected ? (
         <OctantAlert tone="warning">Reconnect to answer this request.</OctantAlert>
       ) : null}
     </>
@@ -189,7 +201,6 @@ export function ChildRunRequests(props: {
           {asker}
           <p className="oct-meta">{connection}</p>
           <ProviderQuestionCard
-            key={String(request.id)}
             disabled={disabled}
             prompt={request.prompt}
             questionnaire={request.questionnaire}

@@ -1822,8 +1822,9 @@ approval-gated` command that undoes it. The terminal shows no one-time
   session where the ask stands: a Code thread set to Current session only, or
   Work under that host default. A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
-  card) offers Deny and the approving answer with the same buttons and never
-  remembers. A provider runtime's tool-call ask also offers a secondary
+  card) offers Deny and Approve for one call only. The same keyboard rule
+  applies to these rows and to Approve one run for a command.
+  A provider runtime's tool-call ask also offers a secondary
   Decline with a reason: it opens one field, as long as an ordinary message
   may be, and hides the approving answers; Deny is then the only submit, empty
   text is a plain denial, Enter adds a line, and Back closes the field and

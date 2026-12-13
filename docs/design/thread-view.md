@@ -1004,8 +1004,10 @@ A thread's subagents live in the transcript (under the turn that started them,
 plus quiet delivered-result lines) and in Environment's **Session** group (and
 the Agents dock), not as a separate tray above the composer (maintainer
 decision, 2026-12-06). Waiting approvals or questions from a child stay in the
-ask stack above the composer, one at a time with a choice between them when
-several wait, naming the child's task, provider and model with **Open child**
+ask stack above the composer. Each pending child request has its own place in
+the same Previous request and Next request sequence as the parent's requests.
+A child card keeps unsent answers when another request arrives or the person
+steps away and back. It names the child's task, provider and model with **Open child**
 and the child's connection and folder (on an approval, at the foot's start), and
 an idle thread's unified waiting row above the composer continues to surface
 working children. The same request also shows as the same card above the
