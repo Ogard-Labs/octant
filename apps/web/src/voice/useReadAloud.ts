@@ -1,4 +1,5 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
+import { readAloudPieces } from "@octant/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 
@@ -27,7 +28,9 @@ export function useReadAloud(): ReadAloud {
   const speech = useSpeechCapability();
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
-  const playback = useRef<{ audio: HTMLAudioElement; url: string } | undefined>(undefined);
+  const playback = useRef<
+    { audio: HTMLAudioElement; url: string; settle: () => void } | undefined
+  >(undefined);
   const requestId = useRef(0);
 
   const providerReady = speech.status.synthesis.status === "ready" && speech.client !== undefined;
@@ -41,10 +44,39 @@ export function useReadAloud(): ReadAloud {
     if (current !== undefined) {
       current.audio.pause();
       URL.revokeObjectURL(current.url);
+      current.settle();
     }
     if (systemAvailable) window.speechSynthesis.cancel();
     setSpeaking(false);
   }, [systemAvailable]);
+
+  /** Resolves when the piece ends or is stopped; rejects when it cannot play. */
+  const playPiece = useCallback(
+    (bytes: Blob) =>
+      new Promise<void>((resolve, reject) => {
+        const url = URL.createObjectURL(bytes);
+        const element = new Audio(url);
+        const entry = { audio: element, url, settle: () => resolve() };
+        playback.current = entry;
+        const release = () => {
+          if (playback.current === entry) playback.current = undefined;
+          URL.revokeObjectURL(url);
+        };
+        element.addEventListener("ended", () => {
+          release();
+          resolve();
+        });
+        element.addEventListener("error", () => {
+          release();
+          reject(new PlaybackFailure());
+        });
+        element.play().catch((failure: unknown) => {
+          release();
+          reject(failure);
+        });
+      }),
+    [],
+  );
 
   const speak = useCallback(
     async (text: string) => {
@@ -55,38 +87,37 @@ export function useReadAloud(): ReadAloud {
       const id = ++requestId.current;
       if (voice === "provider" && speech.client !== undefined) {
         setSpeaking(true);
-        let created: { audio: HTMLAudioElement; url: string } | undefined;
+        // One request takes at most 4,096 characters, so a longer reply is read
+        // in pieces. The next piece is asked for while the current one plays,
+        // so the gap between them is the player's, not the provider's.
+        const client = speech.client;
+        const pieces = readAloudPieces(spoken);
+        const fetchPiece = (piece: string) => {
+          const asked = client.synthesize({ text: piece });
+          // A chain stopped mid-way never awaits this; its failure is not news.
+          asked.catch(() => undefined);
+          return asked;
+        };
         try {
-          const audio = await speech.client.synthesize({ text: spoken });
-          if (id !== requestId.current) return;
-          const url = URL.createObjectURL(audio.bytes);
-          const element = new Audio(url);
-          created = { audio: element, url };
-          playback.current = created;
-          const done = () => {
-            if (playback.current?.audio !== element) return;
-            playback.current = undefined;
-            URL.revokeObjectURL(url);
-            setSpeaking(false);
-          };
-          element.addEventListener("ended", done);
-          element.addEventListener("error", () => {
-            done();
-            setError("The audio could not be played.");
-          });
-          await element.play();
-        } catch (failure) {
-          if (created !== undefined && playback.current?.audio === created.audio) {
-            playback.current = undefined;
-            created.audio.pause();
-            URL.revokeObjectURL(created.url);
+          let upcoming = fetchPiece(pieces[0] ?? spoken);
+          for (let index = 0; index < pieces.length; index += 1) {
+            const audio = await upcoming;
+            if (id !== requestId.current) return;
+            const next = pieces[index + 1];
+            if (next !== undefined) upcoming = fetchPiece(next);
+            await playPiece(audio.bytes);
+            if (id !== requestId.current) return;
           }
+          setSpeaking(false);
+        } catch (failure) {
           if (id !== requestId.current) return;
           setSpeaking(false);
           setError(
-            failure instanceof SpeechClientFailure
-              ? failure.message
-              : "The reply could not be read aloud.",
+            failure instanceof PlaybackFailure
+              ? "The audio could not be played."
+              : failure instanceof SpeechClientFailure
+                ? failure.message
+                : "The reply could not be read aloud.",
           );
         }
         return;
@@ -105,10 +136,12 @@ export function useReadAloud(): ReadAloud {
         window.speechSynthesis.speak(utterance);
       }
     },
-    [speech.client, stop, voice],
+    [playPiece, speech.client, stop, voice],
   );
 
   useEffect(() => stop, [stop]);
 
   return { voice, speaking, error, speak, stop };
 }
+
+class PlaybackFailure extends Error {}
