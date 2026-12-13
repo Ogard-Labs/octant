@@ -1,8 +1,8 @@
+import { decodeDiscoverySnapshot, decodeProviderInstance } from "@octant/contracts";
+import { WizardConnectStep } from "./WizardConnectSteps";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { decodeProviderInstance } from "@octant/contracts";
-import { WizardConnectStep } from "./WizardConnectSteps";
 import { AddProviderWizard, type AddProviderWizardProps } from "./AddProviderWizard";
 
 function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
@@ -51,21 +51,47 @@ describe("AddProviderWizard", () => {
     );
   });
 
-  it("adds a password-protected OpenCode server without requiring a local binary", async () => {
-    const user = userEvent.setup();
-    const onCreate = vi.fn(async () => true);
-    wizard({ providerTypes: ["opencode"], onCreate });
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("radio", { name: /External server/ }));
-    await user.type(screen.getByLabelText("OpenCode server URL"), "https://agent.example.com");
-    await user.type(screen.getByLabelText("Server password"), "temporary-test-password");
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Add OpenCode" }));
-    expect(onCreate).toHaveBeenCalledWith("opencode", expect.any(String), "", undefined, {
-      serverUrl: "https://agent.example.com",
-      credential: expect.objectContaining({ value: "temporary-test-password" }),
-    });
-  });
+  it.each([false, true])(
+    "keeps an external OpenCode account independent of a local binary (detected %s)",
+    async (detected) => {
+      const user = userEvent.setup();
+      const onCreate = vi.fn(async () => true);
+      const binaryPath = "/opt/tools/opencode";
+      const scannedAt = "2026-12-01T00:00:00.000Z";
+      wizard({
+        providerTypes: ["opencode"],
+        onCreate,
+        discoverySnapshot: decodeDiscoverySnapshot({
+          hostId: "local",
+          scannedAt,
+          scanDurationMs: 1,
+          status: "completed",
+          candidates: detected
+            ? [
+                {
+                  driverKind: "opencode",
+                  displayName: "OpenCode",
+                  binaryPath,
+                  pathSummary: binaryPath,
+                  readiness: "ready",
+                  detectedAt: scannedAt,
+                },
+              ]
+            : [],
+        }),
+      });
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("radio", { name: /External server/ }));
+      await user.type(screen.getByLabelText("OpenCode server URL"), "https://agent.example.com");
+      await user.type(screen.getByLabelText("Server password"), "temporary-test-password");
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "Add OpenCode" }));
+      expect(onCreate).toHaveBeenCalledWith("opencode", expect.any(String), "", undefined, {
+        serverUrl: "https://agent.example.com",
+        credential: expect.objectContaining({ value: "temporary-test-password" }),
+      });
+    },
+  );
 
   it("adds a Claude gateway account, offering this computer's gateway address without applying it", async () => {
     const user = userEvent.setup();
