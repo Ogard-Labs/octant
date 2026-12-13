@@ -1368,6 +1368,60 @@ function ActiveSectionContent({
               </div>
             </SettingsSection>
           </div>
+          <div hidden={harnessEndpointOpen} id="settings-claude-code">
+            <SettingsSection title="Claude Code">
+              <div className="setgroup">
+                <SettingRow
+                  description="Summarizes long threads while recent prompts may still be cached."
+                  more="Uses a model request shortly before the estimated deadline, or after a turn when the next scheduled run falls beyond it. Octant estimates one hour for subscriptions and five minutes for other accounts."
+                  focused={focusedSetting === settingId("claude-cache-compaction")}
+                  label="Compact Claude threads"
+                  scope="host"
+                  settingId="claude-cache-compaction"
+                >
+                  <OctantSelectField
+                    aria-label="Compact Claude threads"
+                    id="claude-cache-compaction"
+                    onValueChange={(value) =>
+                      props.onSettingsChange({
+                        claudeCacheCompaction: value === "expiry" || value === "both",
+                        claudeScheduleCompaction: value === "schedule" || value === "both",
+                      })
+                    }
+                    options={[
+                      { id: "off", label: "Off" },
+                      { id: "expiry", label: "Before cache expiry" },
+                      { id: "schedule", label: "Between scheduled runs" },
+                      { id: "both", label: "Both" },
+                    ]}
+                    value={
+                      props.settings.claudeCacheCompaction
+                        ? props.settings.claudeScheduleCompaction
+                          ? "both"
+                          : "expiry"
+                        : props.settings.claudeScheduleCompaction
+                          ? "schedule"
+                          : "off"
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  description="Lets Claude Code use your signed-in browser through its installed extension."
+                  more="Applies to subscription accounts on this computer in Work and Code with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
+                  focused={focusedSetting === settingId("claude-in-chrome")}
+                  label="Claude in Chrome"
+                  scope="host"
+                  settingId="claude-in-chrome"
+                >
+                  <OctantSwitch
+                    checked={props.settings.claudeChrome === true}
+                    label="Claude in Chrome"
+                    onCheckedChange={(checked) => props.onSettingsChange({ claudeChrome: checked })}
+                  />
+                </SettingRow>
+              </div>
+            </SettingsSection>
+          </div>
           <div hidden={harnessEndpointOpen} id="settings-provider-channels">
             <SettingsSection title="Provider channels">
               <div className="setgroup">

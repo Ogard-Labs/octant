@@ -24,6 +24,7 @@ type Fill = ReturnType<SessionCompactionService["windowFill"]>;
 
 function harness(input: {
   readonly fill: Fill;
+  readonly nextRun?: number;
   readonly rules?: Partial<TurnEndRules>;
   readonly windows?: ReadonlyArray<ProviderRateLimitWindow>;
   readonly existing?: ReadonlyArray<string>;
@@ -60,6 +61,7 @@ function harness(input: {
       (input.existing ?? []).includes(String(compactionId)) ||
       starts.some(([command]) => String(command.compactionId) === String(compactionId)),
     rules: () => rules,
+    nextRun: () => input.nextRun,
     accountWindows: () => input.windows ?? [],
     clock: () => Date.parse("2026-11-07T10:00:00.000Z"),
     schedule: (run) => {
@@ -73,6 +75,26 @@ function harness(input: {
 }
 
 describe("compacting a thread after its turn ends", () => {
+  it("compacts warm scheduled threads only if the next run is past the cache deadline", () => {
+    const turnKey = "2026-11-07T10:00:00.000Z";
+    for (const [delay, minutes, expected] of [
+      [4, 5, false],
+      [8, 5, true],
+      [8, 60, false],
+      [90, 60, true],
+    ] as const) {
+      const { compactions, starts, drain } = harness({
+        fill: { tokens: 30_000, contextWindow: 100_000, keeper: "runtime", providerInstanceId },
+        nextRun: Date.parse(turnKey) + delay * 60_000,
+      });
+      compactions.turnEnded({ subject, turnKey, windowId, cache: { providerInstanceId, minutes } });
+      drain();
+      expect(starts.map((start) => start[3])).toEqual(
+        expected ? [{ kind: "prompt-cache", reason: "schedule", minutes }] : [],
+      );
+    }
+  });
+
   it("compacts an Octant Harness thread past the share the person set, under the turn's window", () => {
     const { compactions, starts, drain } = harness({
       fill: { tokens: 90_000, contextWindow: 100_000, keeper: "octant", providerInstanceId },

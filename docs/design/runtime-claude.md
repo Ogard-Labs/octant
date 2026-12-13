@@ -1412,3 +1412,25 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 - Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
   Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
   message stream or linked by ID to inner `toolu_cc_*` calls.
+
+## Claude in Chrome
+
+Settings → Providers & Models → Claude Code → **Claude in Chrome** is a host-wide opt-in
+for the [native browser integration](https://code.claude.com/docs/en/chrome).
+The extension works with the person's signed-in browser and its own site
+permissions. It is separate from Octant's Browser tool and its grants.
+
+A local Work or Code launch checks for the installed extension only when the
+switch is on, the account uses a Claude subscription and native MCP tools are
+enabled. Chat, Strict, Plan, single-use and sandboxed launches are excluded.
+The check looks for the official extension's manifest path in standard Chromium
+profiles and a version directory at least 1.0.36. No browser history, cookies
+or profile preferences are read. Discovery does not open the browser, install
+anything, change a browser preference or establish that a connection succeeded.
+
+Eligible launches with an installation request `--chrome` through the Agent
+SDK. Other local launches pass `--no-chrome` so a CLI default cannot override
+the choice. A server Project never probes the local browser or forwards this
+option. Entering Plan from a browser-enabled turn requires a fresh launch
+without Chrome. The running provider still decides sign-in, organization policy,
+extension pairing and website access. Changes take effect at the next launch.

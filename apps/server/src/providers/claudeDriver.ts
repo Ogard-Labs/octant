@@ -1668,6 +1668,8 @@ export interface ClaudeDriverOptions {
    * read when a session opens. Absent is off.
    */
   readonly codeMode?: () => boolean;
+  /** Reads the person's opt-in and checks the extension only on an eligible launch. */
+  readonly chromeAvailable?: () => Promise<boolean>;
   /**
    * The person's current switch for this account's own memory, read at each
    * launch. Absent is off.
@@ -1853,6 +1855,8 @@ interface SessionState {
   readonly nativeRuleAskGrants: Map<string, ClaudePreToolGrant>;
   readonly singleUse: boolean;
   readonly codeModeOffered: boolean;
+  /** Entering Plan must relaunch without the native browser connection. */
+  readonly chrome: boolean;
   codeModeRefused: boolean;
   /**
    * True while resuming a previously recorded Code Mode session with Code Mode
@@ -5791,6 +5795,18 @@ function makeConnection(
                 })
               : undefined;
         throwIfSetupCancelled(signal);
+        const chrome =
+          serverPlacement === undefined &&
+          options.authentication === "subscription" &&
+          !strict &&
+          (mode === "work" || mode === "code") &&
+          input.executionPolicy !== "plan" &&
+          input.singleUse !== true &&
+          nativeSetup?.toolServers === true &&
+          !octantSandbox &&
+          options.sandboxPolicy === undefined &&
+          (await options.chromeAvailable?.()) === true;
+        throwIfSetupCancelled(signal);
         const query = await runSetupEffect(
           options.sdk
             .openQuery({
@@ -5841,6 +5857,7 @@ function makeConnection(
               ...(sandbox === undefined ? {} : { sandbox }),
               ...(ownPermissions ? { ownPermissions: true as const } : {}),
               ...(offersCodeMode ? { codeMode: true as const } : {}),
+              ...(chrome ? { chrome: true as const } : {}),
               ...(isAtLeastRelease(runtimeVersion, CLAUDE_HOOK_BLOCK_ON_FAILURE_RELEASE)
                 ? { blockOnHookFailure: true as const }
                 : {}),
@@ -5887,6 +5904,7 @@ function makeConnection(
           nativeRuleAskGrants: new Map(),
           singleUse: input.singleUse === true,
           codeModeOffered: offersCodeMode,
+          chrome,
           codeModeRefused: false,
           pendingOrdinaryToolsResume: resumingCodeModeWithoutCodeMode,
           initialIdentityRecorded: false,
@@ -6507,6 +6525,7 @@ function makeConnection(
             !state.levelChanges ||
             state.executionPolicy === "plan" ||
             state.accountDirectoryBroadensPlan ||
+            state.chrome ||
             (state.codeModeOffered && !state.codeModeRefused)
           ) {
             return Effect.succeed({
