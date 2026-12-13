@@ -1896,6 +1896,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "helper agent child subagent wait seconds limit timeout",
         },
         {
+          id: settingId("sibling-thread-wait-limit"),
+          label: "Longest wait for another thread",
+          scope: "host",
+          keywords: "thread sibling coordinator wait seconds limit timeout",
+        },
+        {
           id: settingId("shield-denials-in-a-row"),
           label: "Denials in a row before you decide",
           scope: "host",

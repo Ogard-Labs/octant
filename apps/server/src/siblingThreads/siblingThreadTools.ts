@@ -2551,8 +2551,10 @@ export function createThreadsTools(input: {
         if (call.operation === "read") readsThisTurn += 1;
         else waitsThisTurn += 1;
       }
+      // timeoutMs was already clamped to the person's limit above; recomputing it
+      // without that limit would cut a longer wait back to the default.
       const waitDeadlineMs =
-        call.operation === "wait" ? Date.now() + siblingThreadWaitMs(call.timeoutMs) : undefined;
+        call.operation === "wait" ? Date.now() + (call.timeoutMs ?? 0) : undefined;
       try {
         const outcome = await input.service.answer({
           callerThreadId,
