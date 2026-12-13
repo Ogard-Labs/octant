@@ -140,6 +140,37 @@ function setup(
 }
 
 describe("ProviderToolingPanel", () => {
+  it("offers native sign-in on a signed-out server and refreshes after the browser returns", async () => {
+    const { user, plan, apply, list } = setup({
+      accounts: [CODEX],
+      list: listing(
+        [
+          section("mcp-servers", {
+            entries: [
+              { name: "calendar", oauth: "signed-out" },
+              { name: "drive", oauth: "signed-in" },
+              { name: "files" },
+            ],
+          }),
+        ],
+        true,
+        "codex",
+      ),
+      plan: planFor("codex mcp login calendar", {
+        provider: "codex",
+        commandKind: "mcp-login",
+        summary: "Sign in to calendar.",
+      }),
+      apply: { status: "applied", output: "" },
+    });
+    await user.click(await screen.findByRole("button", { name: "Sign in to calendar" }));
+    expect(plan).toHaveBeenCalledWith(CODEX.id, { kind: "mcp-login", name: "calendar" });
+    expect(screen.queryByRole("button", { name: /Sign in to (drive|files)/ })).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Continue in browser" }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Sign-in complete.")).toBeTruthy();
+  });
   it("only explains itself away from the host window, and asks the host for nothing", () => {
     const { list } = setup({ localHost: false });
     expect(screen.getByText(/Open Octant on this computer/)).toBeTruthy();

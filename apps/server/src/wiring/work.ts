@@ -3625,6 +3625,7 @@ export function wireWork(deps: WorkDependencies) {
       },
     });
     const threadMessageQueue = new ThreadMessageQueueService({
+      questions: liveTurns,
       connection: persistence.connection,
       journal: persistence.journal,
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },

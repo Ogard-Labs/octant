@@ -139,6 +139,16 @@ export class WorkRequestApplicationService {
     }
     await this.#assertWorkProjectAccess(windowId, entry.projectId);
     if (
+      command.kind === "cancel-work-request" &&
+      entry.detail.kind === "user-input" &&
+      entry.detail.questionnaire?.personOnly === true &&
+      initiator !== "user"
+    )
+      throw new WorkRequestApplicationError(
+        "unauthorized",
+        "Only you can dismiss this permission request.",
+      );
+    if (
       command.kind === "resolve-work-request" &&
       command.secretAnswer !== undefined &&
       initiator !== "user"
@@ -150,7 +160,7 @@ export class WorkRequestApplicationService {
     }
     const result: WorkRequestServiceResult =
       command.kind === "resolve-work-request"
-        ? await this.#requests.resolve(command, undefined, actor)
+        ? await this.#requests.resolve(command, undefined, actor, initiator)
         : await this.#requests.cancel(command, actor);
     return unwrap(result, command.kind);
   }

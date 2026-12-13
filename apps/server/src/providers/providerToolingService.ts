@@ -330,7 +330,9 @@ export class ProviderToolingService {
         timeoutMs: COMMAND_TIMEOUT_MS,
         outputLimitBytes: OUTPUT_LIMIT_BYTES,
       });
-      const output = scrub(run.output, secretValue);
+      // The native login command prints the authorization URL, even when it opens the browser.
+      const signingIn = plan.command.commandKind === "mcp-login";
+      const output = signingIn ? "" : scrub(run.output, secretValue);
       const succeeded = run.exitCode === 0 && !run.timedOut && !run.startFailed;
       this.#options.record(
         {
@@ -349,11 +351,13 @@ export class ProviderToolingService {
         exitCode: run.exitCode,
         timedOut: run.timedOut,
         output,
-        message: run.timedOut
-          ? "The provider did not finish in time. It may have changed nothing."
-          : run.startFailed
-            ? "The provider's command line tool could not be started."
-            : "The provider's command did not succeed.",
+        message: signingIn
+          ? "Sign-in did not finish. Check that you can open a browser on this computer and try again."
+          : run.timedOut
+            ? "The provider did not finish in time. It may have changed nothing."
+            : run.startFailed
+              ? "The provider's command line tool could not be started."
+              : "The provider's command did not succeed.",
       };
     } finally {
       await this.#discard(plan);

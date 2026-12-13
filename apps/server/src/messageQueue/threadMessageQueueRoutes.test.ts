@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeAggregateVersion,
   decodeWindowId,
+  decodeThreadMessageQueueScope,
+  type ThreadMessageQueueReadResult,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueResult,
 } from "@octant/contracts";
@@ -36,7 +38,12 @@ function setup(
 ) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
-  const read = vi.fn(async () => ({ status: "refused", reason: "unauthorized" }) as const);
+  const read = vi.fn(
+    async (): Promise<ThreadMessageQueueReadResult> => ({
+      status: "refused",
+      reason: "unauthorized",
+    }),
+  );
   const execute = vi.fn(
     async (
       _windowId: typeof windowId,
@@ -91,6 +98,54 @@ const devicePrincipal = (
   }) as never;
 
 describe("message queue routes", () => {
+  it("shows the optional reply controls only to the person who can use them", async () => {
+    const { handle, read } = setup();
+    const question = { id: crypto.randomUUID(), questions: [{ prompt: "When?", options: [] }] };
+    const snapshot = {
+      scope: decodeThreadMessageQueueScope(enqueue.scope),
+      version: decodeAggregateVersion(0),
+      paused: false,
+      items: [],
+    };
+    read.mockResolvedValue({ status: "ready", snapshot: { ...snapshot, question } });
+    const url = `http://localhost/api/thread-message-queue?mode=chat&threadId=${threadId}`;
+    const local = new Request(url, { headers: { "x-octant-window-capability": capability } });
+    expect(await (await handle(local))?.json()).toMatchObject({ snapshot: { question } });
+    const other = new Request(url);
+    const deviceId = "92000000-0000-4000-8000-0000000000d1";
+    bindPrincipalRouteContext(other, {
+      principal: devicePrincipal(deviceId, { admittedBy: "hub-roster" }),
+      scopeId: decodeWindowId(deviceId),
+    });
+    expect(await (await handle(other))?.json()).toEqual({ status: "ready", snapshot });
+  });
+  it("never lets an agent answer or dismiss a question as the person", async () => {
+    const { handle, execute } = setup();
+    const deviceId = "92000000-0000-4000-8000-0000000000d1";
+    const questionId = crypto.randomUUID();
+    for (const payload of [
+      { ...enqueue, questionId },
+      {
+        kind: "dismiss-question",
+        scope: enqueue.scope,
+        questionId,
+        requestId: enqueue.requestId,
+        expectedVersion: 0,
+      },
+    ]) {
+      const request = new Request("http://localhost/api/thread-message-queue/commands", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: devicePrincipal(deviceId, { agent: true }),
+        scopeId: decodeWindowId(deviceId),
+      });
+      expect((await handle(request))?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("authenticates before reading queued private content", async () => {
     const { handle, read } = setup();
     const denied = await handle(

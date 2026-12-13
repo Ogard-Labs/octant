@@ -25,6 +25,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
+import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -49,6 +50,7 @@ export interface ThreadMessageQueueServiceOptions {
   readonly journal: Journal;
   readonly port: ThreadMessageQueueModePort;
   readonly actor: EventActor;
+  readonly questions?: Pick<LiveTurnRegistry, "question" | "closeQuestion" | "forgetQuestions">;
   readonly clock?: () => string;
   /**
    * Whether a scope is a device the host's own person did not pair: one the
@@ -85,6 +87,7 @@ interface LiveAuthorization {
 }
 export class ThreadMessageQueueService {
   readonly #store: ThreadMessageQueuePersistence;
+  readonly #questions: ThreadMessageQueueServiceOptions["questions"];
   readonly #port: ThreadMessageQueueModePort;
   readonly #clock: () => string;
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
@@ -122,13 +125,19 @@ export class ThreadMessageQueueService {
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#store = new ThreadMessageQueuePersistence({ ...options, clock: this.#clock });
     this.#port = options.port;
+    this.#questions = options.questions;
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
     this.#deviceActor = options.deviceActor ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
   }
   /** The queue as stored, with each message a running turn's runtime is still considering marked. */
-  #snapshot(scope: ThreadMessageQueueScope): ThreadMessageQueueSnapshot {
-    const stored = this.#store.snapshot(scope);
+  #snapshot(scope: ThreadMessageQueueScope, provider?: string): ThreadMessageQueueSnapshot {
+    const queue = this.#store.snapshot(scope);
+    const question =
+      provider === undefined
+        ? undefined
+        : this.#questions?.question(String(scope.threadId), scope.mode, provider);
+    const stored = question === undefined ? queue : { ...queue, question };
     if (!stored.items.some((item) => this.#asking.has(item.messageId))) return stored;
     return {
       ...stored,
@@ -144,7 +153,7 @@ export class ThreadMessageQueueService {
     const inspected = await this.#inspect({ scope, windowId, intent: "read" });
     if (inspected.status === "held") return { status: "refused", reason: inspected.reason };
     if (this.#store.purged(scope)) return { status: "refused", reason: "thread-unavailable" };
-    return { status: "ready", snapshot: this.#snapshot(scope) };
+    return { status: "ready", snapshot: this.#snapshot(scope, inspected.providerInstanceId) };
   }
   /**
    * Tells a caller that must act only on an idle thread where the thread
@@ -206,11 +215,6 @@ export class ThreadMessageQueueService {
         reason,
         ...(message === undefined ? {} : { message }),
       });
-      const result = (status: "applied" | "duplicate" | "conflict"): ThreadMessageQueueResult => ({
-        status,
-        requestId: command.requestId,
-        snapshot: this.#snapshot(command.scope),
-      });
       if (this.#disposed) return refused("authority-revoked");
       const deviceActor = this.#deviceActor(windowId);
       const actor = deviceActor === undefined ? {} : { actor: deviceActor };
@@ -229,6 +233,12 @@ export class ThreadMessageQueueService {
       if (this.#purging.has(queueId(command.scope)) || this.#store.purged(command.scope))
         return refused("thread-unavailable");
       const id = queueId(command.scope);
+      const provider = inspection.providerInstanceId;
+      const result = (status: "applied" | "duplicate" | "conflict"): ThreadMessageQueueResult => ({
+        status,
+        requestId: command.requestId,
+        snapshot: this.#snapshot(command.scope, provider),
+      });
       if (receipt !== undefined)
         return receipt.queue_id === id && receipt.fingerprint === queueFingerprint(command)
           ? result("duplicate")
@@ -256,6 +266,24 @@ export class ThreadMessageQueueService {
           return refused("unauthorized");
       }
       if (state.version !== command.expectedVersion) return result("conflict");
+      const threadId = String(command.scope.threadId);
+      const questionId = "questionId" in command ? command.questionId : undefined;
+      if (questionId !== undefined) {
+        if (this.#isRestrictedDevice(windowId) || isRoutineHostScope(windowId))
+          return refused("unauthorized");
+        if (
+          provider === undefined ||
+          this.#questions?.question(threadId, command.scope.mode, provider)?.id !== questionId
+        )
+          return result("conflict");
+      }
+      if (command.kind === "dismiss-question") {
+        // Advance the queue receipt before consuming the shortcut, so a
+        // retry from another window cannot dismiss the next question.
+        const outcome = this.#store.write(state, { command, ...actor });
+        if (outcome === "applied") this.#questions?.closeQuestion(threadId, command.questionId);
+        return outcome === "unavailable" ? refused("storage-unavailable") : result(outcome);
+      }
       if (command.kind === "enqueue") {
         if (
           state.items.length >= MAX_THREAD_MESSAGE_QUEUE_ITEMS ||
@@ -308,6 +336,7 @@ export class ThreadMessageQueueService {
           await this.#release(content, "rollback");
           return outcome === "conflict" ? result("conflict") : refused("storage-unavailable");
         }
+        if (questionId !== undefined) this.#questions?.closeQuestion(threadId, questionId);
         this.#port.commit(content);
         this.#authorized.set(command.messageId, authorization(windowId, inspection, command.scope));
         return result("applied");
@@ -1045,6 +1074,7 @@ export class ThreadMessageQueueService {
         mode: deleted.mode,
         threadId: deleted.threadId,
       });
+      this.#questions?.forgetQuestions(String(scope.threadId));
       for (const [messageId, auth] of this.#authorized)
         if (queueId(auth.scope) === queueId(scope)) {
           this.#authorized.delete(messageId);

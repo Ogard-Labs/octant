@@ -167,6 +167,22 @@ export function buildProviderToolingCommand(
       return addUrlServer(provider, product, request);
     case "mcp-add-stdio":
       return addStdioServer(provider, product, request);
+    case "mcp-login": {
+      if (provider !== "codex")
+        return refuse("unsupported", "This account has no browser sign-in command for MCP.");
+      const problem = nameProblem(request.name, "The server name");
+      if (problem !== undefined) return refuse("invalid-value", problem, "name");
+      return ok({
+        provider,
+        commandKind: request.kind,
+        argv: ["mcp", "login", request.name],
+        summary: `Sign in to ${request.name} for this Codex account.`,
+        effects: [
+          "Finish sign-in in the browser on the computer running Octant. Codex stores the connection for this account.",
+        ],
+        name: request.name,
+      });
+    }
     case "mcp-remove": {
       const problem = nameProblem(request.name, "The server name");
       if (problem !== undefined) return refuse("invalid-value", problem, "name");

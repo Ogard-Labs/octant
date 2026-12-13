@@ -447,6 +447,16 @@ function redactTargetedRuntimeEvent(event: ProviderRuntimeEvent): ProviderRuntim
         ...(reason === undefined ? {} : { reason }),
       };
     }
+    case "user-input-offer":
+      // A suggested reply is sent exactly as shown. Never translate a
+      // redacted choice back to an original that the person did not see.
+      return {
+        ...event,
+        questions: event.questions.map(({ prompt, options }) => ({
+          prompt: redactBounded(prompt, 1024),
+          options: [...new Set(options.map((label) => redactBounded(label, 256)))],
+        })),
+      };
     case "user-input-request":
       return redactUserInputRequestEvent(event).event;
     case "citation": {

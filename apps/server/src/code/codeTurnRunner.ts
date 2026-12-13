@@ -490,7 +490,7 @@ export class CodeTurnRunner {
         });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          input.liveTurn?.end();
+          input.liveTurn?.end(outcome === "completed" ? "completed" : "stopped");
           try {
             input.onTurnEnded?.(
               endOfTurn(
@@ -878,6 +878,7 @@ export class CodeTurnRunner {
                 // are already out of it, so the step line starts from what the
                 // journal would be allowed to keep.
                 input.liveTurn?.observe(sanitizedEvent);
+                if (sanitizedEvent.kind === "user-input-offer") return;
                 const normalized = withToolName(
                   toolNames,
                   yield* normalizeProviderEvent(input, sanitizedEvent, compactions.compacted),
@@ -1280,6 +1281,7 @@ function normalizeProviderEvent(
     {
       readonly kind:
         | "context-compacted"
+        | "user-input-offer"
         | "liveness"
         | "outside-content-read"
         | "outside-content-result"

@@ -37,6 +37,13 @@ interface LiveQueueDraft extends QueueDraft {
 }
 
 type QueueChange =
+  | { readonly kind: "dismiss-question"; readonly questionId: string }
+  | {
+      readonly kind: "enqueue";
+      readonly questionId: string;
+      readonly messageId: string;
+      readonly payload: ThreadMessageQueuePayload;
+    }
   | {
       readonly kind: "edit";
       readonly messageId: string;

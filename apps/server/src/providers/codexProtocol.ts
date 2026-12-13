@@ -421,6 +421,15 @@ const ThreadItem = Schema.Union([
     type: Schema.Literal("agentMessage"),
     id: Schema.String,
     text: Schema.String,
+    delivery: nullableOptional(Schema.String),
+    questions: nullableOptional(
+      Schema.Array(
+        Schema.Struct({
+          title: Schema.String,
+          options: nullableOptional(Schema.Array(Schema.String)),
+        }),
+      ),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("plan"),
@@ -842,7 +851,32 @@ const UserInputRequestParams = Schema.Struct({
 });
 export type CodexUserInputRequestParams = typeof UserInputRequestParams.Type;
 
+// Only the built-in app connector's empty approval form is actionable. Ordinary
+// server forms, URL flows and arbitrary parameter values never reach the card.
+const AppGrant = Schema.Literals(["session", "always"]);
+const AppApproval = Schema.Struct({
+  threadId: Schema.String,
+  turnId: NullableString,
+  serverName: Schema.Literal("codex_apps"),
+  mode: Schema.Literal("form"),
+  message: Schema.String,
+  requestedSchema: Schema.Struct({
+    type: Schema.Literal("object"),
+    properties: Schema.Record(Schema.String, Schema.Unknown).check(Schema.isMaxProperties(0)),
+    required: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(0))),
+  }),
+  _meta: Schema.Struct({
+    codex_approval_kind: Schema.Literal("mcp_tool_call"),
+    source: Schema.Literal("connector"),
+    connector_name: nullableOptional(Schema.String),
+    connector_id: nullableOptional(Schema.String),
+    tool_name: Schema.String,
+    persist: nullableOptional(Schema.Union([AppGrant, Schema.Array(AppGrant)])),
+  }),
+});
+
 const stableRequestSchemas = {
+  "mcpServer/elicitation/request": AppApproval,
   "item/commandExecution/requestApproval": CommandApprovalParams,
   "item/fileChange/requestApproval": FileChangeApprovalParams,
   "item/permissions/requestApproval": PermissionsApprovalParams,
@@ -864,6 +898,7 @@ export type CodexServerRequest = {
 }[CodexStableRequestMethod];
 
 const stableRequestDecoders: Record<CodexStableRequestMethod, (value: unknown) => unknown> = {
+  "mcpServer/elicitation/request": decode(AppApproval),
   "item/commandExecution/requestApproval": decode(CommandApprovalParams),
   "item/fileChange/requestApproval": decode(FileChangeApprovalParams),
   "item/permissions/requestApproval": decode(PermissionsApprovalParams),

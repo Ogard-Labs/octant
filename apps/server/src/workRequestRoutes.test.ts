@@ -65,7 +65,7 @@ describe("Work request routes", () => {
     expect(response?.status).toBe(400);
   });
 
-  it("executes resolve commands for an authenticated window", async () => {
+  it("attributes person-only answers to an authenticated window or its paired Full device, never an agent", async () => {
     const execute = vi.fn(
       async (): Promise<WorkRequestCommandResult> => ({
         kind: "work-request-resolved",
@@ -100,6 +100,21 @@ describe("Work request routes", () => {
       { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
       "user",
     );
+    for (const principal of ["full", "agent"] as const) {
+      const sent = request("/api/work/requests/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      bindDevice(sent, principal);
+      expect((await route(sent))?.status).toBe(200);
+      expect(execute).toHaveBeenLastCalledWith(
+        expect.anything(),
+        command,
+        expect.anything(),
+        principal === "full" ? "user" : "agent",
+      );
+    }
   });
 
   it("maps request failures to typed HTTP responses", async () => {

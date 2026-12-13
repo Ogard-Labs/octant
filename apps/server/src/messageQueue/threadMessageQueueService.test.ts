@@ -73,6 +73,7 @@ function port() {
 function fixture(
   p: ReturnType<typeof port> & Pick<ThreadMessageQueueModePort, "steer"> = port(),
   path?: string,
+  questions?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["questions"],
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -96,6 +97,7 @@ function fixture(
     actor,
     clock: () => now,
     onSteeringChanged: steeringChanged,
+    ...(questions === undefined ? {} : { questions }),
   });
   return {
     connection,
@@ -146,6 +148,61 @@ function command(
   });
 }
 describe("durable ordinary thread queue", () => {
+  it("delivers an optional answer once, preserving the question until admission succeeds", async () => {
+    const id = randomUUID();
+    const pending = { id, questions: [{ prompt: "Which day?", options: ["Monday"] }] };
+    let closed = false;
+    const questions = {
+      forgetQuestions: vi.fn(),
+      question: vi.fn(() => (closed ? undefined : pending)),
+      closeQuestion: vi.fn(() => {
+        closed = true;
+      }),
+    };
+    const steer = vi.fn<NonNullable<ThreadMessageQueueModePort["steer"]>>(async () => "steered");
+    const { service, p } = fixture({ ...port(), steer }, undefined, questions);
+    p.setInspection({ status: "busy", binding: "same", providerInstanceId: "p" });
+    expect((await snapshot(service)).question).toEqual(pending);
+    expect(service.hasQueued(scope)).toBe(false);
+    const answer = { ...enqueue(0, randomUUID(), "Monday"), questionId: id };
+    expect(await service.execute(windowId, { ...answer, questionId: randomUUID() })).toMatchObject({
+      status: "conflict",
+    });
+    expect(questions.closeQuestion).not.toHaveBeenCalled();
+    expect(await service.execute(windowId, answer)).toMatchObject({ status: "applied" });
+    expect(await service.execute(windowId, answer)).toMatchObject({ status: "duplicate" });
+    expect(questions.closeQuestion).toHaveBeenCalledOnce();
+    expect(questions.closeQuestion).toHaveBeenCalledWith(String(scope.threadId), id);
+    expect((await snapshot(service)).question).toBeUndefined();
+    await service.tick(scope);
+    await vi.waitFor(() => expect(service.hasQueued(scope)).toBe(false));
+    expect(steer).toHaveBeenCalledOnce();
+    expect(steer.mock.calls[0]?.[0].payload.prompt).toBe("Monday");
+  });
+
+  it("dismisses an optional question without sending, and rejects a stale answer after dismissal", async () => {
+    const id = randomUUID();
+    let closed = false;
+    const questions = {
+      forgetQuestions: vi.fn(),
+      question: () => (closed ? undefined : { id, questions: [{ prompt: "When?", options: [] }] }),
+      closeQuestion: () => {
+        closed = true;
+      },
+    };
+    const { service, p } = fixture(port(), undefined, questions);
+    p.setInspection({ status: "ready", binding: "same", providerInstanceId: "p" });
+    const dismiss = command("dismiss-question", 0, { questionId: id });
+    expect(await service.execute(windowId, dismiss)).toMatchObject({ status: "applied" });
+    expect(await service.execute(windowId, dismiss)).toMatchObject({ status: "duplicate" });
+    expect(await service.execute(windowId, { ...enqueue(1), questionId: id })).toMatchObject({
+      status: "conflict",
+    });
+    await service.tick(scope);
+    expect(p.admit).not.toHaveBeenCalled();
+    expect(service.hasQueued(scope)).toBe(false);
+  });
+
   const recovery = {
     windowId,
     threadId: String(scope.threadId),
@@ -733,7 +790,12 @@ describe("durable ordinary thread queue", () => {
     expect((await f.service.execute(windowId, c)).status).toBe("duplicate");
   });
   it("purges private queue content in the deletion transaction and cannot resurrect it on restart", async () => {
-    const f = fixture();
+    const forgetQuestions = vi.fn();
+    const f = fixture(port(), undefined, {
+      question: () => undefined,
+      closeQuestion: vi.fn(),
+      forgetQuestions,
+    });
     const c = enqueue();
     await f.service.execute(windowId, c);
     f.journal.append({
@@ -785,6 +847,7 @@ describe("durable ordinary thread queue", () => {
       f.connection.prepare("SELECT message_id FROM thread_message_queue_content").all(),
     ).toEqual([]);
     await f.service.onCommittedAppend(append);
+    expect(forgetQuestions).toHaveBeenCalledWith(String(scope.threadId));
     expect(f.p.release).toHaveBeenCalledWith(expect.objectContaining({ reason: "purged" }));
     f.close();
     const reopened = fixture(port(), f.database);

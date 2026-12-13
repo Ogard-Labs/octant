@@ -249,6 +249,23 @@ describe("secret redaction at the driver boundary", () => {
     expect(only).toBe(plain);
   });
 
+  it("removes host secrets from optional questions and the answers a person could send", async () => {
+    noteIssuedSecret(fakeIssued);
+    const [offer] = await collect(
+      redactProviderRuntimeSecrets(
+        fixture([
+          event({
+            kind: "user-input-offer",
+            questions: [{ prompt: "Choose " + fakeIssued, options: ["Use " + fakeGithubToken] }],
+          }),
+        ]),
+      ),
+    );
+    expect(offer).toMatchObject({ kind: "user-input-offer" });
+    expect(JSON.stringify(offer)).not.toContain(fakeIssued);
+    expect(JSON.stringify(offer)).not.toContain(fakeGithubToken);
+  });
+
   it("redacts secrets in approvals, questions, verdicts, child activity, citations, research, outside content, and status messages", async () => {
     noteIssuedSecret(fakeIssued);
     const held = `held-secret-${"z".repeat(10)}`;

@@ -413,6 +413,8 @@ export class WorkRequestService {
     // principal: a paired device's answer is journaled as that device. Absent
     // means the person at this host.
     answeredBy: typeof EventActor.Type = this.#userActor,
+    // Only the authenticated route vouches for a person, never a sibling turn.
+    initiator?: "user" | "agent",
   ): Promise<WorkRequestServiceResult> {
     if (ownerCurrent !== undefined && !ownerCurrent())
       return failure("stale", "Owner approval target changed.");
@@ -426,6 +428,12 @@ export class WorkRequestService {
     if (entry === undefined) {
       return failure("not-found", "Work request was not found.");
     }
+    if (
+      entry.request.detail.kind === "user-input" &&
+      entry.request.detail.questionnaire?.personOnly === true &&
+      (initiator !== "user" || answeredBy.kind === "agent")
+    )
+      return failure("unauthorized", "Only you can answer this permission request.");
     if (classifyWorkRequestTransition({ currentStatus: entry.request.status }) === "deny") {
       if (
         workRequestSettledIdempotently({
