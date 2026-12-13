@@ -761,7 +761,9 @@ in Add provider:
   Google account variables, sets the home and Gemini directory for that
   account, requests file storage and grants no access to the default
   account's files or login keychain in the sandbox. This instance does not
-  report limits from the default account. The regular CLI sign-in is unchanged.
+  report limits from the default account. Its refusals therefore stay plain
+  failures: Octant cannot yet read this account's own quota. The regular CLI
+  sign-in is unchanged.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in
@@ -814,7 +816,10 @@ caching background checks through `readAccountUsage` and querying on demand
 when the person clicks Refresh. Individual model-family buckets
 (`gemini:five_hour`, `gemini:seven_day`, `claude_gpt:five_hour`,
 `claude_gpt:seven_day`) are displayed without setting an account-wide exhausted
-stop so one family's exhaustion never blocks unrelated models. On older `agy`
+stop so one family's exhaustion never blocks unrelated models; a turn's own
+refusal, checked against its family's buckets, is the one case that becomes a
+usage-limit stop, and it marks that turn, not the account (maintainer decision,
+2026-12-13). On older `agy`
 builds without `agy usage --json`, Octant falls back to any unexpired passive
 `statusLine` reading already on disk; if a legacy `statusLine` hook is still
 installed in `~/.gemini/antigravity-cli/settings.json`, **Disconnect** remains
@@ -1001,7 +1006,12 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   closes it. Every other profile closes a parked process on any message, and
   closes at stop a process that sent a tool-call update for a finished turn.
   And a permission request with no plain allow option is read as above. A turn the CLI ends with `refusal` says the account's
-  usage limit may be reached (`refusalMessage`).
+  usage limit may be reached (`refusalMessage`). On the personal Google
+  sign-in, Octant reads `agy usage --json` right after such a refusal. When the
+  turn's model family has an empty five-hour or weekly bucket, the turn stops as
+  a usage limit with that reset, so Resume at reset and the account handoff
+  apply. Otherwise it stays this failure (maintainer decision, 2026-12-13;
+  [Provider sessions](provider-sessions.md#interrupted-and-usage-limited-turns)).
 - **Prompts.** A prompt that opens with `/` is one of the CLI's own commands
   (`/plan`, `/goal`, `/compact`), which it runs only from the start of the
   prompt: the command goes as the first text block and Octant's context as
