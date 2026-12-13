@@ -39,7 +39,20 @@ export type MobileCodeReviewState = CodeThreadReviewState["state"];
  */
 export type MobileThreadLiveState = "working" | "needs-input";
 
-export interface MobileThreadRuntimeReport {
+/**
+ * What the host says about a thread's latest turn beyond whether it runs.
+ * Each is carried only when true, so absence is never read as a status.
+ */
+export interface MobileThreadRuntimeFacts {
+  /** The latest turn failed and nothing has replaced it. */
+  readonly latestTurnFailed?: true | undefined;
+  /** The latest turn is stopped on a provider usage limit; `resetsAt` is the provider's declared reset. */
+  readonly limited?: { readonly resetsAt?: string | undefined } | undefined;
+  /** Between turns the thread waits on a task, wake-up or child, since this time. */
+  readonly waitingSince?: string | undefined;
+}
+
+export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
   readonly threadId: string;
   readonly executing: boolean;
   readonly awaitingInput?: boolean | undefined;
@@ -102,6 +115,10 @@ export interface MobileInboxRow {
   readonly providerInstanceId?: string;
   readonly pinned?: boolean;
   readonly live?: MobileThreadLiveState;
+  /** The host's own facts about the latest turn; a row says Limited or Waiting from these. */
+  readonly latestTurnFailed?: true;
+  readonly limited?: { readonly resetsAt?: string };
+  readonly waitingSince?: string;
   /** How far the thread's own activity has come, as its computer's journal position. */
   readonly lastSequence?: number;
   /** Activity past what this phone has read: the phone's own, no computer sends it. */
@@ -148,6 +165,24 @@ export function mobileThreadLiveState(
   if (report === undefined) return undefined;
   if (report.awaitingInput === true) return "needs-input";
   return report.executing ? "working" : undefined;
+}
+
+/** The runtime facts a report carries, for the row of the thread it describes. */
+function runtimeFacts(
+  report: MobileThreadRuntimeReport | undefined,
+): Pick<MobileInboxRow, "latestTurnFailed" | "limited" | "waitingSince"> {
+  if (report === undefined) return {};
+  return {
+    ...(report.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+    ...(report.limited === undefined
+      ? {}
+      : {
+          limited: {
+            ...(report.limited.resetsAt === undefined ? {} : { resetsAt: report.limited.resetsAt }),
+          },
+        }),
+    ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
+  };
 }
 
 export interface MobileRemoteTransport {
@@ -331,33 +366,57 @@ export function normalizeMobileInbox(input: {
     reports: ReadonlyArray<MobileThreadRuntimeReport> | undefined,
     threadId: string,
   ) => reports?.find((report) => String(report.threadId) === threadId);
+  // An archived thread is put away for good, and at hundreds of new threads a
+  // day the archived ones would otherwise be thousands of dead rows drawn. A
+  // Code thread that is waiting or interrupted is still in play, so only the
+  // ended lifecycles are left out. A thread with a waiting ask is listed again
+  // from its ask, so no ask is ever hidden.
+  const listed = <T extends { readonly lifecycle: string }>(threads: ReadonlyArray<T>) =>
+    threads.filter(
+      (thread) =>
+        thread.lifecycle !== "archived" &&
+        thread.lifecycle !== "deleting" &&
+        thread.lifecycle !== "deleted",
+    );
   return sortMobileInboxRows([
-    ...input.chatThreads.map((thread) =>
-      chatRow(
-        input.hostId,
-        thread,
-        mobileThreadLiveState(reportFor(input.chatRuntime, String(thread.id))),
-        input.chatActivity?.get(String(thread.id)),
-      ),
-    ),
-    ...input.workThreads.map((thread) =>
-      workRow(
-        input.hostId,
-        thread,
-        mobileThreadLiveState(reportFor(input.workRuntime, String(thread.id))),
-        input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
-      ),
-    ),
-    ...input.codeThreads.map((thread) =>
-      codeRow(
-        input.hostId,
-        thread,
-        input.codeReviewStates?.get(String(thread.id)),
-        mobileThreadLiveState(reportFor(input.codeRuntime, String(thread.id))),
-        input.codeActivity?.get(String(thread.id)),
-        input.codePlannerThreadIds?.has(String(thread.id)) === true,
-      ),
-    ),
+    ...listed(input.chatThreads).map((thread) => {
+      const report = reportFor(input.chatRuntime, String(thread.id));
+      return {
+        ...chatRow(
+          input.hostId,
+          thread,
+          mobileThreadLiveState(report),
+          input.chatActivity?.get(String(thread.id)),
+        ),
+        ...runtimeFacts(report),
+      };
+    }),
+    ...listed(input.workThreads).map((thread) => {
+      const report = reportFor(input.workRuntime, String(thread.id));
+      return {
+        ...workRow(
+          input.hostId,
+          thread,
+          mobileThreadLiveState(report),
+          input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
+        ),
+        ...runtimeFacts(report),
+      };
+    }),
+    ...listed(input.codeThreads).map((thread) => {
+      const report = reportFor(input.codeRuntime, String(thread.id));
+      return {
+        ...codeRow(
+          input.hostId,
+          thread,
+          input.codeReviewStates?.get(String(thread.id)),
+          mobileThreadLiveState(report),
+          input.codeActivity?.get(String(thread.id)),
+          input.codePlannerThreadIds?.has(String(thread.id)) === true,
+        ),
+        ...runtimeFacts(report),
+      };
+    }),
   ]);
 }
 
@@ -435,6 +494,8 @@ async function fetchMobileInboxBootstrapRows(
       threadId: thread.id,
       executing: thread.executing,
       ...(thread.awaitingInput === undefined ? {} : { awaitingInput: thread.awaitingInput }),
+      ...(thread.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+      ...(thread.limited === undefined ? {} : { limited: thread.limited }),
     })),
     chatActivity: new Map(chatNavigation.map((thread) => [String(thread.id), thread.lastSequence])),
     codeActivity: new Map(

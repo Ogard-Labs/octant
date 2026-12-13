@@ -28,7 +28,15 @@ import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { keptThreadsText, restoreKeptThreads, type KeptPairing } from "./keptThreads";
-import { forgetHosts, isUnread, markRead, parseReadCursors, seedRead } from "./readCursors";
+import {
+  forgetHosts,
+  isUnread,
+  listedThreadsByHostMode,
+  markRead,
+  parseReadCursors,
+  pruneReadCursors,
+  seedRead,
+} from "./readCursors";
 import { keepReadCursors, loadReadCursors } from "./readCursorFile";
 import { createThreadDrafts, liveThreadDrafts, type ThreadDrafts } from "./threadDrafts";
 import { createRequestGuard } from "./requestGuard";
@@ -276,6 +284,13 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       setRows((current) => withUnreached(result.rows, current, answered));
       setFailures(result.failures);
       readThrough(result.rows);
+      // Only a computer that answered every list says what is no longer
+      // there; a failed read says nothing about the threads it did not return.
+      const complete = [...answered].filter(
+        (hostId) => !result.failures.some((failure) => failure.hostId === hostId),
+      );
+      const listed = listedThreadsByHostMode(result.rows, complete);
+      setCursors((current) => pruneReadCursors(current, listed));
       setProjectsEpoch((current) => current + 1);
     } catch (cause) {
       if (!requestGuard.isCurrent(request)) return;

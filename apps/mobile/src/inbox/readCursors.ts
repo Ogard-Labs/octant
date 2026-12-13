@@ -17,7 +17,12 @@ interface ModeCursors {
 
 export const NO_READ_CURSORS: ReadCursors = {};
 
-const MAX_TRACKED_THREADS = 500;
+/**
+ * Per computer and mode, about 200 KB kept. The oldest 500 were once evicted
+ * in the order they were read, and a thread read a day ago then came back as
+ * Finished once a few hundred newer ones had been opened.
+ */
+const MAX_TRACKED_THREADS = 5_000;
 
 const modeKey = (row: MobileInboxRow): string => `${row.hostId}:${row.mode}`;
 
@@ -52,6 +57,53 @@ export function markRead(cursors: ReadCursors, row: MobileInboxRow): ReadCursors
     ...cursors,
     [modeKey(row)]: { ...mode, read: Object.fromEntries(read.slice(-MAX_TRACKED_THREADS)) },
   };
+}
+
+/**
+ * Drops the entries that no longer say anything: a thread that is no longer
+ * listed, and one at or below the baseline, which reads as read without an
+ * entry. Unlike evicting the oldest, this cannot turn a thread that is still
+ * listed back into Finished. A thread unarchived later has lost its entry and
+ * may read Finished once. `listed` names the threads of each `host:mode` that
+ * a complete read of that computer returned; a computer and mode it does not
+ * name keep every entry, since a failed read says nothing about what is gone.
+ */
+export function pruneReadCursors(
+  cursors: ReadCursors,
+  listed: ReadonlyMap<string, ReadonlySet<string>>,
+): ReadCursors {
+  let changed = false;
+  const next: Record<string, ModeCursors> = {};
+  for (const [key, mode] of Object.entries(cursors)) {
+    const threads = listed.get(key);
+    if (threads === undefined) {
+      next[key] = mode;
+      continue;
+    }
+    const read = Object.entries(mode.read).filter(
+      ([threadId, sequence]) => threads.has(threadId) && sequence > mode.baseline,
+    );
+    if (read.length === Object.keys(mode.read).length) {
+      next[key] = mode;
+      continue;
+    }
+    changed = true;
+    next[key] = { ...mode, read: Object.fromEntries(read) };
+  }
+  return changed ? next : cursors;
+}
+
+/** The threads each `host:mode` of the given computers lists in `rows`, for `pruneReadCursors`. */
+export function listedThreadsByHostMode(
+  rows: ReadonlyArray<MobileInboxRow>,
+  hostIds: Iterable<string>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const listed = new Map<string, Set<string>>();
+  for (const hostId of hostIds)
+    for (const mode of ["chat", "work", "code"] as const)
+      listed.set(`${hostId}:${mode}`, new Set());
+  for (const row of rows) listed.get(modeKey(row))?.add(row.threadId);
+  return listed;
 }
 
 /** A computer taken off the phone leaves no trace of its threads here. */

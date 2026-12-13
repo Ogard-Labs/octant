@@ -453,6 +453,8 @@ export const MOBILE_COPY = {
   questionOther: "Other…",
   /** A thread row whose agent waits on a question. */
   rowWaitingInput: "Input",
+  rowLimited: "Limited",
+  rowWaiting: "Waiting",
   rowWaitingInputSpoken: "Waiting for your input",
   workQuestionComment: "Anything to add?",
   workQuestionSendAnswers: "Send answers",
