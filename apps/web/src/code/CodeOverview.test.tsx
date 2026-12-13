@@ -1246,6 +1246,8 @@ function controller(): CodeController {
     forceStopTurn: vi.fn(async () => false),
     cancelTurn: vi.fn(async () => true),
     archiveThread: vi.fn(async () => true),
+    rememberListedThreads: vi.fn(),
+    readUnlistedThread: vi.fn(async () => undefined),
     completeThread: vi.fn(async () => ({ status: "ok" }) as const),
     markThreadDone: vi.fn(async () => ({ status: "ok" }) as const),
     unlinkPullRequest: vi.fn(),

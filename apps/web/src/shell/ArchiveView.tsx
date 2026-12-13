@@ -1,8 +1,9 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { CodeArchivedThreads, WorkArchivedThreads } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { Archive } from "../ui/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -22,7 +23,9 @@ export interface ArchiveProject {
 
 export interface ArchiveViewProps {
   readonly chatClient?: Pick<ChatClient, "search">;
-  readonly entries: ReadonlyArray<ArchivedThreadEntry>;
+  /** Archived Code and Work threads page from the host; navigation does not list them. */
+  readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
+  readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
   readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
   readonly projects: ReadonlyArray<ArchiveProject>;
@@ -33,12 +36,100 @@ type ChatArchiveState =
   | { readonly kind: "ready"; readonly entries: ReadonlyArray<ArchivedThreadEntry> }
   | { readonly kind: "unavailable" };
 
+/** The archived threads of one mode, a page at a time; `nextCursor` is present while older ones remain. */
+interface ArchivePages {
+  readonly status: "loading" | "ready" | "unavailable";
+  readonly entries: ReadonlyArray<ArchivedThreadEntry>;
+  readonly nextCursor?: string;
+  readonly loadingMore: boolean;
+}
+
+const ARCHIVE_PAGE_SIZE = 50;
+
+export interface ArchiveReader<T> {
+  archivedThreads(page: {
+    readonly before?: string;
+    readonly limit: number;
+  }): Promise<{ readonly threads: ReadonlyArray<T>; readonly nextCursor?: string | undefined }>;
+}
+
+function useArchivePages<T>(
+  reader: ArchiveReader<T> | undefined,
+  toEntry: (thread: T) => ArchivedThreadEntry,
+): { readonly pages: ArchivePages; readonly loadMore: () => void } {
+  const [pages, setPages] = useState<ArchivePages>({
+    status: "loading",
+    entries: [],
+    loadingMore: false,
+  });
+  const toEntryRef = useRef(toEntry);
+  toEntryRef.current = toEntry;
+  useEffect(() => {
+    let active = true;
+    if (reader === undefined) {
+      setPages({ status: "ready", entries: [], loadingMore: false });
+      return () => {
+        active = false;
+      };
+    }
+    setPages({ status: "loading", entries: [], loadingMore: false });
+    void reader
+      .archivedThreads({ limit: ARCHIVE_PAGE_SIZE })
+      .then((page) => {
+        if (!active) return;
+        setPages({
+          status: "ready",
+          entries: page.threads.map(toEntryRef.current),
+          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+          loadingMore: false,
+        });
+      })
+      .catch(() => {
+        if (active) setPages({ status: "unavailable", entries: [], loadingMore: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, [reader]);
+  const loadMore = () => {
+    const before = pages.nextCursor;
+    if (reader === undefined || before === undefined || pages.loadingMore) return;
+    setPages((current) => ({ ...current, loadingMore: true }));
+    void reader
+      .archivedThreads({ before, limit: ARCHIVE_PAGE_SIZE })
+      .then((page) =>
+        setPages((current) => ({
+          status: "ready",
+          entries: [...current.entries, ...page.threads.map(toEntryRef.current)],
+          ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+          loadingMore: false,
+        })),
+      )
+      .catch(() => setPages((current) => ({ ...current, loadingMore: false })));
+  };
+  return { pages, loadMore };
+}
+
 const ALL_PROJECTS = "all";
 const UNFILED = "unfiled";
 
 export function ArchiveView(props: ArchiveViewProps) {
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [chatArchive, setChatArchive] = useState<ChatArchiveState>({ kind: "loading" });
+  const code = useArchivePages(props.codeClient, (thread) => ({
+    mode: "code",
+    threadId: String(thread.id),
+    title: thread.title,
+    projectId: String(thread.projectId),
+    updatedAt: thread.updatedAt,
+  }));
+  const work = useArchivePages(props.workClient, (thread) => ({
+    mode: "work",
+    threadId: String(thread.id),
+    title: thread.title,
+    ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    updatedAt: thread.updatedAt,
+  }));
 
   useEffect(() => {
     let active = true;
@@ -76,7 +167,8 @@ export function ArchiveView(props: ArchiveViewProps) {
 
   const entries = useMemo(() => {
     const combined = [
-      ...props.entries,
+      ...code.pages.entries,
+      ...work.pages.entries,
       ...(chatArchive.kind === "ready" ? chatArchive.entries : []),
     ];
     return combined
@@ -86,12 +178,20 @@ export function ArchiveView(props: ArchiveViewProps) {
         return entry.projectId === projectFilter;
       })
       .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
-  }, [chatArchive, projectFilter, props.entries]);
+  }, [chatArchive, code.pages.entries, projectFilter, work.pages.entries]);
 
   // A filter over nothing frames the one empty line in controls that cannot
   // change it. Once a filter is chosen it stays, as the way out of its result.
-  const nothingArchived =
-    chatArchive.kind !== "loading" && projectFilter === ALL_PROJECTS && entries.length === 0;
+  const loadingArchive =
+    chatArchive.kind === "loading" ||
+    code.pages.status === "loading" ||
+    work.pages.status === "loading";
+  const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
+  const olderArchived = code.pages.nextCursor !== undefined || work.pages.nextCursor !== undefined;
+  const loadOlderArchived = () => {
+    code.loadMore();
+    work.loadMore();
+  };
 
   const projectNames = useMemo(
     () => new Map(props.projects.map((project) => [project.id, project.name])),
@@ -123,7 +223,7 @@ export function ArchiveView(props: ArchiveViewProps) {
         </div>
       )}
 
-      {chatArchive.kind === "loading" && props.entries.length === 0 ? (
+      {loadingArchive && entries.length === 0 ? (
         <OctantEmpty state="loading" title="Loading archive" />
       ) : entries.length === 0 ? (
         <OctantEmpty
@@ -158,6 +258,23 @@ export function ArchiveView(props: ArchiveViewProps) {
           ))}
         </ul>
       )}
+
+      {olderArchived ? (
+        <OctantButton
+          disabled={code.pages.loadingMore || work.pages.loadingMore}
+          onClick={loadOlderArchived}
+          type="button"
+          variant="ghost"
+        >
+          Show older
+        </OctantButton>
+      ) : null}
+
+      {code.pages.status === "unavailable" || work.pages.status === "unavailable" ? (
+        <p className="oct-meta" role="status">
+          Some Work or Code archive is unavailable for now.
+        </p>
+      ) : null}
 
       {chatArchive.kind === "unavailable" ? (
         <p className="oct-meta" role="status">

@@ -4702,6 +4702,35 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("names a restored tab's archived thread from its own read and keeps it while the list leaves archived threads out", async () => {
+    const archivedId = "81000000-0000-4000-8000-0000000000a1" as CodeThreadId;
+    const archived = {
+      ...thread(1),
+      id: archivedId,
+      title: "Restored tab",
+      lifecycle: "archived" as const,
+    };
+    const threadRead = vi.fn(async () => ({ ...view(1), thread: archived }));
+    const client = fakeClient({ thread: threadRead, bootstrap: vi.fn(async () => bootstrap()) });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    expect(result.current.bootstrap?.threads.some((row) => row.id === archivedId)).toBe(false);
+
+    await act(async () => {
+      await result.current.readUnlistedThread(archivedId);
+      await result.current.readUnlistedThread(archivedId);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(threadRead).toHaveBeenCalledTimes(1);
+    expect(result.current.bootstrap?.threads.find((row) => row.id === archivedId)?.title).toBe(
+      "Restored tab",
+    );
+    unmount();
+  });
+
   it("does not re-read the thread for a checkout that is not a managed worktree", async () => {
     const threadRead = vi.fn(async () => view(1));
     const client = fakeClient({ thread: threadRead });

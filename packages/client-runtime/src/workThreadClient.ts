@@ -12,6 +12,7 @@ import {
   type WorkCoordinatorProposalCommand,
   WorkCoordinatorProposalOutcome,
   WorkCoordinatorView,
+  WorkArchivedThreads,
   WorkThreadBootstrap,
   WorkThreadNavigation,
   type WorkThreadCommand,
@@ -30,6 +31,11 @@ export interface WorkThreadClientOptions {
 export interface WorkThreadClient {
   bootstrap(signal?: AbortSignal): Promise<WorkThreadBootstrap>;
   navigation(): Promise<WorkThreadNavigation>;
+  /** One page of archived threads, newest first, which bootstrap leaves out. */
+  archivedThreads?(page?: {
+    readonly before?: string;
+    readonly limit?: number;
+  }): Promise<WorkArchivedThreads>;
   execute(command: WorkThreadCommand): Promise<WorkThreadCommandResult>;
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the Work threads the host lists for this window. */
@@ -112,6 +118,36 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       } catch {
         throw new WorkThreadClientFailure(
           "Work thread service returned an invalid navigation response.",
+          0,
+        );
+      }
+    },
+
+    async archivedThreads(page) {
+      const url = new URL("/api/work/threads/archived", options.baseUrl);
+      if (page?.limit !== undefined) url.searchParams.set("limit", String(page.limit));
+      if (page?.before !== undefined) url.searchParams.set("before", page.before);
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+      }
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkThreadClientFailure(
+          responseMessage(body, "Archived Work threads failed to load."),
+          response.status,
+        );
+      }
+      try {
+        return decodeHostAnswer(WorkArchivedThreads)(body);
+      } catch {
+        throw new WorkThreadClientFailure(
+          "Work thread service returned an invalid archive response.",
           0,
         );
       }

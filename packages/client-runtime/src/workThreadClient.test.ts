@@ -74,6 +74,25 @@ describe("createWorkThreadClient", () => {
     await expect(client.searchTranscript("brief")).rejects.toBeInstanceOf(WorkThreadClientFailure);
   });
 
+  it("reads a page of archived Work threads by cursor from the archive route", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ threads: [thread()], nextCursor: "cursor-2" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const client = createWorkThreadClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.archivedThreads?.({ before: "cursor-1", limit: 25 })).resolves.toEqual({
+      threads: [thread()],
+      nextCursor: "cursor-2",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/work/threads/archived?limit=25&before=cursor-1`,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
   it("loads projection-only Work navigation from the authenticated route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ threads: [thread()], runtime: [] }), {

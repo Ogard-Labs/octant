@@ -26,6 +26,19 @@ function archivedChatThread() {
   });
 }
 
+const archivedCodeThread = {
+  id: "40000000-0000-4000-8000-000000000001",
+  projectId: String(projectId),
+  title: "Archived implementation",
+  updatedAt: "2026-08-02T10:00:00.000Z",
+} as never;
+
+const archivedWorkThread = {
+  id: "50000000-0000-4000-8000-000000000001",
+  title: "Archived brief",
+  updatedAt: "2026-08-01T10:00:00.000Z",
+} as never;
+
 const codeEntry: ArchivedThreadEntry = {
   mode: "code",
   projectId: String(projectId),
@@ -47,7 +60,8 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => [archivedChatThread()]) }}
-        entries={[codeEntry, unfiledWorkEntry]}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -72,7 +86,6 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => []) }}
-        entries={[]}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -89,7 +102,7 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => []) }}
-        entries={[codeEntry]}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         onClose={vi.fn()}
         onOpenThread={onOpenThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -101,5 +114,39 @@ describe("ArchiveView", () => {
     );
     await user.click(screen.getByRole("button", { name: /Archived implementation/ }));
     expect(onOpenThread).toHaveBeenCalledWith(codeEntry);
+  });
+
+  it("loads older archived threads on request and asks for the next page by its cursor", async () => {
+    const user = userEvent.setup();
+    const archivedThreads = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [archivedCodeThread], nextCursor: "cursor-1" })
+      .mockResolvedValueOnce({
+        threads: [
+          {
+            id: "40000000-0000-4000-8000-000000000002",
+            projectId: String(projectId),
+            title: "Older implementation",
+            updatedAt: "2026-07-01T10:00:00.000Z",
+          },
+        ],
+      });
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(async () => []) }}
+        codeClient={{ archivedThreads }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /Archived implementation/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Older implementation/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+
+    expect(await screen.findByRole("button", { name: /Older implementation/ })).toBeVisible();
+    expect(archivedThreads).toHaveBeenLastCalledWith({ before: "cursor-1", limit: 50 });
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 });

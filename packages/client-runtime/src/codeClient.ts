@@ -62,6 +62,7 @@ import {
   type CodeProjectPullRequestSwitchTarget,
   type CodeProjectPullRequestSwitchesView,
   CodeBootstrap,
+  CodeArchivedThreads,
   CodeNavigation,
   type CodeCheckoutId,
   type CodeCommand,
@@ -212,6 +213,11 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   readonly providerCloudSessions?: ProviderCloudSessionClient;
   bootstrap(): Promise<CodeBootstrap>;
   navigation(): Promise<CodeNavigation>;
+  /** One page of archived threads, newest first, which navigation and bootstrap leave out. */
+  archivedThreads?(page?: {
+    readonly before?: string;
+    readonly limit?: number;
+  }): Promise<CodeArchivedThreads>;
   /** Message search over the Code threads the host lists for this window. */
   searchTranscript(query: string): Promise<CodeTranscriptSearch>;
   thread(threadId: CodeThreadId, signal?: AbortSignal): Promise<CodeThreadView>;
@@ -566,6 +572,17 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         new URL("/api/code/navigation", options.baseUrl).toString(),
         { method: "GET", headers },
         decodeHostAnswer(CodeNavigation),
+      );
+    },
+    archivedThreads(page) {
+      const url = new URL("/api/code/archived", options.baseUrl);
+      if (page?.limit !== undefined) url.searchParams.set("limit", String(page.limit));
+      if (page?.before !== undefined) url.searchParams.set("before", page.before);
+      return request(
+        fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CodeArchivedThreads),
       );
     },
     searchTranscript(query) {
