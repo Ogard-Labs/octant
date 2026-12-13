@@ -2,6 +2,7 @@ import { decodeProjectSummary, type ProjectSummary } from "@octant/contracts/pro
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ProjectRepositorySuggestion } from "@octant/contracts/project-repository-config";
 import { ProjectActionsSection } from "./ProjectActionsSection";
 
 type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
@@ -28,11 +29,12 @@ function project(actions?: ReadonlyArray<object>): CodeProjectSummary {
   return summary;
 }
 
-function client() {
+function client(repository?: ProjectRepositorySuggestion) {
   return {
     execute: vi.fn(async () => ({
       kind: "project-action-suggestions" as const,
       projectId: project().id,
+      ...(repository === undefined ? {} : { repository }),
       suggestions: [
         {
           name: "Dev",
@@ -45,7 +47,10 @@ function client() {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 describe("Project actions editor", () => {
   it("saves automatic setup only after the person reviews a single recipe", async () => {
@@ -108,5 +113,87 @@ describe("Project actions editor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save actions" }));
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith([]));
+  });
+
+  describe("from the repository", () => {
+    const found = (command: string, digest: string): ProjectRepositorySuggestion => ({
+      status: "found",
+      digest: digest.repeat(64).slice(0, 64),
+      actions: [{ name: "Check", command, directory: "." }],
+      setupAction: "Check",
+    });
+
+    it("shows each repository command in full and saves nothing until the person adds and saves it", async () => {
+      const onChange = vi.fn(async () => true);
+      render(
+        <ProjectActionsSection
+          client={client(found("bun run check", "a"))}
+          onChange={onChange}
+          project={project()}
+        />,
+      );
+
+      const group = await screen.findByRole("group", { name: "From the repository" });
+      expect(group).toHaveTextContent("bun run check");
+      expect(group).toHaveTextContent("worktree setup");
+      expect(onChange).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: /Use Check/ }));
+      expect(onChange).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Save actions" }));
+      await waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith([
+          expect.not.objectContaining({ preparesWorktrees: true }),
+        ]),
+      );
+    });
+
+    it("says the repository's suggestions changed after an edit and leaves saved actions alone", async () => {
+      const onChange = vi.fn(async () => true);
+      const first = render(
+        <ProjectActionsSection
+          client={client(found("bun run check", "a"))}
+          onChange={onChange}
+          project={project()}
+        />,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: /Use Check/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Save actions" }));
+      await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+      first.unmount();
+
+      render(
+        <ProjectActionsSection
+          client={client(found("bun run lint", "b"))}
+          onChange={onChange}
+          project={project([
+            { id: ACTION_ID, name: "Check", command: "bun run check", directory: "." },
+          ])}
+        />,
+      );
+
+      expect(await screen.findByText("The repository's suggestions changed")).toBeVisible();
+      expect(screen.getByRole("group", { name: "From the repository" })).toHaveTextContent(
+        "bun run lint",
+      );
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the person why a repository file offered nothing", async () => {
+      render(
+        <ProjectActionsSection
+          client={client({
+            status: "refused",
+            reason: "invalid",
+            message:
+              "The repository's .octant/project.json is not valid JSON, so nothing is offered.",
+          })}
+          onChange={vi.fn(async () => true)}
+          project={project()}
+        />,
+      );
+
+      expect(await screen.findByText(/is not valid JSON/)).toBeVisible();
+    });
   });
 });

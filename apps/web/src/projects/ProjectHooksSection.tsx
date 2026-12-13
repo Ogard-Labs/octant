@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
+import type { ProjectRepositoryHook } from "@octant/contracts/project-repository-config";
+import type { ProjectId } from "@octant/contracts/projects";
 import {
   MAX_PROJECT_HOOKS,
   decodeProjectHookId,
@@ -20,7 +23,31 @@ export function ProjectHooksSection(props: {
   readonly saved: ProjectHooks | undefined;
   readonly disabled: boolean;
   readonly onSave: (hooks: ProjectHooks) => Promise<boolean>;
+  /** Where to ask the host which hooks the repository suggests; the host answers none to a paired device. */
+  readonly repository?: {
+    readonly client: Pick<ProjectTerminalClient, "execute">;
+    readonly projectId: ProjectId;
+  };
 }) {
+  const [suggestedHooks, setSuggestedHooks] = useState<ReadonlyArray<ProjectRepositoryHook>>([]);
+  const askClient = props.repository?.client;
+  const askProjectId = props.repository?.projectId;
+  useEffect(() => {
+    if (askClient === undefined || askProjectId === undefined) return undefined;
+    const controller = new AbortController();
+    askClient.execute({ kind: "suggest-actions", projectId: askProjectId }, controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        setSuggestedHooks(
+          answer.kind === "project-action-suggestions" && answer.repository?.status === "found"
+            ? (answer.repository.hooks ?? [])
+            : [],
+        );
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [askClient, askProjectId]);
   const savedKey = JSON.stringify(props.saved ?? []);
   const [source, setSource] = useState(savedKey);
   const [hooks, setHooks] = useState<ProjectHooks>(props.saved ?? []);
@@ -200,6 +227,47 @@ export function ProjectHooksSection(props: {
           </OctantButton>
         </fieldset>
       ))}
+      {suggestedHooks.length === 0 ? null : (
+        <div className="project-actions__suggestions" role="group" aria-label="From the repository">
+          <p className="project-provider-policy__hint">
+            From the repository. A hook runs a command or sends a prompt on its own, so each is
+            added turned off. Read it, turn it on and save.
+          </p>
+          {suggestedHooks.map((hook) => (
+            <div key={hook.name}>
+              <OctantButton
+                aria-label={`Use ${hook.name}`}
+                disabled={disabled || hooks.length >= MAX_PROJECT_HOOKS}
+                onClick={() => {
+                  setHooks((list) => [
+                    ...list,
+                    { ...hook, id: decodeProjectHookId(crypto.randomUUID()), enabled: false },
+                  ]);
+                  setSuggestedHooks((list) => list.filter((other) => other !== hook));
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {hook.name}
+              </OctantButton>
+              <span>
+                {hook.event === "after-turn"
+                  ? "After a turn changes files"
+                  : hook.event === "before-commit"
+                    ? "Before an Octant commit"
+                    : "Manual"}
+                {hook.onFailure === "report" ? "" : ` · on failure: ${hook.onFailure}`}
+              </span>
+              <pre>
+                {hook.action.kind === "command"
+                  ? `${hook.action.command} (${hook.action.timeoutSeconds} s)`
+                  : hook.action.text}
+              </pre>
+            </div>
+          ))}
+        </div>
+      )}
       {changed && valid === undefined ? (
         <OctantFieldError>
           Enter a name and a command or prompt for each hook. Command timeouts must be 5–600
