@@ -21,6 +21,31 @@ describe("mobile deep links", () => {
     expect(parseMobileThreadDeepLink(buildMobileThreadDeepLink(withMode))).toEqual(withMode);
   });
 
+  it("opens the thread at its waiting card when Review is chosen, and with the composer focused when Reply is", () => {
+    const base = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      threadId: "00000000-0000-4000-8000-000000000001",
+      mode: "code" as const,
+    };
+    expect(parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=card`)).toEqual({
+      ...base,
+      focus: "card",
+    });
+    expect(parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=composer`)).toEqual(
+      { ...base, focus: "composer" },
+    );
+    expect(buildMobileThreadDeepLink({ ...base, focus: "card" })).toBe(
+      `${buildMobileThreadDeepLink(base)}?focus=card`,
+    );
+    // Anything else in the query is ignored: a link can ask to look, never to act.
+    expect(parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=approve`)).toEqual(
+      base,
+    );
+    expect(
+      parseMobileThreadDeepLink(`${buildMobileThreadDeepLink(base)}?focus=card&approve=1`),
+    ).toEqual({ ...base, focus: "card" });
+  });
+
   it("rejects foreign schemes and malformed paths", () => {
     expect(parseMobileThreadDeepLink("https://example.com/x")).toBeUndefined();
     expect(parseMobileThreadDeepLink("octant://hosts/only")).toBeUndefined();

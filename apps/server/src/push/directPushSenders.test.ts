@@ -263,6 +263,7 @@ describe("direct APNs and FCM push sending", () => {
       mode: "work",
       title: "Waiting for you",
       body: "On Studio Mac",
+      category: "reply",
     });
 
     const liveBody = JSON.parse(fcm.requests[1]?.body ?? "{}") as {
@@ -402,5 +403,76 @@ describe("why a direct push failed", () => {
       (await sender.sendDetailed({ platform: "ios", token: "a".repeat(64), message: alert }))
         .reason,
     ).toBe("platform-unreachable");
+  });
+});
+
+describe("which actions an alert offers", () => {
+  const apple = {
+    keyId: "ABCDE12345",
+    teamId: "TEAM123456",
+    bundleId: "app.octant.mobile",
+    privateKey: applePem,
+  };
+  const google = {
+    clientEmail: "svc@demo-project.iam.gserviceaccount.com",
+    privateKey: googlePem,
+    projectId: "demo-project",
+  };
+  const alertOf = (kind: "approval-needed" | "waiting" | "completion" | "failure") =>
+    buildPushAlert({
+      source: "thread",
+      kind,
+      hostId,
+      threadId,
+      mode: "code",
+      computerLabel: "Studio Mac",
+      threadTitles: false,
+      collapseId: "q2HnS1wZcV0k3fA8uYt7Rg",
+      sequence: 1,
+      occurredAt,
+      heldSecrets: { status: "ready", values: [] },
+    });
+
+  it("marks approval and waiting alerts with their category on Apple and Google and changes nothing else in the payload", async () => {
+    const apns = await startFakeApns(200);
+    const oauth = await startFakeHttpServer(() => ({
+      status: 200,
+      body: { access_token: "t", expires_in: 3600 },
+    }));
+    const fcm = await startFakeHttpServer(() => ({ status: 200, body: {} }));
+    const sender = createDirectPushSender({
+      credentials: { apple: async () => apple, google: async () => google },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: {
+        apnsProduction: apns.origin,
+        googleTokenService: oauth.origin,
+        fcm: fcm.origin,
+      },
+    });
+    for (const kind of ["approval-needed", "waiting", "completion", "failure"] as const) {
+      await sender.send({ platform: "ios", token: "a".repeat(64), message: alertOf(kind) });
+      await sender.send({ platform: "android", token: "fcm-tok", message: alertOf(kind) });
+    }
+    const categories = apns.requests.map(
+      (request) => (request.body.aps as { category?: string }).category,
+    );
+    expect(categories).toEqual(["review", "reply", "reply", undefined]);
+    expect(
+      fcm.requests.map(
+        (request) =>
+          (JSON.parse(request.body) as { message: { data: Record<string, string> } }).message.data
+            .category,
+      ),
+    ).toEqual(["review", "reply", "reply", undefined]);
+    expect(apns.requests[0]?.body).toEqual({
+      aps: {
+        alert: { title: "Approval needed", body: "On Studio Mac" },
+        "thread-id": hostId,
+        "mutable-content": 1,
+        category: "review",
+      },
+      octant: { v: 2, kind: "approval-needed", hostId, threadId, mode: "code" },
+    });
   });
 });

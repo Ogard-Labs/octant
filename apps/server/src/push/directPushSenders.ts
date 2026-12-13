@@ -129,6 +129,17 @@ export interface DirectPushSenderOptions {
   readonly timeoutMs?: number;
 }
 
+/**
+ * The action the phone offers on an alert, as a closed word. Both only open the
+ * thread after unlock, so the notification stays awareness and never authority;
+ * the other kinds offer none.
+ */
+function alertActionCategory(kind: PushAlertV2["kind"]): "review" | "reply" | undefined {
+  if (kind === "approval-needed") return "review";
+  if (kind === "waiting" || kind === "completion") return "reply";
+  return undefined;
+}
+
 function buildApnsAlertRequest(
   credential: AppleCredential,
   jwt: string,
@@ -141,6 +152,7 @@ function buildApnsAlertRequest(
     ...(alert.threadId === undefined ? {} : { threadId: alert.threadId }),
     ...(alert.mode === undefined ? {} : { mode: alert.mode }),
   };
+  const category = alertActionCategory(alert.kind);
   return {
     headers: {
       authorization: `bearer ${jwt}`,
@@ -155,6 +167,7 @@ function buildApnsAlertRequest(
         alert: { title: alert.title, body: alert.body },
         "thread-id": String(alert.hostId),
         "mutable-content": 1,
+        ...(category === undefined ? {} : { category }),
       },
       octant,
     }),
@@ -200,6 +213,7 @@ function buildApnsLiveActivityRequest(
 }
 
 function buildFcmAlertBody(token: string, alert: PushAlertV2): string {
+  const category = alertActionCategory(alert.kind);
   const data: Record<string, string> = {
     v: String(alert.version),
     kind: alert.kind,
@@ -208,6 +222,7 @@ function buildFcmAlertBody(token: string, alert: PushAlertV2): string {
     ...(alert.mode === undefined ? {} : { mode: alert.mode }),
     title: alert.title,
     body: alert.body,
+    ...(category === undefined ? {} : { category }),
   };
   return JSON.stringify({
     message: {
