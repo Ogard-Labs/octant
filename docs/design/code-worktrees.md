@@ -956,7 +956,7 @@ rather than being presented as proof that nothing changed.
   `/api/code/project-terminals` commands (maintainer decisions, 2026-11-12 and
   2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
-  confirmed.
+  confirmed. Running first previews the host-resolved folder and branch.
 
   A repository may also check in `.octant/project.json`: `{ "version": 1,
 "actions": [...], "hooks": [...], "setupAction": "<action name>" }`, at most
@@ -968,11 +968,11 @@ rather than being presented as proof that nothing changed.
   until the person adds it and saves; a pushed commit can change the file, so
   an edit leaves saved actions as they are and the overview says the
   repository's suggestions changed, offering the new commands for the same
-  review. No setting applies the file automatically. Hooks are offered only in
+  review; a suggested command under a saved name replaces that row on request instead of adding a duplicate, and a hook already saved is not offered again. No setting applies the file automatically. Hooks are offered only in
   a local Project window, never to a paired device, and are added turned off
   with a prompt hook's text shown in full. `setupAction` only labels one
   suggested action: the review-and-enable step under Worktree setup still
-  happens on the local host. Running first previews the host-resolved folder and branch.
+  happens on the local host.
   A task with a recorded working-folder choice defaults to that approved folder
   and relative subdirectory; a legacy Code thread defaults to its active checkout.
   The Project folder and approved extra folders remain explicit choices. A selected extra folder

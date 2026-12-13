@@ -30,6 +30,19 @@ export function ProjectHooksSection(props: {
   };
 }) {
   const [suggestedHooks, setSuggestedHooks] = useState<ReadonlyArray<ProjectRepositoryHook>>([]);
+  const savedHooks = props.saved;
+  // A hook adopted earlier would otherwise be offered again on every visit and
+  // save as an identical duplicate under a fresh id.
+  const offeredHooks = suggestedHooks.filter(
+    (hook) =>
+      !(savedHooks ?? []).some(
+        (other) =>
+          other.name === hook.name &&
+          other.event === hook.event &&
+          other.onFailure === hook.onFailure &&
+          JSON.stringify(other.action) === JSON.stringify(hook.action),
+      ),
+  );
   const askClient = props.repository?.client;
   const askProjectId = props.repository?.projectId;
   useEffect(() => {
@@ -227,14 +240,14 @@ export function ProjectHooksSection(props: {
           </OctantButton>
         </fieldset>
       ))}
-      {suggestedHooks.length === 0 ? null : (
+      {offeredHooks.length === 0 ? null : (
         <div className="project-actions__suggestions" role="group" aria-label="From the repository">
           <p className="project-provider-policy__hint">
             From the repository. A hook runs a command or sends a prompt on its own, so each is
             added turned off. Read it, turn it on and save.
           </p>
-          {suggestedHooks.map((hook) => (
-            <div key={hook.name}>
+          {offeredHooks.map((hook, position) => (
+            <div key={`${position}:${hook.name}`}>
               <OctantButton
                 aria-label={`Use ${hook.name}`}
                 disabled={disabled || hooks.length >= MAX_PROJECT_HOOKS}

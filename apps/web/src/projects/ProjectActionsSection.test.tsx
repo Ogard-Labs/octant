@@ -177,6 +177,33 @@ describe("Project actions editor", () => {
         "bun run lint",
       );
       expect(onChange).toHaveBeenCalledTimes(1);
+
+      await userEvent.click(screen.getByRole("button", { name: "Replace Check" }));
+      expect(screen.getAllByLabelText("Action name")).toHaveLength(1);
+      await userEvent.click(screen.getByRole("button", { name: "Save actions" }));
+      await waitFor(() =>
+        expect(onChange).toHaveBeenLastCalledWith([
+          expect.objectContaining({ id: ACTION_ID, name: "Check", command: "bun run lint" }),
+        ]),
+      );
+    });
+
+    it("says the repository's suggestions changed even when every action is already saved", async () => {
+      localStorage.setItem(
+        "octant.repository-suggestions.80000000-0000-4000-8000-000000000001",
+        "b".repeat(64),
+      );
+      render(
+        <ProjectActionsSection
+          client={client(found("bun run check", "a"))}
+          onChange={vi.fn(async () => true)}
+          project={project([
+            { id: ACTION_ID, name: "Check", command: "bun run check", directory: "." },
+          ])}
+        />,
+      );
+
+      expect(await screen.findByText("The repository's suggestions changed")).toBeVisible();
     });
 
     it("tells the person why a repository file offered nothing", async () => {

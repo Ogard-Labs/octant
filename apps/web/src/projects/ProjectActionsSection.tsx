@@ -141,6 +141,10 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
             ),
         )
       : [];
+  // Action names are unique ignoring case, so an edited command under a saved
+  // name has to take that row's place or the draft could not be saved.
+  const sameName = (name: string) =>
+    rows.find((row) => row.name.toLowerCase() === name.toLowerCase());
   const [adopted, setAdopted] = useState<string | undefined>(undefined);
   const changedFile =
     repository?.status === "found" &&
@@ -151,6 +155,13 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const add = (row: Omit<Row, "id">) =>
     setRows((current) => [...current, { id: crypto.randomUUID(), ...row }]);
+  // A replaced command was not the one reviewed for automatic worktree setup.
+  const replace = (name: string, row: Omit<Row, "id">) =>
+    setRows((current) =>
+      current.map((other) =>
+        other.name.toLowerCase() === name.toLowerCase() ? { id: other.id, ...row } : other,
+      ),
+    );
 
   async function save() {
     if (draft === undefined) return;
@@ -291,40 +302,49 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
           {repository.message}
         </p>
       ) : null}
+      {changedFile ? <p role="status">The repository's suggestions changed</p> : null}
       {repositoryOffered.length === 0 ? null : (
         <div className="project-actions__suggestions" role="group" aria-label="From the repository">
-          {changedFile ? <p role="status">The repository's suggestions changed</p> : null}
           <p className="project-provider-policy__hint">
             From the repository. Nothing is saved or run until you read each command, add it and
             save.
           </p>
-          {repositoryOffered.map((action) => (
-            <div className="project-actions__row" key={action.name}>
-              <OctantButton
-                aria-label={`Use ${action.name}`}
-                disabled={disabled || rows.length >= MAX_PROJECT_ACTIONS}
-                onClick={() => {
-                  add({ name: action.name, command: action.command, directory: action.directory });
-                  if (repository?.status === "found") setAdopted(repository.digest);
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <Plus aria-hidden="true" size={16} />
-                {action.name}
-              </OctantButton>
-              <code>{action.command}</code>
-              {action.directory === "." ? null : <span>in {action.directory}</span>}
-              {repository?.status === "found" &&
-              repository.setupAction?.toLowerCase() === action.name.toLowerCase() ? (
-                <span className="project-actions__source">
-                  The repository suggests this as the worktree setup recipe. Enabling it stays your
-                  review step below.
-                </span>
-              ) : null}
-            </div>
-          ))}
+          {repositoryOffered.map((action) => {
+            const replacing = sameName(action.name) !== undefined;
+            return (
+              <div className="project-actions__row" key={action.name}>
+                <OctantButton
+                  aria-label={`${replacing ? "Replace" : "Use"} ${action.name}`}
+                  disabled={disabled || (!replacing && rows.length >= MAX_PROJECT_ACTIONS)}
+                  onClick={() => {
+                    const next = {
+                      name: action.name,
+                      command: action.command,
+                      directory: action.directory,
+                    };
+                    if (replacing) replace(action.name, next);
+                    else add(next);
+                    if (repository?.status === "found") setAdopted(repository.digest);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Plus aria-hidden="true" size={16} />
+                  {action.name}
+                </OctantButton>
+                <code>{action.command}</code>
+                {action.directory === "." ? null : <span>in {action.directory}</span>}
+                {repository?.status === "found" &&
+                repository.setupAction?.toLowerCase() === action.name.toLowerCase() ? (
+                  <span className="project-actions__source">
+                    The repository suggests this as the worktree setup recipe. Enabling it stays
+                    your review step below.
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       )}
       <div>

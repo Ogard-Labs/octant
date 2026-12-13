@@ -183,8 +183,8 @@ export async function suggestRepositoryConfig(
   return text === undefined ? undefined : repositoryConfigSuggestion(text);
 }
 
-/** The same bounded decoding for text read on this host or on a Project's server. */
-export function repositoryConfigSuggestion(text: string): ProjectRepositorySuggestion {
+/** The bounded decoding of the file text read on this host. */
+function repositoryConfigSuggestion(text: string): ProjectRepositorySuggestion {
   if (new TextEncoder().encode(text).length > MAX_PROJECT_REPOSITORY_CONFIG_BYTES) {
     return {
       status: "refused",

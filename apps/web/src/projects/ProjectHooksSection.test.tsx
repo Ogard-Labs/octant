@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { decodeProjectHooks } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ProjectHooksSection } from "./ProjectHooksSection";
 
@@ -69,4 +70,53 @@ it("shows a repository's prompt hook in full and adds it turned off until the pe
   expect(onSave).toHaveBeenCalledWith([
     expect.objectContaining({ name: "Review", enabled: false }),
   ]);
+});
+
+it("does not offer a repository hook that is already saved and tolerates repeated names", async () => {
+  const review = {
+    name: "Review",
+    event: "after-turn" as const,
+    action: { kind: "prompt" as const, text: "Read the whole diff." },
+    onFailure: "report" as const,
+  };
+  const execute = vi.fn(async () => ({
+    kind: "project-action-suggestions" as const,
+    projectId: PROJECT_ID,
+    suggestions: [],
+    repository: {
+      status: "found" as const,
+      digest: "a".repeat(64),
+      actions: [],
+      hooks: [
+        review,
+        { ...review, action: { kind: "prompt" as const, text: "Check the tests." } },
+        { ...review, name: "Saved", action: { kind: "prompt" as const, text: "Already here." } },
+      ],
+    },
+  }));
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  render(
+    <ProjectHooksSection
+      mode="code"
+      saved={decodeProjectHooks([
+        {
+          id: "81000000-0000-4000-8000-000000000009",
+          name: "Saved",
+          enabled: true,
+          event: "after-turn",
+          action: { kind: "prompt", text: "Already here." },
+          onFailure: "report",
+        },
+      ])}
+      disabled={false}
+      onSave={vi.fn(async () => true)}
+      repository={{ client: { execute }, projectId: PROJECT_ID }}
+    />,
+  );
+
+  await screen.findByRole("group", { name: "From the repository" });
+  expect(screen.getAllByRole("button", { name: "Use Review" })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Use Saved" })).toBeNull();
+  expect(consoleError).not.toHaveBeenCalled();
+  consoleError.mockRestore();
 });
