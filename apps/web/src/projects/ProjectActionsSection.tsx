@@ -302,9 +302,17 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
           {repository.message}
         </p>
       ) : null}
-      {changedFile ? <p role="status">The repository's suggestions changed</p> : null}
+      {changedFile ? (
+        <p className="project-provider-policy__hint" role="status">
+          The repository's suggestions changed
+        </p>
+      ) : null}
       {repositoryOffered.length === 0 ? null : (
-        <div className="project-actions__suggestions" role="group" aria-label="From the repository">
+        <div
+          className="project-actions__suggestions project-actions__repository"
+          role="group"
+          aria-label="From the repository"
+        >
           <p className="project-provider-policy__hint">
             From the repository. Nothing is saved or run until you read each command, add it and
             save.
@@ -312,7 +320,7 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
           {repositoryOffered.map((action) => {
             const replacing = sameName(action.name) !== undefined;
             return (
-              <div className="project-actions__row" key={action.name}>
+              <div className="project-actions__suggestion" key={action.name}>
                 <OctantButton
                   aria-label={`${replacing ? "Replace" : "Use"} ${action.name}`}
                   disabled={disabled || (!replacing && rows.length >= MAX_PROJECT_ACTIONS)}
@@ -330,14 +338,18 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <Plus aria-hidden="true" size={16} />
-                  {action.name}
+                  {replacing ? null : <Plus aria-hidden="true" size={16} />}
+                  {replacing ? `Replace ${action.name}` : action.name}
                 </OctantButton>
-                <code>{action.command}</code>
-                {action.directory === "." ? null : <span>in {action.directory}</span>}
+                <div>
+                  <code>{action.command}</code>
+                  {action.directory === "." ? null : (
+                    <span className="project-actions__source">in {action.directory}</span>
+                  )}
+                </div>
                 {repository?.status === "found" &&
                 repository.setupAction?.toLowerCase() === action.name.toLowerCase() ? (
-                  <span className="project-actions__source">
+                  <span className="project-actions__source project-actions__note">
                     The repository suggests this as the worktree setup recipe. Enabling it stays
                     your review step below.
                   </span>

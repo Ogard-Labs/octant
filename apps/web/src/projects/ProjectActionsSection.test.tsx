@@ -178,6 +178,9 @@ describe("Project actions editor", () => {
       );
       expect(onChange).toHaveBeenCalledTimes(1);
 
+      expect(screen.getByRole("button", { name: "Replace Check" })).toHaveTextContent(
+        "Replace Check",
+      );
       await userEvent.click(screen.getByRole("button", { name: "Replace Check" }));
       expect(screen.getAllByLabelText("Action name")).toHaveLength(1);
       await userEvent.click(screen.getByRole("button", { name: "Save actions" }));

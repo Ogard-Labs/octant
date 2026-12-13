@@ -15,6 +15,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { Plus } from "../ui/icons";
 
 const emptyCommand = { kind: "command", command: "", timeoutSeconds: 60 } as const;
 
@@ -241,13 +242,17 @@ export function ProjectHooksSection(props: {
         </fieldset>
       ))}
       {offeredHooks.length === 0 ? null : (
-        <div className="project-actions__suggestions" role="group" aria-label="From the repository">
+        <div
+          className="project-actions__suggestions project-actions__repository"
+          role="group"
+          aria-label="From the repository"
+        >
           <p className="project-provider-policy__hint">
             From the repository. A hook runs a command or sends a prompt on its own, so each is
             added turned off. Read it, turn it on and save.
           </p>
           {offeredHooks.map((hook, position) => (
-            <div key={`${position}:${hook.name}`}>
+            <div className="project-actions__suggestion" key={`${position}:${hook.name}`}>
               <OctantButton
                 aria-label={`Use ${hook.name}`}
                 disabled={disabled || hooks.length >= MAX_PROJECT_HOOKS}
@@ -262,9 +267,10 @@ export function ProjectHooksSection(props: {
                 type="button"
                 variant="ghost"
               >
+                <Plus aria-hidden="true" size={16} />
                 {hook.name}
               </OctantButton>
-              <span>
+              <span className="project-actions__source">
                 {hook.event === "after-turn"
                   ? "After a turn changes files"
                   : hook.event === "before-commit"
