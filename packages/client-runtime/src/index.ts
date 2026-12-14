@@ -171,6 +171,8 @@ export { createBrowserPresentationClient } from "./browserPresentationClient";
 
 export * from "./ownerApprovals";
 export * from "./threadFolderClient";
+export * from "./threadReadOutbox";
+export * from "./threadReadPositionClient";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";
 export * from "./mobilePlanClient";

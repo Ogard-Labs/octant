@@ -297,6 +297,61 @@ describe("listAllHostsMobileInbox", () => {
     expect(row("Chat")).toMatchObject({ latestTurnFailed: true, limited: {} });
   });
 
+  it("carries the position the computer's person has read on the rows, so a thread opened on the desktop is not unread here", async () => {
+    const chatThreadId = "00000000-0000-4000-8000-000000000001";
+    const codeThreadId = "00000000-0000-4000-8000-000000000003";
+    const host = transportFor({
+      hostId: "studio",
+      threadId: chatThreadId,
+      title: "Studio chat",
+      updatedAt: now,
+    });
+    const withReadState = (readState: Record<string, unknown>): MobileRemoteTransport => ({
+      ...host,
+      authenticatedFetch: async (request) => {
+        if (request.path === "/api/chat/navigation") {
+          return Response.json({
+            threads: [
+              {
+                id: chatThreadId,
+                title: "Studio chat",
+                providerInstanceId: "10000000-0000-4000-8000-000000000001",
+                updatedAt: now,
+                lastSequence: 9,
+                followUpOpen: false,
+                ...readState,
+              },
+            ],
+          });
+        }
+        if (request.path === "/api/code/bootstrap") {
+          return Response.json({
+            ...emptyCode,
+            activity: [{ threadId: codeThreadId, lastSequence: 40, ...readState }],
+          });
+        }
+        return host.authenticatedFetch(request);
+      },
+    });
+    const shared = await listAllHostsMobileInbox([withReadState({ readThrough: 9 })]);
+    expect(shared.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+      lastSequence: 9,
+      hostReadThrough: 9,
+    });
+    const marked = await listAllHostsMobileInbox([
+      withReadState({ readThrough: 9, markedUnread: true }),
+    ]);
+    expect(marked.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+      hostReadThrough: 9,
+      hostMarkedUnread: true,
+    });
+    // A computer that sends no read state leaves the fields off the row.
+    const older = await listAllHostsMobileInbox([withReadState({})]);
+    expect(older.rows.find((row) => row.threadId === chatThreadId)).not.toHaveProperty(
+      "hostReadThrough",
+    );
+  });
+
   it("marks only the waiting offer's own host and thread as needing input", async () => {
     const threadId = "00000000-0000-4000-8000-000000000001";
     const owner = transportFor({
