@@ -90,6 +90,16 @@ describe("reading a reply aloud on the phone", () => {
     expect(views.at(-1)).toEqual({ kind: "idle" });
   });
 
+  it("ends a piece where a paragraph of the reply ends rather than mid-paragraph", async () => {
+    const first = "The first paragraph reads on. ".repeat(50).trim();
+    const second = "The second paragraph reads on. ".repeat(120).trim();
+    const { readAloud, asked } = fixture();
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", `${first}\n\n${second}`);
+    await tick();
+    expect(asked[0]?.text).toBe(first);
+  });
+
   it("stops playback and the pending request on Stop and when the app leaves the foreground", async () => {
     let release: (result: MobileSynthesisResult) => void = () => undefined;
     const { readAloud, player, plays, asked, views } = fixture({

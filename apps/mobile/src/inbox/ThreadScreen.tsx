@@ -2799,16 +2799,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   threadAgents.refresh();
                   return stop.status === "refused" ? stop.message : undefined;
                 },
-                onSteer: async (subagent, message) => {
-                  const sent = await steerMobileSubagent({
-                    transport,
-                    threadId: selected.threadId,
-                    subagent,
-                    message,
-                  });
-                  threadAgents.refresh();
-                  return sent.status === "refused" ? sent.message : undefined;
-                },
+                // A note to a subagent is for a phone at Full access, as read
+                // aloud is; the computer refuses it from any other standing.
+                ...(standing.actsAsHostPerson
+                  ? {
+                      onSteer: async (subagent, message) => {
+                        const sent = await steerMobileSubagent({
+                          transport,
+                          threadId: selected.threadId,
+                          subagent,
+                          message,
+                        });
+                        threadAgents.refresh();
+                        return sent.status === "refused" ? sent.message : undefined;
+                      },
+                    }
+                  : {}),
                 ...(selected.mode === "chat"
                   ? {}
                   : {
