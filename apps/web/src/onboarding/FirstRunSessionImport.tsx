@@ -309,9 +309,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
       }}
     >
       <p className="first-run__caveat" role="note">
-        Pick which sessions your providers already hold to bring in as threads. Nothing is picked
-        until you pick it, and leaving this closed imports nothing. Octant reads these lists only
-        and never changes another tool’s files.
+        Choose sessions to bring in as threads. Nothing is selected by default. The original files
+        stay in place.
       </p>
 
       <fieldset className="first-run__session-scope" disabled={importing}>
@@ -395,9 +394,6 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         ? listing.projects
             .filter((project) => project.sessions.length > 0)
             .map((project) => {
-              const ticked = project.sessions.filter((session) =>
-                selected.has(keyOf(project.projectId, session)),
-              ).length;
               return (
                 <section
                   aria-label={`Sessions in ${nameOf(project.projectId)}`}
@@ -407,7 +403,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                   <div className="first-run__discovered-group-header">
                     <span className="first-run__discovered-title">{nameOf(project.projectId)}</span>
                     <span className="first-run__discovered-meta">
-                      {`${String(ticked)} of ${countLabel(project.sessions.length, "session")} selected`}
+                      {countLabel(project.sessions.length, "session")}
                     </span>
                     <span>
                       <OctantButton
