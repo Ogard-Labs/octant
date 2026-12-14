@@ -1357,7 +1357,11 @@ yet. The setup and rescan buttons sit above the list so they remain easy to
 find when many accounts are installed. **Check again** names the computer in
 its description. **More** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
-inset hairline. Expanded rows share a rounded wash with their actions.
+inset hairline. A short list uses the spare height for more space around
+each account. The dialog and footer stay in place as steps change. Setup
+guidance, pending steps and neutral states draw their secondary text a
+little closer to the theme's primary text for legibility. Expanded rows
+share a rounded wash with their actions.
 The detected version sits beside the provider name. Ready providers come first, then
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
@@ -1376,7 +1380,11 @@ name includes the Enable action, the provider and its state.
 With the host's provider registry available, **Set up a provider** opens the
 account wizard in place. Closing it returns to the same step. An enabled
 Codex account or Claude Code subscription that needs authentication offers
-**Sign in** in the row and when connecting a new account. The provider's own
+**Sign in** in the row and when connecting a new account. When the list has
+room, the button sits immediately before the switch, aligned to its centre,
+even with **Manage** open. Narrow rows put it under the status. The browser
+instructions and optional code field use the available width below the
+account, wrapping controls before they reach the edge. The provider's own
 sign-in flow opens in the browser. After authentication Octant checks that
 account's connection. A pending sign-in keeps competing checks and updates
 unavailable. **Manage** exposes **Check connection**, the observed version

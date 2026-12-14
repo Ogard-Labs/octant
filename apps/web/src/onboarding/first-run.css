@@ -1,6 +1,11 @@
 /* The rail stays in the dialog's left margin. In a narrow window it
    scrolls with the answers to leave room for navigation and save failures. */
 .octant-dialog__popup.first-run {
+  --setup-secondary: color-mix(
+    in srgb,
+    var(--octant-text-secondary) 70%,
+    var(--octant-text-primary)
+  );
   --octant-dialog-width: 58rem;
   --octant-dialog-height: min(92dvh, 48rem);
   --setup-inset: var(--oct-space-8);
@@ -107,7 +112,7 @@
 
 .first-run__welcome {
   display: block;
-  color: var(--oct-muted);
+  color: var(--setup-secondary);
   font: var(--oct-weight-medium) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-display);
   letter-spacing: normal;
 }
@@ -162,7 +167,7 @@
 }
 
 .first-run__rail-step[data-progress="pending"] .first-run__rail-title {
-  color: var(--oct-fg-2);
+  color: var(--setup-secondary);
 }
 
 .first-run__landscape {
@@ -204,7 +209,7 @@
 }
 
 .first-run__step-count {
-  color: var(--oct-muted);
+  color: var(--setup-secondary);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -322,6 +327,12 @@
   margin: 0;
 }
 
+.first-run__provider-step
+  :is(.first-run__intro, .setrow-more, .setrow-hint, .provider-card__guidance),
+.first-run__provider-step .prov-state:not([data-tone]) {
+  color: var(--setup-secondary);
+}
+
 .first-run__readiness {
   display: grid;
   gap: var(--oct-space-3);
@@ -371,10 +382,12 @@
 
 .first-run__summary-detail {
   grid-column: 2;
-  font-size: var(--oct-text-xs);
+  color: var(--setup-secondary);
+  font-size: var(--oct-text-sm);
 }
 
 .first-run__providers {
+  container: provider-list / inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -382,6 +395,7 @@
 
 .first-run__providers--flat > .first-run__provider {
   display: grid;
+  align-content: center;
   align-items: center;
   row-gap: 2px;
   min-height: 3.75rem;
@@ -409,6 +423,33 @@
   column-gap: var(--oct-space-3);
 }
 
+/* Keep the footer in one place across steps. Give a short list more of
+   the available height without stretching an expanded list. */
+@media (min-height: 680px) {
+  @container first-run (width >= 46rem) {
+    .first-run__readiness {
+      gap: var(--oct-space-4);
+    }
+
+    .first-run__providers--flat > .first-run__provider {
+      min-block-size: 4.625rem;
+    }
+
+    .first-run__providers--flat:not(:has(> :nth-child(5))) > .first-run__provider {
+      min-block-size: 5.875rem;
+    }
+  }
+}
+
+.first-run__providers--flat .setrow-label {
+  font-size: var(--oct-text-sm);
+}
+
+.first-run__providers--flat .prov-state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .first-run__providers--flat > .first-run__provider:is(:hover, [data-managing]) {
   background: var(--oct-wash-hover);
 }
@@ -434,6 +475,23 @@
 }
 
 @container first-run (width < 32rem) {
+  .first-run__provider-step .first-run__intro:not(:has([open])) {
+    display: block;
+  }
+
+  .first-run__provider-step .first-run__intro > p {
+    display: inline;
+  }
+
+  .first-run__provider-step .setrow-more:not([open]) {
+    display: inline-block;
+    margin-inline-start: var(--oct-space-2);
+  }
+
+  .first-run__provider-step .first-run__button-row > button {
+    padding-inline: var(--oct-space-2);
+  }
+
   .first-run__providers--flat > .first-run__provider {
     padding-inline: var(--oct-space-2);
   }
@@ -507,13 +565,12 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
   margin: 0;
 }
 
-/* Install on a missing Claude Code or Codex sits under the name and state,
-   with the sentence that says what runs before its button. */
+/* A pending sign-in, expanded checks and installation instructions each
+   get their own line below the account. */
 .first-run__provider--with-glyph > .first-run__connection,
 .first-run__provider--with-glyph > .first-run__install {
-  grid-column: 2;
-  grid-row: 3;
-  grid-column-end: -1;
+  grid-column: 2 / -1;
+  grid-row: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -546,13 +603,48 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
   flex-basis: 100%;
 }
 
+.first-run__sign-in > button {
+  min-height: 28px;
+  padding-inline: var(--oct-space-3);
+}
+
+/* Use the actual list width. The rail can leave less space than a narrow
+   dialog, and the browser prompt needs the whole line even on desktop. */
+@container provider-list (width >= 30rem) {
+  .first-run__provider:has(> .first-run__sign-in > button:only-child) {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  }
+
+  .first-run__provider > .first-run__sign-in:has(> button:only-child) {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    padding-block: 0;
+  }
+}
+
+.first-run__sign-in .account-sign-in > button {
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+}
+
+.first-run__sign-in .account-sign-in__code {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.first-run__sign-in .account-sign-in__code > input {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
 .first-run__install > .setrow-hint {
   flex-basis: 100%;
   margin: 0;
 }
 
 .first-run__provider--with-glyph > .setrow-control {
-  grid-column: 3;
+  grid-column: -2;
   grid-row: 1 / 3;
   margin: 0;
 }
