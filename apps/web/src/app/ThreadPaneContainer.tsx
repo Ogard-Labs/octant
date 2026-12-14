@@ -66,7 +66,7 @@ import type { useZenController } from "../zen/useZenController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
 import { RoutineOpenContext } from "../transcript/routineOpenContext";
-import type { WorkspaceTab } from "@octant/contracts/shell";
+import { knownOpenInApplications, type WorkspaceTab } from "@octant/contracts/shell";
 import {
   MenuContent,
   ThreadCoordinatorMenuItems,
@@ -919,7 +919,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       : { onOpenWorktrees: props.onOpenWorktrees })}
                     workPromotionController={workPromotionController}
                     codeProviderChoices={codeProviderChoices}
-                    openInApplications={settings.openInApplications}
+                    openInApplications={knownOpenInApplications(settings.openInApplications)}
                     hosts={hosts}
                     selectedCreateHostId={createHostId}
                     createHostViewScope={createHostViewScope}
