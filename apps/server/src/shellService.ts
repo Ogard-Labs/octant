@@ -493,6 +493,35 @@ export class ShellService implements ShellServiceApi {
     }
   }
 
+  /**
+   * Decides once, at start-up, whether an unsaved store is new. Settings
+   * never saved read as the default (a week of quiet settles a thread), and
+   * the first write of any kind would store that default; a store that
+   * already holds threads must keep today's behavior, so its choice is
+   * journaled now with the window absent. Returns whether it wrote.
+   */
+  recordExistingStoreSettleRules(storeHoldsThreads: boolean): boolean {
+    this.#assertReady();
+    try {
+      if (!storeHoldsThreads || this.#persistence.readShellSettings() !== undefined) return false;
+      this.#persistence.journal.append({
+        aggregate: {
+          aggregateType: "shell-settings",
+          aggregateId: SHELL_SETTINGS_AGGREGATE_ID,
+        },
+        expectedVersion: decodeAggregateVersion(0),
+        events: [
+          this.#pendingEvent("shell.settings-replaced", {
+            settings: { ...defaultShellSettings(), threadSettleRules: {} },
+          }),
+        ],
+      });
+      return true;
+    } catch (error) {
+      throw this.#mapFailure(error);
+    }
+  }
+
   #storedSettings(): ShellSettings {
     return this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
   }

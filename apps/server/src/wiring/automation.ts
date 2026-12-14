@@ -89,6 +89,7 @@ import {
   type CompletedThreadArchiveInput,
   CompletedThreadArchiveSweep,
 } from "../completedThreadArchiveSweep";
+import { quietThreadHeld as createQuietThreadHeld } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import { readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
@@ -1538,17 +1539,13 @@ export function wireAutomation(deps: AutomationDependencies) {
   // projections for the cheap filter; what only the wiring can see (a queued
   // message, a waiting wake-up, a routine aimed at the thread, a pull request
   // the person keeps the thread for) is asked per candidate, after that filter.
-  const quietThreadHeld = (mode: OctantMode) => (threadId: string) => {
-    if (
-      deps.threadMessageQueue?.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })) === true
-    ) {
-      return true;
-    }
-    // Chat threads have no wake-ups.
-    if (mode !== "chat" && (threadWakeups.service?.list(mode, threadId).length ?? 0) > 0) {
-      return true;
-    }
-    if (
+  const quietThreadHeld = createQuietThreadHeld({
+    hasQueuedMessage: (mode, threadId) =>
+      deps.threadMessageQueue?.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })) ===
+      true,
+    hasWakeup: (mode, threadId) =>
+      mode !== "chat" && (threadWakeups.service?.list(mode, threadId).length ?? 0) > 0,
+    hasRoutine: (threadId) =>
       persistence.automationProjection
         .listDefinitions()
         .some(
@@ -1557,12 +1554,24 @@ export function wireAutomation(deps: AutomationDependencies) {
               String(definition.originThreadId) === threadId) ||
             (definition.trigger.kind === "thread-finished" &&
               String(definition.trigger.targetThreadId) === threadId),
-        )
-    ) {
-      return true;
-    }
-    return mode === "code" && codeThreadKeptForOpenPullRequest(threadId);
-  };
+        ),
+    hasPendingDecision: (mode, threadId) => {
+      if (mode === "code") {
+        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        return thread !== undefined && deps.codeTurnDecisions?.forThread(thread) !== undefined;
+      }
+      if (mode === "work") {
+        const id = decodeWorkThreadId(threadId);
+        const thread = workThreadProjection.read(id);
+        return (
+          thread !== undefined &&
+          workTurnDecision(thread, workTurnProjection.listForThread(id)) !== undefined
+        );
+      }
+      return false;
+    },
+    keptForOpenPullRequest: codeThreadKeptForOpenPullRequest,
+  });
   const inactiveThreadSettleSweep = new InactiveThreadSettleSweep({
     sources: [
       codeInactiveThreadSource === undefined
@@ -1592,16 +1601,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           workThreadService.settleInactiveThread(decodeWorkThreadId(threadId), input),
       },
     ].flatMap((source) => (source === undefined ? [] : [source])),
-    afterDays: () => {
-      const stored = persistence.readShellSettings()?.settings;
-      return effectiveInactiveSettleDays(
-        stored,
-        stored === undefined &&
-          (persistence.readChatThreads().length > 0 ||
-            persistence.readCodeThreads().length > 0 ||
-            workThreadProjection.list().length > 0),
-      );
-    },
+    afterDays: () => effectiveInactiveSettleDays(persistence.readShellSettings()?.settings),
   });
   const prepareEventSource = ({
     command,

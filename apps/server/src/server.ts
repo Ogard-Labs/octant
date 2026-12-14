@@ -2646,6 +2646,11 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
+    shellService.recordExistingStoreSettleRules(
+      persistence.readChatThreads().length > 0 ||
+        persistence.readCodeThreads().length > 0 ||
+        workThreadProjection.list().length > 0,
+    );
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
       canAccessCodeProject,

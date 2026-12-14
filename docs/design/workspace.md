@@ -980,10 +980,12 @@ journaling the ordinary thread update as the `system` actor. It archives only.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
 (Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
-the master switch is on. A new store starts at 7 days; a store saved before the
-rule has no such field and stays off until the person picks a window, which is
-how the host tells the two apart (`DEFAULT_SETTLE_AFTER_INACTIVE_DAYS`; a store
-that holds threads but never saved settings also stays off) (maintainer
+the master switch is on. A new store starts at 7 days
+(`DEFAULT_SETTLE_AFTER_INACTIVE_DAYS`); a store saved before the rule has no
+such field and stays off until the person picks a window. The host decides once,
+not per pass: at start-up it journals `threadSettleRules: {}` into a store that
+holds threads but never saved settings, so the first write of any kind cannot
+store the new default there, and the pass reads only the stored field (maintainer
 decision, 2026-12-13). Pinned threads are exempt, and running work, an open
 question and a pending approval hold the thread. It runs once at start and hourly
 while the host runs, so it survives a restart and needs no open window. A pass
@@ -991,7 +993,8 @@ reads activity once per mode in a single grouped query and never reads a
 thread's `updatedAt`, which a sort or a rename moves. Activity is the latest
 journaled event of a Chat or Code thread and the latest turn of a Work thread.
 A message sent from a queued follow-up counts as activity once it is sent, and a
-queued follow-up not yet sent holds the thread. Also held are a thread with a
+queued follow-up not yet sent holds the thread. Also held are a thread whose
+finished turn closed with an ask the person has not answered, a thread with a
 pending wake-up, a thread a routine targets or waits on, a pinned thread, a Never thread, a
 thread already done, snoozed or settled, and, when the keep-open rule is on, a
 Code thread with an open pull request. Reopen and Wake record `unsettledAt`,

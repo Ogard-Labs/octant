@@ -1870,6 +1870,46 @@ describe("ShellService", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
+  it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and leaves a new store on the default", () => {
+    const existing = persistenceStub();
+    const service = new ShellService({
+      persistence: existing.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(service.recordExistingStoreSettleRules(true)).toBe(true);
+    expect(existing.append).toHaveBeenCalledTimes(1);
+    const journaled = existing.append.mock.calls[0]?.[0] as unknown as {
+      readonly expectedVersion: number;
+      readonly events: ReadonlyArray<{
+        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
+      }>;
+    };
+    expect(journaled.expectedVersion).toBe(0);
+    expect(journaled.events[0]?.payload.settings.threadSettleRules).toEqual({});
+    expect(journaled.events[0]?.payload.settings.putAwayThreadsWhenDone).toBe(true);
+
+    const fresh = persistenceStub();
+    const freshService = new ShellService({
+      persistence: fresh.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(freshService.recordExistingStoreSettleRules(false)).toBe(false);
+    expect(fresh.append).not.toHaveBeenCalled();
+
+    const saved = persistenceStub({
+      settings: { settings: defaultShellSettings(), aggregateVersion: 2 as never },
+    });
+    const savedService = new ShellService({
+      persistence: saved.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(savedService.recordExistingStoreSettleRules(true)).toBe(false);
+    expect(saved.append).not.toHaveBeenCalled();
+  });
+
   it("keeps the stored settle rules when a client that does not know them saves its settings", () => {
     const stored = decodeShellSettings({
       ...defaultShellSettings(),

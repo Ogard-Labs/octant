@@ -348,15 +348,17 @@ export function effectiveThreadSettleRules(settings: {
 /**
  * Days without activity before a new store settles a thread (maintainer
  * decision, 2026-12-13). A store saved before the rule has no such field and
- * stays off, which is how the host tells the two apart.
+ * stays off; the host records that choice once at start-up for an existing
+ * store that never saved settings.
  */
 export const DEFAULT_SETTLE_AFTER_INACTIVE_DAYS = 7;
 
 /**
  * The inactivity window the host applies, or null when it settles nothing for
- * being quiet. The main switch off turns it off with the other rules. A store
- * that has never saved settings is new only while it holds no thread: one that
- * already holds threads keeps today's behavior until the person picks a window.
+ * being quiet. The main switch off turns it off with the other rules. Settings
+ * never saved read as the new-store default; the host records the choice for a
+ * store that already holds threads at start-up, so the field is the only
+ * thing consulted afterwards.
  */
 export function effectiveInactiveSettleDays(
   settings:
@@ -367,11 +369,8 @@ export function effectiveInactiveSettleDays(
           | undefined;
       }
     | undefined,
-  storeHoldsThreads: boolean,
 ): number | null {
-  if (settings === undefined) {
-    return storeHoldsThreads ? null : DEFAULT_SETTLE_AFTER_INACTIVE_DAYS;
-  }
+  if (settings === undefined) return DEFAULT_SETTLE_AFTER_INACTIVE_DAYS;
   if (!settings.putAwayThreadsWhenDone) return null;
   return settings.threadSettleRules?.afterInactiveDays ?? null;
 }

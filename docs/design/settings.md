@@ -121,19 +121,22 @@ read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
 and a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
-rules existed, and the id, search words and deep link are unchanged) followed by its rules:
+rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
 merges** (all on by default), **When its pull request closes without merging** and **Keep threads
 that have an open pull request** (off by default), then **Settle after no activity** (a select,
-setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on a store saved
-before the rule (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; its help text
-says a queued follow-up, a wake-up or an automation waiting on the thread keeps it open and that
+setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
+one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
+`threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
+is made once and a later write of any kind keeps it, while a store with no threads keeps the
+7-day default; its help text says a queued follow-up, a wake-up, an automation or an unanswered
+question waiting on the thread keeps it open and that
 settled threads are archived by the setting after it), then **Archive settled threads**. The rule
 switches are disabled, with their choices kept, while the master switch is off; each saves the
 whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules
 are in [Workspace](workspace.md#thread-visibility-and-completion); they are changed on the
-desktop only,
-has a Composer group after Available modes with **Suggest my next message**
+desktop only.
+General also has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
