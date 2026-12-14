@@ -33,7 +33,10 @@ export function OctantSwitch(props: OctantSwitchProps) {
     <span className="octant-switch__frame">
       {control}
       {disabledReason === undefined ? null : (
-        <OctantTooltip label={disabledReason}>
+        <OctantTooltip
+          label={<span className="octant-switch__reason-text">{disabledReason}</span>}
+          side="left"
+        >
           <span aria-hidden="true" className="octant-switch__disabled-reason" />
         </OctantTooltip>
       )}

@@ -316,6 +316,29 @@ describe("project pull-request actions", () => {
       }
     });
 
+    it("answers stale to a line-comment review for a head that moved and posts none of its comments", async () => {
+      const { service, forge, store } = fixture({ summaries: open });
+      try {
+        expect(
+          await service.act(
+            windowId,
+            {
+              kind: "review-comment",
+              ...target,
+              headSha: "b".repeat(40),
+              comments: [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Rename this" }],
+            },
+            signal(),
+            "local-window",
+          ),
+        ).toEqual({ status: "refused", reason: "stale" });
+        expect(forge.review).not.toHaveBeenCalled();
+        expect(JSON.stringify(store.recorded())).not.toContain("Rename this");
+      } finally {
+        store.close();
+      }
+    });
+
     it("refuses a review for a head that moved, a closed pull request, and a paired device", async () => {
       const moved = fixture({ summaries: open });
       const closed = fixture({

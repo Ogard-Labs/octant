@@ -75,6 +75,7 @@ import {
   decodeProviderAttachmentInput,
   decodeProviderInstanceId,
   personalSignInRefusals,
+  type ThreadUsageLimitContinuation,
   decodeProviderModelId,
   decodeProviderSessionId,
   MAX_PROVIDER_TOOLS,
@@ -108,6 +109,7 @@ import {
   type ChatSettings,
   type ChatThread,
   type ChatThreadId,
+  type ChatTurnId,
   type ChatThreadView,
   type ChatThreadWindow,
   type ChatThreadWindowRequest,
@@ -231,7 +233,9 @@ import {
   decideUsageLimitHandoff,
   decideUsageLimitHandoffSetting,
   withUsageLimitHandoff,
+  withUsageLimitContinuation,
   withUsageLimitHandoffOutcome,
+  type UsageLimitHandedOff,
   defaultShellSettings,
   reapsStaleProviderSession,
   SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT,
@@ -307,7 +311,7 @@ import {
   writeChatContent,
 } from "../persistence/chatProjection";
 import { readUsageResumeState } from "../persistence/usageResumeProjection";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { carryModelContextWindowFacts } from "../providers/modelContextWindowFacts";
 import {
   modelEvidenceFromObservedState,
@@ -359,6 +363,7 @@ import {
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -755,6 +760,12 @@ export interface ChatServiceExecutionContext {
    */
   readonly limitRecovery?: boolean;
   /**
+   * Set only by the host's "and continue there" when it retries the stopped
+   * attempt: the retry runs on the account the thread was handed to, not the
+   * stopped attempt's limited one. Host-only: the wire commands cannot carry it.
+   */
+  readonly continuesOnThreadAccount?: true;
+  /**
    * Set only by the host's usage-limit defaults when the person's "Resume at
    * reset by default" setting arms a resume: the record says so. No wire
    * command carries it.
@@ -793,6 +804,8 @@ interface PreparedChatContent {
 }
 
 export interface ChatServiceOptions {
+  /** Gives each turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
@@ -813,6 +826,17 @@ export interface ChatServiceOptions {
   readonly awaitsHarnessApproval?: (threadId: string) => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
+  /**
+   * Told, outside the thread's admission, when a usage-limit handoff moved a
+   * thread whose person asked to continue there. The host then sends the
+   * stopped turn once on the account the thread now runs on.
+   */
+  readonly onUsageLimitHandedOff?: (input: {
+    readonly threadId: ChatThreadId;
+    readonly turnId: ChatTurnId;
+    readonly stopId: string;
+    readonly toProviderInstanceId: ProviderInstanceId;
+  }) => void;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly connectorHistory?: ConnectorHistoryPolicy;
   /**
@@ -1394,6 +1418,7 @@ export class ChatService {
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
   readonly #scratchStore: ChatScratchStore;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #turnRunner: ChatTurnRunner;
   readonly #liveTurns?: LiveTurnRegistry;
   readonly #runningSubagentCounts?: () => ReadonlyMap<string, number>;
@@ -1420,6 +1445,7 @@ export class ChatService {
   readonly #octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly #hiddenThreadIds: () => ReadonlySet<string>;
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
+  readonly #onUsageLimitHandedOff: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly #resolveSideChatSourceContext?: ChatServiceOptions["resolveSideChatSourceContext"];
   /**
    * The Side Chat source snapshot each sidecar last prepared, by sidecar
@@ -1474,6 +1500,7 @@ export class ChatService {
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
+    this.#runtimeScratch = options.runtimeScratch;
     if (options.liveTurns !== undefined) this.#liveTurns = options.liveTurns;
     if (options.runningSubagentCounts !== undefined) {
       this.#runningSubagentCounts = options.runningSubagentCounts;
@@ -1532,6 +1559,7 @@ export class ChatService {
     this.#stopConfirmationMs = options.stopConfirmationMs ?? STOP_CONFIRMATION_MS;
     this.#hiddenThreadIds = options.hiddenThreadIds ?? (() => EMPTY_HIDDEN_THREAD_IDS);
     this.#resolveSideChatReturns = options.resolveSideChatReturns;
+    this.#onUsageLimitHandedOff = options.onUsageLimitHandedOff;
     if (options.resolveSideChatSourceContext !== undefined) {
       this.#resolveSideChatSourceContext = options.resolveSideChatSourceContext;
     }
@@ -3468,6 +3496,16 @@ export class ChatService {
           decodeProviderInstanceId(current.providerInstanceId),
         ),
         to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
+        namedByHandoff:
+          target !== undefined &&
+          current.usageLimitHandoff !== undefined &&
+          String(current.usageLimitHandoff.providerInstanceId) === String(target),
+        ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+        targetRefusesUnattendedRuns:
+          target === undefined
+            ? undefined
+            : personalSignInRefusals(this.#persistence.readProviderInstance(target))
+                ?.refusesUnattendedRuns,
       });
       if (decision.kind === "refused") {
         throw new ChatServiceError({
@@ -3476,7 +3514,7 @@ export class ChatService {
         });
       }
       next = decodeChatThread({
-        ...withUsageLimitHandoff(current, target),
+        ...withUsageLimitHandoff(current, target, command.continuesTurn),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       });
@@ -5015,8 +5053,13 @@ export class ChatService {
       let providerOwned = false;
       try {
         providerOwned =
-          this.#driver(decodeProviderInstanceId(attempt.providerInstanceId))
-            .conversationOwnership === "provider";
+          this.#driver(
+            decodeProviderInstanceId(
+              executionContext?.continuesOnThreadAccount === true
+                ? thread.providerInstanceId
+                : attempt.providerInstanceId,
+            ),
+          ).conversationOwnership === "provider";
       } catch {
         // Preserve the existing missing-provider failure from preparation below.
       }
@@ -5057,11 +5100,14 @@ export class ChatService {
         );
       }
       const prompt = content.body;
-      const retryExecutionThread: ChatThread = {
-        ...thread,
-        providerInstanceId: attempt.providerInstanceId,
-        modelId: attempt.modelId,
-      };
+      const retryExecutionThread: ChatThread =
+        executionContext?.continuesOnThreadAccount === true
+          ? thread
+          : {
+              ...thread,
+              providerInstanceId: attempt.providerInstanceId,
+              modelId: attempt.modelId,
+            };
       this.#admitHarnessTurn(retryExecutionThread);
       const prepared = await this.#prepareTurnExecution(
         retryExecutionThread,
@@ -5100,6 +5146,14 @@ export class ChatService {
         ...(prepared.sideChatSourceReceipt === undefined
           ? {}
           : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
+        ...(executionContext?.continuesOnThreadAccount === true
+          ? {
+              onAccount: {
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+              },
+            }
+          : {}),
         expectedVersion: command.expectedVersion,
         createdAt: timestamp,
       });
@@ -5144,6 +5198,7 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
+      executionContext?.onTurnAccepted?.();
       return {
         thread: updatedThread,
         turn: updatedTurn,
@@ -8578,6 +8633,9 @@ export class ChatService {
             attemptId: attempt.id,
             ...(step === undefined ? {} : { toolStep: step }),
             ...(attempt.toolStepsTruncated === true ? { toolStepsTruncated: true } : {}),
+            ...(attempt.toolStepsSkipped === undefined
+              ? {}
+              : { toolStepsSkipped: attempt.toolStepsSkipped }),
             ...(attempt.reasoningMs === undefined ? {} : { reasoningMs: attempt.reasoningMs }),
             updatedAt: attempt.updatedAt,
           }),
@@ -8666,6 +8724,10 @@ export class ChatService {
       const driver = this.#driver(providerInstanceId);
       const scratchRoot = await this.#scratchStore.acquire(input.thread.id, {
         preserveContents: driver.conversationOwnership === "provider",
+      });
+      const runtimeScratch = await this.#runtimeScratch?.forLaunch({
+        mode: "chat",
+        threadId: String(input.thread.id),
       });
       const reservationId = decodeCapacityReservationId(this.#uuid());
 
@@ -8771,6 +8833,7 @@ export class ChatService {
                       }),
                   }),
               scratchRoot,
+              ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
               driver,
               providerInstanceId,
               serviceLimits: input.prepared.serviceLimits,
@@ -8983,9 +9046,17 @@ export class ChatService {
       this.#activeAttempts.delete(String(input.attempt.id));
       this.#activeThreadExecutions.delete(String(input.thread.id));
     }
-    await this.#withThreadAdmission(input.thread.id, () =>
+    const handedOff = await this.#withThreadAdmission(input.thread.id, () =>
       this.#handOffAfterUsageLimit(input.thread.id, input.attempt.id),
     ).catch(() => undefined);
+    // Outside the admission: continuing takes the thread's admission again.
+    if (handedOff !== undefined) {
+      this.#onUsageLimitHandedOff?.({
+        threadId: input.thread.id,
+        turnId: input.attempt.turnId,
+        ...handedOff,
+      });
+    }
   }
 
   /**
@@ -8996,13 +9067,17 @@ export class ChatService {
    * the thread naming both accounts. The stopped attempt is left as it is.
    * The caller holds the thread's admission, so no command lands in between.
    */
-  async #handOffAfterUsageLimit(threadId: ChatThreadId, attemptId: ChatAttempt["id"]) {
+  async #handOffAfterUsageLimit(
+    threadId: ChatThreadId,
+    attemptId: ChatAttempt["id"],
+  ): Promise<UsageLimitHandedOff | undefined> {
     // The thread row's version lags its stream, which turns also append to.
     const stored = this.#persistence.readChatThread(threadId);
     const current =
       stored === undefined ? undefined : withChatThreadHeadVersion(this.#persistence, stored);
     const handoff = current?.usageLimitHandoff;
-    if (current === undefined || handoff === undefined || current.lifecycle !== "active") return;
+    if (current === undefined || handoff === undefined || current.lifecycle !== "active")
+      return undefined;
     const attempt = this.#persistence
       .readChatThreadView(threadId)
       ?.turns.flatMap((turn) => turn.attempts)
@@ -9023,7 +9098,7 @@ export class ChatService {
       from: this.#persistence.readProviderInstance(fromId),
       to: this.#persistence.readProviderInstance(toId),
     });
-    if (decision.kind === "stays" || limitStopId === undefined) return;
+    if (decision.kind === "stays" || limitStopId === undefined) return undefined;
     const host: EventActor = { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) };
     let detail = decision.kind === "stopped" ? decision.message : undefined;
     if (decision.kind === "hands-off") {
@@ -9044,7 +9119,7 @@ export class ChatService {
       }
     }
     const latestStored = this.#persistence.readChatThread(threadId);
-    if (latestStored === undefined) return;
+    if (latestStored === undefined) return undefined;
     const latest = withChatThreadHeadVersion(this.#persistence, latestStored);
     const timestamp = decodeTimestamp(this.#clock());
     const next = decodeChatThread({
@@ -9069,6 +9144,45 @@ export class ChatService {
           {
             actor: host,
           },
+        ),
+      ],
+    });
+    // Continuing is the person's own opt-in, and only a handoff that moved
+    // the thread has anywhere to continue on.
+    return handoff.continuesTurn === true && detail === undefined
+      ? { stopId: limitStopId, toProviderInstanceId: toId }
+      : undefined;
+  }
+
+  /**
+   * Records what "and continue there" did for the stop a handoff acted on. A
+   * thread that is gone, or whose handoff has moved on to another stop, is
+   * left as it is.
+   */
+  recordUsageLimitContinuation(
+    threadId: ChatThreadId,
+    stopId: string,
+    continuation: ThreadUsageLimitContinuation,
+  ): void {
+    const stored = this.#persistence.readChatThread(threadId);
+    if (stored === undefined) return;
+    const current = withChatThreadHeadVersion(this.#persistence, stored);
+    const recorded = withUsageLimitContinuation(current, stopId, continuation);
+    if (recorded === current) return;
+    const timestamp = decodeTimestamp(this.#clock());
+    const next = decodeChatThread({
+      ...recorded,
+      version: (current.version + 1) as AggregateVersion,
+      updatedAt: timestamp,
+    });
+    this.#persistence.journal.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      expectedVersion: current.version,
+      events: [
+        this.#pending(
+          "chat.thread-updated@1",
+          { kind: "thread-updated", thread: next },
+          { actor: { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) } },
         ),
       ],
     });

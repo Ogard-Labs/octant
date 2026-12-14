@@ -34,7 +34,8 @@ const CATEGORY_WORDS: Readonly<Record<TurnFailureFacts["category"], string>> = {
 };
 
 export interface DiagnosticsDashboard {
-  readonly kpis: ReadonlyArray<CanvasMetricBlock>;
+  readonly headline: ReadonlyArray<CanvasMetricBlock>;
+  readonly more: ReadonlyArray<CanvasMetricBlock>;
   readonly turnsOverTime: CanvasChartBlock | undefined;
   readonly troubledShareOverTime: CanvasChartBlock | undefined;
   readonly firstTokenOverTime: CanvasChartBlock | undefined;
@@ -137,12 +138,25 @@ export function diagnosticsDashboard(
     });
   };
 
-  const kpis = [
-    tile("turns", "Turns", now.turns, {
+  const headline = [
+    tile("speed", "Speed, typical", now.speedP50, {
       format: "number",
-      good: "neutral",
-      prior: before?.turns,
-      sparkline: trend.map((bucket) => bucket.turns),
+      unit: "tok/s",
+      good: "up",
+      prior: before?.speedP50,
+      sparkline: trend.flatMap((bucket) =>
+        bucket.decodeTokensPerSecondP50 === undefined ? [] : [bucket.decodeTokensPerSecondP50],
+      ),
+    }),
+    tile("first-token", "First token, typical", now.firstTokenP50s, {
+      format: "number",
+      unit: "s",
+      digits: 2,
+      good: "down",
+      prior: before?.firstTokenP50s,
+      sparkline: trend.flatMap((bucket) =>
+        bucket.timeToFirstTokenP50Ms === undefined ? [] : [bucket.timeToFirstTokenP50Ms / 1_000],
+      ),
     }),
     tile("success", "Finished", now.successRate, {
       format: "percent",
@@ -156,31 +170,20 @@ export function diagnosticsDashboard(
       prior: before?.failed,
       sparkline: trend.map((bucket) => bucket.failed),
     }),
+  ].filter((block) => block !== undefined);
+  const more = [
+    tile("turns", "Turns", now.turns, {
+      format: "number",
+      good: "neutral",
+      prior: before?.turns,
+      sparkline: trend.map((bucket) => bucket.turns),
+    }),
     tile("tool-failures", "Tool failure rate", now.toolFailureRate, {
       format: "percent",
       good: "down",
       prior: before?.toolFailureRate,
       sparkline: trend.flatMap((bucket) =>
         bucket.toolCalls === 0 ? [] : [bucket.toolFailures / bucket.toolCalls],
-      ),
-    }),
-    tile("first-token", "First token, typical", now.firstTokenP50s, {
-      format: "number",
-      unit: "s",
-      digits: 2,
-      good: "down",
-      prior: before?.firstTokenP50s,
-      sparkline: trend.flatMap((bucket) =>
-        bucket.timeToFirstTokenP50Ms === undefined ? [] : [bucket.timeToFirstTokenP50Ms / 1_000],
-      ),
-    }),
-    tile("speed", "Speed, typical", now.speedP50, {
-      format: "number",
-      unit: "tok/s",
-      good: "up",
-      prior: before?.speedP50,
-      sparkline: trend.flatMap((bucket) =>
-        bucket.decodeTokensPerSecondP50 === undefined ? [] : [bucket.decodeTokensPerSecondP50],
       ),
     }),
     tile("first-token-p95", "First token, slow (p95)", now.firstTokenP95s, {
@@ -229,7 +232,7 @@ export function diagnosticsDashboard(
       good: "down",
       prior: before?.likelyCacheMisses,
     }),
-  ].flatMap((block) => (block === undefined ? [] : [block]));
+  ].filter((block) => block !== undefined);
 
   const buckets = report.trend.slice(-MAX_CHART_POINTS);
   const span = report.bucket === "hour" ? "hour (UTC)" : "day";
@@ -344,7 +347,8 @@ export function diagnosticsDashboard(
     .map((tool) => ({ label: tool.toolName, value: tool.failed, secondaryValue: tool.calls }));
 
   return {
-    kpis,
+    headline,
+    more,
     turnsOverTime,
     troubledShareOverTime,
     firstTokenOverTime:

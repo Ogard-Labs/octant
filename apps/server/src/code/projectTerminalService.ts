@@ -24,6 +24,7 @@ import {
   type CodeCheckoutId,
   type ProviderExecutionPolicy,
   type ProjectActionSuggestion,
+  type ProjectRepositorySuggestion,
   type EventActor as EventActorValue,
   type Project,
   type ProjectId,
@@ -189,6 +190,8 @@ export interface ProjectTerminalServiceOptions {
   readonly resolveRoot: (project: BoundProject) => Promise<string | undefined>;
   /** What the Project's own files at this root suggest saving as actions. */
   readonly suggestActions: (root: string) => Promise<ReadonlyArray<ProjectActionSuggestion>>;
+  /** What the repository's own `.octant/project.json` suggests at this root; read only for a local Project. */
+  readonly suggestRepository?: (root: string) => Promise<ProjectRepositorySuggestion | undefined>;
   /** Terminals the journal still records as running, for restart. */
   readonly readRunning: () => ReadonlyArray<{
     readonly projectId: ProjectId;
@@ -498,7 +501,8 @@ export class ProjectTerminalService {
     if (command.kind === "start-action") return this.#startAction(windowId, command, deviceContext);
     if (command.kind === "child-worktree-source") return this.#childSource(windowId, command);
     if (command.kind === "worktree-preparation") return this.#preparation(windowId, command);
-    if (command.kind === "suggest-actions") return this.#suggest(windowId, command.projectId);
+    if (command.kind === "suggest-actions")
+      return this.#suggest(windowId, command.projectId, device);
     if (command.kind === "list-running")
       return this.#listRunning(windowId, command.projectId, device, deviceBinding);
 
@@ -892,7 +896,11 @@ export class ProjectTerminalService {
     return { kind: "device", name: name === undefined || name === "" ? "A paired device" : name };
   }
 
-  async #suggest(windowId: WindowId, projectId: ProjectId): Promise<ProjectTerminalResult> {
+  async #suggest(
+    windowId: WindowId,
+    projectId: ProjectId,
+    pairedDevice: boolean,
+  ): Promise<ProjectTerminalResult> {
     const authority = this.#authority(windowId, projectId);
     if (authority.kind === "refused") return refused(authority.reason, authority.message);
     // A server Project's files are read through its remote boundary, never
@@ -916,10 +924,19 @@ export class ProjectTerminalService {
     if (root === undefined) {
       return refused("unavailable", "This Project's folder is unavailable. Relink the Project.");
     }
+    const repository = await this.#options.suggestRepository?.(root).catch(() => undefined);
     return decodeProjectTerminalResult({
       kind: "project-action-suggestions",
       projectId,
       suggestions: await this.#options.suggestActions(root).catch(() => []),
+      // Hooks are set only in a local Project window, and a prompt hook starts
+      // follow-up turns, so a paired device is never shown any to adopt.
+      ...(repository === undefined
+        ? {}
+        : {
+            repository:
+              pairedDevice && repository.status === "found" ? withoutHooks(repository) : repository,
+          }),
     });
   }
 
@@ -2101,4 +2118,11 @@ export function windowsActionCommand(
 function actionShellCommand(folder: string, action: ProjectAction): string {
   const directory = action.directory === "." ? folder : `${folder}/${action.directory}`;
   return `cd '${directory.replaceAll("'", "'\\''")}' && { ${action.command}\n}`;
+}
+
+function withoutHooks(
+  repository: Extract<ProjectRepositorySuggestion, { readonly status: "found" }>,
+): ProjectRepositorySuggestion {
+  const { hooks: _hooks, ...rest } = repository;
+  return rest;
 }

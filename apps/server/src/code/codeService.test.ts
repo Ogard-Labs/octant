@@ -9517,7 +9517,8 @@ describe("moving a Code thread to another account", () => {
     const opted = thread({ usageLimitHandoff: { providerInstanceId: personal as never } });
     const fixture = limitedTurn(withAccounts(serviceFixture({ threads: [opted] })));
 
-    await fixture.service.handOffAfterUsageLimit(ids.thread);
+    // Without "and continue there" the handoff starts no turn: it asks nothing of the host.
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toBeUndefined();
 
     const written = appendedThreads(fixture);
     expect(written[0]).toMatchObject({
@@ -9550,6 +9551,34 @@ describe("moving a Code thread to another account", () => {
     const again = limitedTurn(withAccounts(serviceFixture({ threads: [handled] })));
     await again.service.handOffAfterUsageLimit(ids.thread);
     expect(again.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("a thread with Hand off to and continue there asks the host to resend its stopped prompt once on the named account", async () => {
+    const opted = thread({
+      usageLimitHandoff: { providerInstanceId: personal as never, continuesTurn: true },
+    });
+    const fixture = limitedTurn(withAccounts(serviceFixture({ threads: [opted] })));
+
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toEqual({
+      stopId: operationId,
+      toProviderInstanceId: personal,
+    });
+    const handedOff = appendedThreads(fixture)[1];
+    expect(handedOff?.usageLimitHandoff).toMatchObject({ continuesTurn: true });
+
+    // The outcome lands on the stop the handoff acted on and nowhere else.
+    const continuation = { kind: "continued", at: decodeUtcTimestamp(now) } as const;
+    fixture.persistence.readCodeThread.mockReturnValue(
+      decodeCodeThread({ ...opted, ...handedOff, version: 5 }),
+    );
+    const before = appendedThreads(fixture).length;
+    fixture.service.recordUsageLimitContinuation(ids.thread, "another-stop", continuation);
+    expect(appendedThreads(fixture)).toHaveLength(before);
+    fixture.service.recordUsageLimitContinuation(ids.thread, operationId, continuation);
+    expect(appendedThreads(fixture).at(-1)?.usageLimitHandoff?.last).toMatchObject({
+      kind: "handed-off",
+      continuation,
+    });
   });
 
   it("hands off when a running turn stops at a usage limit", async () => {

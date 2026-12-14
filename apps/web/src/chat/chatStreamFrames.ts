@@ -174,6 +174,7 @@ export function applyChatAttemptFrame(
       ...attempt,
       ...(toolSteps.length === 0 ? {} : { toolSteps }),
       ...(event.toolStepsTruncated === true ? { toolStepsTruncated: true } : {}),
+      ...(event.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: event.toolStepsSkipped }),
       ...(event.reasoningMs === undefined ? {} : { reasoningMs: event.reasoningMs }),
       updatedAt: event.updatedAt,
     };

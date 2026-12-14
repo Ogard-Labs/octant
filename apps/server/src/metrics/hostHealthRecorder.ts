@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import { hostHealthPoints } from "@octant/domain";
 import { takeEventLoopLagWindow } from "../eventLoopLag";
+import { stallAttribution, type StallWindow } from "../stallAttribution";
 import type { LatencyWindow } from "../latencyStatsProjection";
 import { slowStatementTally, type SlowStatementCounters } from "../persistence/slowStatementLog";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
@@ -33,6 +34,8 @@ export interface HostHealthRecorderOptions {
    * on a loaded runner and would land in the shared tally.
    */
   readonly slowStatementWindow?: () => SlowStatementCounters;
+  /** Stall milliseconds by cause since the previous sample; defaults to the host's own. */
+  readonly stallWindow?: () => StallWindow;
   readonly clock?: () => string;
   readonly memory?: () => { readonly rss: number; readonly heapUsed: number };
   readonly intervalMs?: number;
@@ -91,6 +94,7 @@ export class HostHealthRecorder {
       const statements = (
         this.#options.slowStatementWindow ?? (() => slowStatementTally.takeWindow())
       )();
+      const stall = (this.#options.stallWindow ?? (() => stallAttribution.takeWindow()))();
       const databaseBytes = this.#options.databaseBytes?.();
       const sample = decodeHostHealthSample({
         sampledAt,
@@ -103,6 +107,10 @@ export class HostHealthRecorder {
         eventLoopLagWorstMs: lag.worstMs,
         slowStatementCount: statements.count,
         slowStatementWorstMs: statements.worstMs,
+        stallSqlMs: stall.sqlMs,
+        stallProjectionMs: stall.projectionMs,
+        stallGcMs: stall.gcMs,
+        stallUnattributedMs: stall.unattributedMs,
         latency: this.#options.latencyWindow().map((window) => ({
           key: window.key,
           count: window.count,

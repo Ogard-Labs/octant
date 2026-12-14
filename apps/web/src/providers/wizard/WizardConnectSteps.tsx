@@ -13,7 +13,7 @@ import {
   formatOpenCodeAuthCommand,
 } from "@octant/domain";
 import { Check, Copy, Terminal } from "../../ui/icons";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -133,7 +133,9 @@ function ConnectionResult(props: ConnectProps & { readonly probing: boolean }) {
   );
 }
 
-export function WizardConnectStep(props: ConnectProps & { readonly probing: boolean }) {
+export function WizardConnectStep(
+  props: ConnectProps & { readonly probing: boolean; readonly signIn?: ReactNode },
+) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
   const command = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -166,7 +168,10 @@ export function WizardConnectStep(props: ConnectProps & { readonly probing: bool
       </div>
       {props.observed?.readiness === "ready" ? null : (
         <>
-          <p className="add-provider-wizard__lead">{signIn.guidance}</p>
+          {props.signIn}
+          <p className="add-provider-wizard__lead">
+            {props.signIn ? "Or sign in from a terminal on this computer." : signIn.guidance}
+          </p>
           {signIn.command === undefined ? null : (
             <div className="add-provider-wizard__command" data-expanded={expanded}>
               <div className="add-provider-wizard__command-head">

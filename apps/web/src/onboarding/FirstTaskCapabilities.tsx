@@ -1,11 +1,12 @@
 import { ComputerUseSetup, type ComputerUseSetupProps } from "../settings/ComputerUseSetup";
+import { SettingsPageScope } from "../settings/primitives";
 import { useComputerUseSetup, type ComputerBridge } from "../settings/useComputerUseSetup";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
-import { type ComputerUseSettings } from "@octant/contracts/computer-use-plugin";
+import type { ComputerUseSettings, ComputerUseStatus } from "@octant/contracts/computer-use-plugin";
 import type { AgentRunCreationPosture, SettingsDeepLink } from "@octant/contracts";
 import { Brain, ChevronDown, Globe, MousePointerClick, Users } from "../ui/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantCard,
@@ -25,11 +26,112 @@ export interface FirstTaskCapabilitiesProps {
   readonly onDismiss: () => void;
 }
 
-export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
-  const setup = useComputerUseSetup(props.bridge, props.computerUse?.enabled ?? false);
-  const [expanded, setExpanded] = useState<string | undefined>(
-    props.computerUse?.setupPending ? "Computer use" : undefined,
+function computerUseState(
+  enabled: boolean | undefined,
+  status: ComputerUseStatus | undefined,
+  error: string | undefined,
+) {
+  if (status?.supported === false) return "Unavailable on this computer";
+  if (enabled === false) return "Off";
+  if (enabled === undefined) return "Not reported";
+  if (status === undefined)
+    return error ? "On · Desktop status unavailable" : "On · Checking desktop…";
+  if (!status.enabled) return "On · Waiting for desktop";
+  if (status.permissionsUnavailable) return "On · Couldn’t check permissions";
+  if (!status.permissions.accessibility || !status.permissions.screenRecording)
+    return "On · Permissions needed";
+  if (status.driver === "unavailable" || status.driver === "failed")
+    return "On · Driver unavailable";
+  if (status.verification === "failed") return "On · Test needs attention";
+  if (status.verification === "running") return "On · Testing…";
+  if (status.verification === "passed" && status.driver === "ready") return "Verified working";
+  return "On · Permissions granted · Not tested";
+}
+
+export function FirstRunComputerUse(
+  props: Pick<
+    FirstTaskCapabilitiesProps,
+    "bridge" | "computerUse" | "onSettingsChange" | "onOpenSettings"
+  >,
+) {
+  const { computerUse, bridge, onSettingsChange, onOpenSettings } = props;
+  const setup = useComputerUseSetup(bridge, computerUse?.enabled ?? false);
+  const [expanded, setExpanded] = useState(computerUse?.setupPending === true);
+  const guideId = useId();
+  // Keep Recheck after a failed status refresh, and Skip for now on a resumed
+  // setup even if the native bridge isn't available after relaunch.
+  const supported = setup.status?.supported === true;
+  const canGuide =
+    computerUse !== undefined &&
+    onSettingsChange !== undefined &&
+    (computerUse.setupPending === true ||
+      (bridge?.requestComputerUsePermissions !== undefined &&
+        (supported || (expanded && setup.status === undefined))));
+  const toggle = expanded ? "Hide setup" : "Show setup";
+  return (
+    <section aria-label="Computer use" className="first-run__computer">
+      <div className="setrow first-run__provider first-run__provider--with-glyph">
+        <span aria-hidden="true" className="first-run__provider-glyph">
+          <MousePointerClick size={16} />
+        </span>
+        <span className="setrow-label">Computer use</span>
+        <p aria-label="Computer use status" className="setrow-hint" role="status">
+          {bridge?.getComputerUseStatus === undefined
+            ? "Requires the desktop app on an Apple Silicon Mac"
+            : computerUseState(computerUse?.enabled, setup.status, setup.error)}
+        </p>
+        <div className="setrow-control">
+          {canGuide ? (
+            <OctantButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={`${toggle} for Computer use`}
+              aria-expanded={expanded}
+              aria-controls={guideId}
+              onClick={(event) => {
+                const section = event.currentTarget.closest("section");
+                if (!expanded) {
+                  requestAnimationFrame(() => section?.scrollIntoView?.({ block: "nearest" }));
+                }
+                setExpanded(!expanded);
+              }}
+            >
+              {toggle}
+            </OctantButton>
+          ) : onOpenSettings === undefined || !supported ? null : (
+            <OctantButton
+              type="button"
+              variant="link"
+              size="sm"
+              aria-label="Review computer use settings"
+              onClick={() =>
+                onOpenSettings({ section: "computer-use", setting: "computer-use-enabled" })
+              }
+            >
+              Settings
+            </OctantButton>
+          )}
+        </div>
+      </div>
+      {canGuide ? (
+        <div hidden={!expanded} id={guideId} className="first-run__computer-guide">
+          <SettingsPageScope.Provider value="host">
+            <ComputerUseSetup
+              setup={setup}
+              settings={computerUse}
+              onSettingsChange={onSettingsChange}
+              bridge={bridge}
+            />
+          </SettingsPageScope.Provider>
+        </div>
+      ) : null}
+    </section>
   );
+}
+
+export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
+  const [expanded, setExpanded] = useState<string>();
   const [read, setRead] = useState<{
     readonly memory: FirstTaskCapabilitiesProps["memory"];
     readonly helpers: FirstTaskCapabilitiesProps["helpers"];
@@ -61,24 +163,6 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
     read?.memory === props.memory && read.helpers === props.helpers && read.bridge === props.bridge
       ? read
       : undefined;
-  const computer = setup.status;
-  const computerEnabled = props.computerUse?.enabled ?? computer?.enabled;
-  const computerState =
-    computerEnabled === false
-      ? "Off"
-      : computer?.supported === false
-        ? "Unavailable on this computer"
-        : computerEnabled === undefined
-          ? "Not reported"
-          : computer === undefined
-            ? "On · Desktop availability not reported"
-            : !computer.permissions.accessibility || !computer.permissions.screenRecording
-              ? "On · Permissions needed"
-              : computer.driver === "unavailable" || computer.driver === "failed"
-                ? "On · Driver unavailable"
-                : computer.verification === "passed" && computer.driver === "ready"
-                  ? "Verified working · Each app still asks"
-                  : "On · Not tested";
   const capabilities = [
     {
       title: "Browser",
@@ -94,16 +178,6 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
       preview: "Read a page → Summarize the findings",
       settings: { section: "providers" },
       action: "Review Browser provider",
-    },
-    {
-      title: "Computer use",
-      Icon: MousePointerClick,
-      state: computerState,
-      description:
-        "Work with supported apps when the thread needs them. Enabling this does not approve an app or install a driver.",
-      preview: "Find a control → Click and check the result",
-      settings: { section: "computer-use", setting: "computer-use-enabled" },
-      action: "Review computer use settings",
     },
     {
       title: "Agents",
@@ -169,25 +243,14 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
             {expanded !== title ? null : (
               <>
                 <p className="text-sm">{description}</p>
-                {title === "Computer use" &&
-                props.onSettingsChange !== undefined &&
-                props.computerUse !== undefined ? (
-                  <ComputerUseSetup
-                    setup={setup}
-                    settings={props.computerUse}
-                    onSettingsChange={props.onSettingsChange}
-                    bridge={props.bridge}
-                  />
-                ) : (
-                  <figure className="rounded-md border border-border p-2">
-                    <div role="img" aria-label={`Static ${title} preview`} className="text-xs">
-                      {preview}
-                    </div>
-                    <figcaption className="mt-2 text-xs text-muted-foreground">
-                      Example only
-                    </figcaption>
-                  </figure>
-                )}
+                <figure className="rounded-md border border-border p-2">
+                  <div role="img" aria-label={`Static ${title} preview`} className="text-xs">
+                    {preview}
+                  </div>
+                  <figcaption className="mt-2 text-xs text-muted-foreground">
+                    Example only
+                  </figcaption>
+                </figure>
                 {props.onOpenSettings === undefined ? null : (
                   <OctantButton
                     type="button"

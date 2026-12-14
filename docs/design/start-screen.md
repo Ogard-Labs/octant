@@ -15,7 +15,8 @@ Update this specification with an approved change, following the
 On first run, the **Project** step (in Code mode) offers a host-side, read-only
 scan of folders the person already used with Claude Code, Codex, OpenCode, and
 Pi, so they can tick existing folders and import them as Code Projects in one
-click (continuing existing sessions is already built per provider).
+click (continuing existing sessions is already built per provider; bringing them in is the optional
+[next step](#first-run-bring-in-past-sessions)).
 
 - **Scope and sources.** The scan reads only session metadata on the host from
   registered provider homes and extra account directories: `~/.claude`,
@@ -60,39 +61,104 @@ click (continuing existing sessions is already built per provider).
   and imports before returning labels or issuing receipts, and the UI omits the
   scan section.
 
+## First run: bring in past sessions
+
+On **Your first thread**, **Optional setup** can offer **Bring in past
+sessions** above **Memory and capabilities**. It starts closed and adds no
+counted step or readiness requirement. It appears only in a local window
+outside Strict when the first thread is a Code thread with a chosen Project.
+It brings in the sessions Claude
+Code, Codex, OpenCode and Pi (with Oh My Pi) already hold for that Project as
+Octant threads. Importing
+from another agent app is not offered (maintainer decision, 2026-12-13). An ACP
+agent's sessions are not scanned here; they stay available through **Import
+all** on a thread.
+
+- **Scope.** Opening it reads nothing until then. It lists the Project chosen
+  for the first thread, and choosing another Project in first run starts the
+  step afresh for that one. The person scopes the listing by range (last 7, 30
+  or 90 days, or all time; 30 days at first) and by provider account (shown
+  when there is more than one to choose). The four date ranges share a row
+  at the standard text size in a 350 px window. They use two rows when space
+  is tighter or the text is larger. Account choices wrap below the range.
+  Changing the scope lists again unless no account remains selected.
+- **Binding.** The host lists and imports only for Projects the window binds,
+  and a Project added during first run is bound to none yet. So before its
+  first listing the step switches the window to that Project with the same
+  shell Project switch **Start a thread** makes: the window opens the
+  Project's overview behind first run, opens no draft, and first run stays up.
+  If the switch does not land, the step says so and lists nothing.
+- **Selection.** The host lists the matching sessions with title,
+  provider account, last activity and branch. Nothing is ticked at first. The
+  Project has **Select all** and **Select none**, the count of selected
+  sessions updates as the person ticks, and **Import N sessions** brings in
+  exactly those. Clearing the last account clears the selection and any prior
+  import result. While a listing is pending or has failed, the count is zero
+  and import is disabled. A successful refresh keeps only selections still
+  listed for the same Project and account. The Project name, session count and
+  bulk actions head the list. Each row pairs its title with quieter metadata
+  and the whole row toggles its checkbox. An action that would leave every
+  checkbox unchanged is disabled.
+  A listing is capped at 200 sessions per Project and says when
+  more match. An account with no Code model for its provider is named as
+  unavailable rather than listed, with its reason shown even when it is the only
+  account. A session's size is shown when its provider's list reports one
+  (Claude Code's does, as its transcript's size on disk); the other providers'
+  lists carry none, so their rows show no size.
+- **Authority.** Skipping, leaving it closed, or finishing first run imports
+  nothing and reads nothing. The routes are specified with
+  [Import all](runtime-claude.md#sessions-started-outside-octant): each import
+  names a Project, a provider account and explicit session ids, and the host
+  refuses an id it did not list for that Project and account. Only a window on
+  this computer may use them; a paired device is refused, and Strict refuses
+  and hides the step.
+- **Result.** The step groups the imported, skipped and refused counts above
+  any reasons and drops the sessions brought in. A session a thread came to
+  hold after the listing counts as skipped, not refused. A failure or refusal
+  appears beside the counts. For each refused session, show its title and the
+  host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
+  **Stop** ends it between requests and aborts the one in flight; sessions not
+  yet brought in stay listed and ticked, though the host may finish the request
+  already sent.
+
 ## Optional capability card in Your first task
 
-The first-run readiness view, **Your first thread**, puts the memory explanation
-and **Explore capabilities** card under one **Memory and optional capabilities**
-disclosure. Where the card is unavailable or dismissed, **Memory** still opens
-the explanation. The disclosure starts closed unless Computer use setup is
-pending. It adds no setup step, progress count or readiness requirement.
+On **Your first thread**, **Computer use** comes first under **Optional setup**.
+It stays visible when **Memory and capabilities** is closed or the
+**Explore capabilities** card is dismissed.
+That disclosure starts closed and holds the memory explanation and the card.
+Where the card is unavailable or dismissed, **Memory** still opens the
+explanation. Neither option adds a step, progress count or readiness requirement.
 
-The card explains Browser, Computer use, helper agents and person memory. Browser
+The card explains Browser, helper agents and person memory. Browser
 names tool-transport support from the selected model's current host observation,
 including model-specific verification; it does not promise a future task's grants.
-Computer use reports the existing host setting and desktop support/permission
-facts when reported. Helper agents and memory read their current host settings.
+Helper agents and memory read their current host settings.
 Missing, refused or failed reads say Not reported instead of assuming a default.
 The existing defaults remain unchanged.
 
-Each capability is a compact disclosure row showing its current state, with a static, labelled example when expanded. Viewing it starts no provider call, agent, Browser, control session, driver installation or permission request. Reading status may start the bundled driver to check its actual grants when Computer use is enabled and macOS allows Octant.
-**Review** links open the existing owning Settings surfaces, whose controls,
-server checks and refusal handling own every change. Computer use additionally offers the same guided setup as Settings after the
-person expands its row: Set up Computer use saves enablement and pending setup
-through the existing settings command, then requests macOS permissions. It offers
+Each card row shows its current state and expands to a labelled static example.
+**Review** links open the corresponding Settings controls. Viewing the card or
+setup guide starts no provider call, agent, Browser, control session, driver
+installation or permission request.
+
+The Computer use row reports host enablement and desktop availability separately
+from permission and test results. Reading status may start the bundled driver to
+check its actual grants when Computer use is enabled and macOS allows Octant.
+**Show setup** opens the same guide as Settings. **Set up Computer use** saves
+enablement and pending setup through the existing settings command before
+requesting macOS permissions. The guide offers
 separate Accessibility and Screen Recording shortcuts, Recheck and an explicitly
 approved local test. A refused save requests no permissions. Pending setup resumes
 in Your first thread after relaunch, even if provider setup is incomplete. When
 onboarding was already completed or skipped, the local desktop opens Computer
 use Settings once on launch instead, preserving the onboarding outcome. Skip for
-now clears pending setup without disabling Computer use; it remains optional for
-starting a task. The state distinguishes enabled, permissions granted and verified
-working. See [Computer use](computer-use.md#computer-use-plugin) for the
-diagnostic's exact-window scope and lifecycle. A read-only surface omits those
-links; paired clients have no first-run capability card, because those
-permissions are granted on the host computer, and (not built yet) today they
-acquire no local settings authority.
+now clears pending setup without disabling Computer use. See
+[Computer use](computer-use.md#computer-use-plugin) for the diagnostic's
+exact-window scope and lifecycle. When guided setup is unavailable in this
+window, the row can link to the host setting. A read-only surface omits
+Settings actions. Paired clients have no first-run capability card or local
+settings authority.
 Installation, package trust, enablement and task access remain separate.
 
 **Dismiss capability card** hides only this card for the current setup session.
@@ -1178,8 +1244,8 @@ Clearing a selection where **No Project** is allowed keeps the draft without
 creating a folder. **Create from** appears with the Code Project, or earlier
 if the draft already holds a source.
 
-Profile, appearance, the mode switches, and Navigator are not first-run steps. Profile
-lives in Settings › General, Appearance in Settings › Look & feel, and
+Profile, the mode switches, and Navigator are not first-run steps. Profile
+lives in Settings › General, Appearance in Settings › Appearance, and
 Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
@@ -1196,7 +1262,7 @@ circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step body scrolls, keeping save warnings and Back, Skip setup and Continue
 in view below it. Back, Skip
-setup, Check this Mac again and Scan again are `secondary` buttons with their
+setup, Check again and Scan again are `secondary` buttons with their
 fill at rest, never bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
 step's choices are left-aligned rows that each lead with a radio mark. A
@@ -1227,21 +1293,56 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view puts provider, Project and model above update checks and
-the optional disclosure. Its last line scrolls clear of the footer. The
-Explore capabilities card covers Browser, Computer use, helper agents and person memory. It reports current host settings,
-uses labelled static examples and links to existing Settings controls. Computer use
-shares the guided permission setup and working test from Settings, with saved
-progress across relaunch. Setup is optional and never grants an agent app access. Dismissing
-it changes no setting or readiness answer. It adds no step or progress count.
-[Start screen](#optional-capability-card-in-your-first-task)
-owns its behavior.
+The readiness view puts provider, Project and model first in a compact list.
+Each ready answer has a check. Missing answers keep their **Needed** label
+and a link back to setup. On narrow screens details sit below each label.
+When all three are ready, **Choose a first message** offers three editable
+starting points for the selected workspace. Code can suggest reviewing recent
+changes when a connected repository is known. Choosing a suggestion previews
+the text. Selecting it
+again clears it. Going back clears the choice, and a different Project or
+folder binding never inherits it. **Start a thread** opens the chosen Project’s
+draft with the selected text, if any. Only sending the draft starts a run.
 
-The dialog holds one height across steps. A recessed rail pairs the Octant
+**Optional setup** groups the remaining choices in a flat list. Each disclosure
+has a leading icon and a trailing chevron. Opening one keeps its siblings and
+their selections intact. **Computer use** shows the current desktop status.
+**Show setup** opens the same guided permissions and working test as Settings.
+Merely opening it requests no access. Progress survives relaunch.
+
+**Personalize Octant** offers theme mode, UI font and size, density and a live
+sample. Changes use the usual appearance settings and settle before setup
+finishes. **Import appearance…** opens the existing theme import in Settings.
+Closing Settings returns to setup. This is separate from adding selected
+provider folders as Code Projects on the Project step.
+
+**Check capabilities** waits for **Check now**. It reports the selected model’s
+tool support and the window’s live Browser support. It asks only to list running
+terminals for the selected Project. It neither binds a folder nor starts a
+shell. A refused list is distinct from a missing reading. For Code, only a
+connected repository confirms a Git remote. A fallback host alone leaves it
+**Not reported**. Changing the Project, binding or model invalidates pending
+results. Both disclosures are optional and add no counted step.
+
+Where available, **Bring in past sessions** follows the checks.
+**Memory and capabilities** ends the group. **Explore capabilities**
+covers Browser, helper agents and person memory. Dismissing it leaves Computer
+use available. The separate **Updates** question follows the group. See
+[Optional capabilities](#optional-capability-card-in-your-first-task).
+
+The dialog holds one height across steps. A step opens at the top. On the
+final view a soft fade at either edge signals more content in that direction.
+Opening a choice reveals its controls and leaves room for the next row when
+possible. Keyboard focus stays on the opener. Reduced motion makes the move
+immediate. Later results leave the
+scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
 descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
-the left and Skip setup and Continue on the right. In a narrow dialog the
+the left and Skip setup and Continue on the right. On the final view Back
+and Skip setup are quiet text controls beside the filled primary action.
+They fit in one row at 350 px with the standard text size and may wrap to
+keep larger labels readable. In a narrow dialog the
 steps move above the answers and scroll with them. At the smallest widths
 only their numbered or checked markers show. In a very short window the
 dialog can also scroll to keep the footer reachable.
@@ -1252,20 +1353,40 @@ this computer, first run enables a detected Claude Code or Codex, and other
 detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
-yet. The rows follow directly on the dialog surface with clean hairline row
-dividers. Ready providers come first, then degraded providers that can answer,
-installed ones that are off, then the rest, with a provider that is on and needs
-attention ahead of those that are off or missing. Past the first five, rows fold
-behind **Show N more** with vertical breathing room above the secondary controls
+yet. The setup and rescan buttons sit above the list so they remain easy to
+find when many accounts are installed. **Check again** names the computer in
+its description. **More** keeps a route to Provider settings when
+account setup opens in place. The rows sit directly on the dialog surface, separated by a single
+inset hairline. Expanded rows share a rounded wash with their actions.
+The detected version sits beside the provider name. Ready providers come first, then
+degraded providers that can answer, installed ones that are off, then the
+rest. A provider that is on and needs attention comes ahead of those
+that are off or missing. Past the first five, rows fold
+behind **Show N more** above the list with a down chevron. The same button reads **Show fewer**
+with an up chevron when expanded. Leave space above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one
-vertical edge, with the switch on the trailing edge whose accessible name states
-the provider and that state. Installed providers that are off show **Enable**.
-A sign-in problem offers **Sign in via Settings**, and credential, model,
-connection and compatibility problems link to the corresponding review in
-Providers & Models. These links make no configuration changes. A missing
+vertical edge. An installed provider keeps its mark at full opacity even when
+off. On a light ground, coloured marks take a little of the label ink for
+contrast. Missing providers and unconfirmed installations that are off keep
+muted marks. The switch stands alone at the trailing edge. Its accessible
+name includes the Enable action, the provider and its state.
+With the host's provider registry available, **Set up a provider** opens the
+account wizard in place. Closing it returns to the same step. An enabled
+Codex account or Claude Code subscription that needs authentication offers
+**Sign in** in the row and when connecting a new account. The provider's own
+sign-in flow opens in the browser. After authentication Octant checks that
+account's connection. A pending sign-in keeps competing checks and updates
+unavailable. **Manage** exposes **Check connection**, the observed version
+when known, and **Update CLI** for supported enabled runtimes. Each action
+targets the named account. A cached newer version can be shown before the
+update. Setup never starts an update on its own.
+
+Other sign-in methods and credential, model, connection and compatibility
+problems link to Providers & Models. If the account wizard is unavailable,
+**Set up a provider** opens Settings. These links change no configuration. A missing
 runtime that is off has no enable switch. The state is
 Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider

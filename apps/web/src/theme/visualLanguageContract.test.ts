@@ -1351,6 +1351,16 @@ describe("the public-block visual language", () => {
     expect(bridge).not.toMatch(/\[data-slot="switch-thumb"\]\s*\{[^}]*transparent/);
   });
 
+  it("distinguishes a saved but unavailable choice from an active switch", () => {
+    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    const disabled =
+      system.match(
+        /\.octant-switch\[data-slot="switch"\]\[data-checked\]\[data-disabled\]\s*\{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(disabled).toContain("--oct-accent: var(--octant-text-secondary)");
+    expect(disabled).toContain("--oct-accent-on: var(--octant-workspace)");
+  });
+
   it("does not add a switch-specific focus ring after its reset", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const track = system.match(/\.octant-switch\[data-slot="switch"\]\s*\{[^}]+\}/)?.[0] ?? "";

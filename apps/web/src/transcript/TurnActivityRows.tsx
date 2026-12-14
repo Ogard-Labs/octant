@@ -33,11 +33,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   type ToggleEvent,
 } from "react";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
@@ -58,6 +60,7 @@ import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
+import { ToolStepSettingsContext } from "./toolStepSettings";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
@@ -109,6 +112,67 @@ export interface TurnActivityRowsProps {
    * where a surface draws none; the row then shows its summary alone.
    */
   readonly connectorApps?: ConnectorAppTurn;
+  /**
+   * Reads every step the host kept for a turn whose page carried only the
+   * first. Absent where the host cannot, and the note then says only that the
+   * earliest steps were kept. Called when the person asks, never before.
+   */
+  readonly loadAllSteps?: () => Promise<TurnActivity>;
+}
+
+type AllStepsState =
+  | { readonly status: "loading" }
+  | { readonly status: "unavailable" }
+  | { readonly status: "read"; readonly activity: TurnActivity };
+
+/**
+ * Says a turn kept only its earliest steps. With the host's count it reads
+ * "64 of 100 steps kept"; without one, as it always did. The Settings link is
+ * offered only where this window may change the limit.
+ */
+function TruncatedNote(props: {
+  readonly activity: TurnActivity;
+  readonly allSteps: AllStepsState | undefined;
+  readonly onShowAll: (() => void) | undefined;
+  readonly showAllRef: Ref<HTMLButtonElement>;
+}) {
+  const openSettings = useContext(ToolStepSettingsContext);
+  const { activity } = props;
+  const kept = activity.rows.length;
+  const text =
+    activity.skippedSteps === undefined
+      ? "Earliest steps kept"
+      : `${kept} of ${kept + activity.skippedSteps} steps kept`;
+  // The link stays while it reads: unmounting it, or `disabled`, drops a
+  // keyboard user's focus to the page body.
+  const loading = props.allSteps?.status === "loading";
+  return (
+    <p className="turn-activity__truncated">
+      {text}
+      {props.onShowAll === undefined ? null : (
+        <OctantButton
+          aria-disabled={loading || undefined}
+          onClick={loading ? undefined : props.onShowAll}
+          ref={props.showAllRef}
+          size="sm"
+          type="button"
+          variant="link"
+        >
+          Show all steps
+        </OctantButton>
+      )}
+      {/* Mounted before it has words, or a screen reader may not announce them. */}
+      <span role="status">
+        {loading ? " · Loading steps" : null}
+        {props.allSteps?.status === "unavailable" ? " · Could not load the steps" : null}
+      </span>
+      {openSettings === undefined ? null : (
+        <OctantButton onClick={openSettings} size="sm" type="button" variant="link">
+          Keep more in Settings
+        </OctantButton>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -319,7 +383,45 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       () => setToolCallRecords({ status: "unavailable" }),
     );
   }, []);
-  const { activity, running } = props;
+  const [allSteps, setAllSteps] = useState<AllStepsState>();
+  const loadAllStepsRef = useRef(props.loadAllSteps);
+  loadAllStepsRef.current = props.loadAllSteps;
+  const showAllRef = useRef<HTMLButtonElement>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const focusStepsRef = useRef(false);
+  const showAllSteps = useCallback(() => {
+    const load = loadAllStepsRef.current;
+    if (load === undefined) return;
+    setAllSteps({ status: "loading" });
+    load().then(
+      (activity) => {
+        // The link goes away with this read. Only focus still on it is moved;
+        // a person who has gone elsewhere meanwhile stays there.
+        focusStepsRef.current = document.activeElement === showAllRef.current;
+        setAllSteps({ status: "read", activity });
+      },
+      () => setAllSteps({ status: "unavailable" }),
+    );
+  }, []);
+  useLayoutEffect(() => {
+    if (allSteps?.status !== "read" || !focusStepsRef.current) return;
+    focusStepsRef.current = false;
+    stepsRef.current?.focus({ preventScroll: true });
+  }, [allSteps]);
+  // What the keyboard lands on once the steps replace the link that read them.
+  const stepsTarget =
+    allSteps?.status === "read"
+      ? ({ "aria-label": "Steps", role: "group", tabIndex: -1 } as const)
+      : {};
+  // The full read replaces the page's first steps once it arrives.
+  const activity = allSteps?.status === "read" ? allSteps.activity : props.activity;
+  const { running } = props;
+  // The full read is a snapshot, so it is offered only once the turn has finished:
+  // taken while the turn runs, it froze the steps and later tool calls never showed.
+  const offerAllSteps =
+    props.loadAllSteps !== undefined && !running && allSteps?.status !== "read"
+      ? showAllSteps
+      : undefined;
   const settled = props.settled === true;
   const hasRows = activity.rows.length > 0;
   const hasReasoning = activity.reasoning.trim().length > 0;
@@ -544,7 +646,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       return null;
     }
     return (
-      <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
+      <div
+        className="turn-activity"
+        ref={stepsRef}
+        {...stepsTarget}
+        {...(running ? { "data-live": "true" } : {})}
+      >
         {workedFor === undefined ? null : <p className="turn-activity__worked-for">{workedFor}</p>}
         {offerHidden || offerHide ? (
           <OctantButton
@@ -563,7 +670,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           </OctantButton>
         ) : null}
         {activity.truncated === true && quiet.open ? (
-          <p className="turn-activity__truncated">Earliest steps kept</p>
+          <TruncatedNote
+            activity={activity}
+            allSteps={allSteps}
+            onShowAll={offerAllSteps}
+            showAllRef={showAllRef}
+          />
         ) : null}
         {thinking}
         {quiet.rows.map((row) => renderDisclosure(row, true))}
@@ -659,9 +771,19 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   }
 
   return (
-    <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
+    <div
+      className="turn-activity"
+      ref={stepsRef}
+      {...stepsTarget}
+      {...(running ? { "data-live": "true" } : {})}
+    >
       {activity.truncated === true ? (
-        <p className="turn-activity__truncated">Earliest steps kept</p>
+        <TruncatedNote
+          activity={activity}
+          allSteps={allSteps}
+          onShowAll={offerAllSteps}
+          showAllRef={showAllRef}
+        />
       ) : null}
       {thinkingDisclosure}
       {runs === undefined

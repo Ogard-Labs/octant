@@ -175,6 +175,8 @@ export const DESKTOP_IPC_CHANNELS = {
   localEnvironment: "octant:desktop:local-environment",
   pairedComputerRelaySign: "octant:paired-computers:relay-sign",
   pairedComputerRelaySigned: "octant:paired-computers:relay-signed",
+  pairedBrowserChunk: "octant:paired-computers:browser-chunk",
+  remoteServerPreview: "octant:remote-server-page:preview",
   remoteServerPageOpen: "octant:remote-server-page:open",
   remoteServerPageSign: "octant:remote-server-page:sign",
   remoteServerPageSigned: "octant:remote-server-page:signed",

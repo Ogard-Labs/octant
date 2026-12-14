@@ -17,6 +17,13 @@ import { redactDiagnosticText } from "./diagnosticsPolicy";
 export interface ThreadToolSteps {
   readonly steps: ThreadToolStepList;
   readonly truncated: boolean;
+  /**
+   * How many calls past the limit got no row, counted as each call starts. A
+   * call whose start was never seen is not counted, so this is a floor.
+   * Absent when none was counted, and on a record kept before the host
+   * counted them.
+   */
+  readonly skipped?: number;
 }
 
 /**
@@ -46,6 +53,21 @@ export function threadToolStepLimit(input: {
  */
 export function turnRuntimeEventBudget(stepLimit: number | undefined): number | undefined {
   return stepLimit === undefined ? undefined : stepLimit * RUNTIME_EVENTS_PER_TOOL_STEP;
+}
+
+/**
+ * The list once a call finds no room under the limit. `startsCall` is true for
+ * the one event that opens a call, so a call's later progress and result do not
+ * count it again.
+ */
+function cut(
+  current: ThreadToolSteps | undefined,
+  steps: ThreadToolStepList,
+  startsCall: boolean,
+): ThreadToolSteps {
+  if (!startsCall && current?.truncated === true) return current;
+  const skipped = (current?.skipped ?? 0) + (startsCall ? 1 : 0);
+  return { steps, truncated: true, ...(skipped === 0 ? {} : { skipped }) };
 }
 
 /** Whether a call with no step yet has no room under the turn's limit. */
@@ -129,7 +151,7 @@ export function recordThreadToolStep(
   const index = steps.findIndex((step) => step.toolCallId === toolCallId);
   const previous = index === -1 ? undefined : steps[index];
   if (previous === undefined && full(steps, limit)) {
-    return current?.truncated === true ? current : { steps, truncated: true };
+    return cut(current, steps, event.kind === "tool-start");
   }
   const ended = previous?.state === "completed" || previous?.state === "failed";
   let next: ThreadToolStep;
@@ -180,7 +202,7 @@ export function recordThreadToolStep(
   const nextSteps = steps.slice();
   if (index === -1) nextSteps.push(next);
   else nextSteps[index] = next;
-  return { steps: nextSteps, truncated: current?.truncated === true };
+  return { ...current, steps: nextSteps, truncated: current?.truncated === true };
 }
 
 /**
@@ -204,7 +226,7 @@ export function markThreadToolStepOutsideContent(
   const index = steps.findIndex((step) => step.toolCallId === toolCallId);
   const previous = index === -1 ? undefined : steps[index];
   if (previous === undefined && full(steps, limit)) {
-    return current?.truncated === true ? current : { steps, truncated: true };
+    return cut(current, steps, false);
   }
   const labels = [...new Set([...(previous?.outsideContent?.labels ?? []), ...call.mark.labels])];
   const sameLabels =
@@ -227,7 +249,7 @@ export function markThreadToolStepOutsideContent(
   const nextSteps = steps.slice();
   if (index === -1) nextSteps.push(next);
   else nextSteps[index] = next;
-  return { steps: nextSteps, truncated: current?.truncated === true };
+  return { ...current, steps: nextSteps, truncated: current?.truncated === true };
 }
 
 /**
@@ -316,7 +338,7 @@ function markThreadToolStepReceipt(
   const index = steps.findIndex((step) => step.toolCallId === toolCallId);
   const previous = index === -1 ? undefined : steps[index];
   if (previous === undefined && full(steps, limit)) {
-    return current?.truncated === true ? current : { steps, truncated: true };
+    return cut(current, steps, false);
   }
   if (previous !== undefined && alreadyCarries(previous)) return current;
   const next: ThreadToolStep =
@@ -331,7 +353,7 @@ function markThreadToolStepReceipt(
   const nextSteps = steps.slice();
   if (index === -1) nextSteps.push(next);
   else nextSteps[index] = next;
-  return { steps: nextSteps, truncated: current?.truncated === true };
+  return { ...current, steps: nextSteps, truncated: current?.truncated === true };
 }
 
 /**
@@ -357,7 +379,7 @@ export function recordThreadAppToolStep(
   const index = steps.findIndex((step) => step.toolCallId === toolCallId);
   const previous = index === -1 ? undefined : steps[index];
   if (previous === undefined && full(steps, limit)) {
-    return current?.truncated === true ? current : { steps, truncated: true };
+    return cut(current, steps, call.state === "started");
   }
   if (previous?.state === call.state) return current;
   const terminal = call.state === "completed" || call.state === "failed";
@@ -377,7 +399,7 @@ export function recordThreadAppToolStep(
   const nextSteps = steps.slice();
   if (index === -1) nextSteps.push(next);
   else nextSteps[index] = next;
-  return { steps: nextSteps, truncated: current?.truncated === true };
+  return { ...current, steps: nextSteps, truncated: current?.truncated === true };
 }
 
 /**
@@ -409,10 +431,10 @@ export function recordThreadShieldReview(
   };
   const index = steps.findIndex((step) => step.toolCallId === toolCallId);
   if (index === -1 && full(steps, limit)) {
-    return current?.truncated === true ? current : { steps, truncated: true };
+    return cut(current, steps, true);
   }
   const nextSteps = steps.slice();
   if (index === -1) nextSteps.push(next);
   else nextSteps[index] = next;
-  return { steps: nextSteps, truncated: current?.truncated === true };
+  return { ...current, steps: nextSteps, truncated: current?.truncated === true };
 }

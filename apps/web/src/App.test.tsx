@@ -1402,6 +1402,7 @@ describe("App", () => {
       settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
     });
 
+    const projectCatalog = projectBootstrap();
     render(
       <App
         codeClient={codeClient}
@@ -1409,7 +1410,13 @@ describe("App", () => {
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
+        projectClient={projects({
+          ...projectCatalog,
+          active: projectCatalog.active.map((project) => ({
+            ...project,
+            repositoryHost: "github.com",
+          })),
+        })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providerClient}
         shellClient={shellClient}
@@ -1423,6 +1430,10 @@ describe("App", () => {
     await user.click(within(onboarding).getByRole("button", { name: "Back" }));
     await user.click(within(onboarding).getByRole("button", { name: "Back" }));
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
+    const account = await screen.findByRole("dialog", { name: "Add provider account" });
+    await user.click(within(account).getByRole("button", { name: "Cancel" }));
+    await user.click(await within(onboarding).findByLabelText("More about providers"));
+    await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Code" }));
     await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));
     await user.click(await screen.findByRole("option", { name: /Model B/ }));
@@ -1434,9 +1445,24 @@ describe("App", () => {
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByText("Check capabilities"));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    // A fallback host is also present on repositories with no remotes.
+    expect(screen.getByText("Git remote").nextElementSibling).toHaveTextContent("Not reported");
+    await user.click(await screen.findByText("Choose a first message"));
+    await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(await screen.findByRole("button", { name: "Start a thread" }));
     await act(() => vi.dynamicImportSettled());
     const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() =>
+      expect(prompt).toHaveValue(
+        "Map this codebase. Show the main entry points, how the parts fit together and which files to read first.",
+      ),
+    );
+    expect(execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-code-thread" }),
+    );
+    await user.clear(prompt);
     await user.type(prompt, "Use the updated default");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 

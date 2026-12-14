@@ -111,6 +111,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".sidebar-rail__badge",
   ".code-board__filter-count",
   ".first-run__rail-marker",
+  ".first-run__session-total",
   ".endpoint-flow__step-number",
   ".provider-catalog__step-marker",
   ".library__step-mark",

@@ -205,7 +205,11 @@ export interface PairedComputersBridge {
     origin: string,
     outcome: "approved" | "abandoned",
   ) => Promise<SettlePairedComputerOutcome>;
-  readonly requestPairedComputer: (request: PairedComputerRequest) => Promise<PairedComputerAnswer>;
+  readonly requestPairedComputer: (request: PairedComputerRequest) => Promise<
+    PairedComputerAnswer & {
+      readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
+    }
+  >;
   /** This app's choice to reach a computer through its hub when away; absent where the app cannot relay. */
   readonly setPairedComputerRelay?: PairedComputerRelayBridge["setPairedComputerRelay"];
   readonly setPairedComputerRouteOrder?: (
@@ -500,6 +504,7 @@ export interface OctantHostBridge
    * the desktop's loopback forwarder, in Octant's browser or the default one.
    * Absent outside the desktop app.
    */
+  readonly updateRemoteServerPreview?: (previewId: string, command: unknown) => Promise<boolean>;
   readonly openRemoteServerPage?: (
     request: unknown,
   ) => Promise<

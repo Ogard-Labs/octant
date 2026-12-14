@@ -610,9 +610,11 @@ export interface OctantHostBridge {
    * refuses an unlisted origin, a method or path off the short list, and any
    * header a signed request does not carry, and strips cookies from the reply.
    */
-  readonly requestPairedComputer?: (
-    request: PairedComputerRequest,
-  ) => Promise<PairedComputerAnswer>;
+  readonly requestPairedComputer?: (request: PairedComputerRequest) => Promise<
+    PairedComputerAnswer & {
+      readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
+    }
+  >;
   /**
    * Asks this computer's host to have its hub list this window as a guest, and
    * returns the members the window may then reach directly. Main records those
@@ -643,6 +645,7 @@ export interface OctantHostBridge {
    * in Octant's browser or the default browser. The main process checks the
    * request; the answer is opened, or refused with words for the row.
    */
+  readonly updateRemoteServerPreview?: (previewId: string, command: unknown) => Promise<boolean>;
   readonly openRemoteServerPage?: (request: unknown) => Promise<RemoteServerPageBridgeOutcome>;
   readonly openRemotePortForward?: (request: unknown) => Promise<RemotePortForwardBridgeOutcome>;
   readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
@@ -753,10 +756,29 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
         await ipc.invoke(IPC_CHANNELS.pairedComputerSettle, origin, outcome),
       );
     },
-    requestPairedComputer: async (request: PairedComputerRequest) =>
-      decodePairedComputerAnswer(
-        await ipc.invoke(IPC_CHANNELS.pairedComputerRequest, pairedComputerRequestOf(request)),
-      ),
+    requestPairedComputer: async (request: PairedComputerRequest) => {
+      const raw: unknown = await ipc.invoke(
+        IPC_CHANNELS.pairedComputerRequest,
+        pairedComputerRequestOf(request),
+      );
+      const answer = decodePairedComputerAnswer(raw);
+      if (
+        answer.status !== "answered" ||
+        typeof raw !== "object" ||
+        raw === null ||
+        !("browserStreamId" in raw) ||
+        typeof raw.browserStreamId !== "string"
+      )
+        return answer;
+      const id = raw.browserStreamId;
+      return Object.freeze({
+        ...answer,
+        readBrowserChunk: async (cancel: boolean) => {
+          const chunk: unknown = await ipc.invoke(IPC_CHANNELS.pairedBrowserChunk, id, cancel);
+          return chunk instanceof Uint8Array ? chunk : null;
+        },
+      });
+    },
     setPairedComputerRelay: async (origin: string, enabled: boolean) =>
       typeof origin === "string" &&
       typeof enabled === "boolean" &&
@@ -1758,6 +1780,8 @@ export function createHostBridge(
               )) === true
             );
           },
+          updateRemoteServerPreview: async (previewId: string, command: unknown) =>
+            (await ipc.invoke(IPC_CHANNELS.remoteServerPreview, previewId, command)) === true,
           openRemoteServerPage: async (
             request: unknown,
           ): Promise<RemoteServerPageBridgeOutcome> => {
@@ -2048,6 +2072,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "requestPairedComputer",
   "setPairedComputerRouteOrder",
   "introduceWindowToHub",
+  "updateRemoteServerPreview",
   "openRemoteServerPage",
   "openRemotePortForward",
   "closeRemotePortForward",

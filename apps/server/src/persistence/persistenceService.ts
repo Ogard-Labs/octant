@@ -289,6 +289,7 @@ export interface PersistenceService {
     query: string,
     visible: ReadonlyArray<ThreadSearchVisibleThread>,
     limit: number,
+    order?: "turn",
   ) => ThreadSearchRows;
   /** The thread a Code Project designated as its planner, if any. */
   readonly readCodePlannerThreadId: (projectId: ProjectId) => CodeThreadId | undefined;
@@ -730,7 +731,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readCodeThreads: () => readCodeThreads(connection),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),
-      searchThreads: (query, visible, limit) => searchThreads(connection, query, visible, limit),
+      searchThreads: (query, visible, limit, order) =>
+        searchThreads(connection, query, visible, limit, order),
       readCodePlannerThreadId: (projectId) => {
         const designation = readCodePlannerDesignation(connection, projectId);
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;

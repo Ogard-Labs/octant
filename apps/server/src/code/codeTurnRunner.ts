@@ -1,7 +1,7 @@
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import type { StalledTurnScope } from "../providers/turnBudget";
@@ -285,6 +285,8 @@ export interface CodeTurnRunnerInput {
   readonly extraFolders?: ReadonlyArray<string>;
   /** The thread's attachments folder, which the session reads and never writes. */
   readonly attachmentsFolder?: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /** The server a server Project's runtime runs on, for a runtime that runs there. */
   readonly serverPlacement?: ProviderServerPlacement;
   readonly prompt: string;
@@ -603,6 +605,7 @@ export class CodeTurnRunner {
           ...(input.attachmentsFolder === undefined
             ? {}
             : { attachmentsFolder: input.attachmentsFolder }),
+          ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
           ...(input.serverPlacement === undefined
             ? {}
             : { serverPlacement: input.serverPlacement }),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
   CodeEvidenceReference,
@@ -11,7 +11,6 @@ import {
   forgetSettledQuestionnaireDrafts,
   questionnaireDraftKey,
 } from "../approvals/questionnaireDraft";
-import { usePolledResource } from "../runtime/usePolledResource";
 import {
   QuestionnaireCard,
   questionCardAnswerText,
@@ -19,6 +18,7 @@ import {
 } from "./QuestionnaireCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
+import { THREAD_ASKS_INTERVAL_MS, useThreadAsks } from "./useThreadAsks";
 
 /** A Chat or Code question the phone can answer in its thread. */
 export type ThreadPendingQuestion = Extract<
@@ -50,6 +50,16 @@ export async function listThreadPendingQuestions(
   threadId: string,
 ): Promise<ThreadPendingQuestions> {
   const { requests, incomplete } = await readThreadPendingRequests(transport, threadId, mode);
+  return questionsOf(requests, incomplete, mode, threadId);
+}
+
+/** The thread's waiting questions from a read of its asks. */
+export function questionsOf(
+  requests: ReadonlyArray<PendingRequest>,
+  incomplete: boolean,
+  mode: "chat" | "code",
+  threadId: string,
+): ThreadPendingQuestions {
   const questions: ThreadPendingQuestion[] = [];
   for (const request of requests) {
     if (
@@ -193,14 +203,23 @@ export interface PendingQuestionCardsProps {
  * read often while the screen is open.
  */
 export function PendingQuestionCards(props: PendingQuestionCardsProps) {
-  const load = useCallback(
-    () => listThreadPendingQuestions(props.transport, props.mode, props.threadId),
-    [props.transport, props.mode, props.threadId],
+  const resource = useThreadAsks(
+    props.transport,
+    props.mode,
+    props.threadId,
+    props.refreshIntervalMs ?? THREAD_ASKS_INTERVAL_MS,
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 3_000 });
-  const questions = resource.value?.questions ?? [];
+  const read = resource.value;
+  const listed = useMemo(
+    () =>
+      read === undefined
+        ? undefined
+        : questionsOf(read.requests, read.incomplete, props.mode, props.threadId),
+    [read, props.mode, props.threadId],
+  );
+  const questions = listed?.questions ?? [];
   // Only a whole list proves a question is no longer waiting.
-  const complete = resource.value?.incomplete === false;
+  const complete = listed?.incomplete === false;
   const waitingKeys = questions.map((request) => draftKeyOf(props.transport, request)).join("\n");
   // A question no longer waiting takes its unsent answers with it.
   useEffect(() => {

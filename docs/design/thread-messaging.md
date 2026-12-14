@@ -572,8 +572,10 @@ worker thread under the rules in
   enforces the [hard line on where data goes](../architecture.md#overview-and-principles) at
   every level. For hub reads, see [Messaging between members](hub-and-spokes.md#messaging-between-members).
   `wait` returns when the target leaves `working`, or after the caller's
-  timeout, 30 seconds by default and at most 120,
-  with the state only; `working` in its answer means the time ran out.
+  timeout, 30 seconds by default and at most the person's thread wait limit
+  (120 seconds by default, up to an hour, in Settings under Limits), with the
+  state only; a provider's own tool-call ceiling still applies, so a longer
+  setting does not outlast it; `working` in its answer means the time ran out.
 - **References and journaling.** A local reference is
   `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
   reference is `<thread id>@<project id>@<member id>` (accepted by `read` and

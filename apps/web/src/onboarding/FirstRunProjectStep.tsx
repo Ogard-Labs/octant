@@ -468,8 +468,8 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
           {scanState.status === "ready" ? (
             <>
               <p className="first-run__caveat">
-                Tick folders to import as Code Projects at your first-run access level. Octant reads
-                provider session lists only and never changes another tool’s files.
+                Select folders to add as Code Projects at your first-run access level. This scan
+                reads provider session lists only. It leaves conversations and files in place.
               </p>
               {readyGroups.length > 0 ? (
                 <ul

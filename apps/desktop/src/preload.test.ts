@@ -1143,6 +1143,7 @@ describe("desktop preload bridge", () => {
       "undoAccessChangeNotice",
       "updateBrowserSurfaceBounds",
       "updateCodeOperationApprovalAnchor",
+      "updateRemoteServerPreview",
       "windowChrome",
       "windowId",
       "zoomBrowserSurface",

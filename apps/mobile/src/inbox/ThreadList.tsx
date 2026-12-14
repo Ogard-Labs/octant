@@ -1,0 +1,90 @@
+import { useCallback, useRef, type ReactElement } from "react";
+import type { StyleProp, ViewStyle } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import { useIsFocused } from "@react-navigation/native";
+import type { MobileInboxRow } from "@octant/client-runtime";
+import { GroupHeading } from "../ui/GroupHeading";
+import { ThreadRow } from "./ThreadRow";
+import type { ThreadListItem } from "./threadArrangement";
+import {
+  useKeptListScroll,
+  type KeptListScroll,
+  type PlaceList,
+} from "../navigation/placeListState";
+
+/**
+ * Threads, grouped or not, drawn by the virtualized list: with thousands of
+ * active threads a list that mounts every row holds a swipe handler, an icon
+ * subscription and an outbox lookup for each. What stands above the rows (the
+ * pills, notices and search hits) is the list's header.
+ *
+ * While another screen covers it, the list draws what it last drew. A row
+ * measures itself after each render, and a covered screen on the web is
+ * hidden, so a covered list that redrew (opening a thread marks it read)
+ * measured its rows at no height and went on to mount every one: all 607 rows
+ * of a 600-thread list, and with 6,000 the thread never opened.
+ */
+export function ThreadList(props: {
+  readonly items: ReadonlyArray<ThreadListItem>;
+  readonly onOpen: (row: MobileInboxRow) => void;
+  readonly onToggleGroup?: ((groupId: string) => void) | undefined;
+  readonly selectedKey?: string | undefined;
+  readonly inset?: boolean | undefined;
+  readonly header?: ReactElement | undefined;
+  readonly footer?: ReactElement | undefined;
+  readonly contentContainerStyle?: StyleProp<ViewStyle> | undefined;
+  /** Where the list was, kept by its place so the next screen starts there. */
+  readonly kept?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
+  readonly testID?: string | undefined;
+}) {
+  const { inset, items, onOpen, onToggleGroup, selectedKey } = props;
+  const focused = useIsFocused();
+  const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
+  const drawn = useRef<ReactElement | undefined>(undefined);
+  const renderItem = useCallback(
+    ({ item }: { readonly item: ThreadListItem }) =>
+      item.kind === "heading" ? (
+        <GroupHeading
+          folded={item.folded}
+          inset={inset}
+          label={item.label}
+          onToggle={
+            item.foldable && onToggleGroup !== undefined
+              ? () => onToggleGroup(item.groupId)
+              : undefined
+          }
+          testID={item.foldable ? `mobile-home-group-${item.groupId}-toggle` : undefined}
+        />
+      ) : (
+        <ThreadRow
+          inset={inset}
+          last={item.last}
+          onOpen={onOpen}
+          row={item.row}
+          selected={selectedKey !== undefined && selectedKey === item.key}
+        />
+      ),
+    [inset, onOpen, onToggleGroup, selectedKey],
+  );
+  if (!focused && drawn.current !== undefined) return drawn.current;
+  drawn.current = (
+    <LegendList
+      {...scroll}
+      contentContainerStyle={props.contentContainerStyle}
+      contentInsetAdjustmentBehavior="automatic"
+      data={items}
+      // Rows hold swipe and menu state, so a row is never reused for another thread.
+      recycleItems={false}
+      estimatedItemSize={64}
+      extraData={selectedKey}
+      getItemType={(item) => item.kind}
+      keyboardDismissMode="on-drag"
+      keyExtractor={(item) => item.key}
+      ListFooterComponent={props.footer}
+      ListHeaderComponent={props.header}
+      renderItem={renderItem}
+      testID={props.testID}
+    />
+  );
+  return drawn.current;
+}

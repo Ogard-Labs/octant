@@ -1,18 +1,31 @@
 .octant-dialog__popup.thread-stats-dialog {
   --octant-dialog-width: 28rem;
 
+  display: flex;
+  flex-direction: column;
   max-height: calc(100vh - 48px);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .thread-stats-detail {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
   gap: var(--oct-space-3);
   min-width: 0;
 }
 
+.thread-stats-detail__body {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .thread-stats-detail__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
@@ -27,6 +40,7 @@
 
 .thread-stats-detail__nav {
   display: flex;
+  font-variant-numeric: tabular-nums;
   align-items: center;
   gap: var(--oct-space-1);
   color: var(--oct-meta);

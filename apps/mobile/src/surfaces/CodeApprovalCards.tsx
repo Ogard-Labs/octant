@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
 import {
   executeMobileCodeOperation,
@@ -14,7 +14,6 @@ import type { PendingRequest } from "@octant/contracts/pending-requests";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
-import { usePolledResource } from "../runtime/usePolledResource";
 import {
   decideWithConfirmation,
   type BiometricAuthenticator,
@@ -25,6 +24,7 @@ import { mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
+import { THREAD_ASKS_INTERVAL_MS, useThreadAsks } from "./useThreadAsks";
 
 /** A Code thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
@@ -40,7 +40,14 @@ export async function listThreadCodeApprovals(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<ReadonlyArray<ThreadPendingCodeApproval>> {
-  const { requests } = await readThreadPendingRequests(transport, threadId);
+  return codeApprovalsOf((await readThreadPendingRequests(transport, threadId)).requests, threadId);
+}
+
+/** The thread's waiting provider approvals, oldest first, from a read of its asks. */
+export function codeApprovalsOf(
+  requests: ReadonlyArray<PendingRequest>,
+  threadId: string,
+): ReadonlyArray<ThreadPendingCodeApproval> {
   const approvals: ThreadPendingCodeApproval[] = [];
   for (const request of requests) {
     if (
@@ -121,15 +128,18 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
   const { colors } = useTheme();
   const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   const authenticator = props.authenticator ?? deviceAuthenticator;
-  const load = useCallback(
-    () => listThreadCodeApprovals(props.transport, props.threadId),
-    [props.transport, props.threadId],
+  const resource = useThreadAsks(
+    props.transport,
+    "code",
+    props.threadId,
+    props.refreshIntervalMs ?? THREAD_ASKS_INTERVAL_MS,
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
   const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
-  const approvals = (resource.value ?? []).filter(
-    (entry) => !settled.has(String(entry.answer.approvalId)),
+  const waiting = useMemo(
+    () => codeApprovalsOf(resource.value?.requests ?? [], props.threadId),
+    [resource.value, props.threadId],
   );
+  const approvals = waiting.filter((entry) => !settled.has(String(entry.answer.approvalId)));
   if (approvals.length === 0) return null;
 
   return (

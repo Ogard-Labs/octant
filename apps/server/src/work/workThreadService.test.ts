@@ -4513,6 +4513,86 @@ describe("moving a Work thread to another account", () => {
     );
   });
 
+  it("tells the host to continue only when the person turned on and continue there, and records the outcome once", async () => {
+    const stopId = "72000000-0000-4000-8000-0000000000e2";
+    const plain = withAccounts(
+      serviceFixture({
+        threads: [thread({ usageLimitHandoff: { providerInstanceId: personal as never } })],
+        turns: [limitedTurn()],
+      }),
+    );
+    await expect(plain.service.handOffAfterUsageLimit(ids.thread)).resolves.toBeUndefined();
+    expect(plain.projection.read(ids.thread)?.usageLimitHandoff?.last).not.toHaveProperty(
+      "continuation",
+    );
+
+    const fixture = withAccounts(
+      serviceFixture({
+        threads: [
+          thread({
+            usageLimitHandoff: { providerInstanceId: personal as never, continuesTurn: true },
+          }),
+        ],
+        turns: [limitedTurn()],
+      }),
+    );
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toEqual({
+      stopId,
+      toProviderInstanceId: personal,
+    });
+    const continuation = { kind: "continued", at: now } as const;
+    fixture.service.recordUsageLimitContinuation(ids.thread, stopId, continuation);
+    expect(fixture.projection.read(ids.thread)?.usageLimitHandoff?.last).toMatchObject({
+      kind: "handed-off",
+      continuation,
+    });
+    // A continuation for some other stop leaves the thread as it is.
+    const appends = fixture.persistence.journal.append.mock.calls.length;
+    fixture.service.recordUsageLimitContinuation(ids.thread, "another-stop", continuation);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(appends);
+  });
+
+  it("lets only the person turn continue-there on, keeps it for the same account and clears it when turned off", async () => {
+    const fixture = withAccounts(serviceFixture({ threads: [thread()] }));
+    const set = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      providerInstanceId: personal,
+      continuesTurn: true,
+    });
+    expect(set).toMatchObject({
+      thread: { usageLimitHandoff: { providerInstanceId: personal, continuesTurn: true } },
+    });
+    const kept = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 2,
+      providerInstanceId: personal,
+    });
+    expect(kept).toMatchObject({ thread: { usageLimitHandoff: { continuesTurn: true } } });
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        kind: "set-work-thread-usage-limit-handoff",
+        threadId: ids.thread,
+        expectedVersion: 3,
+        providerInstanceId: personal,
+        continuesTurn: false,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    const off = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 3,
+      providerInstanceId: personal,
+      continuesTurn: false,
+    });
+    expect(fixture.projection.read(ids.thread)?.usageLimitHandoff).not.toHaveProperty(
+      "continuesTurn",
+    );
+    expect(off).toMatchObject({ kind: "thread-updated" });
+  });
+
   it("leaves a stop to the account handoff instead of arming the person's defaults on it", async () => {
     const parked = limitedTurn();
     const resetsAt = "2099-07-19T13:00:00.000Z";

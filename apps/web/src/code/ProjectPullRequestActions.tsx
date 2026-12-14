@@ -1,12 +1,14 @@
 import type {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
+  CodeProjectPullRequestReviewLineComment,
 } from "@octant/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { reviewLineComments, type PullRequestLineDraft } from "./pullRequestLineDrafts";
 
 /** The person's own actions on a pull request, before the pane names its target. */
 export type ProjectPullRequestPersonAction =
@@ -17,8 +19,24 @@ export type ProjectPullRequestPersonAction =
     }
   | { readonly kind: "comment"; readonly body: string }
   | { readonly kind: "reply"; readonly reviewThreadId: string; readonly body: string }
-  | { readonly kind: "approve"; readonly headSha: string; readonly body?: string }
-  | { readonly kind: "request-changes"; readonly headSha: string; readonly body: string }
+  | {
+      readonly kind: "approve";
+      readonly headSha: string;
+      readonly body?: string;
+      readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
+    }
+  | {
+      readonly kind: "request-changes";
+      readonly headSha: string;
+      readonly body?: string;
+      readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
+    }
+  | {
+      readonly kind: "review-comment";
+      readonly headSha: string;
+      readonly body?: string;
+      readonly comments: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
+    }
   | { readonly kind: "close" }
   | { readonly kind: "reopen" };
 
@@ -37,6 +55,17 @@ export interface ProjectPullRequestActionsProps {
    * reopening sit in the page's own menu, so the tab does not repeat them.
    */
   readonly layout?: "dock" | "timeline";
+  /**
+   * Line comments the person drafted for GitHub in the diff. Those on the head
+   * being read go out with the review; those on an older head are listed as
+   * outdated and never sent.
+   */
+  readonly lineDrafts?: {
+    readonly drafts: ReadonlyArray<PullRequestLineDraft>;
+    readonly onRemove: (id: string) => void;
+    /** Called once the forge accepted a review, with the drafts it carried. */
+    readonly onSent: (draftIds: ReadonlyArray<string>) => void;
+  };
 }
 
 type ReadContext = Extract<CodeProjectPullRequestActionContext, { status: "read" }>;
@@ -123,6 +152,21 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
   const applied = new Set(context?.labels ?? []);
   const available = (context?.repositoryLabels ?? []).filter((label) => !applied.has(label));
   const openThreads = (context?.reviewThreads ?? []).filter((thread) => !thread.resolved);
+  const lineDrafts = props.lineDrafts;
+  const currentDrafts = (lineDrafts?.drafts ?? []).filter(
+    (draft) => draft.headSha === props.headSha,
+  );
+  const outdatedDrafts = (lineDrafts?.drafts ?? []).filter(
+    (draft) => draft.headSha !== props.headSha,
+  );
+  const lineComments = reviewLineComments(currentDrafts, props.headSha);
+  const carried = lineComments.length === 0 ? {} : { comments: lineComments };
+  // Clears only what this review carried: the Changes tab and this box stay
+  // editable while it is on its way, and what the person wrote then is kept.
+  const reviewSent = () => {
+    setReviewNote((current) => (current === reviewNote ? "" : current));
+    lineDrafts?.onSent(currentDrafts.map((draft) => draft.id));
+  };
 
   return (
     <section
@@ -224,7 +268,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
           event.preventDefault();
           if (comment.trim() === "") return;
           void run({ kind: "comment", body: comment }, "Posted your comment.", () =>
-            setComment(""),
+            setComment((current) => (current === comment ? "" : current)),
           );
         }}
       >
@@ -350,45 +394,113 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
             rows={3}
             value={reviewNote}
           />
+          {currentDrafts.length === 0 && outdatedDrafts.length === 0 ? null : (
+            <div className="code-pr-actions__drafts">
+              {currentDrafts.length === 0 ? null : (
+                <div className="code-pr-actions__draft-group">
+                  <p className="code-pr-actions__note">
+                    {currentDrafts.length === 1
+                      ? "1 line comment for GitHub"
+                      : `${currentDrafts.length} line comments for GitHub`}
+                  </p>
+                  <ul className="code-pr-actions__threads">
+                    {currentDrafts.map((draft) => (
+                      <DraftRow
+                        draft={draft}
+                        key={draft.id}
+                        onRemove={() => lineDrafts?.onRemove(draft.id)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {outdatedDrafts.length === 0 ? null : (
+                <div className="code-pr-actions__draft-group">
+                  <p className="code-pr-actions__note">
+                    {`Outdated, not sent: written on an older commit than ${props.headSha.slice(0, 7)}.`}
+                  </p>
+                  <ul className="code-pr-actions__threads">
+                    {outdatedDrafts.map((draft) => (
+                      <DraftRow
+                        draft={draft}
+                        key={draft.id}
+                        onRemove={() => lineDrafts?.onRemove(draft.id)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
           <div className="code-pr-actions__row">
             <span className="code-pr-actions__note">
               Recorded under your name on {props.headSha.slice(0, 7)}. GitHub does not let you
               approve your own pull request.
             </span>
-            <OctantButton
-              disabled={pending}
-              onClick={() =>
-                void run(
-                  {
-                    kind: "approve",
-                    headSha: props.headSha,
-                    ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
-                  },
-                  "Approved the pull request.",
-                  () => setReviewNote(""),
-                )
-              }
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Approve
-            </OctantButton>
-            <OctantButton
-              disabled={pending || reviewNote.trim() === ""}
-              onClick={() =>
-                void run(
-                  { kind: "request-changes", headSha: props.headSha, body: reviewNote },
-                  "Requested changes.",
-                  () => setReviewNote(""),
-                )
-              }
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Request changes
-            </OctantButton>
+            <div className="code-pr-actions__buttons">
+              {lineComments.length === 0 ? null : (
+                <OctantButton
+                  disabled={pending}
+                  onClick={() =>
+                    void run(
+                      {
+                        kind: "review-comment",
+                        headSha: props.headSha,
+                        ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
+                        comments: lineComments,
+                      },
+                      "Submitted your review comments.",
+                      reviewSent,
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Submit review comments
+                </OctantButton>
+              )}
+              <OctantButton
+                disabled={pending}
+                onClick={() =>
+                  void run(
+                    {
+                      kind: "approve",
+                      headSha: props.headSha,
+                      ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
+                      ...carried,
+                    },
+                    "Approved the pull request.",
+                    reviewSent,
+                  )
+                }
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Approve
+              </OctantButton>
+              <OctantButton
+                disabled={pending || (reviewNote.trim() === "" && lineComments.length === 0)}
+                onClick={() =>
+                  void run(
+                    {
+                      kind: "request-changes",
+                      headSha: props.headSha,
+                      ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
+                      ...carried,
+                    },
+                    "Requested changes.",
+                    reviewSent,
+                  )
+                }
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Request changes
+              </OctantButton>
+            </div>
           </div>
         </form>
       )}
@@ -429,6 +541,30 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         </p>
       )}
     </section>
+  );
+}
+
+function DraftRow(props: { readonly draft: PullRequestLineDraft; readonly onRemove: () => void }) {
+  const { draft } = props;
+  const where = `${draft.path}, ${draft.side === "RIGHT" ? "new" : "old"} line${
+    draft.startLine === undefined ? ` ${draft.line}` : `s ${draft.startLine}–${draft.line}`
+  }`;
+  return (
+    <li>
+      <p className="code-pr-actions__thread-text">
+        <span className="code-pr-actions__note">{where}</span>
+        <span>{draft.body}</span>
+      </p>
+      <OctantButton
+        aria-label={`Remove the line comment on ${where}`}
+        onClick={props.onRemove}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        Remove
+      </OctantButton>
+    </li>
   );
 }
 

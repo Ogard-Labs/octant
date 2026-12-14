@@ -125,7 +125,9 @@ function byActivity(
           : days < 7
             ? new Date(time).toLocaleDateString("en-US", { weekday: "long" })
             : "Earlier";
-    buckets.set(label, [...(buckets.get(label) ?? []), row]);
+    const held = buckets.get(label);
+    if (held === undefined) buckets.set(label, [row]);
+    else held.push(row);
   }
   for (const [label, held] of buckets) {
     groups.push({ id: label.toLowerCase(), label, rows: held });
@@ -174,7 +176,8 @@ export function arrangeMobileThreads(input: {
   const snoozed = rows.filter((row) => shelf.get(row) === "snoozed");
   const putAway = rows.filter((row) => shelf.get(row) === "completed");
   const working = input.arrangement === "projects" ? [] : active.filter(runs);
-  const listed = active.filter((row) => !working.includes(row));
+  const running = new Set(working);
+  const listed = active.filter((row) => !running.has(row));
   const arranged =
     input.arrangement === "projects"
       ? byProject(listed, input.projectName, input.isScratchProject)
@@ -187,4 +190,72 @@ export function arrangeMobileThreads(input: {
     ...(snoozed.length > 0 ? [{ id: "snoozed", label: "Snoozed", rows: snoozed }] : []),
     ...(putAway.length > 0 ? [{ id: "settled", label: "Settled", rows: putAway }] : []),
   ];
+}
+
+/** One group of a list, as a screen holds it: its fold, and whether the person may fold it. */
+export interface ThreadListGroup {
+  readonly id: string;
+  /** Absent where the rows need no heading: the list's first group. */
+  readonly label?: string | undefined;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly folded: boolean;
+  readonly foldable: boolean;
+}
+
+export type ThreadListItem =
+  | {
+      readonly kind: "heading";
+      readonly key: string;
+      readonly groupId: string;
+      /** A folded group names how many threads it holds. */
+      readonly label: string;
+      readonly folded: boolean;
+      readonly foldable: boolean;
+    }
+  | {
+      readonly kind: "row";
+      readonly key: string;
+      readonly row: MobileInboxRow;
+      /** The last of its group, or just above the selected row, which draws its own edge. */
+      readonly last: boolean;
+    };
+
+export const threadRowKey = (row: MobileInboxRow): string =>
+  `${row.hostId}:${row.mode}:${row.threadId}`;
+
+/**
+ * The groups as one array of headings and rows for a virtualized list, which
+ * mounts only the rows near the screen. A folded group leaves only its
+ * counted heading, and a group with no label and a fold leaves nothing.
+ */
+export function flattenThreadGroups(
+  groups: ReadonlyArray<ThreadListGroup>,
+  selectedKey?: string | undefined,
+): ReadonlyArray<ThreadListItem> {
+  const items: ThreadListItem[] = [];
+  for (const group of groups) {
+    const { label } = group;
+    if (label !== undefined) {
+      items.push({
+        kind: "heading",
+        key: `heading:${group.id}`,
+        groupId: group.id,
+        label: group.folded ? `${label} (${group.rows.length})` : label,
+        folded: group.folded,
+        foldable: group.foldable,
+      });
+    }
+    if (group.folded) continue;
+    group.rows.forEach((row, index) => {
+      const next = group.rows[index + 1];
+      items.push({
+        kind: "row",
+        key: threadRowKey(row),
+        row,
+        last:
+          next === undefined || (selectedKey !== undefined && threadRowKey(next) === selectedKey),
+      });
+    });
+  }
+  return items;
 }

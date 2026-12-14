@@ -177,6 +177,19 @@ is left out rather than shown blank; it says when earlier turns exist. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
 
+A Code turn's conversation page carries its first 64 steps and sets
+`stepsTruncated` when it made more. `GET /api/code/threads/:threadId/operations/:operationId/steps?after=&limit=`
+reads the turn's kept steps from the operation's own journal, in arrival order:
+`after` is the count of steps already read (default 0) and `limit` is at most
+256 (default 256), so a reader pages with `nextCursor` and a turn answers at
+most 4,096 steps in all, fewer when Settings › Limits › Tool steps keeps fewer
+(0 at Full access keeps every call, up to that ceiling). The answer holds
+`steps`, an optional `nextCursor` and `truncated` (the turn made more steps than
+the setting keeps), with `cache-control: no-store`. It authorizes like the
+conversation window, an operation that is not a turn of the thread answers 409
+`stale`, and a host without the route answers 404, which leaves the turn showing
+the steps its page carried. Paired computers forward it.
+
 A host without a window route answers 404, and the client reads the thread's
 whole-transcript route instead and shows it as fully loaded. For Code the phone
 and the CLI walk the forward read to its end and keep only its tail, the same
@@ -257,6 +270,17 @@ holds the most terms, a prompt before a reply before tool text on a tie. A
 Canvas matches as a whole. Title matches come first, then message and Canvas
 matches, then tool matches, each newest
 thread first and newest turn first within a thread.
+
+`GET /api/search?q=&thread=<mode>:<id>` searches one thread, for the transcript's
+Find. It takes no `scope` or `project`, and a thread the caller does not list
+(or that does not exist) answers 404 `invalid`, so the answer never confirms a
+thread that is not theirs. It answers the same hits, one per turn, ranked as
+above, up to 500 with `truncated`, in a `ThreadFind` answer that differs from
+`ThreadSearch` only in that cap and in its order: the kept hits come oldest
+turn first, so Find steps through the thread. A host that predates the parameter refuses the
+key with 400, which a client reads as "unavailable". Code reply text past the
+256 parts the conversation keeps is not indexed, so a long reply may hold
+words the host does not report.
 
 The `thread-search` projection holds a trigram full-text index, so any run of
 three or more characters matches without reading every row; a shorter term is

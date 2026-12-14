@@ -6,6 +6,7 @@ import {
   EventActor,
   GlobalSequence,
   HubMemberId,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   MAX_SIBLING_THREAD_WAIT_MS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
@@ -126,6 +127,7 @@ interface HarnessOptions {
   readonly askApproval?: Parameters<typeof createThreadsTools>[0]["askApproval"];
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
+  readonly waitLimitMs?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
@@ -264,6 +266,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.askApproval === undefined ? {} : { askApproval: options.askApproval }),
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
+      ...(options.waitLimitMs === undefined ? {} : { waitLimitMs: options.waitLimitMs }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
@@ -703,9 +706,9 @@ describe("the sibling threads tool", () => {
     await call({
       operation: "wait",
       reference: referenceTo(ids.working),
-      timeoutMs: MAX_SIBLING_THREAD_WAIT_MS,
+      timeoutMs: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
     });
-    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(MAX_SIBLING_THREAD_WAIT_MS);
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS);
 
     const beyond = await call({
       operation: "wait",
@@ -713,6 +716,46 @@ describe("the sibling threads tool", () => {
       timeoutMs: MAX_SIBLING_THREAD_WAIT_MS + 1,
     });
     expect(beyond.result).toMatchObject({ status: "refused", reason: "policy" });
+  });
+
+  it("blocks a 300 second wait until the thread leaves working when the person's wait limit is 600 seconds", async () => {
+    const { call, slept, threads, setOnSleep } = harness({ waitLimitMs: () => 600_000 });
+    setOnSleep(() => {
+      if (slept.reduce((total, ms) => total + ms, 0) >= 200_000) {
+        threads.set(String(ids.working), snapshot(ids.working, { state: "idle" }));
+      }
+    });
+
+    const { result } = await call({
+      operation: "wait",
+      reference: referenceTo(ids.working),
+      timeoutMs: 300_000,
+    });
+
+    expect(result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "idle",
+    });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBeGreaterThan(120_000);
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBeLessThan(300_000);
+  });
+
+  it("clamps a wait to the person's wait limit and answers working when that time runs out", async () => {
+    const { call, slept } = harness({ waitLimitMs: () => 45_000 });
+
+    const { result } = await call({
+      operation: "wait",
+      reference: referenceTo(ids.working),
+      timeoutMs: 300_000,
+    });
+
+    expect(result).toEqual({
+      status: "waited",
+      reference: referenceTo(ids.working),
+      state: "working",
+    });
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(45_000);
   });
 
   it("refuses a listed thread once it is completed, archived, deleted, or moved", async () => {

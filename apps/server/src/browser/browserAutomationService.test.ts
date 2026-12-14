@@ -1,6 +1,6 @@
 import { RoutingBrowserRuntime } from "./routingBrowserRuntime";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { browserDownloadHoldRoot } from "@octant/host-runtime";
 import * as downloadSave from "./browserDownloadSave";
@@ -105,6 +105,9 @@ function request(overrides: Partial<BrowserActionRequest> = {}): BrowserActionRe
   };
 }
 
+/** This run's own host, so no other run on this computer empties its hold folder. */
+const HOLD_DATA_DIRECTORY = join(tmpdir(), `octant-download-source-host-${process.pid}`);
+
 function harness(
   options: {
     readonly authority?: ToolActionAuthority;
@@ -201,6 +204,7 @@ function harness(
   const runtime = options.wrapRuntime?.(hostRunRuntime) ?? hostRunRuntime;
   const ids = [contextOne, "30000000-0000-4000-8000-000000000002"];
   const service = new BrowserAutomationService({
+    dataDirectory: HOLD_DATA_DIRECTORY,
     runtime,
     ...(options.pageScriptPolicy === undefined
       ? {}
@@ -5726,7 +5730,7 @@ describe("BrowserAutomationService", () => {
 
 it("carries the held download's source receipt to its per-file review without substituting the page", async () => {
   const workspace = await mkdtemp(join(tmpdir(), "octant-download-source-"));
-  const holdRoot = browserDownloadHoldRoot("headless");
+  const holdRoot = browserDownloadHoldRoot("headless", HOLD_DATA_DIRECTORY);
   await mkdir(holdRoot, { recursive: true, mode: 0o700 });
   const heldFolder = await mkdtemp(join(holdRoot, "source-test-"));
   const path = join(heldFolder, "file");
@@ -5776,7 +5780,7 @@ it("carries the held download's source receipt to its per-file review without su
     );
   } finally {
     await f.service.close();
-    await rm(heldFolder, { recursive: true, force: true });
+    await rm(dirname(holdRoot), { recursive: true, force: true });
     await rm(workspace, { recursive: true, force: true });
   }
 });

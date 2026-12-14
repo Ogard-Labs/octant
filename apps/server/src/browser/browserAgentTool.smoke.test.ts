@@ -2,10 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { decodeBrowserFlow } from "@octant/contracts";
+import { browserDownloadHoldRoot } from "@octant/host-runtime";
 import { decodePairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
 import { isBrowserRecordingPoster } from "@octant/domain";
 import type {
@@ -261,15 +262,17 @@ const authority = {
   extension: { kind: "core" },
 } as unknown as ToolActionAuthority;
 
-const runtime = createPlaywrightBrowserRuntime();
+/** A host of this run's own, so another run on this computer keeps its held files. */
+const dataDirectory = join(tmpdir(), `octant-browser-smoke-${randomUUID()}`);
+const runtime = createPlaywrightBrowserRuntime(dataDirectory);
 /**
  * A second runtime for the page-started local-navigation block: its Chromium
  * resolves `*.octant.test` to this computer so a public-looking address can
  * live on the same fixture server while `127.0.0.1` and `localhost` stay the
  * local destinations the guard refuses.
  */
-const localRuntime = createPlaywrightBrowserRuntime({
-  launch: headlessBrowserLaunch([
+const localRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
+  launch: headlessBrowserLaunch(dataDirectory, [
     "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
   ]),
 });
@@ -278,8 +281,8 @@ const localRuntime = createPlaywrightBrowserRuntime({
  * a test may run: an action that finishes at all was released by its
  * navigation's own outcome, not by the bound.
  */
-const patientLocalRuntime = createPlaywrightBrowserRuntime({
-  launch: headlessBrowserLaunch([
+const patientLocalRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
+  launch: headlessBrowserLaunch(dataDirectory, [
     "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
   ]),
   downloadNavigationWaitMs: 120_000,
@@ -292,11 +295,11 @@ const patientLocalRuntime = createPlaywrightBrowserRuntime({
  * wrapped in place, so the runtime still sees the same page and frame objects.
  */
 const LATE_DOWNLOAD_MS = 400;
-const lateDownloadRuntime = createPlaywrightBrowserRuntime({
+const lateDownloadRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
   launch: async (executablePath, onProcessStarted) => {
     // A new tab to this computer is refused, so the new-tab case opens its
     // page under a public-looking name that resolves here.
-    const browser = await headlessBrowserLaunch([
+    const browser = await headlessBrowserLaunch(dataDirectory, [
       "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
     ])(executablePath, onProcessStarted);
     // The context reports a page before `newPage` resolves, so both paths
@@ -333,9 +336,9 @@ const lateDownloadRuntime = createPlaywrightBrowserRuntime({
  * download it may become, only after the page that opened it went quiet.
  */
 const SLOW_TARGET_INFO_MS = 400;
-const slowJudgingRuntime = createPlaywrightBrowserRuntime({
+const slowJudgingRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
   launch: async (executablePath, onProcessStarted) => {
-    const browser = await headlessBrowserLaunch([
+    const browser = await headlessBrowserLaunch(dataDirectory, [
       "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
     ])(executablePath, onProcessStarted);
     const newBrowserSession = browser.newBrowserCDPSession?.bind(browser);
@@ -360,9 +363,12 @@ const slowJudgingRuntime = createPlaywrightBrowserRuntime({
  * take VP9, as some Browsers' does not: the recording must fall back to VP8.
  * Only the encoder's own context (the one opened with no network) is changed.
  */
-const vp8OnlyRuntime = createPlaywrightBrowserRuntime({
+const vp8OnlyRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
   launch: async (executablePath, onProcessStarted) => {
-    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const browser = await headlessBrowserLaunch(dataDirectory, [])(
+      executablePath,
+      onProcessStarted,
+    );
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (options) => {
       const context = await newContext(options);
@@ -390,9 +396,12 @@ const vp8OnlyRuntime = createPlaywrightBrowserRuntime({
  * context (the one opened with no network) is changed.
  */
 const encodedCorners: Array<readonly [number, number, number]> = [];
-const cornerRuntime = createPlaywrightBrowserRuntime({
+const cornerRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
   launch: async (executablePath, onProcessStarted) => {
-    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const browser = await headlessBrowserLaunch(dataDirectory, [])(
+      executablePath,
+      onProcessStarted,
+    );
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (options) => {
       const context = await newContext(options);
@@ -703,6 +712,10 @@ afterAll(async () => {
     patientLocalRuntime.closeAll(),
   ]);
   await new Promise((resolve) => server.close(resolve));
+  await rm(dirname(browserDownloadHoldRoot("headless", dataDirectory)), {
+    recursive: true,
+    force: true,
+  });
 });
 
 function agentTool(
@@ -756,6 +769,7 @@ function agentTool(
   const ingested: Array<string | undefined> = [];
   const journal = { saved: vi.fn(), refused: vi.fn() };
   const service = new BrowserAutomationService({
+    dataDirectory,
     runtime: options.runtime ?? runtime,
     recordExternalContentIngestion: (input) => {
       const provenance = input.provenance;

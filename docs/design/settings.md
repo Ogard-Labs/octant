@@ -123,7 +123,9 @@ has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
-make an extra request on the same account. It can count toward usage.
+make an extra request on the same account. A short note on the row tells
+the person about possible plan or API usage before they choose, even while
+Off. The selector announces this note and **More** explains the extra request.
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
@@ -579,10 +581,11 @@ breakdowns, and content size live behind Details. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table (matching Home › Today's visual language without
-a card frame). Its thread table uses the same figures
-as the figures in Thread info: cache, speed, and first token are columns,
-omitted when unavailable, and opening a row lists that thread's turns. The
-table stays a hairline table, not a card. Reasoning, cache, execution time, and
+a card frame). Its thread table shares readings with Thread info. Input cache
+hit, speed, and first token are columns when measured. On narrow screens the
+readings follow the thread name in two columns, with **Show turns** beside the
+name. Opening a row lists that thread's turns. Hairlines separate the rows.
+Reasoning, cache, execution time, and
 latency live in one Operational details disclosure; technical filters stay
 collapsed in Settings. The standalone Usage destination also exposes provider
 capacity independently of ledger loading. Each provider window leads with its
@@ -999,9 +1002,9 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads (maintainer
 request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
-cost; **Requests** is what Octant counted itself, requests and tokens with no
-prices; **Turn health** is how turns went; and **Benchmarks** follows where the
-host offers it. Spending and Requests stay separate sources; the two totals are
+cost. **Requests** shows the requests and tokens Octant counted itself.
+**Turn health** is how turns went, and **Benchmarks** follows where the host
+offers it. Spending and Requests stay separate sources; the two totals are
 never added. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
@@ -1009,6 +1012,13 @@ leaves no gap there. A period change replaces the query, cancels the previous re
 render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
+
+Under **Requests**, **Threads** shows [each thread's readings](provider-usage.md#context-and-usage-accounting)
+in a table with hairlines between rows. Quiet labels sit above medium-weight
+figures with tabular digits. Wide rows share column headings and scroll within
+the section when necessary. Narrow rows give the thread name the space beside
+**Show turns** or **Hide turns** and group the reported figures below it.
+Turn costs distinguish estimates from provider reports.
 
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
@@ -1027,13 +1037,14 @@ Turn health is the third source in the same toggle group, offered when the host
 answers turn diagnostics. It reads how turns went across every provider and mode
 ([architecture: reading how turns went](provider-usage.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and
-Trend-by controls. It opens as a dashboard drawn with the Canvas visuals, so
-every chart has hover readings and a disclosed table: headline tiles (turns, finished share, failed and stopped turns, turns cut at
-the output limit, tool failure rate, typical and slow first token, typical
-speed, typical and slow turn length, retries, provider-reported cost, likely
-cache misses), each
-with a sparkline and, for a bounded range, its change against the same span
-before, toned by which way is good; How turns ended (finished, stopped, and
+Trend-by controls. The headline shows typical output speed, typical wait for
+the first token, finished share and failed turns. **More turn metrics** shows
+turn count, stopped turns, turns cut at the output limit, tool failure rate,
+slow first token, typical and slow turn length, retries, provider-reported cost
+and likely cache misses. Both groups keep sparklines where measured and, for a
+bounded range, each reading's change against the same span before, toned by
+which way is good. The charts use Canvas visuals with hover readings and a
+disclosed table. They cover How turns ended (finished, stopped, and
 failed stacked by day or hour, failures in the alarm hue, beside the share that
 failed or stopped); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model

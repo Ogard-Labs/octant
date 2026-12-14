@@ -163,6 +163,8 @@ import {
   enteredMobileForeground,
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
+import { pollWhileActive } from "../runtime/pollWhileActive";
+import { nativeAppActivity } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -983,9 +985,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
       });
     };
     loadTaint();
-    const timer = setInterval(loadTaint, 10_000);
+    // A phone in a pocket does not need it: it reads again as the app returns.
+    const stop = pollWhileActive({
+      run: loadTaint,
+      intervalMs: 10_000,
+      activity: nativeAppActivity,
+    });
     return () => {
-      clearInterval(timer);
+      stop();
       controller.abort();
     };
   }, [offlineDemo, selected, transport]);

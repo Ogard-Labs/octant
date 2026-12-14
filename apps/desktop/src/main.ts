@@ -259,6 +259,7 @@ import { createExtensionBridge } from "./browserExtensionBridge";
 import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
+  applicationExists,
   detectOpenInApplications,
   launchFileInApplication,
   printedPathKind,
@@ -475,6 +476,8 @@ import {
   pinConnectorAppHosts,
   remoteOctantServerHost,
 } from "./canvasPrototypeProtocol";
+import { RemoteServerPreviews } from "./remoteServerPreview";
+import { PairedBrowserStreams } from "./pairedBrowserStreams";
 import {
   createRemoteServerPages,
   validateRemotePortForwardId,
@@ -487,6 +490,7 @@ import {
   recordRemotePages,
   validateRemoteServerPageOpenRequest,
   type RemoteServerPages,
+  type RemoteServerPagesPorts,
 } from "./remoteServerPages";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -2305,7 +2309,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       ? prepareHostRuntimePaths(desktopPosixHostPaths())
       : Promise.resolve(),
     reserveLoopbackPort(resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort)),
-    prepareBrowserDownloadHoldRoot("desktop").catch(() => undefined),
+    prepareBrowserDownloadHoldRoot("desktop", desktopDataDirectory).catch(() => undefined),
   ]);
   const serverUrl = resolveManagedServerUrl({
     needsServerStart: true,
@@ -4095,7 +4099,14 @@ function installComputerControls(authorize: (event: IpcMainInvokeEvent) => void)
       return localEnvironment(desktopDataDirectory, value);
     });
   }
+  const browserStreams = new PairedBrowserStreams();
+  ipcMain.handle(IPC_CHANNELS.pairedBrowserChunk, (event, id: unknown, cancel: unknown) => {
+    authorize(event);
+    return browserStreams.next(event.sender, id, cancel);
+  });
   installPairedComputerIpcHandlers({
+    openBrowserStream: (event, body, current) =>
+      browserStreams.open((event as IpcMainInvokeEvent).sender, body, current),
     handle: (channel, handler) => ipcMain.handle(channel, handler),
     resolveOwnedWindow: (event) => authorize(event as IpcMainInvokeEvent),
     pins: pairedComputerPins,
@@ -4311,7 +4322,7 @@ function installIpcHandlers(): void {
       return openInApplicationsCache.apps;
     }
     const apps = detectOpenInApplications({
-      exists: existsSync,
+      exists: applicationExists,
       homeDirectory: homedir(),
       platform: process.platform,
       ...(pathEnv === undefined ? {} : { pathEnv }),
@@ -4340,7 +4351,7 @@ function installIpcHandlers(): void {
         launchOpenInApplication({
           applicationId,
           checkoutRoot,
-          exists: existsSync,
+          exists: applicationExists,
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
@@ -4370,7 +4381,7 @@ function installIpcHandlers(): void {
         launchFileInApplication({
           applicationId,
           file,
-          exists: existsSync,
+          exists: applicationExists,
           kindOf: printedPathKind,
           homeDirectory: homedir(),
           platform: process.platform,
@@ -4916,6 +4927,9 @@ function installIpcHandlers(): void {
       writeFile: options.writeFile,
     });
   });
+  ipcMain.handle(IPC_CHANNELS.remoteServerPreview, (event, id: unknown, command: unknown) =>
+    remoteServerPreviews.update(ownedTopLevelWindowContext(event).window, id, command),
+  );
   ipcMain.handle(IPC_CHANNELS.remoteServerPageOpen, async (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
     const request = validateRemoteServerPageOpenRequest(value);
@@ -5496,6 +5510,7 @@ function ownedWindow(event: IpcMainInvokeEvent): BrowserWindow {
 const remoteServerPageSigners = new Map<number, Electron.WebContents>();
 // Octant's browser windows for opened pages, by page name, and the origin each
 // name is served at now (the forwarder's port is part of it).
+const remoteServerPreviews = new RemoteServerPreviews();
 const remoteServerPageWindows = new Map<string, BrowserWindow>();
 const remoteServerPageOrigins = new Map<string, string>();
 let remoteServerPagesInstance: RemoteServerPages | undefined;
@@ -5539,6 +5554,7 @@ function remoteServerPagePartition(name: string): string {
 }
 
 function closeRemoteServerPageWindow(name: string): void {
+  remoteServerPreviews.forget(name);
   const window = remoteServerPageWindows.get(name);
   remoteServerPageWindows.delete(name);
   remoteServerPageOrigins.delete(name);
@@ -5556,15 +5572,17 @@ function remoteServerPageStorage(name: string): PageStoragePort {
 }
 
 /**
- * Octant's browser for an opened page: a window of its own in a persistent
+ * Octant's browser for an opened page uses a persistent
  * partition per page name, which only the person drives. It adds the page's
  * secret to requests for the page's exact origin, keeps navigation on that
  * origin, sends other links to the default browser, and grants no permission.
  */
-function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin: string }): void {
+function showRemoteServerPage(
+  page: Parameters<RemoteServerPagesPorts["showInOctantBrowser"]>[0],
+): void {
   remoteServerPageOrigins.set(page.name, page.pageOrigin);
   const existing = remoteServerPageWindows.get(page.name);
-  if (existing !== undefined && !existing.isDestroyed()) {
+  if (page.preview === undefined && existing !== undefined && !existing.isDestroyed()) {
     void existing.loadURL(`${page.pageOrigin}/`);
     existing.show();
     existing.focus();
@@ -5586,34 +5604,48 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
           : { ...details.requestHeaders, [header.name]: header.value },
     });
   });
+  const preferences = { partition, sandbox: true, contextIsolation: true, nodeIntegration: false };
+  const guard = (contents: Electron.WebContents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (pageNavigation(url, currentOrigin()) === "external") void shell.openExternal(url);
+      return { action: "deny" };
+    });
+    const guardNavigation = (event: { preventDefault(): void }, url: string) => {
+      const decision = pageNavigation(url, currentOrigin());
+      if (decision === "stay") return;
+      event.preventDefault();
+      if (decision === "external") void shell.openExternal(url);
+    };
+    contents.on("will-navigate", (event, url) => guardNavigation(event, url));
+    contents.on("will-redirect", (event, url) => guardNavigation(event, url));
+  };
+  if (page.preview !== undefined) {
+    const sender = remoteServerPageSigners.get(page.preview.windowId);
+    const owner =
+      sender === undefined || sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
+    if (owner !== null && !owner.isDestroyed())
+      remoteServerPreviews.open(
+        owner,
+        page.preview.previewId,
+        page.name,
+        page.pageOrigin,
+        preferences,
+        guard,
+      );
+    return;
+  }
   const window = new BrowserWindow({
     width: 1280,
     height: 860,
     show: false,
     backgroundColor: "#141416",
     title: page.name,
-    webPreferences: {
-      partition,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
+    webPreferences: preferences,
   });
   window.once("ready-to-show", () => {
     if (!window.isDestroyed()) window.show();
   });
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (pageNavigation(url, currentOrigin()) === "external") void shell.openExternal(url);
-    return { action: "deny" };
-  });
-  const guardNavigation = (event: { preventDefault(): void }, url: string) => {
-    const decision = pageNavigation(url, currentOrigin());
-    if (decision === "stay") return;
-    event.preventDefault();
-    if (decision === "external") void shell.openExternal(url);
-  };
-  window.webContents.on("will-navigate", (event, url) => guardNavigation(event, url));
-  window.webContents.on("will-redirect", (event, url) => guardNavigation(event, url));
+  guard(window.webContents);
   window.on("closed", () => {
     remoteServerPageWindows.delete(page.name);
     remoteServerPageOrigins.delete(page.name);

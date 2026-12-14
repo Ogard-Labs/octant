@@ -1507,6 +1507,12 @@ input.switch:checked::after {
   background: var(--oct-accent);
   border-color: var(--oct-accent);
 }
+/* Preserve the saved position without the active accent. The switch or
+   its enclosing menu item already applies the shared disabled opacity. */
+.octant-switch[data-slot="switch"][data-checked][data-disabled] {
+  --oct-accent: var(--octant-text-secondary);
+  --oct-accent-on: var(--octant-workspace);
+}
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
   height: 16px;
@@ -4980,6 +4986,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
+/* Anchor the panel above the writing surface. A held thread has only the
+   context row, so it keeps the row as its containing block. */
+.composer-frame:not(.composer-frame--held)
+  > .composer-under:has(.thread-info__panel:not([hidden])) {
+  position: static;
+}
 /* The frame is the container the row's width rules ask (a container cannot be
    restyled by its own query). */
 .composer-frame:not(.composer-frame--held) {
@@ -5640,8 +5652,6 @@ html[data-octant-reduced-motion="true"] .callout {
    cloud sessions, continuing elsewhere) used to sit at four places on the
    thread page, two of them outside the reading column. */
 .thread-info {
-  /* Not positioned: the panel is placed against the row (`.composer-under`),
-     whatever stands before the trigger, so it cannot run past the composer. */
   position: static;
   display: inline-flex;
   flex: 0 0 auto;
@@ -5843,6 +5853,24 @@ html[data-octant-reduced-motion="true"] .callout {
 }
 .thread-info__panel > .guardrail-level {
   margin: 0;
+}
+/* A switch row and the alert or status line that reports on it are not
+   buttons, so they carry the button rows' padding and 1px clear edge
+   themselves. Without it their text sat 9px left of the menu row above. */
+.thread-info__panel > .thread-info__setting {
+  padding: calc(var(--oct-space-1) + 1px) calc(var(--oct-space-2) + 1px);
+}
+.thread-info__panel > .thread-info__report {
+  margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
+}
+/* At the panel's own width a refusal longer than one line wrapped whole
+   under its icon, leaving the icon alone on the first line; kept beside the
+   sentence, the icon then sat centred between its two lines. */
+.thread-info__panel > .callout.thread-info__report {
+  align-items: flex-start;
+}
+.thread-info__panel > .thread-info__report > .callout__body {
+  flex-basis: 0;
 }
 /* an attachment, a mentioned file, a scoped folder */
 .chip {
@@ -8417,4 +8445,12 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .octant-switch__disabled-reason {
   position: absolute;
   inset: 0;
+}
+
+/* Leave space for the switch and row insets. At 320px the full tooltip
+   flipped below the switch and hid the next row's label. */
+.octant-switch__reason-text {
+  display: block;
+  max-width: 60vw;
+  text-wrap: balance;
 }

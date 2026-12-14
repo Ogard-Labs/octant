@@ -1187,33 +1187,33 @@ are chosen against them. The theme moves secondary and muted text toward the
 ink seed only as far as their painted surfaces require. A failed contrast check
 keeps the last valid palette and shows the failing pair in Settings.
 
-| Choice                | Offers                                                                         | Reaches                                                         |
-| --------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Mode                  | System, Light, Dark                                                            | `data-octant-theme-mode`; `color-scheme`                        |
-| Light and Dark preset | The bundled presets and Custom                                                 | The `--octant-*` roles                                          |
-| Style                 | Colour (default), Mono                                                         | `data-octant-style`; Mono roles                                 |
-| Accent                | Theme accent, colour swatches and Mono                                         | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
-| Glass                 | Off, Subtle, Strong; Tint                                                      | [Translucency](#translucency)                                   |
-| Density               | Comfortable (default), Compact                                                 | Below                                                           |
-| Interface font        | System (default), Geist, a custom stack; size 12 to 16 in steps, 14 by default | `--octant-ui-font-*`, `--oct-text-step`                         |
-| Smooth text           | On (default), off; hidden off a Mac                                            | `data-octant-font-smoothing`; grayscale smoothing only when on  |
-| Timestamp format      | Optional `12h` or `24h` in saved/imported themes (unset uses locale default)   | `data-octant-timestamp-format`; shared clock/date-time format   |
-| Transcript            | Small, Medium, Large; Narrow, Medium, Wide                                     | `--oct-transcript-font-size`; the column measure                |
-| Code, terminal        | Family, size, line height, ligatures                                           | `--octant-editor-*`, `--octant-terminal-*`                      |
-| Background            | A ground, its options, and where it shows                                      | [Home with the drawn ground](#home-with-the-drawn-ground)       |
-| Accessibility         | Increased contrast, Reduced motion, Reduced transparency                       | The root attributes these rules key on                          |
-| Theme file            | Import and export as JSON                                                      | The persisted theme settings                                    |
+| Choice                | Offers                                                                       | Reaches                                                         |
+| --------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Mode                  | System, Light, Dark                                                          | `data-octant-theme-mode`; `color-scheme`                        |
+| Light and Dark preset | The bundled presets and Custom                                               | The `--octant-*` roles                                          |
+| Style                 | Colour (default), Mono                                                       | `data-octant-style`; Mono roles                                 |
+| Accent                | Theme accent, colour swatches and Mono                                       | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
+| Glass                 | Off, Subtle, Strong; Tint                                                    | [Translucency](#translucency)                                   |
+| Density               | Comfortable (default), Compact, Spacious                                     | Below                                                           |
+| Interface font        | System (default), Geist, a custom stack; size 8 to 32 px, 13 by default      | `--octant-ui-font-*`, `--oct-text-step`                         |
+| Smooth text           | On (default), off; hidden off a Mac                                          | `data-octant-font-smoothing`; grayscale smoothing only when on  |
+| Timestamp format      | Optional `12h` or `24h` in saved/imported themes (unset uses locale default) | `data-octant-timestamp-format`; shared clock/date-time format   |
+| Transcript            | Small, Medium, Large; Narrow, Medium, Wide                                   | `--oct-transcript-font-size`; the column measure                |
+| Code, terminal        | Family, size, line height, ligatures                                         | `--octant-editor-*`, `--octant-terminal-*`                      |
+| Background            | A ground, its options, and where it shows                                    | [Home with the drawn ground](#home-with-the-drawn-ground)       |
+| Accessibility         | Increased contrast, Reduced motion, Reduced transparency                     | The root attributes these rules key on                          |
+| Theme file            | Import and export as JSON                                                    | The persisted theme settings                                    |
 
-**Density.** Compact changes rows and padding, never controls or type:
+**Density.** The three settings change row heights and padding.
 
-| Value                           | Comfortable | Compact |
-| ------------------------------- | ----------- | ------- |
-| `--oct-nav-row-h`               | 32px        | 28px    |
-| Settings row minimum            | 52px        | 44px    |
-| Dock card row                   | 44px        | 32px    |
-| Environment row                 | 32px        | 32px    |
-| `--oct-thread-gutter`           | 40px        | 32px    |
-| Composer prompt padding (block) | 12px        | 8px     |
+| Value                           | Comfortable | Compact | Spacious |
+| ------------------------------- | ----------- | ------- | -------- |
+| `--oct-nav-row-h`               | 32px        | 28px    | 36px     |
+| Settings row minimum            | 52px        | 44px    | 60px     |
+| Dock card row                   | 44px        | 32px    | 44px     |
+| Environment row                 | 32px        | 32px    | 32px     |
+| `--oct-thread-gutter`           | 40px        | 32px    | 48px     |
+| Composer prompt padding (block) | 12px        | 8px     | 16px     |
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.
@@ -1988,7 +1988,7 @@ is costly to render mounts only while open.
 
 - **Purpose.** A select for forms and filters.
 - **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
-  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`,
+  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
   `className`, `triggerClassName`; parts Root, Group, GroupLabel, Item, Popup,
   Portal, Positioner, Trigger, Value. The empty value is `octant-select:empty`.
 - **Tokens.** Trigger 28px with the field paint, 8px gap, 14px, a 12px chevron
@@ -2079,8 +2079,13 @@ is costly to render mounts only while open.
 - **States.** Keyboard focus mixes the same edge into the control hover fill
   when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
-  A disabled switch dims and names its reason. On glass, the off track uses
-  15% strong ink and the thumb stays solid.
+  Disabled switches dim once and keep their saved position. When checked,
+  they use the theme's secondary text colour for the track and edge and
+  the workspace colour for the thumb. The reason stays in the accessible
+  description and opens beside the switch on hover. It prefers the left
+  and wraps in narrow windows to keep the next control visible.
+  On glass, the off track uses 15%
+  strong ink and the thumb stays solid.
   Forced colours draw the thumb in `CanvasText`, and on, the track in
   `Highlight` with a `HighlightText` thumb: the forced fills otherwise left
   the same empty outline on and off.

@@ -396,6 +396,7 @@ export function wireZen(deps: ZenDependencies) {
       strict: resolveThreadStrict,
       readsPerTurn: () => navigatorSettings().siblingThreadReadsPerTurn,
       waitsPerTurn: () => navigatorSettings().siblingThreadWaitsPerTurn,
+      waitLimitMs: () => navigatorSettings().siblingThreadWaitLimitSeconds * 1_000,
       clock: () => new Date().toISOString(),
     }),
     { results: "host-answers" },
