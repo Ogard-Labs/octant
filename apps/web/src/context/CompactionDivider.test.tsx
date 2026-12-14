@@ -1,6 +1,7 @@
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import {
   decodeContextCompactionReceipt,
+  decodeContextCompactionRecord,
   decodeContextSubjectRef,
   type ContextCompactionCause,
   type ContextSubjectRef,
@@ -14,15 +15,18 @@ import {
   ComposerContextMeterProvider,
 } from "./composerContextMeterScope";
 import { compactionStateFixture, contextFixture } from "./contextFixtures";
+import { compactionResultLine } from "./sessionCompactionPresentation";
 import type { SessionCompactionController } from "./useSessionCompaction";
 
 const subject = contextFixture().subject;
+const NAMES = { provider: () => "Codex", model: () => undefined };
 
 function receipt(options: {
   readonly id: string;
   readonly trigger: "requested" | "automatic";
   readonly completedAt: string;
   readonly cause?: ContextCompactionCause;
+  readonly requestedAt?: string;
 }) {
   return decodeContextCompactionReceipt({
     compactionId: options.id,
@@ -33,6 +37,7 @@ function receipt(options: {
       providerInstanceId: contextFixture().modelLimits.providerInstanceId,
     },
     trigger: options.trigger,
+    ...(options.requestedAt === undefined ? {} : { requestedAt: options.requestedAt }),
     ...(options.cause === undefined ? {} : { cause: options.cause }),
     tokensBefore: { kind: "known", tokens: 52_000, accuracy: "provider-reported" },
     tokensAfter: { kind: "known", tokens: 10_800, accuracy: "provider-reported" },
@@ -235,6 +240,78 @@ describe("compaction divider in a transcript", () => {
     expect(dividers.map((divider) => divider.textContent)).toEqual([
       "Compacted when you returned · cache expired 2 h ago · 41.2K freed",
     ]);
+  });
+
+  it("says how long a compaction held the thread", async () => {
+    const held = receipt({
+      id: "60000000-0000-4000-8000-000000000005",
+      trigger: "requested",
+      requestedAt: "2026-07-18T11:29:48.000Z",
+      completedAt: "2026-07-18T11:30:00.000Z",
+      cause: { kind: "window-fill", filledPercent: 91, thresholdPercent: 85 },
+    });
+    renderPanes(clientFor(new Map([[String(subject.aggregateId), [held]]])));
+
+    const pane = within(screen.getByRole("region", { name: "Active pane" }));
+    const dividers = await pane.findAllByRole("separator");
+    expect(dividers.map((divider) => divider.textContent)).toEqual([
+      "Compacted automatically · window 91% full · 41.2K freed · summary by Codex · held 12 s",
+    ]);
+  });
+
+  it.each([
+    [400, "held 0.4 s"],
+    [59_900, "held 59 s"],
+    [65_000, "held 1 min 5 s"],
+    [3_720_000, "held 1 h 2 min"],
+  ])("words a hold of %i ms as %s", (milliseconds, words) => {
+    const completedAt = "2026-07-18T12:00:00.000Z";
+    const line = compactionResultLine(
+      {
+        status: "completed",
+        receipt: receipt({
+          id: "60000000-0000-4000-8000-000000000006",
+          trigger: "requested",
+          requestedAt: new Date(Date.parse(completedAt) - milliseconds).toISOString(),
+          completedAt,
+        }),
+      },
+      NAMES,
+    );
+    expect(line.endsWith(` · ${words}`)).toBe(true);
+  });
+
+  it("leaves the hold out when the start is unknown or later than the end", () => {
+    const backwards = receipt({
+      id: "60000000-0000-4000-8000-000000000007",
+      trigger: "requested",
+      requestedAt: "2026-07-18T12:00:01.000Z",
+      completedAt: "2026-07-18T12:00:00.000Z",
+    });
+    for (const shown of [manual, backwards]) {
+      expect(compactionResultLine({ status: "completed", receipt: shown }, NAMES)).not.toContain(
+        "held",
+      );
+    }
+  });
+
+  it("says how long a failed compaction held the thread, unless a restart ended it", () => {
+    const failed = (reason: "timed-out" | "interrupted") =>
+      compactionResultLine(
+        decodeContextCompactionRecord({
+          status: "failed",
+          compactionId: "60000000-0000-4000-8000-000000000008",
+          executor: manual.executor,
+          reason,
+          sessionMayHaveChanged: false,
+          requestedAt: "2026-07-18T11:58:00.000Z",
+          failedAt: "2026-07-18T12:00:00.000Z",
+        }),
+        NAMES,
+      );
+    expect(failed("timed-out")).toBe("Couldn't compact: it took too long · held 2 min 0 s.");
+    // The host was closed for part of that span, so it is not time the thread waited.
+    expect(failed("interrupted")).toBe("Couldn't compact: Octant restarted while it ran.");
   });
 
   it("shows each pane the compactions of its own thread, active or not", async () => {

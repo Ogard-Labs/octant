@@ -380,6 +380,12 @@ since its handoff carries the source's turns, which the summary never read.
 - **Text** (`sessionCompactionPresentation.ts`): "Compacted automatically ·
   window 91% full · 41.2K freed · summary by Octant Harness"; "Compacting
   automatically…"; "Couldn't compact automatically: …".
+  A settled compaction the host asked for, by a rule or by hand, ends with how
+  long it held the thread ("· held 12 s"), from `requestedAt` to `completedAt`
+  or `failedAt`. The journal read copies `requestedAt` from the request event
+  onto the receipt or failed record; no event changes. It is left out for a
+  runtime's own compaction, which has no request, and for one a restart
+  closed, whose span includes the time the host was off.
 
 Failure modes: a rule that cannot read the thread leaves it alone; a rule waits
 for 5 more points after its last attempt; a restart closes a running rule compaction as

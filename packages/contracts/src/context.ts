@@ -892,6 +892,12 @@ export const ContextCompactionReceipt = Schema.Struct({
     }),
   ),
   usage: ContextCompactionUsage,
+  /**
+   * When the host asked for it, so a reader can say how long it held the
+   * thread. Filled from the request event when the journal is read; absent for
+   * a runtime's own compaction, which the host never asked for.
+   */
+  requestedAt: Schema.optional(UtcTimestamp),
   completedAt: UtcTimestamp,
 }).check(
   Schema.makeFilter((receipt) => {
@@ -963,6 +969,7 @@ export const ContextCompactionSettledRecord = Schema.Union([
     cause: Schema.optional(ContextCompactionCause),
     reason: ContextCompactionFailureReason,
     sessionMayHaveChanged: Schema.Boolean,
+    requestedAt: Schema.optional(UtcTimestamp),
     failedAt: UtcTimestamp,
   }),
 ]);

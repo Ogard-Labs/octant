@@ -157,11 +157,32 @@ export function compactionResultLine(
   if (record.status === "failed") {
     const reason = failureClause(record.reason, executorName(record.executor, names));
     const verb = byRule ? "Couldn't compact automatically" : "Couldn't compact";
+    // A restart's span includes the time the host was closed, when nothing waited.
+    const held =
+      record.reason === "interrupted" ? "" : heldClause(record.requestedAt, record.failedAt);
     return record.sessionMayHaveChanged
-      ? `${verb}: ${reason}. The session may have changed; the next reply shows what it holds.`
-      : `${verb}: ${reason}.`;
+      ? `${verb}: ${reason}${held}. The session may have changed; the next reply shows what it holds.`
+      : `${verb}: ${reason}${held}.`;
   }
   const { receipt } = record;
+  return `${completedLine(receipt, names)}${heldClause(receipt.requestedAt, receipt.completedAt)}`;
+}
+
+/** " · held 12 s": how long the thread waited, or nothing when the times can't say. */
+function heldClause(requestedAt: string | undefined, endedAt: string): string {
+  if (requestedAt === undefined) return "";
+  const milliseconds = Date.parse(endedAt) - Date.parse(requestedAt);
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
+  if (milliseconds < 1000) return ` · held ${(Math.floor(milliseconds / 100) / 10).toFixed(1)} s`;
+  const seconds = Math.floor(milliseconds / 1000);
+  if (seconds < 60) return ` · held ${String(seconds)} s`;
+  if (seconds < 3600) {
+    return ` · held ${String(Math.floor(seconds / 60))} min ${String(seconds % 60)} s`;
+  }
+  return ` · held ${String(Math.floor(seconds / 3600))} h ${String(Math.floor(seconds / 60) % 60)} min`;
+}
+
+function completedLine(receipt: ContextCompactionReceipt, names: CompactionNames): string {
   const freed = receipt.tokensFreed;
   if (receipt.cause?.kind === "returned") {
     // "Compacted when you returned · cache expired 2 h ago · 41.2K freed"

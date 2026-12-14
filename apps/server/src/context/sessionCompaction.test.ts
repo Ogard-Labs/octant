@@ -289,6 +289,24 @@ describe("compacting a session on request", () => {
     world.close();
   });
 
+  it("tells a settled compaction's reader when it was asked for", async () => {
+    const world = createWorld();
+    planSession(world);
+    world.service.start(command(), "host-policy", undefined, {
+      kind: "window-fill",
+      filledPercent: 91,
+      thresholdPercent: 85,
+    });
+    const running = world.harness.latestCompaction(subject);
+    if (running?.status !== "running") throw new Error("The compaction is running");
+    await world.service.settled();
+
+    expect(world.harness.completedCompactions(subject)).toMatchObject([
+      { requestedAt: running.requestedAt },
+    ]);
+    world.close();
+  });
+
   it("refuses a rule on a Code thread with no open window before journaling anything", () => {
     const world = createWorld();
     const codeSubject = decodeContextSubjectRef({
