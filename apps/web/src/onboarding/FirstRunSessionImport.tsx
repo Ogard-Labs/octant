@@ -10,7 +10,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { History } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import type { FirstRunHandoffProject } from "./firstRunHandoffModel";
@@ -297,16 +298,13 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     )?.displayName ?? "Provider";
 
   return (
-    <OctantCollapsible
-      className="first-run__optional first-run__sessions"
+    <FirstRunOption
+      className="first-run__sessions"
+      icon={History}
       open={open}
-      summary="Bring in past sessions (optional)"
-      summaryProps={{
-        onClick: (event) => {
-          // A controlled `<details>`: the click would also flip it natively.
-          event.preventDefault();
-          if (!importing) setOpen((current) => !current);
-        },
+      label="Bring in past sessions"
+      onOpenChange={(next) => {
+        if (!importing) setOpen(next);
       }}
     >
       <p className="first-run__caveat" role="note">
@@ -535,6 +533,6 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           ) : null}
         </div>
       )}
-    </OctantCollapsible>
+    </FirstRunOption>
   );
 }

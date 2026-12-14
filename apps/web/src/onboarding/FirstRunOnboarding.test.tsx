@@ -266,7 +266,9 @@ describe("FirstRunOnboarding", () => {
     expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
-    await user.click(screen.getByText("Memory and optional capabilities"));
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByLabelText("Computer use status")).toBeVisible();
+    await user.click(within(optional).getByText("Memory and capabilities"));
     expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
     expect(screen.getByLabelText("Explore capabilities")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
@@ -1245,10 +1247,29 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const view = mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
 
-    expect(screen.getByText("Bring in past sessions (optional)")).toBeVisible();
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByText("Bring in past sessions")).toBeVisible();
+    expect(within(optional).queryByText("Choose a first message")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(list).not.toHaveBeenCalled();
+    expect(importSessions).not.toHaveBeenCalled();
+  });
+
+  it("keeps a pending session selection while opening and closing another setup option", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    const memory = screen.getByText("Memory");
+    await user.click(memory);
+    expect(screen.getByText(/Octant can remember preferences/)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+    await user.click(memory);
+    expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
     expect(importSessions).not.toHaveBeenCalled();
   });
 
@@ -1257,7 +1278,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const { client, list, importSessions } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
 
     await screen.findByRole("checkbox", { name: "Fix the login" });
     expect(list).toHaveBeenCalledWith(
@@ -1306,7 +1327,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     );
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
     await user.click(await screen.findByRole("button", { name: "Stop" }));
@@ -1332,7 +1353,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     });
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
@@ -1349,7 +1370,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     importSessions.mockRejectedValue(new Error("offline"));
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
 
@@ -1375,7 +1396,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     });
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     expect(
       await screen.findByText(/Claude Code: Choose a Code model for this provider first\./),
     ).toBeVisible();
@@ -1415,7 +1436,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     });
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Read Work" }));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
@@ -1437,7 +1458,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const { client, list } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
 
     const pending = Promise.withResolvers<FirstRunSessionList>();
@@ -1460,7 +1481,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const { client, list } = fakeClient();
     mount({ ...readyHandoff(), sessionImport: client });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
     await screen.findByRole("checkbox", { name: "Fix the login" });
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
@@ -1491,7 +1512,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     // The folder chosen through Project create arrives while first run waits.
     view.rerender({ projects: [codeProject, added] });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
 
     expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeVisible();
     expect(bindProject).toHaveBeenCalledWith(addedId, "billing");
@@ -1507,7 +1528,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       sessionImport: { ...client, bindProject: vi.fn(async () => false) },
     });
     await openHandoff(user);
-    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(screen.getByText("Bring in past sessions"));
 
     expect(await screen.findByText(/Could not open octant in this window/)).toBeVisible();
     expect(list).not.toHaveBeenCalled();
@@ -1517,6 +1538,6 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     const user = userEvent.setup();
     mount(readyHandoff());
     await openHandoff(user);
-    expect(screen.queryByText("Bring in past sessions (optional)")).toBeNull();
+    expect(screen.queryByText("Bring in past sessions")).toBeNull();
   });
 });

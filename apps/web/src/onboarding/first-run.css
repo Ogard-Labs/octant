@@ -27,17 +27,53 @@
   scroll-padding-block: var(--oct-space-4);
 }
 
-/* The panel's bottom padding clears the fade at the end of the list. */
+.first-run__body[data-handoff] {
+  container-type: scroll-state;
+}
+
+/* Reveal the newly opened section without animating navigation between steps. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-octant-reduced-motion="true"]) .first-run__body[data-handoff] {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Keep the rail clear. On the final step show only the edges with more content. */
+.first-run__body[data-handoff]::before,
 .first-run__body::after {
   content: "";
   display: block;
   position: sticky;
-  inset-block-end: 0;
   block-size: var(--oct-space-6);
-  margin-block-start: calc(-1 * var(--oct-space-6));
   margin-inline-start: var(--setup-rail-width);
   pointer-events: none;
+}
+
+.first-run__body[data-handoff]::before {
+  inset-block-start: 0;
+  margin-block-end: calc(-1 * var(--oct-space-6));
+  z-index: 1;
+}
+
+.first-run__body::after {
+  inset-block-end: 0;
+  margin-block-start: calc(-1 * var(--oct-space-6));
+}
+
+.first-run__body:not([data-handoff])::after {
   background: linear-gradient(transparent, var(--octant-float));
+}
+
+@container scroll-state(scrollable: top) {
+  .first-run__body[data-handoff]::before {
+    background: linear-gradient(var(--octant-float) var(--oct-space-2), transparent);
+  }
+}
+
+@container scroll-state(scrollable: bottom) {
+  .first-run__body[data-handoff]::after {
+    background: linear-gradient(transparent, var(--octant-float) calc(100% - var(--oct-space-2)));
+  }
 }
 
 .first-run__rail {
@@ -226,6 +262,7 @@
   }
 
   .first-run__panel,
+  .first-run__body[data-handoff]::before,
   .first-run__body::after,
   .first-run__actions,
   .octant-dialog__popup.first-run > .first-run__notice {
@@ -235,11 +272,6 @@
 
   .first-run__panel {
     padding-block-start: var(--oct-space-5);
-  }
-
-  /* Soften the edge of the preceding row when the session list scrolls into view. */
-  .first-run__body:has(.first-run__sessions[open]) {
-    mask-image: linear-gradient(transparent, currentColor var(--oct-space-3));
   }
 
   .first-run__step-title {
@@ -342,9 +374,6 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Providers sit directly on the dialog surface with clean hairline dividers
-   rather than inside a nested rounded card box; readiness summary rows in the
-   handoff step keep their `.settings-card-section--open > .setgroup` card. */
 .first-run__providers {
   margin: 0;
   padding: 0;
@@ -439,7 +468,7 @@
   color: var(--oct-fg-2);
 }
 
-.first-run__provider[data-state="ready"] > .first-run__provider-glyph--status {
+.first-run__facts li[data-state="ready"] > svg {
   color: var(--oct-provider-ready, var(--octant-success-text));
 }
 
@@ -566,10 +595,106 @@ button.first-run__fact-action {
   padding-inline: var(--oct-space-3);
 }
 
-.first-run__optional > summary {
-  min-height: 32px;
+.first-run__body[data-handoff] .first-run__panel {
+  padding-block: var(--oct-space-5);
+}
+
+.first-run__body[data-handoff] .first-run__step {
+  gap: var(--oct-space-3);
+}
+
+.first-run__facts li {
+  display: grid;
+  grid-template-columns: 16px 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+  min-block-size: 32px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  overflow-wrap: anywhere;
+}
+
+.first-run__fact-label,
+.first-run__computer .setrow-label {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
+}
+
+.first-run__fact-detail {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+}
+
+@container first-run (width < 32rem) {
+  .first-run__facts li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+
+  .first-run__fact-detail {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    font-size: var(--oct-text-xs);
+  }
+}
+
+.first-run__facts > h2,
+.first-run__options > h2 {
+  margin-block: 0 var(--oct-space-1);
+  font: var(--oct-weight-strong) var(--oct-text-xs) / var(--oct-line-detail) var(--oct-font-body);
+  color: var(--oct-muted);
+}
+
+.first-run__options > :is(section, details) + details {
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
+/* Leave the next choice readable above the footer when there is room. */
+.first-run__options > details:has(+ details) {
+  scroll-margin-block-end: var(--oct-space-8);
+}
+
+.first-run__optional > summary,
+.first-run__computer .first-run__provider {
+  min-block-size: 40px;
+  padding: var(--oct-space-2);
+  column-gap: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.first-run__optional > summary > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.first-run__optional > summary > svg {
+  flex: none;
+  color: var(--oct-muted);
+}
+
+.first-run__optional > summary:hover,
+.first-run__optional[open] > summary {
+  background: var(--oct-wash-hover);
+}
+
+.first-run__optional[open] > summary > svg:first-child {
+  color: var(--oct-fg);
+}
+
+.first-run__optional[open] {
+  padding-block-end: var(--oct-space-3);
+}
+
+.first-run__computer .first-run__provider {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 0;
+}
+
+.first-run__computer .first-run__provider-glyph {
+  width: 16px;
+  color: var(--oct-muted);
 }
 
 .first-run__optional > .first-run__caveat {
@@ -628,6 +753,20 @@ button.first-run__fact-action {
 }
 
 @container first-run (width < 22rem) {
+  .first-run__computer .first-run__provider {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+
+  .first-run__computer .first-run__provider > .setrow-control {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  .first-run__computer .setrow-control:not(:empty) {
+    margin-block-start: var(--oct-space-1);
+  }
+
   .first-run__actions:has([data-handoff]) {
     padding-inline: var(--oct-space-3);
   }
@@ -967,5 +1106,12 @@ button.first-run__fact-action {
     grid-row: auto;
     justify-self: start;
     margin-block-start: var(--oct-space-2);
+  }
+
+  .first-run__computer-guide .settings-view__actions button {
+    max-inline-size: 100%;
+    block-size: auto;
+    white-space: normal;
+    text-wrap: balance;
   }
 }
