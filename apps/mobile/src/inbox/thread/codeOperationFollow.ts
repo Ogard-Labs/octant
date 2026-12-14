@@ -34,7 +34,7 @@ export async function runCodeOperationFollow(input: {
 }): Promise<void> {
   const { transport, threadId, operationId, signal } = input;
   let cursor = 0;
-  let text = "";
+  let text: string | undefined = "";
   let pace = INITIAL_LIVE_REFRESH_PACE;
   while (!signal.aborted) {
     if (!(await waitForForeground(signal))) return;
@@ -62,10 +62,8 @@ export async function runCodeOperationFollow(input: {
       } else {
         const folded = foldOperationFrames(text, followed.frames);
         cursor = followed.cursor;
-        if (folded.text !== text) {
-          text = folded.text;
-          input.onText(text);
-        }
+        if (folded.text !== undefined && folded.text !== text) input.onText(folded.text);
+        text = folded.text;
         input.onFollowing(true);
         if (folded.needsRead || folded.ended) input.onNeedsRead();
         if (folded.ended) {

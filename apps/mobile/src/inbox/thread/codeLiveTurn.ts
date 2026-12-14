@@ -3,7 +3,13 @@ import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-
 
 /** What a run of operation frames made of the turn: its reply so far, and what else it needs. */
 export interface FoldedOperationFrames {
-  readonly text: string;
+  /**
+   * Undefined once a frame arrived without its text: what follows no longer
+   * extends the whole reply, and a grown string that skipped that frame would
+   * overwrite the complete reply a read brought (`growRunningReply` keeps the
+   * longer text). From then on, reads show the reply.
+   */
+  readonly text: string | undefined;
   /** A frame changed something the frames do not carry (a tool step, an approval, a file). */
   readonly needsRead: boolean;
   /** The operation ended, so its turn is read as the host settled it. */
@@ -23,9 +29,9 @@ const FRAMES_THAT_NEED_NO_READ: ReadonlySet<string> = new Set([
   "terminal-output",
 ]);
 
-/** Fold frames, oldest first, onto the reply text held so far. */
+/** Fold frames, oldest first, onto the reply text held so far (undefined: no longer whole). */
 export function foldOperationFrames(
-  text: string,
+  text: string | undefined,
   frames: ReadonlyArray<CodeOperationStreamFrame>,
 ): FoldedOperationFrames {
   let grown = text;
@@ -34,9 +40,12 @@ export function foldOperationFrames(
   for (const frame of frames) {
     const event = frame.event;
     if (event.kind === "provider-content" && event.channel === "message") {
-      // A frame without its text (too large to inline) cannot grow the reply here.
-      if (frame.displayText === undefined) needsRead = true;
-      else grown += frame.displayText;
+      // A frame without its text (too large to inline) cannot grow the reply
+      // here, and nothing after it can either.
+      if (frame.displayText === undefined || grown === undefined) {
+        grown = undefined;
+        needsRead = true;
+      } else grown += frame.displayText;
       continue;
     }
     if (event.kind === "operation-result") {

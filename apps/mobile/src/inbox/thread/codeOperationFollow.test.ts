@@ -44,3 +44,41 @@ describe("following a running Code turn", () => {
     expect(following.at(-1)).toBe(false);
   });
 });
+
+describe("growing a followed Code reply from its frames", () => {
+  it("stops growing the reply after a frame arrives without its text, so the reread reply is not overwritten by a reply missing that text", async () => {
+    const actual = await vi.importActual<typeof import("./codeLiveTurn")>("./codeLiveTurn");
+    foldOperationFrames.mockImplementation(actual.foldOperationFrames);
+    const message = (displayText?: string) => ({
+      event: { kind: "provider-content", channel: "message" },
+      ...(displayText === undefined ? {} : { displayText }),
+    });
+    followMobileCodeOperation
+      .mockResolvedValueOnce({ status: "frames", frames: [message("A")], cursor: 1 })
+      .mockResolvedValueOnce({ status: "frames", frames: [message()], cursor: 2 })
+      .mockResolvedValueOnce({ status: "frames", frames: [message("CCC")], cursor: 3 })
+      .mockResolvedValueOnce({
+        status: "frames",
+        frames: [{ event: { kind: "operation-result" } }],
+        cursor: 4,
+      });
+    const texts: string[] = [];
+    const onNeedsRead = vi.fn();
+
+    await runCodeOperationFollow({
+      transport: {} as MobileRemoteTransport,
+      threadId: "thread-1",
+      operationId: "operation-1",
+      signal: new AbortController().signal,
+      onText: (text) => texts.push(text),
+      onNeedsRead,
+      onEnded: () => undefined,
+      onUnsupported: () => undefined,
+      onFollowing: () => undefined,
+    });
+
+    expect(texts).toEqual(["A"]);
+    // The missing frame, the text the reply could not grow by, and the end.
+    expect(onNeedsRead).toHaveBeenCalledTimes(3);
+  });
+});
