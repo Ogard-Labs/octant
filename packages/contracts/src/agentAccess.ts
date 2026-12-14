@@ -71,9 +71,21 @@ export const AGENT_GRANT_TOOLS = [
   "list_projects",
   "list_threads",
   "list_waiting",
+  "archive_thread",
+  "set_thread_model",
 ] as const;
 export const AgentGrantTool = Schema.Literals(AGENT_GRANT_TOOLS);
 export type AgentGrantTool = typeof AgentGrantTool.Type;
+
+/**
+ * Tools a new grant leaves out until the person ticks them. Existing grants
+ * keep the tools they have: a grant's tool list is stored, never recomputed.
+ */
+export const AGENT_GRANT_OPT_IN_TOOLS = [
+  "answer_question",
+  "archive_thread",
+  "set_thread_model",
+] as const satisfies ReadonlyArray<AgentGrantTool>;
 
 export const MAX_AGENT_GRANT_PROJECTS = 32;
 export const MAX_AGENT_GRANT_MODELS = 16;

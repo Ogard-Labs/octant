@@ -186,18 +186,28 @@ that no device holds, so nothing addressed to a device reaches an agent.
 
 An agent grant records:
 
-| Field         | Values                                                                                                                       | Default                    |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Name          | Shown on its threads and in Needs you                                                                                        | Required                   |
-| Projects      | An explicit list of active Projects                                                                                          | Required for Work and Code |
-| Modes         | Any of Chat, Work, Code; Chat threads it starts are filed under no Project unless one is named                               | The listed Projects' types |
-| Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own | Ask first                  |
-| Threads       | Its own threads only, or every thread in its Projects                                                                        | Its own                    |
-| Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting` | All but `answer_question`  |
-| Models        | Any the host offers, or a named list                                                                                         | Any                        |
-| Limits        | Running turns at once; turns per day; requests per minute                                                                    | 2; 50; 60                  |
-| Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                | 30 / 90 days               |
-| Connection    | Bridge, direct, or both; any grant also takes OAuth sign-ins the person approves                                             | Bridge                     |
+| Field         | Values                                                                                                                                                             | Default                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Name          | Shown on its threads and in Needs you                                                                                                                              | Required                                                           |
+| Projects      | An explicit list of active Projects                                                                                                                                | Required for Work and Code                                         |
+| Modes         | Any of Chat, Work, Code; Chat threads it starts are filed under no Project unless one is named                                                                     | The listed Projects' types                                         |
+| Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own                                       | Ask first                                                          |
+| Threads       | Its own threads only, or every thread in its Projects                                                                                                              | Its own                                                            |
+| Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting`, `archive_thread`, `set_thread_model` | All but `answer_question`, `archive_thread` and `set_thread_model` |
+| Models        | Any the host offers, or a named list                                                                                                                               | Any                                                                |
+| Limits        | Running turns at once; turns per day; requests per minute                                                                                                          | 2; 50; 60                                                          |
+| Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                                                      | 30 / 90 days                                                       |
+| Connection    | Bridge, direct, or both; any grant also takes OAuth sign-ins the person approves                                                                                   | Bridge                                                             |
+
+`archive_thread` and `set_thread_model` are the person's to tick for a grant;
+a new grant leaves them out, and an existing grant keeps the tools it has.
+`archive_thread` archives one thread the grant may manage, by the same rule as
+`send_message` and `stop_turn` (its own threads, or every thread in its
+Projects when the grant says so); the person restores it in Octant, and an
+agent never restores one. `set_thread_model` sets the model the thread's next
+turn runs on, only to a model within the grant's models and only on a thread
+the grant may manage; a turn already running keeps its model. There is no
+rename tool: an agent names a thread in `start_work`.
 
 There is no `add_project`: binding a folder is a local-host action. A Project
 leaving the list, archived, or rebound drops out of the grant at once.

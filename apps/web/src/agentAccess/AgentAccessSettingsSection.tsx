@@ -2,6 +2,7 @@ import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client
 import {
   AGENT_GRANT_LEVELS,
   AGENT_GRANT_MODES,
+  AGENT_GRANT_OPT_IN_TOOLS,
   AGENT_GRANT_TOOLS,
   AgentAccessResult,
   DEFAULT_AGENT_GRANT_LIMITS,
@@ -13,6 +14,7 @@ import {
   type AgentGrantLevel,
   type AgentGrantMode,
   type AgentGrantScope,
+  type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
 import { useCallback, useId, useRef, useState } from "react";
@@ -52,6 +54,13 @@ const MODE_LABELS: Readonly<Record<AgentGrantMode, string>> = {
   work: "Work",
   code: "Code",
 };
+const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[number], string>> = {
+  answer_question: "Let it answer its threads' questions",
+  archive_thread: "Let it archive its threads",
+  set_thread_model: "Let it change the model of its threads",
+};
+const isOptInTool = (tool: AgentGrantTool) =>
+  (AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool);
 const LAST_SOURCE_LABELS: Readonly<Record<NonNullable<AgentGrantView["lastSourceClass"]>, string>> =
   {
     loopback: "on this computer",
@@ -610,7 +619,11 @@ function GrantForm(props: {
   // choice: the warning is the one the machine's own default shows, once.
   const fullAccessWarning = useFullAccessWarning("machine");
   const [threads, setThreads] = useState<"own" | "project">(scope?.threads ?? "own");
-  const [answers, setAnswers] = useState(scope?.tools.includes("answer_question") ?? false);
+  // Each opt-in tool starts unticked in a new grant; editing a grant shows the
+  // tools it already has.
+  const [optIn, setOptIn] = useState<ReadonlyArray<AgentGrantTool>>(
+    AGENT_GRANT_OPT_IN_TOOLS.filter((tool) => scope?.tools.includes(tool) === true),
+  );
   const [direct, setDirect] = useState(scope?.direct ?? false);
   const [days, setDays] = useState("30");
   const toggle = <T,>(values: ReadonlyArray<T>, value: T, on: boolean): ReadonlyArray<T> =>
@@ -647,7 +660,7 @@ function GrantForm(props: {
             modes,
             highestLevel: level,
             threads,
-            tools: AGENT_GRANT_TOOLS.filter((tool) => answers || tool !== "answer_question"),
+            tools: AGENT_GRANT_TOOLS.filter((tool) => optIn.includes(tool) || !isOptInTool(tool)),
             ...(scope?.models === undefined ? {} : { models: scope.models }),
             limits: scope?.limits ?? DEFAULT_AGENT_GRANT_LIMITS,
             direct,
@@ -717,13 +730,15 @@ function GrantForm(props: {
           value={threads}
         />
       </OctantField>
-      <label className="host-settings__controls">
-        <OctantCheckbox
-          checked={answers}
-          onChange={(event) => setAnswers(event.currentTarget.checked)}
-        />
-        Let it answer its threads' questions
-      </label>
+      {AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
+        <label className="host-settings__controls" key={tool}>
+          <OctantCheckbox
+            checked={optIn.includes(tool)}
+            onChange={(event) => setOptIn(toggle(optIn, tool, event.currentTarget.checked))}
+          />
+          {OPT_IN_TOOL_LABELS[tool]}
+        </label>
+      ))}
       <label className="host-settings__controls">
         <OctantCheckbox
           checked={direct}

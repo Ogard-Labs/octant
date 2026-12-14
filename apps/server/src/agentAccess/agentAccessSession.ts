@@ -357,6 +357,26 @@ export function guardAgentRequest(input: {
     };
   };
   const body = (request.body ?? {}) as Readonly<Record<string, unknown>>;
+  // Archiving is the only lifecycle change an agent makes: putting a thread
+  // back stays with the person, who sees what was archived.
+  const archive = (command: Readonly<Record<string, unknown>>): GuardResult => {
+    if (!scope.tools.includes("archive_thread")) {
+      return refused("This agent's grant does not include archiving threads.");
+    }
+    if (command["lifecycle"] !== "archived") {
+      return refused("Bringing a thread back stays with the person, in Octant.");
+    }
+    return thread(command["threadId"]);
+  };
+  const changeModel = (command: Readonly<Record<string, unknown>>): GuardResult => {
+    if (!scope.tools.includes("set_thread_model")) {
+      return refused("This agent's grant does not include changing a thread's model.");
+    }
+    if (!modelAllowed(grant, command["modelId"])) {
+      return refused("That model is not in this agent's grant.");
+    }
+    return thread(command["threadId"]);
+  };
 
   if (method === "GET") {
     if (READS.some((pattern) => pattern.test(path))) return { kind: "allowed" };
@@ -405,11 +425,8 @@ export function guardAgentRequest(input: {
       }
       return prompt(body["threadId"]);
     }
-    if (kind === "change-chat-provider") {
-      if (!modelAllowed(grant, body["modelId"]))
-        return refused("That model is not in this agent's grant.");
-      return thread(body["threadId"]);
-    }
+    if (kind === "change-chat-provider") return changeModel(body);
+    if (kind === "change-chat-thread-lifecycle") return archive(body);
     return refused("This agent may not do that.");
   }
   if (path === "/api/work/threads/commands") {
@@ -440,6 +457,8 @@ export function guardAgentRequest(input: {
         },
       };
     }
+    if (kind === "change-work-thread-provider") return changeModel(body);
+    if (kind === "change-work-thread-lifecycle") return archive(body);
     if (kind === "change-work-thread-access") {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
@@ -495,6 +514,8 @@ export function guardAgentRequest(input: {
         },
       };
     }
+    if (kind === "change-code-thread-provider") return changeModel(body);
+    if (kind === "change-code-thread-lifecycle") return archive(body);
     if (kind === "start-provider-turn")
       return prompt(body["threadId"], body["operationId"] ?? null);
     if (kind === "cancel-provider-turn") return thread(body["threadId"]);

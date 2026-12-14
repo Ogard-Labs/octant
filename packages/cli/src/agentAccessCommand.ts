@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import {
   AGENT_CONNECTION_CODE_PREFIX,
   AGENT_GRANT_LEVELS,
+  AGENT_GRANT_OPT_IN_TOOLS,
   AGENT_GRANT_TOOLS,
   DEFAULT_AGENT_GRANT_LIMITS,
   ProjectBootstrap,
@@ -34,7 +35,7 @@ export const AGENT_ACCESS_SWITCHES: ReadonlyArray<string> = [
 const GRANTS_PATH = "/api/desktop/agent-access";
 const COMMANDS_PATH = "/api/desktop/agent-access/commands";
 const DEFAULT_TOOLS: ReadonlyArray<AgentGrantTool> = AGENT_GRANT_TOOLS.filter(
-  (tool) => tool !== "answer_question",
+  (tool) => !(AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool),
 );
 
 export type AgentAccessCliCommand =
@@ -267,7 +268,7 @@ export async function runAgentAccessCliCommand(
       modes: modes.length === 0 ? ["chat"] : modes,
       highestLevel: command.level,
       threads: command.threads,
-      tools: command.allowAnswers ? [...AGENT_GRANT_TOOLS] : [...DEFAULT_TOOLS],
+      tools: command.allowAnswers ? [...DEFAULT_TOOLS, "answer_question"] : [...DEFAULT_TOOLS],
       ...(command.models === undefined ? {} : { models: command.models }),
       limits: {
         runningTurns: command.runningTurns ?? DEFAULT_AGENT_GRANT_LIMITS.runningTurns,

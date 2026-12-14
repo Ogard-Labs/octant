@@ -108,6 +108,43 @@ describe("Settings › Agent access", () => {
     });
   });
 
+  it("a new grant does not include archive_thread or set_thread_model until the person ticks them", async () => {
+    const { bridge, commands } = administration((command) =>
+      command.kind === "create"
+        ? { kind: "grant", grant: view }
+        : {
+            kind: "ticket",
+            connectionCode: "octant-agent-1.abc",
+            expiresAt: "2026-11-11T10:05:00.000Z",
+          },
+    );
+    const user = userEvent.setup();
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    const makeGrant = async (name: string, tick: ReadonlyArray<string>) => {
+      await user.click(await screen.findByRole("button", { name: "New agent grant…" }));
+      await user.type(screen.getByLabelText("Name"), name);
+      await user.click(screen.getByRole("checkbox", { name: "repo" }));
+      for (const label of tick) await user.click(screen.getByRole("checkbox", { name: label }));
+      await user.click(screen.getByRole("button", { name: "Make grant" }));
+      await screen.findByDisplayValue("octant agent-access join octant-agent-1.abc");
+      await user.click(screen.getByRole("button", { name: "Done" }));
+    };
+    await makeGrant("Plain", []);
+    await makeGrant("Tidy", [
+      "Let it archive its threads",
+      "Let it change the model of its threads",
+    ]);
+    const toolsOf = (index: number) => {
+      const command = commands.filter((entry) => entry.kind === "create")[index];
+      return command?.kind === "create" ? command.draft.scope.tools : [];
+    };
+    expect(toolsOf(0)).not.toContain("archive_thread");
+    expect(toolsOf(0)).not.toContain("set_thread_model");
+    expect(toolsOf(0)).not.toContain("answer_question");
+    expect(toolsOf(1)).toEqual(expect.arrayContaining(["archive_thread", "set_thread_model"]));
+    expect(toolsOf(1)).not.toContain("answer_question");
+  });
+
   it("does not render an empty credential card when issuing the connection code is refused", async () => {
     const { bridge } = administration((command) =>
       command.kind === "create"

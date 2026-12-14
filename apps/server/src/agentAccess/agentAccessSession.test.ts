@@ -335,6 +335,115 @@ describe("the agent grant guard", () => {
   });
 });
 
+describe("managing a thread's lifecycle and model", () => {
+  const archive = (
+    threadId: string,
+    overrides: Partial<AgentGrantScope> = {},
+    lifecycle: string = "archived",
+  ) =>
+    guard(
+      {
+        path: "/api/code/commands",
+        method: "POST",
+        body: { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle },
+      },
+      { tools: ["start_work", "archive_thread"], ...overrides },
+    );
+
+  it("archive_thread archives only the grant's own threads", () => {
+    expect(archive(ownThread)).toBe("allowed");
+    expect(archive(projectThread)).toBe("refused");
+    expect(archive(strangerThread)).toBe("refused");
+    // A thread the person made in a granted Project is the grant's to manage
+    // only when the grant reaches every thread in its Projects.
+    expect(archive(projectThread, { threads: "project" })).toBe("allowed");
+    expect(archive(strangerThread, { threads: "project" })).toBe("refused");
+    // Restoring a thread stays with the person.
+    expect(archive(ownThread, {}, "active")).toBe("refused");
+    // Unticked, the tool is not the grant's, whichever thread it names.
+    expect(archive(ownThread, { tools: ["start_work", "read_thread"] })).toBe("refused");
+    expect(
+      guard(
+        {
+          path: "/api/chat/commands",
+          method: "POST",
+          body: {
+            kind: "change-chat-thread-lifecycle",
+            threadId: chatThread,
+            expectedVersion: 1,
+            lifecycle: "archived",
+          },
+        },
+        { tools: ["archive_thread"], threads: "project", modes: ["chat", "code"] },
+      ),
+    ).toBe("allowed");
+    expect(
+      guard(
+        {
+          path: "/api/work/threads/commands",
+          method: "POST",
+          body: {
+            kind: "change-work-thread-lifecycle",
+            threadId: workThread,
+            expectedVersion: 1,
+            lifecycle: "archived",
+          },
+        },
+        { tools: ["archive_thread"], threads: "project" },
+      ),
+    ).toBe("allowed");
+  });
+
+  const setModel = (
+    modelId: string,
+    overrides: Partial<AgentGrantScope> = {},
+    threadId: string = ownThread,
+  ) =>
+    guard(
+      {
+        path: "/api/code/commands",
+        method: "POST",
+        body: {
+          kind: "change-code-thread-provider",
+          threadId,
+          expectedVersion: 1,
+          providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
+          modelId,
+        },
+      },
+      { tools: ["start_work", "set_thread_model"], ...overrides },
+    );
+
+  it("set_thread_model refuses a model outside the grant", () => {
+    expect(setModel("fake-model", { models: ["fake-model"] })).toBe("allowed");
+    expect(setModel("other-model", { models: ["fake-model"] })).toBe("refused");
+    expect(setModel("other-model")).toBe("allowed");
+    // Only on a thread the grant may manage, and only when the tool is ticked.
+    expect(setModel("fake-model", {}, strangerThread)).toBe("refused");
+    expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
+    for (const [path, kind, threadId] of [
+      ["/api/chat/commands", "change-chat-provider", chatThread],
+      ["/api/work/threads/commands", "change-work-thread-provider", workThread],
+    ] as const) {
+      const request = {
+        path,
+        method: "POST" as const,
+        body: { kind, threadId, expectedVersion: 1, providerInstanceId: "p", modelId: "x" },
+      };
+      const scope = { tools: ["set_thread_model" as const], threads: "project" as const };
+      expect(guard(request, { ...scope, modes: ["chat", "work"], models: ["fake-model"] })).toBe(
+        "refused",
+      );
+      expect(
+        guard(
+          { ...request, body: { ...request.body, modelId: "fake-model" } },
+          { ...scope, modes: ["chat", "work"], models: ["fake-model"] },
+        ),
+      ).toBe("allowed");
+    }
+  });
+});
+
 describe("an agent session", () => {
   it("dispatches as a paired-device principal with the grant's scope id and keeps refused requests from routes", async () => {
     const seen: AuthenticatedProductDispatchHandoff[] = [];
