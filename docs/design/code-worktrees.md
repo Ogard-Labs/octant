@@ -43,9 +43,11 @@ To prevent disclosure or silent conversion even with Strict off, transfer
 only ordinary UTF-8 text without secret or private path matches. Reject
 unsafe or sensitive paths, links, collisions, mode changes, automatic
 line-ending conversion and unsupported Git attributes. Recheck paths and
-modes against the local base tree before accepting the data. The combined
-encoded conversation and edits must fit the current 4,000,000-byte move
-request budget. An unsupported change stops the whole move.
+modes against the local base tree before accepting the data. Large text
+changes use the [signed parts of a personal move](hub-and-spokes.md#moving-a-personal-conversation).
+An unsupported change stops the whole move. A staged file is measured
+before reading the Git object. Decode UTF-8 across pipe boundaries so a
+character split between reads arrives intact.
 
 Both copies must already have the same commit checked out. A different
 branch name or lack of a tracking branch alone does not block the move.

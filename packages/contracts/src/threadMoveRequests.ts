@@ -288,8 +288,11 @@ export const decodePersonalMoveResult = Schema.decodeUnknownSync(
 );
 
 const messageText = Schema.String.check(Schema.isMaxLength(1_000_000));
-// Leave room for the signed request envelope and move metadata.
-export const PERSONAL_MOVE_CONTENT_BYTES = 4_000_000;
+// Small preparations retain the original envelope. Larger ones use independent
+// signed requests with room for base64 and the reviewed move metadata.
+export const PERSONAL_MOVE_INLINE_BYTES = 4_000_000;
+export const PERSONAL_MOVE_PART_BYTES = 2 * 1024 * 1024;
+export const PERSONAL_MOVE_CONTENT_BYTES = 64 * 1024 * 1024;
 // An absent layer inherits the previous one. Null removes the file at this layer.
 const fileLayer = Schema.optional(
   Schema.NullOr(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES))),
@@ -370,6 +373,20 @@ export const PersonalMoveRequest = Schema.Union([
     move: PersonalMove,
     conversation: MovedConversation,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("prepare-part"),
+    move: PersonalMove,
+    totalBytes: Schema.Int.check(
+      Schema.isBetween({
+        minimum: PERSONAL_MOVE_INLINE_BYTES + 1,
+        maximum: PERSONAL_MOVE_CONTENT_BYTES,
+      }),
+    ),
+    offset: Schema.Int.check(
+      Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES - 1 }),
+    ),
+    data: bounded(4 * Math.ceil(PERSONAL_MOVE_PART_BYTES / 3)),
+  }),
   Schema.Struct({ kind: Schema.Literal("cancel"), move: PersonalMove }),
   Schema.Struct({
     kind: Schema.Literal("activate"),
@@ -400,6 +417,14 @@ const MovePreflightIssue = Schema.Literals([
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("receiving"),
+    moveId: GuidString,
+    digest: moveDigest,
+    nextOffset: Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: PERSONAL_MOVE_CONTENT_BYTES - 1 }),
+    ),
+  }),
   Schema.Struct(projectMatches),
   Schema.Struct({
     status: Schema.Literal("ready"),

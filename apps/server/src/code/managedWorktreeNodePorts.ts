@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, readFile, readdir, realpath, stat } from "node:fs/promises";
-import type { MoveCheckout, MovePreflightIssue } from "@octant/contracts/thread-move-requests";
+import {
+  PERSONAL_MOVE_CONTENT_BYTES,
+  type MoveCheckout,
+  type MovePreflightIssue,
+} from "@octant/contracts/thread-move-requests";
 import { availableParallelism, devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
@@ -918,6 +922,9 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
     const result = await runBoundedGit({
       executable: "git",
       args: ["--no-pager", "-c", "core.hooksPath=" + devNull, ...args],
+      ...(args[2] === "cat-file" && args[3] === "blob"
+        ? { maxBuffer: PERSONAL_MOVE_CONTENT_BYTES }
+        : {}),
       env,
       signal,
       timeoutMs: 10_000,

@@ -1,4 +1,5 @@
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { PERSONAL_MOVE_PART_BYTES } from "@octant/contracts/thread-move-requests";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
@@ -17260,9 +17261,49 @@ describe("moving a personal conversation", () => {
       send,
       returning,
       source,
+      receiver,
       received,
     };
   }
+
+  it("refuses out-of-order, changed and revoked parts without granting ownership or accepting a late part after cancellation", async () => {
+    const { laptop, box, access, source, threadId, command, confirm, receiver } = await pair();
+    access.lost = "prepare";
+    await command(await confirm());
+    const pending = moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId);
+    if (!pending) throw new Error("Expected a move");
+    const target = receiver();
+    const move = { ...pending.record.move, moveId: crypto.randomUUID(), digest: "f".repeat(64) };
+    const first = {
+      kind: "prepare-part",
+      move,
+      totalBytes: 2 * PERSONAL_MOVE_PART_BYTES,
+      offset: 0,
+      data: Buffer.alloc(PERSONAL_MOVE_PART_BYTES, 65).toString("base64"),
+    } as const;
+    const last = { ...first, offset: PERSONAL_MOVE_PART_BYTES };
+    const refused = { status: "refused" };
+    expect(await target.receive(source, last)).toEqual(refused);
+    expect(await target.receive(source, first)).toMatchObject({ status: "receiving" });
+    expect(await target.receive(source, { ...first, data: "B" + first.data.slice(1) })).toEqual(
+      refused,
+    );
+    expect(await target.receive(source, last)).toEqual(refused);
+    expect(await target.receive(source, first)).toMatchObject({ status: "receiving" });
+    access.remoteVersion++;
+    expect(await target.receive(source, last)).toEqual(refused);
+    const replacement = { ...move, receiveVersion: access.remoteVersion };
+    expect(await target.receive(source, { ...last, move: replacement })).toEqual(refused);
+    expect(await target.receive(source, { ...first, move: replacement })).toMatchObject({
+      status: "receiving",
+    });
+    expect(await target.receive(source, { kind: "cancel", move: replacement })).toMatchObject({
+      status: "cancelled",
+    });
+    expect(await target.receive(source, { ...last, move: replacement })).toEqual(refused);
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(threadMoveHeld(laptop.persistence.journal, threadId)).toBe(true);
+  });
 
   it("lists only an activated and still visible receipt from a permitted computer", async () => {
     const { access, threadId, command, confirm, received } = await pair();

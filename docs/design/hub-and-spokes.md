@@ -2597,6 +2597,22 @@ reasons travel back to the sending host.
 The local command at `POST /api/thread-move-requests/transfer` checks the
 original window's authority again across network waits.
 
+Up to 4,000,000 encoded bytes travel in a single preparation. Larger
+conversations and tracked text edits use signed, ordered 2 MiB parts on the
+same route. The listener's per-request limit stays unchanged. Each part
+binds the reviewed move, offset and total length. Recheck both grants and
+the sending window while sending. On retry, the receiver can return the
+next missing offset after verifying an identical first part. Never combine
+different reviews, accept gaps, or acknowledge a mismatched digest.
+
+To bound memory use while the host decodes and checks for private content,
+one receiving host holds one incomplete upload of up to 64 MiB of encoded
+content. This resource limit applies with Strict off. A larger move stops
+before locking the source and offers remote work as a fallback. An idle
+upload expires after two minutes. Cancellation removes it. Partial data
+never reaches the journal, checkout or provider. A restart can discard it
+because the source retains ownership until the full preparation is durable.
+
 A review names the recipient and its enabled provider and model, counts
 the active turns and bytes, and describes what stays here. Confirmation binds
 both computers, both permission versions, the thread id and revision,

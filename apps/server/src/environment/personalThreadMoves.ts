@@ -12,6 +12,7 @@ import {
 import {
   decodeMovedConversation,
   PERSONAL_MOVE_CONTENT_BYTES,
+  PERSONAL_MOVE_INLINE_BYTES,
   type MovedConversation,
   type MoveCheckout,
   type MoveWorkSource,
@@ -34,6 +35,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
 import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
 import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
+import { MoveParts, sendMovePreparation } from "./moveParts";
 interface MoveOptions {
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
@@ -144,6 +146,7 @@ const remoteActor: EventActor = decodeEventActor({
 
 export class PersonalThreadMoves {
   readonly #options: MoveOptions;
+  readonly #parts = new MoveParts();
   constructor(options: MoveOptions) {
     this.#options = options;
   }
@@ -242,7 +245,7 @@ export class PersonalThreadMoves {
       return {
         error: conversation.files
           ? movePreflightMessage("size")
-          : "This conversation exceeds the 4 MB move limit. It stays here. You can continue remotely.",
+          : "This conversation exceeds the 64 MiB move limit. It stays here. You can continue remotely.",
       } as const;
     if (!portable(conversation))
       return {
@@ -554,11 +557,13 @@ export class PersonalThreadMoves {
           !sameCheckout(before.checkout, move.code?.checkout)
         )
           return this.#status(head);
-        const peer = await send(destination, {
-          kind: "prepare",
+        const preparingVersion = head.version;
+        const peer = await sendMovePreparation(
           move,
-          conversation: before.conversation,
-        });
+          before,
+          () => unchanged() && this.#out(threadId)?.version === preparingVersion,
+          send,
+        );
         if (
           peer?.status !== "prepared" ||
           peer.moveId !== moveId ||
@@ -652,7 +657,7 @@ export class PersonalThreadMoves {
         const authorized = () =>
           permitted(sender, "receive") &&
           this.#options.permissionVersion(sender) === receiveVersion;
-        const bytes = request.bytes ?? PERSONAL_MOVE_CONTENT_BYTES;
+        const bytes = request.bytes ?? PERSONAL_MOVE_INLINE_BYTES;
         if (
           !(await moveSpaceAvailable(
             this.#options.persistence.dataDirectory,
@@ -682,6 +687,7 @@ export class PersonalThreadMoves {
       const head = moveHead(journal, INCOMING_MOVE, moveId);
       const prior = head?.record;
       if (prior && reviewOf(prior.move) !== reviewOf(move)) return denied;
+      const key = moveId + ":" + reviewOf(move);
       const discard = () => {
         if (prior?.contentId)
           connection
@@ -690,6 +696,7 @@ export class PersonalThreadMoves {
       };
       if (request.kind === "cancel") {
         if (prior?.phase === "active") return denied;
+        this.#parts.discard(key);
         if (prior?.phase !== "cancelled")
           this.#durable(() => {
             discard();
@@ -703,6 +710,24 @@ export class PersonalThreadMoves {
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
+      if (request.kind === "prepare-part") {
+        const current = () =>
+          permitted(sender, "receive") &&
+          move.destination === self() &&
+          this.#options.permissionVersion(sender) === move.receiveVersion &&
+          moveHead(journal, INCOMING_MOVE, moveId)?.version === head?.version;
+        if (
+          request.offset === 0 &&
+          !(await moveSpaceAvailable(
+            this.#options.persistence.dataDirectory,
+            journalEstimate(request.totalBytes),
+          ))
+        )
+          return denied;
+        const result = this.#parts.accept(key, request, current);
+        if (result.status !== "assembled") return result;
+        return this.receive(sender, { kind: "prepare", move, conversation: result.conversation });
+      }
       const bytes =
         request.kind === "prepare" ? Buffer.byteLength(JSON.stringify(request.conversation)) : 0;
       if (
