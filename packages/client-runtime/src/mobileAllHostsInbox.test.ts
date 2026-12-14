@@ -9,6 +9,7 @@ import {
 import {
   listAllHostsMobileInbox,
   readMobileThreadPage,
+  type MobileHostRead,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 
@@ -754,8 +755,10 @@ describe("listAllHostsMobileInbox", () => {
 
     it("is read with one list request and its waiting asks, without the mode bootstraps or the board", async () => {
       const transport = host(() => Response.json(page));
+      const answers: MobileHostRead[] = [];
       const result = await listAllHostsMobileInbox([transport], {
         threadListHosts: new Set(["studio"]),
+        onHost: (answer) => answers.push(answer),
       });
 
       expect(pathsOf(transport).sort()).toEqual(["/api/pending-requests", "/api/thread-list"]);
@@ -777,7 +780,9 @@ describe("listAllHostsMobileInbox", () => {
         live: "needs-input",
         waitingAsk: { label: "Question" },
       });
-      expect(result.olderSettled).toEqual([{ hostId: "studio", count: 7, before: "AAAA_BBBB" }]);
+      expect(answers).toMatchObject([
+        { hostId: "studio", modes: "all", olderSettled: { count: 7, before: "AAAA_BBBB" } },
+      ]);
     });
 
     it("is read through its bootstraps, and not asked for the list again, when it answers 404", async () => {
@@ -809,7 +814,10 @@ describe("listAllHostsMobileInbox", () => {
           next: { before: "CCCC_DDDD" },
         }),
       );
-      const older = await readMobileThreadPage(transport, { shelf: "settled", before: "AAAA_BBBB" });
+      const older = await readMobileThreadPage(transport, {
+        shelf: "settled",
+        before: "AAAA_BBBB",
+      });
       expect(older.rows).toHaveLength(1);
       expect(older.next).toBe("CCCC_DDDD");
       const call = vi.mocked(transport.authenticatedFetch).mock.calls[0]?.[0];

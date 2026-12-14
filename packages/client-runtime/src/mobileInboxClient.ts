@@ -679,7 +679,9 @@ export function mobileRowsFromThreadList(
       status: row.lifecycle,
       freshness: row.updatedAt,
       ...restFields(row),
-      ...(row.providerInstanceId === undefined ? {} : { providerInstanceId: row.providerInstanceId }),
+      ...(row.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: row.providerInstanceId }),
       ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
       ...(row.pinned === true ? { pinned: true } : {}),
       ...(row.awaitingInput === true
@@ -739,12 +741,6 @@ export interface MobileInboxHostFailure {
 export interface AllHostsMobileInbox {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
-  /** Computers holding back settled threads; absent when none does. */
-  readonly olderSettled?: ReadonlyArray<{
-    readonly hostId: string;
-    readonly count: number;
-    readonly before: string;
-  }>;
 }
 
 const WAITING_ASK_LABELS: Readonly<Record<WaitingAskKind, string>> = {
@@ -935,7 +931,7 @@ export interface MobileInboxHostAnswer {
 
 export interface AllHostsMobileInboxOptions {
   /** Called as each computer settles, so the list shows it before the slowest has answered. */
-  readonly onHost?: (answer: MobileInboxHostAnswer) => void;
+  readonly onHost?: (answer: MobileHostRead) => void;
   /** How long one computer may take to answer its list reads. */
   readonly readTimeoutMs?: number;
   /**
@@ -1063,11 +1059,7 @@ export async function readMobileHostInbox(
   if (!(boardRead.reason instanceof MobileInboxFailure)) throw boardRead.reason;
   return {
     hostId: transport.hostId,
-    rows: withWaitingAsks(
-      transport.hostId,
-      rowsFromMobileInboxBootstrap(inboxInput),
-      waitingAsks,
-    ),
+    rows: withWaitingAsks(transport.hostId, rowsFromMobileInboxBootstrap(inboxInput), waitingAsks),
     modes: "all",
     failure: hostFailure(boardRead.reason),
   };
@@ -1122,7 +1114,6 @@ export async function listAllHostsMobileInbox(
 
   const rows: MobileInboxRow[] = [];
   const failures: MobileInboxHostFailure[] = [];
-  const olderSettled: Array<{ hostId: string; count: number; before: string }> = [];
   for (const [index, result] of settled.entries()) {
     const transport = transports[index];
     if (transport === undefined) continue;
@@ -1130,9 +1121,6 @@ export async function listAllHostsMobileInbox(
     if (result.status === "fulfilled") {
       rows.push(...result.value.rows);
       if (result.value.failure !== undefined) failures.push(result.value.failure);
-      if (result.value.olderSettled !== undefined) {
-        olderSettled.push({ hostId, ...result.value.olderSettled });
-      }
       continue;
     }
     const reason = result.reason;
@@ -1147,11 +1135,7 @@ export async function listAllHostsMobileInbox(
     }
   }
 
-  return {
-    rows: sortMobileInboxRows(rows),
-    failures,
-    ...(olderSettled.length === 0 ? {} : { olderSettled }),
-  };
+  return { rows: sortMobileInboxRows(rows), failures };
 }
 
 export async function loadMobileChatThread(

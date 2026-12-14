@@ -4,6 +4,8 @@ import { LegendList } from "@legendapp/list/react-native";
 import { useIsFocused } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { GroupHeading } from "../ui/GroupHeading";
+import { ListRow } from "../ui/NativeChrome";
+import { MOBILE_COPY } from "../copy";
 import { ThreadRow } from "./ThreadRow";
 import type { ThreadListItem } from "./threadArrangement";
 import {
@@ -28,6 +30,8 @@ export function ThreadList(props: {
   readonly items: ReadonlyArray<ThreadListItem>;
   readonly onOpen: (row: MobileInboxRow) => void;
   readonly onToggleGroup?: ((groupId: string) => void) | undefined;
+  /** Brings in the settled threads the computers held back. */
+  readonly onShowOlderSettled?: (() => void) | undefined;
   readonly selectedKey?: string | undefined;
   readonly inset?: boolean | undefined;
   readonly header?: ReactElement | undefined;
@@ -37,7 +41,7 @@ export function ThreadList(props: {
   readonly kept?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
   readonly testID?: string | undefined;
 }) {
-  const { inset, items, onOpen, onToggleGroup, selectedKey } = props;
+  const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
   const drawn = useRef<ReactElement | undefined>(undefined);
@@ -55,6 +59,14 @@ export function ThreadList(props: {
           }
           testID={item.foldable ? `mobile-home-group-${item.groupId}-toggle` : undefined}
         />
+      ) : item.kind === "older-settled" ? (
+        <ListRow
+          icon="time-outline"
+          label={MOBILE_COPY.showOlderSettled(item.count)}
+          last
+          onPress={onShowOlderSettled}
+          testID="mobile-threads-show-older-settled"
+        />
       ) : (
         <ThreadRow
           inset={inset}
@@ -64,7 +76,7 @@ export function ThreadList(props: {
           selected={selectedKey !== undefined && selectedKey === item.key}
         />
       ),
-    [inset, onOpen, onToggleGroup, selectedKey],
+    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
   drawn.current = (

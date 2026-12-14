@@ -35,6 +35,8 @@ import { OutboxProvider } from "../outbox/OutboxContext";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
+import { useFollowThreadList } from "../inbox/useFollowThreadList";
+import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
 import { HomeScreen } from "../inbox/HomeScreen";
 import { InboxScreen } from "../inbox/InboxScreen";
@@ -376,6 +378,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
         <ThreadsScreen
           arrangement={shell.arrangement}
           mode={shell.mode}
+          onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
           onSelectArrangement={shell.setArrangement}
@@ -444,6 +447,10 @@ function PullRequestRoute({ navigation, route }: ScreenProps<"pullRequest">) {
   );
 }
 
+function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
+  return <ArchivedThreadsScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
+}
+
 function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
   return (
     <CountedThreadsScreen
@@ -454,6 +461,7 @@ function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
 }
 
 function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
+  useFollowThreadList();
   const { reading } = useMobileThreads();
   const { row } = route.params;
   useFocusEffect(
@@ -591,6 +599,7 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
       ) : (
         <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
       )}
+      <Stack.Screen component={ArchivedRoute} name="archived" />
       <Stack.Screen component={CountedRoute} name="counted" />
       <Stack.Screen component={PullRequestRoute} name="pullRequest" />
       <Stack.Screen component={ThreadRoute} name="thread" />
@@ -680,6 +689,7 @@ function PadStageStack() {
         name="stageRoot"
         options={{ headerShown: false }}
       />
+      <PadStage.Screen component={ArchivedRoute} name="archived" />
       <PadStage.Screen component={CountedRoute} name="counted" />
       <PadStage.Screen component={PullRequestRoute} name="pullRequest" />
       <PadStage.Screen component={ThreadRoute} name="thread" />

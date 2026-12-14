@@ -21,7 +21,20 @@ const phone = vi.hoisted(() => {
     },
     projects: [{ projectId: "travel", name: "Travel" }] as ReadonlyArray<unknown>,
     /** How often the list, each computer's Projects and its server Projects were read. */
-    reads: { list: 0, work: 0, code: 0, server: 0 },
+    reads: { list: 0, work: 0, code: 0, server: 0, host: [] as string[], older: 0 },
+    /** The change feeds the app holds, one per followed computer. */
+    followers: [] as Array<{
+      readonly client: { readonly hostId: string };
+      readonly signal: AbortSignal;
+      readonly onOpen: () => void;
+      readonly onDrop: () => void;
+      readonly onRefused: () => void;
+      readonly onChange: (change: unknown) => void;
+    }>,
+    /** Settled threads a computer holds back, and the page it gives when asked. */
+    older: undefined as
+      | undefined
+      | { readonly count: number; readonly rows: ReadonlyArray<unknown> },
     /** A computer's answer is held until its gate opens, as a slow one is. */
     gates: new Map<string, Promise<void>>(),
     /** Times a launch has applied what it read of the kept list. */
@@ -62,6 +75,19 @@ vi.mock("./keptThreads", async (importOriginal) => {
     restoreKeptThreads: (...args: Parameters<typeof actual.restoreKeptThreads>) => {
       phone.restores += 1;
       return actual.restoreKeptThreads(...args);
+    },
+  };
+});
+// The feed itself is the host's to keep open; the test says when it opens and what it says.
+vi.mock("./hostChangeFollower", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./hostChangeFollower")>();
+  return {
+    ...actual,
+    followHostChanges: (input: (typeof phone.followers)[number]) => {
+      phone.followers.push(input);
+      return new Promise<void>((resolve) =>
+        input.signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
     },
   };
 });
@@ -107,6 +133,10 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
                 rows: phone.inbox.rows
                   .map((entry) => ({ ...(entry as MobileInboxRow) }))
                   .filter((entry) => entry.hostId === hostId),
+                modes: "all",
+                ...(phone.older === undefined
+                  ? {}
+                  : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
               };
           options?.onHost?.(answer);
           return answer;
@@ -115,7 +145,44 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
       return {
         rows: answers.flatMap((answer) => answer.rows),
         failures: answers.flatMap((answer) => ("failure" in answer ? [answer.failure] : [])),
+        ...(phone.older === undefined
+          ? {}
+          : {
+              olderSettled: answers.map((answer) => ({
+                hostId: answer.hostId,
+                count: phone.older?.count ?? 0,
+                before: "cursor-1",
+              })),
+            }),
       };
+    },
+    createMobileProductFetch: (transport: MobileRemoteTransport) => ({ hostId: transport.hostId }),
+    createMachineChangeClient: (options: { readonly fetch: { readonly hostId: string } }) => ({
+      hostId: options.fetch.hostId,
+    }),
+    readMobileHostInbox: async (
+      transport: MobileRemoteTransport,
+      options: { readonly modes?: ReadonlySet<string> },
+    ) => {
+      phone.reads.host.push(transport.hostId);
+      return {
+        hostId: transport.hostId,
+        rows: phone.inbox.rows
+          .map((entry) => ({ ...(entry as MobileInboxRow) }))
+          .filter(
+            (entry) =>
+              entry.hostId === transport.hostId &&
+              (options.modes === undefined || options.modes.has(entry.mode)),
+          ),
+        modes: options.modes ?? "all",
+        ...(phone.older === undefined
+          ? {}
+          : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
+      };
+    },
+    readMobileThreadPage: async () => {
+      phone.reads.older += 1;
+      return { rows: phone.older?.rows ?? [] };
     },
     fetchMobileServerProjects: async () => {
       phone.reads.server += 1;
@@ -239,7 +306,9 @@ beforeAll(async () => {
 }, 60_000);
 
 afterEach(() => {
-  phone.reads = { list: 0, work: 0, code: 0, server: 0 };
+  phone.reads = { list: 0, work: 0, code: 0, server: 0, host: [], older: 0 };
+  phone.followers = [];
+  phone.older = undefined;
   phone.gates.clear();
   phone.secure.clear();
   phone.files.clear();
@@ -520,5 +589,180 @@ describe("the thread list's reads", { timeout: 60_000 }, () => {
       expect(phone.reads.list).toBe(reads + 2);
       app.quit();
     });
+  });
+});
+
+describe("the thread list while it is in front", { timeout: 60_000 }, () => {
+  const standing = { actsAsHostPerson: true } as const;
+  const code = (threadId: string, sequence = 3): MobileInboxRow => ({
+    ...row,
+    mode: "code",
+    threadId,
+    lastSequence: sequence,
+  });
+  /** The feed the app holds to one computer, once it is held. */
+  const feedOf = async (hostId: string) => {
+    await vi.waitFor(() =>
+      expect(phone.followers.some((entry) => entry.client.hostId === hostId)).toBe(true),
+    );
+    const feed = phone.followers.find((entry) => entry.client.hostId === hostId);
+    if (feed === undefined) throw new Error("No feed was held.");
+    return feed;
+  };
+
+  it("lists a thread that starts on a computer without a pull", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => app.threads().noteStanding(studio, standing));
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    const lists = phone.reads.list;
+
+    phone.inbox = { rows: [code("first"), code("second")], reachable: true, offline: [] };
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: new Set(["code"]), projects: false });
+    });
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+    // Only that computer was read, and not through the whole fan-out.
+    expect(phone.reads.host).toEqual([studio]);
+    expect(phone.reads.list).toBe(lists);
+
+    // With no list in front, no feed is held.
+    await act(async () => release());
+    expect(feed.signal.aborted).toBe(true);
+    app.quit();
+  });
+
+  it("holds no feed for a computer whose session does not act as the person, and none that refused it", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => {
+      app.threads().follow();
+    });
+    expect(phone.followers).toEqual([]);
+
+    await act(async () => app.threads().noteStanding(studio, standing));
+    const feed = await feedOf(studio);
+    await act(async () => feed.onRefused());
+    // Following again does not ask the computer that refused.
+    phone.followers = [];
+    await act(async () => {
+      app.threads().follow();
+    });
+    expect(phone.followers).toEqual([]);
+    app.quit();
+  });
+
+  describe("on returning to Threads", () => {
+    let skew = 0;
+    const realNow = Date.now.bind(Date);
+    afterEach(() => {
+      skew = 0;
+      vi.restoreAllMocks();
+    });
+    const later = (ms: number) => {
+      skew += ms;
+      vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
+    };
+
+    it("reads nothing from a computer whose feed stayed open since its last read, and still marks the thread just left as read", async () => {
+      pairedWith("key-1", true);
+      phone.inbox = {
+        rows: [code("first", 5), { ...code("other"), hostId: laptop }],
+        reachable: true,
+        offline: [],
+      };
+      const app = await launch();
+      await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+      await act(async () => app.threads().noteStanding(studio, standing));
+      await act(async () => {
+        app.threads().follow();
+      });
+      const feed = await feedOf(studio);
+      // The feed opens, and a notice reads the computer after that.
+      await act(async () => feed.onOpen());
+      phone.inbox = {
+        rows: [code("first", 9), { ...code("other"), hostId: laptop }],
+        reachable: true,
+        offline: [],
+      };
+      await act(async () => feed.onChange({ modes: "all", projects: false }));
+      await vi.waitFor(() =>
+        expect(app.threads().rows.find((entry) => entry.threadId === "first")).toMatchObject({
+          lastSequence: 9,
+          unread: true,
+        }),
+      );
+      const opened = app.threads().rows.find((entry) => entry.threadId === "first");
+      await act(async () => app.threads().reading(opened));
+      await act(async () => app.threads().reading(undefined));
+      phone.inbox = {
+        rows: [code("first", 12), { ...code("other"), hostId: laptop }],
+        reachable: true,
+        offline: [],
+      };
+      phone.reads.host = [];
+      const lists = phone.reads.list;
+
+      later(11_000);
+      await act(async () => app.threads().refreshIfStale());
+      // The laptop's feed is not followed, so it is read; the studio's is not.
+      expect(phone.reads.host).toEqual([laptop]);
+      expect(phone.reads.list).toBe(lists);
+      expect(
+        app.threads().rows.find((entry) => entry.threadId === "first")?.unread,
+      ).toBeUndefined();
+
+      // Once its feed drops, no computer is followed, so every one is read again.
+      await act(async () => feed.onDrop());
+      later(11_000);
+      await act(async () => app.threads().refreshIfStale());
+      expect(phone.reads.list).toBe(lists + 1);
+      // A pull reads every computer whatever its feed says.
+      await act(async () => feed.onOpen());
+      await act(async () => app.threads().refresh());
+      expect(phone.reads.list).toBe(lists + 2);
+      app.quit();
+    });
+  });
+
+  it("loads older settled threads on request and never keeps them", async () => {
+    pairedWith("key-1");
+    const older: MobileInboxRow = {
+      ...code("long-ago"),
+      title: "Long ago",
+      completedAt: "2026-01-01T00:00:00.000Z",
+    };
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 3, rows: [older] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    expect(app.threads().rows.map((entry) => entry.threadId)).toEqual(["first"]);
+
+    await act(async () => app.threads().loadOlderSettled());
+    expect(phone.reads.older).toBe(1);
+    expect(
+      app
+        .threads()
+        .rows.map((entry) => entry.threadId)
+        .sort(),
+    ).toEqual(["first", "long-ago"]);
+
+    // What the phone keeps for a restart holds the list read, not the older page.
+    const { sealedThreads } = await import("./MobileThreadsContext");
+    await settled(async () => {
+      const text = await sealedThreads().load();
+      expect(text).toContain("first");
+      expect(text).not.toContain("Long ago");
+    });
+    app.quit();
   });
 });

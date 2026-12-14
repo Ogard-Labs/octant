@@ -9,15 +9,21 @@ import {
   type ReactNode,
 } from "react";
 import {
+  createMachineChangeClient,
+  createMobileProductFetch,
   fetchMobileCodeProjects,
   fetchMobileProviderCatalog,
   fetchMobileServerProjects,
   fetchMobileWorkProjects,
   listAllHostsMobileInbox,
+  MOBILE_LIST_READ_TIMEOUT_MS,
+  MOBILE_PRODUCT_BASE_URL,
   MobileInboxFailure,
   normalizeMobileProviderDirectory,
+  readMobileHostInbox,
+  readMobileThreadPage,
   sortMobileInboxRows,
-  type MobileInboxHostAnswer,
+  type MobileHostRead,
   type MobileInboxHostFailure,
   type MobileInboxRow,
   type MobileRemoteTransport,
@@ -42,7 +48,12 @@ import {
 } from "./readCursors";
 import { keepReadCursors, loadReadCursors } from "./readCursorFile";
 import { createThreadDrafts, liveThreadDrafts, type ThreadDrafts } from "./threadDrafts";
-import { createRequestGuard } from "./requestGuard";
+import {
+  createHostChangeCoalescer,
+  followHostChanges,
+  type HostChange,
+} from "./hostChangeFollower";
+import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
 
@@ -78,6 +89,8 @@ export interface MobileThreads extends MobileThreadActions {
   readonly drafts: ThreadDrafts;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
+  /** Settled threads the computers hold back and `loadOlderSettled` has not brought in. */
+  readonly olderSettled: number;
 }
 
 /**
@@ -116,6 +129,13 @@ export interface MobileThreadActions {
    */
   readonly lastStanding: (hostId: string) => RemoteSessionStanding | undefined;
   readonly noteStanding: (hostId: string, standing: RemoteSessionStanding) => void;
+  /**
+   * A list or thread is in front: follow the change feed of every computer
+   * whose session acts as the person until the returned function is called.
+   */
+  readonly follow: () => () => void;
+  /** Loads the next older settled page from each computer that offered one. */
+  readonly loadOlderSettled: () => Promise<void>;
 }
 
 /** A focus within this long of the last read finds the list as fresh as a read would. */
@@ -147,6 +167,16 @@ const KEPT_READ_AGAIN_MS = 5_000;
 let lastKept: { readonly text: string | undefined } | undefined;
 
 const rowKey = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
+
+/** What one computer holds back of its settled threads, and what was loaded of it. */
+interface OlderSettled {
+  /** Where the computer's own list held its settled threads back: a new one means the shelf moved. */
+  readonly before: string;
+  /** Where the next page resumes; absent once the last was read. */
+  readonly cursor: string | undefined;
+  readonly count: number;
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+}
 
 /** A computer that is out of reach but did not turn this phone away has not answered. */
 const answeredBy = (failure: MobileInboxHostFailure | undefined) =>
@@ -210,6 +240,21 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     if (keeps) lastStandings = standings;
   }, [keeps, standings]);
+  // The computers whose last standing says this phone acts as their person:
+  // only these are read through the bounded thread list and followed.
+  const personHosts = useMemo(
+    () =>
+      new Set(
+        hosts
+          .filter((host) => standings.get(pairingKey(host))?.actsAsHostPerson === true)
+          .map((host) => host.hostId),
+      ),
+    [hosts, standings],
+  );
+  const personHostsNow = useRef(personHosts);
+  useEffect(() => {
+    personHostsNow.current = personHosts;
+  }, [personHosts]);
   const [failures, setFailures] = useState<ReadonlyArray<MobileInboxHostFailure>>([]);
   const [error, setError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
@@ -218,6 +263,30 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const answeredHosts = useRef(new Set<string>());
   const answeredProjects = useRef(new Set<string>());
   const readUnder = useRef(keeps ? liveReadUnder : new Map<string, string>()).current;
+  // Settled threads a computer holds back, and the pages read on request. Held
+  // in memory only: the sealed list keeps the newest read, never an older page.
+  const [older, setOlder] = useState<ReadonlyMap<string, OlderSettled>>(new Map());
+  const noteOlder = useCallback((answer: MobileHostRead) => {
+    // A narrowed read counts only its own modes' settled threads.
+    if (answer.modes !== "all") return;
+    setOlder((current) => {
+      const offered = answer.olderSettled;
+      const before = current.get(answer.hostId);
+      if (offered === undefined) {
+        if (before === undefined) return current;
+        return new Map([...current].filter(([hostId]) => hostId !== answer.hostId));
+      }
+      // The same cursor is the same page of the same shelf: what was loaded stays.
+      if (before?.before === offered.before) return current;
+      return new Map([
+        ...current,
+        [
+          answer.hostId,
+          { before: offered.before, cursor: offered.before, count: offered.count, rows: [] },
+        ],
+      ]);
+    });
+  }, []);
 
   const [cursors, setCursors] = useState(() => parseReadCursors(keeps ? loadReadCursors() : null));
   useEffect(() => {
@@ -301,6 +370,24 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // nothing new that a read would not bring when it comes.
   const lastRead = useRef<number | undefined>(undefined);
   const reads = useRef(0);
+  // Whether a computer's change feed has stayed open since the read that last
+  // said what it holds: such a computer would tell of anything newer itself.
+  // Counted in steps, not time, so a read and a feed opening that land in the
+  // same millisecond still order.
+  const step = useRef(0);
+  const feedOpened = useRef(new Map<string, number>());
+  const feedOpen = useRef(new Map<string, boolean>());
+  const readFrom = useRef(new Map<string, number>());
+  const feedIsCurrent = (hostId: string): boolean => {
+    const opened = feedOpened.current.get(hostId);
+    const read = readFrom.current.get(hostId);
+    return (
+      feedOpen.current.get(hostId) === true &&
+      opened !== undefined &&
+      read !== undefined &&
+      read > opened
+    );
+  };
   const heldNow = useRef(held);
   useEffect(() => {
     heldNow.current = held;
@@ -321,14 +408,19 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       setLoading(true);
       setError(undefined);
       reads.current += 1;
+      step.current += 1;
+      const startedAt = step.current;
       try {
         const result = await listAllHostsMobileInbox(transports, {
+          threadListHosts: personHostsNow.current,
           // Each computer is listed as soon as it answers, so a slow or
           // sleeping one does not hold back the rest.
-          onHost: (answer: MobileInboxHostAnswer) => {
+          onHost: (answer: MobileHostRead) => {
             if (!requestGuard.isCurrent(request)) return;
             const answered = answeredBy(answer.failure);
             if (answered) answeredHosts.current.add(answer.hostId);
+            if (answer.failure === undefined) readFrom.current.set(answer.hostId, startedAt);
+            noteOlder(answer);
             // The open thread is read as soon as its own computer answers, not
             // after a sleeping one has timed out.
             readThrough(answer.rows, false);
@@ -379,26 +471,182 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         reads.current -= 1;
       }
     },
-    [readThrough, requestGuard, setRows, transports],
+    [noteOlder, readThrough, requestGuard, setRows, transports],
   );
   const refresh = useCallback(() => load(true), [load]);
+  // One computer read on its own, for the modes its change notices named. Each
+  // computer has its own guard, so a slow older read of it cannot overwrite a
+  // newer one, and one computer's read never discards another's.
+  const hostGuards = useRef(new Map<string, RequestGuard>());
+  const refreshHost = useCallback(
+    async (hostId: string, change: HostChange) => {
+      const transport = transports.find((entry) => entry.hostId === hostId);
+      if (transport === undefined) return;
+      let guard = hostGuards.current.get(hostId);
+      if (guard === undefined) {
+        guard = createRequestGuard();
+        hostGuards.current.set(hostId, guard);
+      }
+      const request = guard.begin();
+      step.current += 1;
+      const startedAt = step.current;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), MOBILE_LIST_READ_TIMEOUT_MS);
+      const bounded: MobileRemoteTransport = {
+        hostId,
+        authenticatedFetch: (input) =>
+          transport.authenticatedFetch({ ...input, signal: input.signal ?? controller.signal }),
+      };
+      try {
+        const read = await readMobileHostInbox(bounded, {
+          threadList: personHostsNow.current.has(hostId),
+          identity: transport,
+          ...(change.modes === "all" ? {} : { modes: change.modes }),
+        });
+        if (!guard.isCurrent(request)) return;
+        const answered = answeredBy(read.failure);
+        if (answered) answeredHosts.current.add(hostId);
+        if (read.failure === undefined) readFrom.current.set(hostId, startedAt);
+        noteOlder(read);
+        readThrough(read.rows, false);
+        // Only the modes this read covers are replaced: a narrowed read of
+        // Code leaves the computer's Chat and Work rows as they were.
+        const covers = (row: MobileInboxRow) => read.modes === "all" || read.modes.has(row.mode);
+        setRows((current) => {
+          const mine = current.filter((row) => row.hostId === hostId && covers(row));
+          const others = current.filter((row) => row.hostId !== hostId || !covers(row));
+          return sortMobileInboxRows([
+            ...others,
+            ...withUnreached(read.rows, mine, new Set(answered ? [hostId] : [])),
+          ]);
+        });
+        if (change.projects) setProjectsEpoch((current) => current + 1);
+      } catch {
+        // A read that fails leaves the list as it was; the feed's own drop and
+        // the next focus or pull are what report a computer that went away.
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [noteOlder, readThrough, setRows, transports],
+  );
   const refreshIfStale = useCallback(async () => {
     const at = lastRead.current;
-    if (reads.current > 0 || (at !== undefined && Date.now() - at < FOCUS_REFRESH_AFTER_MS)) {
-      // The thread just left is read as the list knows it; its later activity
-      // is read with the next read, which keeps the thread waiting for it.
-      const seen = new Set(
-        [open.current, ...left.current].flatMap((entry) =>
-          entry === undefined ? [] : [rowKey(entry)],
-        ),
-      );
-      setCursors((current) =>
-        heldNow.current.filter((row) => seen.has(rowKey(row))).reduce(markRead, current),
-      );
+    const recent =
+      reads.current > 0 || (at !== undefined && Date.now() - at < FOCUS_REFRESH_AFTER_MS);
+    // A computer whose feed stayed open since its last read would have said
+    // what changed; only the others are read.
+    const due = recent ? [] : transports.filter((transport) => !feedIsCurrent(transport.hostId));
+    if (!recent && due.length === transports.length) {
+      await load(false);
       return;
     }
-    await load(false);
-  }, [load]);
+    // The thread just left is read as the list knows it; its later activity
+    // is read with the next read, which keeps the thread waiting for it.
+    const seen = new Set(
+      [open.current, ...left.current].flatMap((entry) =>
+        entry === undefined ? [] : [rowKey(entry)],
+      ),
+    );
+    setCursors((current) =>
+      heldNow.current.filter((row) => seen.has(rowKey(row))).reduce(markRead, current),
+    );
+    await Promise.all(
+      due.map((transport) => refreshHost(transport.hostId, { modes: "all", projects: false })),
+    );
+  }, [load, refreshHost, transports]);
+
+  // While a list or a thread is in front, each computer whose session acts as
+  // the person is followed, and what its notices name is read again.
+  const [following, setFollowing] = useState(0);
+  const follow = useCallback(() => {
+    setFollowing((current) => current + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setFollowing((current) => current - 1);
+    };
+  }, []);
+  // A computer that refused this session is not asked again until its pairing
+  // changes or its standing stops saying this phone acts as the person.
+  const refusedBy = useRef(new Map<string, string>());
+  useEffect(() => {
+    if (following <= 0) return;
+    const stops: Array<() => void> = [];
+    for (const host of hosts) {
+      const transport = transports.find((entry) => entry.hostId === host.hostId);
+      if (transport === undefined || !personHosts.has(host.hostId)) {
+        refusedBy.current.delete(host.hostId);
+        continue;
+      }
+      if (refusedBy.current.get(host.hostId) === pairingKey(host)) continue;
+      const controller = new AbortController();
+      const coalescer = createHostChangeCoalescer(
+        (change) => void refreshHost(host.hostId, change),
+      );
+      void followHostChanges({
+        client: createMachineChangeClient({
+          baseUrl: MOBILE_PRODUCT_BASE_URL,
+          fetch: createMobileProductFetch(transport),
+          windowCapability: "",
+        }),
+        signal: controller.signal,
+        onOpen: () => {
+          step.current += 1;
+          feedOpened.current.set(host.hostId, step.current);
+          feedOpen.current.set(host.hostId, true);
+        },
+        onDrop: () => feedOpen.current.set(host.hostId, false),
+        onChange: (change) => coalescer.push(change),
+        onRefused: () => refusedBy.current.set(host.hostId, pairingKey(host)),
+      });
+      stops.push(() => {
+        controller.abort();
+        coalescer.stop();
+        feedOpen.current.set(host.hostId, false);
+      });
+    }
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [following, hosts, personHosts, refreshHost, transports]);
+
+  const loadOlderSettled = useCallback(async () => {
+    const pending = [...older].filter(([, entry]) => entry.cursor !== undefined);
+    const pages = await Promise.all(
+      pending.map(async ([hostId, entry]) => {
+        const transport = transports.find((candidate) => candidate.hostId === hostId);
+        if (transport === undefined || entry.cursor === undefined) return undefined;
+        try {
+          return {
+            hostId,
+            from: entry.before,
+            page: await readMobileThreadPage(transport, { shelf: "settled", before: entry.cursor }),
+          };
+        } catch {
+          // The page can be asked for again; what was loaded stays.
+          return undefined;
+        }
+      }),
+    );
+    setOlder((current) => {
+      const next = new Map(current);
+      for (const loaded of pages) {
+        const entry = loaded === undefined ? undefined : next.get(loaded.hostId);
+        // A read of the computer's list since moved the shelf: this page is stale.
+        if (loaded === undefined || entry === undefined || entry.before !== loaded.from) continue;
+        next.set(loaded.hostId, {
+          ...entry,
+          cursor: loaded.page.next,
+          count:
+            loaded.page.next === undefined ? 0 : Math.max(0, entry.count - loaded.page.rows.length),
+          rows: [...entry.rows, ...loaded.page.rows],
+        });
+      }
+      return next;
+    });
+  }, [older, transports]);
 
   useEffect(() => {
     void load(false);
@@ -602,11 +850,27 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       { readonly from: MobileInboxRow; readonly unread: boolean }
     >;
   }>({ rows: [], by: new Map(), marks: new Map() });
+  // The older settled pages loaded on request are shown with the list read,
+  // and are not part of `held`, which is what the phone keeps.
+  const listed = useMemo(() => {
+    const loaded = [...older.values()].flatMap((entry) => entry.rows);
+    if (loaded.length === 0) return held;
+    const keys = new Set(held.map(rowKey));
+    return sortMobileInboxRows([...held, ...loaded.filter((row) => !keys.has(rowKey(row)))]);
+  }, [held, older]);
+  const olderSettled = useMemo(
+    () =>
+      [...older.values()].reduce(
+        (total, entry) => (entry.cursor === undefined ? total : total + entry.count),
+        0,
+      ),
+    [older],
+  );
   const rows = useMemo(() => {
     const before = shown.current;
     const by = new Map<string, MobileInboxRow>();
     const marks = new Map<string, { readonly from: MobileInboxRow; readonly unread: boolean }>();
-    const next = held.map((row) => {
+    const next = listed.map((row) => {
       const key = rowKey(row);
       const unread = isUnread(cursors, row);
       const earlier = before.marks.get(key);
@@ -628,7 +892,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       next.length === before.rows.length && next.every((row, i) => row === before.rows[i]);
     shown.current = { rows: same ? before.rows : next, by, marks };
     return shown.current.rows;
-  }, [cursors, held]);
+  }, [cursors, listed]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
   const [undoable, settled] = useState<MobileInboxRow | undefined>();
   const clearUndo = useCallback(() => settled(undefined), []);
@@ -670,6 +934,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       settled,
       transportFor: (hostId) => transports.find((entry) => entry.hostId === hostId),
       noteStanding,
+      follow,
+      loadOlderSettled,
       projectFor: (hostId, projectId) => byKey.get(`${hostId}:${projectId}`),
       isScratchProject: isScratch,
       lastStanding: (hostId) => {
@@ -687,7 +953,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       },
     };
   }, [
+    follow,
     hosts,
+    loadOlderSettled,
     namesProviders,
     noteStanding,
     projects,
@@ -709,8 +977,21 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       undoable,
       clearUndo,
       projects: pickerProjects,
+      olderSettled,
     }),
-    [actions, clearUndo, drafts, error, failures, loading, pickerProjects, reading, rows, undoable],
+    [
+      actions,
+      clearUndo,
+      drafts,
+      error,
+      failures,
+      loading,
+      olderSettled,
+      pickerProjects,
+      reading,
+      rows,
+      undoable,
+    ],
   );
 
   return (
