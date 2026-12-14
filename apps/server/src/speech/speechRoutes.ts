@@ -69,6 +69,8 @@ export interface SpeechRouteDependencies {
   readonly gates: SpeechGates;
   readonly readVoiceSettings: () => VoiceSettings;
   readonly listInstances: () => ReadonlyArray<ProviderInstance>;
+  /** Strict for the host now: a voice request belongs to no thread or Project. */
+  readonly readStrict: () => boolean;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: CompatibleFetch;
@@ -95,10 +97,11 @@ export interface SpeechRouteDependencies {
  * A paired device reaches status and transcription, and a device the host's own
  * person paired at Full also reaches read-aloud; every other device is told
  * read-aloud is unavailable and refused it if it asks anyway. Each device sends
- * one clip or one reply piece at a time within its own budget, counted in
- * memory from admission, and paired devices together leave one host slot per
- * direction for the computer's own windows, so phones cannot crowd out local
- * dictation or read-aloud or run up the owner's endpoint.
+ * one clip or one reply piece at a time, and paired devices together leave one
+ * host slot per direction for the computer's own windows, so phones cannot
+ * crowd out local dictation or read-aloud. Dictation always has a per-device
+ * budget; read-aloud has one only under Strict. A budget is counted in memory
+ * from admission.
  *
  * With the on-device engine chosen in Voice settings, dictation in this
  * computer's own windows runs there and no endpoint is called for anyone: a
@@ -425,7 +428,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       } catch {
         return refuse("Speech synthesis request is invalid.", "invalid", 400, origin);
       }
-      if (pairedDeviceId !== undefined) {
+      if (pairedDeviceId !== undefined && dependencies.readStrict()) {
         const admission = admitRemoteSynthesis({
           recent: pairedSynthesisAdmissions.get(pairedDeviceId) ?? [],
           characters: body.text.length,
@@ -443,8 +446,8 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
             origin,
           );
         }
-        pairedSynthesesInFlight.add(pairedDeviceId);
       }
+      if (pairedDeviceId !== undefined) pairedSynthesesInFlight.add(pairedDeviceId);
       const result = await adapterFor(resolution).synthesize({
         text: body.text,
         modelId: resolution.modelId,

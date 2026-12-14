@@ -79,6 +79,7 @@ function setup(
     readonly adapter?: Partial<SpeechAdapter>;
     readonly now?: () => number;
     readonly engine?: Partial<AppleSpeechEngine>;
+    readonly strict?: boolean;
   } = {},
 ) {
   const windowAuthorityStore = new WindowAuthorityStore();
@@ -101,6 +102,7 @@ function setup(
     listInstances: () => options.instances ?? [compatible()],
     windowAuthorityStore,
     makeAdapter: () => ({ transcribe, synthesize }),
+    readStrict: () => options.strict ?? false,
     ...(options.engine === undefined ? {} : { localEngine: fakeEngine(options.engine) }),
     now: options.now ?? (() => nowMs),
   });
@@ -307,9 +309,9 @@ describe("speech routes for a paired device", () => {
     expect(synthesize).not.toHaveBeenCalled();
   });
 
-  it("refuses read-aloud to a device past its hourly characters with the time until room frees, and leaves the computer's own read-aloud alone", async () => {
+  it("under Strict, refuses read-aloud to a device past its hourly characters with the time until room frees, and leaves the computer's own read-aloud alone", async () => {
     let clock = nowMs;
-    const { handler, synthesize } = setup({ now: () => clock });
+    const { handler, synthesize } = setup({ strict: true, now: () => clock });
     const text = "a".repeat(4_000);
     const requests = REMOTE_SYNTHESIS_BUDGET.maxCharacters / 4_000;
     for (let index = 0; index < requests; index += 1) {
@@ -340,6 +342,19 @@ describe("speech routes for a paired device", () => {
       }),
     );
     expect(otherDevice?.status).toBe(200);
+  });
+
+  it("outside Strict, keeps reading aloud to a device past 120,000 characters in an hour", async () => {
+    const { handler, synthesize } = setup({ strict: false });
+    const text = "a".repeat(4_000);
+    const requests = REMOTE_SYNTHESIS_BUDGET.maxCharacters / 4_000 + 1;
+    for (let index = 0; index < requests; index += 1) {
+      const admitted = await handler(
+        pairedRequest("/api/speech/synthesis", { ...speak(text), ...fullDevice }),
+      );
+      expect(admitted?.status).toBe(200);
+    }
+    expect(synthesize).toHaveBeenCalledTimes(requests);
   });
 
   it("reads one piece at a time per device and keeps a synthesis slot for the computer's own windows", async () => {

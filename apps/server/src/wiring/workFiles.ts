@@ -99,7 +99,10 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   }> &
   Pick<ContextWiring, "windowCanOpenThread"> &
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
-  Pick<FoundationsWiring, "resolveThreadStrict" | "workArtifactProjection" | "workTurnProjection">;
+  Pick<
+    FoundationsWiring,
+    "resolveThreadStrict" | "resolveHostStrict" | "workArtifactProjection" | "workTurnProjection"
+  >;
 
 export function wireWorkFiles(deps: WorkFilesDependencies) {
   const {
@@ -221,6 +224,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     readVoiceSettings: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).voice,
     listInstances: () => persistence.readProviderInstances(),
+    readStrict: deps.resolveHostStrict,
     windowAuthorityStore,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
   });

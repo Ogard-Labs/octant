@@ -2561,6 +2561,7 @@ export function startOctantServer(
       projectService,
       projectTerminals,
       providerDataDirectory,
+      resolveHostStrict,
       resolveThreadStrict,
       routeCodeService,
       roots,

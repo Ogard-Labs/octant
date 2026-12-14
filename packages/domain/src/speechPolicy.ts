@@ -284,10 +284,10 @@ export function admitRemoteTranscription(input: {
 }
 
 /**
- * A paired device's share of the host owner's synthesis endpoint: 120,000
- * characters in any rolling hour. Synthesis is billed per character, and that
- * is about two hours of speech an hour, more than a person can listen to, so
- * it caps what a lost phone spends before it is revoked.
+ * A paired device's share of the host owner's synthesis endpoint under Strict:
+ * 120,000 characters in any rolling hour, about two hours of speech an hour.
+ * Outside Strict there is none: the device acts as the person, whose own
+ * windows have no budget.
  */
 export const REMOTE_SYNTHESIS_BUDGET = { maxCharacters: 120_000, windowMs: 60 * 60_000 } as const;
 
