@@ -801,6 +801,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
+  "agent-access-sign-in-code",
   "browser-hub-claim",
   "browser-hub-joined",
   "first-run-task-mode",

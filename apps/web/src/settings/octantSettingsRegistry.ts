@@ -2393,6 +2393,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "agent access grant bot outside agent another computer mcp connection code key fingerprint confirm direct key revoke started by",
         },
         {
+          id: settingId("agent-access-connect-an-app"),
+          label: "Connect an app",
+          scope: "host",
+          keywords:
+            "connect app agent mcp client setup oauth sign in address claude code codex opencode hermes openclaw bridge",
+        },
+        {
           id: settingId("browser-hub-code"),
           label: "Join the hub as a guest",
           scope: "host",

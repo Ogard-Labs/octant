@@ -28,7 +28,7 @@ export const CLIENT_SETUPS: ReadonlyArray<ClientSetup> = [
     usesAddress: true,
     then: SIGN_IN_THEN,
     blocks: (endpoint) => [
-      { label: "Add the server", text: `claude mcp add --transport http octant ${endpoint}` },
+      { label: "Add Octant", text: `claude mcp add --transport http octant ${endpoint}` },
       { label: "Sign in", text: "claude mcp login octant" },
     ],
   },
@@ -38,7 +38,7 @@ export const CLIENT_SETUPS: ReadonlyArray<ClientSetup> = [
     usesAddress: true,
     then: SIGN_IN_THEN,
     blocks: (endpoint) => [
-      { label: "Add the server", text: `codex mcp add octant --url ${endpoint}` },
+      { label: "Add Octant", text: `codex mcp add octant --url ${endpoint}` },
       { label: "Sign in", text: "codex mcp login octant" },
     ],
   },
@@ -72,7 +72,7 @@ export const CLIENT_SETUPS: ReadonlyArray<ClientSetup> = [
     usesAddress: true,
     then: SIGN_IN_THEN,
     blocks: (endpoint) => [
-      { label: "Add the server", text: `hermes mcp add octant --url ${endpoint} --auth oauth` },
+      { label: "Add Octant", text: `hermes mcp add octant --url ${endpoint} --auth oauth` },
       { label: "Sign in", text: "hermes mcp login octant" },
     ],
   },
@@ -83,7 +83,7 @@ export const CLIENT_SETUPS: ReadonlyArray<ClientSetup> = [
     then: SIGN_IN_THEN,
     blocks: (endpoint) => [
       {
-        label: "Add the server",
+        label: "Add Octant",
         text: `openclaw mcp set octant '${JSON.stringify({ url: endpoint, transport: "streamable-http", auth: "oauth" })}'`,
       },
       { label: "Sign in", text: "openclaw mcp login octant" },

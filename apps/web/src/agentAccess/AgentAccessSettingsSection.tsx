@@ -329,7 +329,7 @@ export function AgentAccessSettingsSection(props: {
         )}
         {signInCode === undefined ? null : (
           <SettingRow
-            description="Type it on the app's sign-in page. It works once."
+            description="Type it on the app's sign-in page, where it works once."
             label={`Sign in an app to ${signInCode.grantName}`}
             scope="app"
             settingId="agent-access-sign-in-code"
