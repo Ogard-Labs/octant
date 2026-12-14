@@ -967,35 +967,6 @@ export function useChatController(options: ChatControllerOptions) {
     };
   }, [cancelReplyBeat, loadBootstrap]);
 
-  // The host says when the list was cut. The newest page's cursor follows every
-  // read; once older pages are asked for, reading continues from the last one.
-  const [newestCursor, setNewestCursor] = useState<string>();
-  const [olderPages, setOlderPages] = useState<{ readonly cursor: string | undefined }>();
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const olderCursor = olderPages === undefined ? newestCursor : olderPages.cursor;
-  const olderNavigation = useMemo(
-    () =>
-      olderCursor === undefined
-        ? undefined
-        : {
-            loading: loadingOlder,
-            show: async () => {
-              setLoadingOlder(true);
-              try {
-                const older = await client.navigation(AbortSignal.timeout(10_000), olderCursor);
-                if (!mounted.current) return;
-                applyNavigation(older.threads);
-                setOlderPages({ cursor: older.nextCursor });
-              } catch {
-                // The cursor stays, so the same page can be asked for again.
-              } finally {
-                if (mounted.current) setLoadingOlder(false);
-              }
-            },
-          },
-    [applyNavigation, client, loadingOlder, olderCursor],
-  );
-
   const navigationReady = bootstrap !== undefined;
   useEffect(() => {
     if (!navigationReady) return;
@@ -1017,7 +988,6 @@ export function useChatController(options: ChatControllerOptions) {
             // fresh snapshot afterwards, without multiplying decodes of the
             // coordinator's shared response or starving a long-running turn.
             applyNavigation(next.threads);
-            setNewestCursor(next.nextCursor);
           } catch {
             // Retain the last authoritative facts; a later notice or tick retries.
           }
@@ -1904,8 +1874,6 @@ export function useChatController(options: ChatControllerOptions) {
     execute,
     markThreadRead,
     navigation,
-    /** Present while the host holds Chats older than the ones read. */
-    olderNavigation,
     pendingDraft,
     pendingDraftCaret: composerDraft.caretIndex,
     draftStagedDropped: composerDraft.stagedDropped,

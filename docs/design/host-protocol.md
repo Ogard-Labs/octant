@@ -95,8 +95,8 @@
   forwarding refuses a header it does not list. A client that sends the word
   to an older host, which refuses it, reads again without it. A list read may
   also take a query word: `reads=pages` on Chat navigation asks for `truncated`
-  and a cursor, a reader that does not ask is sent neither, and an older host
-  refuses the word, so the client reads again without it. A thread's service offers are the one list read in
+  and a cursor, and a reader that does not ask is sent neither. An older host
+  refuses the word, so a client that sends it reads again without it. A thread's service offers are the one list read in
   two steps: the list decodes each offer's envelope only (its id, kind, thread
   and request time), and the kind's card decodes that whole offer with its
   strict schema before it shows or answers anything. An offer that decode

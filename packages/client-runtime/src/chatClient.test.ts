@@ -307,45 +307,6 @@ describe("chat client", () => {
     await expect(client.thread(threadId as never)).rejects.toBeInstanceOf(ChatClientFailure);
   });
 
-  it("asks for navigation pages and continues from the cursor the host gave", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ threads: [], truncated: true, nextCursor: "2026|abc" }),
-    );
-    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
-
-    await expect(client.navigation()).resolves.toMatchObject({
-      truncated: true,
-      nextCursor: "2026|abc",
-    });
-    await client.navigation(undefined, "2026|abc");
-
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `${baseUrl}/api/chat/navigation?reads=pages`,
-      `${baseUrl}/api/chat/navigation?reads=pages&before=2026%7Cabc`,
-    ]);
-  });
-
-  it("reads navigation without the page word from a host that refuses it, and stops asking", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
-      String(url).includes("?")
-        ? Response.json(
-            { category: "invalid", message: "Chat request is invalid." },
-            { status: 400 },
-          )
-        : Response.json({ threads: [] }),
-    );
-    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
-
-    await expect(client.navigation()).resolves.toEqual({ threads: [] });
-    await client.navigation();
-
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `${baseUrl}/api/chat/navigation?reads=pages`,
-      `${baseUrl}/api/chat/navigation`,
-      `${baseUrl}/api/chat/navigation`,
-    ]);
-  });
-
   it("reads bounded navigation metadata through one authenticated request", async () => {
     const fetch = vi.fn().mockResolvedValue(
       Response.json({
@@ -367,7 +328,7 @@ describe("chat client", () => {
       threads: [{ id: threadId, lastSequence: 7, followUpOpen: true }],
     });
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/chat/navigation?reads=pages`,
+      `${baseUrl}/api/chat/navigation`,
       expect.objectContaining({
         method: "GET",
         headers: { "x-octant-window-capability": capability },

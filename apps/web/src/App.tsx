@@ -11981,9 +11981,6 @@ function LaunchedShell(
                   {...(chatController.errorMessage === undefined
                     ? {}
                     : { chatErrorMessage: chatController.errorMessage })}
-                  {...(chatController.olderNavigation === undefined
-                    ? {}
-                    : { olderChats: chatController.olderNavigation })}
                   {...(chatProjectThreadListRequest === undefined
                     ? {}
                     : { chatProjectThreadListRequest })}
