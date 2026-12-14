@@ -26,6 +26,57 @@ function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
 }
 
 describe("AddProviderWizard", () => {
+  it("offers browser sign-in only for the new account and shows a failed attempt on Connect", async () => {
+    const user = userEvent.setup();
+    const account = decodeProviderInstance({
+      id: "80000000-0000-4000-8000-000000000371",
+      displayName: "Personal",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/opt/bin/codex" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const begin = vi.fn(async () => undefined);
+    const props: AddProviderWizardProps = {
+      busy: false,
+      credentialManagementAvailable: true,
+      instances: [],
+      observedByInstance: new Map(),
+      probingIds: new Set(),
+      onCreate: vi.fn(async () => true),
+      onCreateClaude: vi.fn(),
+      onCreateAcpAgent: vi.fn(),
+      onProbe: vi.fn(),
+      providerTypes: ["codex"],
+      discoverySnapshot: undefined,
+      onClose: vi.fn(),
+      preset: {
+        providerType: "codex",
+        displayName: account.displayName,
+        binaryPath: "/opt/bin/codex",
+      },
+      authentication: {
+        onBeginProviderAuthentication: begin,
+        onCompleteProviderAuthentication: vi.fn(),
+      },
+    };
+    const ui = render(<AddProviderWizard {...props} />);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: /^Add Codex/ }));
+    expect(begin).not.toHaveBeenCalled();
+    ui.rerender(<AddProviderWizard {...props} instances={[account]} />);
+    await user.click(await screen.findByRole("button", { name: "Sign in Personal" }));
+    expect(begin).toHaveBeenCalledWith(account.id);
+    ui.rerender(
+      <AddProviderWizard {...props} instances={[account]} message="Sign-in could not start." />,
+    );
+    expect(screen.getByText("Sign-in could not start.")).toBeVisible();
+  });
+
   it("targets the selected OpenCode installation when signing in", () => {
     const instance = decodeProviderInstance({
       id: "80000000-0000-4000-8000-000000000371",

@@ -3,6 +3,31 @@ import { openExternalUrl } from "../shell/openExternalUrl";
 import type { ProviderSettingsViewProps } from "./ProviderSettingsView";
 import type { ProviderController } from "./useProviderController";
 
+/** Account setup is shared by the first-run dialog and Providers settings. */
+export function providerSetupProps(
+  controller: ProviderController,
+  hostBridge: ProviderKeyHost | undefined,
+) {
+  return {
+    busy: controller.busy,
+    credentialManagementAvailable: controller.credentialManagementAvailable,
+    instances: controller.instances,
+    ...(controller.message === undefined ? {} : { message: controller.message }),
+    observedByInstance: controller.observedByInstance,
+    onOpenExternalUrl: (url: string) => openExternalUrl(hostBridge, url),
+    onBeginProviderAuthentication: controller.beginProviderAuthentication,
+    onCompleteProviderAuthentication: controller.completeProviderAuthentication,
+    onUpdateProviderCli: controller.updateProviderCli,
+    onCreate: controller.create,
+    onCreateClaude: controller.createClaude,
+    onCreateAcpAgent: controller.createAcpAgent,
+    onProbe: controller.probe,
+    probingIds: controller.probingIds,
+    updatingIds: controller.updatingIds,
+    latestVersions: controller.latestVersions,
+  };
+}
+
 /**
  * The Providers page's props as one provider controller supplies them, for
  * every surface that mounts the page: Settings in a local window, and a
@@ -13,14 +38,9 @@ export function providerSettingsViewProps(
   hostBridge: ProviderKeyHost | undefined,
 ): Omit<ProviderSettingsViewProps, "discovery" | "discoverySnapshot"> {
   return {
-    busy: controller.busy,
-    credentialManagementAvailable: controller.credentialManagementAvailable,
+    ...providerSetupProps(controller, hostBridge),
     defaults: controller.defaults,
-    instances: controller.instances,
-    ...(controller.message === undefined ? {} : { message: controller.message }),
-    observedByInstance: controller.observedByInstance,
     presentationObservedByInstance: controller.presentationObservedByInstance,
-    onOpenExternalUrl: (url) => openExternalUrl(hostBridge, url),
     ...(hostBridge === undefined ? {} : { hostBridge: hostBridge }),
     onChangeBinary: controller.changeBinary,
     onChangeClaudeConfiguration: controller.changeClaudeConfiguration,
@@ -49,12 +69,6 @@ export function providerSettingsViewProps(
     ...(controller.providerOAuth === undefined
       ? {}
       : { onProviderOAuth: controller.providerOAuth }),
-    onBeginProviderAuthentication: controller.beginProviderAuthentication,
-    onCompleteProviderAuthentication: controller.completeProviderAuthentication,
-    onUpdateProviderCli: controller.updateProviderCli,
-    onCreate: controller.create,
-    onCreateClaude: controller.createClaude,
-    onCreateAcpAgent: controller.createAcpAgent,
     onCreateOllama: controller.createOllama,
     onCreateOpenAiCompatible: controller.createOpenAiCompatible,
     onCreateAnthropicCompatible: controller.createAnthropicCompatible,
@@ -66,7 +80,6 @@ export function providerSettingsViewProps(
     onCreateBflImage: controller.createBflImage,
     onCreateIdeogramImage: controller.createIdeogramImage,
     onPermissionPersistenceChange: controller.updatePermissionPersistence,
-    onProbe: controller.probe,
     onProviderOrderChange: controller.updateProviderOrder,
     onAgentEligibleModelsChange: controller.updateAgentEligibleModels,
     onHiddenModelsChange: controller.updateHiddenModels,
@@ -84,9 +97,6 @@ export function providerSettingsViewProps(
     onDataTagsChange: controller.setDataTags,
     onModelDataTagsChange: controller.setModelDataTags,
     onModelContextWindowChange: controller.setModelContextWindow,
-    probingIds: controller.probingIds,
-    updatingIds: controller.updatingIds,
-    latestVersions: controller.latestVersions,
     onCheckLatestVersions: controller.checkLatestVersions,
     status: controller.status,
   };

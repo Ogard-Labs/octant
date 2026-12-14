@@ -6,7 +6,7 @@ import type {
   UsageQueryResponse,
   UsageTopConsumer,
 } from "@octant/contracts/usage-rpc";
-import type { UsageQuality } from "@octant/contracts";
+import { UsageQualityLine } from "./UsageQualityLine";
 import type { ContextEntryCategory } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { HostId } from "@octant/contracts/host";
@@ -313,7 +313,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
         <UsageTotal label="Output tokens" value={data.totals.totalOutputTokens} />
       </div>
 
-      <QualityLine
+      <UsageQualityLine
         counts={[
           [data.totals.exactCount, "exact"],
           [data.totals.estimatedCount, "estimated"],
@@ -1101,24 +1101,6 @@ function OperationalMetric(props: {
           : `${formatNumber(props.value)}${props.suffix ?? ""}`}
       </span>
     </div>
-  );
-}
-
-/**
- * How exact the totals are, as one line in words ("13 exact · 1 estimated").
- * It was a row of bordered chips reading "Exact: 13", which read as debug
- * output beside the totals it qualifies.
- */
-function QualityLine(props: { readonly counts: ReadonlyArray<readonly [number, UsageQuality]> }) {
-  const parts = props.counts
-    .filter(([count]) => count > 0)
-    .map(([count, quality]) => `${count.toLocaleString("en")} ${quality}`);
-  if (parts.length === 0) return null;
-  return (
-    <p className="oct-meta usage-dashboard__quality">
-      <span className="sr-only">Data quality: </span>
-      {parts.join(" · ")}
-    </p>
   );
 }
 

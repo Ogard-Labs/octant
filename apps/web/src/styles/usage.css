@@ -297,15 +297,92 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+.usage-thread-metrics-scroll {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.usage-thread-metrics {
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-thread-metrics :is(th, td):not(:first-child) {
+  text-align: end;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.usage-thread-metrics__summary th {
+  min-width: 112px;
+  vertical-align: middle;
+  font-size: var(--oct-text-detail);
+  color: var(--oct-fg);
+}
+
+.usage-thread-metrics__key {
+  display: none;
+}
+
+/* Keep the thread and its action together when all six readings won't fit.
+   The table header still names each column for assistive technology. */
+@container (max-width: 680px) {
+  .usage-thread-metrics thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .usage-thread-metrics,
+  .usage-thread-metrics tbody,
+  .usage-thread-metrics tbody tr,
+  .usage-thread-metrics tbody td {
+    display: block;
+  }
+
+  .usage-thread-metrics tbody .usage-thread-metrics__summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    padding-block: var(--oct-space-2);
+  }
+
+  .usage-thread-metrics__summary > td:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .usage-thread-metrics .usage-thread-metrics__reading:not(:first-child) {
+    padding-block: var(--oct-space-1);
+    white-space: normal;
+    text-align: start;
+  }
+
+  .usage-thread-metrics__key {
+    display: block;
+    color: var(--oct-muted);
+    font-size: var(--oct-text-xs);
+  }
+}
+
 .usage-thread-metrics__drill {
   display: grid;
-  gap: 12px;
-  padding: 4px 0 8px;
+  gap: var(--oct-space-4);
+  padding-block: var(--oct-space-1) var(--oct-space-2);
 }
 
 .usage-thread-metrics__turn {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--oct-space-2) var(--oct-space-5);
+}
+
+.usage-thread-metrics__turn > :is(h3, p) {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .usage-thread-metrics__label {
@@ -323,8 +400,8 @@
 
 .usage-thread-metrics__rows > div {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--oct-space-2);
 }
 
 .usage-thread-metrics__rows dt,
@@ -334,6 +411,14 @@
 
 .usage-thread-metrics__rows dt {
   color: var(--oct-meta);
+}
+
+.usage-thread-metrics__rows dd {
+  text-align: end;
+}
+
+.usage-thread-metrics__rows dd .usage-thread-metrics__note {
+  display: block;
 }
 
 .usage-thread-metrics__note {

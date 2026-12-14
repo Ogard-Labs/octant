@@ -1195,22 +1195,24 @@ report, past the ten newest other offers (the fifty newest starts are kept).
 
 ## Turn figures and plan usage
 
-A thread's turn figures sit at the top of its Thread info panel, not under the
-composer: with the row of controls and the line of figures under the box, plus a
-card, the composer read as four stacked layers. A thread's composer
-carries no plan usage and no strip of figures, so the box holds only the message
-and its controls. The figures are one compact block of the 12px meta step in the meta
-ink, separated by middle dots, with no hue on any number and no fill: the
-thread's turns, input and output tokens, thinking tokens when the provider
-reported them (part of the output), the cache hit, speed, first token, and cost.
-The turn count never stands alone. The block wraps rather than scrolling, and a
-figure that is approximate carries a leading tilde and a dotted underline that
-explains it on hover; a figure the provider did not report is absent, never
-zero. Its Turn details link, like Turn details in the context meter's popover,
-opens the per-turn detail dialog, a plain definition list of tokens, timing, and
-cost with Previous and Next turn controls. There is no hide control and no
-setting: the panel is closed until asked for, so the figures cost the page
-nothing.
+In an existing thread, the composer's **+ → Thread info** opens a panel
+above the writing surface. The active thread's turn count and cost lead.
+Estimates carry “est.” and explain their basis on hover. **Speed**, **Cache hit**
+and **First token** sit in aligned columns with quiet 12px labels above the
+values. A quieter line below shows input, output and any thinking tokens, which
+count towards the output. The columns and token counts wrap on narrow screens.
+Only reported or derived figures appear. The turn count never stands alone.
+A leading tilde marks approximate speed, and a dotted underline marks each
+value with an explanation on hover. The composer stays clear for the message
+and its controls.
+
+**Turn details** opens from the row below these figures or from the context
+meter's popover. It shows the latest turn's model and time, exact token counts,
+timing and cost when available. The title and turn position stay visible while
+the detail scrolls. When several turns are available, Previous and Next turn
+move through them from the top of each detail. Thread totals follow the turn
+when the thread covers more than one turn. A single turn already shows those
+figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)

@@ -39,14 +39,15 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="“Prefer provider” may use an extra request that counts toward your plan or API usage."
-        more="In reply works with every provider and stays available as a fallback. Use Alt or Option with Up or Down to switch suggestions. Tab or Right Arrow fills your draft without sending. Escape hides the suggestions."
+        description="“Prefer provider” may add to your plan or API usage."
+        more="A supported provider can make an extra request on the same account. In reply works with every provider and stays available as a fallback. Use Alt or Option with Up or Down to switch suggestions. Tab or Right Arrow fills your draft without sending. Escape hides the suggestions."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"
         settingId="next-message-suggestions"
       >
         <OctantSelectField
+          aria-describedby="next-message-suggestions-description"
           aria-label="Suggest my next message"
           className="settings-view__select window-no-drag"
           options={[
