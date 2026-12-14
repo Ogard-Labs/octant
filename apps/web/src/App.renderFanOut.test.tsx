@@ -306,6 +306,7 @@ async function renderOverListedThreads() {
     bootstrap: vi.fn(async () => ({ ...bootstrap, threads: rows() }) as never),
     navigation: vi.fn(async () => ({ threads: answer, activity: [] }) as never),
   };
+  const initialTranscriptCommits = commits.transcript;
   render(
     <App
       chatClient={chats()}
@@ -318,9 +319,11 @@ async function renderOverListedThreads() {
       shellClient={client(codeShellBootstrap())}
     />,
   );
-  expect(
-    await screen.findByRole("region", { name: "Code thread" }, { timeout: 30_000 }),
-  ).toBeVisible();
+  // Avoid scanning the entire sidebar for a region on every mutation during startup.
+  await waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {
+    timeout: 30_000,
+  });
+  expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
   // The first load's own reads settle before a change is measured.
   await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
   return {
