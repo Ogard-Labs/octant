@@ -956,7 +956,18 @@ export interface OctantHostBridge
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 
-export type PairedDesktopBridge = PairedComputersBridge &
+export type ClientUpdateBridge = Pick<
+  OctantHostBridge,
+  | "checkForAppUpdate"
+  | "downloadAppUpdate"
+  | "installAppUpdate"
+  | "subscribeAppUpdateState"
+  | "setAutomaticAppUpdateChecks"
+  | "setAppUpdateRing"
+>;
+
+export type PairedDesktopBridge = ClientUpdateBridge &
+  PairedComputersBridge &
   PairedComputerRelayBridge &
   Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest">;
 

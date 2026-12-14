@@ -33,15 +33,21 @@ describe("desktop preload bridge", () => {
     const client = createPairedClientBridge({ invoke, on: vi.fn(), removeListener: vi.fn() });
     expect(Object.keys(client).sort()).toEqual([
       "answerPairedComputerRelaySigning",
+      "checkForAppUpdate",
+      "downloadAppUpdate",
       "forgetPairedComputer",
+      "installAppUpdate",
       "listPairedComputers",
       "localEnvironment",
       "pairWithPairingCode",
       "replyFilesClose",
       "requestPairedComputer",
+      "setAppUpdateRing",
+      "setAutomaticAppUpdateChecks",
       "setPairedComputerRelay",
       "setPairedComputerRouteOrder",
       "settlePairedComputer",
+      "subscribeAppUpdateState",
       "subscribeFilesCloseRequest",
     ]);
     expect(await client.localEnvironment(false)).toBe(false);

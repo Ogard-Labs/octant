@@ -825,9 +825,66 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
   };
 }
 
+function appUpdateMethods(ipc: IpcRendererPort) {
+  return {
+    checkForAppUpdate: async () =>
+      decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateCheck)),
+    downloadAppUpdate: async () =>
+      decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateDownload)),
+    installAppUpdate: async () =>
+      decodeAppUpdateInstallOutcome(await ipc.invoke(IPC_CHANNELS.appUpdateInstall)),
+    setAutomaticAppUpdateChecks: async (enabled: boolean) => {
+      if (typeof enabled !== "boolean") {
+        return Promise.reject(new TypeError("Invalid update setting."));
+      }
+      return decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateAutomatic, enabled));
+    },
+    setAppUpdateRing: async (ring: string) => {
+      // Rejected here as well as in the host. The bridge is the renderer's
+      // whole vocabulary, so a value it will not carry is one the host never
+      // has to have an opinion about.
+      if (!isReleaseRing(ring)) return Promise.reject(new TypeError("Invalid release ring."));
+      return decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateRing, ring));
+    },
+    subscribeAppUpdateState: (listener: (state: AppUpdateState) => void) => {
+      let active = true;
+      let receivedLiveState = false;
+      const receive: MaterialListener = (_event, value) => {
+        try {
+          const state = decodeAppUpdateState(value);
+          if (!active) return;
+          receivedLiveState = true;
+          listener(state);
+        } catch {
+          // Ignore malformed native state instead of widening the bridge.
+        }
+      };
+      ipc.on(IPC_CHANNELS.appUpdateState, receive);
+      // Settings can mount long after the last broadcast. Read the local
+      // snapshot, but never let it overwrite a newer live update.
+      void ipc
+        .invoke(IPC_CHANNELS.appUpdateState)
+        .then((value) => {
+          if (active && !receivedLiveState) listener(decodeAppUpdateState(value));
+        })
+        .catch(() => {
+          // A refused or malformed snapshot leaves live subscription available.
+        });
+      return () => {
+        active = false;
+        ipc.removeListener(IPC_CHANNELS.appUpdateState, receive);
+      };
+    },
+  };
+}
+
 /** No Project capability, host controls or local credentials are installed for this window. */
 export function createPairedClientBridge(ipc: IpcRendererPort) {
-  return Object.freeze({
+  return Object.freeze({ ...pairedWindowMethods(ipc), ...appUpdateMethods(ipc) });
+}
+
+function pairedWindowMethods(ipc: IpcRendererPort) {
+  return {
     ...pairedComputerMethods(ipc),
     ...filesCloseMethods(ipc),
     localEnvironment: async (enabled?: boolean) => {
@@ -838,7 +895,7 @@ export function createPairedClientBridge(ipc: IpcRendererPort) {
         throw new Error("Could not read the local environment choice.");
       return answer;
     },
-  });
+  };
 }
 
 export function createHostBridge(
@@ -1147,54 +1204,7 @@ export function createHostBridge(
         await ipc.invoke(IPC_CHANNELS.managedToolsConfigure, { automaticUpdates: enabled }),
       );
     },
-    checkForAppUpdate: async () =>
-      decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateCheck)),
-    downloadAppUpdate: async () =>
-      decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateDownload)),
-    installAppUpdate: async () =>
-      decodeAppUpdateInstallOutcome(await ipc.invoke(IPC_CHANNELS.appUpdateInstall)),
-    setAutomaticAppUpdateChecks: async (enabled: boolean) => {
-      if (typeof enabled !== "boolean") {
-        return Promise.reject(new TypeError("Invalid update setting."));
-      }
-      return decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateAutomatic, enabled));
-    },
-    setAppUpdateRing: async (ring: string) => {
-      // Rejected here as well as in the host. The bridge is the renderer's
-      // whole vocabulary, so a value it will not carry is one the host never
-      // has to have an opinion about.
-      if (!isReleaseRing(ring)) return Promise.reject(new TypeError("Invalid release ring."));
-      return decodeAppUpdateState(await ipc.invoke(IPC_CHANNELS.appUpdateRing, ring));
-    },
-    subscribeAppUpdateState: (listener: (state: AppUpdateState) => void) => {
-      let active = true;
-      let receivedLiveState = false;
-      const receive: MaterialListener = (_event, value) => {
-        try {
-          const state = decodeAppUpdateState(value);
-          if (!active) return;
-          receivedLiveState = true;
-          listener(state);
-        } catch {
-          // Ignore malformed native state instead of widening the bridge.
-        }
-      };
-      ipc.on(IPC_CHANNELS.appUpdateState, receive);
-      // Settings can mount long after the last broadcast. Read the local
-      // snapshot, but never let it overwrite a newer live update.
-      void ipc
-        .invoke(IPC_CHANNELS.appUpdateState)
-        .then((value) => {
-          if (active && !receivedLiveState) listener(decodeAppUpdateState(value));
-        })
-        .catch(() => {
-          // A refused or malformed snapshot leaves live subscription available.
-        });
-      return () => {
-        active = false;
-        ipc.removeListener(IPC_CHANNELS.appUpdateState, receive);
-      };
-    },
+    ...appUpdateMethods(ipc),
     readBundledWhatsNew: async () =>
       decodeBundledWhatsNew(await ipc.invoke(IPC_CHANNELS.appUpdateWhatsNew)),
     acknowledgeWhatsNew: () => invoke(IPC_CHANNELS.appUpdateWhatsNewAck),
@@ -2034,7 +2044,7 @@ export function createHostBridge(
             ),
           ...(applicationIdentity?.flavor === "nightly"
             ? pairedComputerMethods(ipc)
-            : createPairedClientBridge(ipc)),
+            : pairedWindowMethods(ipc)),
           introduceWindowToHub: async (request: HubWindowIntroductionRequest) =>
             decodeHubWindowIntroductionOutcome(
               await ipc.invoke(IPC_CHANNELS.pairedComputerIntroduceToHub, {

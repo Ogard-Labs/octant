@@ -289,6 +289,11 @@ other sessions and any running work or host permissions. A background
 refresh leaves that session disconnected. **Reconnect** uses the existing
 pairing, as does reopening the app.
 
+With Local environment off, **Updates on this computer** in the computer
+picker controls the Stable desktop app even when every computer is offline.
+Offer manual checks, download, relaunch, Stable or Preview and automatic
+checks. The selected computer's settings remain its own.
+
 On a link with several verified addresses, show **Routes** for each
 direction in both the saved link and the access review. Refresh the last
 observed results when opened. Moving an address up or down or restoring

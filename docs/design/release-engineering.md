@@ -345,6 +345,14 @@ works is verified only after a real release, not by the workflow's tests.
   bar for provider readiness. This conservative reading currently counts open
   provider sessions, including idle sessions kept for another turn, so the quit
   warning describes sessions rather than claiming that each is running work.
+  A Stable desktop running only as a client owns no host to drain. Check
+  unsaved files before restarting it. Never probe or stop a paired computer
+  when updating the client. When disabling Local environment, keep a local
+  copy of the app's ring and automatic check preference. Restore and save
+  those choices locally while running as a client. A missing or unreadable
+  preference never enables automatic checks. The ordinary desktop with a
+  host continues to use its journaled settings.
+
   Automatic checks are a setting that defaults to off — a store
   that never recorded the choice decodes to off, and the host starts with
   them off until the persisted choice arrives — then checks daily once the

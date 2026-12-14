@@ -12,7 +12,8 @@ private listener. Explicit host-only launches and independently running
 services keep their own lifetime.
 
 Only the window's trusted main frame can manage its pairings, change the
-next-launch preference and answer its own unsaved file checks. The paired
+next-launch preference, update the desktop app and answer its own
+unsaved file checks. The paired
 window receives no local server address, Project capability, administrative
 bridge or automatic introductions. Its selected computer owns the session
 and checks every operation. Changing computers or quitting still checks for

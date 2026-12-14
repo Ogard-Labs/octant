@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { AppUpdateSettings } from "../settings/AppUpdateSettings";
+import { SettingsSection } from "../settings/primitives";
 import { FilesClosePrompt } from "../code/FilesClosePrompt";
 import { confirmFilesClose } from "../code/filesCloseGuard";
 import type { PairedDesktopBridge } from "../shell/hostBridge";
@@ -57,6 +59,9 @@ export default function PairedDesktop({ bridge }: { readonly bridge: PairedDeskt
             <main className="settings-view settings-view--paired">
               <div className="settings-view__content-inner">
                 <PairedComputersSettingsSection bridge={bridge} onOpenComputer={setSelected} />
+                <SettingsSection title="Updates on this computer">
+                  <AppUpdateSettings pairedClient={bridge} />
+                </SettingsSection>
               </div>
             </main>
           )}

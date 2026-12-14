@@ -2,7 +2,7 @@ import { storedBrowserProfileOfPartitionFolder } from "@octant/domain";
 import { createDesktopBrowserCredentialFill } from "./desktopBrowserCredentialFill";
 import { configureDesktopProcessErrorNet } from "./desktopProcessErrorNet";
 import { createDesktopClientLifetime } from "./desktopClientLifetime";
-import { localEnvironment } from "./localEnvironment";
+import { localEnvironment, pairedUpdatePreferences } from "./localEnvironment";
 import { refuseClientCertificatesWithoutPage } from "./clientCertificates";
 import {
   confirmUnresponsiveFilesClose,
@@ -4092,10 +4092,100 @@ function hubAdministrationRuntimeFor(event: unknown): HubAdministrationControlRu
   };
 }
 
+function installUpdateControls(authorize: (event: IpcMainInvokeEvent) => void) {
+  ipcMain.handle(IPC_CHANNELS.appUpdateState, (event) => {
+    authorize(event);
+    return appUpdates().state();
+  });
+  ipcMain.handle(IPC_CHANNELS.appUpdateCheck, async (event) => {
+    authorize(event);
+    return await appUpdates().check();
+  });
+  ipcMain.handle(IPC_CHANNELS.appUpdateDownload, async (event) => {
+    authorize(event);
+    return await appUpdates().download();
+  });
+  ipcMain.handle(IPC_CHANNELS.appUpdateInstall, async (event) => {
+    authorize(event);
+    if (pairedClient) {
+      // Relaunch closes only this client. Check its unsaved files without
+      // probing or stopping any of the computers it can reach.
+      const window = pairedWindow;
+      if (
+        !window ||
+        appUpdates().state().status !== "ready" ||
+        filesClose.holds(window) ||
+        !(await filesClose.prepare(window))
+      )
+        return { kind: "not-ready" };
+      let installing = false;
+      try {
+        authorize(event);
+        if (!filesClose.holds(window)) return { kind: "not-ready" };
+        const result = await appUpdates().install({
+          activeAgentCount: 0,
+          activityUnconfirmed: false,
+        });
+        installing = result.kind === "installing";
+        return result;
+      } finally {
+        if (!installing) filesClose.release(window);
+      }
+    }
+    // Read freshly here rather than taken from the renderer or a cached poll:
+    // this is the same activity the quit guard trusts to decide whether
+    // stopping would interrupt something, and a second notion of "busy" would
+    // disagree with it exactly when it mattered. `workInFlight` is that shared
+    // reading; the host's `attentionRequired` is not, because a provider that
+    // only needs sign-in sets it with nothing running.
+    return appUpdates().install(
+      await workInFlight({
+        refreshActivity: refreshHostActivity,
+        snapshot: hostLifecycle.snapshot,
+      }),
+    );
+  });
+  ipcMain.handle(IPC_CHANNELS.appUpdateAutomatic, (event, value: unknown) => {
+    authorize(event);
+    if (typeof value !== "boolean") throw new Error("Octant rejected an invalid update setting.");
+    if (
+      pairedClient ||
+      (applicationIdentity.flavor === "stable" && !localEnvironment(desktopDataDirectory))
+    ) {
+      pairedUpdatePreferences(desktopDataDirectory, {
+        ring: appUpdates().state().ring,
+        automaticChecks: value,
+      });
+    }
+    return appUpdates().setAutomaticChecks(value);
+  });
+  ipcMain.handle(IPC_CHANNELS.appUpdateRing, (event, value: unknown) => {
+    authorize(event);
+    // Checked against the known rings rather than passed through: the ring
+    // becomes a path segment in the feed address, so an unchecked string from
+    // the renderer would be choosing where the host makes its next request.
+    if (!isAppReleaseRing(value)) throw new Error("Octant rejected an unknown release ring.");
+    if (
+      (value === "stable" || value === "candidate") &&
+      (pairedClient ||
+        (applicationIdentity.flavor === "stable" && !localEnvironment(desktopDataDirectory)))
+    ) {
+      pairedUpdatePreferences(desktopDataDirectory, {
+        ring: value,
+        automaticChecks: appUpdates().state().automaticChecks,
+      });
+    }
+    return appUpdates().setRing(value);
+  });
+}
+
 function installComputerControls(authorize: (event: IpcMainInvokeEvent) => void) {
+  installUpdateControls(authorize);
   if (applicationIdentity.flavor === "stable") {
     ipcMain.handle(IPC_CHANNELS.localEnvironment, (event, value: unknown) => {
       authorize(event);
+      if (value === false && !pairedClient)
+        pairedUpdatePreferences(desktopDataDirectory, appUpdates().state());
       return localEnvironment(desktopDataDirectory, value);
     });
   }
@@ -4778,33 +4868,6 @@ function installIpcHandlers(): void {
     });
     return managedToolService.status();
   });
-  ipcMain.handle(IPC_CHANNELS.appUpdateState, (event) => {
-    ownedTopLevelWindowContext(event);
-    return appUpdates().state();
-  });
-  ipcMain.handle(IPC_CHANNELS.appUpdateCheck, async (event) => {
-    ownedTopLevelWindowContext(event);
-    return await appUpdates().check();
-  });
-  ipcMain.handle(IPC_CHANNELS.appUpdateDownload, async (event) => {
-    ownedTopLevelWindowContext(event);
-    return await appUpdates().download();
-  });
-  ipcMain.handle(IPC_CHANNELS.appUpdateInstall, async (event) => {
-    ownedTopLevelWindowContext(event);
-    // Read freshly here rather than taken from the renderer or a cached poll:
-    // this is the same activity the quit guard trusts to decide whether
-    // stopping would interrupt something, and a second notion of "busy" would
-    // disagree with it exactly when it mattered. `workInFlight` is that shared
-    // reading; the host's `attentionRequired` is not, because a provider that
-    // only needs sign-in sets it with nothing running.
-    return appUpdates().install(
-      await workInFlight({
-        refreshActivity: refreshHostActivity,
-        snapshot: hostLifecycle.snapshot,
-      }),
-    );
-  });
   ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
     const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
@@ -4830,11 +4893,6 @@ function installIpcHandlers(): void {
     // Only an explicit false lifts the guard; anything else keeps it.
     quitShortcutNeedsSecondPress = value !== false;
   });
-  ipcMain.handle(IPC_CHANNELS.appUpdateAutomatic, (event, value: unknown) => {
-    ownedTopLevelWindowContext(event);
-    if (typeof value !== "boolean") throw new Error("Octant rejected an invalid update setting.");
-    return appUpdates().setAutomaticChecks(value);
-  });
   // Only Octant's own top-level windows reach these: a paired device talks to
   // the host over the network and a Nightly client's bridge omits them.
   ipcMain.handle(IPC_CHANNELS.backgroundHostState, (event) => {
@@ -4854,14 +4912,6 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.keepAwakeRefresh, (event) => {
     ownedTopLevelWindowContext(event);
     return ensureKeepAwake().pollNow();
-  });
-  ipcMain.handle(IPC_CHANNELS.appUpdateRing, (event, value: unknown) => {
-    ownedTopLevelWindowContext(event);
-    // Checked against the known rings rather than passed through: the ring
-    // becomes a path segment in the feed address, so an unchecked string from
-    // the renderer would be choosing where the host makes its next request.
-    if (!isAppReleaseRing(value)) throw new Error("Octant rejected an unknown release ring.");
-    return appUpdates().setRing(value);
   });
   // The renderer only asks. Each request carries nothing: the install
   // location, the feed and the ring are main's own, never a caller's choice.
@@ -5356,6 +5406,7 @@ async function stopOwnedHostForWindowsUpdate(): Promise<
     }
   | undefined
 > {
+  if (pairedClient) return undefined;
   // Recheck host activity right before stopping: Authenticode verification can
   // take up to three minutes, during which a new agent turn may have started.
   const readiness = resolveUpdateInstallReadiness(
@@ -6425,7 +6476,13 @@ function confirmPairedClose(
   window: BrowserWindow,
   close: () => void,
 ) {
-  if (systemShuttingDown() || quitPrepared || window.isDestroyed() || filesClose.holds(window))
+  if (
+    quittingForNativeUpdate ||
+    systemShuttingDown() ||
+    quitPrepared ||
+    window.isDestroyed() ||
+    filesClose.holds(window)
+  )
     return;
   event.preventDefault();
   void filesClose.prepare(window).then((allowed) => {
@@ -6745,7 +6802,19 @@ function startDesktopInstance(): void {
             window.on("session-end", listener);
           }),
       });
+      if (process.platform === "darwin") {
+        // The update restart closes windows itself before `before-quit` runs:
+        // anything a Files question still holds is released, not asked.
+        electronAutoUpdater.on("before-quit-for-update", () => {
+          markNativeUpdateQuit();
+        });
+      }
       if (pairedClient) {
+        const saved = pairedUpdatePreferences(desktopDataDirectory);
+        if (saved) {
+          appUpdates().setRing(saved.ring);
+          if (saved.automaticChecks) appUpdates().setAutomaticChecks(true);
+        }
         app.on("activate", requestActiveWindow);
         await requestActiveWindow();
         return;
@@ -6755,13 +6824,6 @@ function startDesktopInstance(): void {
       // is served.
       const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
       if (passkeys !== undefined) app.configureWebAuthn(passkeys);
-      if (process.platform === "darwin") {
-        // The update restart closes windows itself before `before-quit` runs:
-        // anything a Files question still holds is released, not asked.
-        electronAutoUpdater.on("before-quit-for-update", () => {
-          markNativeUpdateQuit();
-        });
-      }
       if (launch?.kind === "host-only" && launch.backgroundService) {
         keepHostAfterWindowClose = true;
       } else if (!withoutWindow && process.platform !== "darwin") {

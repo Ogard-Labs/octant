@@ -17,7 +17,10 @@ const fixture = vi.hoisted(() => ({
     setWebRTCIPHandlingPolicy: vi.fn(),
   },
 }));
-vi.mock("./localEnvironment", () => ({ localEnvironment: () => false }));
+vi.mock("./localEnvironment", () => ({
+  localEnvironment: () => false,
+  pairedUpdatePreferences: vi.fn(() => ({ ring: "candidate", automaticChecks: true })),
+}));
 vi.mock("./hostLifecycle", async (original) => {
   const actual = await original<typeof import("./hostLifecycle")>();
   return {
@@ -43,7 +46,11 @@ vi.mock("electron", () => ({
     setPath: vi.fn(),
     whenReady: async () => undefined,
   },
+  autoUpdater: { on: vi.fn() },
   BrowserWindow: class {
+    static getAllWindows() {
+      return [];
+    }
     webContents = fixture.contents;
     constructor(options: unknown) {
       fixture.options(options);
@@ -101,6 +108,21 @@ it("starts a stable client without attaching to, starting or stopping a local ho
     kind: "check",
   });
   const context = { sender: fixture.contents, senderFrame: fixture.contents.mainFrame };
+  const updateState = fixture.channels.get(channels.appUpdateState);
+  expect(updateState?.(context)).toMatchObject({ automaticChecks: true, ring: "candidate" });
+  expect(() =>
+    updateState?.({ ...context, senderFrame: { ...fixture.contents.mainFrame } }),
+  ).toThrow();
+  expect(fixture.channels.has(channels.appUpdateCheck)).toBe(true);
+  expect(fixture.channels.has(channels.appUpdateDownload)).toBe(true);
+  expect(await fixture.channels.get(channels.appUpdateInstall)?.(context)).toMatchObject({
+    kind: "not-ready",
+  });
+  expect(fixture.channels.get(channels.appUpdateAutomatic)?.(context, false)).toMatchObject({
+    automaticChecks: false,
+  });
+  expect(fixture.attach).not.toHaveBeenCalled();
+  expect(fixture.start).not.toHaveBeenCalled();
   const respond = fixture.channels.get(channels.filesCloseReply);
   expect(respond?.(context, { requestId: 1, answer: "checking" })).toBe(true);
   expect(respond?.(context, { requestId: 1, answer: "cancel" })).toBe(true);
