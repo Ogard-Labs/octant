@@ -107,6 +107,14 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "apps/server/src/persistence/sqlitePort.conformance.ts",
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowRunDriver.ts",
+    "The Workflows engine's run driver, proven against fakes before its script worker and Work receiver exist; the host has nothing to drive until then (docs/design/workflows.md). Remove once the host wiring constructs the driver.",
+  ],
+  [
+    "apps/server/src/scriptedWorkflows/scriptedWorkflowOwnership.ts",
+    "The Workflows fence and turn ownership, whose only caller is the unwired run driver above; Work calls the fence once its receiver is wired (docs/design/workflows.md). Remove once the host wiring constructs the run driver.",
+  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",

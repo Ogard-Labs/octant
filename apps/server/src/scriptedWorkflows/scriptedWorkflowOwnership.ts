@@ -1,0 +1,284 @@
+import type {
+  ScriptedWorkflowFenceCause,
+  ScriptedWorkflowRefusalPhase,
+  ScriptedWorkflowRefusedCause,
+} from "@octant/contracts/scripted-workflows";
+import {
+  firstScriptedWorkflowFenceCause,
+  hasScriptedWorkflowDeadlinePassed,
+  isScriptedWorkflowDrainObligation,
+  openScriptedWorkflowStep,
+  type ScriptedWorkflowFoldedRun,
+} from "@octant/domain/scripted-workflow-policy";
+import type { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+
+/** One claim of one slot of one attempt of one step. */
+export interface ScriptedWorkflowClaimRef {
+  readonly runId: string;
+  readonly seq: number;
+  readonly attempt: number;
+  readonly slot: string;
+  readonly claim: number;
+}
+
+export type ScriptedWorkflowLiveFacts = "hold" | "plan-mode" | "thread-changed" | "authority";
+
+/**
+ * The workflow policy the engine consults. Layer A injects it; the real one
+ * reads the Workflows switch, the platform, the approved snapshot's live
+ * facts and the person's settings. Every method is synchronous, because the
+ * fence answers inside the receiving service's own admission.
+ */
+export interface ScriptedWorkflowPolicy {
+  /** Workflows is on and the platform is supported. Off suspends every run. */
+  readonly switchedOn: () => boolean;
+  /** The approved snapshot's live facts, for this run and, when given, this claim's thread. */
+  readonly liveFacts: (
+    run: ScriptedWorkflowFoldedRun,
+    claim?: ScriptedWorkflowClaimRef,
+  ) => ScriptedWorkflowLiveFacts;
+  /** For a continuation slot: the predecessor rule, at the phase the receiver names. */
+  readonly predecessorHolds?: (
+    run: ScriptedWorkflowFoldedRun,
+    claim: ScriptedWorkflowClaimRef,
+    phase: "before-acceptance" | "after-acceptance",
+  ) => boolean;
+  /** For a run marked as holding outside content: the thread's ingestion receipt is recorded. */
+  readonly ingestionRecorded?: (
+    run: ScriptedWorkflowFoldedRun,
+    claim: ScriptedWorkflowClaimRef,
+  ) => boolean;
+  /** The provider's personal sign-in refuses unattended turns for this run's agent steps. */
+  readonly refusesUnattended?: (run: ScriptedWorkflowFoldedRun) => boolean;
+  readonly limits: () => {
+    readonly activeRuns: number;
+    readonly stepsPerRun: number;
+    readonly agentTurnsPerRun: number;
+    /** The highest value the agent-turn setting may take; at it, a `limit` pause offers Cancel. */
+    readonly agentTurnsMaximum: number;
+  };
+  readonly resumeAtResetByDefault: () => boolean;
+  /** Root runs of this workflow allowed at once (`concurrency`, 1–16). */
+  readonly concurrency: (definitionId: string) => number;
+}
+
+export type ScriptedWorkflowFenceAnswer =
+  | { readonly status: "current" }
+  | { readonly status: "refused"; readonly cause: ScriptedWorkflowRefusedCause }
+  /** Refused, but the refusal could not be journaled; the receiver refuses all the same. */
+  | { readonly status: "refused-unrecorded"; readonly cause: ScriptedWorkflowRefusedCause };
+
+export type ScriptedWorkflowTurnOwnership = "owned" | "released" | "not-owned";
+
+export type ScriptedWorkflowTurnIdentityQuery =
+  | { readonly mode: "work"; readonly requestId?: string; readonly turnId?: string }
+  | { readonly mode: "code"; readonly operationId: string };
+
+export interface ScriptedWorkflowOwnershipOptions {
+  readonly store: ScriptedWorkflowEventStore;
+  readonly policy: ScriptedWorkflowPolicy;
+}
+
+/**
+ * Who owns a turn, the fence every send passes, and the erasure barrier.
+ * The fence reads the journal's projection synchronously and journals a
+ * refusal before it answers, so a crash after the answer reads as that
+ * refusal, with its cause and phase.
+ */
+export class ScriptedWorkflowOwnership {
+  readonly #store: ScriptedWorkflowEventStore;
+  readonly #policy: ScriptedWorkflowPolicy;
+  readonly #erasing = new Set<string>();
+
+  constructor(options: ScriptedWorkflowOwnershipOptions) {
+    this.#store = options.store;
+    this.#policy = options.policy;
+  }
+
+  /**
+   * `owned` for a claimed identity of a run that exists, `released` for one a
+   * purge released on a surviving thread, else `not-owned`. Every
+   * continuation path asks before it continues or resumes a turn.
+   */
+  ownsTurn(
+    identity: ScriptedWorkflowTurnIdentityQuery,
+    threadId?: string,
+  ): ScriptedWorkflowTurnOwnership {
+    const projection = this.#store.projection;
+    const owner =
+      identity.mode === "code"
+        ? projection.ownerOf(`code-operation:${identity.operationId}`)
+        : ((identity.requestId === undefined
+            ? undefined
+            : projection.ownerOf(`work-request:${identity.requestId}`)) ??
+          (identity.turnId === undefined
+            ? undefined
+            : projection.ownerOf(`work-turn:${identity.turnId}`)));
+    if (owner !== undefined) return "owned";
+    if (threadId !== undefined) {
+      const released = projection
+        .releasedTurnsOn(threadId)
+        .some((turn) =>
+          turn.mode === "code"
+            ? identity.mode === "code" && turn.operationId === identity.operationId
+            : identity.mode === "work" &&
+              (turn.requestId === identity.requestId || turn.turnId === identity.turnId),
+        );
+      if (released) return "released";
+    }
+    return "not-owned";
+  }
+
+  /** A purge holds the barrier over its Project while it cancels and drains, so no claim lands meanwhile. */
+  beginErasure(projectId: string): void {
+    this.#erasing.add(projectId);
+  }
+
+  endErasure(projectId: string): void {
+    this.#erasing.delete(projectId);
+  }
+
+  isErasing(projectId: string): boolean {
+    return this.#erasing.has(projectId);
+  }
+
+  /**
+   * What a purge waits on before it erases a Project's runs: every drain
+   * obligation (a claim whose turn may still run) of those runs.
+   */
+  quiesceState(
+    projectId: string,
+  ): { readonly status: "quiet" } | { readonly status: "draining"; readonly obligations: number } {
+    let obligations = 0;
+    for (const runId of this.#store.projection.runIds()) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined || String(run.started.projectId) !== projectId) continue;
+      for (const step of run.steps) {
+        for (const attempt of step.attempts) {
+          obligations += attempt.claims.filter(isScriptedWorkflowDrainObligation).length;
+        }
+      }
+    }
+    return obligations === 0 ? { status: "quiet" } : { status: "draining", obligations };
+  }
+
+  /**
+   * The fence. Work calls it at admission, before spend admission and its
+   * acceptance record, and again in preparation, before its provider request.
+   * Any read error answers false.
+   */
+  admissionCurrent(
+    claim: ScriptedWorkflowClaimRef,
+    phase: ScriptedWorkflowRefusalPhase,
+  ): ScriptedWorkflowFenceAnswer {
+    let cause: ScriptedWorkflowFenceCause | undefined;
+    try {
+      cause = this.fenceCause(claim, phase);
+    } catch {
+      return { status: "refused-unrecorded", cause: "authority" };
+    }
+    if (cause === undefined) return { status: "current" };
+    return this.#record(claim, cause, phase, "fence");
+  }
+
+  /** The spend ceiling's refusal of a claimed send, journaled before Work answers it. */
+  recordRefusal(
+    claim: ScriptedWorkflowClaimRef,
+    cause: "spend-ceiling" | "authority",
+  ): ScriptedWorkflowFenceAnswer {
+    return this.#record(claim, cause, "admission", "receiver");
+  }
+
+  /** The first fence condition that fails for this claim now; undefined when it is current. */
+  fenceCause(
+    claim: ScriptedWorkflowClaimRef,
+    phase: ScriptedWorkflowRefusalPhase,
+  ): ScriptedWorkflowFenceCause | undefined {
+    const run = this.#store.readRun(claim.runId);
+    if (run === undefined) return "cancelled";
+    const open = openScriptedWorkflowStep(run);
+    const latest = open?.attempt.claims.at(-1);
+    const current =
+      open !== undefined &&
+      open.step.seq === claim.seq &&
+      open.attempt.attempt === claim.attempt &&
+      latest !== undefined &&
+      latest.slot === claim.slot &&
+      latest.claim === claim.claim;
+    const continuation = claim.slot.startsWith("continuation-");
+    const definition = this.#store.projection.definition(String(run.started.definitionId));
+    const facts = this.#policy.liveFacts(run, claim);
+    return firstScriptedWorkflowFenceCause({
+      cancelledOrEnded: this.#cancelledOrEnded(run),
+      currentClaim: current,
+      ...(continuation
+        ? {
+            predecessorHolds:
+              this.#policy.predecessorHolds?.(
+                run,
+                claim,
+                phase === "admission" ? "before-acceptance" : "after-acceptance",
+              ) ?? true,
+          }
+        : {}),
+      deadlinePassed: hasScriptedWorkflowDeadlinePassed(this.#store.now(), open?.attempt.deadline),
+      epochCurrent:
+        definition !== undefined &&
+        definition.active &&
+        definition.epoch === run.authorizationEpoch,
+      switchedOn: this.#policy.switchedOn(),
+      erasing: this.isErasing(String(run.started.projectId)),
+      ...(run.outsideContent
+        ? { ingestionRecorded: this.#policy.ingestionRecorded?.(run, claim) ?? false }
+        : {}),
+      planMode: facts === "plan-mode",
+      threadChanged: facts === "thread-changed",
+      authorityHolds: facts === "hold" || facts === "plan-mode" || facts === "thread-changed",
+    });
+  }
+
+  #cancelledOrEnded(run: ScriptedWorkflowFoldedRun): boolean {
+    let current: ScriptedWorkflowFoldedRun | undefined = run;
+    for (let depth = 0; current !== undefined && depth <= 17; depth += 1) {
+      if (current.cancel !== undefined || current.ended !== undefined) return true;
+      const parentId: string | undefined =
+        current.started.parentRunId === undefined ? undefined : String(current.started.parentRunId);
+      current = parentId === undefined ? undefined : this.#store.readRun(parentId);
+    }
+    return false;
+  }
+
+  #record(
+    ref: ScriptedWorkflowClaimRef,
+    cause: ScriptedWorkflowRefusedCause,
+    phase: ScriptedWorkflowRefusalPhase,
+    by: "fence" | "receiver",
+  ): ScriptedWorkflowFenceAnswer {
+    try {
+      return this.#store.transaction(() => {
+        const run = this.#store.readRun(ref.runId);
+        const claim = run?.steps[ref.seq - 1]?.attempts
+          .find((attempt) => attempt.attempt === ref.attempt)
+          ?.claims.find(
+            (candidate) => candidate.slot === ref.slot && candidate.claim === ref.claim,
+          );
+        if (run === undefined || claim === undefined) {
+          return { status: "refused-unrecorded" as const, cause };
+        }
+        // At most one refusal per claim: a second refusal answers the first.
+        if (claim.refused !== undefined)
+          return { status: "refused" as const, cause: claim.refused.cause };
+        this.#store.appendRun(run, [
+          { name: "launch-refused", payload: { ...withoutRun(ref), cause, phase, by } },
+        ]);
+        return { status: "refused" as const, cause };
+      });
+    } catch {
+      return { status: "refused-unrecorded", cause };
+    }
+  }
+}
+
+function withoutRun(ref: ScriptedWorkflowClaimRef) {
+  return { seq: ref.seq, attempt: ref.attempt, slot: ref.slot, claim: ref.claim };
+}

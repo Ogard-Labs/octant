@@ -667,6 +667,8 @@ import {
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
 import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
+import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
+import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
 import { registerPullRequestGuideEvents } from "../pullRequestGuides/pullRequestGuideService";
 import { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
@@ -695,6 +697,7 @@ export interface Phase1RuntimeRegistries {
   readonly githubCloneProjection: GithubCloneProjection;
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
+  readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
   readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
@@ -1259,6 +1262,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerReplicaStoreSettingsEvents(events);
   registerDesktopLeaseEvents(events);
   registerBenchmarkEvents(events);
+  registerScriptedWorkflowEvents(events);
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
   registerThreadFolderEvents(events);
@@ -1271,6 +1275,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   const githubCloneProjection = new GithubCloneProjection();
   const imageJobProjection = new ImageJobProjection();
   const videoJobProjection = new VideoJobProjection();
+  const scriptedWorkflowProjection = new ScriptedWorkflowProjection();
   const benchmarkProjection = new BenchmarkProjection();
   const desktopLeaseProjection = new DesktopLeaseProjection();
   const replicaMembershipProjection = new ReplicaMembershipProjection();
@@ -1285,6 +1290,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     githubCloneProjection,
     imageJobProjection,
     videoJobProjection,
+    scriptedWorkflowProjection,
     benchmarkProjection,
     desktopLeaseProjection,
     replicaMembershipProjection,
@@ -1308,6 +1314,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(githubCloneProjection)
       .register(imageJobProjection)
       .register(videoJobProjection)
+      .register(scriptedWorkflowProjection)
       .register(benchmarkProjection)
       .register(desktopLeaseProjection)
       .register(new ZenProjection())

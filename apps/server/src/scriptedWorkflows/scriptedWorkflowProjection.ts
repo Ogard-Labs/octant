@@ -1,0 +1,262 @@
+import type { EventEnvelope } from "@octant/contracts";
+import {
+  SCRIPTED_WORKFLOW_AGGREGATE_TYPES,
+  SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+  SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
+  decodeScriptedWorkflowDefinitionDisabled,
+  decodeScriptedWorkflowDefinitionEnabled,
+  decodeScriptedWorkflowReceiptRecorded,
+  decodeScriptedWorkflowRunEvent,
+  decodeScriptedWorkflowThreadLinkRecorded,
+  decodeScriptedWorkflowTurnReleased,
+  type ScriptedWorkflowDefinitionEnabled,
+  type ScriptedWorkflowReceiptRecorded,
+  type ScriptedWorkflowReleasedTurn,
+  type ScriptedWorkflowRunEvent,
+  type ScriptedWorkflowThreadLinkRecorded,
+} from "@octant/contracts/scripted-workflows";
+import {
+  foldScriptedWorkflowRun,
+  type ScriptedWorkflowFoldedRun,
+} from "@octant/domain/scripted-workflow-policy";
+import type { Projection } from "../persistence/projection";
+import type { SqliteConnection } from "../persistence/sqlitePort";
+
+export interface ScriptedWorkflowDefinitionState {
+  readonly definitionId: string;
+  readonly enabled?: ScriptedWorkflowDefinitionEnabled;
+  /** The current authorization epoch: a run whose own epoch differs is Revoked. */
+  readonly epoch: number;
+  readonly active: boolean;
+  readonly version: number;
+}
+
+export interface ScriptedWorkflowReceiptState {
+  readonly payload: ScriptedWorkflowReceiptRecorded;
+  readonly version: number;
+}
+
+interface RunEntry {
+  readonly events: ScriptedWorkflowRunEvent[];
+  /** The global sequence of `run-started`: root admission follows it. */
+  readonly startSequence: number;
+  folded?: ScriptedWorkflowFoldedRun | undefined;
+}
+
+/** Turn identities a claim holds, as `ownsTurn` looks them up. */
+export type ScriptedWorkflowTurnIdentityKey =
+  | `work-request:${string}`
+  | `work-turn:${string}`
+  | `code-operation:${string}`;
+
+/**
+ * Every workflow record, held in memory and rebuilt from the journal at each
+ * host start: run histories (folded on read), definitions and their epochs,
+ * thread links, receipts, released turns and the claimed turn identities.
+ * Runs live only here, so a checkpoint never hides a run recovery owns.
+ */
+export class ScriptedWorkflowProjection implements Projection {
+  readonly name = "scripted-workflows";
+  readonly dependencies: ReadonlyArray<string> = [];
+  readonly holdsStateInMemory = true as const;
+  readonly aggregateTypes: ReadonlyArray<string> = SCRIPTED_WORKFLOW_AGGREGATE_TYPES;
+  readonly #runs = new Map<string, RunEntry>();
+  readonly #definitions = new Map<string, ScriptedWorkflowDefinitionState>();
+  readonly #links = new Map<string, ScriptedWorkflowThreadLinkRecorded>();
+  readonly #receipts = new Map<string, ScriptedWorkflowReceiptState>();
+  readonly #released = new Map<string, ReadonlyArray<ScriptedWorkflowReleasedTurn>>();
+  readonly #identities = new Map<ScriptedWorkflowTurnIdentityKey, string>();
+
+  reset(_connection: SqliteConnection): void {
+    this.#runs.clear();
+    this.#definitions.clear();
+    this.#links.clear();
+    this.#receipts.clear();
+    this.#released.clear();
+    this.#identities.clear();
+  }
+
+  apply(_connection: SqliteConnection, event: EventEnvelope): void {
+    this.#apply(event);
+  }
+
+  /**
+   * Replaces one aggregate's state with the journal's: a writer that lost a
+   * race to another process reads the aggregate again from the journal.
+   */
+  reloadAggregate(
+    aggregateType: string,
+    aggregateId: string,
+    events: ReadonlyArray<EventEnvelope>,
+  ): void {
+    switch (aggregateType) {
+      case SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE:
+        this.forget({ runIds: [aggregateId] });
+        break;
+      case SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE:
+        this.#links.delete(aggregateId);
+        break;
+      case SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE:
+        this.#receipts.delete(aggregateId);
+        break;
+      case SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE:
+        this.#definitions.delete(aggregateId);
+        break;
+      default:
+        return;
+    }
+    for (const event of events) this.#apply(event);
+  }
+
+  #apply(event: EventEnvelope): void {
+    if (event.eventVersion !== 1) return;
+    switch (event.aggregateType) {
+      case SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE:
+        this.#applyRun(event);
+        return;
+      case SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE:
+        this.#applyDefinition(event);
+        return;
+      case SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE: {
+        if (event.eventName !== SCRIPTED_WORKFLOW_EVENT_NAMES.threadLinkRecorded) return;
+        this.#links.set(
+          String(event.aggregateId),
+          decodeScriptedWorkflowThreadLinkRecorded(event.payload),
+        );
+        return;
+      }
+      case SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE: {
+        if (event.eventName !== SCRIPTED_WORKFLOW_EVENT_NAMES.receiptRecorded) return;
+        this.#receipts.set(String(event.aggregateId), {
+          payload: decodeScriptedWorkflowReceiptRecorded(event.payload),
+          version: event.aggregateVersion,
+        });
+        return;
+      }
+      case SCRIPTED_WORKFLOW_RELEASED_TURN_AGGREGATE_TYPE: {
+        if (event.eventName !== SCRIPTED_WORKFLOW_EVENT_NAMES.turnReleased) return;
+        const released = decodeScriptedWorkflowTurnReleased(event.payload);
+        const prior = this.#released.get(released.threadId) ?? [];
+        this.#released.set(released.threadId, [...prior, ...released.released]);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  #applyRun(event: EventEnvelope): void {
+    const decoded = decodeScriptedWorkflowRunEvent({
+      eventName: event.eventName,
+      payload: event.payload,
+      aggregateVersion: event.aggregateVersion,
+      occurredAt: event.occurredAt,
+    });
+    if (decoded === undefined) return;
+    const runId = String(event.aggregateId);
+    let entry = this.#runs.get(runId);
+    if (entry === undefined) {
+      if (decoded.name !== "run-started") return;
+      entry = { events: [], startSequence: event.globalSequence };
+      this.#runs.set(runId, entry);
+    }
+    entry.events.push(decoded);
+    entry.folded = undefined;
+    if (decoded.name === "launch-claimed") {
+      const identity = decoded.payload.identity;
+      if (identity.mode === "work") {
+        this.#identities.set(`work-request:${identity.requestId}`, runId);
+        this.#identities.set(`work-turn:${identity.turnId}`, runId);
+      } else if (identity.mode === "code") {
+        this.#identities.set(`code-operation:${identity.operationId}`, runId);
+      }
+    }
+  }
+
+  #applyDefinition(event: EventEnvelope): void {
+    const definitionId = String(event.aggregateId);
+    const prior = this.#definitions.get(definitionId);
+    if (event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled) {
+      const enabled = decodeScriptedWorkflowDefinitionEnabled(event.payload);
+      this.#definitions.set(definitionId, {
+        definitionId,
+        enabled,
+        epoch: enabled.authorizationEpoch,
+        active: true,
+        version: event.aggregateVersion,
+      });
+    } else if (event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled) {
+      const disabled = decodeScriptedWorkflowDefinitionDisabled(event.payload);
+      this.#definitions.set(definitionId, {
+        definitionId,
+        ...(prior?.enabled === undefined ? {} : { enabled: prior.enabled }),
+        epoch: disabled.authorizationEpoch,
+        active: false,
+        version: event.aggregateVersion,
+      });
+    }
+  }
+
+  run(runId: string): ScriptedWorkflowFoldedRun | undefined {
+    const entry = this.#runs.get(runId);
+    if (entry === undefined) return undefined;
+    entry.folded ??= foldScriptedWorkflowRun(entry.events);
+    return entry.folded;
+  }
+
+  /** Run ids in the order the runs started. */
+  runIds(): ReadonlyArray<string> {
+    return [...this.#runs.entries()]
+      .sort(([, a], [, b]) => a.startSequence - b.startSequence)
+      .map(([runId]) => runId);
+  }
+
+  runEvents(runId: string): ReadonlyArray<ScriptedWorkflowRunEvent> {
+    return this.#runs.get(runId)?.events ?? [];
+  }
+
+  definition(definitionId: string): ScriptedWorkflowDefinitionState | undefined {
+    return this.#definitions.get(definitionId);
+  }
+
+  link(linkId: string): ScriptedWorkflowThreadLinkRecorded | undefined {
+    return this.#links.get(linkId);
+  }
+
+  receipt(receiptId: string): ScriptedWorkflowReceiptState | undefined {
+    return this.#receipts.get(receiptId);
+  }
+
+  ownerOf(key: ScriptedWorkflowTurnIdentityKey): string | undefined {
+    const runId = this.#identities.get(key);
+    return runId !== undefined && this.#runs.has(runId) ? runId : undefined;
+  }
+
+  releasedTurnsOn(threadId: string): ReadonlyArray<ScriptedWorkflowReleasedTurn> {
+    return this.#released.get(threadId) ?? [];
+  }
+
+  /**
+   * Drops records a purge erased from the journal, so reads after the purge
+   * agree with a rebuild from the journal alone.
+   */
+  forget(scope: {
+    readonly runIds?: ReadonlyArray<string>;
+    readonly linkIds?: ReadonlyArray<string>;
+    readonly receiptIds?: ReadonlyArray<string>;
+    readonly releasedThreadIds?: ReadonlyArray<string>;
+  }): void {
+    for (const runId of scope.runIds ?? []) {
+      this.#runs.delete(runId);
+      for (const [key, owner] of this.#identities)
+        if (owner === runId) this.#identities.delete(key);
+    }
+    for (const linkId of scope.linkIds ?? []) this.#links.delete(linkId);
+    for (const receiptId of scope.receiptIds ?? []) this.#receipts.delete(receiptId);
+    for (const threadId of scope.releasedThreadIds ?? []) this.#released.delete(threadId);
+  }
+}

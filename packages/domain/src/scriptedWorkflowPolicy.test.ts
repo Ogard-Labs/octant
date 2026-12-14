@@ -1,0 +1,641 @@
+import { describe, expect, it } from "vitest";
+import type { UtcTimestamp } from "@octant/contracts";
+import {
+  SCRIPTED_WORKFLOW_EVENT_NAMES,
+  SCRIPTED_WORKFLOW_FENCE_CAUSES,
+  SCRIPTED_WORKFLOW_PAUSE_REASONS,
+  SCRIPTED_WORKFLOW_REFUSAL_REASONS,
+  SCRIPTED_WORKFLOW_RUN_EVENT_SHORT_NAMES,
+  decodeScriptedWorkflowRunEvent,
+  type ScriptedWorkflowRunEvent,
+} from "@octant/contracts/scripted-workflows";
+import {
+  SCRIPTED_WORKFLOW_RECEIVER_ANSWERS,
+  SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
+  canonicalizeScriptedWorkflowJson,
+  checkScriptedWorkflowNewCall,
+  classifyScriptedWorkflowClaim,
+  compareScriptedWorkflowLevels,
+  foldScriptedWorkflowRun,
+  isScriptedWorkflowDrainObligation,
+  isScriptedWorkflowRefIssued,
+  judgeScriptedWorkflowIdle,
+  lowerScriptedWorkflowLevel,
+  readScriptedWorkflowDuration,
+  scriptedWorkflowCommandsAdmitted,
+  scriptedWorkflowPauseButtons,
+  scriptedWorkflowPredecessorHolds,
+  scriptedWorkflowRefusalReason,
+  scriptedWorkflowTurnEndOutcome,
+  readScriptedWorkflowThreadRef,
+  settleScriptedWorkflowAgentStep,
+  type ScriptedWorkflowAgentSettlementInput,
+  type ScriptedWorkflowFoldedRun,
+} from "./scriptedWorkflowPolicy";
+
+const RUN_ID = "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6e";
+const PROJECT_ID = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
+const DEFINITION_ID = "2d8b5c74-7f20-4ea0-9f70-3b4c5d6e7f80";
+const REVISION_ID = "3e9c6d85-8031-4fb1-a081-4c5d6e7f8091";
+const DIGEST = `sha256:${"a".repeat(64)}`;
+const T0 = "2026-12-14T10:00:00.000Z" as UtcTimestamp;
+const at = (seconds: number) =>
+  new Date(Date.parse(T0) + seconds * 1_000).toISOString() as UtcTimestamp;
+
+const FULL_NAME_OF = new Map(
+  Object.entries(SCRIPTED_WORKFLOW_RUN_EVENT_SHORT_NAMES).map(([full, short]) => [short, full]),
+);
+
+function history(
+  ...entries: ReadonlyArray<
+    readonly [ScriptedWorkflowRunEvent["name"], Record<string, unknown>, UtcTimestamp?]
+  >
+): ReadonlyArray<ScriptedWorkflowRunEvent> {
+  return entries.map(([name, payload, occurredAt], index) => {
+    const event = decodeScriptedWorkflowRunEvent({
+      eventName: FULL_NAME_OF.get(name) ?? "",
+      payload: { runId: RUN_ID, ...payload },
+      aggregateVersion: index + 1,
+      occurredAt: occurredAt ?? T0,
+    });
+    if (event === undefined) throw new Error(`unknown event ${name}`);
+    return event;
+  });
+}
+
+const started = [
+  "run-started",
+  {
+    projectId: PROJECT_ID,
+    definitionId: DEFINITION_ID,
+    revisionId: REVISION_ID,
+    authorizationEpoch: 1,
+    approvalDigest: DIGEST,
+    workflow: "triage",
+    runLevel: "auto",
+    rootRunId: RUN_ID,
+    ancestors: [],
+    origin: "person",
+    input: {},
+    requestDigest: DIGEST,
+  },
+] as const;
+
+const agentStep = (seq: number, name: string) =>
+  [
+    "step-requested",
+    {
+      seq,
+      attempt: 1,
+      kind: "agent",
+      form: "call",
+      name,
+      argsDigest: DIGEST,
+      request: { brief: "Triage the issue.", corrections: 2, timeoutMs: 7_200_000 },
+      deadline: at(7_200),
+    },
+  ] as const;
+
+const claimFields = { seq: 1, attempt: 1, slot: "first", claim: 1 } as const;
+const workIdentity = {
+  mode: "work",
+  requestId: "4fad7e96-9142-4ac2-b192-5d6e7f8091a2",
+  turnId: "5abe8fa7-a253-4bd3-8203-6e7f8091a2b3",
+} as const;
+
+function fold(events: ReadonlyArray<ScriptedWorkflowRunEvent>): ScriptedWorkflowFoldedRun {
+  const run = foldScriptedWorkflowRun(events);
+  if (run === undefined) throw new Error("no run");
+  return run;
+}
+
+function onlyClaim(run: ScriptedWorkflowFoldedRun) {
+  const claim = run.steps[0]?.attempts[0]?.claims[0];
+  if (claim === undefined) throw new Error("no claim");
+  return claim;
+}
+
+const settlement = (
+  overrides: Partial<ScriptedWorkflowAgentSettlementInput>,
+): ScriptedWorkflowAgentSettlementInput => ({
+  cancelRequested: false,
+  now: at(10),
+  deadline: at(100),
+  hasSchema: false,
+  corrections: 2,
+  correctionsUsed: 0,
+  resumeAtResetByDefault: false,
+  ...overrides,
+});
+
+describe("scripted workflow policy", () => {
+  it("orders levels from ask first to full access", () => {
+    expect(compareScriptedWorkflowLevels("ask-first", "auto-accept-edits")).toBeLessThan(0);
+    expect(compareScriptedWorkflowLevels("auto-accept-edits", "auto")).toBeLessThan(0);
+    expect(compareScriptedWorkflowLevels("auto", "full-access")).toBeLessThan(0);
+    expect(compareScriptedWorkflowLevels("full-access", "full-access")).toBe(0);
+    expect(lowerScriptedWorkflowLevel("full-access", "auto-accept-edits")).toBe(
+      "auto-accept-edits",
+    );
+    expect(lowerScriptedWorkflowLevel("ask-first", "auto")).toBe("ask-first");
+  });
+
+  it("refuses a step name used twice in one run", () => {
+    const run = fold(history(started, ["run-admitted", {}], agentStep(1, "check-1")));
+    const call = (name: string) => ({
+      seq: 2,
+      kind: "step" as const,
+      form: "call" as const,
+      name,
+      argsDigest: DIGEST,
+    });
+
+    expect(checkScriptedWorkflowNewCall(run, call("check-1"), 200)).toEqual({
+      status: "refused",
+      failure: "invalid-arguments",
+      message: 'Step name "check-1" is used twice in this run.',
+    });
+    expect(checkScriptedWorkflowNewCall(run, call("check-2"), 200)).toEqual({ status: "allowed" });
+    expect(checkScriptedWorkflowNewCall(run, call("-bad"), 200).status).toBe("refused");
+    expect(checkScriptedWorkflowNewCall(run, call("check-2"), 1)).toEqual({ status: "limit" });
+  });
+
+  it("parses singular and plural durations up to a hundred years", () => {
+    expect(readScriptedWorkflowDuration("1 second")).toEqual({ status: "read", ms: 1_000 });
+    expect(readScriptedWorkflowDuration("30 seconds")).toEqual({ status: "read", ms: 30_000 });
+    expect(readScriptedWorkflowDuration("1 minute")).toEqual({ status: "read", ms: 60_000 });
+    expect(readScriptedWorkflowDuration("90 minutes")).toEqual({ status: "read", ms: 5_400_000 });
+    expect(readScriptedWorkflowDuration("2.5 hours")).toEqual({ status: "read", ms: 9_000_000 });
+    expect(readScriptedWorkflowDuration("1 day")).toEqual({ status: "read", ms: 86_400_000 });
+    expect(readScriptedWorkflowDuration("36500 days")).toEqual({
+      status: "read",
+      ms: 36_500 * 86_400_000,
+    });
+    expect(readScriptedWorkflowDuration("36501 days")).toEqual({
+      status: "refused",
+      reason: "too-long",
+    });
+    expect(readScriptedWorkflowDuration("0 seconds")).toEqual({
+      status: "refused",
+      reason: "not-positive",
+    });
+    expect(readScriptedWorkflowDuration("2 weeks")).toEqual({
+      status: "refused",
+      reason: "format",
+    });
+    expect(readScriptedWorkflowDuration("minute")).toEqual({ status: "refused", reason: "format" });
+  });
+
+  it("maps each pause reason to its buttons", () => {
+    const expected = {
+      "step-failed": ["retry", "cancel"],
+      "unknown-outcome": ["run-again", "cancel"],
+      "cut-off": ["continue", "retry", "cancel"],
+      "usage-limited": ["continue", "retry", "cancel"],
+      diverged: ["cancel"],
+      "authority-changed": ["continue", "reauthorize", "cancel"],
+      "thread-changed": ["continue", "cancel"],
+      "plan-mode": ["continue", "cancel"],
+      "spend-ceiling": ["continue", "cancel"],
+      limit: ["continue", "cancel"],
+      "harness-paused": ["continue", "cancel"],
+      "turn-refused": ["continue", "retry", "cancel"],
+      "checkout-pending": ["continue", "cancel"],
+      "continuation-superseded": ["retry", "cancel"],
+      "worker-failed": ["continue", "cancel"],
+    } as const;
+    for (const reason of SCRIPTED_WORKFLOW_PAUSE_REASONS) {
+      expect(scriptedWorkflowPauseButtons(reason), reason).toEqual(expected[reason]);
+    }
+    expect(scriptedWorkflowPauseButtons("usage-limited", { validReset: true })).toEqual([
+      "continue",
+      "continue-at-reset",
+      "retry",
+      "cancel",
+    ]);
+    expect(scriptedWorkflowPauseButtons("limit", { limitAtMaximum: true })).toEqual(["cancel"]);
+  });
+
+  it("gives every receiver answer exactly one refusal reason", () => {
+    const sources = [
+      ...SCRIPTED_WORKFLOW_FENCE_CAUSES.map((cause) => ({ from: "fence" as const, cause })),
+      { from: "fence" as const, cause: "spend-ceiling" as const },
+      ...SCRIPTED_WORKFLOW_RECEIVER_ANSWERS.map((answer) => ({
+        from: "receiver" as const,
+        answer,
+      })),
+    ];
+    const reached = new Set<string>();
+    for (const source of sources) {
+      const reason = scriptedWorkflowRefusalReason(source);
+      expect(SCRIPTED_WORKFLOW_REFUSAL_REASONS, JSON.stringify(source)).toContain(reason);
+      expect(SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason], reason).toBeDefined();
+      reached.add(reason);
+    }
+    // Every reason is the answer to something, and has exactly one next action.
+    expect([...reached].sort()).toEqual([...SCRIPTED_WORKFLOW_REFUSAL_REASONS].sort());
+    expect(Object.keys(SCRIPTED_WORKFLOW_REFUSAL_ACTIONS).sort()).toEqual(
+      [...SCRIPTED_WORKFLOW_REFUSAL_REASONS].sort(),
+    );
+    expect(scriptedWorkflowRefusalReason({ from: "fence", cause: "erasing" })).toBe("cancelled");
+    expect(scriptedWorkflowRefusalReason({ from: "receiver", answer: "thread-done" })).toBe(
+      "thread-changed",
+    );
+    expect(scriptedWorkflowRefusalReason({ from: "receiver", answer: "nothing-journaled" })).toBe(
+      "unknown",
+    );
+  });
+
+  it("settles cancel before output, and output before timeout", () => {
+    const output = { occurredAt: at(50) };
+    const completed = { outcome: "completed" as const, endedAt: at(60) };
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ cancelRequested: true, output, lastTurn: completed }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "cancelled" });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ now: at(500), output, lastTurn: completed, hasSchema: true }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "done", from: "output" });
+    expect(settleScriptedWorkflowAgentStep(settlement({ now: at(500) }))).toEqual({
+      decision: "settle",
+      outcome: "timed-out",
+    });
+  });
+
+  it("a record at or before the deadline wins, also when settlement runs after the deadline", () => {
+    const late = at(10_000);
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ now: late, output: { occurredAt: at(100) }, hasSchema: true }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "done", from: "output" });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ now: late, lastTurn: { outcome: "completed", endedAt: at(100) } }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "done", from: "reply" });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ now: late, lastTurn: { outcome: "failed", endedAt: at(99) } }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "failed", failure: "failed" });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ now: late, lastTurn: { outcome: "completed", endedAt: at(100.001) } }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "timed-out" });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({
+          now: late,
+          output: { occurredAt: at(101) },
+          lastTurn: { outcome: "completed", endedAt: at(99) },
+        }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "done", from: "reply" });
+  });
+
+  it("a correction called for after the deadline settles timed out", () => {
+    const lastTurn = { outcome: "completed" as const, endedAt: at(90) };
+    expect(
+      settleScriptedWorkflowAgentStep(settlement({ hasSchema: true, lastTurn, now: at(95) })),
+    ).toEqual({
+      decision: "claim-correction",
+      slot: "correction-1",
+    });
+    expect(
+      settleScriptedWorkflowAgentStep(settlement({ hasSchema: true, lastTurn, now: at(101) })),
+    ).toEqual({
+      decision: "settle",
+      outcome: "timed-out",
+    });
+    expect(
+      settleScriptedWorkflowAgentStep(
+        settlement({ hasSchema: true, lastTurn, correctionsUsed: 2, now: at(101) }),
+      ),
+    ).toEqual({ decision: "settle", outcome: "failed", failure: "no-output" });
+  });
+
+  it("an idle report with a host call open parks, and with none, or with only a stuck callback, fails as stalled", () => {
+    expect(
+      judgeScriptedWorkflowIdle({ answered: 4, latestHostAnswer: 4, openHostCallSeq: 3 }),
+    ).toEqual({
+      status: "park",
+    });
+    expect(
+      judgeScriptedWorkflowIdle({ answered: 4, latestHostAnswer: 4, pendingCallbackSeq: 2 }),
+    ).toEqual({
+      status: "stalled",
+      seq: 2,
+    });
+    expect(judgeScriptedWorkflowIdle({ answered: 4, latestHostAnswer: 4 })).toEqual({
+      status: "stalled",
+    });
+  });
+
+  it("the predecessor rule accepts the continuation's own turn and refuses any other turn after the stopped one", () => {
+    const base = { continuationTurnId: "B", threadDone: false, sameProviderAndAccount: true };
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "before-acceptance",
+        turnsAfterStopped: [],
+      }),
+    ).toBe(true);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "before-acceptance",
+        turnsAfterStopped: ["X"],
+      }),
+    ).toBe(false);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "after-acceptance",
+        turnsAfterStopped: ["B"],
+      }),
+    ).toBe(true);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "after-acceptance",
+        turnsAfterStopped: ["X", "B"],
+      }),
+    ).toBe(false);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "after-acceptance",
+        turnsAfterStopped: ["B", "X"],
+      }),
+    ).toBe(false);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "before-acceptance",
+        turnsAfterStopped: [],
+        threadDone: true,
+      }),
+    ).toBe(false);
+    expect(
+      scriptedWorkflowPredecessorHolds({
+        ...base,
+        phase: "after-acceptance",
+        turnsAfterStopped: ["B"],
+        sameProviderAndAccount: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("a refusal in preparation after acceptance reads refused once, with or without Work's terminal record, and never uncertain", () => {
+    const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }] as const;
+    const accepted = [
+      "launch-accepted",
+      { ...claimFields, receipt: { mode: "work", turnId: workIdentity.turnId }, acceptedAt: at(1) },
+    ] as const;
+    const withdrawn = [
+      "launch-refused",
+      { ...claimFields, cause: "authority", phase: "preparation", by: "fence" },
+    ] as const;
+    const prefix = [started, ["run-admitted", {}], agentStep(1, "triage"), claimed] as const;
+
+    for (const order of [[accepted, withdrawn], [withdrawn, accepted], [withdrawn]] as const) {
+      const run = fold(history(...prefix, ...order));
+      const evidence = classifyScriptedWorkflowClaim(onlyClaim(run));
+      expect(evidence.kind).toBe("accepted");
+      if (evidence.kind !== "accepted") continue;
+      expect(evidence.withdrawnBecause).toBe("authority");
+      expect(isScriptedWorkflowDrainObligation(onlyClaim(run))).toBe(true);
+      for (const end of [
+        { kind: "withdrawn", endedAt: at(2) },
+        { kind: "restart-interrupted", endedAt: at(2) },
+        { kind: "completed", endedAt: at(2) },
+      ] as const) {
+        expect(scriptedWorkflowTurnEndOutcome(onlyClaim(run), end)).toEqual({
+          outcome: "refused",
+          refusedBecause: "authority",
+          endedAt: at(2),
+        });
+      }
+    }
+
+    const ended = fold(
+      history(...prefix, accepted, withdrawn, [
+        "turn-ended",
+        { ...claimFields, outcome: "refused", refusedBecause: "authority", endedAt: at(2) },
+      ]),
+    );
+    expect(isScriptedWorkflowDrainObligation(onlyClaim(ended))).toBe(false);
+    expect(ended.agentTurnsReserved).toBe(0);
+  });
+
+  it("an idle older than the host's latest answer is ignored", () => {
+    expect(judgeScriptedWorkflowIdle({ answered: 3, latestHostAnswer: 4 })).toEqual({
+      status: "ignored",
+    });
+    expect(
+      judgeScriptedWorkflowIdle({ answered: 3, latestHostAnswer: 4, openHostCallSeq: 2 }),
+    ).toEqual({
+      status: "ignored",
+    });
+  });
+
+  it("canonicalizes arguments with sorted keys and refuses anything but JSON data", () => {
+    expect(
+      canonicalizeScriptedWorkflowJson({
+        b: [1, "x", null],
+        a: { d: true, c: -0 },
+        skip: undefined,
+      }),
+    ).toEqual({
+      status: "canonical",
+      text: '{"a":{"c":0,"d":true},"b":[1,"x",null]}',
+    });
+    expect(canonicalizeScriptedWorkflowJson({ a: () => 1 })).toMatchObject({
+      status: "refused",
+      path: "$.a",
+    });
+    expect(canonicalizeScriptedWorkflowJson([1, Number.NaN])).toMatchObject({
+      status: "refused",
+      path: "$[1]",
+    });
+    expect(canonicalizeScriptedWorkflowJson({ at: new Date(0) })).toMatchObject({
+      status: "refused",
+      path: "$.at",
+    });
+    const cycle: Record<string, unknown> = {};
+    cycle["self"] = cycle;
+    expect(canonicalizeScriptedWorkflowJson(cycle)).toMatchObject({
+      status: "refused",
+      reason: "a cycle",
+    });
+    // The event names this module folds are the ones the contracts register.
+    expect(FULL_NAME_OF.get("step-requested")).toBe(SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested);
+  });
+
+  describe("damaged histories", () => {
+    const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }] as const;
+    const accepted = [
+      "launch-accepted",
+      { ...claimFields, receipt: { mode: "work", turnId: workIdentity.turnId }, acceptedAt: at(1) },
+    ] as const;
+    const prefix = [started, ["run-admitted", {}], agentStep(1, "triage")] as const;
+
+    it("a claim number used twice marks the first claim and reserves one turn", () => {
+      const run = fold(
+        history(
+          ...prefix,
+          claimed,
+          [
+            "launch-claimed",
+            {
+              ...claimFields,
+              identity: { ...workIdentity, turnId: "6bcf9ab8-b364-4ce4-9314-7f8091a2b3c4" },
+            },
+          ],
+          accepted,
+        ),
+      );
+      const attempt = run.steps[0]?.attempts[0];
+      expect(attempt?.claims).toHaveLength(1);
+      const claim = onlyClaim(run);
+      expect(claim.conflict).toBeDefined();
+      expect(claim.identity).toEqual(workIdentity);
+      expect(claim.accepted).toBeDefined();
+      expect(classifyScriptedWorkflowClaim(claim).kind).toBe("uncertain");
+      expect(run.agentTurnsReserved).toBe(1);
+    });
+
+    it("an event naming a step, attempt or claim that does not exist marks the run as damaged without throwing", () => {
+      const missing = { seq: 9, attempt: 1, slot: "first", claim: 1 } as const;
+      const events = {
+        "a claim for an attempt that does not exist": [
+          "launch-claimed",
+          { ...claimFields, attempt: 2, identity: workIdentity },
+        ],
+        "an event for a claim that does not exist": [
+          "launch-accepted",
+          { ...claimFields, claim: 7, receipt: accepted[1].receipt, acceptedAt: at(1) },
+        ],
+        "a settlement of no attempt": ["step-settled", { seq: 9, attempt: 1, outcome: "done" }],
+        "an attempt authorized for no step": [
+          "attempt-authorized",
+          { pausedAt: 4, commandId: "retry-1", seq: 9, attempt: 2, kind: "retry" },
+        ],
+        "a claim of a step that does not exist": [
+          "launch-claimed",
+          { ...missing, identity: workIdentity },
+        ],
+      } as const;
+      for (const [why, event] of Object.entries(events)) {
+        const run = fold(history(...prefix, event));
+        expect(run.conflict, why).toBeDefined();
+        expect(run.steps).toHaveLength(1);
+      }
+    });
+
+    it("a step out of order or a second settlement marks the run as damaged, and a damaged run admits only Cancel", () => {
+      const paused = ["paused", { reason: "step-failed", message: "The step failed." }] as const;
+      const settled = ["step-settled", { seq: 1, attempt: 1, outcome: "failed" }] as const;
+      const healthy = fold(history(...prefix, settled, paused));
+      expect(healthy.conflict).toBeUndefined();
+      expect(scriptedWorkflowCommandsAdmitted(healthy, "none")).toEqual(["retry", "cancel"]);
+
+      const damaged = {
+        "a step requested out of order": [agentStep(3, "later")],
+        "a step requested again at attempt 2": [
+          ["step-requested", { ...agentStep(2, "again")[1], attempt: 2 }],
+        ],
+        "an attempt authorized out of order": [
+          settled,
+          [
+            "attempt-authorized",
+            { pausedAt: 4, commandId: "r", seq: 1, attempt: 3, kind: "retry" },
+          ],
+        ],
+        "a second settlement": [settled, settled],
+      } as const;
+      for (const [why, events] of Object.entries(damaged)) {
+        const run = fold(history(...prefix, ...events, paused));
+        expect(run.conflict, why).toBeDefined();
+        expect(scriptedWorkflowCommandsAdmitted(run, "none"), why).toEqual(["cancel"]);
+        expect(scriptedWorkflowCommandsAdmitted(run, "revoked"), why).toEqual(["cancel"]);
+      }
+    });
+  });
+
+  it("an uncertain record after an unsent one, or a refused turn end after output, keeps the claim's turn", () => {
+    const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }] as const;
+    const prefix = [started, ["run-admitted", {}], agentStep(1, "triage"), claimed] as const;
+    const unsent = [
+      "launch-unsent",
+      { ...claimFields, proof: "answer", reason: "capacity" },
+    ] as const;
+
+    expect(fold(history(...prefix, unsent)).agentTurnsReserved).toBe(0);
+    const uncertainAfterUnsent = fold(
+      history(...prefix, unsent, ["launch-uncertain", { ...claimFields, message: "No answer." }]),
+    );
+    expect(onlyClaim(uncertainAfterUnsent).conflict).toBeDefined();
+    expect(uncertainAfterUnsent.agentTurnsReserved).toBe(1);
+
+    const refusedAfterOutput = fold(
+      history(
+        ...prefix,
+        [
+          "launch-accepted",
+          {
+            ...claimFields,
+            receipt: { mode: "work", turnId: workIdentity.turnId },
+            acceptedAt: at(1),
+          },
+        ],
+        ["output-accepted", { ...claimFields, value: { ok: true }, outsideContent: false }],
+        ["turn-ended", { ...claimFields, outcome: "refused", endedAt: at(2) }],
+      ),
+    );
+    expect(onlyClaim(refusedAfterOutput).conflict).toBeDefined();
+    expect(refusedAfterOutput.agentTurnsReserved).toBe(1);
+  });
+
+  it("a cancelling run admits only Cancel, also while Revoked", () => {
+    const paused = [
+      "paused",
+      { reason: "authority-changed", message: "Authority changed." },
+    ] as const;
+    const run = fold(
+      history(started, ["run-admitted", {}], paused, ["cancel-requested", { cause: "person" }]),
+    );
+    for (const overlay of ["none", "revoked", "suspended"] as const) {
+      expect(scriptedWorkflowCommandsAdmitted(run, overlay), overlay).toEqual(["cancel"]);
+    }
+  });
+
+  it("a thread ref in any form but the one the host issues is never issued", () => {
+    const run = fold(
+      history(started, ["run-admitted", {}], agentStep(1, "triage"), [
+        "step-settled",
+        { seq: 1, attempt: 1, outcome: "done", reply: "Done." },
+      ]),
+    );
+    expect(isScriptedWorkflowRefIssued(run, { octantWorkflowThread: `${RUN_ID}:1:1` })).toBe(true);
+    for (const token of [
+      `${RUN_ID}:01:1`,
+      `${RUN_ID}:1:01`,
+      `${RUN_ID}:1:1.0`,
+      `${RUN_ID}:1:1:x`,
+      `${RUN_ID}:+1:1`,
+      ` ${RUN_ID}:1:1`,
+      `${RUN_ID}:1:1\n`,
+      `${RUN_ID.toUpperCase()}:1:1`,
+    ]) {
+      const ref = { octantWorkflowThread: token };
+      expect(readScriptedWorkflowThreadRef(ref), token).toEqual({ runId: "", seq: 0, attempt: 0 });
+      expect(isScriptedWorkflowRefIssued(run, ref), token).toBe(false);
+    }
+  });
+});

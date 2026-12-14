@@ -323,6 +323,7 @@ describe("Code persistence restart", () => {
       { projection_name: "remote-server-grant", reason: "unsupported-event-version" },
       { projection_name: "replica-artifacts", reason: "unsupported-event-version" },
       { projection_name: "replica-membership", reason: "unsupported-event-version" },
+      { projection_name: "scripted-workflows", reason: "unsupported-event-version" },
       { projection_name: "shell", reason: "unsupported-event-version" },
       { projection_name: "spend-ceilings", reason: "unsupported-event-version" },
       { projection_name: "theme", reason: "unsupported-event-version" },
