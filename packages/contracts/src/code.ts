@@ -1508,6 +1508,8 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("set-code-thread-usage-limit-handoff"),
     ...CodeThreadCommandFields,
     providerInstanceId: Schema.optional(ProviderInstanceId),
+    /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+    continuesTurn: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-provider"),

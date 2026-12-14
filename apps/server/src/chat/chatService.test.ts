@@ -342,6 +342,7 @@ function openFixture(options?: {
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
   readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
+  readonly onUsageLimitHandedOff?: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -830,6 +831,9 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.onUsageLimitHandedOff === undefined
+      ? {}
+      : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
     ...(options?.nativeHarness === undefined ? {} : { nativeHarness: options.nativeHarness }),
     ...(options?.describeImages === undefined ? {} : { describeImages: options.describeImages }),
     ...(options?.verifyModelToolsOnFirstUse === undefined
@@ -15169,6 +15173,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       fixture: ReturnType<typeof openFixture>,
       threadId: ChatThreadId,
       providerInstanceId: string | undefined,
+      continuesTurn?: boolean,
     ) =>
       fixture.service.execute(
         {
@@ -15176,6 +15181,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+          ...(continuesTurn === undefined ? {} : { continuesTurn }),
         },
         { actor: person },
       );
@@ -15214,6 +15220,66 @@ describe("handing a Chat conversation to a new provider session", () => {
         providerInstanceId: otherNative,
         handoff: { reason: "provider-switch", previousProviderInstanceId: native },
       });
+    });
+
+    it("a retry the handoff continuation sends runs on the thread's new account with the disclosed handoff from the limited account", async () => {
+      const handedOff: Array<{ stopId: string; turnId: string; to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) =>
+          handedOff.push({
+            stopId: input.stopId,
+            turnId: String(input.turnId),
+            to: String(input.toProviderInstanceId),
+          }),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+      expect(handedOff).toEqual([
+        { stopId: String(limited?.id), turnId: String(limited?.turnId), to: otherNative },
+      ]);
+
+      let accepted = 0;
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true, onTurnAccepted: () => accepted++ },
+      );
+      expect(accepted).toBe(1);
+      // The stopped attempt keeps the limited account; the retry runs on the new one.
+      expect(limited).toMatchObject({ providerInstanceId: native });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        // This fixture has no session carrier, so the conversation is handed over as text.
+        handoff: { reason: "provider-switch", previousProviderInstanceId: native },
+      });
+    });
+
+    it("asks nothing of the host after a handoff the person did not ask to continue", async () => {
+      const handedOff: Array<unknown> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) => handedOff.push(input),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative);
+
+      await sendFollowUp(fixture, threadId);
+
+      expect(fixture.service.read(threadId).thread.usageLimitHandoff?.last?.kind).toBe(
+        "handed-off",
+      );
+      expect(handedOff).toEqual([]);
     });
 
     it("waits on the usage limit without moving when the person has not opted in", async () => {

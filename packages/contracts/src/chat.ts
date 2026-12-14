@@ -779,6 +779,8 @@ export const SetChatThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-chat-thread-usage-limit-handoff"),
   ...ChatThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 
 /**

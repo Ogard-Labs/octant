@@ -438,6 +438,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "workTurnProjection"
     | "resolveThreadStrict"
     | "threadWakeups"
+    | "usageLimitHandoffContinuation"
   > & {
     /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
@@ -555,6 +556,7 @@ export function wireWork(deps: WorkDependencies) {
     windowAuthorityStore,
     windowHoldsProject,
     threadWakeups,
+    usageLimitHandoffContinuation,
     workArtifactProjection,
     workCoordinatorProjection,
     workAttachments,
@@ -1480,7 +1482,17 @@ export function wireWork(deps: WorkDependencies) {
           },
         );
       },
-      onUsageLimitStop: (threadId) => workThreadService.handOffAfterUsageLimit(threadId),
+      onUsageLimitStop: async (threadId) => {
+        const handedOff = await workThreadService.handOffAfterUsageLimit(threadId);
+        if (handedOff === undefined) return;
+        usageLimitHandoffContinuation.continueAfter?.({
+          mode: "work",
+          threadId: String(threadId),
+          stopId: handedOff.stopId,
+          turnId: handedOff.stopId,
+          toProviderInstanceId: String(handedOff.toProviderInstanceId),
+        });
+      },
       // The turn that carries an approved plan out starts as a wake-up's
       // does: the host's own turn, through the ordinary admission, at the
       // level the thread returned to. Its outcome is not read, on purpose:

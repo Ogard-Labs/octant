@@ -201,6 +201,51 @@ const scheduledFor = (
   String(state.record.providerInstanceId) === String(record.providerInstanceId) &&
   state.record.resetsAt === record.resetsAt;
 
+/** What sending a stopped turn again came to: admitted, refused, or held back until later. */
+export type StoppedTurnResend =
+  | { readonly kind: "dispatched" }
+  | { readonly kind: "refused"; readonly detail: string }
+  | { readonly kind: "deferred"; readonly detail: string };
+
+/**
+ * Sends a Chat attempt that stopped on a usage limit again as a retry. A limit
+ * retry must actually send: `resume-chat-turn` only reattaches the provider
+ * session and persists another waiting attempt, while `retry-chat-turn` is
+ * the admission path that runs a new attempt.
+ */
+export async function resendChatStoppedAttempt(
+  deps: UsageResumePortDependencies,
+  stop: {
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly attemptId: string | undefined;
+  },
+  context: ChatServiceExecutionContext,
+): Promise<StoppedTurnResend> {
+  const threadId = decodeChatThreadId(stop.threadId);
+  if (stop.attemptId === undefined) {
+    return refused("The recorded stop names no attempt.");
+  }
+  try {
+    await deps.chat.execute(
+      {
+        kind: "retry-chat-turn",
+        threadId,
+        expectedVersion: decodeAggregateVersion(
+          readAggregateVersion(deps.connection, "chat-thread", String(threadId)),
+        ),
+        turnId: decodeChatTurnId(stop.turnId),
+        attemptId: decodeChatAttemptId(stop.attemptId),
+      },
+      context,
+    );
+    return { kind: "dispatched" };
+  } catch (error) {
+    if (deps.chat.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
+    return refused(refusalDetail(error));
+  }
+}
+
 function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
@@ -237,34 +282,12 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       }
       return { kind: "ready" };
     },
-    dispatch: async (record) => {
-      const threadId = decodeChatThreadId(record.threadId);
-      const attemptId = record.attemptId;
-      if (attemptId === undefined) {
-        return refused("The recorded stop names no attempt.");
-      }
-      try {
-        // A limit retry must actually send: `resume-chat-turn` only reattaches
-        // the provider session and persists another waiting attempt, while
-        // `retry-chat-turn` is the admission path that runs a new attempt.
-        await deps.chat.execute(
-          {
-            kind: "retry-chat-turn",
-            threadId,
-            expectedVersion: decodeAggregateVersion(
-              readAggregateVersion(deps.connection, "chat-thread", String(threadId)),
-            ),
-            turnId: decodeChatTurnId(record.turnId),
-            attemptId: decodeChatAttemptId(attemptId),
-          },
-          { limitRecovery: true },
-        );
-        return { kind: "dispatched" };
-      } catch (error) {
-        if (deps.chat.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
-        return refused(refusalDetail(error));
-      }
-    },
+    dispatch: async (record) =>
+      resendChatStoppedAttempt(
+        deps,
+        { threadId: record.threadId, turnId: record.turnId, attemptId: record.attemptId },
+        { limitRecovery: true },
+      ),
     settleUpdate: (record, outcome, detail, nextVersion) => {
       const thread = deps.chat.readThread(decodeChatThreadId(record.threadId));
       if (thread === undefined) return undefined;
@@ -319,6 +342,72 @@ function heldWorkTurnLevel(
   return access._tag === "Some" ? access.value : "ask-first";
 }
 
+/**
+ * Sends the Work thread's stopped turn again, as the host and never through a
+ * window: it needs none open and borrows no window's identity or Project
+ * binding. The turn path still rechecks the thread's Project access and
+ * posture. The prompt goes out on the thread's own account as it stands.
+ */
+export async function resendWorkStoppedTurn(
+  deps: UsageResumePortDependencies,
+  stop: { readonly threadId: string; readonly turnId: string },
+): Promise<StoppedTurnResend> {
+  // The resume runs as the host, never through a window: it needs none
+  // open and borrows no window's identity or Project binding. The turn
+  // path still rechecks the thread's Project access and posture.
+  const scopeId = ROUTINE_HOST_SCOPE_ID;
+  // The Work turn path does not read the mode switch, and a window used
+  // to stand in for it (no window opens on a disabled mode). The host
+  // has no such stand-in, so it asks the switch itself.
+  if (!deps.work.isEnabled()) {
+    return refused("Work is turned off on this host.");
+  }
+  const thread = deps.work.readThread(decodeWorkThreadId(stop.threadId));
+  const turn = deps.work.listTurns(decodeWorkThreadId(stop.threadId)).at(-1);
+  if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
+    return refused("The thread's recorded stop is unavailable.");
+  }
+  const held = heldWorkTurnLevel(deps, String(turn.requestId));
+  try {
+    const result = await deps.work.startFirstTurn(
+      scopeId,
+      {
+        kind: "start-work-thread-turn",
+        requestId: decodeWorkTurnRequestId(deps.uuid()),
+        threadId: thread.id,
+        turnId: decodeWorkTurnId(deps.uuid()),
+        prompt: turn.prompt,
+        ...(turn.extensionSelections === undefined
+          ? {}
+          : { extensionSelections: turn.extensionSelections }),
+        authority: {
+          hostId: LOCAL_HOST_ID,
+          projectId: thread.projectId,
+          bindingRevisionId: thread.bindingRevisionId,
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      },
+      // A held turn's continuation is held under its level, which the
+      // turn path clamps to the thread's level as it stands now.
+      held === undefined ? { limitRecovery: true } : { limitRecovery: true, accessCeiling: held },
+    );
+    return result.kind === "accepted"
+      ? { kind: "dispatched" }
+      : refused("message" in result ? result.message : "The continuation was not admitted.");
+  } catch (error) {
+    if (deps.work.compacting?.(thread.id) === true) return COMPACTION_DEFERRAL;
+    // Marked Done after inspection passed: defer, so the next inspection
+    // ends the opt-in as invalidated with its note rather than as failed.
+    if (deps.work.readThread(thread.id)?.completionConfirmed === true) {
+      return { kind: "deferred", detail: "The Work thread was marked Done." };
+    }
+    return refused(refusalDetail(error));
+  }
+}
+
 function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   const stoppedTurn = (record: UsageResumeRecord) =>
     deps.work.listTurns(decodeWorkThreadId(record.threadId)).at(-1);
@@ -359,64 +448,8 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       }
       return { kind: "ready" };
     },
-    dispatch: async (record) => {
-      // The resume runs as the host, never through a window: it needs none
-      // open and borrows no window's identity or Project binding. The turn
-      // path still rechecks the thread's Project access and posture.
-      const scopeId = ROUTINE_HOST_SCOPE_ID;
-      // The Work turn path does not read the mode switch, and a window used
-      // to stand in for it (no window opens on a disabled mode). The host
-      // has no such stand-in, so it asks the switch itself.
-      if (!deps.work.isEnabled()) {
-        return refused("Work is turned off on this host.");
-      }
-      const thread = deps.work.readThread(decodeWorkThreadId(record.threadId));
-      const turn = stoppedTurn(record);
-      if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
-        return refused("The thread's recorded stop is unavailable.");
-      }
-      const held = heldWorkTurnLevel(deps, String(turn.requestId));
-      try {
-        const result = await deps.work.startFirstTurn(
-          scopeId,
-          {
-            kind: "start-work-thread-turn",
-            requestId: decodeWorkTurnRequestId(deps.uuid()),
-            threadId: thread.id,
-            turnId: decodeWorkTurnId(deps.uuid()),
-            prompt: turn.prompt,
-            ...(turn.extensionSelections === undefined
-              ? {}
-              : { extensionSelections: turn.extensionSelections }),
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: ".",
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
-            },
-          },
-          // A held turn's continuation is held under its level, which the
-          // turn path clamps to the thread's level as it stands now.
-          held === undefined
-            ? { limitRecovery: true }
-            : { limitRecovery: true, accessCeiling: held },
-        );
-        return result.kind === "accepted"
-          ? { kind: "dispatched" }
-          : refused("message" in result ? result.message : "The continuation was not admitted.");
-      } catch (error) {
-        if (deps.work.compacting?.(thread.id) === true) return COMPACTION_DEFERRAL;
-        // Marked Done after inspection passed: defer, so the next inspection
-        // ends the opt-in as invalidated with its note rather than as failed.
-        if (deps.work.readThread(thread.id)?.completionConfirmed === true) {
-          return { kind: "deferred", detail: "The Work thread was marked Done." };
-        }
-        return refused(refusalDetail(error));
-      }
-    },
+    dispatch: async (record) =>
+      resendWorkStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
       const thread = deps.work.readThread(decodeWorkThreadId(record.threadId));
       if (thread === undefined) return undefined;
@@ -538,6 +571,76 @@ const codeStoppedTurnState = (
   return latest;
 };
 
+/**
+ * Sends the Code thread's stopped prompt again as a new provider turn, as the
+ * host, keeping the level and Auto the stopped turn was held to.
+ */
+export async function resendCodeStoppedTurn(
+  deps: UsageResumePortDependencies,
+  stop: { readonly threadId: string; readonly turnId: string },
+): Promise<StoppedTurnResend> {
+  const scopeId = ROUTINE_HOST_SCOPE_ID;
+  const threadId = decodeCodeThreadId(stop.threadId);
+  const thread = deps.code.readThread(threadId);
+  const stopped = codeStoppedTurnState(deps, stop.turnId);
+  const evidence = stopped?.evidence;
+  if (
+    thread === undefined ||
+    evidence === undefined ||
+    deps.code.readOperationContents === undefined ||
+    deps.code.stageEvidence === undefined ||
+    deps.code.executeOperation === undefined
+  ) {
+    return refused("The recorded stop's preserved prompt is unavailable.");
+  }
+  // Checked before the prompt is staged: a turn the compaction would
+  // refuse must not leave staged evidence behind it.
+  if (deps.code.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
+  try {
+    const batch = await deps.code.readOperationContents(scopeId, {
+      threadId,
+      items: [{ operationId: decodeCodeOperationId(stop.turnId), contentId: evidence.contentId }],
+    });
+    const text = batch.items.at(0)?.text;
+    if (text === undefined || text.trim().length === 0) {
+      return refused("The recorded stop's preserved prompt is unavailable.");
+    }
+    const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
+    const held = heldCodeTurn(deps, stop.turnId);
+    const result = await deps.code.executeOperation(
+      scopeId,
+      {
+        kind: "start-provider-turn",
+        operationId: decodeCodeOperationId(deps.uuid()),
+        threadId: thread.id,
+        checkoutId: thread.checkoutId,
+        sessionId: decodeProviderSessionId(deps.uuid()),
+        prompt,
+        ...(held === undefined ? {} : { executionPolicy: held.executionPolicy }),
+      },
+      held === undefined
+        ? { limitRecovery: true }
+        : { limitRecovery: true, continuesHeldTurn: { autoApprove: held.autoApprove } },
+    );
+    return result.kind === "provider-turn-state" &&
+      (result.state === "running" || result.state === "waiting" || result.state === "completed")
+      ? { kind: "dispatched" }
+      : refused(
+          result.kind === "provider-turn-state" && result.failure !== undefined
+            ? result.failure.message
+            : "The continuation was not admitted.",
+        );
+  } catch (error) {
+    // A compaction that began while the prompt was being staged refuses the
+    // turn as `waiting`; the continuation waits it out. The refusal says so
+    // itself: by now the compaction may already have ended.
+    if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+      return { kind: "deferred", detail: error.failure.message };
+    }
+    return refused(refusalDetail(error));
+  }
+}
+
 function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
@@ -575,70 +678,8 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       }
       return { kind: "ready" };
     },
-    dispatch: async (record) => {
-      const scopeId = ROUTINE_HOST_SCOPE_ID;
-      const threadId = decodeCodeThreadId(record.threadId);
-      const thread = deps.code.readThread(threadId);
-      const stopped = codeStoppedTurnState(deps, record.turnId);
-      const evidence = stopped?.evidence;
-      if (
-        thread === undefined ||
-        evidence === undefined ||
-        deps.code.readOperationContents === undefined ||
-        deps.code.stageEvidence === undefined ||
-        deps.code.executeOperation === undefined
-      ) {
-        return refused("The recorded stop's preserved prompt is unavailable.");
-      }
-      // Checked before the prompt is staged: a turn the compaction would
-      // refuse must not leave staged evidence behind it.
-      if (deps.code.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
-      try {
-        const batch = await deps.code.readOperationContents(scopeId, {
-          threadId,
-          items: [
-            { operationId: decodeCodeOperationId(record.turnId), contentId: evidence.contentId },
-          ],
-        });
-        const text = batch.items.at(0)?.text;
-        if (text === undefined || text.trim().length === 0) {
-          return refused("The recorded stop's preserved prompt is unavailable.");
-        }
-        const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
-        const held = heldCodeTurn(deps, record.turnId);
-        const result = await deps.code.executeOperation(
-          scopeId,
-          {
-            kind: "start-provider-turn",
-            operationId: decodeCodeOperationId(deps.uuid()),
-            threadId: thread.id,
-            checkoutId: thread.checkoutId,
-            sessionId: decodeProviderSessionId(deps.uuid()),
-            prompt,
-            ...(held === undefined ? {} : { executionPolicy: held.executionPolicy }),
-          },
-          held === undefined
-            ? { limitRecovery: true }
-            : { limitRecovery: true, continuesHeldTurn: { autoApprove: held.autoApprove } },
-        );
-        return result.kind === "provider-turn-state" &&
-          (result.state === "running" || result.state === "waiting" || result.state === "completed")
-          ? { kind: "dispatched" }
-          : refused(
-              result.kind === "provider-turn-state" && result.failure !== undefined
-                ? result.failure.message
-                : "The continuation was not admitted.",
-            );
-      } catch (error) {
-        // A compaction that began while the prompt was being staged refuses the
-        // turn as `waiting`; the continuation waits it out. The refusal says so
-        // itself: by now the compaction may already have ended.
-        if (error instanceof CodeServiceError && error.failure.category === "waiting") {
-          return { kind: "deferred", detail: error.failure.message };
-        }
-        return refused(refusalDetail(error));
-      }
-    },
+    dispatch: async (record) =>
+      resendCodeStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
       const thread = deps.code.readThread(decodeCodeThreadId(record.threadId));
       if (thread === undefined) return undefined;

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { decodeEventActor } from "@octant/contracts/events";
+import { decodeEventActor, type UtcTimestamp } from "@octant/contracts/events";
 import { decodeProviderInstanceId } from "@octant/contracts/providers";
+import type { ThreadUsageLimitHandoff } from "@octant/contracts/usage-limit-handoff";
 import {
   accountMoveMayCopySession,
   decideProviderAccountMove,
   decideUsageLimitHandoff,
   decideUsageLimitHandoffSetting,
   stopLeftToUsageLimitHandoff,
+  withUsageLimitContinuation,
+  withUsageLimitHandoff,
 } from "./providerAccountMovePolicy";
 
 const work = {
@@ -205,6 +208,82 @@ describe("handing a thread off when its account hits its usage limit", () => {
         to: "off",
       }),
     ).toMatchObject({ kind: "refused", reason: "unattended" });
+  });
+});
+
+describe("continuing a thread on the account it was handed to", () => {
+  const stamp = "2026-12-13T10:00:00.000Z" as UtcTimestamp;
+  const outcome = {
+    kind: "handed-off" as const,
+    stopId: "turn-1",
+    fromProviderInstanceId: work.id,
+    toProviderInstanceId: personal.id,
+    at: stamp,
+  };
+
+  it("keeps continue-there when the person re-picks the same account and clears it when they pick another", () => {
+    const thread: { readonly usageLimitHandoff?: ThreadUsageLimitHandoff } = {
+      usageLimitHandoff: { providerInstanceId: personal.id, continuesTurn: true },
+    };
+    expect(withUsageLimitHandoff(thread, personal.id).usageLimitHandoff?.continuesTurn).toBe(true);
+    expect(
+      withUsageLimitHandoff(thread, personal.id, false).usageLimitHandoff?.continuesTurn,
+    ).toBeUndefined();
+    expect(withUsageLimitHandoff(thread, work.id).usageLimitHandoff?.continuesTurn).toBeUndefined();
+    expect(
+      withUsageLimitHandoff({ usageLimitHandoff: undefined }, personal.id, true).usageLimitHandoff,
+    ).toEqual({ providerInstanceId: personal.id, continuesTurn: true });
+  });
+
+  it("refuses continue-there toward an account whose sign-in refuses unattended runs", () => {
+    const input = { actor: person, modelPoolOn: false, from: work, to: personal } as const;
+    expect(
+      decideUsageLimitHandoffSetting({
+        ...input,
+        continuesTurn: true,
+        targetRefusesUnattendedRuns: "This sign-in does not cover unattended runs.",
+      }),
+    ).toEqual({
+      kind: "refused",
+      reason: "refuses-unattended",
+      message: "This sign-in does not cover unattended runs.",
+    });
+    expect(
+      decideUsageLimitHandoffSetting({
+        ...input,
+        targetRefusesUnattendedRuns: "This sign-in does not cover unattended runs.",
+      }),
+    ).toEqual({ kind: "moves" });
+    expect(
+      decideUsageLimitHandoffSetting({
+        ...input,
+        actor: undefined,
+        continuesTurn: true,
+      }),
+    ).toMatchObject({ kind: "refused", reason: "unattended" });
+  });
+
+  it("records a continuation only on the stop the handoff last acted on", () => {
+    const continuation = { kind: "continued" as const, at: stamp };
+    const thread: { readonly usageLimitHandoff?: ThreadUsageLimitHandoff } = {
+      usageLimitHandoff: {
+        providerInstanceId: personal.id,
+        continuesTurn: true,
+        last: outcome,
+      },
+    };
+    expect(
+      withUsageLimitContinuation(thread, "turn-1", continuation).usageLimitHandoff?.last
+        ?.continuation,
+    ).toEqual(continuation);
+    expect(withUsageLimitContinuation(thread, "turn-2", continuation)).toBe(thread);
+    const stopped: { readonly usageLimitHandoff?: ThreadUsageLimitHandoff } = {
+      usageLimitHandoff: {
+        providerInstanceId: personal.id,
+        last: { ...outcome, kind: "stopped" },
+      },
+    };
+    expect(withUsageLimitContinuation(stopped, "turn-1", continuation)).toBe(stopped);
   });
 });
 
