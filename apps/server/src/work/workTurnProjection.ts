@@ -408,7 +408,11 @@ export class WorkTurnProjection {
         continue;
       }
       if (turn.status === "waiting" && turn.failure?.usageLimit !== undefined) continue;
-      const failure = { category: "interrupted" as const, message: RESTART_INTERRUPTED_MESSAGE };
+      const failure = {
+        category: "interrupted" as const,
+        message: RESTART_INTERRUPTED_MESSAGE,
+        cause: "restart" as const,
+      };
       const transcript = [
         { role: "user" as const, text: turn.prompt },
         { role: "assistant" as const, text: turn.response ?? "", status: "interrupted" as const },

@@ -4393,6 +4393,62 @@ describe("WorkTurnService", () => {
     expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
+  it("lets its caller record a spend refusal before it answers it, typed as spend-ceiling", async () => {
+    const order: string[] = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      spendCeiling: {
+        admit: vi.fn().mockReturnValue({
+          status: "refused",
+          refusal: { message: "This Project reached its spend ceiling." },
+        }),
+        settle: vi.fn(),
+      },
+      turnRuntime: { run },
+    });
+
+    const refused = await fixture.service
+      .startFirstTurn(ids.window, startCommand(), {
+        recordSpendRefusal: () => order.push("recorded"),
+      })
+      .catch((error: unknown) => {
+        order.push("answered");
+        return error;
+      });
+
+    expect(order).toEqual(["recorded", "answered"]);
+    expect(refused).toMatchObject({
+      failure: { category: "unavailable", cause: "spend-ceiling" },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("asks its caller's admission check by phase, and a refusal in preparation fails the accepted turn as admission-withdrawn before its provider request", async () => {
+    const phases: Array<string | undefined> = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    const accepted = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => {
+        phases.push(phase);
+        return phase !== "preparation";
+      },
+    });
+    await fixture.waitForIdle();
+
+    expect(accepted.kind).toBe("accepted");
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+    const firstPreparation = phases.indexOf("preparation");
+    expect(phases.slice(0, firstPreparation).every((phase) => phase === "admission")).toBe(true);
+    expect(phases.slice(firstPreparation).every((phase) => phase === "preparation")).toBe(true);
+    expect(firstPreparation).toBeGreaterThan(0);
+  });
+
   it("releases the spend reservation when a Work turn is cancelled", async () => {
     const gate = deferred<void>();
     const settle = vi.fn();

@@ -203,6 +203,15 @@ export const WorkTurnFailure = Schema.Struct({
    * the category's coarse vocabulary.
    */
   usageLimit: Schema.optional(ProviderUsageLimit),
+  /**
+   * Why the host ended or refused the turn, where the category alone cannot
+   * say: `restart` for a turn a host restart cut off, `admission-withdrawn`
+   * for an accepted turn its host caller's admission check withdrew before
+   * the provider request, and `spend-ceiling` for a turn the spend ceiling
+   * refused. A workflow reads a cut-off only from `restart`, so no other
+   * interruption reads as one.
+   */
+  cause: Schema.optional(Schema.Literals(["restart", "admission-withdrawn", "spend-ceiling"])),
 });
 export type WorkTurnFailure = typeof WorkTurnFailure.Type;
 

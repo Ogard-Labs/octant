@@ -302,6 +302,26 @@ describe("a Work turn's steered child results and messages", () => {
     });
   });
 
+  it("marks a turn a restart cut off with the restart cause, so no other interruption reads as one", () => {
+    const firstRow = rows[0];
+    if (firstRow === undefined) throw new Error("Expected accepted row");
+    const projection = new WorkTurnProjection();
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+
+    settleWorkTurnsCutOffByRestart({
+      projection,
+      journal: { append: () => [] as never },
+      actorId: ids.provider,
+      uuid: () => ids.run,
+      settledAt: "2026-08-11T12:05:00.000Z",
+    });
+
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.failure).toMatchObject({
+      category: "interrupted",
+      cause: "restart",
+    });
+  });
+
   it("clears partial in-memory turn state and fails closed on malformed steered events or scan cap", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");
