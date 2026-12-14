@@ -127,3 +127,43 @@ it("does not offer a repository hook that is already saved and tolerates repeate
   expect(consoleError).not.toHaveBeenCalled();
   consoleError.mockRestore();
 });
+
+it("does not offer a Work Project the repository's before-commit hook it could not save", async () => {
+  const execute = vi.fn(async () => ({
+    kind: "project-action-suggestions" as const,
+    projectId: PROJECT_ID,
+    suggestions: [],
+    repository: {
+      status: "found" as const,
+      digest: "a".repeat(64),
+      actions: [],
+      hooks: [
+        {
+          name: "Review",
+          event: "after-turn" as const,
+          action: { kind: "prompt" as const, text: "Read the whole diff." },
+          onFailure: "report" as const,
+        },
+        {
+          name: "Typecheck",
+          event: "before-commit" as const,
+          action: { kind: "command" as const, command: "bun run typecheck", timeoutSeconds: 600 },
+          onFailure: "block-commit" as const,
+        },
+      ],
+    },
+  }));
+  render(
+    <ProjectHooksSection
+      mode="work"
+      saved={undefined}
+      disabled={false}
+      onSave={vi.fn(async () => true)}
+      repository={{ client: { execute }, projectId: PROJECT_ID }}
+    />,
+  );
+
+  await screen.findByRole("group", { name: "From the repository" });
+  expect(screen.getByRole("button", { name: "Use Review" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Use Typecheck" })).toBeNull();
+});

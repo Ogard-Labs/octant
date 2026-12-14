@@ -970,7 +970,8 @@ rather than being presented as proof that nothing changed.
   repository's suggestions changed, offering the new commands for the same
   review; a suggested command under a saved name replaces that row on request instead of adding a duplicate, and a hook already saved is not offered again. No setting applies the file automatically. Hooks are offered only in
   a local Project window, never to a paired device, and are added turned off
-  with a prompt hook's text shown in full. `setupAction` only labels one
+  with a prompt hook's text shown in full. A Work Project is not offered a
+  before-commit hook, which only a Code Project can save. `setupAction` only labels one
   suggested action: the review-and-enable step under Worktree setup still
   happens on the local host.
   A task with a recorded working-folder choice defaults to that approved folder
