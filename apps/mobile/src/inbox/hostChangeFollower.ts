@@ -81,10 +81,13 @@ export function createHostChangeCoalescer(
       }
       held = held === undefined ? change : mergeHostChanges(held, change);
     },
-    stop() {
+    /** Stops the window and hands back what it still held, which the feed has already acknowledged. */
+    stop(): HostChange | undefined {
       if (hold !== undefined) clearTimeout(hold);
       hold = undefined;
+      const pending = held;
       held = undefined;
+      return pending;
     },
   };
 }

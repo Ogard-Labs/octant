@@ -39,6 +39,8 @@ const phone = vi.hoisted(() => {
       | { readonly count: number; readonly rows: ReadonlyArray<unknown> },
     /** A computer's answer is held until its gate opens, as a slow one is. */
     gates: new Map<string, Promise<void>>(),
+    /** An older settled page is held until this opens, as a slow computer holds it. */
+    pageGate: undefined as Promise<void> | undefined,
     /** Times a launch has applied what it read of the kept list. */
     restores: 0,
     /**
@@ -197,6 +199,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
     },
     readMobileThreadPage: async () => {
       phone.reads.older += 1;
+      await phone.pageGate;
       return { rows: phone.older?.rows ?? [] };
     },
     fetchMobileServerProjects: async () => {
@@ -329,6 +332,7 @@ afterEach(() => {
   phone.asked = [];
   phone.standingGate = undefined;
   phone.gates.clear();
+  phone.pageGate = undefined;
   phone.secure.clear();
   phone.files.clear();
   phone.projects = [{ projectId: "travel", name: "Travel" }];
@@ -866,6 +870,155 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
       expect(text).toContain("first");
       expect(text).not.toContain("Long ago");
     });
+    app.quit();
+  });
+
+  it("shows an older settled page once however often Show older settled is pressed while it loads", async () => {
+    pairedWith("key-1");
+    const older: MobileInboxRow = { ...code("long-ago"), completedAt: "2026-01-01T00:00:00.000Z" };
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 3, rows: [older] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    let open: () => void = () => undefined;
+    phone.pageGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    let first: Promise<void> = Promise.resolve();
+    let second: Promise<void> = Promise.resolve();
+    await act(async () => {
+      first = app.threads().loadOlderSettled();
+      second = app.threads().loadOlderSettled();
+    });
+    await act(async () => {
+      open();
+      await Promise.all([first, second]);
+    });
+    expect(
+      app
+        .threads()
+        .rows.map((entry) => entry.threadId)
+        .sort(),
+    ).toEqual(["first", "long-ago"]);
+    app.quit();
+  });
+
+  it("drops the older settled pages it loaded once the computer is paired again", async () => {
+    pairedWith("key-1");
+    const older: MobileInboxRow = { ...code("long-ago"), completedAt: "2026-01-01T00:00:00.000Z" };
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 3, rows: [older] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    await act(async () => app.threads().loadOlderSettled());
+    expect(app.threads().rows).toHaveLength(2);
+
+    phone.inbox = { rows: [], reachable: false, offline: [] };
+    pairedWith("key-2");
+    await app.again();
+    expect(app.threads().rows).toEqual([]);
+    expect(app.threads().olderSettled).toBe(0);
+    app.quit();
+  });
+
+  it("does not bring back an older settled page that was still loading when the computer was paired again", async () => {
+    pairedWith("key-1");
+    const older: MobileInboxRow = { ...code("long-ago"), completedAt: "2026-01-01T00:00:00.000Z" };
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 3, rows: [older] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    let open: () => void = () => undefined;
+    phone.pageGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let loading: Promise<void> = Promise.resolve();
+    await act(async () => {
+      loading = app.threads().loadOlderSettled();
+    });
+
+    // Paired again, the computer offers the same shelf under the new pairing.
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    pairedWith("key-2");
+    await app.again();
+    await act(async () => app.threads().refresh());
+    await act(async () => {
+      open();
+      await loading;
+    });
+    expect(app.threads().rows.map((entry) => entry.threadId)).toEqual(["first"]);
+    app.quit();
+  });
+
+  it("reads a computer whose notice was still held when the list stopped following it", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => app.threads().noteStanding(studio, standing));
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: new Set(["code"]), projects: false });
+    });
+    await vi.waitFor(() => expect(phone.reads.host).toEqual([studio]));
+
+    // A second notice lands inside the five-second window, then the list goes.
+    phone.inbox = { rows: [code("first"), code("second")], reachable: true, offline: [] };
+    await act(async () => feed.onChange({ modes: new Set(["code"]), projects: false }));
+    await act(async () => release());
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+    app.quit();
+  });
+
+  it("keeps what a computer's notice read when a slower whole read that began before it lands", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => app.threads().noteStanding(studio, standing));
+    await act(async () => {
+      app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+
+    // A pull starts and the computer is slow to answer it.
+    let open: () => void = () => undefined;
+    phone.gates.set(
+      studio,
+      new Promise<void>((resolve) => {
+        open = resolve;
+      }),
+    );
+    let pull: Promise<void> = Promise.resolve();
+    await act(async () => {
+      pull = app.threads().refresh();
+    });
+    // Meanwhile a notice reads the computer, which has a new thread.
+    phone.inbox = { rows: [code("first"), code("second")], reachable: true, offline: [] };
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: "all", projects: false });
+    });
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+
+    // The pull's answer was what the computer held before the notice.
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    await act(async () => {
+      open();
+      await pull;
+    });
+    expect(
+      app
+        .threads()
+        .rows.map((entry) => entry.threadId)
+        .sort(),
+    ).toEqual(["first", "second"]);
     app.quit();
   });
 });

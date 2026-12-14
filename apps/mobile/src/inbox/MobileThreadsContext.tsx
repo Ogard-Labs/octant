@@ -346,6 +346,11 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         ? current
         : current.filter((project) => paired.has(project.hostId)),
     );
+    setOlder((current) =>
+      [...current.keys()].every((hostId) => paired.has(hostId))
+        ? current
+        : new Map([...current].filter(([hostId]) => paired.has(hostId))),
+    );
     const pairs = new Set(
       hosts.filter((host) => paired.has(host.hostId)).map((host) => pairingKey(host)),
     );
@@ -415,10 +420,34 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     heldNow.current = held;
   }, [held]);
 
+  // Each computer's reads, whole or of its notices, take their turn here, so
+  // an older answer from either cannot replace what a newer one showed.
+  const hostGuards = useRef(new Map<string, RequestGuard>());
+  const hostGuard = useCallback((hostId: string): RequestGuard => {
+    let guard = hostGuards.current.get(hostId);
+    if (guard === undefined) {
+      guard = createRequestGuard();
+      hostGuards.current.set(hostId, guard);
+    }
+    return guard;
+  }, []);
+  // What a computer's reads owe: a newer read of other modes discards an older
+  // one that is still in flight, so what the older asked for is carried into
+  // the newer, and stays owed until a read that covers it lands.
+  const owedByHost = useRef(new Map<string, HostChange>());
+
   const load = useCallback(
     async (readProjects: boolean) => {
       // A slower, older fetch must not overwrite what a newer one already showed.
       const request = requestGuard.begin();
+      const turns = new Map(
+        transports.map((transport) => [transport.hostId, hostGuard(transport.hostId).begin()]),
+      );
+      // Whether this read is still the newest of the computer's reads.
+      const newest = (hostId: string) => {
+        const turn = turns.get(hostId);
+        return turn !== undefined && hostGuard(hostId).isCurrent(turn);
+      };
       if (transports.length === 0) {
         // Computers that cannot be reached still have their threads: the rows last
         // read stay, so a message can be written to one.
@@ -438,10 +467,13 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           // Each computer is listed as soon as it answers, so a slow or
           // sleeping one does not hold back the rest.
           onHost: (answer: MobileHostRead) => {
-            if (!requestGuard.isCurrent(request)) return;
+            if (!requestGuard.isCurrent(request) || !newest(answer.hostId)) return;
             const answered = answeredBy(answer.failure);
             if (answered) answeredHosts.current.add(answer.hostId);
-            if (answer.failure === undefined) readFrom.current.set(answer.hostId, startedAt);
+            if (answer.failure === undefined) {
+              readFrom.current.set(answer.hostId, startedAt);
+              owedByHost.current.delete(answer.hostId);
+            }
             noteOlder(answer);
             // The open thread is read as soon as its own computer answers, not
             // after a sleeping one has timed out.
@@ -457,9 +489,12 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           },
         });
         if (!requestGuard.isCurrent(request)) return;
+        // A computer read again since this began keeps what that newer read showed.
+        const fresh = result.rows.filter((row) => newest(row.hostId));
         const answered = new Set(
           transports
             .map((transport) => transport.hostId)
+            .filter(newest)
             .filter(
               (hostId) =>
                 !result.failures.some(
@@ -468,15 +503,15 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             ),
         );
         for (const hostId of answered) answeredHosts.current.add(hostId);
-        setRows((current) => withUnreached(result.rows, current, answered));
+        setRows((current) => withUnreached(fresh, current, answered));
         setFailures(result.failures);
-        readThrough(result.rows);
+        readThrough(fresh);
         // Only a computer that answered every list says what is no longer
         // there; a failed read says nothing about the threads it did not return.
         const complete = [...answered].filter(
           (hostId) => !result.failures.some((failure) => failure.hostId === hostId),
         );
-        const listed = listedThreadsByHostMode(result.rows, complete);
+        const listed = listedThreadsByHostMode(fresh, complete);
         setCursors((current) => pruneReadCursors(current, listed));
         lastRead.current = Date.now();
         if (readProjects) setProjectsEpoch((current) => current + 1);
@@ -493,17 +528,12 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         reads.current -= 1;
       }
     },
-    [noteOlder, readThrough, requestGuard, setRows, transports],
+    [hostGuard, noteOlder, readThrough, requestGuard, setRows, transports],
   );
   const refresh = useCallback(() => load(true), [load]);
-  // One computer read on its own, for the modes its change notices named. Each
-  // computer has its own guard, so a slow older read of it cannot overwrite a
-  // newer one, and one computer's read never discards another's.
-  const hostGuards = useRef(new Map<string, RequestGuard>());
-  // What a computer's reads owe: a newer read of other modes discards an older
-  // one that is still in flight, so what the older asked for is carried into
-  // the newer, and stays owed until a read that covers it lands.
-  const owedByHost = useRef(new Map<string, HostChange>());
+  // One computer read on its own, for the modes its change notices named. It
+  // takes its turn with the whole reads of that computer, and one computer's
+  // read never discards another's.
   const refreshHost = useCallback(
     async function readHost(hostId: string, asked: HostChange): Promise<void> {
       const transport = transports.find((entry) => entry.hostId === hostId);
@@ -511,11 +541,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       const owed = owedByHost.current.get(hostId);
       const change = owed === undefined ? asked : mergeHostChanges(owed, asked);
       owedByHost.current.set(hostId, change);
-      let guard = hostGuards.current.get(hostId);
-      if (guard === undefined) {
-        guard = createRequestGuard();
-        hostGuards.current.set(hostId, guard);
-      }
+      const guard = hostGuard(hostId);
       const request = guard.begin();
       step.current += 1;
       const startedAt = step.current;
@@ -569,7 +595,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         clearTimeout(timer);
       }
     },
-    [noteOlder, readThrough, setRows, transports],
+    [hostGuard, noteOlder, readThrough, setRows, transports],
   );
   const refreshIfStale = useCallback(async () => {
     const at = lastRead.current;
@@ -661,8 +687,11 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       });
       stops.push(() => {
         controller.abort();
-        coalescer.stop();
+        // The feed has already moved past a notice the window still held, so
+        // following again would resume after it: it is read now instead.
+        const pending = coalescer.stop();
         feedOpen.current.set(host.hostId, false);
+        if (pending !== undefined) void refreshHost(host.hostId, pending);
       });
     }
     return () => {
@@ -679,7 +708,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         try {
           return {
             hostId,
-            from: entry.before,
+            from: entry,
             page: await readMobileThreadPage(transport, { shelf: "settled", before: entry.cursor }),
           };
         } catch {
@@ -692,8 +721,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       const next = new Map(current);
       for (const loaded of pages) {
         const entry = loaded === undefined ? undefined : next.get(loaded.hostId);
-        // A read of the computer's list since moved the shelf: this page is stale.
-        if (loaded === undefined || entry === undefined || entry.before !== loaded.from) continue;
+        // Since this page was asked for, a read moved the shelf, another answer
+        // for the same page landed, or the pairing went: this page is stale.
+        if (loaded === undefined || entry === undefined || entry !== loaded.from) continue;
         next.set(loaded.hostId, {
           ...entry,
           cursor: loaded.page.next,
