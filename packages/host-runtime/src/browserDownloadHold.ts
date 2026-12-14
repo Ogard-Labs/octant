@@ -1,26 +1,70 @@
+import { createHash } from "node:crypto";
 import { lstat, mkdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 /**
  * Where an agent's Browser holds the files a page downloaded, before the
- * person says whether the thread's workspace may have one. Each Browser keeps
- * its own folder, so one Browser starting never clears the other's held files.
+ * person says whether the thread's workspace may have one. Each host has its
+ * own folder, named for its data directory, and each Browser of a host its own
+ * folder inside that: every host of one user shares the temporary folder, so
+ * one host or Browser starting never clears another's held files.
  */
 export type BrowserDownloadHoldKind = "headless" | "desktop";
 
 const HOLD_KINDS: ReadonlyArray<BrowserDownloadHoldKind> = ["headless", "desktop"];
 
+function holdOwner(): string {
+  return typeof process.getuid === "function" ? String(process.getuid()) : "user";
+}
+
+/** The folder every host of this user shares. */
 function holdParent(temporaryFolder: string): string {
-  const owner = typeof process.getuid === "function" ? String(process.getuid()) : "user";
-  return join(temporaryFolder, `octant-browser-downloads-${owner}`);
+  return join(temporaryFolder, `octant-browser-downloads-${holdOwner()}`);
+}
+
+/**
+ * One host's folder, named for its data directory as its control socket is.
+ * Computed here rather than read from the host runtime paths, which Windows
+ * does not have.
+ */
+function holdHostFolder(dataDirectory: string, temporaryFolder: string): string {
+  const identity = createHash("sha256")
+    .update("octant.host-runtime.browser-downloads.v1\0")
+    .update(holdOwner())
+    .update("\0")
+    .update(dataDirectory)
+    .digest("hex")
+    .slice(0, 20);
+  return join(holdParent(temporaryFolder), identity);
 }
 
 export function browserDownloadHoldRoot(
   kind: BrowserDownloadHoldKind,
+  dataDirectory: string,
   temporaryFolder: string = tmpdir(),
 ): string {
-  return join(holdParent(temporaryFolder), kind);
+  return join(holdHostFolder(dataDirectory, temporaryFolder), kind);
+}
+
+/** Make a folder that holds held files, or refuse one that is not ours. */
+async function preparePrivateFolder(folder: string): Promise<void> {
+  // Checked before anything under it is removed: a link or a folder someone
+  // else made in the shared temporary folder is not ours, and removing a child
+  // through it would delete somewhere else.
+  const existing = await lstat(folder).catch(() => undefined);
+  if (existing !== undefined && (existing.isSymbolicLink() || !existing.isDirectory())) {
+    await rm(folder, { recursive: true, force: true });
+  }
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const stats = await lstat(folder);
+  if (
+    !stats.isDirectory() ||
+    stats.isSymbolicLink() ||
+    (typeof process.getuid === "function" && stats.uid !== process.getuid())
+  ) {
+    throw new Error("The Browser's download folder is not private to this user.");
+  }
 }
 
 /**
@@ -30,38 +74,25 @@ export function browserDownloadHoldRoot(
  */
 export async function prepareBrowserDownloadHoldRoot(
   kind: BrowserDownloadHoldKind,
+  dataDirectory: string,
   temporaryFolder: string = tmpdir(),
 ): Promise<string> {
-  const parent = holdParent(temporaryFolder);
-  const root = join(parent, kind);
-  // The parent is checked before anything under it is removed: a link or a
-  // folder someone else made in the shared temporary folder is not ours, and
-  // removing a child through it would delete somewhere else.
-  const existing = await lstat(parent).catch(() => undefined);
-  if (existing !== undefined && (existing.isSymbolicLink() || !existing.isDirectory())) {
-    await rm(parent, { recursive: true, force: true });
-  }
-  await mkdir(parent, { recursive: true, mode: 0o700 });
-  const stats = await lstat(parent);
-  if (
-    !stats.isDirectory() ||
-    stats.isSymbolicLink() ||
-    (typeof process.getuid === "function" && stats.uid !== process.getuid())
-  ) {
-    throw new Error("The Browser's download folder is not private to this user.");
-  }
+  const root = browserDownloadHoldRoot(kind, dataDirectory, temporaryFolder);
+  await preparePrivateFolder(holdParent(temporaryFolder));
+  await preparePrivateFolder(holdHostFolder(dataDirectory, temporaryFolder));
   await rm(root, { recursive: true, force: true });
   await mkdir(root, { mode: 0o700 });
   return realpath(root);
 }
 
 /**
- * Whether a path lies inside one of the hold folders. The check is on the
- * resolved path, so a server asked to read a held file refuses anything a
- * runtime names outside them.
+ * Whether a path lies inside one of this host's hold folders. The check is on
+ * the resolved path, so a server asked to read a held file refuses anything a
+ * runtime names outside them, another host's files included.
  */
 export async function isInsideBrowserDownloadHold(
   path: string,
+  dataDirectory: string,
   temporaryFolder: string = tmpdir(),
 ): Promise<boolean> {
   let canonical: string;
@@ -73,7 +104,7 @@ export async function isInsideBrowserDownloadHold(
   for (const kind of HOLD_KINDS) {
     let root: string;
     try {
-      root = await realpath(browserDownloadHoldRoot(kind, temporaryFolder));
+      root = await realpath(browserDownloadHoldRoot(kind, dataDirectory, temporaryFolder));
     } catch {
       continue;
     }

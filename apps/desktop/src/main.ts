@@ -2296,7 +2296,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       ? prepareHostRuntimePaths(desktopPosixHostPaths())
       : Promise.resolve(),
     reserveLoopbackPort(resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort)),
-    prepareBrowserDownloadHoldRoot("desktop").catch(() => undefined),
+    prepareBrowserDownloadHoldRoot("desktop", desktopDataDirectory).catch(() => undefined),
   ]);
   const serverUrl = resolveManagedServerUrl({
     needsServerStart: true,

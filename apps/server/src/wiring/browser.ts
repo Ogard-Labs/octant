@@ -256,7 +256,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     });
     onWindowRevoked((windowId) => browserToolApprovalService.revokeWindow(windowId));
     onThreadArchived((threadId) => browserToolApprovalService.withdrawThread(threadId));
-    const headlessBrowserRuntime = createPlaywrightBrowserRuntime({
+    const headlessBrowserRuntime = createPlaywrightBrowserRuntime(persistence.dataDirectory, {
       receiptDirectory: join(providerDataDirectory, "browser", "runtime-receipts"),
     });
     // The extensions enabled in a profile, read from the journal when a page opens
@@ -514,6 +514,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .browserWaitLimitMinutes * 60_000;
     delegatedChildren = new BrowserDelegatedChildren({
+      dataDirectory: persistence.dataDirectory,
       persistentOwnerEnabled,
       runtime: browserRuntime,
       grants: browserSessionGrants,
@@ -714,7 +715,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     yield* Effect.promise(() => browserRuntime.reconcile?.() ?? Promise.resolve());
     // A file an earlier run held for an agent has no page and no question left.
     yield* Effect.promise(() =>
-      prepareBrowserDownloadHoldRoot("headless").then(
+      prepareBrowserDownloadHoldRoot("headless", persistence.dataDirectory).then(
         () => undefined,
         (error: unknown) => {
           console.warn(
@@ -804,6 +805,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       }
     });
     const browserAutomationService = new BrowserAutomationService({
+      dataDirectory: persistence.dataDirectory,
       pageSessions,
       runtime: browserRuntime,
       pageScriptPolicy: (windowId, threadId, mode) => {
