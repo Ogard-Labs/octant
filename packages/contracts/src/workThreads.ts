@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
@@ -741,6 +742,12 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
    * was before the field.
    */
   lastSequence: Schema.optional(GlobalSequence),
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
 
@@ -748,6 +755,12 @@ export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Typ
 export const WorkThreadActivity = Schema.Struct({
   threadId: WorkThreadId,
   lastSequence: GlobalSequence,
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
 });
 export type WorkThreadActivity = typeof WorkThreadActivity.Type;
 

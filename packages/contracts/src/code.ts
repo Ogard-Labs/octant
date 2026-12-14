@@ -10,6 +10,7 @@ import { Effect, Schema, SchemaGetter } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { FinishedReceiptId } from "./finishedReceipt";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
@@ -2275,6 +2276,12 @@ export const CodeThreadActivity = Schema.Struct({
   projectReportSequence: Schema.optional(GlobalSequence),
   threadId: CodeThreadId,
   lastSequence: GlobalSequence,
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
 });
 export type CodeThreadActivity = typeof CodeThreadActivity.Type;
 
