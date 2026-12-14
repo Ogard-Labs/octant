@@ -249,7 +249,8 @@ it("shows the last read transcript page read-only when the computer cannot be re
     const last = transcriptCalls.at(-1);
     expect(last?.workTurns).toEqual(savedTurns);
     expect(last?.allowProductMutations).toBe(false);
-    expect((last?.turnActionsFor as () => unknown[])()).toEqual([]);
+    const turnActionsFor = last?.turnActionsFor;
+    expect(typeof turnActionsFor === "function" ? turnActionsFor() : undefined).toEqual([]);
     expect(last?.onOpenReview).toBeUndefined();
   } finally {
     act(() => root.unmount());
