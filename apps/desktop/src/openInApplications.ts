@@ -157,11 +157,15 @@ export async function launchOpenInApplication(options: {
     const applicationPath = resolveApplicationPath(entry, options, platform);
     if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
     // Explorer and an editor take the folder as their one argument; Windows
-    // Terminal needs -d, since a bare path would be run as a command.
+    // Terminal needs -d, since a bare path would be run as a command, and it
+    // reads an unescaped `;` as the start of a new command, so a folder named
+    // `x;calc` would otherwise run calc in a new tab.
     await spawnDetachedApplication(
       options.spawn,
       applicationPath,
-      entry.id === "terminal" ? ["-d", options.checkoutRoot] : [options.checkoutRoot],
+      entry.id === "terminal"
+        ? ["-d", options.checkoutRoot.replaceAll(";", "\\;")]
+        : [options.checkoutRoot],
     );
     return;
   }
@@ -230,8 +234,9 @@ export type PrintedPathKind = "file" | "folder" | undefined;
 
 /**
  * Opens one file at its line, or a folder, in an editor, or reveals it in
- * Finder. The path is absolute, so it always starts with `/` and an editor's
- * command line never reads it as an option; it travels as one argument with
+ * Finder. The path is absolute (it starts with `/` on macOS and Linux, and
+ * with a drive letter or `\\` on Windows), so an editor's command line never
+ * reads it as an option; it travels as one argument with
  * no shell, and the program is the person's chosen editor, never one the
  * printed text names.
  */

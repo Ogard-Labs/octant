@@ -1869,6 +1869,28 @@ describe("ShellService", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a settings replacement that names an Open in application this host does not know", () => {
+    const { persistence, append } = persistenceStub();
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const settings = decodeShellSettings({
+      ...defaultShellSettings(),
+      openInApplications: ["future-editor"],
+    });
+    service.bootstrap(ids.window);
+
+    expect(() =>
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: 0,
+        settings,
+      } as ShellCommand),
+    ).toThrowError(
+      expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
+    );
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it("replaces shell settings for a paired device that has no window here, the stalled-turn and tool-call pause limits included, journaled as that device", () => {
     const { persistence, append } = persistenceStub();
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });

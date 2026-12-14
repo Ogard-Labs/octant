@@ -12,6 +12,7 @@ import {
   type MovedThreadReference,
   UtcTimestamp,
   decodeShellCommand,
+  isOpenInApplicationOrder,
   type ProjectId,
   type RememberedBrowserProfileSite,
   type RememberedBrowserTransfer,
@@ -503,6 +504,12 @@ export class ShellService implements ShellServiceApi {
     callerWorkspaces: ReadonlyArray<WindowWorkspace>,
     actor?: EventActor,
   ): ShellCommandResult {
+    if (!isOpenInApplicationOrder(replacement.openInApplications)) {
+      throw new ShellServiceError({
+        category: "invalid",
+        message: "Open in applications name an application this host does not know.",
+      });
+    }
     const current = this.#storedSettings();
     const settings = this.#withJudgedDefaultFolder(
       replaceShellSettings(current, replacement),

@@ -789,29 +789,34 @@ export type OpenInApplicationOrder = typeof OpenInApplicationOrder.Type;
 const KNOWN_OPEN_IN_APPLICATIONS: ReadonlySet<string> = new Set(DEFAULT_OPEN_IN_APPLICATIONS);
 
 /**
- * The saved order as a reader of it decodes it: an application this build does
- * not know is dropped rather than refusing the whole settings answer, so a
- * later release can add an Open in application without an older phone or
- * window failing to read the host's settings. Writing stays strict, since the
- * decoded type is the known ids only.
+ * The saved order as a client holds it: ids this build does not know stay in
+ * the list, so an older phone or window that saves an unrelated setting sends
+ * a later release's Open in application back unchanged instead of erasing the
+ * person's choice. Show and launch through `knownOpenInApplications`; the host
+ * checks every write against the strict `OpenInApplicationOrder`.
  */
-export const OpenInApplicationOrderRead = Schema.Array(Schema.String).pipe(
-  Schema.decodeTo(
-    OpenInApplicationOrder,
-    SchemaTransformation.transform({
-      decode: (applications): ReadonlyArray<OpenInApplicationId> => {
-        const known: Array<OpenInApplicationId> = [];
-        for (const application of applications) {
-          if (!KNOWN_OPEN_IN_APPLICATIONS.has(application)) continue;
-          const id = Schema.decodeUnknownSync(OpenInApplicationId)(application);
-          if (!known.includes(id)) known.push(id);
-        }
-        return known;
-      },
-      encode: (applications) => applications,
-    }),
+export const OpenInApplicationOrderRead = Schema.Array(Schema.String).check(
+  Schema.makeFilter(
+    (applications) =>
+      applications.length <= 64 && new Set(applications).size === applications.length,
   ),
 );
+
+/** The applications of a saved order this build can show and launch, in order. */
+export function knownOpenInApplications(
+  applications: ReadonlyArray<string>,
+): ReadonlyArray<OpenInApplicationId> {
+  const known: Array<OpenInApplicationId> = [];
+  for (const application of applications) {
+    if (!KNOWN_OPEN_IN_APPLICATIONS.has(application)) continue;
+    const id = Schema.decodeUnknownSync(OpenInApplicationId)(application);
+    if (!known.includes(id)) known.push(id);
+  }
+  return known;
+}
+
+/** Whether the host accepts a written order: known ids only, no repeats. */
+export const isOpenInApplicationOrder = Schema.is(OpenInApplicationOrder);
 
 export const TranscriptTextSize = Schema.Literals(["small", "medium", "large"]);
 export type TranscriptTextSize = typeof TranscriptTextSize.Type;

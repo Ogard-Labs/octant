@@ -243,6 +243,7 @@ import type {
 } from "@octant/contracts";
 import {
   DEFAULT_OPEN_IN_APPLICATIONS,
+  knownOpenInApplications,
   decodeWorkspaceTabId,
   type PaneId,
   type ReplyDetailLevel,
@@ -7656,7 +7657,10 @@ function LaunchedShell(
   const terminalOpeners = useMemo<TerminalOpenerInputs>(
     () => ({
       hostBridge: props.hostBridge,
-      applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
+      applications:
+        terminalApplications === undefined
+          ? DEFAULT_OPEN_IN_APPLICATIONS
+          : knownOpenInApplications(terminalApplications),
       serverUrl: props.launch.serverUrl,
       windowCapability: props.projectWindowCapability,
       openPreview: openShellPreview,

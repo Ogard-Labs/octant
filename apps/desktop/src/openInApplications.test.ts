@@ -541,6 +541,24 @@ describe("Open in applications", () => {
       );
     });
 
+    it("writes a semicolon in the checkout path as an escaped one so Windows Terminal does not start a new command", async () => {
+      const wt = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe";
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchOpenInApplication({
+        ...base,
+        exists: (path) => path === wt,
+        applicationId: "terminal",
+        checkoutRoot: "C:\\Work\\x;calc",
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+      expect(spawn).toHaveBeenCalledWith(
+        wt,
+        ["-d", "C:\\Work\\x\\;calc"],
+        expect.objectContaining({ shell: false }),
+      );
+    });
+
     it("opens a file at its line in Code.exe", async () => {
       const spawn = vi.fn(() => mockSpawnedChild());
       await launchFileInApplication({

@@ -3853,7 +3853,8 @@ only, with no telemetry and no copy kept by the shell.
   runs it. This holds back nothing the terminal Octant follows allows (it
   offers editors and the file manager), so it needs no hard line. The launch
   passes the absolute path as one argument with no shell, so a path never
-  reads as an option (it always starts with `/`), and the program is the
+  reads as an option (it starts with `/` on macOS and Linux, and with a drive
+  letter or `\\` on Windows), and the program is the
   person's chosen editor, never one the printed text names.
 
   On Windows the file manager is File Explorer and the terminal is Windows

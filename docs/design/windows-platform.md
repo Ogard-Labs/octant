@@ -278,12 +278,14 @@ Open in finds each application by its executable: VS Code, Cursor and Zed under
 reads **File Explorer** and starts `explorer.exe` with the folder as its one
 argument (a file is revealed with `/select,`). The terminal entry reads
 **Windows Terminal** and starts `wt.exe -d <folder>`, since a bare path would be
-run as a command. Ghostty and Xcode stay unavailable. Every launch is an
+run as a command; a `;` in the folder is written `\;`, because Windows
+Terminal reads a bare one as the start of a new command. Ghostty and Xcode stay unavailable. Every launch is an
 `execFile`-style spawn with no shell and the path as one argument. The shared
-setting keeps one list of ids across platforms, and a client drops an id it
-does not know instead of refusing the settings, so a later release can add
-applications. This is covered by unit tests that set the platform; a packaged
-Windows smoke is still owed.
+setting keeps one list of ids across platforms. A client keeps an id it does
+not know, shows and launches only the ones it knows, and writes the unknown
+ones back unchanged, so a later release can add applications without an older
+phone or window erasing them or failing to read the settings; the host refuses
+a written list that names an id it does not know.
 
 ## Windows CLI
 
