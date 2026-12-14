@@ -64,6 +64,18 @@ describe("Browser download hold", () => {
     expect(await isInsideBrowserDownloadHold(join(first, "held"), "/hosts/first", tmp)).toBe(true);
   });
 
+  it("deletes a file an earlier release held in the folders every host shared", async () => {
+    const tmp = await temporaryFolder();
+    const shared = dirname(dirname(browserDownloadHoldRoot("headless", "/hosts/mine", tmp)));
+    await mkdir(join(shared, "headless"), { recursive: true, mode: 0o700 });
+    await mkdir(join(shared, "desktop"), { recursive: true, mode: 0o700 });
+    await writeFile(join(shared, "headless", "held before the update"), "x");
+    await writeFile(join(shared, "desktop", "held before the update"), "x");
+    await prepareBrowserDownloadHoldRoot("headless", "/hosts/mine", tmp);
+    await expect(readFile(join(shared, "headless", "held before the update"))).rejects.toThrow();
+    await expect(readFile(join(shared, "desktop", "held before the update"))).rejects.toThrow();
+  });
+
   it("refuses a file held by another host", async () => {
     const tmp = await temporaryFolder();
     const other = await prepareBrowserDownloadHoldRoot("headless", "/hosts/other", tmp);

@@ -78,7 +78,15 @@ export async function prepareBrowserDownloadHoldRoot(
   temporaryFolder: string = tmpdir(),
 ): Promise<string> {
   const root = browserDownloadHoldRoot(kind, dataDirectory, temporaryFolder);
-  await preparePrivateFolder(holdParent(temporaryFolder));
+  const parent = holdParent(temporaryFolder);
+  await preparePrivateFolder(parent);
+  // Earlier releases held every host's files directly in the shared folder.
+  // Nothing reads those folders now, so a file one of them still held when it
+  // quit would stay in the temporary folder after an update. Removed only once
+  // the shared folder has proved to be this user's own.
+  await Promise.all(
+    HOLD_KINDS.map((legacy) => rm(join(parent, legacy), { recursive: true, force: true })),
+  );
   await preparePrivateFolder(holdHostFolder(dataDirectory, temporaryFolder));
   await rm(root, { recursive: true, force: true });
   await mkdir(root, { mode: 0o700 });
