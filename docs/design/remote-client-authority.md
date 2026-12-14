@@ -802,8 +802,14 @@
       one origin as its only route. One trust, device key and host id cover
       every route, still kept under the primary origin. A paired browser
       keeps one origin.
-    - **Routes.** On each new connection the desktop tries LAN first and
-      prefers the last successful route among equivalent paths. The main
+    - **Routes.** On each new direct connection the desktop tries LAN first.
+      Within each class, try paths that failed the previous hello last.
+      Prefer the shortest recent round trip from the existing signed-in
+      route refresh, then the last successful hello and saved order. Keep
+      one sample per path in memory for five minutes. A failed refresh or
+      a relay reply supplies no timing. A changed pairing or address list
+      drops the samples. No extra requests run to compare paths.
+      A manual order takes priority over all automatic choices. The main
       process accepts only a permutation of this computer's known routes.
       Drop retired addresses and append newly learned ones. Show the active
       path, failed paths and standby paths in Settings. Restoring automatic

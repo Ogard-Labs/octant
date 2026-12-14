@@ -837,6 +837,78 @@ describe("reaching a paired computer on another of its addresses", () => {
     expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, LAN]);
   });
 
+  it("keeps a simultaneous relay choice but discards an answer for a replaced pairing", async () => {
+    const pins = pinsWith();
+    const refresh = (change: () => void) =>
+      requestPairedComputer({
+        request: { origin: ORIGIN, method: "GET", path: "/api/remote/routes" },
+        pins,
+        fetchFor: () => async () => {
+          change();
+          return Response.json({ origins: [ORIGIN, LAN] });
+        },
+      });
+    await refresh(() => pins.setRelayChoice(ORIGIN, true));
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, LAN]);
+    expect(pins.relayFor(ORIGIN)?.enabled).toBe(true);
+    await refresh(() => pins.record({ origin: ORIGIN, displayName: "New pairing", pin: PIN }));
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN]);
+  });
+
+  it("returns to LAN and orders other paths by recent successful replies unless the person chose the order", async () => {
+    let now = 0;
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const pins = new PairedComputerPins(path, () => now);
+    pins.record({ origin: ORIGIN, displayName: "Studio", pin: PIN });
+    const origins = [ORIGIN, LAN, OTHER_ORIGIN];
+    const learn = async (origin: string, elapsed: number, status = 200) => {
+      await requestPairedComputer({
+        request: { origin, method: "GET", path: "/api/remote/routes" },
+        pins,
+        fetchFor: () => async () => {
+          now += elapsed;
+          return Response.json({ origins }, { status });
+        },
+      });
+    };
+    await learn(ORIGIN, 85);
+    await learn(OTHER_ORIGIN, 20);
+    await learn(LAN, 130);
+    await learn(ORIGIN, 2, 403);
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([LAN, OTHER_ORIGIN, ORIGIN]);
+    expect(new PairedComputerPins(path).routePriorityFor(ORIGIN)).toEqual([
+      LAN,
+      ORIGIN,
+      OTHER_ORIGIN,
+    ]);
+
+    const dialled: string[] = [];
+    const connect = (online: string) =>
+      requestPairedComputer({
+        request: hello,
+        pins,
+        fetchFor: (origin) => async () => {
+          dialled.push(origin);
+          if (origin !== online) throw new ListenerUnreachable("reach");
+          return Response.json({ ok: true });
+        },
+      });
+    await connect(ORIGIN);
+    expect(dialled.splice(0)).toEqual([LAN, OTHER_ORIGIN, ORIGIN]);
+    await connect(ORIGIN);
+    expect(dialled.splice(0)).toEqual([LAN, ORIGIN]);
+    await connect(LAN);
+    expect(dialled.splice(0)).toEqual([LAN]);
+
+    expect(pins.setRouteOrder(ORIGIN, origins)).toBe(true);
+    await connect(ORIGIN);
+    expect(dialled.splice(0)).toEqual([ORIGIN]);
+    expect(pins.setRouteOrder(ORIGIN, "automatic")).toBe(true);
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([LAN, OTHER_ORIGIN, ORIGIN]);
+    now += 5 * 60_000;
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([LAN, ORIGIN, OTHER_ORIGIN]);
+  });
+
   it("tries LAN first, falls back to the paired address, and returns to LAN when it recovers", async () => {
     const dialled: Array<string> = [];
     const pins = pinsWithRoutes();
@@ -1068,6 +1140,37 @@ describe("reaching a paired computer through its hub when away", () => {
     expect(answer.status).toBe("answered");
     expect(scene.direct).toHaveBeenCalledTimes(1);
     expect(scene.relayed).toHaveBeenCalledTimes(2);
+  });
+
+  it("never treats a quick relay reply as a fast private address", async () => {
+    let now = 0;
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const pins = new PairedComputerPins(path, () => now);
+    pins.record({ origin: ORIGIN, displayName: "Studio", pin: PIN, hostId: HOST });
+    pins.rememberRelayAddress(
+      ORIGIN,
+      decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
+    );
+    pins.setRelayChoice(ORIGIN, true);
+    const origins = [ORIGIN, OTHER_ORIGIN];
+    pins.rememberRoutes(ORIGIN, origins);
+    const request = { origin: OTHER_ORIGIN, method: "GET", path: "/api/remote/routes" };
+    await requestPairedComputer({
+      request,
+      pins,
+      fetchFor: () => async () => {
+        now += 50;
+        return Response.json({ origins });
+      },
+    });
+    const scene = away();
+    scene.relayed.mockImplementation(async () => Response.json({ origins }));
+    const answer = await requestPairedComputer({
+      ...scene.options(pins),
+      request: { ...request, origin: ORIGIN },
+    });
+    expect(answer).toMatchObject({ status: "answered", relayed: true });
+    expect(pins.routePriorityFor(ORIGIN)).toEqual([OTHER_ORIGIN, ORIGIN]);
   });
 
   it("dials home first again once the choice, the address, or the pairing changes", async () => {

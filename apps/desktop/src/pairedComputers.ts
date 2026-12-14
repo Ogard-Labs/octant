@@ -111,6 +111,10 @@ export type PairedComputerOutcome =
 /** How long a pin staged from a pairing code is reachable before the pairing is settled. */
 export const STAGED_PIN_MS = 10 * 60 * 1_000;
 
+// Old observations can belong to a different network after a laptop moves.
+const ROUTE_SAMPLE_MS = 5 * 60_000;
+type RouteSample = { readonly at: number; readonly elapsed: number };
+
 export type SettleOutcome = "approved" | "abandoned";
 
 /**
@@ -133,6 +137,7 @@ export class PairedComputerPins {
   readonly #away = new WeakMap<PinRecord, RelayAwayMemory>();
   /** Which route answered last, per computer, kept in memory only. */
   readonly #lastRoute = new Map<string, HostRouteMemory>();
+  readonly #routeSamples = new WeakMap<PinRecord, Map<string, RouteSample>>();
 
   constructor(path: string, now: () => number = Date.now) {
     this.#path = path;
@@ -281,6 +286,9 @@ export class PairedComputerPins {
     const records = this.#records.map((item) => (item === record ? next : item));
     writePinRecords(this.#path, records);
     this.#records = records;
+    // Preferences keep the observations. A different pairing or route list starts fresh.
+    const samples = this.#routeSamples.get(record);
+    if (samples) this.#routeSamples.set(next, samples);
   }
 
   /** Whether this origin is a hub member's, pinned from the host's roster. */
@@ -311,15 +319,36 @@ export class PairedComputerPins {
     return record === undefined ? [origin] : hostRoutesOf(record);
   }
 
-  /** Try LAN again on every handshake and prefer the last winner among equivalent paths. */
+  /** A new hello always gets another chance on LAN, even after an away connection. */
   routePriorityFor(origin: string): ReadonlyArray<string> {
     const record = this.#recordFor(origin);
     if (!record) return [origin];
     if (record.manualOrder) return record.manualOrder;
-    const previous = this.#lastRoute.get(record.origin)?.lastWorked;
-    const rank = (route: string) =>
-      (classifyMachineConnectionPath(route) === "lan" ? 0 : 2) + (route === previous ? 0 : 1);
-    return [...hostRoutesOf(record)].sort((a, b) => rank(a) - rank(b));
+    const memory = this.#lastRoute.get(record.origin);
+    const samples = this.#routeSamples.get(record);
+    const now = this.#now();
+    return hostRoutesOf(record)
+      .map((route) => {
+        const sample = samples?.get(route);
+        return {
+          route,
+          lan: classifyMachineConnectionPath(route) === "lan",
+          failed: memory?.offline?.includes(route) ?? false,
+          elapsed:
+            sample && sample.at <= now && now - sample.at < ROUTE_SAMPLE_MS
+              ? sample.elapsed
+              : Number.MAX_SAFE_INTEGER,
+          last: route === memory?.lastWorked,
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.lan) - Number(a.lan) ||
+          Number(a.failed) - Number(b.failed) ||
+          a.elapsed - b.elapsed ||
+          Number(b.last) - Number(a.last),
+      )
+      .map(({ route }) => route);
   }
 
   setRouteOrder(origin: string, order: unknown): boolean {
@@ -339,6 +368,38 @@ export class PairedComputerPins {
     const held = this.#lastRoute.get(primary) ?? createHostRouteMemory();
     this.#lastRoute.set(primary, held);
     return held;
+  }
+
+  #samplesFor(record: PinRecord) {
+    const samples = this.#routeSamples.get(record) ?? new Map<string, RouteSample>();
+    this.#routeSamples.set(record, samples);
+    return samples;
+  }
+
+  /** Time the existing signed-in route refresh, never a separate probe or an application request. */
+  beginRouteRefresh(origin: string) {
+    const record = this.#recordFor(origin);
+    if (!record) return undefined;
+    const samples = this.#samplesFor(record);
+    const start = this.#now();
+    return (routes: ReadonlyArray<string>, relayed: boolean): void => {
+      // The concurrent relay-address read can replace the record without
+      // changing the pairing. Only preference changes keep these samples.
+      const before = this.#recordFor(origin);
+      if (!before || this.#routeSamples.get(before) !== samples) return;
+      const at = this.#now();
+      this.rememberRoutes(origin, routes);
+      const current = this.#recordFor(origin);
+      if (
+        relayed ||
+        !current?.routes ||
+        current.origin !== record.origin ||
+        current.throughHub ||
+        at < start
+      )
+        return;
+      this.#samplesFor(current).set(origin, { at, elapsed: at - start });
+    };
   }
 
   /**

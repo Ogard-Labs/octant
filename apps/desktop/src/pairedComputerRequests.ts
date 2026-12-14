@@ -452,6 +452,10 @@ export async function requestPairedComputer(input: {
           ...(away === undefined ? {} : { away }),
         });
   const signal = AbortSignal.timeout(timeoutMs);
+  const refreshRoutes =
+    method === "GET" && path === REMOTE_ROUTES_PATH
+      ? input.pins.beginRouteRefresh(origin)
+      : undefined;
   let response: Response;
   try {
     response = await transport(`${origin}${path}`, {
@@ -512,11 +516,11 @@ export async function requestPairedComputer(input: {
   }
   // The computer's routes are kept from its own answer, wherever it came from:
   // each address is judged again before it is dialled.
-  if (method === "GET" && path === REMOTE_ROUTES_PATH) {
+  if (refreshRoutes !== undefined) {
     const learned = await hostRoutesFromResponse(
       new Response(new Uint8Array(read), { status: response.status }),
     );
-    if (learned !== "unchanged") input.pins.rememberRoutes(origin, learned);
+    if (learned !== "unchanged") refreshRoutes(learned, relayed);
   }
   const dialled = dialledOriginOf(response);
   const answered: Array<readonly [string, string]> = [];
