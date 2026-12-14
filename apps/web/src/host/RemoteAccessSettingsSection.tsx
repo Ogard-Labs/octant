@@ -24,7 +24,8 @@ import {
   type DeviceAccessLevel,
   type PairedDeviceLifetime,
 } from "@octant/contracts/remote-access";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { PrepareShutdownContext } from "../environment/threadMove/prepareShutdownContext";
 import { failureMessage } from "../lib/failureMessage";
 import {
   SettingRow,
@@ -227,6 +228,7 @@ export function RemoteAccessSettingsSection({
   accessActivity,
   projectNames,
 }: RemoteAccessSettingsSectionProps) {
+  const prepareShutdown = useContext(PrepareShutdownContext);
   const clock = now ?? (() => Date.now());
   const [listener, setListener] = useState<ListenerState>({ kind: "loading" });
   const [listenerMessage, setListenerMessage] = useState<string>();
@@ -1233,6 +1235,11 @@ export function RemoteAccessSettingsSection({
         />
       )}
       {pairedComputers === undefined ? null : <ThreadPlacementSettings />}
+      {prepareShutdown ? (
+        <OctantButton type="button" variant="secondary" onClick={prepareShutdown}>
+          Prepare to shut down…
+        </OctantButton>
+      ) : null}
       {hub === undefined ? null : (
         <HubSettingsSection
           linkRevision={linkRevision}

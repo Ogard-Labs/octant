@@ -718,6 +718,7 @@ import {
 } from "./code/terminalRunningPrograms";
 import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
+import { PrepareShutdownContext } from "./environment/threadMove/prepareShutdownContext";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { createThreadReadSync } from "./threads/threadReadSync";
 import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -921,6 +922,11 @@ const FederatedHostsLifecycleStrip = lazy(() =>
 );
 const RepositoryBootstrapHost = lazy(() =>
   import("./projects/RepositoryBootstrapHost").catch(() => ({ default: () => null })),
+);
+const PrepareShutdown = lazy(() =>
+  import("./environment/threadMove/PrepareShutdown").then(({ PrepareShutdown }) => ({
+    default: PrepareShutdown,
+  })),
 );
 const MoveThreadToProjectDialog = lazy(() =>
   import("./projects/MoveThreadToProjectDialog").then(({ MoveThreadToProjectDialog }) => ({
@@ -1164,7 +1170,14 @@ function LaunchedShell(
   const hostFullScreen = useHostFullScreen(props.hostBridge);
   useRendererOverlayReport(props.hostBridge);
   // The desktop asks about unsaved Files drafts before this window closes.
-  useDesktopFilesClose(props.hostBridge);
+  const moveInProgress = useRef(false);
+  const [preparingShutdown, setPreparingShutdown] = useState(false);
+  const openShutdown = useCallback(() => setPreparingShutdown(true), []);
+  const prepareShutdown =
+    props.hostBridge?.subscribeFilesCloseRequest && props.hostBridge.replyFilesClose
+      ? openShutdown
+      : undefined;
+  useDesktopFilesClose(props.hostBridge, moveInProgress);
   const hostReservesTitlebarInset =
     props.hostBridge?.windowChrome === "hidden-inset" && !hostFullScreen;
   useLayoutEffect(() => {
@@ -11757,7 +11770,7 @@ function LaunchedShell(
     selectDockTab,
     openBottomTool,
   };
-  const octantCommands = buildOctantCommands({
+  const commonCommands = buildOctantCommands({
     activeMode,
     modes: enabledModes(controller.settings),
     onSelectMode: handleSelectMode,
@@ -11913,6 +11926,19 @@ function LaunchedShell(
       });
     },
   });
+
+  const octantCommands: typeof commonCommands = prepareShutdown
+    ? [
+        ...commonCommands,
+        {
+          id: "prepare-shutdown",
+          title: "Prepare to shut down",
+          group: "Actions",
+          keywords: ["move", "transfer", "shutdown", "quit", "computer"],
+          action: { kind: "run", run: prepareShutdown },
+        },
+      ]
+    : commonCommands;
 
   // The tools on screen: every tile the dock shows and the bottom panel's. The thread's own
   // controller and view reach the dock only while a tool that declares reading
@@ -12831,6 +12857,18 @@ function LaunchedShell(
         </LazyPartBoundary>
       )}
       <OctantDialogPresence>
+        {preparingShutdown ? (
+          <Suspense fallback={null}>
+            <PrepareShutdown
+              chat={chatController.navigation}
+              code={codeController.navigation}
+              baseUrl={props.launch.serverUrl}
+              windowCapability={props.projectWindowCapability}
+              hold={moveInProgress}
+              onClose={() => setPreparingShutdown(false)}
+            />
+          </Suspense>
+        ) : null}
         {moveRequest === undefined ? null : (
           // The one Move to Project dialog lives above the shell frame so it
           // stays mounted and reachable wherever the asking surface is —
@@ -13538,9 +13576,15 @@ function LaunchedShell(
                                                                                                     placement
                                                                                                   }
                                                                                                 >
-                                                                                                  {
-                                                                                                    shell
-                                                                                                  }
+                                                                                                  <PrepareShutdownContext.Provider
+                                                                                                    value={
+                                                                                                      prepareShutdown
+                                                                                                    }
+                                                                                                  >
+                                                                                                    {
+                                                                                                      shell
+                                                                                                    }
+                                                                                                  </PrepareShutdownContext.Provider>
                                                                                                 </ThreadPlacementContext.Provider>
                                                                                               </TerminalOpenerInputsContext>
                                                                                             </CodeTurnAttributionRevealContext.Provider>

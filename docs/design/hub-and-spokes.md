@@ -2596,6 +2596,17 @@ or changed configuration requires a new review. The receiving host cannot start 
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 [durable ownership](journal-and-replay.md#personal-thread-ownership).
 
+**Prepare to shut down** in the desktop command palette and computer
+settings lets the person select idle local Chat and Code threads and review
+the moves together. Each selected thread gets its own preview, confirmation
+and durable receipt. Send confirmed moves one at a time. Report refusals and
+pending moves separately. A missing response is never a success. Retry or
+check the affected move without submitting successful moves again.
+While these requests run or a move is unconfirmed, hold the window's normal
+quit check. The person may dismiss an unresolved batch by acknowledging
+that the source must stay on. This action neither shuts down the computer
+nor intercepts an operating system shutdown.
+
 ### Moving a thread to another member
 
 **Scope update (2026-12-11):** Cross-member thread moving is **retired** under
