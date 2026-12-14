@@ -1081,6 +1081,7 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
     const changes = lines.filter((line) => !line.startsWith("# "));
     if (changes.length && expected) return blocked("dirty");
     const files = changes.length ? await readMoveChanges(root, changes, read) : undefined;
+    if (files === "size") return blocked("size");
     if (changes.length && !files) return blocked("dirty");
     const name = branch.replace(/^refs\/heads\//, "");
     if (!lines.includes("# branch.oid " + head) || !lines.includes("# branch.head " + name))

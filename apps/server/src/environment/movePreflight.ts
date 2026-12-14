@@ -45,6 +45,8 @@ export function movePreflightMessage(
 ) {
   const where = destination ? "On the destination, " : "On this computer, ";
   switch (reason) {
+    case "size":
+      return "This move exceeds the 4 MB limit for conversation and files together. Your changes stay here. Continue remotely or bring both checkouts to the same commit before retrying.";
     case "storage":
       return (
         where + "check available disk space for Octant and the new conversation, then try again."

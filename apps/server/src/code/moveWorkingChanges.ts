@@ -2,7 +2,10 @@ import { constants } from "node:fs";
 import { lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MovedFile } from "@octant/contracts/thread-move-requests";
+import {
+  PERSONAL_MOVE_CONTENT_BYTES as limit,
+  type MovedFile,
+} from "@octant/contracts/thread-move-requests";
 import {
   isBootstrapSensitiveIgnoredPath,
   isOsJunkIgnoredFile,
@@ -15,7 +18,7 @@ import { hostGitReadEnvironment, type HostGitResult } from "./hostGitReads";
 type ReadGit = (...args: string[]) => Promise<HostGitResult>;
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const regular = (mode: string) => mode === "100644" || mode === "100755";
-const limit = 4_000_000;
+const tooLarge = Symbol("too-large");
 const plain = (text: string) =>
   !text.includes("\0") &&
   !text.includes("\uFFFD") &&
@@ -65,7 +68,8 @@ async function readWorkingFile(root: string, path: string, remaining: number) {
   const name = join(root, path);
   if ((await realpath(name)) !== name) return;
   const info = await lstat(name);
-  if (!info.isFile() || info.nlink !== 1 || info.size > remaining) return;
+  if (!info.isFile() || info.nlink !== 1) return;
+  if (info.size > remaining) return tooLarge;
   const fd = await open(name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const actual = await fd.stat();
@@ -119,19 +123,29 @@ export async function readMoveChanges(root: string, changes: readonly string[], 
     let staged: string | null | undefined;
     if (xy[0] === "D") staged = null;
     else if (xy[0] !== ".") {
+      const size = await read("cat-file", "-s", oid);
+      if (size.exitCode !== 0 || size.stderr || !/^\d+$/.test(size.stdout.trim())) return;
+      if (Number(size.stdout) > remaining) return "size" as const;
       const blob = await read("cat-file", "blob", oid);
-      if (blob.exitCode !== 0 || blob.stderr || !plain(blob.stdout)) return;
+      if (
+        blob.exitCode !== 0 ||
+        blob.stderr ||
+        Buffer.byteLength(blob.stdout) !== Number(size.stdout) ||
+        !plain(blob.stdout)
+      )
+        return;
       staged = blob.stdout;
       remaining -= Buffer.byteLength(staged);
     }
     let unstaged: string | null | undefined;
     if (xy[1] === "D") unstaged = null;
     else if (xy[1] === "M") {
-      unstaged = await readWorkingFile(root, path, remaining);
+      const working = await readWorkingFile(root, path, remaining);
+      if (working === tooLarge) return "size" as const;
+      unstaged = working;
       if (unstaged === undefined || !plain(unstaged)) return;
       remaining -= Buffer.byteLength(unstaged);
     }
-    if (remaining < 0) return;
     files.push({
       path,
       ...(staged !== undefined ? { staged } : {}),

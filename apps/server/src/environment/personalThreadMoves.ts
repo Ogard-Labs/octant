@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import {
   decodeMovedConversation,
+  PERSONAL_MOVE_CONTENT_BYTES,
   type MovedConversation,
   type MoveCheckout,
   type MoveWorkSource,
@@ -237,8 +238,12 @@ export class PersonalThreadMoves {
     const checkout = input.checkout;
     const body = JSON.stringify(conversation);
     const bytes = Buffer.byteLength(body);
-    if (bytes > 4_000_000)
-      return { error: "This conversation exceeds the receiving computer’s move limit." } as const;
+    if (bytes > PERSONAL_MOVE_CONTENT_BYTES)
+      return {
+        error: conversation.files
+          ? movePreflightMessage("size")
+          : "This conversation exceeds the 4 MB move limit. It stays here. You can continue remotely.",
+      } as const;
     if (!portable(conversation))
       return {
         error: "The conversation contains a private path or sensitive text. It stayed here.",
@@ -647,7 +652,7 @@ export class PersonalThreadMoves {
         const authorized = () =>
           permitted(sender, "receive") &&
           this.#options.permissionVersion(sender) === receiveVersion;
-        const bytes = request.bytes ?? 4_000_000;
+        const bytes = request.bytes ?? PERSONAL_MOVE_CONTENT_BYTES;
         if (
           !(await moveSpaceAvailable(
             this.#options.persistence.dataDirectory,
@@ -701,7 +706,7 @@ export class PersonalThreadMoves {
       const bytes =
         request.kind === "prepare" ? Buffer.byteLength(JSON.stringify(request.conversation)) : 0;
       if (
-        bytes > 4_000_000 ||
+        bytes > PERSONAL_MOVE_CONTENT_BYTES ||
         !(await moveSpaceAvailable(this.#options.persistence.dataDirectory, journalEstimate(bytes)))
       )
         return permitted(sender, "receive") ? { status: "refused", reason: "storage" } : denied;

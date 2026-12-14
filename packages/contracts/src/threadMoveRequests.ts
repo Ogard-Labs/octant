@@ -288,9 +288,11 @@ export const decodePersonalMoveResult = Schema.decodeUnknownSync(
 );
 
 const messageText = Schema.String.check(Schema.isMaxLength(1_000_000));
+// Leave room for the signed request envelope and move metadata.
+export const PERSONAL_MOVE_CONTENT_BYTES = 4_000_000;
 // An absent layer inherits the previous one. Null removes the file at this layer.
 const fileLayer = Schema.optional(
-  Schema.NullOr(Schema.String.check(Schema.isMaxLength(4_000_000))),
+  Schema.NullOr(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES))),
 );
 const movedFile = Schema.Struct({ path: bounded(1024), staged: fileLayer, unstaged: fileLayer });
 export type MovedFile = typeof movedFile.Type;
@@ -357,7 +359,9 @@ export const PersonalMoveRequest = Schema.Union([
     kind: Schema.Literal("check"),
     withFiles: Schema.optional(Schema.Literal(true)),
     ...choice,
-    bytes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4_000_000 }))),
+    bytes: Schema.optional(
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES })),
+    ),
     checkout: Schema.optional(MoveCheckout),
     work: Schema.optional(MoveWorkSource),
   }),
@@ -385,6 +389,7 @@ const MovePreflightIssue = Schema.Literals([
   "checkout",
   "detached",
   "dirty",
+  "size",
   "nested",
   "submodule",
   "lfs",
