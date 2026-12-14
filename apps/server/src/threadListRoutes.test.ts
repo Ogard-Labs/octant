@@ -361,7 +361,10 @@ describe("thread list", () => {
           : new Map();
     });
     for (const request of [localRequest(), deviceRequest(device({ admittedBy: "host-person" }))]) {
+      asked.length = 0;
       const page = await read(await handler(request));
+      // Each mode's positions are looked up once per read.
+      expect([...asked].sort()).toEqual(["chat", "code", "work"]);
       const row = (id: string) => page.rows.find((entry) => entry.threadId === id);
       expect(row("code-2")).toMatchObject({ readThrough: 40 });
       expect(row("code-2")).not.toHaveProperty("markedUnread");

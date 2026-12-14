@@ -3051,7 +3051,7 @@ read-state sync):
 | --------------- | ---------- | ------- | --------- | ------------------------------------------------------------ |
 | work-bootstrap  | bytes      | 642,048 | 714,779   | each Work thread's latest turn position in its activity list |
 | work-bootstrap  | bytes      | 714,779 | 759,579   | the person's read state on each runtime and activity row     |
-| work-bootstrap  | statements | 4,216   | 4,218     | the read-position lookup                                     |
+| work-bootstrap  | statements | 4,216   | 4,217     | the read-position lookup                                     |
 | code-bootstrap  | statements | 11,234  | 11,235    | the read-position lookup                                     |
 | code-navigation | statements | 9,829   | 9,830     | the read-position lookup                                     |
 | work-navigation | statements | 4,224   | 4,225     | the read-position lookup                                     |

@@ -80,6 +80,7 @@ function setup() {
     }
     return handler(request);
   };
+  const lookups = { count: 0 };
   const rowsFor = (principal?: ReturnType<typeof devicePrincipal>) => {
     const request = new Request("http://127.0.0.1:3100/api/code/bootstrap");
     if (principal !== undefined) bindPrincipalRouteContext(request, { principal, scopeId });
@@ -87,10 +88,13 @@ function setup() {
       request,
       [{ threadId: THREAD, lastSequence: 90 }],
       (row) => row.threadId,
-      service.positions("code"),
+      () => {
+        lookups.count += 1;
+        return service.positions("code");
+      },
     );
   };
-  return { post, rowsFor, service, connection, handler };
+  return { post, rowsFor, service, connection, handler, lookups };
 }
 
 const read = {
@@ -133,7 +137,7 @@ describe("thread read position route", () => {
   });
 
   it("refuses a hub guest, an unproved pairing and an agent grant and gives them no read fields", async () => {
-    const { post, rowsFor, service, connection } = setup();
+    const { post, rowsFor, service, connection, lookups } = setup();
     await post(read);
     const refused = [
       devicePrincipal({ admittedBy: "hub-roster" }),
@@ -146,6 +150,8 @@ describe("thread read position route", () => {
       expect(await response?.json()).toMatchObject({ kind: "refused", reason: "not-shared" });
       expect(rowsFor(principal)).toEqual([{ threadId: THREAD, lastSequence: 90 }]);
     }
+    // Their list reads do not run the read position query at all.
+    expect(lookups.count).toBe(0);
     expect(service.positions("code").get(THREAD)?.readThrough).toBe(90);
     connection.close();
   });

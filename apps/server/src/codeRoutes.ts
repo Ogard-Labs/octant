@@ -1023,7 +1023,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         request,
         answer.activity,
         (entry) => String(entry.threadId),
-        dependencies.readPositions?.("code"),
+        () => dependencies.readPositions?.("code"),
       ),
     });
 

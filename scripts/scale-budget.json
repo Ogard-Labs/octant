@@ -1497,7 +1497,7 @@
     },
     "work-bootstrap": {
       "bytes": 759579,
-      "statements": 4218,
+      "statements": 4217,
       "plans": {
         "38491fed147b": {
           "sql": "SELECT * FROM code_thread_projection WHERE thread_id = ?",

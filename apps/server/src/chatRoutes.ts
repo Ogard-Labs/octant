@@ -305,7 +305,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
               request,
               navigation.threads,
               (thread) => String(thread.id),
-              dependencies.readPositions?.("chat"),
+              () => dependencies.readPositions?.("chat"),
             ),
           },
           200,

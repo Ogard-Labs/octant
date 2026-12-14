@@ -34,17 +34,21 @@ describe("Work thread routes", () => {
 
   it("adds the host person's read position to Work bootstrap rows for their own window and gives a hub guest neither field", async () => {
     const runtime = [{ threadId, executing: false }];
-    const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime }));
-    const route = routeFixture(
-      { bootstrap },
-      undefined,
-      () => new Map([[threadId, { readThrough: 5, markedUnread: true }]]),
-    );
+    const activity = [{ threadId, lastSequence: 9 }];
+    const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime, activity }));
+    let lookups = 0;
+    const route = routeFixture({ bootstrap }, undefined, () => {
+      lookups += 1;
+      return new Map([[threadId, { readThrough: 5, markedUnread: true }]]);
+    });
 
     const own = await route(request("/api/work/threads/bootstrap"));
     expect(await own?.json()).toMatchObject({
       runtime: [{ threadId, readThrough: 5, markedUnread: true }],
+      activity: [{ threadId, lastSequence: 9, readThrough: 5, markedUnread: true }],
     });
+    // One lookup serves both lists: each lookup is a query.
+    expect(lookups).toBe(1);
 
     const guest = request("/api/work/threads/bootstrap");
     bindPrincipalRouteContext(guest, {
@@ -63,6 +67,9 @@ describe("Work thread routes", () => {
     const refused = await (await route(guest))?.json();
     expect(refused.runtime[0]).not.toHaveProperty("readThrough");
     expect(refused.runtime[0]).not.toHaveProperty("markedUnread");
+    expect(refused.activity[0]).not.toHaveProperty("readThrough");
+    // A caller that gets no read state runs no lookup.
+    expect(lookups).toBe(1);
   });
 
   it("returns projection-only Work navigation for the authenticated window", async () => {

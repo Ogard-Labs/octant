@@ -21,7 +21,7 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // sync), each set to exactly its measured value:
 // - work-bootstrap bytes: 642,048 -> 714,779 (each Work thread's latest turn
 //   position in the bootstrap's activity list).
-// - work-bootstrap bytes: 714,779 -> 759,579, and statements 4,216 -> 4,218
+// - work-bootstrap bytes: 714,779 -> 759,579, and statements 4,216 -> 4,217
 //   (the person's read state on each runtime and activity row).
 // - statements for the read-position lookup: code-bootstrap 11,234 -> 11,235,
 //   code-navigation 9,829 -> 9,830, work-navigation 4,224 -> 4,225 and

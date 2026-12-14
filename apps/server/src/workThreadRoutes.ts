@@ -236,13 +236,12 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       );
     }
 
+    // The bootstrap decorates both its runtime and its activity rows from one
+    // lookup; looking up for each list ran the same query twice per read.
+    let workPositions: ReadonlyMap<string, ThreadReadState> | undefined;
+    const readWorkPositions = () => (workPositions ??= dependencies.readPositions?.("work"));
     const readStateRows = <T extends { readonly threadId: string }>(rows: ReadonlyArray<T>) =>
-      withReadStateForRequest(
-        request,
-        rows,
-        (row) => String(row.threadId),
-        dependencies.readPositions?.("work"),
-      );
+      withReadStateForRequest(request, rows, (row) => String(row.threadId), readWorkPositions);
     const withWorkReadState = <
       T extends {
         readonly runtime: ReadonlyArray<{ readonly threadId: string }>;

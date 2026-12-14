@@ -27,14 +27,17 @@ export function withReadState<T extends object>(
 
 /**
  * Decorates rows only for a caller that shares the host person's read state; for
- * any other caller the rows come back untouched, byte for byte as before.
+ * any other caller the rows come back untouched, byte for byte as before, and
+ * the positions are never looked up, since each lookup is a query.
  */
 export function withReadStateForRequest<T extends object>(
   request: Request,
   rows: ReadonlyArray<T>,
   idOf: (row: T) => string,
-  positions: ReadonlyMap<string, ThreadReadState> | undefined,
+  readPositions: () => ReadonlyMap<string, ThreadReadState> | undefined,
 ): ReadonlyArray<T> {
-  if (positions === undefined || !boundPrincipalSharesReadState(request)) return rows;
+  if (!boundPrincipalSharesReadState(request)) return rows;
+  const positions = readPositions();
+  if (positions === undefined) return rows;
   return withReadState(rows, idOf, positions);
 }
