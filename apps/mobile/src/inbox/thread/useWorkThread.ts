@@ -37,7 +37,12 @@ function workTurnsActivitySignature(turns: ReadonlyArray<WorkTurnState>): string
     .join("|");
 }
 
-export function useWorkThread(input: ThreadHookInput) {
+/**
+ * The selected Work thread. `focusTurnId` is a message search hit's turn: when
+ * it is older than the newest window, earlier pages are read until it is held,
+ * so the screen lands on it as it did when the phone read the whole transcript.
+ */
+export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const { transport, target, guard, ui, gate, prompt, setPrompt } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
@@ -229,6 +234,17 @@ export function useWorkThread(input: ThreadHookInput) {
       if (guard.isSelected(identity)) setEarlier("failed");
     }
   };
+
+  // Each page that lands changes the run, which asks for the next page until
+  // the hit's turn is held, the thread has no earlier turns, or a read fails.
+  const loadEarlierRef = useRef(loadEarlier);
+  loadEarlierRef.current = loadEarlier;
+  useEffect(() => {
+    if (focusTurnId === undefined || run === undefined || !run.hasEarlier) return;
+    if (earlier !== "idle") return;
+    if (run.turns.some((turn) => String(turn.turnId) === focusTurnId)) return;
+    void loadEarlierRef.current();
+  }, [earlier, focusTurnId, run]);
 
   return {
     thread,

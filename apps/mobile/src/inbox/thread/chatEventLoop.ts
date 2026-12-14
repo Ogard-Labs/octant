@@ -28,8 +28,11 @@ export async function runChatEventLoop(input: {
    * is not overwritten by the next frame.
    */
   readonly view: () => ChatThreadView;
-  /** Reads the newest window again; the caller joins it onto the earlier pages it holds. */
-  readonly reread: (held: ChatThreadView) => Promise<ChatThreadView>;
+  /**
+   * Reads the newest window again; the caller joins it onto the earlier pages
+   * it holds when the window arrives, since a page may load while it is read.
+   */
+  readonly reread: () => Promise<ChatThreadView>;
   readonly signal: AbortSignal;
   readonly onView: (view: ChatThreadView) => void;
   readonly onReconnecting: (reconnecting: boolean) => void;
@@ -41,7 +44,7 @@ export async function runChatEventLoop(input: {
   let consecutiveFailures = 0;
 
   const reload = async (): Promise<boolean> => {
-    const next = await input.reread(input.view());
+    const next = await input.reread();
     if (signal.aborted) return false;
     cursor = next.lastSequence;
     input.onView(next);

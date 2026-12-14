@@ -74,7 +74,7 @@ it("keeps an offline sample thread connected when native responses cannot expose
     transport,
     threadId: "40000000-0000-4000-8000-000000000001",
     view: () => screen.view,
-    reread: (held) => Promise.resolve(held),
+    reread: () => Promise.resolve(screen.view),
     signal: controller.signal,
     onView: (view) => {
       screen.view = view;

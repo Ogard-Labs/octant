@@ -32,10 +32,19 @@ import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
 
+/**
+ * The selected Chat thread. `focusTurnId` is a message search hit's turn: when
+ * it is older than the newest window, earlier pages are read until it is held,
+ * so the screen lands on it as it did when the phone read the whole thread.
+ */
 export function useChatThread(
-  input: ThreadHookInput & { readonly modelOptions: ReadonlyArray<MobileModelOption> },
+  input: ThreadHookInput & {
+    readonly modelOptions: ReadonlyArray<MobileModelOption>;
+    readonly focusTurnId?: string;
+  },
 ) {
   const { transport, target, guard, ui, gate, prompt, setPrompt, modelOptions, typedScope } = input;
+  const focusTurnId = input.focusTurnId;
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "chat";
@@ -48,9 +57,15 @@ export function useChatThread(
   // Whether the thread holds turns before the oldest one on the phone, and how
   // a Load earlier is going. A host without the window read answers the whole
   // thread, which has none.
-  const [hasEarlier, setHasEarlier] = useState(false);
+  const [hasEarlier, setHasEarlierState] = useState(false);
   const hasEarlierRef = useRef(hasEarlier);
   hasEarlierRef.current = hasEarlier;
+  // Set at once, like the view, so a read that lands before the next render
+  // joins against what the phone holds now.
+  const setHasEarlier = useCallback((next: boolean) => {
+    hasEarlierRef.current = next;
+    setHasEarlierState(next);
+  }, []);
   const [earlier, setEarlier] = useState<"idle" | "loading" | "failed">("idle");
   // The loop reads the view back through the ref, so a change sets it at once
   // instead of waiting for the next render.
@@ -63,22 +78,21 @@ export function useChatThread(
       showView(tail.view);
       setHasEarlier(tail.hasEarlier);
     },
-    [showView],
+    [setHasEarlier, showView],
   );
+  // What the phone holds when a newest window arrives: a Load earlier or a
+  // frame may have changed it since the window was asked for.
+  const heldNow = useCallback(() => {
+    const current = viewRef.current;
+    return current === undefined ? undefined : { view: current, hasEarlier: hasEarlierRef.current };
+  }, []);
   // The newest window, joined onto the earlier pages already loaded.
-  const readTail = useCallback(
-    (current: ChatThreadView | undefined) => {
-      if (transport === undefined || threadId === undefined) {
-        return Promise.reject(new Error("No thread selected."));
-      }
-      return loadMobileChatTail(
-        transport,
-        threadId,
-        current === undefined ? undefined : { view: current, hasEarlier: hasEarlierRef.current },
-      );
-    },
-    [threadId, transport],
-  );
+  const readTail = useCallback(() => {
+    if (transport === undefined || threadId === undefined) {
+      return Promise.reject(new Error("No thread selected."));
+    }
+    return loadMobileChatTail(transport, threadId, heldNow);
+  }, [heldNow, threadId, transport]);
   const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
   const [pendingFailure, setPendingFailure] = useState<string | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
@@ -151,7 +165,7 @@ export function useChatThread(
         quiet: options?.quiet === true,
         ui,
         failure: "Could not load the thread.",
-        load: () => readTail(viewRef.current),
+        load: readTail,
         onLoaded: applyTail,
         onFailed: () => undefined,
       });
@@ -169,11 +183,8 @@ export function useChatThread(
       transport,
       threadId,
       view: () => viewRef.current ?? start,
-      reread: async (held) => {
-        const tail = await loadMobileChatTail(transport, threadId, {
-          view: held,
-          hasEarlier: hasEarlierRef.current,
-        });
+      reread: async () => {
+        const tail = await loadMobileChatTail(transport, threadId, heldNow);
         if (guard.isSelected(identity)) setHasEarlier(tail.hasEarlier);
         return tail.view;
       },
@@ -186,7 +197,7 @@ export function useChatThread(
       },
     });
     return () => controller.abort();
-  }, [enabled, guard, hasView, identity, showView, threadId, transport]);
+  }, [enabled, guard, hasView, heldNow, identity, setHasEarlier, showView, threadId, transport]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (!enabled || transport === undefined || view === undefined || identity === undefined) {
@@ -200,7 +211,7 @@ export function useChatThread(
       failure,
       run: async () => {
         await run();
-        return readTail(viewRef.current);
+        return readTail();
       },
       onDone: applyTail,
     });
@@ -276,7 +287,7 @@ export function useChatThread(
               // The host has the choice now; from here its values are the thread's.
               setChosenValues(undefined);
             },
-            reload: () => readTail(viewRef.current),
+            reload: readTail,
           });
         } catch (cause) {
           if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
@@ -371,6 +382,17 @@ export function useChatThread(
       if (guard.isSelected(identity)) setEarlier("failed");
     }
   };
+
+  // Each page that lands changes the view, which asks for the next page until
+  // the hit's turn is held, the thread has no earlier turns, or a read fails.
+  const loadEarlierRef = useRef(loadEarlier);
+  loadEarlierRef.current = loadEarlier;
+  useEffect(() => {
+    if (focusTurnId === undefined || view === undefined || !hasEarlier) return;
+    if (earlier !== "idle") return;
+    if (view.turns.some((turn) => String(turn.id) === focusTurnId)) return;
+    void loadEarlierRef.current();
+  }, [earlier, focusTurnId, hasEarlier, view]);
 
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;

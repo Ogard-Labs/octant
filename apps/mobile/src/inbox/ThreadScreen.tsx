@@ -480,8 +480,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setPrompt: sentPrompt,
   });
 
-  const chat = useChatThread({ ...shared(targetFor("chat")), modelOptions: models.options });
-  const work = useWorkThread(shared(targetFor("work")));
+  const chat = useChatThread({
+    ...shared(targetFor("chat")),
+    modelOptions: models.options,
+    ...(props.focusTurnId === undefined ? {} : { focusTurnId: props.focusTurnId }),
+  });
+  const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
   const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
   // The Project the selected Work or Code thread belongs to, once it has loaded.
   const routinesProjectId =

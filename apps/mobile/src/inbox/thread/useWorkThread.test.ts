@@ -172,3 +172,56 @@ it("offers Load earlier for a Work thread longer than one window and shows the e
 
   act(() => root.unmount());
 });
+
+it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:work-1");
+  let latest: ReturnType<typeof useWorkThread> | undefined;
+
+  function Harness() {
+    latest = useWorkThread(
+      {
+        transport,
+        target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
+        guard,
+        ui: { setBusy: () => undefined, setError: () => undefined },
+        gate: { allowProductMutations: true, message: "" },
+        prompt: "",
+        typedScope: "thread:host:work-1",
+        setPrompt: () => undefined,
+      },
+      "a",
+    );
+    return null;
+  }
+
+  const turn = (id: string) => ({ ...fakeTurn("completed"), turnId: id, requestId: `req-${id}` });
+  runtimeMocks.loadMobileWorkThread.mockResolvedValue(fakeThread(1, "provider-a"));
+  runtimeMocks.loadMobileWorkTurns.mockImplementation(
+    async (_transport: unknown, _threadId: string, options?: { readonly before?: string }) =>
+      options?.before === undefined
+        ? { hasEarlier: true, turns: [turn("e"), turn("f")] }
+        : options.before === "req-e"
+          ? { hasEarlier: true, turns: [turn("c"), turn("d")] }
+          : { hasEarlier: true, turns: [turn("a"), turn("b")] },
+  );
+
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness)));
+  await act(async () => latest?.refresh());
+  await act(async () => vi.runAllTimersAsync());
+
+  expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual([
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+  ]);
+  // The page holding the hit is the last one read, though earlier turns remain.
+  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(3);
+  expect(latest?.hasEarlier).toBe(true);
+
+  act(() => root.unmount());
+});

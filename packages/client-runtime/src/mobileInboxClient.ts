@@ -1188,14 +1188,16 @@ async function readChatWindow(
 
 /**
  * Read a Chat thread's newest window, so a long thread opens on its latest
- * turns instead of downloading all of them. Given what the phone already holds
- * it joins the window onto the earlier pages it loaded, so a re-read does not
- * drop them.
+ * turns instead of downloading all of them. Given what the phone holds it
+ * joins the window onto the earlier pages it loaded, so a re-read does not
+ * drop them. `held` is asked once the window arrives, not when it is
+ * requested: a page loaded while the read was in flight would otherwise be
+ * dropped by a join against what the phone held before it.
  */
 export async function loadMobileChatTail(
   transport: MobileRemoteTransport,
   threadId: string,
-  held?: Pick<MobileChatTail, "view" | "hasEarlier">,
+  held?: () => Pick<MobileChatTail, "view" | "hasEarlier"> | undefined,
 ): Promise<MobileChatTail> {
   const window = await readChatWindow(transport, threadId, undefined);
   if (window === undefined) {
@@ -1205,9 +1207,10 @@ export async function loadMobileChatTail(
       windowed: false,
     };
   }
-  if (held === undefined)
+  const current = held?.();
+  if (current === undefined)
     return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
-  return { ...refreshChatTail(held.view, held.hasEarlier, window), windowed: true };
+  return { ...refreshChatTail(current.view, current.hasEarlier, window), windowed: true };
 }
 
 /** Read the page of turns before the oldest one held and join it above them. */
