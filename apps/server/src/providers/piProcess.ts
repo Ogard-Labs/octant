@@ -1640,6 +1640,17 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
             catch: () => failure("unavailable", "Pi process could not be started."),
           });
           trackSandboxChild(input.sandboxPolicy, child);
+          // Listen before the pid check: a failed spawn (ENOENT, EACCES) returns a
+          // child with no pid and emits "error" on a later tick, which with no
+          // listener crashed the server as an uncaught exception.
+          const exited = new Promise<void>((resolveExit, rejectExit) => {
+            child.once("exit", (code, signal) => {
+              if (code === 0 || code === 143 || signal === "SIGTERM") resolveExit();
+              else rejectExit(new Error("Pi process exited unexpectedly."));
+            });
+            child.once("error", rejectExit);
+          });
+          void exited.catch(() => undefined);
           if (child.pid === undefined || child.stdin === null || child.stdout === null) {
             yield* Effect.promise(() => terminate(child, shutdownTimeoutMs));
             return yield* Effect.fail(failure("unavailable", "Pi process could not be started."));
@@ -1650,14 +1661,6 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
           const rpc = selected
             ? ohMyPiRpc(wire, input.tools ?? [], selected.nativeTools, selected.attestation)
             : wire;
-          const exited = new Promise<void>((resolveExit, rejectExit) => {
-            child.once("exit", (code, signal) => {
-              if (code === 0 || code === 143 || signal === "SIGTERM") resolveExit();
-              else rejectExit(new Error("Pi process exited unexpectedly."));
-            });
-            child.once("error", rejectExit);
-          });
-          void exited.catch(() => undefined);
           if (input.onProcessStarted !== undefined) {
             yield* Effect.tryPromise({
               try: () =>
