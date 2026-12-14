@@ -557,8 +557,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           autoSettle,
         })),
-      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
-      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "set-work-thread-restart-continuation",
@@ -580,6 +578,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           wake,
         })),
+      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
+      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
       onPinInPane: actions.pinWorkThreadInPane,
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });

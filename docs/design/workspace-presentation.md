@@ -2236,7 +2236,8 @@ composer the chord reaches, under the rules of the composer chords above, throug
 the same command as the Stop button, so the host's refusal applies unchanged and
 a thread with no turn running leaves the key alone. The code editor keeps
 `Mod+.` for Quick Fix, and Escape is not used because it already closes cards,
-pickers and Find. **Send and go to the next thread that needs you**
+pickers and Find. Some Linux input methods (IBus) take `Control+.` for emoji
+entry; there the person records another chord. **Send and go to the next thread that needs you**
 (`Mod+Alt+Enter`, Composer) is a composer chord
 ([Thread view](thread-view.md#composer-behavior)).
 

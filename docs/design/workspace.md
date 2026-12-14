@@ -1212,8 +1212,8 @@ after the reopen. Archive has no Undo, because no command takes it back. While t
 field, an editor and a terminal, which keep the chord as their own undo; it is
 not a remappable binding.
 
-**Selecting several threads** (maintainer request, 2026-12-13: clearing dozens
-of finished threads took one menu round trip each). Cmd-click (Ctrl-click off
+**Selecting several threads** lets a person clear dozens of finished threads
+at once instead of one menu round trip each. Cmd-click (Ctrl-click off
 Apple platforms) adds a sidebar row to a selection or takes it out, Shift-click
 selects the run of drawn rows from the row the keyboard last reached, and
 Shift+ArrowUp or ArrowDown extends it a row at a time, as thread tabs already
