@@ -131,6 +131,31 @@ describe("Chat routes", () => {
     });
   });
 
+  it("lists every Chat once, in order, when Chats sharing one update time straddle the page cut", async () => {
+    // Chats 196 to 206 share a time, which puts them at rows 995 to 1,005.
+    await withStoredChats(
+      1_200,
+      async (route) => {
+        const first = await (await route(request("/api/chat/navigation?reads=pages")))?.json();
+        const second = await (
+          await route(
+            request(
+              `/api/chat/navigation?reads=pages&before=${encodeURIComponent(first.nextCursor)}`,
+            ),
+          )
+        )?.json();
+
+        const listed = [...first.threads, ...second.threads].map((row: { id: string }) => row.id);
+        const expected = [...range(1_200, 207), ...range(196, 206), ...range(195, 1)].map(
+          (n) => `82100000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+        );
+        expect(first.threads).toHaveLength(1_000);
+        expect(listed).toEqual(expected);
+      },
+      { from: 196, to: 206 },
+    );
+  });
+
   it("answers a reader that does not ask for pages as before, with no new field", async () => {
     await withStoredChats(1_200, async (route) => {
       const answer = await (await route(request("/api/chat/navigation")))?.json();
@@ -1098,9 +1123,21 @@ async function collectFrames(
     .map((line) => JSON.parse(line) as ChatEventFrame);
 }
 
+/** Every integer from `first` to `last`, counting up or down. */
+function range(first: number, last: number): ReadonlyArray<number> {
+  const step = first <= last ? 1 : -1;
+  return Array.from({ length: Math.abs(last - first) + 1 }, (_, index) => first + index * step);
+}
+
+/**
+ * Chat `n` is newer than Chat `n - 1`, except that those from `tied.from` to
+ * `tied.to` share one update time. Rows are stored newest id first, so the
+ * order a read returns cannot come from the order they were written.
+ */
 async function withStoredChats(
   count: number,
   read: (route: ReturnType<typeof routeFixture>) => Promise<void>,
+  tied: { readonly from: number; readonly to: number } = { from: 0, to: 0 },
 ) {
   const directory = await mkdtemp(join(tmpdir(), "octant-chat-pages-"));
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -1111,13 +1148,16 @@ async function withStoredChats(
         WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < ?),
           keyed(n, id, stamp) AS (
             SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
-              strftime('%Y-%m-%dT%H:%M:%fZ', 1784000000 + n, 'unixepoch') FROM rows)
+              strftime('%Y-%m-%dT%H:%M:%fZ',
+                1784000000 + CASE WHEN n BETWEEN ? AND ? THEN ? ELSE n END, 'unixepoch')
+            FROM rows)
         INSERT INTO chat_thread_projection
           (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
         SELECT id, NULL, 'active', 1,
           json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
+        ORDER BY n DESC
       `)
-      .run(count, JSON.stringify(threadFixture));
+      .run(count, tied.from, tied.to, tied.from, JSON.stringify(threadFixture));
     const service = new ChatService({
       dataDirectory: directory,
       persistence: {

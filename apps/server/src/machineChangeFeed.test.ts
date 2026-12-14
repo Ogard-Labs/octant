@@ -376,6 +376,26 @@ describe("MachineChangeFeed", () => {
       topics: ["work-navigation"],
     })),
     {
+      kind: "a status change of a subagent this process never saw requested",
+      earlier: [],
+      event: {
+        aggregateType: "agent-run",
+        eventName: "agent.run-status-changed@1",
+        payload: { runId: "run" },
+      },
+      topics: ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"],
+    },
+    {
+      kind: "a status change of a routine run this process never saw created",
+      earlier: [],
+      event: {
+        aggregateType: "automation-run",
+        eventName: "automation-run-status-changed@1",
+        payload: { runId: "routine-run" },
+      },
+      topics: ["chat-navigation", "work-navigation", "code-navigation"],
+    },
+    {
       kind: "a second opinion on a decision, which only Work and Code threads ask",
       earlier: [],
       event: { aggregateType: "decision-review", eventName: "decision-review.recorded@1" },
