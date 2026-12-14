@@ -41,13 +41,19 @@ export interface PlacementTarget {
   readonly hostId: string;
   readonly projectId: string;
   readonly name: string;
-  readonly availability: number;
+  readonly availability: number | undefined;
   readonly snapshot?: HostResourceSnapshot | undefined;
 }
 
 // A few missed samples should count less than a laptop that is usually asleep.
 export function learnAvailability(previous: number, ready: boolean) {
   return previous * 0.9 + (ready ? 0.1 : 0);
+}
+
+export function availabilityDescription(value: number | undefined) {
+  return value === undefined
+    ? "No recent connection history."
+    : `${Math.round(value * 100)}% recent availability.`;
 }
 
 interface Placement {
@@ -69,6 +75,8 @@ export function chooseProjectPlacement(
   if (links.length === 0) return undefined;
   let best: Placement | undefined;
   let bestScore = -1;
+  let mostCapacity: PlacementTarget | undefined;
+  let bestCapacity = 0;
   for (const target of targets) {
     const { hostId, snapshot } = target;
     if (
@@ -91,14 +99,21 @@ export function chooseProjectPlacement(
     const memory = (snapshot.memory.totalBytes - snapshot.memory.usedBytes) / 2 ** 30;
     if (cores <= 0 || memory <= 0) continue;
     // Balance both resources. More free cores cannot compensate for no memory.
-    const score = Math.sqrt(cores * memory) * preference.weight * target.availability;
+    const capacity = Math.sqrt(cores * memory) * preference.weight;
+    if (capacity > bestCapacity) {
+      bestCapacity = capacity;
+      mostCapacity = target;
+    }
+    const score = capacity * (target.availability ?? 1);
     if (score <= bestScore) continue;
     bestScore = score;
     best = {
       target,
-      detail: `${cores.toFixed(1)} CPU cores and ${memory.toFixed(1)} GB of memory free. ${Math.round(target.availability * 100)}% recent availability. ${preference.label} preference.`,
+      detail: `${cores.toFixed(1)} CPU cores and ${memory.toFixed(1)} GB of memory free. ${availabilityDescription(target.availability)} ${preference.label} preference.`,
     };
   }
+  if (best?.target?.availability !== undefined && mostCapacity && mostCapacity !== best.target)
+    return { ...best, detail: `${best.detail} ${mostCapacity.name} was available less often.` };
   return (
     best ?? {
       detail:

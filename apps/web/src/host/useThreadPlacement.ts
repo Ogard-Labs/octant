@@ -7,7 +7,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { createContext, useEffect, useRef, useState } from "react";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { RemoteTodoProject } from "../todos/useRemoteTodoProjects";
 import { readComputerResources } from "./computerResources";
 import type { HostFederationStack } from "./useHostFederationLifecycle";
@@ -69,8 +69,11 @@ export function useThreadPlacement(
   remoteProjects: ReadonlyArray<RemoteTodoProject>,
 ) {
   const [preferences, setPreferences] = useState(() => readPlacementPreferences());
+  const restored = useRef(preferences);
   const [error, setError] = useState<string>();
-  const history = useRef<Record<string, number>>({});
+  const [availabilityByHost, setAvailabilityByHost] = useState(availability);
+  const history = useRef(availabilityByHost);
+  const nextObservation = useRef(0);
   const readings = useRef(new Map<string, Reading>());
   useEffect(() => {
     function sync(event: StorageEvent) {
@@ -96,18 +99,19 @@ export function useThreadPlacement(
     const controller = new AbortController();
     const ids = new Set([localId, ...preferences.links.map((link) => link.hostId)]);
     const load = readings.current;
-    history.current = availability();
-    const sample = () => {
+    const sample = (observe = true) => {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+      const now = Date.now();
+      const learn = observe && now >= nextObservation.current;
+      if (learn) nextObservation.current = now + PLACEMENT_INTERVAL_MS;
+      const changes: Record<string, number> = {};
       for (const host of lifecycle.list()) {
         const id = String(host.hostId);
         if (!ids.has(id) || host.through === "hub") continue;
         const ready = host.state === "ready";
-        if (
-          host.kind === "remote" &&
-          (ready || host.state === "stale" || host.state === "unavailable")
-        ) {
-          history.current[id] = learnAvailability(history.current[id] ?? 1, ready);
+        if (learn && (ready || host.state === "stale" || host.state === "unavailable")) {
+          const value = learnAvailability(history.current[id] ?? 1, ready);
+          if (value !== history.current[id]) changes[id] = value;
         }
         if (!ready) {
           load.delete(id);
@@ -137,13 +141,19 @@ export function useThreadPlacement(
           if (!signal.aborted) load.delete(id);
         });
       }
+      if (Object.keys(changes).length === 0) return;
+      history.current = { ...history.current, ...changes };
+      setAvailabilityByHost(history.current);
       try {
         localStorage.setItem(availabilityKey, JSON.stringify(history.current));
       } catch {
         // Keep the current window's observations if storage is unavailable.
       }
     };
-    const stop = scheduleVisibleInterval(sample, PLACEMENT_INTERVAL_MS, { runImmediately: true });
+    // Cold starts wait for the normal visible tick. Editing a link can request
+    // fresh load immediately, but is not another observation of uptime.
+    if (preferences !== restored.current && documentIsVisible()) sample(false);
+    const stop = scheduleVisibleInterval(sample, PLACEMENT_INTERVAL_MS);
     return () => {
       controller.abort();
       stop();
@@ -169,7 +179,7 @@ export function useThreadPlacement(
       const base = {
         hostId,
         name: host.displayName,
-        availability: history.current[hostId] ?? 1,
+        availability: history.current[hostId],
         snapshot: reading?.snapshot,
       };
       if (hostId === localId) {
@@ -197,7 +207,16 @@ export function useThreadPlacement(
     }
     return chooseProjectPlacement(preferences, String(project.id), targets, now, manual);
   }
-  return { computers, projects, remoteProjects, preferences, save, error, choose };
+  return {
+    computers,
+    projects,
+    remoteProjects,
+    preferences,
+    availabilityByHost,
+    save,
+    error,
+    choose,
+  };
 }
 
 export const ThreadPlacementContext = createContext<

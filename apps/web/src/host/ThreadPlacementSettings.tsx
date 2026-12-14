@@ -3,7 +3,7 @@ import { SettingRow, SettingsSection, SettingsState } from "../settings/primitiv
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantButton } from "../ui/base/OctantButton";
-import { placements } from "./threadPlacement";
+import { availabilityDescription, placements } from "./threadPlacement";
 import { canLinkProjects, ThreadPlacementContext } from "./useThreadPlacement";
 
 export function ThreadPlacementSettings() {
@@ -22,7 +22,7 @@ export function ThreadPlacementSettings() {
   return (
     <SettingsSection
       title="Load balancing"
-      description="Start new Code threads on a linked computer based on free CPU, memory and recent availability."
+      description="New Code threads favor computers with free CPU and memory that are usually reachable. Availability is estimated from connections observed on this device while the window is visible."
     >
       <SettingRow
         settingId="placement-enabled"
@@ -45,9 +45,16 @@ export function ThreadPlacementSettings() {
               settingId={`placement-${host.hostId}`}
               scope="app"
               label={host.displayName}
-              description={
-                host.state === "ready" ? undefined : "Unavailable computers are skipped."
-              }
+              description={[
+                availabilityDescription(placement.availabilityByHost[host.hostId]),
+                host.state !== "ready"
+                  ? "Skipped while unavailable."
+                  : preferences.computers[host.hostId] === "manual-only"
+                    ? "Only used when you choose it."
+                    : undefined,
+              ]
+                .filter(Boolean)
+                .join(" ")}
             >
               <OctantSelectField
                 aria-label={`Preference for ${host.displayName}`}

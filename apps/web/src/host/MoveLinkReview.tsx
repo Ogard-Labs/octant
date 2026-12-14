@@ -66,9 +66,11 @@ export function MoveLinkReview({
             variant="secondary"
             size="sm"
             key={item.hostId}
+            className="connections-map__move-target"
+            title={item.displayName}
             onClick={() => setSelected(item.hostId)}
           >
-            Allow moves to {item.displayName}…
+            <span>Allow moves to {item.displayName}…</span>
           </OctantButton>
         ))
       )}

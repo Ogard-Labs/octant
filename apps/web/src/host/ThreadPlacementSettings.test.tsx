@@ -10,12 +10,12 @@ import { createHostFederationTransports } from "@octant/client-runtime/host-fede
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import { decodeProjectSummary } from "@octant/contracts/projects";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
-import { PLACEMENT_KEY, readPlacementPreferences } from "./threadPlacement";
+import { PLACEMENT_INTERVAL_MS, PLACEMENT_KEY, readPlacementPreferences } from "./threadPlacement";
 import { ThreadPlacementContext, useThreadPlacement } from "./useThreadPlacement";
 
 const studio = decodeHostId(HOST_ID);
@@ -40,8 +40,81 @@ const other = decodeProjectSummary({
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   localStorage.removeItem(PLACEMENT_KEY);
   localStorage.removeItem("octant.create.availability.v1");
+});
+
+it("learns availability locally from visible connection checks without making startup requests", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const pass = () => act(() => vi.advanceTimersByTimeAsync(PLACEMENT_INTERVAL_MS));
+  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const deviceKeyStore = createInMemoryDeviceKeyStore();
+  const transports = createHostFederationTransports({ registry, deviceKeyStore });
+  const cache = createHostReadModelCache();
+  const lifecycle = createHostFederationLifecycle({ registry, deviceKeyStore, transports, cache });
+  const stack = { lifecycle, deviceKeyStore, registry, transports, cache };
+  const actions = { canReconnect: false, canRevoke: false, canRemove: false };
+  const laptop = {
+    hostId: LOCAL_HOST_ID,
+    displayName: "Laptop",
+    kind: "local",
+    actions,
+  } as const;
+  const remote = {
+    hostId: studio,
+    displayName: "Studio",
+    kind: "remote",
+    actions,
+  } as const;
+  const list = vi.spyOn(lifecycle, "list").mockReturnValue([
+    { ...laptop, health: "healthy", state: "ready" },
+    { ...remote, health: "healthy", state: "ready" },
+  ]);
+  localStorage.setItem(
+    PLACEMENT_KEY,
+    JSON.stringify({
+      enabled: true,
+      computers: {},
+      links: [{ hostId: studio, projectId: local.id, linkedProjectId: other.id }],
+    }),
+  );
+  const resources = { read: vi.fn(async () => ({ status: "unavailable" as const })) };
+  const transport = vi.spyOn(transports, "get");
+  function Settings() {
+    const placement = useThreadPlacement(stack, resources, [local], []);
+    return (
+      <ThreadPlacementContext.Provider value={placement}>
+        <ThreadPlacementSettings />
+      </ThreadPlacementContext.Provider>
+    );
+  }
+  const view = render(<Settings />);
+  expect(resources.read).not.toHaveBeenCalled();
+  expect(transport).not.toHaveBeenCalled();
+  expect(screen.getByText(/observed on this device/)).toBeInTheDocument();
+  expect(screen.queryByText(/100% recent availability/)).not.toBeInTheDocument();
+  await pass();
+  expect(resources.read).toHaveBeenCalledOnce();
+  expect(screen.getAllByText(/100% recent availability/)).toHaveLength(2);
+  list.mockReturnValue([
+    { ...laptop, health: "unavailable", state: "unavailable" },
+    { ...remote, health: "connecting", state: "connecting" },
+  ]);
+  await pass();
+  expect(screen.getByText(/90% recent availability/)).toHaveTextContent(
+    "Skipped while unavailable",
+  );
+  expect(screen.getByText(/100% recent availability/)).toBeInTheDocument();
+  visibility.mockReturnValue("hidden");
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await pass();
+  view.unmount();
+  render(<Settings />);
+  expect(screen.getByText(/90% recent availability/)).toBeInTheDocument();
+  expect(resources.read).toHaveBeenCalledOnce();
 });
 
 it("reads load only after linking Projects and stops using a computer when its session changes", async () => {

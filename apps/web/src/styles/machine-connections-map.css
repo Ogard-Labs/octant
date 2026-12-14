@@ -218,6 +218,16 @@
   gap: var(--oct-space-1);
 }
 
+.connections-map__list-copy > .connections-map__move-target {
+  min-width: 0;
+}
+
+.connections-map__move-target > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .connections-map__plan-panel {
   display: grid;
   gap: var(--oct-space-3);

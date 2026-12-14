@@ -77,7 +77,14 @@ describe("placing new Code drafts across this client's computers", () => {
     for (let i = 0; i < 10; i++) availability = learnAvailability(availability, false);
     const returned = learnAvailability(availability, true);
     expect(returned).toBeGreaterThan(availability);
-    expect(choose([local, { ...other, availability: returned }])?.target).toBe(local);
+    const laptop = { ...other, availability: returned };
+    const selected = choose([local, laptop]);
+    expect(selected?.target).toBe(local);
+    expect(selected?.detail).toContain("Studio was available less often");
+    expect(choose([local, laptop], preferences, "studio")?.target).toBe(laptop);
+    const unobserved = choose([{ ...local, availability: undefined }]);
+    expect(unobserved?.detail).not.toContain("100%");
+    expect(unobserved?.detail).toContain("No recent connection history");
   });
 
   it("excludes stale readings, sleeping computers and manual-only targets without changing an explicit destination", () => {
