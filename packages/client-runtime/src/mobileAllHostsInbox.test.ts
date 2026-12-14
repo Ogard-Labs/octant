@@ -13,6 +13,8 @@ import {
   type MobileHostRead,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { createThreadReadOutbox } from "./threadReadOutbox";
+import { postMobileThreadReadPositions } from "./threadReadPositionClient";
 
 const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
@@ -880,6 +882,69 @@ describe("listAllHostsMobileInbox", () => {
       await listAllHostsMobileInbox([transport], { threadListHosts: new Set() });
       expect(pathsOf(transport)).not.toContain("/api/thread-list");
       expect(pathsOf(transport)).toContain("/api/chat/bootstrap");
+    });
+
+    it("shows what the person read on another device and sends what they read here", async () => {
+      const posted: unknown[] = [];
+      const sharing = (readState: Record<string, unknown>) => {
+        const transport = host(() =>
+          Response.json({ ...page, rows: [{ ...page.rows[0], ...readState }] }),
+        );
+        const listed = transport.authenticatedFetch;
+        return {
+          ...transport,
+          authenticatedFetch: vi.fn(async (request: Parameters<typeof listed>[0]) => {
+            if (request.path === "/api/threads/read-positions") {
+              posted.push(JSON.parse(String(request.body)));
+              return Response.json({ kind: "recorded", accepted: 1 });
+            }
+            return listed(request);
+          }) as MobileRemoteTransport["authenticatedFetch"],
+        } satisfies MobileRemoteTransport;
+      };
+      // As the phone does: a computer's outbox opens once its rows carry read
+      // state, and a thread opened here is sent when the computer still has it
+      // unread.
+      const openHere = async (transport: MobileRemoteTransport) => {
+        posted.length = 0;
+        const read = await readMobileHostInbox(transport, { threadList: true });
+        const outbox = createThreadReadOutbox({
+          send: (request) => postMobileThreadReadPositions(transport, request),
+          delayMs: 0,
+        });
+        outbox.setShared(read.rows.some((row) => row.hostReadThrough !== undefined));
+        const row = read.rows.find((entry) => entry.threadId === codeId);
+        const hostRead = row?.hostReadThrough ?? 0;
+        if (
+          row?.lastSequence !== undefined &&
+          (row.hostMarkedUnread === true || row.lastSequence > hostRead)
+        )
+          outbox.moved("code", codeId, row.lastSequence);
+        await outbox.flush();
+        return row;
+      };
+      const sent = [
+        { kind: "read-through", positions: [{ mode: "code", threadId: codeId, sequence: 12 }] },
+      ];
+
+      // Read on the desktop through the latest turn: read here, nothing to send.
+      expect(await openHere(sharing({ readThrough: 12 }))).toMatchObject({
+        lastSequence: 12,
+        hostReadThrough: 12,
+      });
+      expect(posted).toEqual([]);
+      // Marked unread on the desktop: opening it here clears the mark there.
+      expect(await openHere(sharing({ readThrough: 12, markedUnread: true }))).toMatchObject({
+        hostReadThrough: 12,
+        hostMarkedUnread: true,
+      });
+      expect(posted).toEqual(sent);
+      // Read nowhere yet: the phone's read goes to the computer.
+      expect(await openHere(sharing({ readThrough: 0 }))).toMatchObject({ hostReadThrough: 0 });
+      expect(posted).toEqual(sent);
+      // An older computer lists no read state, and is sent none.
+      expect(await openHere(sharing({}))).not.toHaveProperty("hostReadThrough");
+      expect(posted).toEqual([]);
     });
 
     it("pages older settled and archived threads on request", async () => {

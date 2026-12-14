@@ -1299,7 +1299,9 @@ after it reads as unread instead of becoming the baseline.
 keeps how far its own person has read each thread, journaled forward-only as
 `thread.read-through@1`, and a Mark unread as `thread.marked-unread@1`. A later
 read from any of the person's windows or devices clears the mark. The host
-returns both on the list rows it already serves (`readThrough`, `markedUnread`),
+returns both on the list rows it already serves (`readThrough`, `markedUnread`):
+the mode navigation and bootstrap reads and the bounded thread list
+(`GET /api/thread-list`) the phone reads a computer through, and
 only to its local windows and the devices its person paired at any access level.
 A hub guest, a hub-introduced device and an agent grant get neither and keep
 their own state on the device. A thread reads unread when it is marked unread on

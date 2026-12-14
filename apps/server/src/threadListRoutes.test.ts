@@ -2,6 +2,7 @@ import { decodeWindowId, GlobalSequence, UtcTimestamp } from "@octant/contracts"
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import type { ThreadListPage } from "@octant/contracts/thread-list";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { describe, expect, it } from "vitest";
 import {
   AGENT_ACCESS_ORIGIN,
@@ -156,13 +157,18 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
   };
 }
 
-function route(seeds: ReadonlyArray<Seed>, board?: "fails") {
+function route(
+  seeds: ReadonlyArray<Seed>,
+  board?: "fails",
+  readPositions?: (mode: Mode) => ReadonlyMap<string, ThreadReadState>,
+) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   return createThreadListRouteHandler({
     service: new ThreadListService(sourcesFor(seeds, board)),
     windowAuthorityStore: store,
     now: () => 1,
+    ...(readPositions === undefined ? {} : { readPositions }),
   });
 }
 
@@ -342,6 +348,31 @@ describe("thread list", () => {
     ]) {
       expect((await handler(localRequest(search)))?.status, search).toBe(400);
     }
+  });
+
+  it("carries how far the person has read each row to their window and the phone they paired", async () => {
+    const asked: Mode[] = [];
+    const handler = route(seedSixThousand(), undefined, (mode) => {
+      asked.push(mode);
+      return mode === "code"
+        ? new Map([["code-2", { readThrough: 40, markedUnread: false }]])
+        : mode === "work"
+          ? new Map([["work-1", { readThrough: 7, markedUnread: true }]])
+          : new Map();
+    });
+    for (const request of [localRequest(), deviceRequest(device({ admittedBy: "host-person" }))]) {
+      const page = await read(await handler(request));
+      const row = (id: string) => page.rows.find((entry) => entry.threadId === id);
+      expect(row("code-2")).toMatchObject({ readThrough: 40 });
+      expect(row("code-2")).not.toHaveProperty("markedUnread");
+      expect(row("work-1")).toMatchObject({ readThrough: 7, markedUnread: true });
+      // A thread the person has not read anywhere yet.
+      expect(row("chat-0")).toMatchObject({ readThrough: 0 });
+    }
+    // A list narrowed to some modes reads only those modes' positions.
+    asked.length = 0;
+    await read(await handler(localRequest("?modes=work")));
+    expect(asked).toEqual(["work"]);
   });
 
   it("answers a device the host's person paired and refuses every other device", async () => {

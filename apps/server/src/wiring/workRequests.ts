@@ -600,6 +600,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       work: workThreadService,
       code: routeCodeService,
     }),
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
   });
   const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {

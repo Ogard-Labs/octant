@@ -777,6 +777,7 @@ export function mobileRowsFromThreadList(
           ? { live: "working" as const }
           : {}),
       ...(row.lastSequence === undefined ? {} : { lastSequence: row.lastSequence }),
+      ...hostReadFields(row),
       ...(row.coordinator === true ? { coordinator: true as const } : {}),
       ...(row.coordinatorThreadId === undefined
         ? {}
