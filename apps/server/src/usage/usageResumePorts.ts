@@ -575,6 +575,33 @@ const codeStoppedTurnState = (
  * Sends the Code thread's stopped prompt again as a new provider turn, as the
  * host, keeping the level and Auto the stopped turn was held to.
  */
+/**
+ * Why a Code resend may no longer be admitted: the thread left the account it
+ * was checked on, or a provider turn other than the stop (or the resend's own,
+ * once journaled) became its latest.
+ */
+function codeResendStaleBecause(
+  deps: UsageResumePortDependencies,
+  threadId: CodeThreadId,
+  providerInstanceId: string,
+  currentTurnIds: ReadonlyArray<string>,
+): string | undefined {
+  const thread = deps.code.readThread(threadId);
+  if (thread === undefined || thread.lifecycle !== "active") {
+    return "The thread is no longer active.";
+  }
+  if (String(thread.providerInstanceId) !== providerInstanceId) {
+    return "The thread moved to another account before it could continue.";
+  }
+  const latest = deps.code
+    .readRuntimeWorks(threadId)
+    .filter(({ work }) => work.kind === "provider-turn")
+    .at(-1);
+  return latest === undefined || currentTurnIds.includes(String(latest.work.id))
+    ? undefined
+    : "A newer message took the thread's next turn.";
+}
+
 export async function resendCodeStoppedTurn(
   deps: UsageResumePortDependencies,
   stop: { readonly threadId: string; readonly turnId: string },
@@ -596,6 +623,17 @@ export async function resendCodeStoppedTurn(
   // Checked before the prompt is staged: a turn the compaction would
   // refuse must not leave staged evidence behind it.
   if (deps.code.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
+  const operationId = decodeCodeOperationId(deps.uuid());
+  // The prompt is read and staged before the turn is admitted, and the start
+  // command names no account: admission runs on whatever account the thread
+  // holds by then. The person may move the thread, or send a newer message,
+  // in between, so admission rechecks the account and the stop it was
+  // checked against, and refuses rather than sending on another account.
+  const staleBecause = () =>
+    codeResendStaleBecause(deps, threadId, String(thread.providerInstanceId), [
+      stop.turnId,
+      String(operationId),
+    ]);
   try {
     const batch = await deps.code.readOperationContents(scopeId, {
       threadId,
@@ -606,12 +644,15 @@ export async function resendCodeStoppedTurn(
       return refused("The recorded stop's preserved prompt is unavailable.");
     }
     const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
+    const staleBeforeAdmission = staleBecause();
+    if (staleBeforeAdmission !== undefined) return refused(staleBeforeAdmission);
     const held = heldCodeTurn(deps, stop.turnId);
+    const admissionCurrent = () => staleBecause() === undefined;
     const result = await deps.code.executeOperation(
       scopeId,
       {
         kind: "start-provider-turn",
-        operationId: decodeCodeOperationId(deps.uuid()),
+        operationId,
         threadId: thread.id,
         checkoutId: thread.checkoutId,
         sessionId: decodeProviderSessionId(deps.uuid()),
@@ -619,16 +660,21 @@ export async function resendCodeStoppedTurn(
         ...(held === undefined ? {} : { executionPolicy: held.executionPolicy }),
       },
       held === undefined
-        ? { limitRecovery: true }
-        : { limitRecovery: true, continuesHeldTurn: { autoApprove: held.autoApprove } },
+        ? { limitRecovery: true, admissionCurrent }
+        : {
+            limitRecovery: true,
+            admissionCurrent,
+            continuesHeldTurn: { autoApprove: held.autoApprove },
+          },
     );
     return result.kind === "provider-turn-state" &&
       (result.state === "running" || result.state === "waiting" || result.state === "completed")
       ? { kind: "dispatched" }
       : refused(
-          result.kind === "provider-turn-state" && result.failure !== undefined
-            ? result.failure.message
-            : "The continuation was not admitted.",
+          staleBecause() ??
+            (result.kind === "provider-turn-state" && result.failure !== undefined
+              ? result.failure.message
+              : "The continuation was not admitted."),
         );
   } catch (error) {
     // A compaction that began while the prompt was being staged refuses the

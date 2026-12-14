@@ -13,10 +13,13 @@ import {
   decodeCodeThread,
   decodeWorkThread,
   decodeWorkTurnState,
+  type CodeOperationCommand,
+  type CodeOperationResult,
   type EventEnvelope,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
+import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -497,6 +500,87 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(executeOperation).not.toHaveBeenCalled();
     expect(startFirstTurn).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Code continuation at admission when the thread moves again or a newer turn starts while the prompt is staged", async () => {
+    const admitted = (
+      _scope: unknown,
+      command: CodeOperationCommand,
+      options?: CodeOperationExecuteOptions,
+    ): CodeOperationResult =>
+      options?.admissionCurrent?.() === false
+        ? {
+            kind: "provider-turn-state",
+            operationId: decodeCodeOperationId(String(command.operationId)),
+            state: "failed",
+            failure: {
+              category: "unauthorized",
+              message: "Code turn admission is no longer current.",
+            },
+          }
+        : {
+            kind: "provider-turn-state",
+            operationId: decodeCodeOperationId(String(command.operationId)),
+            state: "running",
+          };
+
+    let provider = ids.target;
+    const movedDuringStaging = setup({
+      code: {
+        readThread: () => codeThread({ providerInstanceId: provider }),
+        stageEvidence: async () => {
+          provider = ids.limited;
+          return decodeCodeEvidenceReference({
+            contentId: String(ids.content),
+            digest: "a".repeat(64),
+            byteLength: 11,
+          });
+        },
+        executeOperation: admitted,
+      },
+    });
+    await expect(movedDuringStaging.run(codeStop)).resolves.toEqual({
+      kind: "not-continued",
+      at: NOW,
+      detail: "The thread moved to another account before it could continue.",
+    });
+
+    let works = [codeWork(ids.turn)];
+    const replacedDuringStaging = setup({
+      code: {
+        readRuntimeWorks: () => works,
+        stageEvidence: async () => {
+          works = [codeWork(ids.turn), codeWork(ids.request)];
+          return decodeCodeEvidenceReference({
+            contentId: String(ids.content),
+            digest: "a".repeat(64),
+            byteLength: 11,
+          });
+        },
+        executeOperation: admitted,
+      },
+    });
+    await expect(replacedDuringStaging.run(codeStop)).resolves.toEqual({
+      kind: "not-continued",
+      at: NOW,
+      detail: "A newer message took the thread's next turn.",
+    });
+
+    // The continuation's own turn, once journaled, is not a newer turn.
+    let ownTurnStillCurrent: boolean | undefined;
+    const continued = setup({
+      code: {
+        readRuntimeWorks: () => works,
+        executeOperation: (scope, command, options) => {
+          works = [codeWork(ids.turn), codeWork(String(command.operationId))];
+          ownTurnStillCurrent = options?.admissionCurrent?.();
+          return admitted(scope, command, options);
+        },
+      },
+    });
+    works = [codeWork(ids.turn)];
+    await expect(continued.run(codeStop)).resolves.toEqual({ kind: "continued", at: NOW });
+    expect(ownTurnStillCurrent).toBe(true);
   });
 
   it("says the thread did not continue when admission refuses the resend", async () => {
