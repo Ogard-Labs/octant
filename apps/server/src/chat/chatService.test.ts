@@ -479,6 +479,7 @@ function openFixture(options?: {
   /** How a new thread's inherited mark is recorded; defaults to the host's ingestion store. */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
 }): {
+  readonly connection: ReturnType<typeof openSqlite>;
   readonly dataDirectory: string;
   readonly persistence: PersistenceService;
   readonly ingestions: ExternalContentIngestionStore;
@@ -616,7 +617,7 @@ function openFixture(options?: {
         .all() as Array<{ readonly thread_json: string }>;
       return rows.map((row) => JSON.parse(row.thread_json));
     },
-    readChatNavigation: (options?: { readonly threadIds?: ReadonlyArray<string> }) =>
+    readChatNavigation: (options?: Parameters<typeof readChatNavigation>[1]) =>
       readChatNavigation(connection, options),
     readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
     readChatThreadWindow: (
@@ -935,6 +936,7 @@ function openFixture(options?: {
   });
 
   return {
+    connection,
     dataDirectory,
     persistence,
     ingestions,
@@ -6885,6 +6887,46 @@ describe("ChatService", () => {
       service.navigation().threads.find((candidate) => candidate.id === first.thread.id),
     );
     expect(service.navigationRow(second.thread.id)?.title).toBe("Second");
+  });
+
+  it("lists a running Chat as running when it is older than the newest 1,000", async () => {
+    const { service, connection } = openFixture({});
+    const oldest = "82100000-0000-4000-8000-000000000001";
+    const template = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Template",
+    });
+    if (template.kind !== "thread-created") throw new Error("Expected a thread.");
+    connection
+      .prepare(`
+        WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 1001),
+          keyed(n, id, stamp) AS (
+            SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
+              strftime('%Y-%m-%dT%H:%M:%fZ', 1700000000 + n, 'unixepoch') FROM rows)
+        INSERT INTO chat_thread_projection
+          (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT id, NULL, 'active', 1,
+          json_set(?, '$.id', id, '$.updatedAt', stamp, '$.title', 'Seeded ' || n), 1, stamp, n FROM keyed
+      `)
+      .run(JSON.stringify(template.thread));
+    connection
+      .prepare(`
+        INSERT INTO chat_turn_projection
+          (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
+        VALUES ('turn-old', ?, 1, 1, '{}', 1, ?, 1)
+      `)
+      .run(oldest, now);
+    connection
+      .prepare(`
+        INSERT INTO chat_attempt_projection
+          (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
+        VALUES ('attempt-old', 'turn-old', ?, 1, '{"outcome":"streaming"}', 1, 1)
+      `)
+      .run(oldest);
+
+    expect(service.navigation().threads.map((row) => String(row.id))).not.toContain(oldest);
+    expect(service.runningThreads()).toEqual([{ threadId: oldest, title: "Seeded 1" }]);
   });
 
   it("marks the navigation row Limited while the stop is current and drops it after a resume", async () => {

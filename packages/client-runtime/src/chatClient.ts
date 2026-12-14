@@ -48,7 +48,11 @@ export interface ChatClientOptions {
 
 export interface ChatClient {
   bootstrap(): Promise<ChatBootstrap>;
-  navigation(signal?: AbortSignal): Promise<ChatNavigation>;
+  /**
+   * The newest page of sidebar rows, or the page `before` a cursor the host
+   * gave. A host that does not page answers the newest rows with no cursor.
+   */
+  navigation(signal?: AbortSignal, before?: string): Promise<ChatNavigation>;
   search(query: string): Promise<ReadonlyArray<ChatBootstrap["threads"][number]>>;
   searchTranscript(query: string): Promise<ChatTranscriptSearch>;
   thread(threadId: ChatThreadId): Promise<ChatThreadView>;
@@ -105,6 +109,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
   const fetch = bindFetchPort(options.fetch);
   const headers = { "x-octant-window-capability": options.windowCapability };
   const questionHeaders = { ...headers, accept: HARNESS_QUESTION_FILES_MEDIA_TYPE };
+  // Navigation is read every second, so a host that refused the page word once
+  // is not asked again.
+  let pagesRefused = false;
   return {
     bootstrap() {
       return request(
@@ -114,13 +121,33 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         decodeHostAnswer(ChatBootstrap),
       );
     },
-    navigation(signal) {
-      return request(
-        fetch,
-        new URL("/api/chat/navigation", options.baseUrl).toString(),
-        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
-        decodeHostAnswer(ChatNavigation),
-      );
+    async navigation(signal, before) {
+      const url = new URL("/api/chat/navigation", options.baseUrl);
+      const read = () =>
+        request(
+          fetch,
+          url.toString(),
+          { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+          decodeHostAnswer(ChatNavigation),
+        );
+      if (pagesRefused) return read();
+      url.searchParams.set("reads", "pages");
+      if (before !== undefined) url.searchParams.set("before", before);
+      try {
+        return await read();
+      } catch (error) {
+        if (
+          before !== undefined ||
+          !(error instanceof ChatClientFailure) ||
+          error.category !== "invalid"
+        ) {
+          throw error;
+        }
+        url.search = "";
+        const answer = await read();
+        pagesRefused = true;
+        return answer;
+      }
     },
     search(query) {
       const url = new URL("/api/chat/search", options.baseUrl);

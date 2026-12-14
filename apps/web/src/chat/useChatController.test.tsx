@@ -390,6 +390,43 @@ describe("useChatController", () => {
     }
   });
 
+  it("offers older Chats while the host says the list was cut, and keeps their facts", async () => {
+    const row = (index: number, followUpOpen: boolean) => ({
+      id: bootstrap().threads[index]!.id,
+      title: bootstrap().threads[index]!.title,
+      providerInstanceId: bootstrap().threads[index]!.providerInstanceId,
+      updatedAt: now,
+      lastSequence: 3,
+      followUpOpen,
+    });
+    const navigation = vi.fn<ReturnType<typeof createMockClient>["navigation"]>(
+      async (_signal, before) =>
+        decodeChatNavigation(
+          before === undefined
+            ? { threads: [row(0, false)], truncated: true, nextCursor: "older" }
+            : { threads: [row(1, true)] },
+        ),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result } = renderHook(() => useChatController({ client, navigationRefreshMs: 10 }));
+
+    await waitFor(() => expect(result.current.olderNavigation).toBeDefined());
+    await act(async () => {
+      await result.current.olderNavigation?.show();
+    });
+
+    expect(navigation).toHaveBeenCalledWith(expect.any(AbortSignal), "older");
+    expect(result.current.navigation[1]).toMatchObject({ followUp: true, unread: true });
+    // Later refreshes still report a cut list; the pages already read stay read.
+    await waitFor(() => expect(navigation.mock.calls.length).toBeGreaterThan(3));
+    expect(result.current.olderNavigation).toBeUndefined();
+  });
+
   it("does not refresh Chat navigation while its mode is inactive", async () => {
     const navigation = vi.fn(async () => decodeChatNavigation({ threads: [] }));
     const client = createMockClient({

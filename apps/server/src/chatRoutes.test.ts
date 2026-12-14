@@ -12,13 +12,16 @@ import {
   type HubGrant,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { readChatNavigation } from "./persistence/chatProjection";
+import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
+import { openSqlite } from "./persistence/sqlitePort";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { MachineChangeFeed } from "./machineChangeFeed";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createChatRouteHandler, imagesCurrentFor } from "./chatRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
-import { ChatServiceError } from "./chat/chatService";
+import { ChatService, ChatServiceError } from "./chat/chatService";
 import type { AttachmentPicture } from "./image/attachmentPicture";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -101,6 +104,53 @@ describe("Chat routes", () => {
     const navigation = vi.fn(() => ({ threads: [] }));
     const route = routeFixture({ navigation });
     const response = await route(request("/api/chat/navigation?include=turns"));
+
+    expect(response?.status).toBe(400);
+    expect(navigation).not.toHaveBeenCalled();
+  });
+
+  it("gives a reader that asks for pages 1,000 of 1,200 Chats, says the list was cut, and pages the rest", async () => {
+    await withStoredChats(1_200, async (route) => {
+      const first = await (await route(request("/api/chat/navigation?reads=pages")))?.json();
+
+      expect(first.threads).toHaveLength(1_000);
+      expect(first.truncated).toBe(true);
+      const second = await (
+        await route(
+          request(
+            `/api/chat/navigation?reads=pages&before=${encodeURIComponent(first.nextCursor)}`,
+          ),
+        )
+      )?.json();
+
+      expect(second.threads).toHaveLength(200);
+      expect(second).not.toHaveProperty("truncated");
+      expect(second).not.toHaveProperty("nextCursor");
+      const listed = [...first.threads, ...second.threads].map((row: { id: string }) => row.id);
+      expect(new Set(listed).size).toBe(1_200);
+    });
+  });
+
+  it("answers a reader that does not ask for pages as before, with no new field", async () => {
+    await withStoredChats(1_200, async (route) => {
+      const answer = await (await route(request("/api/chat/navigation")))?.json();
+
+      expect(Object.keys(answer)).toEqual(["threads"]);
+      expect(answer.threads).toHaveLength(1_000);
+    });
+  });
+
+  it.each([
+    "reads=everything",
+    "reads=pages&reads=pages",
+    "before=2026-07-19T12%3A00%3A00.000Z%7Cabc",
+    "reads=pages&before=nonsense",
+    "reads=pages&include=turns",
+  ])("refuses the navigation query %s", async (query) => {
+    const navigation = vi.fn(() => ({ threads: [] }));
+    const route = routeFixture({ navigation });
+
+    const response = await route(request(`/api/chat/navigation?${query}`));
 
     expect(response?.status).toBe(400);
     expect(navigation).not.toHaveBeenCalled();
@@ -1046,6 +1096,41 @@ async function collectFrames(
     .split("\n")
     .filter((line) => line.length > 0)
     .map((line) => JSON.parse(line) as ChatEventFrame);
+}
+
+async function withStoredChats(
+  count: number,
+  read: (route: ReturnType<typeof routeFixture>) => Promise<void>,
+) {
+  const directory = await mkdtemp(join(tmpdir(), "octant-chat-pages-"));
+  const connection = openSqlite(join(directory, "events.sqlite3"));
+  try {
+    applyMigrations(connection, MIGRATIONS, () => now);
+    connection
+      .prepare(`
+        WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < ?),
+          keyed(n, id, stamp) AS (
+            SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
+              strftime('%Y-%m-%dT%H:%M:%fZ', 1784000000 + n, 'unixepoch') FROM rows)
+        INSERT INTO chat_thread_projection
+          (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT id, NULL, 'active', 1,
+          json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
+      `)
+      .run(count, JSON.stringify(threadFixture));
+    const service = new ChatService({
+      dataDirectory: directory,
+      persistence: {
+        status: () => ({ state: "current", integrity: "ok" }),
+        readChatNavigation: (options?: Parameters<typeof readChatNavigation>[1]) =>
+          readChatNavigation(connection, options),
+      },
+    } as never);
+    await read(routeFixture({ navigation: service.navigation.bind(service) }));
+  } finally {
+    connection.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 function routeFixture(

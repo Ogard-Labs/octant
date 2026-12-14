@@ -1446,6 +1446,9 @@ export const ChatNavigation = Schema.Struct({
   threads: Schema.Array(ChatNavigationThread).check(
     Schema.isMaxLength(MAX_CHAT_NAVIGATION_THREADS),
   ),
+  /** Sent only to a reader that asks for pages, when older Chats were left out. */
+  truncated: Schema.optional(Schema.Literal(true)),
+  nextCursor: Schema.optional(Schema.String),
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
 

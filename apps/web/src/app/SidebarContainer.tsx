@@ -190,6 +190,8 @@ export interface SidebarContainerProps {
   };
   readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
   readonly chatStatus: ChatController["status"];
+  /** Offered while the host holds Chats older than the ones read. */
+  readonly olderChats?: ChatController["olderNavigation"];
   readonly codeReadCursorStore: CodeReadCursorStore;
   readonly codeStatus: string;
   readonly contextHealthByProject: ReadonlyMap<ProjectId, ContextHealth>;
@@ -265,6 +267,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     chatProjectThreadListRequest,
     chatReadCursorStore,
     chatStatus,
+    olderChats,
     codeReadCursorStore,
     codeStatus,
     contextHealthByProject,
@@ -1260,6 +1263,17 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 </SidebarRowPropertiesContext.Provider>
               </SidebarRowLayoutContext.Provider>
             )}
+            {workSide && olderChats !== undefined ? (
+              <OctantButton
+                disabled={olderChats.loading}
+                onClick={() => void olderChats.show()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Show older
+              </OctantButton>
+            ) : null}
           </>
         }
       />
