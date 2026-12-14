@@ -28,7 +28,7 @@ export function ThreadPlacementSettings() {
         settingId="placement-enabled"
         label="Choose automatically"
         scope="app"
-        description="Only for the Projects you link here. Each computer keeps its own permissions and provider."
+        description="Choose among linked Projects using each computer’s own permissions and provider."
       >
         <OctantSwitch
           label="Choose automatically"

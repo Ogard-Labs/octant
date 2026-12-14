@@ -1512,7 +1512,7 @@ export function HubSettingsSection({
               label="Send setup offers"
               scope="host"
               settingId="direct-setup-offers"
-              description="Offer configuration to one linked computer at a time. The receiving computer decides what to apply."
+              description="Let a linked computer choose which settings to apply."
               more="Turning this off removes your sent offers and stops serving their update feeds. Offers already received stay on the other computer."
             >
               <OctantSwitch
@@ -1641,7 +1641,7 @@ export function HubSettingsSection({
           {hubOn ? (
             <div className="setgroup">
               <SettingRow
-                description="This computer still serves an existing hub. Direct pairings work independently."
+                description="Direct pairings keep working if you turn off this computer’s existing hub."
                 label="Act as hub"
                 scope="host"
                 settingId="hub-role"

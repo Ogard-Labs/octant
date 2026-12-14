@@ -151,7 +151,7 @@ describe("MachineConnectionsMap", () => {
     };
     render(<MachineConnectionsMap hub={hub} />);
     expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
-    expect(screen.getByText(/Last used/)).toHaveTextContent("Send routine reminders");
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Send automation reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent(
       "Send phone notifications for Travel computer",
@@ -556,7 +556,7 @@ describe("MachineConnectionsMap", () => {
         { access: { incoming: "view", receiveMoves: true } },
       ]);
       writes.length = 0;
-      const reminders = { name: "Routine reminders from Studio to Laptop" };
+      const reminders = { name: "Automation reminders from Studio to Laptop" };
       const choice = await screen.findByRole("combobox", reminders);
       expect(choice).toHaveTextContent("Off");
       await chooseSelectFieldOption(user, choice, "Send a reminder");

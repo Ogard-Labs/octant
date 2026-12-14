@@ -294,7 +294,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
           scope="app"
           settingId="browser-computer-address"
           htmlFor={codeId}
-          description="Open that computer’s private HTTPS address in a new tab. Enter its pairing code there and confirm the match on that computer."
+          description="Open its private HTTPS address in a new tab and enter the pairing code there."
         >
           <div className="settings-panel__stack">
             <OctantInput
@@ -303,7 +303,6 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
               type="url"
               spellCheck={false}
               autoComplete="off"
-              size={26}
               placeholder="https://10.0.0.5:8443"
               value={address}
               onChange={(event) => setAddress(event.target.value)}

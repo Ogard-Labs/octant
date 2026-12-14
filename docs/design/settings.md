@@ -276,7 +276,7 @@ pending request, source, local expiry time and decisions in Settings on
 the receiving computer. Show local instructions only after acceptance.
 The requesting computer sees the last outcome for each provider kind.
 
-**Routine reminders** default to Off in each direction. Identify the sender
+**Automation reminders** default to Off in each direction. Identify the sender
 and the computer that owns the routines. Explain that the sender receives
 the next run times. Wake on LAN additionally shares the owner's active LAN
 hardware address when available. Show differing choices on the two

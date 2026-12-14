@@ -275,7 +275,7 @@ function AccessFields({
   const { projects, incoming, expiresAt, inactivityDays } = access;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
-  const wakeLabel = "Routine reminders from " + computer.endpoint.name + " to " + peer.name;
+  const wakeLabel = "Automation reminders from " + computer.endpoint.name + " to " + peer.name;
   const wakeMismatch = access.offerWake !== peerAccess.useWake;
   const pushLabel = "Phone notifications from " + peer.name + " via " + computer.endpoint.name;
   const pushMismatch = access.offerPush !== peerAccess.usePush;
@@ -664,12 +664,12 @@ export function SavedComputerLinks({
                   access.offerWake === "lan"
                     ? "Send Wake on LAN and reminders"
                     : access.offerWake
-                      ? "Send routine reminders"
+                      ? "Send automation reminders"
                       : undefined,
                   access.useWake === "lan"
                     ? "Receive Wake on LAN and reminders"
                     : access.useWake
-                      ? "Receive routine reminders"
+                      ? "Receive automation reminders"
                       : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,

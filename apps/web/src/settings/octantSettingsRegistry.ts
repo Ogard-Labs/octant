@@ -2386,6 +2386,42 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "hub auto apply automatically offers proposals apply dismiss switch kind provisioning",
         },
         {
+          id: settingId("browser-computer-address"),
+          label: "Computer address",
+          scope: "app",
+          keywords: "pair another computer browser private HTTPS address",
+        },
+        {
+          id: settingId("desktop-local-environment"),
+          label: "Local environment",
+          scope: "app",
+          keywords: "local remote only paired computers desktop run agents",
+        },
+        {
+          id: settingId("direct-setup-offers"),
+          label: "Send setup offers",
+          scope: "host",
+          keywords: "configuration linked computers settings permissions",
+        },
+        {
+          id: settingId("placement-enabled"),
+          label: "Choose automatically",
+          scope: "app",
+          keywords: "load balancing computers CPU memory availability manual preference",
+        },
+        {
+          id: settingId("placement-project"),
+          label: "Link a Code Project",
+          scope: "app",
+          keywords: "load balancing matching repository computer project",
+        },
+        {
+          id: settingId("placement-forget"),
+          label: "Missing computers or Projects",
+          scope: "app",
+          keywords: "load balancing remove unused links",
+        },
+        {
           id: settingId("paired-computers-code"),
           label: "Pair with another computer",
           scope: "host",
