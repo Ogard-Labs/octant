@@ -1664,6 +1664,50 @@ describe("HubSettingsSection sign-in requests", () => {
     signIn: { hub: [], spoke },
   });
 
+  it("shows the computer asking and allows a separate direct request without a group", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: {
+        status: 200,
+        body: {
+          hub: { enabled: false },
+          spoke: { membership: "none" },
+          signIn: {
+            hub: [],
+            targets: [{ memberId: "box", name: "Devbox" }],
+            spoke: {
+              accepting: true,
+              requests: [
+                {
+                  from: "Home",
+                  requestId: REQUEST,
+                  state: "asked",
+                  kind: "codex-subscription",
+                  expiresAt: "2026-12-14T18:00:00Z",
+                },
+              ],
+            },
+          },
+        },
+      },
+      "sign-in-ask": { status: 200, body: { status: "asked", requestId: REQUEST } },
+      "sign-in-decline": { status: 200, body: { status: "declined" } },
+    });
+    expect(await screen.findByText(/Home asks you to sign in/)).toBeVisible();
+    expect(screen.queryByText("Act as hub")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+    await user.click(screen.getByRole("button", { name: "Ask Devbox to sign in" }));
+    await user.click(
+      screen.getByRole("button", { name: "Ask Devbox to sign in to its Codex account" }),
+    );
+    expect(calls.find((c) => c.operation === "sign-in-ask")?.body).toEqual({
+      memberId: "box",
+      kind: "codex-subscription",
+    });
+    expect(calls.find((c) => c.operation === "sign-in-decline")?.body).toEqual({
+      requestId: REQUEST,
+    });
+  });
   it("asks one spoke to sign in to one account kind, and shows the one word that comes back", async () => {
     const user = userEvent.setup();
     const { calls } = renderHub({

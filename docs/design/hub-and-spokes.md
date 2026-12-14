@@ -66,6 +66,9 @@ participates in a group. Existing introductions still check for revocation.
   The reporting computer must offer it and the reader must request it.
   This works with thread reads and actions off. A direct decision supersedes
   the same computer's earlier membership-based usage permission.
+- [Sign-in requests](#shared-sign-ins) need a separate approval for
+  each direction. A computer may ask for a local sign-in without receiving
+  permission to read threads, start work or use the account.
 - [Routine reminders](#wake-service) work over an independent direct link.
   Both computers opt in to each direction. Only one computer at a time
   can remind a given routine owner. No thread or Project access is implied.
@@ -1939,7 +1942,22 @@ another, so the person signs in once:
   ([decision H6](#decisions)). These tokens refresh, so a copy and its source
   would log each other out, and the provider's terms are unchecked. Delegated
   work never carries a sign-in; it uses what the receiving host holds.
-- **Hub-started sign-in.** Instead, an owner can ask a spoke to sign in
+- **Direct sign-in requests.** Each end approves the direction separately.
+  A local window or an owner device with a fresh administration unlock
+  chooses one linked computer and one supported subscription kind. The
+  private signed route authenticates the immediate sender and checks
+  the receiving grant. The local inbox names that computer. Acceptance
+  shows local instructions. The owner signs in there and chooses Check
+  sign-in. Only a result word returns to the requester. An approval
+  never gives another computer a provider session or a credential.
+  Recheck the exact grant after each local account check, and for a
+  deferred report at each end. Expiry, revocation or a replaced grant
+  prevents disclosure even with Strict off. Direct requests and reports
+  survive restart separately from group state. Direct links share a
+  local admission limit of three requests per hour. The existing
+  ten-minute lifetime and eight-request inbox limit apply.
+- **Existing group sign-in.** Where no direct decision exists for the
+  same computer, an owner can ask a spoke to sign in
   itself. A window on the hub, or an owner device with a fresh administration
   unlock on the hub, asks one spoke to sign in to one closed kind
   (`claude-subscription` or `codex-subscription`; unknown kinds or missing

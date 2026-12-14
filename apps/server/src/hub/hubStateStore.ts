@@ -244,6 +244,7 @@ export type SpokeProvisionState = typeof SpokeProvisionState.Type;
  * spoke refused it. Nothing of the sign-in itself is ever kept here.
  */
 export const SignInAskRecord = Schema.Struct({
+  directVersion: Schema.optional(Schema.Int),
   memberId: HubMemberId,
   requestId: HubSignInRequestId,
   kind: HubSignInKind,
@@ -259,7 +260,9 @@ export const HubSignInState = Schema.Struct({
 export type HubSignInState = typeof HubSignInState.Type;
 
 /** A request a spoke holds for its person: asked, then accepted once they say so. */
+const directSource = Schema.optional(Schema.Struct({ id: HubMemberId, version: Schema.Int }));
 export const SignInRequestRecord = Schema.Struct({
+  direct: directSource,
   requestId: HubSignInRequestId,
   kind: HubSignInKind,
   receivedAtMs: Schema.Int,
@@ -279,7 +282,11 @@ export const SpokeSignInState = Schema.Struct({
   requests: Schema.Array(SignInRequestRecord),
   arrivedAtMs: Schema.Array(Schema.Int),
   unreported: Schema.Array(
-    Schema.Struct({ requestId: HubSignInRequestId, outcome: HubSignInOutcome }),
+    Schema.Struct({
+      requestId: HubSignInRequestId,
+      outcome: HubSignInOutcome,
+      direct: directSource,
+    }),
   ),
 });
 export type SpokeSignInState = typeof SpokeSignInState.Type;
@@ -672,6 +679,8 @@ export const SpokeRelayState = Schema.Struct({
 export type SpokeRelayState = typeof SpokeRelayState.Type;
 
 export const HubState = Schema.Struct({
+  directSignInSent: Schema.optional(HubSignInState),
+  directSignInReceived: Schema.optional(SpokeSignInState),
   hub: Schema.optional(HubSideState),
   link: Schema.optional(HubLinkState),
   publicEntrance: Schema.optional(PublicEntranceState),

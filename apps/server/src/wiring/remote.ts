@@ -1,3 +1,4 @@
+import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
 import { ownerApprovalContext } from "../hub/ownerApprovalFile";
 import { RemotePortForwardService } from "../remote/remotePortForwardService";
@@ -862,6 +863,7 @@ export function wireRemote(deps: RemoteDependencies) {
             (await hubLinkRoutes(request, facts)) ??
             (await directWake.route(request, facts)) ??
             (await computerPush.route(request, facts)) ??
+            (await directSignIn(request, facts, directLinks, signInService, spokeSignInService)) ??
             (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
             (await personMemorySync.route(request, facts)) ??
@@ -1332,6 +1334,7 @@ export function wireRemote(deps: RemoteDependencies) {
   // holds it only if its hub grant ticks Sign-in, starts nothing until its person accepts,
   // and reads only whether the provider's own app is signed in.
   const signInService = new SignInService({
+    links: () => directLinks,
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
@@ -1339,6 +1342,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const spokeSignInService = new SpokeSignInService({
+    links: () => directLinks,
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,

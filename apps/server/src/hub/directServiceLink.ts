@@ -1,4 +1,10 @@
-import type { ComputerEndpoint, DirectWakeRequest, DirectPushRequest } from "@octant/contracts";
+import type {
+  HubSignInDelivery,
+  HubSignInOutcomeReport,
+  ComputerEndpoint,
+  DirectWakeRequest,
+  DirectPushRequest,
+} from "@octant/contracts";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { MemberSignedRequest } from "./memberSenders";
 import { listenerPinFromDigest } from "./hubCrypto";
@@ -22,7 +28,7 @@ export async function sendDirectMessage(
     readonly routes: PrivateComputerRoutes | undefined;
   },
   path: string,
-  message: DirectWakeRequest | DirectPushRequest,
+  message: DirectWakeRequest | DirectPushRequest | HubSignInDelivery | HubSignInOutcomeReport,
   maxResponseBytes: number,
   timeoutMs?: number,
 ) {

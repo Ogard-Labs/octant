@@ -249,7 +249,7 @@ describe("MachineConnectionsMap", () => {
       },
     ]);
   });
-  it.each(["Settings", "Move", "phone notifications", "routes"] as const)(
+  it.each(["Settings", "Move", "phone notifications", "sign-in requests", "routes"] as const)(
     "reviews both computers for %s and reports a partial refusal",
     async (entry) => {
       const user = userEvent.setup();
@@ -419,6 +419,24 @@ describe("MachineConnectionsMap", () => {
             order: ["https://100.64.0.1:13774", laptop.origin],
           },
         ]);
+        return;
+      }
+      if (entry === "sign-in requests") {
+        await chooseSelectFieldOption(
+          user,
+          screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+          "Thread reads and actions off",
+        );
+        expect(approve).toBeDisabled();
+        await user.click(screen.getByLabelText("Allow Laptop to ask Studio to sign in"));
+        await user.click(approve);
+        expect(await screen.findByText(/Access changed/)).toBeVisible();
+        expect(writes).toMatchObject([
+          { access: { incoming: "off", outgoing: false, requestSignIn: true } },
+          { access: { incoming: "off", outgoing: false, receiveSignIn: true } },
+        ]);
+        expect(writes[0]).not.toHaveProperty("access.receiveSignIn");
+        expect(writes[1]).not.toHaveProperty("access.requestSignIn");
         return;
       }
       if (entry === "phone notifications") {

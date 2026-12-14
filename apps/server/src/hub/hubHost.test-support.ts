@@ -1,3 +1,4 @@
+import { directSignIn } from "./directSignIn";
 import {
   decodeEventActor,
   decodeUtcTimestamp,
@@ -831,6 +832,7 @@ export async function startHubTestHost(input: {
   const signInCommands: Partial<Record<HubSignInKind, string>> = {};
   const accountGate: { current: Promise<void> | undefined } = { current: undefined };
   const signIn = new SignInService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -838,6 +840,7 @@ export async function startHubTestHost(input: {
     now: wakeNow,
   });
   const spokeSignIn = new SpokeSignInService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -1218,6 +1221,7 @@ export async function startHubTestHost(input: {
     (await hubLinkRoutes(request, facts)) ??
     (await reminders.route(request, facts)) ??
     (await computerPush.route(request, facts)) ??
+    (await directSignIn(request, facts, direct, signIn, spokeSignIn)) ??
     (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??

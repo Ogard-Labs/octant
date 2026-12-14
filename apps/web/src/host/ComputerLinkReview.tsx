@@ -436,6 +436,33 @@ function AccessFields({
           {peer.name} can send it directly only if it knows the message is unsent.
         </span>
       ) : null}
+      <label className="connections-map__node-select">
+        <OctantCheckbox
+          checked={!!access.receiveSignIn && !!peerAccess.requestSignIn}
+          onChange={(event) => {
+            if (event.currentTarget.checked)
+              onPairChange(
+                { ...access, receiveSignIn: true },
+                { ...peerAccess, requestSignIn: true },
+              );
+            else {
+              const { receiveSignIn: _receive, ...receiver } = access;
+              const { requestSignIn: _ask, ...sender } = peerAccess;
+              onPairChange(receiver, sender);
+            }
+          }}
+        />
+        Allow {peer.name} to ask {computer.endpoint.name} to sign in
+      </label>
+      {access.receiveSignIn !== peerAccess.requestSignIn ? (
+        <span className="connections-map__node-meta">
+          Sign-in requests need approval on both computers.
+        </span>
+      ) : access.receiveSignIn ? (
+        <span className="connections-map__node-meta">
+          You decide on {computer.endpoint.name}. Only the outcome goes back to {peer.name}.
+        </span>
+      ) : null}
       {projects === "all" && (
         <label className="connections-map__node-select">
           <OctantCheckbox
@@ -598,6 +625,8 @@ export function SavedComputerLinks({
                       : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,
+                  access.requestSignIn ? "Ask " + peer.name + " to sign in" : undefined,
+                  access.receiveSignIn ? "Review sign-in requests from " + peer.name : undefined,
                   access.offerPush ? "Send phone notifications for " + peer.name : undefined,
                   access.usePush ? "Use " + peer.name + " for phone notifications" : undefined,
                   access.offerPullRequests
@@ -753,6 +782,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       (a.syncMemory && b.syncMemory) ||
       (a.useWake && a.useWake === b.offerWake) ||
       (b.useWake && b.useWake === a.offerWake) ||
+      (a.requestSignIn && b.receiveSignIn) ||
+      (b.requestSignIn && a.receiveSignIn) ||
       (a.usePush && b.offerPush) ||
       (b.usePush && a.offerPush) ||
       (a.offerUsage && b.useUsage) ||

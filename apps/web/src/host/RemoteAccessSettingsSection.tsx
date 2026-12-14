@@ -253,6 +253,7 @@ export function RemoteAccessSettingsSection({
   );
   const [paused, setPaused] = useState<boolean>();
   const [pairingPromptName, setPairingPromptName] = useState<string>();
+  const [linkRevision, setLinkRevision] = useState(0);
   const [hubRevision, setHubRevision] = useState(0);
   const bumpHubRevision = useCallback(() => {
     setHubRevision((current) => current + 1);
@@ -1214,6 +1215,7 @@ export function RemoteAccessSettingsSection({
         <MachineConnectionsMap
           hub={hub}
           hubRevision={hubRevision}
+          onLinksChanged={() => setLinkRevision((previous) => previous + 1)}
           listenerStatus={status}
           onStartDirectPairing={
             pairedComputers === undefined
@@ -1231,6 +1233,7 @@ export function RemoteAccessSettingsSection({
       {pairedComputers === undefined ? null : <ThreadPlacementSettings />}
       {hub === undefined ? null : (
         <HubSettingsSection
+          linkRevision={linkRevision}
           hub={hub}
           pairing={bridge}
           onHubStatusChanged={bumpHubRevision}

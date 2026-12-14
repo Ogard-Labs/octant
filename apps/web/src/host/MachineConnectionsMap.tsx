@@ -162,6 +162,7 @@ export interface MachineConnectionsMapProps {
   readonly hub?: HubAdministrationBridge | undefined;
   /** Bumped when hub administration actions change roster/role state on this page. */
   readonly hubRevision?: number | undefined;
+  readonly onLinksChanged?: () => void;
   /** Start with a suggested computer or let the owner choose one. */
   readonly onStartDirectPairing?: ((node?: MachineConnectionNode) => void) | undefined;
   /**
@@ -226,6 +227,7 @@ export function MachineConnectionsMap({
   listenerStatus,
   hub,
   hubRevision,
+  onLinksChanged,
   onStartDirectPairing,
   fixture,
 }: MachineConnectionsMapProps) {
@@ -617,7 +619,10 @@ export function MachineConnectionsMap({
                     from={from}
                     to={to}
                     hub={hub}
-                    onChanged={() => setLinkRevision((value) => value + 1)}
+                    onChanged={() => {
+                      setLinkRevision((value) => value + 1);
+                      onLinksChanged?.();
+                    }}
                     key={`${from.id}:${to.id}`}
                   />
                 );
@@ -728,6 +733,7 @@ export function MachineConnectionsMap({
             revision={linkRevision}
             onChanged={() => {
               setActivePlans([]);
+              onLinksChanged?.();
               setLinkRevision((value) => value + 1);
             }}
           />

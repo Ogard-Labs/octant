@@ -6,6 +6,8 @@
 // address, or an account name, and starts nothing: the spoke's person decides,
 // and the provider's own sign-in runs on the spoke.
 
+import { directSignInPath, type SetupLinks } from "./directSignIn";
+import { sendDirectMessage } from "./directServiceLink";
 import { randomUUID } from "node:crypto";
 import {
   HubMemberId,
@@ -34,6 +36,7 @@ const isReason = Schema.is(HubSignInReason);
 const MAX_ASKS = 64;
 
 export interface SignInServiceOptions {
+  readonly links?: SetupLinks;
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
@@ -59,9 +62,15 @@ export class SignInService {
     this.#options = options;
   }
 
+  targets() {
+    return this.#options.links?.().setupComputers("requestSignIn") ?? [];
+  }
   /** The latest request to each member and kind, newest first. */
   status(): ReadonlyArray<HubSignInHubEntry> {
-    const asks = this.#options.state.load().hub?.signIn?.asks ?? [];
+    const state = this.#options.state.load();
+    const asks = [...(state.hub?.signIn?.asks ?? []), ...(state.directSignInSent?.asks ?? [])].sort(
+      (a, b) => a.askedAtMs - b.askedAtMs,
+    );
     const latest = new Map<string, SignInAskRecord>();
     for (const ask of asks) latest.set(`${String(ask.memberId)}:${ask.kind}`, ask);
     return [...latest.values()]
@@ -85,13 +94,17 @@ export class SignInService {
   async ask(request: HubSignInAsk, principal: AuditActingPrincipal): Promise<AskOutcome> {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.enabled !== true || hub.roster === undefined) {
+    const links = this.#options.links?.();
+    const peer = links?.setupPeer(request.memberId);
+    if (links?.has(request.memberId) && !peer?.access.requestSignIn)
+      return { status: "refused", kind: "sign-in-not-granted" };
+    if (!peer && (hub?.enabled !== true || hub.roster === undefined)) {
       return { status: "refused", kind: "hub-role-off" };
     }
-    const member = hub.roster.roster.members.find(
+    const member = hub?.roster?.roster.members.find(
       (entry) => String(entry.memberId) === String(request.memberId),
     );
-    if (member === undefined || !isSpoke(member)) {
+    if (!peer && (!member || !isSpoke(member))) {
       return { status: "refused", kind: "unknown-member" };
     }
     const requestId = decodeRequestId((this.#options.newRequestId ?? randomUUID)());
@@ -100,6 +113,7 @@ export class SignInService {
       requestId,
       kind: request.kind,
       askedAtMs: this.#options.now(),
+      ...(peer ? { directVersion: peer.version } : {}),
     };
     // Held before it is sent, because a quick person on the spoke can answer before this call returns.
     this.#save(asked);
@@ -110,6 +124,20 @@ export class SignInService {
       signInRequestId: requestId,
       signInKind: request.kind,
     });
+    if (peer) {
+      const reply = await sendDirectMessage(
+        this.#options,
+        peer,
+        directSignInPath,
+        { requestId, kind: request.kind },
+        1024,
+      );
+      if (!reply) return this.#refuse(asked, principal, "unreachable");
+      if (!reply.ok) return this.#refuse(asked, principal, await refusalReason(reply));
+      peer.used();
+      return { status: "asked", requestId };
+    }
+    if (!member || !hub) return this.#refuse(asked, principal, "unknown-member");
     const origin =
       hub.members.find((entry) => String(entry.memberId) === String(member.memberId))
         ?.listenerOrigin ?? memberOrigin(member);
@@ -136,14 +164,24 @@ export class SignInService {
    * the member the request was sent to can end it, and only once: a repeat of
    * the same word is accepted so a spoke can retry a report whose answer was lost.
    */
-  receiveOutcome(senderMemberId: string, report: HubSignInOutcomeReport): OutcomeReceipt {
+  receiveOutcome(
+    senderMemberId: string,
+    report: HubSignInOutcomeReport,
+    directVersion?: number,
+  ): OutcomeReceipt {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
-    const ask = (hub.signIn?.asks ?? []).find(
+    if (
+      directVersion === undefined &&
+      (hub?.enabled !== true || this.#options.links?.().has(senderMemberId))
+    )
+      return { status: "refused", kind: "hub-role-off" };
+    const sent = directVersion === undefined ? hub?.signIn : state.directSignInSent;
+    const ask = (sent?.asks ?? []).find(
       (entry) =>
         String(entry.requestId) === String(report.requestId) &&
         String(entry.memberId) === senderMemberId &&
+        entry.directVersion === directVersion &&
         entry.refused === undefined,
     );
     if (ask === undefined) return { status: "refused", kind: "unknown-request" };
@@ -184,21 +222,17 @@ export class SignInService {
   #save(ask: SignInAskRecord): void {
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub === undefined) return;
-    const asks = hub.signIn?.asks ?? [];
-    const known = asks.some((entry) => String(entry.requestId) === String(ask.requestId));
-    this.#options.state.save({
-      ...state,
-      hub: {
-        ...hub,
-        signIn: {
-          asks: (known
-            ? asks.map((entry) => (String(entry.requestId) === String(ask.requestId) ? ask : entry))
-            : [...asks, ask]
-          ).slice(-MAX_ASKS),
-        },
-      },
-    });
+    const direct = ask.directVersion !== undefined;
+    const asks = (direct ? state.directSignInSent : hub?.signIn)?.asks ?? [];
+    const known = asks.some((entry) => entry.requestId === ask.requestId);
+    const signIn = {
+      asks: (known
+        ? asks.map((entry) => (entry.requestId === ask.requestId ? ask : entry))
+        : [...asks, ask]
+      ).slice(-MAX_ASKS),
+    };
+    if (direct) this.#options.state.save({ ...state, directSignInSent: signIn });
+    else if (hub) this.#options.state.save({ ...state, hub: { ...hub, signIn } });
   }
 }
 

@@ -616,6 +616,7 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.usage, "GET", HUB_LINK_ROUTES.usage],
       [REMOTE_HUB_LINK_ROUTE_IDS.computerUsage, "GET", HUB_LINK_ROUTES.computerUsage],
       [REMOTE_HUB_LINK_ROUTE_IDS.computerWake, "POST", "/api/computers/wake"],
+      [REMOTE_HUB_LINK_ROUTE_IDS.computerSignIn, "POST", "/api/computers/sign-in"],
       [REMOTE_HUB_LINK_ROUTE_IDS.computerPush, "POST", "/api/computers/push"],
       [REMOTE_HUB_LINK_ROUTE_IDS.guestRoster, "GET", HUB_LINK_ROUTES.guestRoster],
       [REMOTE_HUB_LINK_ROUTE_IDS.guest, "POST", HUB_LINK_ROUTES.guest],

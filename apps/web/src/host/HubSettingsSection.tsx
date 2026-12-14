@@ -64,6 +64,7 @@ export interface HubSettingsSectionProps {
    */
   readonly projectNames?: ReadonlyMap<string, string>;
   /** Called after a hub administration action refreshes status, so sibling views reload. */
+  readonly linkRevision?: number;
   readonly onHubStatusChanged?: () => void;
 }
 
@@ -412,6 +413,7 @@ interface ProvisionView {
  * yet to answer. The command to run is shown only here, after Accept.
  */
 interface SignInView {
+  readonly targets: ReadonlyArray<Pick<Member, "memberId" | "name">>;
   readonly hub: ReadonlyArray<{
     readonly memberId: string;
     readonly kind: string;
@@ -420,9 +422,11 @@ interface SignInView {
   }>;
   readonly spoke: {
     readonly accepting: boolean;
+    readonly direct: boolean;
     readonly requests: ReadonlyArray<{
       readonly requestId: string;
       readonly kind: string;
+      readonly from?: string;
       readonly state: "asked" | "accepted";
       readonly expiresAt: string;
       readonly guidance?: string;
@@ -494,6 +498,7 @@ export function HubSettingsSection({
   now,
   projectNames = NO_PROJECTS,
   onHubStatusChanged,
+  linkRevision,
 }: HubSettingsSectionProps) {
   const clock = now ?? (() => Date.now());
   const forgetUnlockKey = useCallback(async () => {
@@ -568,7 +573,7 @@ export function HubSettingsSection({
 
   useEffect(() => {
     void refresh(false);
-  }, [refresh]);
+  }, [refresh, linkRevision]);
 
   const refreshCertificate = useCallback(async () => {
     try {
@@ -615,6 +620,10 @@ export function HubSettingsSection({
 
   const status = state.kind === "ready" ? state.status : undefined;
   const hubOn = status?.enabled === true;
+  const followSignIn = !!status?.signIn?.spoke.direct || !!status?.signIn?.targets.length;
+  useEffect(() => {
+    if (!busy && followSignIn) return scheduleVisibleInterval(() => void refresh(false), 15000);
+  }, [busy, followSignIn, refresh]);
 
   // Run an act and say plainly why the server refused it.
   const act = async (
@@ -919,7 +928,7 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const askToSignIn = async (member: Member, kind: string) => {
+  const askToSignIn = async (member: Pick<Member, "memberId" | "name">, kind: string) => {
     setAskingMemberId(undefined);
     const reply = await act(
       "sign-in-ask",
@@ -1342,12 +1351,134 @@ export function HubSettingsSection({
     </fieldset>
   );
 
+  const signInButtons = (member: Pick<Member, "name" | "memberId">) =>
+    askingMemberId === member.memberId ? (
+      SIGN_IN_KINDS.map((entry) => (
+        <OctantButton
+          aria-label={`Ask ${member.name} to sign in to its ${entry.label}`}
+          disabled={busy}
+          key={entry.kind}
+          onClick={() => void askToSignIn(member, entry.kind)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {entry.label}
+        </OctantButton>
+      ))
+    ) : (
+      <OctantButton
+        aria-label={`Ask ${member.name} to sign in`}
+        disabled={busy}
+        onClick={() => setAskingMemberId(member.memberId)}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Ask to sign in
+      </OctantButton>
+    );
+  const signInResults = (memberId: string) =>
+    (status?.signIn?.hub ?? [])
+      .filter((entry) => entry.memberId === memberId)
+      .map((entry) => (
+        <span key={entry.kind}>
+          {` · ${signInKindLabel(entry.kind)}: ${signInResultText(entry.result)}`}
+        </span>
+      ));
+  const targets =
+    status?.signIn?.targets.filter(
+      (computer) =>
+        !hubOn || !status.members.some((member) => member.memberId === computer.memberId),
+    ) ?? [];
+  const inboxTitle =
+    status?.signIn?.spoke.direct || status?.signIn?.spoke.requests.some((entry) => entry.from)
+      ? "Incoming sign-in requests"
+      : "Sign-in requests from the hub";
   const timeLeft = minted === undefined ? undefined : Math.max(0, minted.expiresAt - clock());
 
   return (
     <>
+      {targets.length ? (
+        <SettingsSection title="Provider sign-in">
+          <ul aria-label="Ask another computer to sign in" className="setgroup">
+            {targets.map((target) => (
+              <li className="setrow" key={target.memberId}>
+                <span className="setrow-label">{target.name}</span>
+                <p className="setrow-hint">
+                  Finish signing in on {target.name}
+                  {signInResults(target.memberId)}
+                </p>
+                <div className="setrow-control">
+                  <div className="row">{signInButtons(target)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
+      ) : null}
+      {status?.signIn?.spoke.accepting !== true ? null : (
+        <SettingsSection title={inboxTitle}>
+          {status.signIn.spoke.requests.length === 0 ? (
+            <SettingsState kind="empty">
+              {status.signIn.spoke.direct
+                ? "No sign-in requests."
+                : "The hub has asked for nothing."}
+            </SettingsState>
+          ) : (
+            <ul aria-label={inboxTitle} className="setgroup">
+              {status.signIn.spoke.requests.map((request) => (
+                <li className="setrow" key={request.requestId}>
+                  <span className="setrow-label">
+                    {`${request.from ?? "The hub"} asks you to sign in to your ${signInKindLabel(request.kind)} on this computer`}
+                  </span>
+                  <p className="setrow-hint">
+                    {request.state === "asked"
+                      ? `Nothing starts until you accept. Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
+                      : `${request.guidance ?? ""} Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`}
+                  </p>
+                  <div className="setrow-control">
+                    <div className="row">
+                      {request.state === "asked" ? (
+                        <OctantButton
+                          disabled={busy}
+                          onClick={() => void answerSignIn("sign-in-accept", request.requestId)}
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Accept
+                        </OctantButton>
+                      ) : (
+                        <OctantButton
+                          disabled={busy}
+                          onClick={() => void answerSignIn("sign-in-check", request.requestId)}
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Check sign-in
+                        </OctantButton>
+                      )}
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Decline
+                      </OctantButton>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsSection>
+      )}
       {hubOn || message ? (
-        <SettingsSection title="Hub">
+        <SettingsSection title={hubOn ? "Hub" : "Connections"}>
           {hubOn ? (
             <div className="setgroup">
               <SettingRow
@@ -1496,43 +1627,13 @@ export function HubSettingsSection({
                   <p className="setrow-hint">
                     {member.role}
                     {member.owner ? " · owner" : ""}
-                    {(status.signIn?.hub ?? [])
-                      .filter((entry) => entry.memberId === member.memberId)
-                      .map((entry) => (
-                        <span key={entry.kind}>
-                          {` · ${signInKindLabel(entry.kind)}: ${signInResultText(entry.result)}`}
-                        </span>
-                      ))}
+                    {signInResults(member.memberId)}
                   </p>
                   {member.role === "hub" ? null : (
                     <div className="setrow-control">
-                      {member.role !== "spoke" &&
-                      member.role !== "standby-hub" ? null : askingMemberId === member.memberId ? (
-                        SIGN_IN_KINDS.map((entry) => (
-                          <OctantButton
-                            aria-label={`Ask ${member.name} to sign in to its ${entry.label}`}
-                            disabled={busy}
-                            key={entry.kind}
-                            onClick={() => void askToSignIn(member, entry.kind)}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
-                          >
-                            {entry.label}
-                          </OctantButton>
-                        ))
-                      ) : (
-                        <OctantButton
-                          aria-label={`Ask ${member.name} to sign in`}
-                          disabled={busy}
-                          onClick={() => setAskingMemberId(member.memberId)}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
-                        >
-                          Ask to sign in
-                        </OctantButton>
-                      )}
+                      {member.role !== "spoke" && member.role !== "standby-hub"
+                        ? null
+                        : signInButtons(member)}
                       <OctantButton
                         aria-label={`Remove ${member.name}`}
                         onClick={() => setRemoving(member)}
@@ -2207,59 +2308,6 @@ export function HubSettingsSection({
               </ul>
             )}
             {grantEditor(linked.grant, "Save the grant")}
-            {status?.signIn?.spoke.accepting !== true ? null : (
-              <div className="settings-panel__stack">
-                <h4 className="settings-section-line">Sign-in requests from the hub</h4>
-                {status.signIn.spoke.requests.length === 0 ? (
-                  <SettingsState kind="empty">The hub has asked for nothing.</SettingsState>
-                ) : (
-                  <ul aria-label="Sign-in requests from the hub" className="setgroup">
-                    {status.signIn.spoke.requests.map((request) => (
-                      <li className="setrow" key={request.requestId}>
-                        <span className="setrow-label">
-                          {`The hub asks you to sign in to your ${signInKindLabel(request.kind)} on this computer`}
-                        </span>
-                        <p className="setrow-hint">
-                          {request.state === "asked"
-                            ? `Nothing starts until you accept. Lapses ${request.expiresAt}.`
-                            : `${request.guidance ?? ""} Lapses ${request.expiresAt}.`}
-                        </p>
-                        {request.state === "asked" ? (
-                          <OctantButton
-                            disabled={busy}
-                            onClick={() => void answerSignIn("sign-in-accept", request.requestId)}
-                            size="sm"
-                            type="button"
-                            variant="default"
-                          >
-                            Accept
-                          </OctantButton>
-                        ) : (
-                          <OctantButton
-                            disabled={busy}
-                            onClick={() => void answerSignIn("sign-in-check", request.requestId)}
-                            size="sm"
-                            type="button"
-                            variant="default"
-                          >
-                            Check sign-in
-                          </OctantButton>
-                        )}
-                        <OctantButton
-                          disabled={busy}
-                          onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
-                        >
-                          Decline
-                        </OctantButton>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
             {status?.provision?.spoke.offering !== true ? null : (
               <div className="settings-panel__stack">
                 <h4 className="settings-section-line">Offers from the hub</h4>
@@ -2592,6 +2640,14 @@ function readSignIn(value: unknown): SignInView | undefined {
   const rawHub = field(value, "hub");
   const accepting = field(field(value, "spoke"), "accepting");
   const rawRequests = field(field(value, "spoke"), "requests");
+  const computers = field(value, "targets");
+  const targets = Array.isArray(computers)
+    ? computers.flatMap((entry: unknown) => {
+        const memberId = field(entry, "memberId");
+        const name = field(entry, "name");
+        return typeof memberId === "string" && typeof name === "string" ? [{ memberId, name }] : [];
+      })
+    : [];
   if (!Array.isArray(rawHub) || typeof accepting !== "boolean" || !Array.isArray(rawRequests)) {
     return undefined;
   }
@@ -2612,6 +2668,7 @@ function readSignIn(value: unknown): SignInView | undefined {
     const state = field(entry, "state");
     const expiresAt = field(entry, "expiresAt");
     const guidance = field(entry, "guidance");
+    const from = field(entry, "from");
     return typeof requestId === "string" &&
       typeof kind === "string" &&
       (state === "asked" || state === "accepted") &&
@@ -2623,11 +2680,16 @@ function readSignIn(value: unknown): SignInView | undefined {
             state: state === "accepted" ? ("accepted" as const) : ("asked" as const),
             expiresAt,
             ...(typeof guidance === "string" ? { guidance } : {}),
+            ...(typeof from === "string" ? { from } : {}),
           },
         ]
       : [];
   });
-  return { hub, spoke: { accepting, requests } };
+  return {
+    targets,
+    hub,
+    spoke: { direct: field(field(value, "spoke"), "direct") === true, accepting, requests },
+  };
 }
 
 function readProvision(value: unknown): ProvisionView | undefined {

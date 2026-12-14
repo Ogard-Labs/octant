@@ -310,7 +310,11 @@ export function createHubAdministrationRouteHandler(
         wake: { hub: options.wake.status(), spoke: options.spokeWake.status() },
         push: { hub: options.push.status(), spoke: { handing: options.spokePush.granted() } },
         provision: { hub: options.provision.status(), spoke: options.spokeProvision.view() },
-        signIn: { hub: options.signIn.status(), spoke: options.spokeSignIn.view() },
+        signIn: {
+          targets: options.signIn.targets(),
+          hub: options.signIn.status(),
+          spoke: options.spokeSignIn.view(),
+        },
         pairedMergeUnlock: options.pairedMergeUnlock.required(),
         ownerApprovalAnswerUnlock: options.ownerApprovalAnswerUnlock.required(),
         ...(options.publicEntrance === undefined

@@ -182,6 +182,8 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     access.syncMemory ||
     access.offerWake ||
     access.useWake ||
+    access.requestSignIn ||
+    access.receiveSignIn ||
     access.offerPush ||
     access.usePush;
   return (
@@ -666,6 +668,27 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
+    setupComputers(grant: "requestSignIn" | "receiveSignIn") {
+      return Array.from(links.keys(), (id) => active(id)).flatMap((record) =>
+        record?.access?.[grant] ? [{ memberId: record.peer.id, name: record.peer.name }] : [],
+      );
+    },
+    setupPeer(id: string) {
+      const record = active(id);
+      const link = links.get(id);
+      if (!link || !record?.access || !(record.access.requestSignIn || record.access.receiveSignIn))
+        return;
+      return {
+        peer: record.peer,
+        version: link.version,
+        access: record.access,
+        routes: link.routes,
+        current: () => active(id) === record,
+        verify: (request: MemberSignedRequest) =>
+          active(id) === record && signedBy(id, record, request),
+        used: () => used(id, record),
+      };
+    },
     pushSender,
     pushPeer(id: string) {
       const record = active(id);
