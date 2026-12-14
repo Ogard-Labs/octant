@@ -11,11 +11,13 @@ coordinator's agent drives, so an agent turn sits between its steps. A Workflow
 needs no agent turn between steps, because the host reads the journal and decides
 the next one. Playbooks do not change.
 
-Status: the engine's state machine and the worker that runs scripts are built and
-tested, with the Work receiver faked. The wiring to the real Work receiver, the
-commands, definitions and Enable, the page and its Settings switch are not built
-yet, so no one can start a run. This document owns the engine and grows as those parts land. A rule
-marked "not built yet" is the design for that part.
+Status: the engine's state machine, the worker that runs scripts, and Work agent
+steps through the real Work runtime are built and tested. A host attaches the
+engine through `StartOctantServerOptions.scriptedWorkflows`, and no production
+host passes it yet: only the real-runtime tests do. The commands, definitions and
+Enable, the page and its Settings switch are not built yet, so no one can start a
+run. This document owns the engine and grows as those parts land. A rule marked
+"not built yet" is the design for that part.
 
 ## Principles
 
@@ -457,20 +459,111 @@ none of them, and a run that somehow holds one is left to its cancel.
   the run as `unknown-outcome`.
 - **Startup order**: the receiving services' own restart reconciliation, the
   projection, the continuation paths (which ask `ownsTurn`), then Workflow
-  recovery. The host does not start the driver yet, so this order is not built
-  yet.
+  recovery. The host runs the attached engine's recovery once every restart
+  continuation path has decided its cut-off turns, and runs it even when one of
+  those paths failed.
 - **Ownership.** `ownsTurn(identity)` answers from the journal: `owned` for a
   `launch-claimed` with that request or turn id of a run that exists, `released`
   for a turn a purge released on a surviving thread, otherwise `not-owned`. It
-  holds across a second crash. Wiring the continuation paths to ask it (restart
-  continuation, usage-limit defaults, resume buttons) is not built yet.
+  holds across a second crash, and needs no engine running, so a host with no
+  engine attached still leaves an owned turn alone. For Work, every continuation
+  path asks it (see [Work agent steps](#work-agent-steps)). A `released` turn is
+  treated as `not-owned` until purge is built.
 - **The predecessor rule** for a continuation. Call the stopped turn A and the
   continuation's own turn B. Before the receiver accepts B, A is still the thread's
   latest turn. After it accepted B, the turns after A are exactly B. Throughout,
   the thread is not Done and keeps A's provider instance and account. When the
   rule fails, nothing is sent, a scheduled continue is dropped and the run pauses
   as `continuation-superseded`. A claim that is merely stale is a different cause,
-  `superseded`, and does nothing.
+  `superseded`, and does nothing. Work reads the rule from its own turns in
+  acceptance order. The driver asks it before acceptance while it claims, before
+  the continuation's own claim is journaled. An account move changes the thread's
+  provider instance, so comparing A's instance with the thread's covers it.
+
+## Work agent steps
+
+A Work agent step is a Work turn the host starts as itself: in its own scope, with
+no window, as routines do. The adapter is `createScriptedWorkflowWorkLaunchPort`
+(`scriptedWorkflowAgentLaunchPort.ts`), and the host builds the Work side from its
+services (`scriptedWorkflowHost.ts`).
+
+- **The turn's identity is the claim's.** The claim's request and turn ids are the
+  turn's ids. A repeated send lands on the turn the first one started, and a lookup
+  (`WorkTurnService.observeTurn`, a read with no window and no access check) reads
+  that exact turn. A read that throws answers `read-failed`, never absence.
+- **The thread.** A first claim creates the thread with its derived id. It uses
+  the request's title, or "workflow: step". The model is the approved snapshot's
+  model for the request, or its default. The binding is the Project's current
+  revision, and the run's level is the thread's access. A later claim adopts the
+  thread. A continued thread that is gone refuses.
+- **The level.** The turn runs at the run's level (`runLevel`), whatever access
+  the thread was later given, unless the thread is in Plan.
+- **The prompt.** A first turn sends the brief, with the schema instruction when
+  the step asks for output. A correction quotes the errors journaled with the
+  previous turn's end, and asks generically when none were journaled. A
+  continuation after a cut-off sends the restart continuation prompt. After a
+  usage limit it sends the stopped turn's own prompt again, as Resume now does.
+  "Previous" means earlier in journal order: claim numbers restart in each slot.
+- **The fence by phase.** Work asks the claim's fence at every check before it
+  journals acceptance (`admission`), and again while it prepares an accepted turn
+  (`preparation`). A refusal in preparation fails the accepted turn with the cause
+  `admission-withdrawn` before its provider request. A spend refusal calls the
+  claim's `recordRefusal` before Work answers, and fails with the cause
+  `spend-ceiling`.
+- **Work's answers.** Each answer maps to a receiver answer:
+  - `unauthorized` maps to `unauthorized`.
+  - The refusal for a thread marked Done maps to `thread-done`.
+  - `stale`, a compaction or another start holding the thread, maps to
+    `thread-busy`.
+  - Draining maps to `draining`.
+  - Anything else maps to `other-refusal`.
+
+  Before it sends, the adapter answers `thread-busy` itself when another turn
+  runs on the thread. A turn stopped by a usage limit does not count, because Work
+  accepts a Resume now beside it.
+
+- **Turn ends.** The adapter reads them from the turn record:
+  - `completed` is completed.
+  - `cancelled` is stopped.
+  - `failed` with the cause `restart` is cut-off, and `admission-withdrawn` is
+    refused.
+  - A usage limit is usage-limited, with `resetValid` by the usage-limit defaults'
+    own rule.
+  - Any other failure is failed.
+  - A turn waiting for the person without a usage limit has not ended.
+
+  The reply is the turn's response, redacted and cut to 16 KiB. A cut-off turn
+  carries the restart hold's detail (`cutOffToolCallHold`, an uncertain tool
+  call).
+
+- **Wake-ups.** Every Work commit on a turn a run owns wakes that run. The run
+  then reads its turn by identity and settles on that alone.
+- **Interrupts** stop the claim's own turn by identity. When the turn cannot be
+  read, the adapter stops it on the claim's linked thread. With no thread to name,
+  it asks again after 30 seconds.
+- **Output.** While a claim holds the thread's output, the thread's turn is
+  offered `octant_submit_output` for that turn only, and its submissions go to that
+  claim (see [Agent tools](agent-tools.md)).
+- **Continuations.** Before a continuation is sent, it is fenced first, so a stale
+  or revoked one lifts nothing. Then come the steps Work's restart path takes,
+  each idempotent: the resumability check and the harness recovery lift. A `held`
+  answer from either is `cannot-resume` with its detail. Work never substitutes a
+  goal round: the send is always `start-work-thread-turn` with the claim's ids.
+- **Every continuation path leaves an owned turn to the run:**
+  - Restart continuation records the cut-off and stops there. It records no
+    continuation attempt and lifts no harness recovery.
+  - The usage-limit defaults create no record and arm nothing.
+  - At startup, the usage resume service settles a pending record for an owned
+    turn as invalidated before it arms any timer. At dispatch it answers invalid
+    too.
+  - The person's `schedule-work-usage-resume` is refused as `invalid` with "This
+    turn belongs to the workflow run "<name>". Continue it from the run." It uses
+    no new category, so an older client still decodes it. The link to the run is
+    not built yet.
+  - A Resume now that a person or an older client sends anyway is an ordinary turn,
+    and supersedes the workflow's continuation by the predecessor rule.
+- **Outside content** is not built yet: output is admitted with no outside-content
+  mark.
 
 ## Pauses, buttons and commands
 
