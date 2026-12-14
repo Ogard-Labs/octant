@@ -477,6 +477,7 @@ describe("Project restart recovery", () => {
       { projection_name: "thread-folders", reason: "unknown-event-name" },
       { projection_name: "thread-message-queue", reason: "unknown-event-name" },
       { projection_name: "thread-native-setup", reason: "unknown-event-name" },
+      { projection_name: "thread-read-positions", reason: "unknown-event-name" },
       { projection_name: "thread-retention", reason: "unknown-event-name" },
       { projection_name: "thread-search", reason: "unknown-event-name" },
       { projection_name: "usage", reason: "unknown-event-name" },
