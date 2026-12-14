@@ -99,26 +99,14 @@ export function PersonalMoveControls({
           <span>
             {result.providerName} · {result.model}
           </span>
-          <span>
-            This copy becomes read-only. Sign-ins, memory and tool activity stay here. The new
-            session waits for your next message.
-          </span>
-          <div className="environment-move__actions">
-            {back}
-            <OctantButton
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void run({
-                  kind: "confirm",
-                  destination: result.destination,
-                  review: result.review,
-                })
-              }
-            >
-              {busy ? "Moving…" : "Move conversation"}
-            </OctantButton>
-          </div>
+          <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
+          <ConfirmMove
+            key={result.review}
+            preview={result}
+            transfer={transfer}
+            back={back}
+            stack={mode === "chat" ? federation : undefined}
+          />
         </>
       ) : null}
       {result.status === "pending" ? (
@@ -144,6 +132,14 @@ export function PersonalMoveControls({
       {result.status === "complete" ? (
         <>
           <span>{transfer.notice}</span>
+          {transfer.continuation === "accepted" ? (
+            <span>Your next message was accepted on {result.name}.</span>
+          ) : transfer.continuation === "unconfirmed" ? (
+            <span>
+              The next message wasn’t confirmed. Check the conversation on {result.name} before
+              sending again.
+            </span>
+          ) : null}
           {link() === undefined ? null : (
             <OctantButton
               size="sm"
@@ -159,5 +155,107 @@ export function PersonalMoveControls({
         </>
       ) : null}
     </div>
+  );
+}
+
+function directChat(stack: HostFederationStack | undefined, id: string) {
+  if (
+    !stack?.lifecycle
+      .list()
+      ?.some(
+        (entry) =>
+          entry.kind === "remote" &&
+          entry.hostId === id &&
+          entry.through !== "hub" &&
+          entry.state === "ready",
+      )
+  )
+    return;
+  return stack.transports.remoteTransportFor(id);
+}
+
+function ConfirmMove({
+  preview,
+  transfer,
+  stack,
+  back,
+}: {
+  readonly preview: Extract<PersonalMoveResult, { status: "preview" }>;
+  readonly transfer: PersonalMoveControl;
+  readonly stack: HostFederationStack | undefined;
+  readonly back: ReactNode;
+}) {
+  const [continuing, setContinuing] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const { busy, run } = transfer;
+  const { destination, review } = preview;
+  const ready = !preview.work && !preview.code && !!directChat(stack, destination);
+  function confirm() {
+    const action = { kind: "confirm" as const, destination, review };
+    if (!continuing) return void run(action);
+    const instruction = prompt.trim();
+    if (!ready || !instruction) return;
+    void run(action, async (threadId, next, signal) => {
+      const transport = directChat(stack, destination);
+      if (!transport || signal.aborted) return false;
+      const response = await transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/chat/commands",
+        signal,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "send-chat-turn", threadId, ...next, prompt: instruction }),
+      });
+      return response.ok;
+    });
+  }
+  return (
+    <>
+      {ready || continuing ? (
+        <label className="environment-move__actions">
+          <OctantCheckbox
+            checked={continuing}
+            disabled={busy}
+            onChange={(event) => setContinuing(event.target.checked)}
+          />
+          Continue with one message
+        </label>
+      ) : null}
+      {continuing ? (
+        <>
+          <span>
+            {preview.name} will send one message using {preview.providerName} · {preview.model}.
+            This may incur charges.
+          </span>
+          <OctantTextarea
+            aria-label="Next message"
+            placeholder="Next message"
+            disabled={busy}
+            value={prompt}
+            maxLength={1000000}
+            rows={3}
+            onChange={(event) => setPrompt(event.target.value)}
+          />
+          {!ready && <span>Reconnect to {preview.name} or move and pause.</span>}
+        </>
+      ) : (
+        <span>The new session waits for your next message.</span>
+      )}
+      <div className="environment-move__actions">
+        {back}
+        <OctantButton
+          size="sm"
+          disabled={busy || (continuing && (!ready || !prompt.trim()))}
+          onClick={confirm}
+        >
+          {busy
+            ? "Moving…"
+            : continuing
+              ? "Move and continue"
+              : ready
+                ? "Move and pause"
+                : "Move conversation"}
+        </OctantButton>
+      </div>
+    </>
   );
 }

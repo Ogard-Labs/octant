@@ -155,7 +155,13 @@ const provider = { provider: GuidString, model: bounded(256) };
 export const PersonalMoveCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
   Schema.Struct({ kind: Schema.Literal("preview"), ...source, ...destination }),
-  Schema.Struct({ kind: Schema.Literal("confirm"), ...source, ...destination, review: moveDigest }),
+  Schema.Struct({
+    kind: Schema.Literal("confirm"),
+    ...source,
+    ...destination,
+    review: moveDigest,
+    continueChat: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
   Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
 ]);
@@ -236,6 +242,12 @@ export const PersonalMoveResult = Schema.Union([
     name: bounded(256),
     ...destination,
     destinationThreadId: GuidString,
+    nextChat: Schema.optional(
+      Schema.Struct({
+        expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+        submissionId: GuidString,
+      }),
+    ),
   }),
 ]);
 export type PersonalMoveResult = typeof PersonalMoveResult.Type;
@@ -341,6 +353,7 @@ export const PersonalMoveReply = Schema.Union([
     moveId: GuidString,
     destinationThreadId: GuidString,
     digest: moveDigest,
+    newChatVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   }),
 ]);
 export type PersonalMoveReply = typeof PersonalMoveReply.Type;

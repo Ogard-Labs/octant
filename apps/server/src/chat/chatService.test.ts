@@ -17319,6 +17319,34 @@ describe("moving a personal conversation", () => {
     await send();
   });
 
+  it("hands only the confirming window one fresh Chat submission after activation", async () => {
+    const { command, confirm, threadId, box } = await pair();
+    const request = { ...(await confirm()), continueChat: true as const };
+    const receipt = await command(request);
+    if (receipt.status !== "complete" || !receipt.nextChat)
+      throw new Error("Missing turn receipt.");
+    const id = decodeChatThreadId(receipt.destinationThreadId);
+    expect(box.service.read(id).thread.version).toBe(receipt.nextChat.expectedVersion);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    for (const duplicate of [
+      request,
+      { kind: "retry" as const, threadId },
+      { kind: "inspect" as const, threadId },
+    ]) {
+      expect(await command(duplicate)).not.toHaveProperty("nextChat");
+    }
+    const next = {
+      kind: "send-chat-turn" as const,
+      threadId: id,
+      ...receipt.nextChat,
+      prompt: "Draft the conclusion",
+    };
+    const window = { windowId: decodeWindowId(crypto.randomUUID()) };
+    await box.service.execute(next, window);
+    await box.service.execute(next, window);
+    expect(box.fakeDriver.sentTurns).toHaveLength(1);
+  });
+
   it("keeps the source writable if new work begins while checking the destination", async () => {
     const { access, threadId, command, confirm, send } = await pair();
     const review = await confirm();
@@ -17332,7 +17360,10 @@ describe("moving a personal conversation", () => {
   it("keeps the original read-only across lost activation receipts, with one paused copy on retry", async () => {
     const { laptop, box, access, threadId, command, confirm, send } = await pair();
     access.lost = "activate";
-    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: false });
+    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
     expect(box.persistence.readChatThreads()).toHaveLength(1);
     await expect(send()).rejects.toThrow(/moved|moving/i);
     expect(await command({ kind: "cancel", threadId })).toMatchObject({
@@ -17342,6 +17373,7 @@ describe("moving a personal conversation", () => {
     access.lost = "";
     const result = await command({ kind: "retry", threadId });
     if (result.status !== "complete") throw new Error(JSON.stringify(result));
+    expect(result.nextChat).toBeUndefined();
     expect(await command({ kind: "retry", threadId })).toEqual(result);
     expect(box.persistence.readChatThreads()).toHaveLength(1);
     const moved = box.service.read(decodeChatThreadId(result.destinationThreadId));

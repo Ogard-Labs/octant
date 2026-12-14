@@ -5,11 +5,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadMoveComputerCard } from "./ThreadMoveComputerCard";
 
-const remote = vi.hoisted(() => ({ ready: false, origin: "https://devbox.example:8443" }));
+const remote = vi.hoisted(() => ({
+  hosts: [{ hostId: "88888888-8888-4888-8888-888888888888", kind: "remote", state: "ready" }],
+  ready: false,
+  origin: "https://devbox.example:8443",
+  send: vi.fn(),
+}));
 vi.mock("../../host/useHostFederationLifecycle", () => ({
   useHostFederationStack: () => ({
     transports: {
-      remoteTransportFor: (hostId: string) => (remote.ready ? { hostId } : undefined),
+      remoteTransportFor: (hostId: string) =>
+        remote.ready ? { hostId, authenticatedFetch: remote.send } : undefined,
       get: (hostId: string) => ({ hostId, kind: "remote", origin: remote.origin }),
     },
   }),
@@ -223,3 +229,101 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["sent", "missing", "refused"] as const)(
+  "continues Chat only with fresh activation and explicit consent (%s)",
+  async (outcome) => {
+    const destination = "88888888-8888-4888-8888-888888888888";
+    const destinationThreadId = "99999999-9999-4999-8999-999999999999";
+    const nextChat = { submissionId: "77777777-7777-4777-8777-777777777777", expectedVersion: 5 };
+    const review = "a".repeat(64);
+    const commands: unknown[] = [];
+    remote.ready = true;
+    remote.send
+      .mockReset()
+      .mockResolvedValue(new Response(null, { status: outcome === "refused" ? 403 : 200 }));
+    vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      commands.push(request);
+      if (request.kind === "inspect")
+        return Response.json({
+          status: "available",
+          computers: [{ memberId: destination, name: "Devbox" }],
+        });
+      if (request.kind === "preview")
+        return Response.json({
+          status: "preview",
+          destination,
+          name: "Devbox",
+          provider: destination,
+          providerName: "My provider",
+          model: "example-model",
+          turns: 3,
+          bytes: 80,
+          review,
+        });
+      return Response.json({
+        status: "complete",
+        destination,
+        destinationThreadId,
+        name: "Devbox",
+        ...(outcome === "missing" ? {} : { nextChat }),
+      });
+    });
+    function Computer() {
+      const transfer = usePersonalMove(
+        THREAD.threadId,
+        "http://127.0.0.1:1234",
+        "local-capability",
+      );
+      return (
+        <ThreadMoveComputerCard
+          hostName="Laptop"
+          isThisComputer
+          thread={{ ...THREAD, mode: "chat" }}
+          threadTitle="Release notes"
+          transfer={transfer}
+        />
+      );
+    }
+    try {
+      const user = userEvent.setup();
+      render(<Computer />);
+      await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      expect(await screen.findByRole("button", { name: "Move and pause" })).toBeEnabled();
+      await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
+      expect(screen.getByText(/may incur charges/i)).toBeVisible();
+      const submit = screen.getByRole("button", { name: "Move and continue" });
+      expect(submit).toBeDisabled();
+      await user.type(screen.getByRole("textbox", { name: "Next message" }), "Review the draft");
+      expect(remote.send).not.toHaveBeenCalled();
+      await user.click(submit);
+      expect(
+        await screen.findByText(
+          outcome === "sent" ? /next message was accepted/i : /check the conversation/i,
+        ),
+      ).toBeVisible();
+      expect(commands.at(-1)).toEqual({
+        kind: "confirm",
+        threadId: THREAD.threadId,
+        review,
+        destination,
+        continueChat: true,
+      });
+      expect(remote.send).toHaveBeenCalledTimes(outcome === "missing" ? 0 : 1);
+      if (outcome !== "missing") {
+        const request = remote.send.mock.calls[0]?.[0];
+        expect(request.path).toBe("/api/chat/commands");
+        expect(JSON.parse(request.body)).toEqual({
+          kind: "send-chat-turn",
+          threadId: destinationThreadId,
+          ...nextChat,
+          prompt: "Review the draft",
+        });
+      }
+    } finally {
+      remote.ready = false;
+      vi.unstubAllGlobals();
+    }
+  },
+);

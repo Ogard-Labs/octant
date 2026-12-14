@@ -163,6 +163,16 @@ The destination journals new Chat turns with fresh local identifiers, marks
 the history as outside content and uses its own settings. No source account,
 session, approval, tool execution, ambient memory or process state moves.
 The next user message takes the normal bounded conversation handoff path.
+With a ready direct pairing to the destination, a Chat review offers
+**Move and pause** by default. **Move and continue** requires a nonempty
+message and shows the destination, provider, model and possible charge.
+Only the window that confirmed a fresh activation may submit that message.
+The move protocol carries no prompt or authority to run a provider. The
+window uses its direct authenticated Chat command with the newly created
+thread version and the move id as its submission id. Changed state blocks
+submission and duplicates return the same turn. An interrupted confirmation
+or a failed submission leaves the move intact. Ask the person to check the
+destination before sending again. Recovery never repeats the message.
 The source keeps its original history read-only. Before release, confirmed
 cancellation can restore writes. After release, retry can only reconcile
 that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).

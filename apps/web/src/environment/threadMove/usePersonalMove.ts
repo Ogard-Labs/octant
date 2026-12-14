@@ -15,7 +15,15 @@ interface MoveState {
   readonly result?: PersonalMoveResult;
   readonly pending?: MoveAction["kind"];
   readonly uncertain?: boolean;
+  readonly continuation?: "accepted" | "unconfirmed";
 }
+
+type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
+type ContinueChat = (
+  threadId: string,
+  next: NonNullable<Complete["nextChat"]>,
+  signal: AbortSignal,
+) => Promise<boolean>;
 
 export function usePersonalMove(
   threadId: string,
@@ -25,13 +33,17 @@ export function usePersonalMove(
   const [state, setState] = useState<MoveState>();
   const active = useRef<AbortController | undefined>(undefined);
   const run = useCallback(
-    async (action: MoveAction) => {
+    async (action: MoveAction, continueChat?: ContinueChat) => {
       if (!baseUrl || !windowCapability || active.current) return;
       const request = new AbortController();
       active.current = request;
-      const command: PersonalMoveCommand = { ...action, threadId };
+      const command: PersonalMoveCommand =
+        action.kind === "confirm" && continueChat
+          ? { ...action, threadId, continueChat: true }
+          : { ...action, threadId };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
       let result;
+      let accepted = false;
       try {
         const { requestPersonalMove } =
           await import("@octant/client-runtime/thread-move-request-client");
@@ -40,6 +52,20 @@ export function usePersonalMove(
           command,
           request.signal,
         );
+        if (
+          !request.signal.aborted &&
+          continueChat &&
+          action.kind === "confirm" &&
+          result?.status === "complete" &&
+          result.nextChat &&
+          result.destination === action.destination
+        ) {
+          accepted = await continueChat(
+            result.destinationThreadId,
+            result.nextChat,
+            request.signal,
+          );
+        }
       } catch {
         // A lost response is ambiguous. Only a new inspection can settle it.
       } finally {
@@ -51,6 +77,11 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           result: reply,
+          ...(continueChat
+            ? { continuation: accepted ? ("accepted" as const) : ("unconfirmed" as const) }
+            : previous?.continuation && action.kind !== "preview"
+              ? { continuation: previous.continuation }
+              : {}),
           history:
             "history" in reply
               ? reply.history
@@ -62,6 +93,7 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           history: previous?.history,
+          ...(continueChat ? { continuation: "unconfirmed" as const } : {}),
           ...(previous?.result === undefined ? {} : { result: previous.result }),
           uncertain:
             previous?.uncertain === true ||
@@ -98,6 +130,7 @@ export function usePersonalMove(
     busy: pending !== undefined,
     notice,
     uncertain,
+    ...(state.continuation ? { continuation: state.continuation } : {}),
   };
 }
 export type PersonalMoveControl = NonNullable<ReturnType<typeof usePersonalMove>>;
