@@ -7,6 +7,9 @@ const decodeCode = decodeHostAnswer(CodeNavigation);
 const decodeArchived = decodeHostAnswer(
   Schema.Struct({ archived: Schema.Array(Schema.Struct({ type: Schema.String })) }),
 );
+// The host answers a deleted or missing Chat thread with these words and no
+// code of its own (`assertReadableChatThread` in the server's chatService).
+// Other words leave the draft in place, so new wording only keeps drafts longer.
 const CHAT_GONE: ReadonlySet<unknown> = new Set([
   "Chat thread was not found.",
   "Chat thread is being deleted.",

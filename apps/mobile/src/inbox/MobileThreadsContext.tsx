@@ -217,7 +217,9 @@ const liveKeptPages = () =>
     untraced: readUntraced,
     now: Date.now,
   }));
-const GONE_ASKED_AGAIN_MS = 60_000;
+// A thread asked about before was older, not gone, or its computer did not
+// answer. Asking again sooner would read a whole Work or Code list each time.
+const GONE_ASKED_AGAIN_MS = 10 * 60_000;
 const goneAskedAt = new Map<string, number>();
 /**
  * Drops the drafts of threads deleted or purged elsewhere. The list is bounded,

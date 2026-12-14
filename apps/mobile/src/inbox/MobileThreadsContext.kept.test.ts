@@ -1213,8 +1213,8 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     expect(held(app)).toEqual(drafted);
 
     answers = true;
-    // The same threads are not asked about again within a minute.
-    const later = Date.now() + 61_000;
+    // The same threads are not asked about again within ten minutes.
+    const later = Date.now() + 10 * 60_000 + 1_000;
     const clock = vi.spyOn(Date, "now").mockReturnValue(later);
     await act(async () => app.threads().refresh());
     const stays = [`work:${olderWork}`, "chat:older-chat", "new"];

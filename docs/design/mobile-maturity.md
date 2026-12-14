@@ -141,11 +141,12 @@ These rules hold for every phase and are not reopened by any slice:
   recently changed first; a longer one stays only while the app runs. Each
   draft is bound to the pairing it was written under. It is dropped after 7
   days without a change, with its computer, and when that computer is paired
-  again or rejects the phone. A draft also goes when its
-  computer says the thread was deleted or purged, which the phone asks once a
-  drafted thread leaves its list, because that list is bounded and a missing
-  thread may only be older; a Work or Code draft stays while the computer has
-  an archived Project of that mode, whose threads its lists leave out. A draft of a thread the computer's Leave no trace
+  again or rejects the phone. A draft also goes when its computer says the
+  thread was deleted or purged. The phone asks once a drafted thread leaves its
+  list, and about the same thread at most every ten minutes, because that list
+  is bounded and a missing thread may only be older. A Work or Code draft stays
+  while the computer has an archived Project of that mode, whose threads its
+  lists leave out. A draft of a thread the computer's Leave no trace
   list (`GET /api/person-memory`) names, and a draft whose words hold
   secret-shaped text, stay in memory and are never written; a computer that
   cannot be asked keeps the answer it last gave. A kept draft is never sent and never enters the
