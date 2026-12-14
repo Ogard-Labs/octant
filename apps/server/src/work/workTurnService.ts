@@ -2409,8 +2409,7 @@ export class WorkTurnService {
       );
       const signal = options?.connectorTransferSignal;
       const callerCurrent = options?.admissionCurrent;
-      const current =
-        callerCurrent === undefined ? undefined : () => callerCurrent("admission");
+      const current = callerCurrent === undefined ? undefined : () => callerCurrent("admission");
       const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
         this.#connectorHistory,
         {
@@ -3303,6 +3302,12 @@ export class WorkTurnService {
         }
       });
       this.#inflight.set(String(command.requestId), launch);
+      // Nothing awaits a running turn on every path, so a settlement write that
+      // fails, such as one a provider abort reaches after the host stopped and
+      // closed its journal, is reported here rather than left unhandled.
+      void launch.catch((error: unknown) => {
+        console.error("[work-turns] A turn's settlement did not finish.", error);
+      });
       toolsLaunched = true;
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: this.#withLive(accepted) });
     } finally {

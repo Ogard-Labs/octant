@@ -81,6 +81,11 @@ export interface FixtureProvider {
   respond: FixtureResponder;
   /** Requests whose user messages carry `marker`: the provider's count for one prompt. */
   readonly requestsMarked: (marker: string) => ReadonlyArray<FixtureRequest>;
+  /**
+   * A crash: every request still open never gets an answer, even one the test
+   * releases later, so the stopped host's turns never end on a closed journal.
+   */
+  readonly abandonOpen: () => void;
   readonly close: () => Promise<void>;
 }
 
@@ -89,6 +94,7 @@ export async function startFixtureProvider(): Promise<FixtureProvider> {
   const requests: FixtureRequest[] = [];
   const errors: unknown[] = [];
   const open = new Set<ServerResponse>();
+  const abandoned = new Set<ServerResponse>();
   const provider: FixtureProvider = {
     baseUrl: "",
     requests,
@@ -96,6 +102,10 @@ export async function startFixtureProvider(): Promise<FixtureProvider> {
     respond: () => ({ kind: "text", text: "Done." }),
     requestsMarked: (marker) =>
       requests.filter((request) => request.userMessages.some((text) => text.includes(marker))),
+    abandonOpen: () => {
+      for (const response of open) abandoned.add(response);
+      open.clear();
+    },
     close: async () => undefined,
   };
   const server = createServer(async (request, response) => {
@@ -147,6 +157,7 @@ export async function startFixtureProvider(): Promise<FixtureProvider> {
           open.add(response);
           reply = await provider.respond(logged);
           while (reply.kind === "hold") reply = await reply.release;
+          if (abandoned.has(response)) return;
           open.delete(response);
         }
         const message =
@@ -180,11 +191,20 @@ export async function startFixtureProvider(): Promise<FixtureProvider> {
   return Object.assign(provider, {
     baseUrl: `http://127.0.0.1:${address.port}`,
     close: async () => {
-      const closed = once(server, "close");
       for (const response of open) response.destroy();
+      if (abandoned.size === 0) {
+        const closed = once(server, "close");
+        server.close();
+        server.closeAllConnections();
+        await closed;
+        return;
+      }
+      // A stopped host still waits on these; ending them would end its turns
+      // on a closed journal. They stay open, unreferenced, until the process ends.
+      for (const response of abandoned) response.socket?.unref();
       server.close();
-      server.closeAllConnections();
-      await closed;
+      server.closeIdleConnections();
+      server.unref();
     },
   });
 }
@@ -434,6 +454,8 @@ export class RealWorkflowHost {
 
   /** Stops the running host and boots it again on the same directory. */
   async restart(): Promise<RealWorkflowBoot> {
+    // As in a crash, nothing the stopped host was waiting on ever answers it.
+    this.provider.abandonOpen();
     await this.boot.stop();
     return this.start();
   }

@@ -47,7 +47,6 @@ describe("workflow agent steps through the real Work runtime", () => {
     );
     expect(host.provider.errors).toEqual([]);
     const attempt = host.engine.store.readRun(runId)?.steps[0]?.attempts[0];
-    const identity = attempt?.claims[0]?.identity;
     expect(attempt?.settled?.payload).toMatchObject({
       outcome: "done",
       reply: "Labelled it a bug.",
