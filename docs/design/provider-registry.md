@@ -483,8 +483,11 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   records on the thread whether the turn continued or why not. It never
   continues on any other account. It does not continue when a newer turn has
   replaced the stopped one, the thread moved again, or the account's sign-in
-  refuses unattended runs. A continued turn that stops on a limit too only
-  records that. Without the check, the handoff never starts the next turn
+  refuses unattended runs. That last refusal is the one every turn the host
+  starts as itself meets on such a sign-in, and keeps the hard line that
+  providers report capabilities honestly and fail closed
+  ([Hard lines](../architecture.md#hard-lines)). A continued turn that stops
+  on a limit too only records that. Without the check, the handoff never starts the next turn
   (maintainer decision, 2026-11-14). Either move, the person's or the opt-in's, made while
   the latest turn is parked on the old account's usage limit records that
   turn as released on the provider change (`releasedStopId`): the turn keeps
