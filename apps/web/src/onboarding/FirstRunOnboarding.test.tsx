@@ -2,6 +2,7 @@ import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
   decodeDiscoveredProviderFolderId,
   decodeProjectId,
+  decodeProviderInstanceId,
   type DiscoveredProviderFolderGroup,
   type DiscoveredProviderFolderId,
   type DiscoverySnapshot,
@@ -1265,6 +1266,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     );
     expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Select none in octant" })).toBeDisabled();
     expect(screen.getByText("0 sessions selected")).toBeVisible();
 
     await user.click(screen.getByRole("checkbox", { name: "Fix the login" }));
@@ -1273,6 +1275,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("button", { name: "Select none in octant" }));
     expect(screen.getByText("0 sessions selected")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Select all in octant" }));
+    expect(screen.getByRole("button", { name: "Select all in octant" })).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
 
@@ -1285,7 +1288,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       },
       expect.anything(),
     );
-    expect(await screen.findByText("Imported 2 sessions; skipped 0; refused 0.")).toBeVisible();
+    expect(await screen.findByText("2 imported · 0 skipped · 0 refused")).toBeVisible();
   });
 
   it("stops a running import when the person chooses Stop and says so", async () => {
@@ -1308,7 +1311,10 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("button", { name: "Import 1 session" }));
     await user.click(await screen.findByRole("button", { name: "Stop" }));
 
-    expect(await screen.findByText(/Stopped\./)).toBeVisible();
+    expect(
+      await screen.findByText("Stopped. Sessions not yet brought in stay listed."),
+    ).toBeVisible();
+    expect(screen.getByText("0 imported · 0 skipped · 0 refused")).toBeVisible();
     expect(signalSeen?.aborted).toBe(true);
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
@@ -1331,7 +1337,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
 
-    expect(await screen.findByText(/refused 2/)).toBeVisible();
+    expect(await screen.findByText("0 imported · 0 skipped · 2 refused")).toBeVisible();
     expect(screen.getByText(/Fix the login.*Refresh the session list/)).toBeVisible();
     expect(screen.getByText(/Add billing.*Choose a model first/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Import 2 sessions" })).toBeEnabled();
@@ -1387,6 +1393,66 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     });
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
     expect(await screen.findByText(/2\.5 MB/)).toBeVisible();
+  });
+
+  it("clears selected sessions and retry messages when the last account is unchecked", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    list.mockResolvedValueOnce({
+      ...listed,
+      accounts: [
+        ...listed.accounts,
+        {
+          providerInstanceId: decodeProviderInstanceId("22222222-2222-4222-8222-222222222222"),
+          displayName: "Work",
+          driverKind: "codex",
+        },
+      ],
+    });
+    importSessions.mockResolvedValueOnce({
+      kind: "first-run-sessions-refused",
+      message: "Refresh the session list.",
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Read Work" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+    expect(await screen.findByText("Refresh the session list.")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(screen.getByText("Choose an account to see its sessions.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.queryByText("Refresh the session list.")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).not.toBeChecked();
+  });
+
+  it("allows import only once a refreshed list confirms the selection", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+
+    const pending = Promise.withResolvers<FirstRunSessionList>();
+    list.mockReturnValueOnce(pending.promise);
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    expect(screen.getByText("Looking for sessions…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    pending.resolve({ kind: "first-run-sessions-refused", message: "Could not list sessions." });
+    expect(await screen.findByText("Could not list sessions.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+
+    await user.click(screen.getByRole("radio", { name: "All time" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Import 1 session" })).toBeEnabled();
   });
 
   it("asks again with the range the person picks", async () => {
