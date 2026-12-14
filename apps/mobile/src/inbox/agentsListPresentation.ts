@@ -47,3 +47,32 @@ export function searchHitsBesideList<
     (hit) => hit.field !== "title" || !shown.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`),
   );
 }
+
+/**
+ * Whether a typed query lists the row: every word must match its title,
+ * branch, `#` and pull request number, Project name or computer label. The
+ * host's message search runs beside this, so a thread matched only in its
+ * transcript still shows as a hit.
+ */
+export function threadMatchesQuery(
+  row: MobileInboxRow,
+  query: string,
+  names: {
+    readonly projectName: (row: MobileInboxRow) => string | undefined;
+    readonly computerLabel: (hostId: string) => string;
+  },
+): boolean {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+  if (words.length === 0) return true;
+  const fields = [
+    row.title,
+    row.branch,
+    row.pullRequests === undefined ? undefined : `#${row.pullRequests.number}`,
+    names.projectName(row),
+    names.computerLabel(row.hostId),
+  ].map((field) => field?.toLowerCase() ?? "");
+  return words.every((word) => fields.some((field) => field.includes(word)));
+}

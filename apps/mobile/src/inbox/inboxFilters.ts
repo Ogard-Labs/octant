@@ -76,3 +76,49 @@ export function inboxFilterCounts(
     failed: count("failed"),
   };
 }
+
+const WAITING_RANK = { approval: 0, question: 1, finished: 2 } as const;
+
+function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
+  if (mobileThreadShelf(row, now) !== "active") return undefined;
+  if (row.waitingAsk?.question === true) return WAITING_RANK.question;
+  if (row.waitingAsk !== undefined || row.live === "needs-input") return WAITING_RANK.approval;
+  // A running thread is not finished, as in the desktop's To review.
+  if (row.unread === true && row.live !== "working") return WAITING_RANK.finished;
+  return undefined;
+}
+
+/**
+ * The thread after `current` among those waiting on the person, in the
+ * desktop's order: approvals, then questions, then finished turns not yet
+ * opened, each in list order, wrapping at the end. A failed turn is not in the
+ * order. Reads only the rows already held; a computer the phone cannot reach
+ * is skipped, since opening its thread could not load.
+ */
+export function nextThreadNeedingYou(
+  rows: ReadonlyArray<MobileInboxRow>,
+  current: Pick<MobileInboxRow, "hostId" | "mode" | "threadId"> | undefined,
+  options: { readonly now?: Date; readonly reachable?: (hostId: string) => boolean } = {},
+): MobileInboxRow | undefined {
+  const now = options.now ?? new Date();
+  const waiting = rows
+    .flatMap((row) => {
+      const rank = waitingRank(row, now);
+      return rank === undefined || options.reachable?.(row.hostId) === false ? [] : [{ row, rank }];
+    })
+    .toSorted((left, right) => left.rank - right.rank)
+    .map((entry) => entry.row);
+  if (waiting.length === 0) return undefined;
+  const at =
+    current === undefined
+      ? -1
+      : waiting.findIndex(
+          (row) =>
+            String(row.hostId) === String(current.hostId) &&
+            row.mode === current.mode &&
+            String(row.threadId) === String(current.threadId),
+        );
+  const next = waiting[(at + 1) % waiting.length];
+  // The open thread alone is waiting: there is no other one to go to.
+  return next !== undefined && at !== -1 && waiting.length === 1 ? undefined : next;
+}

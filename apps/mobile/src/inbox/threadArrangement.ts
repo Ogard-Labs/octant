@@ -38,9 +38,12 @@ function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileI
 }
 
 /**
- * Status: Pinned, Needs input (an approval or answer waits, or review asked for
- * changes), Ready for review (a Code review waits or is approved and unmerged), and
- * Idle. A thread appears once, under the first heading that holds it.
+ * Status, with the desktop's meaning for each heading: Pinned, Needs you (an
+ * approval or answer waits, or review asked for changes), Ready for review (a
+ * finished turn nobody has opened), Waiting (the host says the thread waits on
+ * something it started, such as its pull request), and Idle. A review waiting
+ * on the person shows in the row's own word and its pull request place, not a
+ * heading. A thread appears once, under the first heading that holds it.
  */
 function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThreadGroup> {
   const headings: ReadonlyArray<{
@@ -51,15 +54,16 @@ function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThre
     { id: "pinned", label: "Pinned", holds: (row) => row.pinned === true },
     {
       id: "needs-input",
-      label: "Needs input",
+      label: "Needs you",
       holds: (row) => row.live === "needs-input" || row.reviewState === "changes-requested",
     },
     {
       id: "ready-for-review",
       label: "Ready for review",
-      // Pending and approved both wait on the person, as the Inbox's In review count says.
-      holds: (row) => row.reviewState === "pending" || row.reviewState === "approved",
+      // A running thread is not finished: the host lists it under Working.
+      holds: (row) => row.unread === true && row.live !== "working",
     },
+    { id: "waiting", label: "Waiting", holds: (row) => row.waitingSince !== undefined },
     { id: "idle", label: "Idle", holds: () => true },
   ];
   const placed = new Set<MobileInboxRow>();

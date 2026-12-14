@@ -26,16 +26,42 @@ describe("arranging a mode's threads on the phone", () => {
         row("running", { live: "working" }),
         row("asks", { live: "needs-input" }),
         row("pinned-and-asks", { pinned: true, live: "needs-input" }),
-        row("review", { mode: "code", reviewState: "pending" }),
+        row("finished", { unread: true }),
+        row("waits", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
       ],
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned-and-asks"]],
-      ["Needs input", ["asks"]],
-      ["Ready for review", ["review"]],
+      ["Needs you", ["asks"]],
+      ["Ready for review", ["finished"]],
+      ["Waiting", ["waits"]],
       ["Idle", ["idle"]],
       ["Working", ["running"]],
     ]);
+  });
+
+  it("lists a finished turn under Ready for review until it is opened, and under Idle after", () => {
+    const status = (unread: boolean) =>
+      names(
+        arrangeMobileThreads({
+          arrangement: "status",
+          projectName: () => undefined,
+          rows: [row("turn", { unread })],
+        }),
+      );
+    expect(status(true)).toEqual([["Ready for review", ["turn"]]]);
+    expect(status(false)).toEqual([["Idle", ["turn"]]]);
+  });
+
+  it("lists a thread waiting on its pull request under Waiting, not Idle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("on its pull request", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
+      ],
+    });
+    expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
   it("keeps running threads at the foot of Status and Activity, and in place under their Project", () => {
@@ -107,7 +133,7 @@ describe("arranging a mode's threads on the phone", () => {
       ],
     });
     expect(names(groups)).toEqual([
-      ["Needs input", ["asleep-but-asks"]],
+      ["Needs you", ["asleep-but-asks"]],
       ["Idle", ["open"]],
       ["Snoozed", ["asleep"]],
       ["Settled", ["done"]],
