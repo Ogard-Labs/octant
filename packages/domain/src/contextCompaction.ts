@@ -1,4 +1,5 @@
 import type {
+  ClaudeQuietCompaction,
   ContextCompactionAvailability,
   ContextCompactionCause,
   ContextEntryId,
@@ -502,6 +503,20 @@ export function decideWindowFillCompaction(
  * window would cost more than it saves.
  */
 export const IDLE_COMPACTION_MIN_TOKENS = 20_000;
+
+/**
+ * The rule for a Claude Code thread whose prompt cache has probably expired.
+ * A record written before the choice existed keeps its meaning: the older
+ * "Before cache expiry" switch on stays that rule, and anything else takes
+ * the default, which offers to compact when the person returns.
+ */
+export function resolveClaudeQuietCompaction(settings: {
+  readonly claudeQuietCompaction?: ClaudeQuietCompaction | undefined;
+  readonly claudeCacheCompaction?: boolean | undefined;
+}): ClaudeQuietCompaction {
+  if (settings.claudeQuietCompaction !== undefined) return settings.claudeQuietCompaction;
+  return settings.claudeCacheCompaction === true ? "before-cache-expiry" : "when-you-return";
+}
 
 export interface IdleFacts {
   /** The person's rule, in minutes; `null` means never. */

@@ -808,6 +808,19 @@ export const AutoCompactLimitPercent = Schema.Int.check(
 export type AutoCompactLimitPercent = typeof AutoCompactLimitPercent.Type;
 
 /**
+ * What happens to a Claude Code thread once its prompt cache has probably
+ * expired. `when-you-return` offers to compact it before the person's next
+ * message; `before-cache-expiry` compacts it just before the estimated
+ * deadline, whether or not the person comes back; `never` does neither.
+ */
+export const ClaudeQuietCompaction = Schema.Literals([
+  "when-you-return",
+  "before-cache-expiry",
+  "never",
+]);
+export type ClaudeQuietCompaction = typeof ClaudeQuietCompaction.Type;
+
+/**
  * Why Octant compacted a thread on its own, by a rule the person set. Absent
  * on a compaction the person asked for and on one a runtime made by itself.
  */

@@ -1,6 +1,7 @@
 import type { ContextEntryId, ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  resolveClaudeQuietCompaction,
   ContextCompactionRejected,
   decideContextLengthRecovery,
   decideSessionCompaction,
@@ -688,5 +689,25 @@ describe("compacting when an account limit gets close", () => {
     expect(
       decideLimitCompaction({ thresholdPercent: null, now, windows: exhausted }),
     ).toBeUndefined();
+  });
+});
+
+describe("a Claude thread whose cache has expired", () => {
+  it("offers to compact when the person returns unless they chose otherwise", () => {
+    expect(resolveClaudeQuietCompaction({})).toBe("when-you-return");
+    expect(resolveClaudeQuietCompaction({ claudeQuietCompaction: "never" })).toBe("never");
+  });
+
+  it("keeps an older record's Before cache expiry switch as that rule", () => {
+    expect(resolveClaudeQuietCompaction({ claudeCacheCompaction: true })).toBe(
+      "before-cache-expiry",
+    );
+    expect(resolveClaudeQuietCompaction({ claudeCacheCompaction: false })).toBe("when-you-return");
+  });
+
+  it("lets the newer choice win over the older switch", () => {
+    expect(
+      resolveClaudeQuietCompaction({ claudeCacheCompaction: true, claudeQuietCompaction: "never" }),
+    ).toBe("never");
   });
 });
