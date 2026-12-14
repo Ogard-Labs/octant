@@ -100,7 +100,6 @@ import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
-import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
@@ -168,6 +167,7 @@ import {
   type PersistenceService,
   PersistenceStartupFailed,
 } from "./persistence/persistenceService";
+import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { LatencyStatsProjection } from "./latencyStatsProjection";
 import { HostHealthRecorder } from "./metrics/hostHealthRecorder";
 import {
