@@ -194,6 +194,7 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
     computers: Schema.Array(computer),
+    previousComputer: Schema.optional(GuidString),
     ...priorConversation,
   }),
   Schema.Struct({

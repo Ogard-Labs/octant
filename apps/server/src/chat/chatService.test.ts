@@ -17212,8 +17212,63 @@ describe("moving a personal conversation", () => {
       if (review.status !== "preview") throw new Error(JSON.stringify(review));
       return { kind: "confirm", threadId, destination, review: review.review } as const;
     };
-    return { laptop, box, access, threadId, command, preview, confirm, send };
+    const returning = (enabled: boolean) => {
+      const back = new PersonalThreadMoves({
+        persistence: laptop.persistence,
+        chat: laptop.service,
+        self: () => source,
+        permissionVersion: () => 3,
+        targets: () => [],
+        permitted: (id, direction) => id === destination && direction === "receive" && enabled,
+        send: async () => undefined,
+        childWorkGoing: () => false,
+      });
+      const fromBox = new PersonalThreadMoves({
+        persistence: box.persistence,
+        chat: box.service,
+        self: () => destination,
+        permissionVersion: () => 4,
+        targets: () => [{ memberId: source, name: "Laptop" }],
+        permitted: (id, direction) => id === source && direction === "send" && enabled,
+        send: async (_id, request) => back.receive(destination, request),
+        childWorkGoing: () => false,
+      });
+      return (action: Parameters<PersonalThreadMoves["command"]>[0]) =>
+        fromBox.command(action, actor, () => true);
+    };
+    return { laptop, box, access, threadId, command, preview, confirm, send, returning, source };
   }
+
+  it("offers a return only with a reverse grant and keeps one writer through a round trip", async () => {
+    const { laptop, command, confirm, returning, source, send } = await pair();
+    const first = await command(await confirm());
+    if (first.status !== "complete") throw new Error(JSON.stringify(first));
+    const threadId = first.destinationThreadId;
+    const inspect = { kind: "inspect", threadId } as const;
+    expect(await returning(false)(inspect)).toEqual({ status: "available", computers: [] });
+    const back = returning(true);
+    expect(await back(inspect)).toMatchObject({ status: "available", previousComputer: source });
+    const selection = { threadId, destination: source };
+    const review = await back({ kind: "preview", ...selection });
+    if (review.status !== "preview") throw new Error(JSON.stringify(review));
+    const receipt = await back({ kind: "confirm", ...selection, review: review.review });
+    if (receipt.status !== "complete") throw new Error(JSON.stringify(receipt));
+    expect(await back(inspect)).toMatchObject({ status: "complete" });
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    const local = decodeChatThreadId(receipt.destinationThreadId);
+    const view = laptop.service.read(local);
+    expect(view.contents.some((entry) => entry.body === "Summarize our work")).toBe(true);
+    await laptop.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId: local,
+        expectedVersion: view.thread.version,
+        prompt: "Continue on the laptop",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
+    );
+    expect(laptop.service.read(local).turns).toHaveLength(2);
+  });
 
   it("requires a new preview after either computer replaces its permission", async () => {
     const { access, threadId, command, confirm, box, send } = await pair();

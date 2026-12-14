@@ -88,6 +88,7 @@ it.each(["chat", "code"] as const)(
         return Response.json({
           status: "available",
           computers: [{ memberId: destination, name: "Devbox" }],
+          ...(mode === "code" ? { previousComputer: destination } : {}),
         });
       if (request.kind === "preview")
         return Response.json({
@@ -140,7 +141,11 @@ it.each(["chat", "code"] as const)(
     }
     try {
       render(<Computer />);
-      await userEvent.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: mode === "code" ? "Move back to Devbox…" : "Move to Devbox…",
+        }),
+      );
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
       if (mode === "code")
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();

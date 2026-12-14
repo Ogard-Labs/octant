@@ -2581,6 +2581,10 @@ send grant. The private listener verifies the signed, addressed request at
 `POST /api/hub/peer/threads/move` and a separate receive grant. A roster,
 visitor link, read permission or agent grant cannot substitute for either
 grant. A peer without support or permission receives no conversation.
+On a received thread, label the original computer **Move back** only
+when it is eligible in the reverse direction. Verify the active receipt for
+this exact thread and apply the full preview, permission and ownership
+checks again. Earlier source copies stay read-only.
 The local command at `POST /api/thread-move-requests/transfer` checks the
 original window's authority again across network waits.
 

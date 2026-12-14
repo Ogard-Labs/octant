@@ -264,6 +264,25 @@ export class PersonalThreadMoves {
   #out(threadId: string) {
     return moveHead(this.#options.persistence.journal, OUTGOING_MOVE, threadId);
   }
+  #previousComputer(threadId: string) {
+    const { connection, journal } = this.#options.persistence;
+    // Provenance survives replay and identifies a candidate only. The active
+    // receipt must name this exact destination thread, never a fork of it.
+    const row = connection
+      .prepare(
+        `SELECT content_reference FROM thread_external_content_ingestion_projection
+       WHERE thread_id = ? AND source_label = 'moved-thread'
+       ORDER BY last_sequence LIMIT 1`,
+      )
+      .get(threadId);
+    if (!row || typeof row !== "object" || !("content_reference" in row)) return;
+    const reference = row.content_reference;
+    const prefix = "moved-thread-";
+    if (typeof reference !== "string" || !reference.startsWith(prefix)) return;
+    const receipt = moveHead(journal, INCOMING_MOVE, reference.slice(prefix.length))?.record;
+    if (receipt?.phase === "active" && receipt.destinationThreadId === threadId)
+      return receipt.move.source;
+  }
   #status(head: Head | undefined): PersonalMoveResult {
     if (!head || head.record.phase === "cancelled")
       return {
@@ -312,13 +331,23 @@ export class PersonalThreadMoves {
       let head = this.#out(threadId);
       if (command.kind === "inspect" || head?.record.phase === "complete") {
         const status = this.#status(head);
+        const previous =
+          status.status === "available" && status.computers.length
+            ? this.#previousComputer(threadId)
+            : undefined;
+        const origin =
+          previous &&
+          status.status === "available" &&
+          status.computers.some((c) => c.memberId === previous)
+            ? { previousComputer: previous }
+            : {};
         const history = code?.history.entries(threadId);
         return (status.status === "available" ||
           status.status === "pending" ||
           status.status === "complete") &&
           history
-          ? { ...status, history }
-          : status;
+          ? { ...status, ...origin, history }
+          : { ...status, ...origin };
       }
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
