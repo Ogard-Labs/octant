@@ -2830,12 +2830,20 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   const split = recorded === undefined ? undefined : splitTurnTasks(recorded);
                   const activity = split?.activity;
                   const stepsOperationId = message.operationId;
+                  // An inherited turn's steps are journaled under the thread it came
+                  // from; read through the fork, the host does not find the turn.
+                  const stepsThreadId = message.sourceThreadId ?? thread.id;
                   const loadAllSteps =
                     activity?.truncated === true &&
                     stepsOperationId !== undefined &&
                     codeClient?.turnSteps !== undefined
                       ? () =>
-                          readAllCodeTurnSteps(codeClient, thread.id, stepsOperationId, activity)
+                          readAllCodeTurnSteps(
+                            codeClient,
+                            stepsThreadId,
+                            stepsOperationId,
+                            activity,
+                          )
                       : undefined;
                   const turnTasks = split?.tasks ?? [];
                   const markedCheckpoint =
