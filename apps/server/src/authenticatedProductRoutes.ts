@@ -383,11 +383,12 @@ export function classifyProductAction(request: Request): string | undefined {
   }
   if (path.startsWith("/api/speech/")) {
     // A paired device reads whether dictation is ready and sends a clip; the
-    // route holds it to its own budget. Read-aloud is the computer's own and
-    // is classified so, never forwarded.
+    // route holds it to its own budget. Read-aloud has no remote action: only
+    // a device the host's own person paired at Full reaches it, as a window
+    // does, and the route holds it to its own budget (maintainer decision,
+    // 2026-12-13).
     if (method === "GET" && path === "/api/speech/status") return "settings.read-non-secret";
     if (method === "POST" && path === "/api/speech/transcriptions") return "speech.transcribe";
-    if (method === "POST" && path === "/api/speech/synthesis") return "speech.synthesize";
     return undefined;
   }
   // The diagnostics export, its journal-growth read and the support bundle have

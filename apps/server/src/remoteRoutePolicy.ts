@@ -4,6 +4,7 @@ import {
 } from "@octant/contracts/person-memory";
 import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
 import { AGENT_OAUTH_ROUTES, AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
+import { SPEECH_SYNTHESIS_MAX_AUDIO_BYTES } from "@octant/contracts";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import {
@@ -1241,9 +1242,10 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 8_192,
     maxResponseBytes: 4_096,
   },
-  // Dictation from a paired device: its voice status and its clip, as the same
-  // multipart upload the desktop sends. Read-aloud (`/api/speech/synthesis`)
-  // is not listed, so the listener never forwards it.
+  // Voice for a paired device: its status and its dictation clip, as the same
+  // multipart upload the desktop sends, and read-aloud (`/api/speech/synthesis`).
+  // Read-aloud has no remote action, so product dispatch refuses every device
+  // but the host's own person, and the route refuses it again.
   {
     id: "speech-status",
     match: { kind: "exact", path: "/api/speech/status" },
@@ -1307,6 +1309,18 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["multipart/form-data"],
     maxBodyBytes: DEFAULT_BODY_BYTES,
+  },
+  {
+    id: "speech-synthesis",
+    match: { kind: "exact", path: "/api/speech/synthesis" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 65_536,
+    // Set apart from the default answer cap: a reply's audio is up to 10 MiB.
+    maxResponseBytes: SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
   },
 ];
 
@@ -2293,10 +2307,10 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
   })),
-  // A thread's subagents, read and stopped by a device the host's own person
-  // paired at Full; steering one stays with a window here. No remote action
-  // covers these, so every other device is refused before the route, and the
-  // route refuses it again.
+  // A thread's subagents, read, stopped and sent a note by a device the host's
+  // own person paired at Full (maintainer decision, 2026-12-13); Background
+  // stays with a window here. No remote action covers these, so every other
+  // device is refused before the route, and the route refuses it again.
   {
     kind: "exact" as const,
     path: "/api/agent-runs/parent-summary",
@@ -2310,6 +2324,13 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
+  })),
+  ...["/api/agent-runs/steer", "/api/agent-runs/observed/message"].map((path) => ({
+    kind: "exact" as const,
+    path,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 65_536,
   })),
   ...["/api/agent-grants", "/api/agent-grants/threads"].map((path) => ({
     kind: "exact" as const,

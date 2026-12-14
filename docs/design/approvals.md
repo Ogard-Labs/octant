@@ -1372,7 +1372,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   actor. Native-only hardware acts stay local-window-only (`/api/desktop/*`,
   `/api/secret-stores/*`, Keychain browser cookie import,
   Finder/external-editor Preview handoff,
-  host-speaker read-aloud, native file-picker receipts, and desktop Browser
+  native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
   Project's own tools with the Project's running terminals to pick up, and

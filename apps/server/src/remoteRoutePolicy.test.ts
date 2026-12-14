@@ -1,6 +1,10 @@
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
-import { REMOTE_SERVER_PROXY_RELAYED, REMOTE_SERVER_PROXY_RELAYED_HEADER } from "@octant/contracts";
+import {
+  REMOTE_SERVER_PROXY_RELAYED,
+  REMOTE_SERVER_PROXY_RELAYED_HEADER,
+  SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
+} from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { AGENT_SIGN_IN_PAGE_POLICY } from "./agentAccess/agentSignInPage";
 import { classifyProductAction } from "./authenticatedProductRoutes";
@@ -371,9 +375,8 @@ describe("remote route policy", () => {
       "/api/host-control/export",
       "/api/secret-stores/settings",
       "/api/secret-stores/commands",
-      // Steering a subagent stays with a window here; a device reads and stops.
-      "/api/agent-runs/steer",
-      "/api/agent-runs/observed/message",
+      // Background stays with a window here.
+      "/api/agent-runs/observed/background",
       "/api/missing",
     ]) {
       expect((await fixture.route(request(path, { method: "POST" }))).status).toBe(404);
@@ -408,6 +411,8 @@ describe("remote route policy", () => {
       { path: "/api/agent-runs/parent-summary?parentThreadId=t1", method: "GET" },
       { path: "/api/agent-runs/cancel", method: "POST" },
       { path: "/api/agent-runs/observed/stop", method: "POST" },
+      { path: "/api/agent-runs/steer", method: "POST" },
+      { path: "/api/agent-runs/observed/message", method: "POST" },
       { path: "/api/replica-store/settings", method: "GET" },
       { path: "/api/replica-store/commands", method: "POST" },
       { path: "/api/replica-membership/state", method: "GET" },
@@ -1835,7 +1840,7 @@ describe("remote route policy", () => {
     expect(status(inspect("/api/pending-requests", "POST"))).toBe(405);
   });
 
-  it("admits a paired device's dictation and voice status, and keeps read-aloud off the listener", () => {
+  it("admits a paired device's dictation and voice status", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     const inspect = (
       path: string,
@@ -1877,9 +1882,35 @@ describe("remote route policy", () => {
       status(inspect("/api/speech/transcriptions", "POST", undefined, new Uint8Array(1_048_577))),
     ).toBe(413);
     expect(status(inspect("/api/speech/transcriptions", "GET"))).toBe(405);
-    // Read-aloud and every other speech path stay unforwarded.
-    expect(status(inspect("/api/speech/synthesis", "POST", "application/json", "{}"))).toBe(404);
     expect(status(inspect("/api/speech/status/extra", "GET"))).toBe(404);
+  });
+
+  it("forwards read-aloud as a JSON request within its body bound and allows up to 10 MiB of audio back", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const inspect = (contentType: string, body: string | Uint8Array<ArrayBuffer> = "{}") =>
+      routePolicy.inspect(
+        request("/api/speech/synthesis", {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": contentType,
+            "content-length": String(body.length),
+          },
+          body,
+        }),
+      );
+    const status = (decision: ReturnType<typeof inspect>) =>
+      decision.kind === "reject" ? decision.response.status : decision.kind;
+
+    expect(inspect("application/json")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 65_536,
+      maxResponseBytes: SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
+    });
+    expect(status(inspect("text/plain"))).toBe(415);
+    expect(status(inspect("application/json", new Uint8Array(65_537)))).toBe(413);
   });
 
   it("dispatches the grant route only to the proxy surface, never as a product route", async () => {

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
@@ -6,6 +6,8 @@ import { radii, space, useTheme } from "../../design-system";
 import { MessageActions, type MessageActionItem } from "./MessageActions";
 import { MessageBlocks } from "./MessageBlocks";
 import { MessageMenu } from "./MessageMenu";
+import { ReadAloudContext } from "../voice/ReadAloudContext";
+import { MOBILE_COPY } from "../copy";
 import { resolveChatMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
 import { ToolActivity, type ToolCall } from "./ToolActivity";
@@ -104,6 +106,19 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     [props.body, props.parts, props.role],
   );
 
+  const readAloud = useContext(ReadAloudContext);
+  const reading = readAloud?.activeKey === props.body;
+  const readAloudAction: ReadonlyArray<MessageActionItem> =
+    readAloud === undefined || user || research || props.body.trim() === ""
+      ? []
+      : [
+          {
+            id: "read-aloud",
+            label: reading ? MOBILE_COPY.readAloudStop : MOBILE_COPY.readAloud,
+            icon: reading ? "stop" : "volume-high-outline",
+            onPress: reading ? readAloud.stop : () => readAloud.speak(props.body, props.body),
+          },
+        ];
   const copy: MessageActionItem = {
     id: "copy",
     label: "Copy",
@@ -170,6 +185,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
 
   const actions = [
     ...(research ? [] : [copy, ...(props.extraActions ?? [])]),
+    ...readAloudAction,
     ...(props.turnActions ?? []),
   ];
   return (
