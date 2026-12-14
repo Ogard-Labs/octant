@@ -1,5 +1,5 @@
 import type { SpawnOptions } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, lstatSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type {
@@ -154,12 +154,19 @@ export async function launchOpenInApplication(options: {
     throw new Error(OPEN_FAILURE);
   }
   if (platform === "win32") {
+    // File Explorer reveals the checkout through the shell, as Finder does:
+    // `explorer.exe` splits its argument at commas, so a folder named `a,b`
+    // handed to it would open somewhere else.
+    if (entry.id === "finder") {
+      options.shell.showItemInFolder(options.checkoutRoot);
+      return;
+    }
     const applicationPath = resolveApplicationPath(entry, options, platform);
     if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
-    // Explorer and an editor take the folder as their one argument; Windows
-    // Terminal needs -d, since a bare path would be run as a command, and it
-    // reads an unescaped `;` as the start of a new command, so a folder named
-    // `x;calc` would otherwise run calc in a new tab.
+    // An editor takes the folder as its one argument; Windows Terminal needs
+    // -d, since a bare path would be run as a command, and it reads an
+    // unescaped `;` as the start of a new command, so a folder named `x;calc`
+    // would otherwise run calc in a new tab.
     await spawnDetachedApplication(
       options.spawn,
       applicationPath,
@@ -265,16 +272,19 @@ export async function launchFileInApplication(options: {
   const file: ApplicationFileTarget =
     kind === "folder" ? { path: options.file.path } : options.file;
   if (platform === "win32") {
+    // Revealed through the shell for the reason the checkout is.
+    if (entry.id === "finder") {
+      options.shell.showItemInFolder(file.path);
+      return;
+    }
     const applicationPath = resolveApplicationPath(entry, options, platform);
     if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
     const at =
       file.line === undefined ? file.path : `${file.path}:${file.line}:${file.column ?? 1}`;
     const arguments_ =
-      entry.id === "finder"
-        ? [kind === "folder" ? file.path : `/select,${file.path}`]
-        : file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")
-          ? ["--goto", at]
-          : [at];
+      file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")
+        ? ["--goto", at]
+        : [at];
     await spawnDetachedApplication(options.spawn, applicationPath, arguments_);
     return;
   }
@@ -556,6 +566,21 @@ function resolveExecutableOnPath(
     if (isAbsolute(candidate) && exists(candidate)) return candidate;
   }
   return undefined;
+}
+
+/**
+ * Whether an application's file is there, for the `exists` option. Windows
+ * Terminal's `wt.exe` is an App Execution Alias under WindowsApps, a reparse
+ * point that `stat`, and so `existsSync`, cannot follow; `lstat` reads the
+ * alias itself. Other platforms keep `existsSync`.
+ */
+export function applicationExists(path: string): boolean {
+  if (process.platform !== "win32") return existsSync(path);
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 function resolveApplicationPath(

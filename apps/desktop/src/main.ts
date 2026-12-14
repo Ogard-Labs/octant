@@ -258,6 +258,7 @@ import { createExtensionBridge } from "./browserExtensionBridge";
 import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
+  applicationExists,
   detectOpenInApplications,
   launchFileInApplication,
   printedPathKind,
@@ -4291,7 +4292,7 @@ function installIpcHandlers(): void {
       return openInApplicationsCache.apps;
     }
     const apps = detectOpenInApplications({
-      exists: existsSync,
+      exists: applicationExists,
       homeDirectory: homedir(),
       platform: process.platform,
       ...(pathEnv === undefined ? {} : { pathEnv }),
@@ -4320,7 +4321,7 @@ function installIpcHandlers(): void {
         launchOpenInApplication({
           applicationId,
           checkoutRoot,
-          exists: existsSync,
+          exists: applicationExists,
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
@@ -4350,7 +4351,7 @@ function installIpcHandlers(): void {
         launchFileInApplication({
           applicationId,
           file,
-          exists: existsSync,
+          exists: applicationExists,
           kindOf: printedPathKind,
           homeDirectory: homedir(),
           platform: process.platform,

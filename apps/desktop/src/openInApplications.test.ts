@@ -492,7 +492,7 @@ describe("Open in applications", () => {
       );
     });
 
-    it("names the file manager File Explorer and opens the folder with explorer.exe", async () => {
+    it("names the file manager File Explorer and reveals the checkout through the shell, which takes a path with a comma whole", async () => {
       const explorer = "C:\\Windows\\explorer.exe";
       const exists = (path: string) => path === explorer;
       const listed = detectOpenInApplications({ ...base, exists });
@@ -500,20 +500,34 @@ describe("Open in applications", () => {
         label: "File Explorer",
         available: true,
       });
+      const showItemInFolder = vi.fn();
       const spawn = vi.fn(() => mockSpawnedChild());
       await launchOpenInApplication({
         ...base,
         exists,
         applicationId: "finder",
-        checkoutRoot: "C:\\Work\\My Project",
-        shell: { showItemInFolder: vi.fn() },
+        checkoutRoot: "C:\\Work\\a,b",
+        shell: { showItemInFolder },
         spawn,
       });
-      expect(spawn).toHaveBeenCalledWith(
-        explorer,
-        ["C:\\Work\\My Project"],
-        expect.objectContaining({ shell: false }),
-      );
+      expect(showItemInFolder).toHaveBeenCalledWith("C:\\Work\\a,b");
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("reveals a printed file in File Explorer through the shell", async () => {
+      const showItemInFolder = vi.fn();
+      const spawn = vi.fn(() => mockSpawnedChild());
+      await launchFileInApplication({
+        ...base,
+        exists: (path) => path === "C:\\Windows\\explorer.exe",
+        applicationId: "finder",
+        file: { path: "C:\\Work\\a,b\\app.ts", line: 4 },
+        kindOf: () => "file",
+        shell: { showItemInFolder },
+        spawn,
+      });
+      expect(showItemInFolder).toHaveBeenCalledWith("C:\\Work\\a,b\\app.ts");
+      expect(spawn).not.toHaveBeenCalled();
     });
 
     it("opens Windows Terminal in the checkout and leaves macOS-only applications unavailable", async () => {
