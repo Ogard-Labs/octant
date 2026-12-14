@@ -411,6 +411,8 @@ export interface ClaudeSessionMetadata {
   /** The name the person gave the session, or else the runtime's summary of it. */
   readonly title?: string;
   readonly gitBranch?: string;
+  /** The transcript file's size in bytes, when the runtime reports one. */
+  readonly sizeBytes?: number;
 }
 
 export type ClaudeJsonValue =

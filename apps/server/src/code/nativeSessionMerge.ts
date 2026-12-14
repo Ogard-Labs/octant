@@ -68,6 +68,7 @@ function decodeDriverSession(
       lastModified: Math.max(0, raw.lastModified),
       ...(raw.title === undefined ? {} : { title: raw.title.slice(0, 200) }),
       ...(raw.gitBranch === undefined ? {} : { gitBranch: raw.gitBranch.slice(0, 256) }),
+      ...(raw.sizeBytes === undefined || !(raw.sizeBytes >= 0) ? {} : { sizeBytes: raw.sizeBytes }),
       ...(target.kind === "linked-worktree"
         ? { worktreeBranch: target.worktreeBranch.slice(0, 256) }
         : {}),

@@ -309,9 +309,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument(),
     );
     const summary = screen.getByRole("region", { name: "Summary" });
-    const coverage = within(summary).getByText("Exact").closest("ul");
-    expect(coverage?.textContent).toContain("Exact2 requests");
-    expect(coverage?.textContent).toContain("Unavailable1 request");
+    expect(within(summary).getByText("2 exact · 1 unavailable")).toBeVisible();
     expect(within(summary).getByText(/never counted as zero/)).toBeInTheDocument();
   });
 
@@ -501,6 +499,20 @@ describe("UsageWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Summary" })).not.toBeInTheDocument();
   });
 
+  it("keeps technical filters out of narrow readings and shows how many are applied", async () => {
+    const { client } = clientReturning(dashboard());
+    const user = userEvent.setup();
+    render(<UsageWorkspace client={client} isNarrow />);
+    const field = await screen.findByLabelText("Filter usage by model id");
+    expect(field).not.toBeVisible();
+    await user.click(screen.getByText("More filters"));
+    await user.type(field, "alpha");
+    await user.click(screen.getByText("More filters (1)"));
+    expect(field).not.toBeVisible();
+    expect(field).toHaveValue("alpha");
+    expect(screen.getByText("More filters (1)")).toBeVisible();
+  });
+
   it("clears the previous rows when the newly filtered request is refused", async () => {
     const load = vi
       .fn()
@@ -585,6 +597,27 @@ describe("UsageWorkspace", () => {
     );
   });
 
+  it("keeps a partial read share below 100% even when almost all cache traffic was reads", async () => {
+    const reading = dashboard();
+    const { client } = clientReturning(
+      dashboard({
+        cacheStats: {
+          caches: [],
+          providerTokenCaches: reading.cacheStats.providerTokenCaches.map((provider) => ({
+            ...provider,
+            cacheReadInputTokens: 995,
+            cacheWriteInputTokens: 5,
+            hitRatio: 0.995,
+          })),
+          tokenCacheHitRatio: 0.995,
+        },
+      }),
+    );
+    render(<UsageWorkspace client={client} />);
+    const section = await screen.findByRole("region", { name: "Cache efficiency" });
+    expect(within(section).getAllByText("99.5%")).toHaveLength(2);
+  });
+
   it("shows an unreported cache counter as unknown rather than zero", async () => {
     const reading = dashboard();
     const { client } = clientReturning({
@@ -604,7 +637,7 @@ describe("UsageWorkspace", () => {
     const table = await screen.findByRole("table", { name: "Provider prompt cache reuse" });
     expect(within(table).getByText("Unknown")).toBeVisible();
     expect(within(table).queryByRole("meter")).not.toBeInTheDocument();
-    expect(screen.getByText(/this is not a prompt-cache hit rate/)).toBeVisible();
+    expect(screen.getByText(/reads plus writes.*input cache hit rate.*all input/i)).toBeVisible();
   });
 
   it("does not promise an automatic retry for a cache that never holds unattended refreshes", async () => {

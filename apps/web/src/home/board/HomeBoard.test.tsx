@@ -1,6 +1,6 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { CodeProjectPullRequestView } from "@octant/contracts";
+import { decodeUtcTimestamp, type CodeProjectPullRequestView } from "@octant/contracts";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import { decodePendingRequest, type PendingRequest } from "@octant/contracts/pending-requests";
+import { automationSummaryFixture } from "../../automation/automationTestFixtures";
 import { workApproval } from "../../palette/pendingRequests.test-fixtures";
 import { NewThreadFoot } from "../../shell/NewThreadFoot";
 import { SurfaceLoading } from "../../surface/SurfaceLoading";
@@ -198,6 +199,7 @@ describe("Home's board", () => {
 
     const slots = [...tile("recent-work").querySelectorAll(".home-tile__slot")];
     expect(slots.map((slot) => slot.textContent)).toEqual(["Nothing to continue yet.", "", ""]);
+    expect(within(tile("recent-work")).queryByRole("button", { name: /^See all/ })).toBeNull();
   });
 
   it("says a pass or a failure in a toned chip, and running, waiting or anything else in a quiet chip", () => {
@@ -261,10 +263,34 @@ describe("Home's board", () => {
   });
 
   const automationClient = (): AutomationClient =>
-    ({ list: vi.fn(async () => ({ items: [] })) }) as unknown as AutomationClient;
+    ({
+      list: vi.fn(async () => ({
+        items: [
+          automationSummaryFixture({ nextDueAt: decodeUtcTimestamp(new Date(NOW).toISOString()) }),
+        ],
+      })),
+    }) as unknown as AutomationClient;
   const pendingRequests = (): PendingRequestClient => ({
-    list: vi.fn(async () => ({ requests: [], truncated: false })),
+    list: vi.fn(async () => ({ requests: [workApproval()], truncated: false })),
   });
+  const issueList = async () => ({
+    rows: [
+      {
+        id: "issue-1",
+        identifier: "ENG-7",
+        title: "Draw the board",
+        url: "https://linear.app/team/issue/ENG-7",
+        state: { name: "Todo", type: "unstarted" },
+      },
+    ],
+  });
+  const reviewed = async () =>
+    pullRequestView([
+      pullRequest(1, {
+        checks: "failing",
+        failingChecks: [{ name: "Web tests" }],
+      }),
+    ]);
   const seeAll: ReadonlyArray<{
     readonly widget: string;
     readonly name: string;
@@ -283,7 +309,7 @@ describe("Home's board", () => {
             feedRevision: 0,
             settings: {},
             workspace: {},
-            modes: ["code"],
+            modes: ["work"],
             projectNames: new Map(),
             threadProviders: new Map(),
             now: NOW,
@@ -297,28 +323,44 @@ describe("Home's board", () => {
       name: "Working now",
       owner: "Running",
       sources: (open) =>
-        boardSources({ workingNow: { ...boardSources().workingNow, onOpenRunning: open } }),
+        boardSources({
+          workingNow: {
+            ...boardSources().workingNow,
+            threads: [listedThread(1, { activity: "working" })],
+            onOpenRunning: open,
+          },
+        }),
     },
     {
       widget: "pull-requests",
       name: "Your pull requests",
       owner: "Pull requests",
       sources: (open) =>
-        boardSources({ pullRequests: { ...boardSources().pullRequests, onOpenAll: open } }),
+        boardSources({
+          pullRequests: { ...boardSources().pullRequests, load: reviewed, onOpenAll: open },
+        }),
     },
     {
       widget: "ci-failures",
       name: "CI failures",
       owner: "Pull requests",
       sources: (open) =>
-        boardSources({ pullRequests: { ...boardSources().pullRequests, onOpenAll: open } }),
+        boardSources({
+          pullRequests: { ...boardSources().pullRequests, load: reviewed, onOpenAll: open },
+        }),
     },
     {
       widget: "recent-work",
       name: "Recent work",
       owner: "the sidebar's threads",
       sources: (open) =>
-        boardSources({ recentWork: { ...boardSources().recentWork, onOpenList: open } }),
+        boardSources({
+          recentWork: {
+            ...boardSources().recentWork,
+            threads: [listedThread(1)],
+            onOpenList: open,
+          },
+        }),
     },
     {
       widget: "new-issues",
@@ -327,7 +369,7 @@ describe("Home's board", () => {
       sources: (open) =>
         boardSources({
           issues: {
-            loadOpenLinearIssues: async () => ({ rows: [] }),
+            loadOpenLinearIssues: issueList,
             onPickIssue: vi.fn(),
             onOpenAll: open,
           },
@@ -340,7 +382,7 @@ describe("Home's board", () => {
       sources: (open) =>
         boardSources({
           issues: {
-            loadOpenLinearIssues: async () => ({ rows: [] }),
+            loadOpenLinearIssues: issueList,
             onPickIssue: vi.fn(),
             onOpenAll: open,
           },
@@ -351,7 +393,15 @@ describe("Home's board", () => {
       name: "Computers",
       owner: "Running",
       sources: (open) =>
-        boardSources({ computers: { ...boardSources().computers, onOpenAll: open } }),
+        boardSources({
+          computers: {
+            ...boardSources().computers,
+            hosts: [
+              { hostId: "remote", name: "Remote", connection: "offline", figuresAllowed: false },
+            ],
+            onOpenAll: open,
+          },
+        }),
     },
     {
       widget: "automations",
@@ -377,7 +427,23 @@ describe("Home's board", () => {
       owner: "Clone repositories",
       sources: (open) =>
         boardSources({
-          repositories: { ...boardSources().repositories, onOpenAll: open },
+          repositories: {
+            ...boardSources().repositories,
+            availability: { status: "available" },
+            client: {
+              authenticationSnapshot: vi.fn(),
+              executeAuthenticationCommand: vi.fn(),
+              recordRecentRepository: vi.fn(),
+              readCatalogue: vi.fn().mockResolvedValue({
+                kind: "repositories",
+                page: {
+                  rows: [{ owner: "octant", name: "guide", visibility: "public" }],
+                  hasNextPage: false,
+                },
+              }),
+            },
+            onOpenAll: open,
+          },
         }),
     },
     {
@@ -386,7 +452,19 @@ describe("Home's board", () => {
       owner: "the sidebar's threads",
       sources: (open) =>
         boardSources({
-          pinnedThreads: { ...boardSources().pinnedThreads, onOpenList: open },
+          pinnedThreads: {
+            ...boardSources().pinnedThreads,
+            threads: [
+              {
+                threadId: "thread-1",
+                title: "Draft",
+                projectId: "project",
+                pinned: true,
+                lifecycle: "active",
+              },
+            ],
+            onOpenList: open,
+          },
         }),
     },
     {
@@ -410,7 +488,7 @@ describe("Home's board", () => {
       const open = vi.fn();
       renderBoard([{ id: widget, size: "wide" }], sources(open));
 
-      await user.click(screen.getByRole("button", { name: `See all of ${name}` }));
+      await user.click(await screen.findByRole("button", { name: `See all of ${name}` }));
 
       expect(open).toHaveBeenCalledTimes(1);
     },

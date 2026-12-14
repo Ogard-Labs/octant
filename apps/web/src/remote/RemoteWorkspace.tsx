@@ -1,3 +1,4 @@
+import { PairedThreadBrowser, type ThreadServerPreview } from "../host/PairedThreadBrowser";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { prepareThreadLink } from "../thread/threadExport";
 import { VideoClientContext } from "../video/ThreadVideoClips";
@@ -941,6 +942,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   readonly renderThreadExtras?: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity | undefined,
+    preview: (page: ThreadServerPreview) => void,
   ) => ReactNode;
   readonly onCloneFromThisComputer?: () => void;
   readonly hostName?: string;
@@ -1068,7 +1070,20 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   );
   // The Browser's page is the person's to drive, as at a window; its
   // captures, downloads, and prompts are the person's on the host.
-  const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
+  const browserClient =
+    props.connected && props.actsAsHostPerson && !threadReadOnly
+      ? props.clients.browserAutomation
+      : undefined;
+  const [localPage, setLocalPage] = useState<{
+    threadId: CodeThreadId;
+    page: ThreadServerPreview;
+    key: string;
+  }>();
+  const preview =
+    props.connected && localPage?.threadId === activeThread?.id ? localPage : undefined;
+  useEffect(() => {
+    setLocalPage(undefined);
+  }, [activeThreadId, props.connected, props.actsAsHostPerson]);
   const serverProjects = useServerCodeProjects();
   const activeServerProject =
     activeThread === undefined
@@ -1085,7 +1100,25 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     : undefined;
   const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
-  const activeTool = tool === "vitals" && serverResources === undefined ? undefined : tool;
+  const activeTool =
+    (tool === "vitals" && serverResources === undefined) ||
+    (tool === "browser" && browserClient === undefined && preview === undefined)
+      ? undefined
+      : tool;
+  useEffect(() => {
+    if (tool !== "browser") setLocalPage(undefined);
+  }, [tool]);
+  const agentBrowser =
+    browserClient === undefined || activeThread === undefined ? undefined : (
+      <RemoteThreadBrowser
+        client={browserClient}
+        key={activeThread.id}
+        mode="code"
+        projectId={activeThread.projectId}
+        {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
+        threadId={String(activeThread.id)}
+      />
+    );
   const [attributionTurn, setAttributionTurn] = useState<{
     readonly threadId: CodeThreadId;
     readonly operationId: CodeOperationId;
@@ -1241,6 +1274,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 controller.bootstrap?.checkouts.find(
                   (checkout) => String(checkout.id) === String(activeThread.checkoutId),
                 ),
+                (page) =>
+                  chooseTool("browser", () =>
+                    setLocalPage({ threadId: activeThread.id, page, key: crypto.randomUUID() }),
+                  ),
               )}
           <OutsideContentRow />
           {activeThread === undefined ? null : (
@@ -1271,7 +1308,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                     "Simulator",
                     appleProject !== undefined && appleClient !== undefined,
                   ],
-                  ["browser", "Browser", browserClient !== undefined],
+                  ["browser", "Browser", browserClient !== undefined || preview !== undefined],
                   ["vitals", "Vitals", serverResources !== undefined],
                   ["terminal", "Terminal", canOpenTerminal],
                   [
@@ -1310,9 +1347,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 : {})}
               actsAsHostPerson={props.actsAsHostPerson}
               {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
-              {...(props.clients.browserAutomation === undefined
-                ? {}
-                : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(browserClient === undefined ? {} : { browserAutomationClient: browserClient })}
               {...(props.clients.desktop === undefined ||
               !props.connected ||
               threadReadOnly ||
@@ -1416,18 +1451,28 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 />
               </RemoteThreadToolPanel>
             ) : null}
-            {activeTool === "browser" &&
-            browserClient !== undefined &&
-            activeThread !== undefined ? (
-              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
-                <RemoteThreadBrowser
-                  client={browserClient}
-                  key={activeThread.id}
-                  mode="code"
-                  projectId={activeThread.projectId}
-                  {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
-                  threadId={String(activeThread.id)}
-                />
+            {activeTool === "browser" && activeThread !== undefined ? (
+              <RemoteThreadToolPanel
+                onClose={() => setTool(undefined)}
+                title={
+                  preview === undefined &&
+                  props.hostName !== undefined &&
+                  props.followsContinuationLink === false
+                    ? "Agent · " + props.hostName
+                    : "Browser"
+                }
+              >
+                {preview === undefined ? (
+                  agentBrowser
+                ) : (
+                  <PairedThreadBrowser
+                    key={preview.key}
+                    preview={preview.page}
+                    hostName={props.hostName ?? "Other computer"}
+                  >
+                    {agentBrowser}
+                  </PairedThreadBrowser>
+                )}
               </RemoteThreadToolPanel>
             ) : null}
             {activeTool === "vitals" &&

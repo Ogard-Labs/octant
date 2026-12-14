@@ -177,6 +177,8 @@ export interface BrowserPageScriptInput {
 }
 
 export interface BrowserAutomationServiceOptions {
+  /** This host's data directory, which names its held downloads; none are saved without it. */
+  readonly dataDirectory?: string;
   /**
    * Private host execution service. Its window key records the actual local
    * review's provenance only; it never owns or routes the native page.
@@ -544,6 +546,7 @@ export type PairedLeaseReclaimedListener = (
 export class BrowserAutomationService {
   readonly #executionOwner: BrowserAutomationServiceOptions["executionOwner"];
   readonly #sharedRuntime: boolean;
+  readonly #dataDirectory: string | undefined;
   readonly #delegatedProfileIsCurrent: BrowserAutomationServiceOptions["delegatedProfileIsCurrent"];
   readonly #runtime: BrowserRuntimePort;
   readonly #pageScriptPolicy: BrowserAutomationServiceOptions["pageScriptPolicy"];
@@ -599,6 +602,7 @@ export class BrowserAutomationService {
   constructor(options: BrowserAutomationServiceOptions) {
     this.#executionOwner = options.executionOwner;
     this.#sharedRuntime = options.sharedRuntime === true;
+    this.#dataDirectory = options.dataDirectory;
     this.#delegatedProfileIsCurrent = options.delegatedProfileIsCurrent;
     this.#runtime = options.runtime;
     this.#pageScriptPolicy = options.pageScriptPolicy;
@@ -3310,6 +3314,7 @@ export class BrowserAutomationService {
       this.#current(input.windowId, input.threadId) === owned &&
       this.#authorityIsActive(owned);
     const outcome = await saveBrowserDownload({
+      ...(this.#dataDirectory === undefined ? {} : { dataDirectory: this.#dataDirectory }),
       workspaceRoot: input.workspaceRoot,
       name: held.name,
       signal,

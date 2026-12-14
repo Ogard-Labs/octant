@@ -12,6 +12,7 @@ import type {
   RemoteForwardListOutcome,
   RemoteForwardOutcome,
   RemoteOpenMode,
+  RemoteServerTarget,
   RemoteOpenOutcome,
 } from "./runningServices";
 
@@ -76,7 +77,7 @@ export interface RemoteServerLiveOpener {
   readonly openLive: (
     host: RemoteServerLiveHost,
     source: RemoteServerGrantSource,
-    mode: RemoteOpenMode,
+    mode: RemoteServerTarget,
   ) => Promise<RemoteOpenOutcome>;
   /**
    * Forwards one port of another computer to this computer's loopback; absent

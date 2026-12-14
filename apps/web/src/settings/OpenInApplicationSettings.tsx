@@ -1,4 +1,4 @@
-import type { OpenInApplicationId } from "@octant/contracts/shell";
+import { knownOpenInApplications, type OpenInApplicationId } from "@octant/contracts/shell";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
@@ -7,9 +7,10 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 export interface OpenInApplicationSettingsProps {
-  readonly applications: ReadonlyArray<OpenInApplicationId>;
+  /** The saved order, including ids this build does not know: they are written back untouched. */
+  readonly applications: ReadonlyArray<string>;
   readonly hostBridge?: OctantHostBridge;
-  readonly onChange: (applications: ReadonlyArray<OpenInApplicationId>) => void;
+  readonly onChange: (applications: ReadonlyArray<string>) => void;
 }
 
 export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps) {
@@ -33,15 +34,22 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
     };
   }, [listApplications]);
 
+  const shown = useMemo(() => knownOpenInApplications(props.applications), [props.applications]);
+  // Ids a later release added keep their place after the ones shown.
+  const unknown = useMemo(
+    () => props.applications.filter((id) => !shown.some((known) => known === id)),
+    [props.applications, shown],
+  );
+
   const rows = useMemo(() => {
     const byId = new Map(catalogue.map((entry) => [entry.id, entry]));
-    const enabled = props.applications.flatMap((id) => {
+    const enabled = shown.flatMap((id) => {
       const entry = byId.get(id);
       return entry === undefined ? [] : [entry];
     });
-    const disabled = catalogue.filter((entry) => !props.applications.includes(entry.id));
+    const disabled = catalogue.filter((entry) => !shown.includes(entry.id));
     return [...enabled, ...disabled];
-  }, [catalogue, props.applications]);
+  }, [catalogue, shown]);
 
   if (listApplications === undefined) {
     return (
@@ -65,7 +73,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
       ) : (
         <div className="setgroup">
           {rows.map((entry) => {
-            const enabledIndex = props.applications.indexOf(entry.id);
+            const enabledIndex = shown.indexOf(entry.id);
             const enabled = enabledIndex >= 0;
             return (
               <SettingRow
@@ -79,7 +87,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                   <OctantButton
                     aria-label={`Move ${entry.label} up`}
                     disabled={!enabled || enabledIndex === 0}
-                    onClick={() => props.onChange(move(props.applications, enabledIndex, -1))}
+                    onClick={() => props.onChange([...move(shown, enabledIndex, -1), ...unknown])}
                     size="icon"
                     type="button"
                     variant="ghost"
@@ -88,8 +96,8 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                   </OctantButton>
                   <OctantButton
                     aria-label={`Move ${entry.label} down`}
-                    disabled={!enabled || enabledIndex === props.applications.length - 1}
-                    onClick={() => props.onChange(move(props.applications, enabledIndex, 1))}
+                    disabled={!enabled || enabledIndex === shown.length - 1}
+                    onClick={() => props.onChange([...move(shown, enabledIndex, 1), ...unknown])}
                     size="icon"
                     type="button"
                     variant="ghost"
@@ -101,11 +109,10 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     disabled={!entry.available}
                     label={entry.label}
                     onCheckedChange={(checked) => {
-                      props.onChange(
-                        checked
-                          ? [...props.applications, entry.id]
-                          : props.applications.filter((id) => id !== entry.id),
-                      );
+                      props.onChange([
+                        ...(checked ? [...shown, entry.id] : shown.filter((id) => id !== entry.id)),
+                        ...unknown,
+                      ]);
                     }}
                   />
                 </div>

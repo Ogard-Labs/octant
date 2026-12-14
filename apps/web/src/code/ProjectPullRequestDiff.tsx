@@ -11,8 +11,29 @@ import {
   type CodeLineNoteAnchor,
   type CodeLineNotesSendResult,
 } from "./CodeLineNotes";
-import { parseUnifiedDiff } from "./unifiedDiff";
+import { MAX_PULL_REQUEST_LINE_DRAFTS, type PullRequestLineDraft } from "./pullRequestLineDrafts";
+import { parseUnifiedDiff, type ParsedDiffFile } from "./unifiedDiff";
 import { UnifiedDiffList } from "./UnifiedDiffList";
+
+/**
+ * The last line of the hunk that holds the anchor, on the anchor's side. GitHub
+ * refuses a line comment whose range leaves the hunk, and one refused comment
+ * fails the whole review, so a range may not run past this line.
+ */
+function lastLineInHunk(
+  files: ReadonlyArray<ParsedDiffFile>,
+  anchor: Pick<CodeLineNoteAnchor, "path" | "side"> & { readonly startLine: number },
+): number | undefined {
+  const file = files.find((entry) => entry.path === anchor.path);
+  for (const hunk of file?.hunks ?? []) {
+    const numbers = hunk.lines.flatMap((line) => {
+      const number = anchor.side === "original" ? line.oldNumber : line.newNumber;
+      return number === undefined ? [] : [number];
+    });
+    if (numbers.includes(anchor.startLine)) return Math.max(...numbers);
+  }
+  return undefined;
+}
 
 export interface PullRequestDiffWithNotesProps {
   readonly diff: string;
@@ -22,6 +43,15 @@ export interface PullRequestDiffWithNotesProps {
     threadId: CodeThreadId,
     message: string,
   ) => Promise<CodeLineNotesSendResult>;
+  /**
+   * Where a line comment for GitHub is drafted. Absent where the person cannot
+   * review (no actions, or the pull request is closed or merged).
+   */
+  readonly githubDrafts?: {
+    readonly headSha: string;
+    readonly count: number;
+    readonly onAdd: (draft: PullRequestLineDraft) => void;
+  };
   readonly noticeClassName: string;
   readonly emptyClassName?: string;
   /** A file to scroll to, such as a guide stop's anchor. */
@@ -31,7 +61,9 @@ export interface PullRequestDiffWithNotesProps {
 /**
  * Renders a pull request's unified diff with clickable line numbers and
  * window-local line notes that deliver as one ordinary follow-up to a chosen
- * linked Code thread. Posting to GitHub stays a separate explicit action.
+ * linked Code thread. A note never reaches GitHub from there; "Comment on
+ * GitHub" is a separate, explicit destination that only drafts a review
+ * comment, which the person submits from the Review box.
  */
 export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
@@ -44,6 +76,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
     props.linkedThreads.find((thread) => String(thread.threadId) === String(chosenThreadId)) ??
     props.linkedThreads[0];
   const sendLineNotes = props.onSendLineNotes;
+  const githubDrafts = props.githubDrafts;
   const sendUnavailable =
     props.linkedThreads.length === 0
       ? "Link a Code thread to send notes"
@@ -80,6 +113,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
                 side: selection.side,
                 line: selection.line,
                 text: selection.text,
+                ...(githubDrafts === undefined ? {} : { revision: githubDrafts.headSha }),
               })
             }
           />
@@ -93,6 +127,31 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
               onSend: (message) => sendLineNotes(selectedThread.threadId, message),
             })}
         {...(sendUnavailable === undefined ? {} : { sendUnavailable })}
+        {...(githubDrafts === undefined
+          ? {}
+          : {
+              githubThroughLimit: (anchor) => lastLineInHunk(files, anchor),
+              onCommentOnGitHub: (note) =>
+                githubDrafts.onAdd({
+                  id: globalThis.crypto.randomUUID(),
+                  // The head the line was picked from, not the newest one: a push
+                  // can land while the comment is open, and the same line number
+                  // then names other code. A line picked before drafting was
+                  // offered has no known head, so its comment stays outdated.
+                  headSha: note.revision ?? "",
+                  path: note.path,
+                  side: note.side === "modified" ? "RIGHT" : "LEFT",
+                  line: note.endLine,
+                  ...(note.endLine > note.startLine ? { startLine: note.startLine } : {}),
+                  excerpt: note.excerpt,
+                  body: note.text,
+                }),
+              ...(githubDrafts.count >= MAX_PULL_REQUEST_LINE_DRAFTS
+                ? {
+                    commentOnGitHubUnavailable: `A review holds at most ${String(MAX_PULL_REQUEST_LINE_DRAFTS)} line comments. Submit these first.`,
+                  }
+                : {}),
+            })}
         {...(props.linkedThreads.length === 0 || selectedThread === undefined
           ? {}
           : {

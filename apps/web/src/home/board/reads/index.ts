@@ -57,11 +57,8 @@ export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
 };
 
 /**
- * The place that owns a read's whole list, which See all opens. It is known
- * before the read answers, so See all is drawn from the first frame and never
- * appears late; a read with no such place has none. Handovers have no page:
- * Home is the only place one is continued, so their whole list opens over
- * Home (`openOnHome`), or one past the tile's slots could never be reached.
+ * The destination a tile offers once its list has rows. Branches have no page,
+ * so their whole list opens over Home to reach any past the tile's slots.
  */
 export function homeReadSeeAll(
   read: HomeWidgetRead,
@@ -112,7 +109,7 @@ export function homeReadSeeAll(
  * What Octant's widget for a read is called while the board is open, where
  * that follows the person's choice: This week names the board's timeframe,
  * so its head reads "Today" once the person picks today. Known before the
- * read answers, like See all.
+ * read answers.
  */
 export function homeReadName(read: HomeWidgetRead, sources: HomeBoardSources): string | undefined {
   if (read !== "activity") return undefined;

@@ -23,6 +23,8 @@ import {
   decodeWorkspaceLayoutReplaced,
   decodeWorkspaceSurfaceCatalog,
   decodeWorkspaceTab,
+  isOpenInApplicationOrder,
+  knownOpenInApplications,
   MAX_THREAD_REPLY_DETAILS,
   SidebarDestinationCustomization,
 } from "./shell";
@@ -280,6 +282,28 @@ describe("shell bootstrap contracts", () => {
       ).toThrow();
   });
 
+  it("decodes the host's settings when they name an Open in application this client does not know", () => {
+    const saved = { ...settings, openInApplications: ["future-editor", "zed", "vscode"] };
+    expect(decodeShellSettings(saved).openInApplications).toEqual([
+      "future-editor",
+      "zed",
+      "vscode",
+    ]);
+    expect(knownOpenInApplications(decodeShellSettings(saved).openInApplications)).toEqual([
+      "zed",
+      "vscode",
+    ]);
+  });
+  it("keeps an Open in application this client does not know when settings are read, changed and written back", () => {
+    const read = decodeShellSettings({ ...settings, openInApplications: ["future-editor", "zed"] });
+    const written = decodeShellSettingsReplacement({
+      expectedVersion: 1,
+      settings: { ...read, transcriptTextSize: "large" },
+    });
+    expect(written.settings.openInApplications).toEqual(["future-editor", "zed"]);
+    expect(isOpenInApplicationOrder(written.settings.openInApplications)).toBe(false);
+    expect(isOpenInApplicationOrder(["zed", "vscode"])).toBe(true);
+  });
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);

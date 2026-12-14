@@ -45,6 +45,8 @@ export interface ThreadStat {
   readonly key: ThreadStatKey;
   /** What the quiet line shows, e.g. `41 tok/s`. */
   readonly text: string;
+  /** Where a heading already names the figure, omit that part of the inline text. */
+  readonly value?: string;
   /** The same figure as a sentence, for assistive technology and the detail view. */
   readonly label: string;
   /** What the figure leaves out or how it was derived; shown as a tooltip. */
@@ -314,16 +316,20 @@ export function threadStats(input: ThreadStatsInput): ReadonlyArray<ThreadStat> 
   const stats: ThreadStat[] = [];
   const { turns, usage, speed, cost } = input;
   if (usage !== undefined && usage.inputTokens > 0) {
+    const value = formatTokenCount(usage.inputTokens);
     stats.push({
       key: "input",
-      text: `↑ ${formatTokenCount(usage.inputTokens)} in`,
+      text: `↑ ${value} in`,
+      value,
       label: `${formatExactCount(usage.inputTokens)} input tokens`,
     });
   }
   if (usage !== undefined && usage.outputTokens > 0) {
+    const value = formatTokenCount(usage.outputTokens);
     stats.push({
       key: "output",
-      text: `↓ ${formatTokenCount(usage.outputTokens)} out`,
+      text: `↓ ${value} out`,
+      value,
       label: `${formatExactCount(usage.outputTokens)} output tokens`,
     });
   }
@@ -341,6 +347,7 @@ export function threadStats(input: ThreadStatsInput): ReadonlyArray<ThreadStat> 
     stats.push({
       key: "cache",
       text: `cache ${share}`,
+      value: share,
       label: `${share} of input served from the prompt cache`,
     });
   }
@@ -360,10 +367,12 @@ export function threadStats(input: ThreadStatsInput): ReadonlyArray<ThreadStat> 
     speed.precision !== "unavailable" &&
     speed.firstTokenMs !== undefined
   ) {
-    const text = `${formatSeconds(speed.firstTokenMs)} first token`;
+    const value = formatSeconds(speed.firstTokenMs);
+    const text = `${value} first token`;
     stats.push({
       key: "first-token",
       text,
+      value,
       label: speed.turns > 1 ? `${text} on average` : text,
       ...(speed.turns > 1 ? { hint: `Average over ${String(speed.turns)} turns.` } : {}),
     });

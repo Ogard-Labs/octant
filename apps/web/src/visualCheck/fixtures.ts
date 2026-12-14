@@ -1100,7 +1100,7 @@ const FIRST_RUN_PROVIDERS = [
   { driverKind: "opencode", displayName: "OpenCode", enabled: false, installed: true },
   { driverKind: "pi", displayName: "Pi", enabled: false, installed: false },
   { driverKind: "claude", displayName: "Claude Code", enabled: true, installed: true },
-  { driverKind: "codex", displayName: "Codex", enabled: false, installed: true },
+  { driverKind: "codex", displayName: "Codex", enabled: true, installed: true },
   { driverKind: "gemini-cli", displayName: "Gemini CLI", enabled: false, installed: false },
   { driverKind: "kimi-code", displayName: "Kimi Code", enabled: false, installed: false },
   { driverKind: "qwen-code", displayName: "Qwen Code", enabled: false, installed: false },
@@ -1113,11 +1113,9 @@ const FIRST_RUN_PROVIDERS = [
 }));
 
 /**
- * First run on a host with nine providers: one ready, two installed and turned
- * off, the rest not installed.
+ * One account works, one needs sign-in and one installed runtime is off.
  */
-export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
-  providerStatus: "ready",
+export const FIRST_RUN_SETUP = {
   instances: FIRST_RUN_PROVIDERS.map(
     (provider) =>
       ({
@@ -1133,7 +1131,7 @@ export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
       provider.id as ProviderInstanceId,
       {
         instanceId: provider.id,
-        readiness: "ready",
+        readiness: provider.driverKind === "codex" ? "unauthenticated" : "ready",
         processState: "running",
         models: [{ id: "model", displayName: "Model" }],
         capabilities: {},
@@ -1141,6 +1139,23 @@ export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
       } as unknown as ProviderObservedState,
     ]),
   ),
+  discoverySnapshot: undefined,
+  busy: false,
+  credentialManagementAvailable: true,
+  probingIds: new Set<ProviderInstanceId>(),
+  onCreate: async () => false,
+  onCreateClaude: async () => false,
+  onCreateAcpAgent: async () => false,
+  onProbe: async () => false,
+  onBeginProviderAuthentication: async () => undefined,
+  onCompleteProviderAuthentication: async () => "failed" as const,
+  onUpdateProviderCli: async () => false,
+};
+
+export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: FIRST_RUN_SETUP.instances,
+  observedByInstance: FIRST_RUN_SETUP.observedByInstance,
   discovery: {
     scanning: false,
     snapshot: {
@@ -1210,7 +1225,7 @@ export function modelPickerCatalog(count: number) {
     kind: "selection",
     id: "effort",
     displayName: "Effort",
-    values: ["low", "medium", "high", "xhigh", "max"],
+    values: ["low", "medium", "high", "xhigh", "max", "ultra"],
   };
   const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
     [
