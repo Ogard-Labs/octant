@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { refreshPlannerStatistics } from "../persistence/plannerStatistics";
 import { openSqlite } from "../persistence/sqlitePort";
-import { scaleReads, withScaleHost } from "./scaleHarness";
-import { createStatementCounter } from "./statementCounter";
+import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
+import { createStatementCounter } from "./statementCounter.test-support";
 
 // Host list reads are held to bytes, SQL statements and query plans on a
 // seeded store of 6,000 threads (see scaleFixture.ts). Wall time is never

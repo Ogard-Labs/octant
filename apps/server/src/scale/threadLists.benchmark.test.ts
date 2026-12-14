@@ -3,8 +3,8 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
-import { scaleReads, withScaleHost } from "./scaleHarness";
-import { createStatementCounter } from "./statementCounter";
+import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
+import { createStatementCounter } from "./statementCounter.test-support";
 
 // Evidence, not a gate: wall time differs between runners, so this reports the
 // median and 90th percentile of each host read over the seeded store and the

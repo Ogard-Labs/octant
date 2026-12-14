@@ -18,7 +18,7 @@ import { resolvePrivateListenerHostIdentity } from "../remote/privateListenerHos
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
 import { startOctantServer, type ServeOptions } from "../server";
 import { seedScaleStore, SCALE_FIXTURE, type ScaleFixtureSummary } from "./scaleFixture";
-import type { StatementCounter } from "./statementCounter";
+import type { StatementCounter } from "./statementCounter.test-support";
 
 const address = "100.101.102.103";
 const build = "0.1.0";
