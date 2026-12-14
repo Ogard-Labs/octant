@@ -907,7 +907,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   still ask on the card because it is also the write confirmation. A changed
   folder, posture, destination or lost authority while the card waits or
   synthesis runs writes nothing, and the write is confined and create-only so
-  it never overwrites. Agent narration shares at most one synthesis slot,
+  it never overwrites. Agent narration and paired-device read-aloud share at most one synthesis slot,
   leaving one for local read-aloud.
   Every desktop composer (Chat, Work, Code, the welcome and draft composers) and
   Navigator show a microphone beside the attach control only while
@@ -924,10 +924,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   up to 100 terms of at most 64 characters each. Navigator
   can read replies aloud through the configured synthesis endpoint, or with the
   operating system's voices when none is set. A paired device reaches the
-  status and transcription routes only: the listener forwards those two routes
-  (`speech.transcribe` is remote-approvable) while `/api/speech/synthesis`
-  stays host-only (`speech.synthesize` stays with the host; a paired device can
-  still confirm a thread's `octant_narrate` offer so the host writes the file),
+  status and transcription routes (`speech.transcribe` is remote-approvable),
+  and a device the host's own person paired at Full also reaches
+  `/api/speech/synthesis`, which has no remote action (maintainer decision, 2026-12-13); a paired device can
+  still confirm a thread's `octant_narrate` offer so the host writes the file,
   and the route holds each device
   to its own clip bound and budget. The phone composers show a microphone only
   while the host reports transcription `ready` and append the transcript to
