@@ -2990,11 +2990,22 @@ packaging refuses undeclared desktop JavaScript chunks. Canvas role admission
 awaits its runtime load and pre-ready storage, scheme and Chromium-switch setup;
 the runtime then schedules page startup after Electron ready without holding
 entry evaluation open. The containment smoke exercises that same role-selecting
-entry and separate runtime. After host admission,
-Electron preconnects the renderer's loopback origin before constructing its
-`BrowserWindow`. Menu-bar activity and fleet refresh then run beside window
-preparation instead of delaying first paint; host readiness, bridge projection,
-and window-authority registration remain required before renderer navigation.
+entry and separate runtime. The launch window does not wait for its host: the
+desktop starts the host, generates the window's capability, constructs the
+hidden `BrowserWindow` and loads the renderer's main entry while the host
+starts. The page loads with no host address. The window shows at its first
+paint, an opening state drawn with the remembered theme. Window-authority
+registration, after host readiness and bridge projection, still comes before
+any renderer request reaches the host. Until it succeeds the preload holds every
+bridge request, the main process cancels every HTTP and WebSocket request the
+window starts (other than to a development page's own server), and the renderer has no address to send to. Registration
+releases the window with the host address and the renderer then draws the app;
+a host that never starts, or a registration that fails, refuses the held
+requests and the renderer shows the start failure, having sent nothing. Once
+the host runs, Electron preconnects the renderer's loopback origin beside the
+registration. Menu-bar activity and fleet refresh start once the window is both
+shown and registered, instead of delaying first paint. A window opened after
+the host runs is registered before it is built.
 
 The renderer defers code and styles used only by workspaces such as Browser
 and Canvas until they open, and the sidebar's search results until the first

@@ -66,6 +66,28 @@ describe("Project window authority", () => {
     expect(JSON.stringify(fetch.mock.calls)).not.toContain("path");
   });
 
+  it("registers the capability a window was built with before its host started", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const capability = "K".repeat(43);
+    const authority = await createProjectWindowAuthority({
+      capability,
+      desktopBridgeSecret,
+      fetch,
+      rendererIdentity: "R".repeat(43),
+      serverUrl,
+      windowId,
+    });
+
+    expect(authority.capability).toBe(capability);
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:13773/api/desktop/window-authorities",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ windowId, capability, rendererIdentity: "R".repeat(43) }),
+      }),
+    );
+  });
+
   it("tells the host its app is quitting on the revoke made while it quits, and only then", async () => {
     let quitting = false;
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));

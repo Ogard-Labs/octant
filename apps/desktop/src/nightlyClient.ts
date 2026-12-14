@@ -332,6 +332,14 @@ export async function runNightlyClient(
   register(DESKTOP_IPC_CHANNELS.projectWindowCapability, (event) =>
     capabilities.get(event.sender.id),
   );
+  // A Nightly window is built only after its lease names a capability the host
+  // has registered, and its page already carries the host address.
+  register(DESKTOP_IPC_CHANNELS.windowStartup, (event) => {
+    if (!capabilities.has(event.sender.id)) {
+      throw new Error("Octant rejected an unauthorized Nightly window request.");
+    }
+    return {};
+  });
   supported.add(DESKTOP_IPC_CHANNELS.nativeMenu);
   ipcMain.handle(DESKTOP_IPC_CHANNELS.nativeMenu, async (event, request: unknown) => {
     const window = owns(event);

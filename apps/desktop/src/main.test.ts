@@ -346,6 +346,12 @@ describe("development renderer startup", () => {
     expect(url.searchParams.has("developmentWebBootstrap")).toBe(false);
   });
 
+  it("gives the launch window's development page no host address before its host runs", () => {
+    const url = new URL(prepareDevelopmentRendererUrl("http://localhost:5173/", "window-a"));
+    expect(url.searchParams.get("windowId")).toBe("window-a");
+    expect(url.searchParams.has("serverUrl")).toBe(false);
+  });
+
   it("loads the packaged renderer with the server URL and no caller-selected window identity", () => {
     expect(preparePackagedRendererQuery("http://127.0.0.1:13773")).toEqual({
       serverUrl: "http://127.0.0.1:13773",

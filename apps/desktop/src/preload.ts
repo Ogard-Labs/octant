@@ -445,6 +445,12 @@ export interface OctantHostBridge {
   readonly cancelCodeOperationApproval: () => Promise<void>;
   readonly setRendererOverlayOpen: (open: boolean) => Promise<void>;
   readonly projectWindowCapability: string;
+  /**
+   * Settles once the main process has registered this window's authority with
+   * its host, and rejects when the host never started. Every bridge request
+   * waits for it; the renderer reaches the host only after it resolves.
+   */
+  readonly windowStarted?: () => Promise<void>;
   readonly subscribeProjectWindowCapability: (listener: (capability: string) => void) => () => void;
   readonly windowId?: string;
   readonly providerCredentialStatus: (
@@ -4004,15 +4010,26 @@ export function installHostBridge(
   applicationIdentity = applicationIdentityArgument(process.argv),
   nightlyClient = process.argv.includes("--octant-nightly-client"),
   perfTrace = process.env.OCTANT_PERF_TRACE === "1",
+  nameServerInLocation: (serverUrl: string) => void = nameServerInWindowLocation,
 ): void {
   // The renderer's opt-in interaction marks read this flag off the main
   // world, and contextIsolation gives them no process.env — the preload is
   // the only channel early enough to turn them on for a traced launch.
   if (perfTrace) context.exposeInMainWorld("__OCTANT_PERF_TRACE", true);
-  context.exposeInMainWorld(
-    HOST_BRIDGE_KEY,
-    createHostBridge(
-      ipc,
+  const started = awaitWindowStartup(ipc, nameServerInLocation);
+  // Nothing may be waiting yet when the host fails to start; the failure is
+  // still delivered to every later caller.
+  void started.catch(() => undefined);
+  const held: IpcRendererPort = {
+    ...rememberWindowState(ipc),
+    invoke: async (channel, ...args) => {
+      await started;
+      return ipc.invoke(channel, ...args);
+    },
+  };
+  context.exposeInMainWorld(HOST_BRIDGE_KEY, {
+    ...createHostBridge(
+      held,
       projectWindowCapability,
       initialProjectTarget,
       platform,
@@ -4021,7 +4038,107 @@ export function installHostBridge(
       applicationIdentity,
       nightlyClient,
     ),
-  );
+    windowStarted: () => started,
+  });
+}
+
+/**
+ * The desktop loads this window while its host is still starting, so the page
+ * opens with no host address and its capability not yet registered. The main
+ * process answers this one request when the registration has succeeded, with
+ * the host address for a page that was loaded without one; until then every
+ * bridge request waits, and when the host never starts every one fails with a
+ * fixed sentence (the main process's reason stays in its own dialog and log).
+ */
+function awaitWindowStartup(
+  ipc: IpcRendererPort,
+  nameServerInLocation: (serverUrl: string) => void,
+): Promise<void> {
+  return Promise.resolve()
+    .then(() => ipc.invoke(IPC_CHANNELS.windowStartup))
+    .then(
+      (answer: unknown) => {
+        if (typeof answer !== "object" || answer === null) throw new Error(WINDOW_START_FAILED);
+        const serverUrl = (answer as { readonly serverUrl?: unknown }).serverUrl;
+        if (serverUrl === undefined) return;
+        if (typeof serverUrl !== "string" || !isHttpUrl(serverUrl)) {
+          throw new Error(WINDOW_START_FAILED);
+        }
+        nameServerInLocation(serverUrl);
+      },
+      () => {
+        throw new Error(WINDOW_START_FAILED);
+      },
+    );
+}
+
+const WINDOW_START_FAILED = "Octant could not start.";
+
+/** Channels whose latest message is the window's current state. */
+const WINDOW_STATE_CHANNELS: ReadonlySet<string> = new Set([
+  IPC_CHANNELS.resolvedMaterial,
+  IPC_CHANNELS.resolvedSidebarVibrancy,
+  IPC_CHANNELS.resolvedGlassRefusal,
+  IPC_CHANNELS.windowFullScreen,
+  IPC_CHANNELS.windowActive,
+]);
+
+/**
+ * The main process sends the window's state, and any code links that arrived
+ * before it, once the page has loaded and the window is registered. The launch
+ * window's page loads while its host starts, so that now comes before the
+ * renderer has drawn anything that listens. A listener that subscribes later
+ * is handed the latest state at once, and the first code-link listener
+ * receives the links that were waiting for it.
+ */
+function rememberWindowState(ipc: IpcRendererPort): IpcRendererPort {
+  const latest = new Map<string, unknown>();
+  for (const channel of WINDOW_STATE_CHANNELS) {
+    ipc.on(channel, (_event, value) => latest.set(channel, value));
+  }
+  const waitingCodeLinks: unknown[] = [];
+  const codeLinkListeners = new Set<MaterialListener>();
+  ipc.on(IPC_CHANNELS.codeDeepLink, (_event, target) => {
+    if (codeLinkListeners.size === 0) waitingCodeLinks.push(target);
+  });
+  return {
+    invoke: ipc.invoke,
+    on: (channel, listener) => {
+      ipc.on(channel, listener);
+      if (WINDOW_STATE_CHANNELS.has(channel) && latest.has(channel)) {
+        listener(undefined, latest.get(channel));
+      }
+      if (channel === IPC_CHANNELS.codeDeepLink) {
+        codeLinkListeners.add(listener);
+        for (const target of waitingCodeLinks.splice(0)) listener(undefined, target);
+      }
+    },
+    removeListener: (channel, listener) => {
+      ipc.removeListener(channel, listener);
+      if (channel === IPC_CHANNELS.codeDeepLink) codeLinkListeners.delete(listener);
+    },
+  };
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The renderer reads its host address from the page's `serverUrl` query, as a
+ * window launched after its host was running always has; naming it in place
+ * keeps that one source and does not navigate or reload the page.
+ */
+function nameServerInWindowLocation(serverUrl: string): void {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("serverUrl") === serverUrl) return;
+  url.searchParams.set("serverUrl", serverUrl);
+  window.history.replaceState(window.history.state, "", url.toString());
 }
 
 /**

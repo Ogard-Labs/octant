@@ -975,6 +975,135 @@ describe("desktop preload bridge", () => {
     );
   });
 
+  it("a renderer request made before the window is registered waits, then succeeds", async () => {
+    let answerStartup: (answer: unknown) => void = () => undefined;
+    const invoke = vi.fn(
+      (channel: string): Promise<unknown> =>
+        channel === IPC_CHANNELS.windowStartup
+          ? new Promise((resolve) => {
+              answerStartup = resolve;
+            })
+          : Promise.resolve(undefined),
+    );
+    const exposeInMainWorld = vi.fn();
+    const replaceLocation = vi.fn();
+    installHostBridge(
+      { exposeInMainWorld },
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+      undefined,
+      "darwin",
+      "00000000-0000-4000-8000-000000000201",
+      false,
+      undefined,
+      false,
+      false,
+      replaceLocation,
+    );
+    const bridge = exposeInMainWorld.mock.calls[0]?.[1] as {
+      readonly minimize: () => Promise<void>;
+      readonly windowStarted: () => Promise<void>;
+    };
+
+    const request = bridge.minimize();
+    const started = bridge.windowStarted();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([IPC_CHANNELS.windowStartup]);
+    expect(replaceLocation).not.toHaveBeenCalled();
+
+    answerStartup({ serverUrl: "http://127.0.0.1:13773/" });
+    await expect(started).resolves.toBeUndefined();
+    await expect(request).resolves.toBeUndefined();
+    expect(replaceLocation).toHaveBeenCalledWith("http://127.0.0.1:13773/");
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      IPC_CHANNELS.windowStartup,
+      IPC_CHANNELS.minimize,
+    ]);
+  });
+
+  it("a renderer whose host fails to start shows the start failure and sends nothing", async () => {
+    const invoke = vi.fn(
+      (channel: string): Promise<unknown> =>
+        channel === IPC_CHANNELS.windowStartup
+          ? Promise.reject(
+              new Error(
+                "Error invoking remote method 'octant:window:startup': Error: secret detail",
+              ),
+            )
+          : Promise.resolve(undefined),
+    );
+    const exposeInMainWorld = vi.fn();
+    const replaceLocation = vi.fn();
+    installHostBridge(
+      { exposeInMainWorld },
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+      undefined,
+      "darwin",
+      "00000000-0000-4000-8000-000000000201",
+      false,
+      undefined,
+      false,
+      false,
+      replaceLocation,
+    );
+    const bridge = exposeInMainWorld.mock.calls[0]?.[1] as {
+      readonly minimize: () => Promise<void>;
+      readonly windowStarted: () => Promise<void>;
+    };
+
+    const request = bridge.minimize();
+    await expect(bridge.windowStarted()).rejects.toThrow("Octant could not start.");
+    await expect(request).rejects.toThrow("Octant could not start.");
+    await expect(bridge.minimize()).rejects.toThrow("Octant could not start.");
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([IPC_CHANNELS.windowStartup]);
+    expect(replaceLocation).not.toHaveBeenCalled();
+  });
+
+  it("hands a window state and code links sent before the renderer listens to its first listener", () => {
+    const listeners = new Map<string, Set<(event: unknown, value: unknown) => void>>();
+    const send = (channel: string, value: unknown) => {
+      for (const listener of listeners.get(channel) ?? []) listener(undefined, value);
+    };
+    const exposeInMainWorld = vi.fn();
+    installHostBridge(
+      { exposeInMainWorld },
+      {
+        invoke: vi.fn(async () => ({})),
+        on: (channel, listener) => {
+          const set = listeners.get(channel) ?? new Set();
+          set.add(listener);
+          listeners.set(channel, set);
+        },
+        removeListener: (channel, listener) => listeners.get(channel)?.delete(listener),
+      },
+      projectWindowCapability,
+    );
+    const bridge = exposeInMainWorld.mock.calls[0]?.[1] as {
+      readonly subscribeWindowFullScreen: (listener: (fullScreen: boolean) => void) => () => void;
+      readonly subscribeCodeDeepLinks: (listener: (target: unknown) => void) => () => void;
+    };
+
+    send(IPC_CHANNELS.windowFullScreen, false);
+    send(IPC_CHANNELS.windowFullScreen, true);
+    send(IPC_CHANNELS.codeDeepLink, "first");
+    send(IPC_CHANNELS.codeDeepLink, "second");
+
+    const fullScreen: boolean[] = [];
+    bridge.subscribeWindowFullScreen((value) => fullScreen.push(value));
+    expect(fullScreen).toEqual([true]);
+
+    const links: unknown[] = [];
+    const stop = bridge.subscribeCodeDeepLinks((target) => links.push(target));
+    send(IPC_CHANNELS.codeDeepLink, "third");
+    expect(links).toEqual(["first", "second", "third"]);
+
+    const later: unknown[] = [];
+    bridge.subscribeCodeDeepLinks((target) => later.push(target));
+    expect(later).toEqual([]);
+    stop();
+  });
+
   it("exposes only the accepted Octant host bridge", () => {
     const invoke = vi.fn().mockResolvedValue(undefined);
     const ipc: IpcRendererPort = { invoke, on: vi.fn(), removeListener: vi.fn() };
@@ -1152,6 +1281,7 @@ describe("desktop preload bridge", () => {
       "updateRemoteServerPreview",
       "windowChrome",
       "windowId",
+      "windowStarted",
       "zoomBrowserSurface",
     ]);
     expect(bridge).not.toHaveProperty("invoke");

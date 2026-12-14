@@ -324,6 +324,7 @@ import {
   namesItsCause,
 } from "./projectRootPicker";
 import { createBrowserLaunchLink } from "./browserLaunchLink";
+import { createWindowStartupGate, refusesHeldRendererRequest } from "./windowStartupGate";
 import { createLocalPluginFolderPicker } from "./localPluginFolderPicker";
 import { createRuntimeBinaryPicker } from "./runtimeBinaryPicker";
 import { createBrowserProofSaver } from "./browserProofSaver";
@@ -2049,14 +2050,18 @@ export function resolveCodeFileHelperPath(options: DesktopNativeHelperPathOption
   return resolveDesktopNativeHelperPath(options, CODE_FILE_HELPER_FILENAME);
 }
 
+/**
+ * The launch window passes no `serverUrl`: it loads before its host has one,
+ * and its preload names the address once the window is registered.
+ */
 export function prepareDevelopmentRendererUrl(
   developmentUrl: string,
   windowId: string,
-  serverUrl: string,
+  serverUrl?: string,
 ): string {
   const launchUrl = new URL(developmentUrl);
   launchUrl.searchParams.set("windowId", windowId);
-  launchUrl.searchParams.set("serverUrl", serverUrl);
+  if (serverUrl !== undefined) launchUrl.searchParams.set("serverUrl", serverUrl);
   return launchUrl.toString();
 }
 
@@ -2827,13 +2832,73 @@ const desktopBackendSupervisor = createDesktopBackendSupervisor({
   },
 });
 
+/**
+ * Holds the launch window between its load and its authority's registration;
+ * see `windowStartupGate.ts`. The preload asks on `windowStartup`, and the
+ * network fence cancels what the held renderer sends meanwhile.
+ */
+const windowStartupGate = createWindowStartupGate();
+let windowStartupAnswerInstalled = false;
+let heldRendererFenceInstalled = false;
+
+function installWindowStartupAnswer(): void {
+  if (windowStartupAnswerInstalled) return;
+  windowStartupAnswerInstalled = true;
+  ipcMain.handle(IPC_CHANNELS.windowStartup, (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      !currentRendererNavigationPolicy().allows(event.senderFrame?.url ?? "")
+    ) {
+      throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
+    }
+    return windowStartupGate.answer(event.sender.id, () => void ownedWindowContext(event));
+  });
+}
+
+function holdLaunchWindow(window: BrowserWindow): void {
+  windowStartupGate.hold(window.webContents.id);
+  if (heldRendererFenceInstalled) return;
+  heldRendererFenceInstalled = true;
+  const developmentUrl = process.env.OCTANT_WEB_URL;
+  const developmentOrigin = developmentUrl === undefined ? undefined : safeOrigin(developmentUrl);
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (details, callback) =>
+    callback({
+      cancel: refusesHeldRendererRequest({
+        gate: windowStartupGate,
+        webContentsId: details.webContentsId,
+        url: details.url,
+        ...(developmentOrigin === undefined ? {} : { developmentOrigin }),
+      }),
+    }),
+  );
+}
+
+/** The fence only matters while a window is held; afterwards no request pays for it. */
+function settleLaunchWindow(webContentsId: number, serverUrl: string | undefined): void {
+  if (serverUrl === undefined) windowStartupGate.refuse(webContentsId);
+  else windowStartupGate.release(webContentsId, serverUrl);
+  if (!heldRendererFenceInstalled || windowStartupGate.holdsAny()) return;
+  heldRendererFenceInstalled = false;
+  session.defaultSession.webRequest.onBeforeRequest(null);
+}
+
+/**
+ * The launch window loads its renderer while the host starts, and only its
+ * authority waits for the host. Its capability is generated here and passed to
+ * the renderer at construction, but the host learns it only at registration;
+ * until then the window is held (see `windowStartupGate.ts`), so nothing the
+ * renderer sends reaches the host before its authority exists.
+ */
 async function createWindow(stillRequested: () => boolean): Promise<void> {
   if (mainWindow !== undefined && !mainWindow.isDestroyed()) return;
   const root = repositoryRoot();
   markHostInteraction("host", "window-create-start");
-  // Reading saved window bounds is local and grants nothing, so it runs while
-  // the host starts instead of after it. The window itself still waits: its
-  // capability comes from the running host, and no renderer exists before it.
+  // The host is the longest step, so it starts first and everything local
+  // below runs beside it.
+  const hostAdmission = hostLifecycle.ensureRunning();
+  // A failed start is reported where it is awaited below.
+  void hostAdmission.catch(() => undefined);
+  installWindowStartupAnswer();
   const displays = screen.getAllDisplays().map(({ workArea }) => workArea);
   const stateStore = createNativeWindowStateStore({
     directory: app.getPath("userData"),
@@ -2847,32 +2912,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     },
     uuid: randomUUID,
   });
-  const loadedState = stateStore.load();
-  // A failed read surfaces where it is awaited below, as it did before.
-  void loadedState.catch(() => undefined);
-  const admission = await hostLifecycle.ensureRunning();
-  if (admission.status === "closing") return;
-  const host = admission.host;
-  markHostInteraction("server", "host-running");
-  const serverUrl = host.url;
-  activeServerUrl = serverUrl;
-  serverInstanceId = host.instanceId;
-  preconnectRendererOrigins(session.defaultSession, {
-    serverUrl,
-    ...(process.env.OCTANT_WEB_URL === undefined
-      ? {}
-      : { developmentUrl: process.env.OCTANT_WEB_URL }),
-  });
-  markHostInteraction("server", "renderer-preconnect-started");
-  // Overlap bridge-secret disk projection with loading native window state and
-  // registering window authority; background pollers and tray start once the
-  // window reaches `ready-to-show` so startup never contends with first paint.
-  const bridgeProjectionReady =
-    host.ownership === "desktop-owned" ? writeDesktopBridgeProjection() : Promise.resolve();
-  void bridgeProjectionReady.catch(() => undefined);
-
   nativeStateStore = stateStore;
-  const state = await loadedState;
+  const state = await stateStore.load();
   stableWindowId = state.windowId;
   // Glass once refused on a Mac driven over screen sharing with no reason said:
   // the system's rich-animation hint reads false there, and it is not a Glass
@@ -2891,52 +2932,122 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
     highContrast: nativeTheme.shouldUseHighContrastColors,
   });
+  // A quit already committed fences a window admitted before the last Files
+  // check ran: its renderer was never asked.
+  if (!stillRequested() || quitAccepted || quitPrepared)
+    throw new Error("Octant replaced this local window request.");
+  const capability = generateProjectBridgeToken();
+  const rendererIdentity = generateProjectBridgeToken();
+  stableWindowCapability = capability;
+  const window = new BrowserWindow(
+    createMainBrowserWindowOptions({
+      bounds: state.bounds,
+      capability,
+      windowId: state.windowId,
+      ...nightlyWindowIdentity,
+      preloadPath: resolve(dirname(fileURLToPath(import.meta.url)), DESKTOP_PRELOAD_FILENAME),
+      browserWindow: presentation.browserWindow,
+    }),
+  );
+  const webContentsId = window.webContents.id;
+  holdLaunchWindow(window);
+  // Guarded before it loads anything, as its page now loads before it is
+  // registered.
+  installRendererNavigationGuards(
+    rendererNavigationWebContents(window),
+    rendererNavigationPolicyOptions(),
+  );
+  // Shown at its first paint, which the renderer makes with the remembered
+  // theme already applied, so the window opens while the host still starts.
+  // Background services talk to the host, so they also wait for registration.
+  let shown = false;
+  let registered = false;
+  const startBackgroundServices = (): void => {
+    if (shown && registered) schedulePostShowBackgroundServices();
+  };
+  window.once("ready-to-show", () => {
+    markHostInteraction("native-window", "ready-to-show");
+    if (state.maximized) window.maximize();
+    window.show();
+    shown = true;
+    startBackgroundServices();
+  });
+  // The page is loaded without a host address: the preload receives it with
+  // the registration, and the renderer has none to send to before then.
+  const developmentUrl = process.env.OCTANT_WEB_URL;
+  const loaded = developmentUrl
+    ? window.loadURL(prepareDevelopmentRendererUrl(developmentUrl, state.windowId))
+    : window.loadFile(resolve(root, "apps/web/dist/index.html"));
+  void loaded.catch(() => undefined);
+
+  let admission: Awaited<typeof hostAdmission>;
+  try {
+    admission = await hostAdmission;
+  } catch (error) {
+    // The renderer shows that the start failed; the fatal-startup path owns
+    // the explanation and the window's end. A request already withdrawn has
+    // no such path, so its window ends here.
+    stableWindowCapability = undefined;
+    settleLaunchWindow(webContentsId, undefined);
+    if (!stillRequested() && !window.isDestroyed()) window.destroy();
+    throw error;
+  }
+  if (admission.status === "closing" || window.isDestroyed()) {
+    stableWindowCapability = undefined;
+    settleLaunchWindow(webContentsId, undefined);
+    if (!window.isDestroyed()) window.destroy();
+    return;
+  }
+  const host = admission.host;
+  markHostInteraction("server", "host-running");
+  const serverUrl = host.url;
+  activeServerUrl = serverUrl;
+  serverInstanceId = host.instanceId;
+  preconnectRendererOrigins(session.defaultSession, {
+    serverUrl,
+    ...(developmentUrl === undefined ? {} : { developmentUrl }),
+  });
+  markHostInteraction("server", "renderer-preconnect-started");
+  // Overlap bridge-secret disk projection with registering window authority;
+  // background pollers and tray start once the window is both shown and
+  // registered so startup never contends with first paint.
+  const bridgeProjectionReady =
+    host.ownership === "desktop-owned" ? writeDesktopBridgeProjection() : Promise.resolve();
+  void bridgeProjectionReady.catch(() => undefined);
+
   const preparationCleanup = createProjectWindowPreparationCleanup();
   let preparedController: WindowPresentationController | undefined;
   const disposePreparation = (): void => {
     preparationCleanup.dispose();
     if (presentationController === preparedController) presentationController = undefined;
   };
-  let rendererIdentity: string | undefined;
-  await projectWindowLifecycle.open({
+  let publishLoadedWindowState: (() => void) | undefined;
+  const opened = projectWindowLifecycle.open({
     register: async () => {
       const [authority] = await Promise.all([
         createProjectWindowAuthority({
+          capability,
           desktopBridgeSecret,
+          rendererIdentity,
           serverUrl,
           windowId: state.windowId,
           appQuitting: appIsQuitting,
         }),
         bridgeProjectionReady,
       ]);
-      rendererIdentity = authority.rendererIdentity;
       return authority;
     },
-    construct: (capability) => {
-      // A quit already committed fences a window admitted before the last
-      // Files check ran: its renderer was never asked.
-      if (!stillRequested() || quitAccepted || quitPrepared)
+    construct: () => {
+      // The window was built before its host answered; a quit committed or a
+      // close made meanwhile ends it here, as before it would have stopped it
+      // from being built.
+      if (!stillRequested() || quitAccepted || quitPrepared || window.isDestroyed())
         throw new Error("Octant replaced this local window request.");
-      stableWindowCapability = capability;
-      const window = new BrowserWindow(
-        createMainBrowserWindowOptions({
-          bounds: state.bounds,
-          capability,
-          windowId: state.windowId,
-          ...nightlyWindowIdentity,
-          preloadPath: resolve(dirname(fileURLToPath(import.meta.url)), DESKTOP_PRELOAD_FILENAME),
-          browserWindow: presentation.browserWindow,
-        }),
-      );
-      if (rendererIdentity !== undefined) {
-        registerTrustedRendererRequestContext(window, {
-          serverUrl,
-          rendererIdentity,
-          ...(process.env.OCTANT_WEB_URL === undefined
-            ? {}
-            : { developmentUrl: process.env.OCTANT_WEB_URL }),
-        });
-      }
+      registerTrustedRendererRequestContext(window, {
+        serverUrl,
+        rendererIdentity,
+        ...(developmentUrl === undefined ? {} : { developmentUrl }),
+      });
       return window;
     },
     prepare: (window, closeAuthority) => {
@@ -3084,10 +3195,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
             }),
         ),
       });
-      installRendererNavigationGuards(
-        rendererNavigationWebContents(window),
-        rendererNavigationPolicyOptions(),
-      );
       installCanvasFrameGuards(canvasFrameGuardWebContents(window), {
         serverUrl: () => activeServerUrl,
       });
@@ -3116,7 +3223,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
           }
         });
       }
-      window.webContents.on("did-finish-load", () => {
+      const publishWindowState = (): void => {
         window.webContents.send(IPC_CHANNELS.resolvedMaterial, resolvedMaterial);
         window.webContents.send(IPC_CHANNELS.resolvedSidebarVibrancy, resolvedWindowMaterial);
         window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
@@ -3125,7 +3232,11 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         while (pendingCodeDeepLinks.length > 0) {
           window.webContents.send(IPC_CHANNELS.codeDeepLink, pendingCodeDeepLinks.shift());
         }
-      });
+      };
+      window.webContents.on("did-finish-load", publishWindowState);
+      // The page usually finished loading while the host started, before this
+      // listener existed; it is sent the same state once it is released.
+      publishLoadedWindowState = publishWindowState;
       window.webContents.on("render-process-gone", (_event, details) => {
         codeOperationApprovalViews?.closeWindow(state.windowId);
         browserExtensionPopupHost?.close(state.windowId);
@@ -3137,12 +3248,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
             if (!window.isDestroyed()) window.destroy();
           }).catch(handleFatalStartup);
         });
-      });
-      window.once("ready-to-show", () => {
-        markHostInteraction("native-window", "ready-to-show");
-        if (state.maximized) window.maximize();
-        window.show();
-        schedulePostShowBackgroundServices();
       });
       reportWindowFullScreen(window);
       reportWindowActive(window);
@@ -3225,17 +3330,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       windowAsk.install(window);
       installIpcHandlers();
     },
-    load: async (window) => {
-      const developmentUrl = process.env.OCTANT_WEB_URL;
-      if (developmentUrl) {
-        await window.loadURL(
-          prepareDevelopmentRendererUrl(developmentUrl, state.windowId, serverUrl),
-        );
-      } else {
-        await window.loadFile(resolve(root, "apps/web/dist/index.html"), {
-          query: preparePackagedRendererQuery(serverUrl),
-        });
-      }
+    load: async () => {
+      await loaded;
     },
     dispose: (window) => {
       unregisterTrustedRendererRequestContext(window);
@@ -3247,11 +3343,26 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       if (!window.isDestroyed()) window.destroy();
     },
   });
+  await opened.catch((error: unknown) => {
+    stableWindowCapability = undefined;
+    settleLaunchWindow(webContentsId, undefined);
+    if (!window.isDestroyed()) window.destroy();
+    throw error;
+  });
+  // Released only after the authority is registered and the window is known
+  // to its IPC handlers, so the renderer's first request finds both.
+  settleLaunchWindow(webContentsId, serverUrl);
+  if (!window.webContents.isLoading()) publishLoadedWindowState?.();
+  registered = true;
+  startBackgroundServices();
 }
 
 async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<void> {
   const stillRequested = desktopClientLifetime.localWindowAdmission();
   if (!stillRequested()) return;
+  // Its preload asks, as every window's does; it is answered at once, because
+  // this window is registered before it is built.
+  installWindowStartupAnswer();
   const serverUrl = activeServerUrl;
   const initialAuthorityInstanceId = serverInstanceId;
   if (serverUrl === undefined || initialAuthorityInstanceId === undefined) {
