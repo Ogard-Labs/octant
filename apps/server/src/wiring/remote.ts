@@ -770,6 +770,9 @@ export function wireRemote(deps: RemoteDependencies) {
       onDeviceKeyRotated: () => {
         publicEntranceSlot.deviceKeyRotated();
       },
+      // A host identity rotation voids every agent grant's credentials
+      // (docs/design/agent-access.md, Revocation and expiry).
+      onHostIdentityRotated: () => agentAccessService.voidEveryGrant(),
       hostId: identity.hostId,
       displayName: identity.displayName,
       serverBuildVersion: version,
@@ -2843,6 +2846,9 @@ export function wireRemote(deps: RemoteDependencies) {
     hostIdentityFingerprint: () => readHostIdentity(persistence.connection)?.key_fingerprint,
     control: () => privateListenerController,
     setting: privateListenerSetting,
+    // Turning remote access off voids every agent grant's credentials
+    // (docs/design/agent-access.md, Revocation and expiry).
+    onTurnedOff: () => agentAccessService.voidEveryGrant(),
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
   // One diagnostics composer is shared by the owner control socket (through

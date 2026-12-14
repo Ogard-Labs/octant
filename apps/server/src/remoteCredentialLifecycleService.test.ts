@@ -374,10 +374,14 @@ describe("RemoteCredentialLifecycleService", () => {
     connection
       .prepare("UPDATE remote_device_projection SET expires_at = ? WHERE device_id = ?")
       .run("2026-07-28T08:00:00.000Z", deviceId);
+    let hostKeyRecoveries = 0;
     const service = new RemoteCredentialLifecycleService({
       connection,
       journal,
       actorId,
+      onHostKeyRecovered: () => {
+        hostKeyRecoveries += 1;
+      },
       uuid: (() => {
         let next = 1;
         return () => `00000000-0000-4000-8000-${(next++).toString(16).padStart(12, "0")}`;
@@ -416,6 +420,8 @@ describe("RemoteCredentialLifecycleService", () => {
       key_fingerprint: "d".repeat(64),
       key_generation: 2,
     });
+    // Agent access hears of it, to void every grant's credentials.
+    expect(hostKeyRecoveries).toBe(1);
     expect(readDeviceRegistration(connection, deviceId)).toMatchObject({ state: "revoked" });
     expect(
       connection

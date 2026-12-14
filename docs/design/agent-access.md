@@ -154,8 +154,12 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    made only by the principals that make grants (a local window, the loopback
    CLI, or a device the host's own person paired, over
    `/api/agent-grants/commands`, command `issue-sign-in-code`), works once, for
-   that grant only, within five minutes, and every open code ends after five
-   wrong tries anywhere, since a wrong guess names no code. The host keeps only
+   that grant only, within five minutes, and ends early at any step that voids
+   the grant's credentials. Wrong tries are counted per sign-in page (five end
+   that page) and per source address (ten in fifteen minutes), never against
+   the person's code: a wrong guess names no code, so counting it against open
+   codes would let anyone who can open a sign-in page end them. Under those
+   budgets a 60-bit code stays out of reach of guessing. The host keeps only
    its SHA-256 hash, in memory.
 
 ## 4. Logical design
@@ -389,11 +393,12 @@ included, as the endpoint does.
   and the `authorization_code` grant only; a request that also lists
   `refresh_token` is registered without it. Return addresses: loopback `http`
   on any port (RFC 8252), or exact `https` addresses; app schemes are refused.
-  `client_name` loses control characters, is capped at 80 characters, and is
+  `client_name` loses control and format characters (so a bidirectional
+  override cannot reorder the page), is capped at 80 characters, and is
   always shown as "calls itself …". A registration lives in memory, at most
-  256 for 24 hours, until a sign-in that uses it finishes; then it is kept
-  with that sign-in's row, until the app's last sign-in ends. Per source, 20
-  registrations a minute.
+  256 for 24 hours and 16 per source address, until a sign-in that uses it
+  finishes; then it is kept with that sign-in's row, until the app's last
+  sign-in ends. Per source, 20 registrations a minute.
 - **Authorize** checks, in order: the client is registered; the return
   address is registered and allowed; PKCE uses `S256`; `resource` equals this
   address's endpoint; `scope`, when given, is `agent`. A failure before the
@@ -460,7 +465,12 @@ included, as the endpoint does.
   origin and resource, spends the code on its first use, right or wrong, and
   returns `access_token` (`oat_…`), `token_type: Bearer`, `expires_in` (at most
   30 days, never past the grant's expiry) and `scope: agent`. Every failure
-  answers `invalid_grant`. Per source 30 requests a minute, per client 10.
+  answers `invalid_grant`. Per source 30 requests a minute; a registered or
+  signed-in client 10 a minute from each source, since a client id is no
+  secret and another address must not spend the app's own budget. An
+  unknown client id gets no budget of its own, so it leaves nothing behind.
+  The authorization code carries the grant's generation; a step that voids
+  the grant's credentials before the exchange refuses it.
 
 **Rationale.** No refresh tokens: a refresh token would let a sign-in outlive
 the 30 days the person saw, and an app that signs in again goes back through
@@ -538,7 +548,12 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
 
 Revoke, expiry, a Project leaving the grant, rotation, the listener turning
 off, and a host identity rotation each void the grant's credentials in one
-journaled step (generation + 1). Every app's OAuth sign-in to the grant ends
+journaled step (generation + 1). The listener turning off (the person's
+disable, not a server shutdown) and a host identity rotation are journaled for
+each active grant as `grant-changed@1` with its name and scope unchanged, by
+the host; enrolled bridge keys and a direct key stay, as at any grant change.
+Every such step also ends the grant's open sign-in codes and its open MCP
+sessions and event streams. Every app's OAuth sign-in to the grant ends
 at that step too (journaled `oauth-disconnected@1`, reason `grant-ended`), and
 a token whose sign-in recorded an older generation is refused even if its row
 survived; any other grant change that raises the generation (a rename, a
@@ -601,10 +616,10 @@ id is the grant's scope id.
 | A local process uses the loopback endpoint                         | It needs a key the person confirmed for a grant and a fresh signed proof, as a bridge does; the claim is served only on the listener; loopback adds nothing to the grant.                                                               | Any local process that can read the connection file acts within its grant; the file is written owner-only.                                                |
 | Approval flooding                                                  | Running turns and turns per day are capped per grant; each pending request names the agent, and revoking it stops new ones.                                                                                                             | The person still sees the requests already raised.                                                                                                        |
 | Someone on the network starts a sign-in and hopes it gets approved | A sign-in finishes only with a one-time code the person made in Octant for a chosen grant, typed on that page, or with an approval from the person's own paired browser at Full                                                         | A person who types their code into a page someone else opened gives that app the grant                                                                    |
-| Guessing a sign-in code                                            | About 60 bits; single use; five minutes; five wrong tries end it; per-source budgets as for pairing                                                                                                                                     | None known                                                                                                                                                |
+| Guessing a sign-in code                                            | About 60 bits; single use; five minutes; five wrong tries end the page they were typed on; ten wrong tries per source address in fifteen minutes; wrong tries never end the person's code                                               | None known                                                                                                                                                |
 | A crafted sign-in link sends the code elsewhere                    | Return addresses must be registered exactly. The page marks any address that isn't loopback. PKCE ties the code to the client that started. Codes are single use and live 60 seconds. The token endpoint is on the private network only | Approving a sign-in that returns to an unknown `https` host gives that host the grant, if it can reach this computer                                      |
 | A stolen OAuth token is replayed                                   | Bound to one origin and the endpoint; private source classes; hash only; at most 30 days and never past the grant; last use and address shown; Sign out                                                                                 | A stolen token works within its grant until it expires or is signed out, as a direct key does                                                             |
-| The open sign-in routes are flooded                                | Private source classes only; per-source and total caps; small bodies; bounded, memory-only state                                                                                                                                        | A flood from inside the private network can delay real sign-ins, and wrong codes can end the person's open sign-in codes                                  |
+| The open sign-in routes are flooded                                | Private source classes only; per-source and total caps; small bodies; bounded, memory-only state; rate budgets only for sources and known clients                                                                                       | A flood from inside the private network can delay real sign-ins                                                                                           |
 | A request names a host Octant doesn't serve                        | The issuer and resource come only from known origins                                                                                                                                                                                    | None known                                                                                                                                                |
 | An OAuth token is used for something else                          | Bound to the agent endpoint; refused on every other route                                                                                                                                                                               | None known                                                                                                                                                |
 | Tokens leak into transcripts or logs                               | `oat_` is in both redaction lists. Tokens appear only in the token response and the `Authorization` header                                                                                                                              | As for redaction today: a key split across two streamed chunks is not caught                                                                              |

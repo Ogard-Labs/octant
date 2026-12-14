@@ -275,7 +275,7 @@ export type AgentOAuthConnectionId = typeof AgentOAuthConnectionId.Type;
 export const AgentOAuthClientName = Schema.String.check(
   Schema.isNonEmpty(),
   Schema.isMaxLength(80),
-  Schema.makeFilter((value) => !/\p{Cc}/u.test(value)),
+  Schema.makeFilter((value) => !/[\p{Cc}\p{Cf}]/u.test(value)),
 );
 
 /** This computer's loopback server, or the listener's Tailscale name. */

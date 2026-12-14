@@ -27,6 +27,8 @@ const AUTHORIZATION_CODE_TTL_MS = 60_000;
 const MAX_AUTHORIZATION_CODES = 64;
 const REGISTRATION_TTL_MS = 24 * 60 * 60 * 1_000;
 const MAX_REGISTRATIONS = 256;
+/** One address cannot hold the shared registrations, as it cannot hold every open sign-in. */
+const MAX_REGISTRATIONS_PER_SOURCE = 16;
 const MAX_RETURN_ADDRESSES = 8;
 const MAX_RETURN_ADDRESS_LENGTH = 2_048;
 const MAX_STATE_LENGTH = 1_024;
@@ -36,6 +38,12 @@ const REGISTRATIONS_PER_SOURCE_PER_MINUTE = 20;
 const WRONG_CODES_PER_SOURCE_PER_15_MINUTES = 10;
 const TOKEN_REQUESTS_PER_SOURCE_PER_MINUTE = 30;
 const TOKEN_REQUESTS_PER_CLIENT_PER_MINUTE = 10;
+/**
+ * Budgets are keyed by source and by known client only, so their number
+ * follows the peers on the private network; this bound and the sweep keep a
+ * peer that varies its keys from growing memory.
+ */
+const MAX_BUDGETS = 4_096;
 const PKCE_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
 const S256_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -57,7 +65,13 @@ export interface AgentOAuthServiceOptions {
 interface Registration {
   readonly clientName: string;
   readonly redirectUris: ReadonlyArray<string>;
+  readonly source: string;
   readonly expiresAt: number;
+}
+
+interface Budget {
+  readonly windowMs: number;
+  readonly uses: ReadonlyArray<number>;
 }
 
 interface PendingSignIn {
@@ -85,6 +99,8 @@ interface IssuedCode {
   readonly resource: string;
   readonly origin: AgentOAuthOrigin;
   readonly grantId: string;
+  /** The grant's generation at approval: a code outlives no step that voids its credentials. */
+  readonly generation: number;
   readonly approval: AgentOAuthApproval;
   readonly actor: EventActor;
   readonly expiresAt: number;
@@ -136,7 +152,8 @@ export class AgentOAuthService {
   readonly #registrations = new Map<string, Registration>();
   readonly #pending = new Map<string, PendingSignIn>();
   readonly #codes = new Map<string, IssuedCode>();
-  readonly #budgets = new Map<string, Array<number>>();
+  readonly #budgets = new Map<string, Budget>();
+  #budgetsSweptAt = 0;
 
   constructor(options: AgentOAuthServiceOptions) {
     this.#access = options.access;
@@ -223,6 +240,12 @@ export class AgentOAuthService {
     for (const [id, registration] of this.#registrations) {
       if (registration.expiresAt <= now) this.#registrations.delete(id);
     }
+    const heldBySource = [...this.#registrations.values()].filter(
+      (registration) => registration.source === source,
+    ).length;
+    if (heldBySource >= MAX_REGISTRATIONS_PER_SOURCE) {
+      return { status: 429, body: { error: "temporarily_unavailable" } };
+    }
     if (this.#registrations.size >= MAX_REGISTRATIONS) {
       return { status: 503, body: { error: "temporarily_unavailable" } };
     }
@@ -234,6 +257,7 @@ export class AgentOAuthService {
     this.#registrations.set(clientId, {
       clientName,
       redirectUris,
+      source,
       expiresAt: now + REGISTRATION_TTL_MS,
     });
     return {
@@ -380,7 +404,13 @@ export class AgentOAuthService {
     }
     return {
       kind: "redirect",
-      url: this.#approve(pending, redeemed.grantId, "sign-in-code", redeemed.actor),
+      url: this.#approve(
+        pending,
+        redeemed.grantId,
+        redeemed.generation,
+        "sign-in-code",
+        redeemed.actor,
+      ),
     };
   }
 
@@ -421,7 +451,10 @@ export class AgentOAuthService {
     if (grant.state !== "active" || Date.parse(grant.expiresAt) <= this.#now()) {
       return { kind: "refused", reason: "revoked", message: "That agent grant has ended." };
     }
-    return { kind: "redirect", url: this.#approve(pending, grantId, "paired-browser", actor) };
+    return {
+      kind: "redirect",
+      url: this.#approve(pending, grantId, grant.generation, "paired-browser", actor),
+    };
   }
 
   denyFromBrowser(requestId: string): AgentOAuthSignInAnswer {
@@ -438,10 +471,21 @@ export class AgentOAuthService {
    */
   token(form: URLSearchParams, origin: AgentOAuthOrigin, source: string): AgentOAuthJsonAnswer {
     const now = this.#now();
+    if (!this.#take(`token:${source}`, TOKEN_REQUESTS_PER_SOURCE_PER_MINUTE, MINUTE_MS)) {
+      return { status: 429, body: { error: "temporarily_unavailable" } };
+    }
+    // Only a client Octant knows gets its own budget, so a made-up client id
+    // leaves nothing behind. It is kept per source too: a client id is no
+    // secret (the sign-in link carries it), and another address spending it
+    // must not starve the app's own exchange.
     const clientId = form.get("client_id") ?? "";
     if (
-      !this.#take(`token:${source}`, TOKEN_REQUESTS_PER_SOURCE_PER_MINUTE, MINUTE_MS) ||
-      !this.#take(`token-client:${clientId}`, TOKEN_REQUESTS_PER_CLIENT_PER_MINUTE, MINUTE_MS)
+      this.#client(clientId) !== undefined &&
+      !this.#take(
+        `token-client:${clientId}:${source}`,
+        TOKEN_REQUESTS_PER_CLIENT_PER_MINUTE,
+        MINUTE_MS,
+      )
     ) {
       return { status: 429, body: { error: "temporarily_unavailable" } };
     }
@@ -471,10 +515,13 @@ export class AgentOAuthService {
       returnAddress: issued.redirectUri,
       origin: issued.origin.origin,
       originKind: issued.origin.kind,
+      generation: issued.generation,
       approval: issued.approval,
       actor: issued.actor,
     });
     if (connected.kind !== "connected") return invalidGrant();
+    // The sign-in now keeps the registration; it no longer counts as held.
+    this.#registrations.delete(issued.clientId);
     return {
       status: 200,
       body: {
@@ -495,6 +542,7 @@ export class AgentOAuthService {
   #approve(
     pending: PendingSignIn,
     grantId: string,
+    generation: number,
     approval: AgentOAuthApproval,
     actor: EventActor,
   ): string {
@@ -517,6 +565,7 @@ export class AgentOAuthService {
       resource: pending.resource,
       origin: pending.origin,
       grantId,
+      generation,
       approval,
       actor,
       expiresAt: now + AUTHORIZATION_CODE_TTL_MS,
@@ -538,18 +587,48 @@ export class AgentOAuthService {
       if (pending.expiresAt <= now) this.#pending.delete(id);
   }
 
-  /** Counts one use against a sliding window; `record: false` only asks whether one is left. */
+  /**
+   * Counts one use against a sliding window; `record: false` only asks
+   * whether one is left. When the budgets are full a new key is refused
+   * rather than let one peer push out another's count.
+   */
   #take(key: string, limit: number, windowMs: number, record = true): boolean {
     const now = this.#now();
-    const kept = (this.#budgets.get(key) ?? []).filter((at) => now - at < windowMs);
+    this.#sweepBudgets(now);
+    const held = this.#budgets.get(key);
+    const kept = (held?.uses ?? []).filter((at) => now - at < windowMs);
     if (kept.length >= limit) {
-      this.#budgets.set(key, kept);
+      this.#budgets.set(key, { windowMs, uses: kept });
       return false;
     }
-    if (record) kept.push(now);
-    if (kept.length === 0) this.#budgets.delete(key);
-    else this.#budgets.set(key, kept);
+    if (!record) return true;
+    if (held === undefined && this.#budgets.size >= MAX_BUDGETS) return false;
+    this.#budgets.set(key, { windowMs, uses: [...kept, now] });
     return true;
+  }
+
+  /** Drops every budget whose window has passed: once a minute, or when they are full. */
+  #sweepBudgets(now: number): void {
+    if (now - this.#budgetsSweptAt < MINUTE_MS && this.#budgets.size < MAX_BUDGETS) return;
+    this.#budgetsSweptAt = now;
+    for (const [key, budget] of this.#budgets) {
+      if (budget.uses.every((at) => now - at >= budget.windowMs)) this.#budgets.delete(key);
+    }
+  }
+
+  /** How much this process holds in memory, so its bounds can be checked. */
+  held(): {
+    readonly registrations: number;
+    readonly signIns: number;
+    readonly codes: number;
+    readonly budgets: number;
+  } {
+    return {
+      registrations: this.#registrations.size,
+      signIns: this.#pending.size,
+      codes: this.#codes.size,
+      budgets: this.#budgets.size,
+    };
   }
 }
 
@@ -630,9 +709,14 @@ function pageFacts(pending: PendingSignIn, pageSecret: string): AgentSignInPageF
   };
 }
 
-/** Control characters removed, at most 80 characters, and never empty. */
+/**
+ * Control and format characters removed, at most 80 characters, and never
+ * empty. Format characters include the bidirectional overrides (U+202E and
+ * its kin), which would let a name reorder the text around it on the page.
+ */
 function cleanClientName(value: unknown): string {
-  const characters = typeof value === "string" ? [...value.replace(/\p{Cc}/gu, "").trim()] : [];
+  const characters =
+    typeof value === "string" ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()] : [];
   while (characters.join("").length > 80) characters.pop();
   const cleaned = characters.join("").trim();
   return isClientName(cleaned) ? cleaned : "Unnamed app";

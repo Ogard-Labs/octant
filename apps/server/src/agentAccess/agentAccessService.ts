@@ -70,7 +70,6 @@ const PROOF_SKEW_MS = 30_000;
 const NONCE_TTL_MS = 60_000;
 const MAX_TICKET_FAILURES = 5;
 const LAST_USE_WRITE_INTERVAL_MS = 60_000;
-const MAX_SIGN_IN_CODE_FAILURES = 5;
 /** Codes are made by the person one at a time; this only bounds memory. */
 const MAX_OPEN_SIGN_IN_CODES = 32;
 const BEARER_PATTERN = /^oak_([0-9a-f]{32})_([A-Za-z0-9_-]{43})$/;
@@ -126,7 +125,6 @@ interface SignInCode {
   readonly expiresAt: number;
   /** Who made the code: the sign-in it finishes is journaled as theirs. */
   readonly actor: EventActor;
-  failures: number;
 }
 
 /** One app's OAuth sign-in as the host store keeps it. */
@@ -149,7 +147,13 @@ interface OAuthConnectionRow {
 }
 
 export type AgentSignInCodeRedemption =
-  | { readonly kind: "redeemed"; readonly grantId: string; readonly actor: EventActor }
+  | {
+      readonly kind: "redeemed";
+      readonly grantId: string;
+      /** The grant's generation now: the sign-in is refused if it changes before the token. */
+      readonly generation: number;
+      readonly actor: EventActor;
+    }
   | { readonly kind: "wrong" };
 
 export type AgentOAuthConnectResult =
@@ -260,9 +264,10 @@ export class AgentAccessService {
 
   /**
    * Takes a sign-in code typed on a sign-in page. A right code works once,
-   * for its grant, within its five minutes. A wrong one counts against every
-   * open code, because a guess names no code: five wrong tries end them all,
-   * and the person makes a new one.
+   * for its grant, within its five minutes. A wrong one changes no code: a
+   * guess names no code, so counting it against open codes would let anyone
+   * who can open a sign-in page end the person's. The sign-in service counts
+   * wrong tries per page and per source instead.
    */
   redeemSignInCode(entered: string): AgentSignInCodeRedemption {
     const now = this.#now();
@@ -272,16 +277,46 @@ export class AgentAccessService {
     const normalized = entered.toUpperCase().replace(/[\s-]/g, "");
     const digest = normalized.length === 12 ? sha256(Buffer.from(normalized)).toString("hex") : "";
     const code = this.#signInCodes.get(digest);
-    if (code === undefined) {
-      for (const [key, open] of this.#signInCodes) {
-        open.failures += 1;
-        if (open.failures >= MAX_SIGN_IN_CODE_FAILURES) this.#signInCodes.delete(key);
-      }
-      return { kind: "wrong" };
-    }
+    if (code === undefined) return { kind: "wrong" };
     this.#signInCodes.delete(digest);
-    if (!isActive(this.read(code.grantId))) return { kind: "wrong" };
-    return { kind: "redeemed", grantId: code.grantId, actor: code.actor };
+    const grant = this.read(code.grantId);
+    if (!isActive(grant)) return { kind: "wrong" };
+    return {
+      kind: "redeemed",
+      grantId: code.grantId,
+      generation: grant.generation,
+      actor: code.actor,
+    };
+  }
+
+  /**
+   * The listener turned off or the host identity rotated: every active
+   * grant's credentials are voided in one journaled step each (generation
+   * + 1, as a grant change with its name and scope unchanged), its apps are
+   * signed out, its open sign-in codes end, and its open sessions and event
+   * streams end. Enrolled bridge keys and a direct key are not removed, as
+   * for any other grant change; they work again once the listener is back.
+   */
+  voidEveryGrant(): void {
+    for (const grant of readAgentGrants(this.#options.connection)) {
+      if (!isActive(grant)) continue;
+      const record = readAgentGrantRecord(this.#options.connection, String(grant.grantId));
+      if (record === undefined || !isActive(record.grant)) continue;
+      this.#append(
+        String(grant.grantId),
+        record.version,
+        AGENT_ACCESS_EVENT_NAMES.grantChanged,
+        systemActor(),
+        {
+          grantId: record.grant.grantId,
+          name: record.grant.name,
+          scope: record.grant.scope,
+          generation: record.grant.generation + 1,
+          changedAt: iso(this.#now()),
+        },
+      );
+      this.#credentialsVoided(String(grant.grantId), systemActor());
+    }
   }
 
   /**
@@ -298,6 +333,8 @@ export class AgentAccessService {
     readonly returnAddress: string;
     readonly origin: string;
     readonly originKind: AgentOAuthOriginKind;
+    /** The grant's generation when the person approved; a later step that voids credentials refuses it. */
+    readonly generation: number;
     readonly approval: AgentOAuthApproval;
     readonly actor: EventActor;
   }): AgentOAuthConnectResult {
@@ -306,6 +343,7 @@ export class AgentAccessService {
     if (
       record === undefined ||
       !isActive(record.grant) ||
+      record.grant.generation !== input.generation ||
       Date.parse(record.grant.expiresAt) <= now ||
       this.#options.listener() === undefined
     ) {
@@ -745,8 +783,7 @@ export class AgentAccessService {
       },
     );
     if (!command.scope.direct) this.#clearBearer(String(command.grantId));
-    this.#endSessions(String(command.grantId));
-    this.#endSignIns(String(command.grantId), actor);
+    this.#credentialsVoided(String(command.grantId), actor);
     return this.#grantResult(String(command.grantId));
   }
 
@@ -835,8 +872,7 @@ export class AgentAccessService {
       generation: record.grant.generation + 1,
       removedAt: iso(this.#now()),
     });
-    this.#endSessions(grantId);
-    this.#endSignIns(grantId, actor);
+    this.#credentialsVoided(grantId, actor);
     return this.#grantResult(grantId);
   }
 
@@ -864,8 +900,7 @@ export class AgentAccessService {
       generation: record.grant.generation + 1,
       rotatedAt: iso(this.#now()),
     });
-    this.#endSessions(grantId);
-    this.#endSignIns(grantId, actor);
+    this.#credentialsVoided(grantId, actor);
     return {
       kind: "direct-key",
       key: `oak_${bearerGrantToken(grantId)}_${secret}`,
@@ -898,7 +933,6 @@ export class AgentAccessService {
       grantId,
       expiresAt,
       actor,
-      failures: 0,
     });
     return decodeAgentAccessResult({
       kind: "sign-in-code",
@@ -945,10 +979,17 @@ export class AgentAccessService {
   }
 
   /**
-   * Ends every app's sign-in to a grant. Called at each step that voids the
-   * grant's credentials (generation + 1), so a sign-in never outlives them.
+   * What follows each step that raises a grant's generation: its open
+   * sign-in codes end, every app's sign-in to it ends, and its open sessions
+   * and event streams end, so nothing made before the step outlives it. An
+   * authorization code already handed out carries the old generation and is
+   * refused when it is exchanged.
    */
-  #endSignIns(grantId: string, actor: EventActor): void {
+  #credentialsVoided(grantId: string, actor: EventActor): void {
+    for (const [key, code] of this.#signInCodes) {
+      if (code.grantId === grantId) this.#signInCodes.delete(key);
+    }
+    this.#endSessions(grantId);
     for (const row of this.#oauthRows(grantId)) this.#endSignIn(row, "grant-ended", actor);
   }
 
@@ -1030,11 +1071,7 @@ export class AgentAccessService {
     for (const [id, ticket] of this.#tickets) {
       if (ticket.grantId === String(grant.grantId)) this.#tickets.delete(id);
     }
-    for (const [key, code] of this.#signInCodes) {
-      if (code.grantId === String(grant.grantId)) this.#signInCodes.delete(key);
-    }
-    this.#endSessions(String(grant.grantId));
-    this.#endSignIns(String(grant.grantId), actor);
+    this.#credentialsVoided(String(grant.grantId), actor);
     const revoked = this.read(String(grant.grantId));
     if (revoked !== undefined) for (const listener of this.#revokedListeners) listener(revoked);
   }

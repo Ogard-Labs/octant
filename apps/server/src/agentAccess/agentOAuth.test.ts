@@ -60,12 +60,13 @@ function harness(options: { readonly tailscale?: boolean } = {}) {
     projections: runtime.projections,
     clock: () => new Date(clock.now).toISOString(),
   });
+  const listener = { on: true };
   const access = new AgentAccessService({
     connection,
     journal,
     uuid: randomUUID,
     now: () => clock.now,
-    listener: () => ({ origin: LAN, hostId }),
+    listener: () => (listener.on ? { origin: LAN, hostId } : undefined),
     projectType: (id) => (id === codeProject ? "code" : undefined),
   });
   const oauth = new AgentOAuthService({ access, now: () => clock.now });
@@ -105,7 +106,7 @@ function harness(options: { readonly tailscale?: boolean } = {}) {
     if (result.kind !== "sign-in-code") throw new Error(`expected a code, got ${result.kind}`);
     return result.code;
   };
-  return { access, oauth, routes, mcp, clock, connection, journal, grant, signInCode };
+  return { access, oauth, routes, mcp, clock, connection, journal, listener, grant, signInCode };
 }
 
 type Harness = ReturnType<typeof harness>;
@@ -291,6 +292,41 @@ async function tools(h: Harness, origin: string, accessToken: string, sourceClas
   return response?.status;
 }
 
+/** Sends the sign-in answers a browser the host's person paired sends, at Full unless given a level. */
+function pairedBrowser(h: Harness) {
+  const grants = createAgentGrantRouteHandler({
+    service: h.access,
+    signIns: h.oauth,
+    windowAuthorityStore: new WindowAuthorityStore(),
+    stopRunningTurns: async () => undefined,
+    now: () => 0,
+  });
+  const deviceId = "61000000-0000-4000-8000-000000000002";
+  const send = (path: string, body: unknown, accessLevel?: "read-only" | "approve-and-steer") => {
+    const made = new Request(`http://127.0.0.1:13773${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    bindPrincipalRouteContext(made, {
+      principal: createRemoteDevicePrincipal({
+        admittedBy: "host-person",
+        ...(accessLevel === undefined ? {} : { accessLevel }),
+        hostId: "61000000-0000-4000-8000-000000000004" as StableHostId,
+        deviceId: deviceId as DeviceId,
+        credentialGeneration: 1,
+        origin: TAILSCALE,
+        protocolVersion: 1,
+        capabilityDigest: "c".repeat(64),
+        sessionId: "61000000-0000-4000-8000-000000000005" as RemoteSessionId,
+      }),
+      scopeId: decodeWindowId(deviceId),
+    });
+    return grants(made);
+  };
+  return { deviceId, send };
+}
+
 function journalRows(h: Harness) {
   return h.connection
     .prepare(
@@ -397,37 +433,7 @@ describe("OAuth sign-in to Agent access", () => {
   it("a paired browser at Full approves a sign-in on the page, and one at Read only can only deny it", async () => {
     const h = harness();
     const grantId = h.grant();
-    const store = new WindowAuthorityStore();
-    const grants = createAgentGrantRouteHandler({
-      service: h.access,
-      signIns: h.oauth,
-      windowAuthorityStore: store,
-      stopRunningTurns: async () => undefined,
-      now: () => 0,
-    });
-    const deviceId = "61000000-0000-4000-8000-000000000002";
-    const fromDevice = (path: string, body: unknown, accessLevel?: "read-only") => {
-      const made = new Request(`http://127.0.0.1:13773${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      bindPrincipalRouteContext(made, {
-        principal: createRemoteDevicePrincipal({
-          admittedBy: "host-person",
-          ...(accessLevel === undefined ? {} : { accessLevel }),
-          hostId: "61000000-0000-4000-8000-000000000004" as StableHostId,
-          deviceId: deviceId as DeviceId,
-          credentialGeneration: 1,
-          origin: TAILSCALE,
-          protocolVersion: 1,
-          capabilityDigest: "c".repeat(64),
-          sessionId: "61000000-0000-4000-8000-000000000005" as RemoteSessionId,
-        }),
-        scopeId: decodeWindowId(deviceId),
-      });
-      return grants(made);
-    };
+    const { deviceId, send: fromDevice } = pairedBrowser(h);
 
     const watching = await openSignIn(h, TAILSCALE);
     expect(watching.html).toContain(`/agent-access/sign-in?request=${watching.requestId}`);
@@ -475,7 +481,7 @@ describe("OAuth sign-in to Agent access", () => {
     });
   });
 
-  it("a sign-in code works once, only within 5 minutes, and ends after five wrong tries", async () => {
+  it("a sign-in code works once, only within 5 minutes, and a page ends after five wrong tries", async () => {
     const h = harness();
     const grantId = h.grant();
     const once = h.signInCode(grantId);
@@ -487,13 +493,7 @@ describe("OAuth sign-in to Agent access", () => {
     h.clock.now += 5 * 60 * 1_000;
     expect(h.access.redeemSignInCode(late).kind).toBe("wrong");
 
-    const guessed = h.signInCode(grantId);
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect(h.access.redeemSignInCode("ABCD-EFGH-JKLM").kind).toBe("wrong");
-    }
-    expect(h.access.redeemSignInCode(guessed).kind).toBe("wrong");
-
-    // Five wrong codes on one page also end that sign-in.
+    // Five wrong codes on one page end that sign-in.
     const opened = await openSignIn(h);
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const wrong = await answer(h, opened, { action: "approve", code: "ABCD-EFGH-JKLM" });
@@ -504,6 +504,231 @@ describe("OAuth sign-in to Agent access", () => {
     expect(ended.status).toBe(410);
     const after = await answer(h, opened, { action: "approve", code: h.signInCode(grantId) });
     expect(after.status).toBe(410);
+  });
+
+  it("a device at Approve and steer cannot approve a sign-in", async () => {
+    const h = harness();
+    const grantId = h.grant();
+    const opened = await openSignIn(h, TAILSCALE);
+    const refused = await pairedBrowser(h).send(
+      AGENT_GRANT_ROUTES.signInApprove,
+      { requestId: opened.requestId, grantId },
+      "approve-and-steer",
+    );
+    expect(refused?.status).toBe(403);
+    // The sign-in is still open for the person to finish another way.
+    const finished = await answer(
+      h,
+      opened,
+      { action: "approve", code: h.signInCode(grantId) },
+      TAILSCALE,
+    );
+    expect(finished.status).toBe(303);
+  });
+
+  it("wrong codes on another page do not end the person's code", async () => {
+    const h = harness();
+    const grantId = h.grant();
+    const code = h.signInCode(grantId);
+    const theirs = await openSignIn(h, LOOPBACK, { sourceKey: "person" });
+    // Two other addresses each spend a page's five wrong tries.
+    for (const sourceKey of ["peer-1", "peer-2"]) {
+      const other = await openSignIn(h, LOOPBACK, { sourceKey });
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.authorize, {
+          form: {
+            request: other.requestId,
+            page: other.pageSecret,
+            action: "approve",
+            code: "ABCD-EFGH-JKLM",
+          },
+          sourceKey,
+        });
+      }
+    }
+    const finished = await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.authorize, {
+      form: { request: theirs.requestId, page: theirs.pageSecret, action: "approve", code },
+      sourceKey: "person",
+    });
+    expect(finished.status).toBe(303);
+    expect(new URL(finished.headers.get("location") ?? "").searchParams.get("code")).not.toBeNull();
+  });
+
+  it("wrong codes from one address are budgeted across its pages", async () => {
+    const h = harness();
+    h.grant();
+    let refused = 0;
+    for (let page = 0; page < 3; page += 1) {
+      const opened = await openSignIn(h, LOOPBACK, { sourceKey: "peer" });
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const wrong = await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.authorize, {
+          form: {
+            request: opened.requestId,
+            page: opened.pageSecret,
+            action: "approve",
+            code: "ABCD-EFGH-JKLM",
+          },
+          sourceKey: "peer",
+        });
+        if (wrong.status === 429) refused += 1;
+      }
+    }
+    // Ten wrong codes in fifteen minutes, then that address is refused.
+    expect(refused).toBe(2);
+  });
+
+  it("rotating a key or narrowing a grant ends its open sign-in codes and authorization codes", async () => {
+    const h = harness();
+    const grantId = h.grant();
+    const change = (next: Partial<AgentGrantScope>) => {
+      const generation = h.access.read(grantId)?.generation ?? 0;
+      const result = h.access.execute(
+        {
+          kind: "change",
+          grantId: grantId as never,
+          expectedGeneration: generation,
+          name: "Editor",
+          scope: { ...scope(), ...next },
+        },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      expect(result.kind).toBe("grant");
+    };
+
+    const openCode = h.signInCode(grantId);
+    const issued = await approved(h, grantId);
+    change({ tools: ["read_thread"] });
+    expect(h.access.redeemSignInCode(openCode).kind).toBe("wrong");
+    expect(await (await token(h, issued)).json()).toEqual({ error: "invalid_grant" });
+
+    change({ direct: true });
+    const beforeRotation = h.signInCode(grantId);
+    const approvedBeforeRotation = await approved(h, grantId);
+    const rotated = h.access.execute(
+      { kind: "rotate-direct-key", grantId: grantId as never },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
+    expect(rotated.kind).toBe("direct-key");
+    expect(h.access.redeemSignInCode(beforeRotation).kind).toBe("wrong");
+    expect((await token(h, approvedBeforeRotation)).status).toBe(400);
+    // A sign-in begun after the step works as before.
+    expect((await token(h, await approved(h, grantId))).status).toBe(200);
+  });
+
+  it("turning the listener off, and rotating the host identity, end every grant's sign-ins and refuse their tokens after the listener comes back", async () => {
+    const h = harness();
+    const first = h.grant(30, "First");
+    const second = h.grant(30, "Second");
+    for (const voids of ["listener-off", "host-identity-rotated"] as const) {
+      const apps = [await signedIn(h, first), await signedIn(h, second)];
+      const openCode = h.signInCode(first);
+      const issued = await approved(h, second);
+      const authenticated = h.access.authenticate({
+        method: "POST",
+        pathWithQuery: "/api/agent-access/mcp",
+        body: new Uint8Array(),
+        proof: null,
+        authorization: `Bearer ${apps[0]?.token ?? ""}`,
+        sourceClass: "loopback",
+        origin: LOOPBACK,
+      });
+      if (authenticated.kind !== "authenticated") throw new Error("expected a session");
+      const generations = [first, second].map((id) => h.access.read(id)?.generation ?? 0);
+
+      // The wiring calls this when the person turns the listener off, and
+      // when a host identity recovery is applied.
+      if (voids === "listener-off") h.listener.on = false;
+      h.access.voidEveryGrant();
+      h.listener.on = true;
+
+      expect(authenticated.signal.aborted).toBe(true);
+      for (const app of apps) expect(await tools(h, LOOPBACK, app.token, "loopback")).toBe(401);
+      expect(h.access.redeemSignInCode(openCode).kind).toBe("wrong");
+      expect((await token(h, issued)).status).toBe(400);
+      expect([first, second].map((id) => h.access.read(id)?.generation)).toEqual(
+        generations.map((generation) => generation + 1),
+      );
+      expect([first, second].map((id) => h.access.read(id)?.state)).toEqual(["active", "active"]);
+    }
+    const ended = journalRows(h).filter(
+      (row) => row.event_name === "agent-access.oauth-disconnected@1",
+    );
+    expect(ended.map((row) => JSON.parse(row.payload_json).reason)).toEqual(
+      Array.from({ length: 4 }, () => "grant-ended"),
+    );
+    expect((await signedIn(h, first)).token).toMatch(/^oat_/);
+  });
+
+  it("held registrations are capped per source, and one source filling its cap does not block another", async () => {
+    const h = harness();
+    const registerFrom = (sourceKey: string) =>
+      call(h, LOOPBACK, AGENT_OAUTH_ROUTES.register, {
+        json: { client_name: "Flood", redirect_uris: [RETURN] },
+        sourceKey,
+      });
+    for (let held = 0; held < 16; held += 1) {
+      expect((await registerFrom("peer")).status).toBe(201);
+    }
+    expect((await registerFrom("peer")).status).toBe(429);
+    expect((await registerFrom("person")).status).toBe(201);
+  });
+
+  it("a client asking for a token auth method other than none, or without the code grant, is refused at registration", async () => {
+    const h = harness();
+    const refusals: ReadonlyArray<Readonly<Record<string, unknown>>> = [
+      { token_endpoint_auth_method: "client_secret_basic" },
+      { token_endpoint_auth_method: "private_key_jwt" },
+      { grant_types: ["refresh_token"] },
+      { grant_types: ["client_credentials"] },
+      { grant_types: ["authorization_code", "client_credentials"] },
+    ];
+    for (const metadata of refusals) {
+      const response = await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.register, {
+        json: { client_name: "App", redirect_uris: [RETURN], ...metadata },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_client_metadata" });
+    }
+    expect(h.oauth.held().registrations).toBe(0);
+  });
+
+  it("a token request with an unknown client id leaves no lasting state behind", async () => {
+    const h = harness();
+    for (let request = 0; request < 20; request += 1) {
+      const refused = await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.token, {
+        form: {
+          grant_type: "authorization_code",
+          code: "never-issued",
+          code_verifier: pkce().verifier,
+          client_id: `${randomUUID()}${"x".repeat(4_000)}`,
+          redirect_uri: RETURN,
+        },
+      });
+      expect(refused.status).toBe(400);
+    }
+    // Only the source's own budget is held, and it goes once its minute passes.
+    expect(h.oauth.held().budgets).toBe(1);
+    h.clock.now += 60_000;
+    await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.token, {
+      form: { grant_type: "authorization_code", code: "x", client_id: "y" },
+      sourceKey: "source-b",
+    });
+    expect(h.oauth.held().budgets).toBe(1);
+  });
+
+  it("an app name with bidirectional controls is shown without them", async () => {
+    const h = harness();
+    const registered = await call(h, LOOPBACK, AGENT_OAUTH_ROUTES.register, {
+      json: {
+        client_name: "Safe\u202Eeman\u2066 App\u200F",
+        redirect_uris: [RETURN],
+      },
+    });
+    const body = (await registered.json()) as { client_id: string; client_name: string };
+    expect(body.client_name).toBe("Safeeman App");
+    const page = await openSignIn(h, LOOPBACK, { clientId: body.client_id });
+    expect(page.html).toContain("Safeeman App");
+    expect(page.html).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/u);
   });
 
   it("a sign-in that is denied or never approved receives no code", async () => {
