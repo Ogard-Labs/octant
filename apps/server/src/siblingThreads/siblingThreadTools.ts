@@ -235,6 +235,11 @@ export interface SiblingThreadSource {
   readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
   /** A Work or Code thread's level now, where the source can read it. */
   readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
+  readonly requestMove?: (input: {
+    readonly thread: { readonly mode: "work" | "code"; readonly threadId: string };
+    readonly memberId?: string;
+    readonly reason: string;
+  }) => boolean;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -1043,6 +1048,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "worktree-status reports this thread's worktree state: attached, path, branch, project root, and startFromOrigin default. Plan-safe.",
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
+  move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
@@ -1105,6 +1111,7 @@ export function threadsToolDefinition(
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
+    ...(offers.has("move") ? ["suggest moving this thread to another computer"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
   const last = purposes.at(-1) ?? "";
@@ -1140,8 +1147,7 @@ export function threadsToolDefinition(
               member: {
                 type: "string",
                 format: "uuid",
-                description:
-                  "For list and launch: another hub computer's member id from list's members.",
+                description: "Computer id from list for list, launch or move.",
               },
               reference: {
                 type: "string",
@@ -1309,6 +1315,9 @@ export function threadsToolDefinition(
                   description: "For start: the worker's guardrail level; omit to use yours.",
                 },
               }
+          : {}),
+        ...(offers.has("move") && !lifecycleExtended
+          ? { reason: { type: "string", maxLength: 512 } }
           : {}),
         ...(offers.has("move-to-worktree")
           ? {
@@ -1556,6 +1565,10 @@ export function createThreadsTools(input: {
     input.mode === "code" || input.mode === "work"
       ? input.coordinator?.levelOf(String(callerThreadId))
       : undefined;
+  const moveRequest = () =>
+    restricted || input.helper || input.source.memberStart?.(String(callerThreadId))
+      ? undefined
+      : input.source.requestMove;
   const offeredNow = () => {
     const level = coordinatorLevel();
     return threadsToolOperations({
@@ -1568,6 +1581,7 @@ export function createThreadsTools(input: {
       plannerThread: isPlanner(),
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+      moveRequestOffered: moveRequest() !== undefined,
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
       ...(workReads === undefined ? {} : { searchOffered: true }),
@@ -2321,6 +2335,38 @@ export function createThreadsTools(input: {
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),
         });
+      }
+      if (operation === "move") {
+        const request = moveRequest();
+        if (!request || input.mode === "chat") return policy("This thread cannot propose a move.");
+        const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
+        if (profile !== undefined) return policy(profile);
+        const { member, reason } = fields;
+        if (
+          Object.keys(fields).some((key) => !["operation", "member", "reason"].includes(key)) ||
+          typeof reason !== "string" ||
+          !reason.trim() ||
+          reason.length > 512 ||
+          (member !== undefined && !Schema.is(HubMemberIdSchema)(member))
+        )
+          return policy("Give a reason and optionally a linked computer id.");
+        const proposed = request({
+          thread: { mode: input.mode, threadId: String(callerThreadId) },
+          reason: reason.trim(),
+          ...(typeof member === "string" ? { memberId: member } : {}),
+        });
+        return proposed
+          ? {
+              result: {
+                status: "proposed",
+                message:
+                  "Finish this turn normally. The person can review the move. Only they can confirm it or start another turn.",
+              },
+              isError: false,
+            }
+          : policy(
+              "Cannot propose that move. Check the thread and the selected computer’s move permission.",
+            );
       }
       if (operation === "move-to-worktree") {
         const move = input.worktreeMove;

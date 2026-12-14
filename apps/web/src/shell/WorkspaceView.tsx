@@ -398,6 +398,7 @@ export interface WorkspaceViewProps {
   readonly sandboxRestrictionsClient?: SandboxRestrictionsClient;
   readonly contextClient?: ContextClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  readonly onReviewMove?: () => void;
   /** Opens the Agents tool; with a run id, on that subagent's page. */
   readonly onOpenSubagent?: (runId?: string) => void;
   /** Opens a subagent result's captured comparison in Review, from its own tab. */
@@ -1218,7 +1219,11 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                   <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
                     <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
                       <PaneSubagents props={props} surface={surface}>
-                        <PaneThreadCards props={props} surface={surface}>
+                        <PaneThreadCards
+                          props={props}
+                          surface={surface}
+                          active={paneId === activePaneId}
+                        >
                           <ComposerNoticeProvider
                             value={paneId === activePaneId && inlineNotice ? contextNotice : null}
                           >
@@ -1530,13 +1535,14 @@ function onOwnHost(surface: WorkspaceTab): boolean {
  * of them shows, so a thread still loading asks for nothing.
  */
 function PaneThreadCards(props: {
+  readonly active: boolean;
   readonly surface: WorkspaceTab;
   readonly props: WorkspaceViewProps;
   readonly children: ReactNode;
 }) {
   const { surface } = props;
   const cards = (
-    <ThreadAsksContext value={threadAsksFor(surface, props.props)}>
+    <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
       <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
         {props.children}
       </ComposerSubagentsContext>
@@ -1577,7 +1583,11 @@ function PaneThreadCards(props: {
  * thread's children's requests. Each waits on the person, so none is drawn
  * inside the composer.
  */
-function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
+function threadAsksFor(
+  surface: WorkspaceTab,
+  props: WorkspaceViewProps,
+  active: boolean,
+): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
   const threadId = String(surface.threadId);
@@ -1593,11 +1603,11 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
         threadId={threadId}
       />
     );
-  // A Work or Code thread's move cards: its agent's request to move it, and a
-  // thread that moved in limited. Chat has neither.
+  // Environment opens for the active pane only.
   const moveCards =
     !ownHost || surface.kind === "chat-thread" ? null : (
       <ThreadMoveRequestCards
+        onReviewMove={active ? props.onReviewMove : undefined}
         serverUrl={props.projectServerUrl ?? globalThis.location.origin}
         thread={{ mode: surface.kind === "work-thread" ? "work" : "code", threadId }}
         {...(props.projectWindowCapability === undefined

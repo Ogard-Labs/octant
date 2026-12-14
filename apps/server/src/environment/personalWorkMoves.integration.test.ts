@@ -279,14 +279,36 @@ async function moveWork(loseReceipt: boolean, choose = false) {
           }
           return reply;
         };
-        const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
+        let version = 1;
+        const sender = () =>
           new PersonalThreadMoves({
             ...source.options,
             targets: () => [{ name: "Desktop", memberId: target.id }],
-            permissionVersion: () => 1,
+            permissionVersion: () => version,
             permitted: (id, dir) => id === target.id && dir === "send",
             send,
-          }).command(command, actor, () => true, source.windowId);
+          });
+        const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
+          sender().command(command, actor, () => true, source.windowId);
+        const proposals = sender();
+        const thread = { mode: "work", threadId } as const;
+        const request = { thread, memberId: target.id, reason: "Work there." };
+        expect(proposals.propose({ ...request, memberId: source.id })).toBe(false);
+        expect(proposals.propose(request)).toBe(true);
+        const first = proposals.suggestion(thread);
+        if (!first) throw Error("Expected a proposal.");
+        expect(first).toMatchObject({ name: "Desktop", reason: request.reason });
+        expect(proposals.propose(request)).toBe(true);
+        expect(proposals.dismiss(thread, first.requestId)).toBe(false);
+        version++;
+        expect(proposals.suggestion(thread)).toBeUndefined();
+        expect(proposals.propose(request)).toBe(true);
+        const fresh = proposals.suggestion(thread);
+        if (!fresh) throw Error("Expected the new proposal.");
+        expect(proposals.dismiss(thread, fresh.requestId)).toBe(true);
+        expect(proposals.suggestion(thread)).toBeUndefined();
+        expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+        expect(moveId).toBeUndefined();
         const preview = { kind: "preview", threadId, destination: target.id } as const;
         expect(await run(preview)).toMatchObject({ status: "refused" });
         source.turns[0] = turn;

@@ -147,6 +147,23 @@ show and which tools a thread starts with, never in what a thread may do:
   rather than in the composer. Every such default is presentation: a person
   reaches the same capability in Work with the same or fewer steps.
 
+## Suggesting a move
+
+A Work or Code turn with thread read permission may use `octant_threads`
+`move` to suggest moving its own thread. This includes Plan because the
+proposal changes no thread, makes no network request and starts no turn.
+Helpers, restricted devices and workers acting for another computer
+cannot propose for their parent or host. A reason is required. An optional
+computer ID must have an active outgoing move grant. A new suggestion
+replaces the old one. A changed grant withdraws a named suggestion.
+
+The local window shows the reason above the composer. **Keep here** dismisses
+only that suggestion. **Review move** opens Environment for the active
+thread. The person chooses the destination and reviews the current content
+once the thread is idle. The agent supplies no continuation message,
+approval or transfer command. Restart drops suggestions. The normal
+durable move protocol starts only when the person confirms the review.
+
 ## Moving a personal Chat
 
 An active, idle Chat without a Project may move to another approved computer.

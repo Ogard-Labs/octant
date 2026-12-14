@@ -915,6 +915,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     appleToolchainClient={appleToolchainClient}
                     agentRunClient={agentRunClient}
                     nativeHarnessClient={nativeHarnessClient}
+                    onReviewMove={() => actions.addDockTab("environment")}
                     onOpenSubagent={openSubagent}
                     onReviewSubagentChanges={reviewSubagentChanges}
                     {...(workerRequestSource === undefined ? {} : { workerRequestSource })}

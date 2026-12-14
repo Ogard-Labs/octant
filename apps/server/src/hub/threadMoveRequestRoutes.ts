@@ -37,6 +37,7 @@ const MAX_BODY_BYTES = 4_096;
 export interface ThreadMoveRequestRouteOptions {
   readonly received?: (windowId: WindowId) => ReceivedMoves;
   readonly transfer?: Pick<PersonalThreadMoves, "command">;
+  readonly proposals?: Pick<PersonalThreadMoves, "suggestion" | "dismiss">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** The agent's request that the person link a computer. */
   readonly links?: Pick<ComputerLinkRequests, "shown" | "answer">;
@@ -74,6 +75,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       return respond({ error: "Computer link card request is unauthorized." }, 401, origin);
     }
     let windowId: WindowId;
+    let localCurrent: (() => boolean) | undefined;
     // The journal names who answered a card: a paired device by its id, so its
     // answer is never recorded as the person here.
     let actor: EventActor;
@@ -135,6 +137,13 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
           origin,
         );
       }
+      if (context.principal.kind === "local-window" && boundPrincipalIsThePerson(request))
+        localCurrent = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
       windowId = context.scopeId;
       actor = eventActorForPrincipal(context.principal);
     } catch (error) {
@@ -159,9 +168,11 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         return respond({ status: "read" } satisfies ThreadMoveRequestsRead, 200, origin);
       }
       const link = options.links?.shown(thread);
+      const move = localCurrent?.() ? options.proposals?.suggestion(thread) : undefined;
       const answer: ThreadMoveRequestsRead = {
         status: "read",
         ...(link === undefined ? {} : { link }),
+        ...(move ? { move } : {}),
       };
       return respond(answer, 200, origin);
     }
@@ -179,6 +190,12 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     const refused = (reason: Extract<ThreadMoveRequestOutcome, { status: "refused" }>["reason"]) =>
       respond({ status: "refused", reason } satisfies ThreadMoveRequestOutcome, 200, origin);
     if (!options.authorizeThread({ thread: command.thread, windowId })) return refused("refused");
+    if (command.kind === "dismiss-move") {
+      if (!localCurrent?.()) return refused("refused");
+      return options.proposals?.dismiss(command.thread, command.requestId)
+        ? respond({ status: "answered" } satisfies ThreadMoveRequestOutcome, 200, origin)
+        : refused("no-such-request");
+    }
     const answered = options.links?.answer({
       thread: command.thread,
       requestId: String(command.requestId),

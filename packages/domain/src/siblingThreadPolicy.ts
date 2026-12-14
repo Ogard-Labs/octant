@@ -577,6 +577,7 @@ export function threadsToolOperations(input: {
    * its Project. The person is asked every time, at every level.
    */
   readonly worktreeMoveOffered?: boolean;
+  readonly moveRequestOffered?: boolean;
   /**
    * Whether the host exposes extended thread lifecycle, queue, search,
    * pending-request, transfer, attachment, and worktree inspection operations.
@@ -608,6 +609,7 @@ export function threadsToolOperations(input: {
   if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
     operations.push("worktree-status", "worktree-list");
   }
+  if (input.profileAllowsRead && input.moveRequestOffered) operations.push("move");
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");

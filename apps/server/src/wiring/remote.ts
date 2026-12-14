@@ -2154,6 +2154,9 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    requestMove: (input) =>
+      peerThreadActionsJournal.startedBy(input.thread.threadId) === undefined &&
+      personalMoves.propose(input),
     linkedWorkers: new LinkedWorkers(remoteThreadsClient, peerThreadActionsJournal),
     recordSent: peerThreadActionsJournal.recordSent,
     startedBy: peerThreadActionsJournal.startedBy,
@@ -2384,6 +2387,7 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     transfer: personalMoves,
+    proposals: personalMoves,
     received: (windowId) =>
       receivedMoves({
         persistence,

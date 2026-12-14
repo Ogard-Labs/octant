@@ -51,6 +51,43 @@ it("lists received threads only for the authenticated local window without accep
   expect(received).toHaveBeenCalledExactlyOnceWith(windowId);
 });
 
+it("only the active local window may dismiss its own suggestion and never confirms a move", async () => {
+  const store = new WindowAuthorityStore();
+  const capability = "A".repeat(43);
+  const windowId = decodeWindowId(randomUUID());
+  store.register({ windowId, capability, now: 1 });
+  const thread = { mode: "code", threadId: randomUUID() };
+  const move = { requestId: randomUUID(), reason: "The tests need Linux." };
+  const dismiss = vi.fn(() => true);
+  const suggestion = vi.fn(() => move);
+  const route = createThreadMoveRequestRouteHandler({
+    windowAuthorityStore: store,
+    now: () => 2,
+    proposals: { suggestion, dismiss },
+    authorizeThread: (input) =>
+      input.windowId === windowId && input.thread.threadId === thread.threadId,
+  });
+  const url = "http://127.0.0.1/api/thread-move-requests";
+  const headers = { "x-octant-window-capability": capability };
+  const read = await route(new Request(url + "?" + new URLSearchParams(thread), { headers }));
+  expect(await read?.json()).toEqual({ status: "read", move });
+  const answer = (extra: object) =>
+    route(
+      new Request(url + "/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ kind: "dismiss-move", thread, requestId: move.requestId, ...extra }),
+      }),
+    );
+  expect((await answer({ confirm: true }))?.status).toBe(400);
+  expect(
+    await (await answer({ thread: { ...thread, threadId: randomUUID() } }))?.json(),
+  ).toMatchObject({ status: "refused" });
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(await (await answer({}))?.json()).toEqual({ status: "answered" });
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith(thread, move.requestId);
+});
+
 it("keeps transfer commands on an authenticated window and rejects unreviewed extra fields", async () => {
   const store = new WindowAuthorityStore();
   const capability = "A".repeat(43);

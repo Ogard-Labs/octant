@@ -16,6 +16,8 @@ import {
   decodeMovedConversation,
   PERSONAL_MOVE_CONTENT_BYTES,
   PERSONAL_MOVE_INLINE_BYTES,
+  type MovedThreadReference,
+  type MoveSuggestion,
   type MovedConversation,
   type MovedAttachment,
   type MoveCheckout,
@@ -473,6 +475,68 @@ export class PersonalThreadMoves {
     return { conversation, revision: thread.version };
   }
 
+  // A suggestion carries no review, credentials or execution authority. It
+  // can safely disappear on restart, unlike an accepted transfer.
+  readonly #proposals = new Map<
+    string,
+    {
+      readonly mode: "work" | "code";
+      readonly card: MoveSuggestion;
+      readonly target?: { readonly id: string; readonly version: number };
+    }
+  >();
+
+  propose({
+    thread,
+    reason,
+    memberId,
+  }: {
+    readonly thread: MovedThreadReference;
+    readonly reason: string;
+    readonly memberId?: string;
+  }) {
+    const { mode, threadId } = thread;
+    if (mode === "chat" || !this.#options[mode]?.owns(threadId)) return false;
+    const head = this.#out(threadId);
+    if (head && head.record.phase !== "cancelled") return false;
+    if (memberId && !this.#canSend(memberId)) return false;
+    const target = memberId
+      ? { id: memberId, version: this.#options.permissionVersion(memberId) }
+      : undefined;
+    this.#proposals.set(threadId, {
+      mode,
+      card: {
+        requestId: randomUUID(),
+        reason,
+        ...(target
+          ? { name: this.#name(target.id).slice(0, 256).trim() || "another computer" }
+          : {}),
+      },
+      ...(target ? { target } : {}),
+    });
+    return true;
+  }
+
+  suggestion(thread: MovedThreadReference) {
+    const pending = this.#proposals.get(thread.threadId);
+    if (!pending || pending.mode !== thread.mode) return;
+    const { target } = pending;
+    if (
+      target &&
+      (!this.#canSend(target.id) || target.version !== this.#options.permissionVersion(target.id))
+    ) {
+      this.#proposals.delete(thread.threadId);
+      return;
+    }
+    return pending.card;
+  }
+
+  dismiss(thread: MovedThreadReference, requestId: string) {
+    return (
+      this.suggestion(thread)?.requestId === requestId && this.#proposals.delete(thread.threadId)
+    );
+  }
+
   #out(threadId: string) {
     return moveHead(this.#options.persistence.journal, OUTGOING_MOVE, threadId);
   }
@@ -823,6 +887,7 @@ export class PersonalThreadMoves {
             actor,
           ),
         );
+        this.#proposals.delete(threadId);
         head = this.#out(threadId);
       }
       if (!head || head.record.phase === "cancelled") return this.#status(head);

@@ -95,14 +95,17 @@ export const PendingComputerLinkRequest = Schema.Struct({
 });
 export type PendingComputerLinkRequest = typeof PendingComputerLinkRequest.Type;
 
-/**
- * What a window or a paired device reads for one thread's computer-link card:
- * the agent's request that the person link a computer, while it waits.
- */
+export const MoveSuggestion = Schema.Struct({
+  requestId: GuidString,
+  reason: bounded(512),
+  name: Schema.optional(bounded(256)),
+});
+export type MoveSuggestion = typeof MoveSuggestion.Type;
 export const ThreadMoveRequestsRead = Schema.Struct({
   status: Schema.Literal("read"),
   /** The agent's request that the person link a computer, while it waits. */
   link: Schema.optional(PendingComputerLinkRequest),
+  move: Schema.optional(MoveSuggestion),
 });
 export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
 
@@ -110,13 +113,20 @@ export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
  * The person's answer to a link card: the computer they linked (one listed
  * since the agent asked), that they declined, or that linking failed.
  */
-export const ThreadMoveRequestCommand = Schema.Struct({
-  kind: Schema.Literal("link-answer"),
-  thread: MovedThreadReference,
-  requestId: ComputerLinkRequestId,
-  answer: Schema.Literals(["linked", "declined", "failed"]),
-  memberId: Schema.optional(HubMemberId),
-});
+export const ThreadMoveRequestCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("dismiss-move"),
+    thread: MovedThreadReference,
+    requestId: GuidString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("link-answer"),
+    thread: MovedThreadReference,
+    requestId: ComputerLinkRequestId,
+    answer: Schema.Literals(["linked", "declined", "failed"]),
+    memberId: Schema.optional(HubMemberId),
+  }),
+]);
 export type ThreadMoveRequestCommand = typeof ThreadMoveRequestCommand.Type;
 
 export const ThreadMoveRequestOutcome = Schema.Union([
