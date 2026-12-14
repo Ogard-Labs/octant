@@ -11255,7 +11255,7 @@ function LaunchedShell(
           const started = await workTurnClient.startFirstTurn({
             kind: "start-work-thread-turn",
             ...(computerUseSelection === undefined || onServer ? {} : { computerUseSelection }),
-            ...(extensionSelections === undefined || extensionSelections.length === 0 || onServer
+            ...(extensionSelections === undefined || extensionSelections.length === 0
               ? {}
               : { extensionSelections }),
             requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),

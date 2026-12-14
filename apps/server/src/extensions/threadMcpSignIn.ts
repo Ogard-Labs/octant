@@ -37,6 +37,11 @@ export interface ThreadMcpSignInThread {
   readonly modelId: ExtensionSelectionSubject["modelId"];
   readonly providerFamily: ExtensionProviderFamily;
   readonly pinnedExtensionIds: ReadonlyArray<string>;
+  /**
+   * The thread works in a Project on a server, whose turns carry only
+   * connectors reached over an address.
+   */
+  readonly onServer?: true;
 }
 
 /** Reads what a thread's next turn would run as, from the host's records. */
@@ -83,13 +88,11 @@ export function createThreadMcpSignInThreads(records: {
         : records.readCodeThread(decodeCodeThreadId(threadId));
     // Where a Work or Code turn leaves extension tools out. A provider not
     // observed yet is not known to lack them, so it does not hide a sign-in.
-    if (
-      thread === undefined ||
-      records.onServer(String(thread.projectId)) ||
-      records.carriesAppManagedTools(thread) === false
-    )
-      return undefined;
-    return runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
+    if (thread === undefined || records.carriesAppManagedTools(thread) === false) return undefined;
+    const runs = runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
+    return runs === undefined || !records.onServer(String(thread.projectId))
+      ? runs
+      : { ...runs, onServer: true };
   };
 }
 
@@ -178,6 +181,9 @@ export function createThreadMcpSignInReader(options: {
       servers: servers.flatMap((server) => {
         const key = `${server.extensionId}/${server.componentId}`;
         if (server.state !== "needs-sign-in" || !used.has(key)) return [];
+        // A server thread's turn skips or refuses a server that runs a program
+        // here, so it never waits on that server's sign-in.
+        if (thread.onServer === true && server.transport !== "streamable-http") return [];
         // The composer resolves these names again once this server no longer
         // waits on a sign-in, and leaves the names of other servers alone.
         const references = namedBy.get(key);

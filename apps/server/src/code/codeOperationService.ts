@@ -331,8 +331,6 @@ const SERVER_OPERATION_UNAVAILABLE =
   "This is not available for a Project on a server yet. Ask the thread to do it there, or use a terminal on the server.";
 const PROVIDER_TERMINAL_PERSON_ONLY =
   "Only the person can open or type into a provider terminal, from their own window or a device they paired.";
-const SERVER_CONNECTORS_UNAVAILABLE =
-  "Connectors and plugins run on this computer, so a thread in a Project on a server does not offer them. Send the message without them.";
 
 export interface CodeOperationAuthorityPort {
   readonly currentProjectAccess?: (
@@ -2395,19 +2393,9 @@ export class CodeOperationService {
       ) {
         return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
       }
-      if (
-        command.kind === "start-provider-turn" &&
-        command.extensionSelections?.some(
-          (selection) => !isBrowserUseSelection(selection) && !isComputerUseSelection(selection),
-        ) === true
-      ) {
-        return this.#failed(
-          command.operationId,
-          "unavailable",
-          SERVER_CONNECTORS_UNAVAILABLE,
-          "refused",
-        );
-      }
+      // A turn's connectors are checked where they are resolved: a connector
+      // reached over an address is offered here, and anything that runs a
+      // program on this computer is refused there.
     }
     if (command.kind === "start-provider-turn" && command.delivery !== undefined) {
       const delivery =
@@ -8068,12 +8056,11 @@ export class CodeOperationService {
       command.extensionSelections?.filter(
         (selection) => !isBrowserUseSelection(selection) && !isComputerUseSelection(selection),
       ) ?? [];
-    // A server thread's turn has only the harness's tools on the server, so
-    // no pinned extension is started for it.
+    // A server thread's turn is offered only connectors reached over an
+    // address; the resolver refuses or skips the rest. Their calls still run
+    // from this computer, and only the answers go to the runtime there.
     const serverThread = this.#options.holdsServerThread?.(thread) === true;
-    const pinnedExtensionIds = serverThread
-      ? []
-      : (this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? []);
+    const pinnedExtensionIds = this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? [];
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
     if (selections.length > 0 || pinnedExtensionIds.length > 0) {
@@ -8083,6 +8070,7 @@ export class CodeOperationService {
           thread,
           selections,
           pinnedExtensionIds,
+          ...(serverThread ? { onServer: true as const } : {}),
           windowId,
         })
         .catch(() => undefined);

@@ -283,7 +283,7 @@ import { createConnectorPackageInstaller } from "../extensions/connectorPackageI
 import { UserAddedMcpServerStore } from "../extensions/userAddedMcpServers";
 import { AgentToolingDiscovery } from "../extensions/agentToolingDiscovery";
 import { McpServerSignIn } from "../extensions/mcpServerSignIn";
-import { listMcpServerConnections } from "../extensions/mcpServerConnections";
+import { listMcpServerConnections, transportOf } from "../extensions/mcpServerConnections";
 import {
   createThreadMcpSignInReader,
   createThreadMcpSignInThreads,
@@ -1647,6 +1647,13 @@ export function wireProviders(deps: ProvidersDependencies) {
       }),
       toolExecution:
         options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
+      // Read from the same verified package the session manager launches.
+      mcpServerTransport: async ({ componentId, displayName, ...target }) =>
+        transportOf(
+          await extensionPackageStore.readVerifiedConfiguration(target, componentId),
+          displayName,
+          componentId,
+        ),
       carriesAppManagedTools: (thread) => {
         const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
         return (

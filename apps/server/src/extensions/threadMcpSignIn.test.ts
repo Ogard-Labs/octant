@@ -72,6 +72,7 @@ function fixture(
     readonly thread?: Partial<ThreadMcpSignInThread> | null;
     readonly threadAllowed?: boolean;
     readonly states?: Record<string, "needs-sign-in" | "connected" | "ready">;
+    readonly transports?: Record<string, "stdio" | "streamable-http">;
   } = {},
 ) {
   const mode = options.mode ?? "code";
@@ -100,7 +101,7 @@ function fixture(
       componentId: "mcp",
       packageName: slug,
       serverName: slug,
-      transport: "streamable-http",
+      transport: options.transports?.[String(slug)] ?? "streamable-http",
       state: options.states?.[String(slug)] ?? "needs-sign-in",
     })),
   }));
@@ -242,6 +243,15 @@ describe("servers a thread's next turn needs signed in", () => {
     ]);
   });
 
+  it("names only a connector reached over an address for a thread in a server Project", async () => {
+    const test = fixture({
+      pins: [linear, docs],
+      thread: { onServer: true },
+      transports: { docs: "stdio" },
+    });
+    await expect(test.read()).resolves.toEqual(["linear"]);
+  });
+
   it("names a server once when the draft selects it and the Project pins it", async () => {
     const test = fixture({ pins: [linear] });
     await expect(test.read([test.selection(linear, "linear")])).resolves.toEqual(["linear"]);
@@ -285,8 +295,13 @@ describe("what a thread's next turn runs as", () => {
     expect(read("chat", threadId)).toMatchObject({ projectId, pinnedExtensionIds: [] });
   });
 
+  it("marks a Work or Code thread in a server Project, which carries hosted connectors only", () => {
+    const read = records({ onServer: true });
+    expect(read("work", threadId)).toMatchObject({ onServer: true, pinnedExtensionIds: [linear] });
+    expect(read("code", threadId)).toMatchObject({ onServer: true, pinnedExtensionIds: [linear] });
+  });
+
   it.each([
-    ["the Project is on a server", { onServer: true }],
     ["the model is known not to carry Octant's tools", { carriesTools: false }],
     ["the provider is gone", { driverKind: undefined }],
   ])("has no extension tools when %s", (_why, options) => {

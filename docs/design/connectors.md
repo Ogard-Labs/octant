@@ -823,8 +823,24 @@ catalog with every component effective rides along: a pin to anything else
 is skipped rather than failing the turn, so a disabled or removed plugin
 never blocks work. A pin grants nothing: every tool call still
 asks, or uses a remembered approval in that Project, and the resolver's
-catalog, mode and provider checks apply as for an explicit selection. Chat
-has no Project and no pins. Only a local window or a device the host's own
+catalog, mode and provider checks apply as for an explicit selection. In a
+Project on a server only a pinned connector reached over an address rides
+along; any other pinned part is skipped (next paragraph). Chat
+has no Project and no pins.
+
+**Connectors on a server.** A Work or Code thread in a Project on a server
+may use connectors reached over an address (hosted MCP servers), named with
+`@` or pinned (maintainer decision, 2026-12-14). The host tells them apart by
+the installed server entry: an address (`url`) counts, a command does not, and
+an entry it cannot read counts as a command. The call runs from this computer
+through the same supervised session, with this computer's sign-in, the same
+approvals and the same Agent access choice; nothing runs on the server and no
+secret reaches it. The tool's answer goes to the runtime on the server, which
+may keep it in its own session history there. A named skill, command
+connector, or other plugin part refuses the turn, saying that those run a
+program on this computer; the composer's `@` list mirrors the rule. The
+rationale and the hard line the refusal holds are in
+[Server Projects](server-projects.md#threads). Only a local window or a device the host's own
 person paired sets a pin; any other paired device
 may read the list. Uninstalling a package forgets its pins everywhere.
 
@@ -1351,9 +1367,10 @@ says, for each one it names, which of the draft's refused names are that
 server's, so the composer selects only those again once it is signed in. It does
 not ask the sessions, because a turn drops a
 server whose connection failed, the composer refuses it, and a missing sign-in is
-what makes it fail. A thread whose turns carry no extension tools (a Project on
-a server, Strict on Windows, or in Work and Code a model known not to carry
-Octant's tools) names none. The answer is told only to a principal the sign-in routes admit, a local
+what makes it fail. A thread whose turns carry no extension tools (Strict on
+Windows, or in Work and Code a model known not to carry Octant's tools) names
+none, and a thread in a Project on a server names only servers reached over an
+address. The answer is told only to a principal the sign-in routes admit, a local
 window or a device the host's own person paired; every other device session is
 refused, so it is never shown a sign-in it cannot do. The read writes nothing,
 and no address, code or token passes through it: the sign-in and its one-time

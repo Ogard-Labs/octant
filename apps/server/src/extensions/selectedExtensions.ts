@@ -42,6 +42,17 @@ export type CodeToolHostFactory = (input: {
   readonly current: () => boolean;
 }) => CodeToolHostPort | undefined;
 
+/**
+ * Why a thread in a Project on a server refuses a skill, a command connector,
+ * or another plugin part: each runs on this computer, and its program or files
+ * are not on the server. A connector reached over an address is offered there.
+ */
+export const SERVER_CONNECTORS_UNAVAILABLE =
+  "A thread in a Project on a server can use connectors reached over an address. Skills, plugins and connectors that run a program on this computer are not offered there. Send the message without them.";
+
+/** How an MCP server's installed entry is reached, as its `mcp.json` names it. */
+export type McpServerTransport = "stdio" | "streamable-http" | "unknown";
+
 export type SelectedExtensionResolver = (input: {
   readonly mode: "work" | "code";
   readonly thread: WorkThread | CodeThread;
@@ -52,6 +63,12 @@ export type SelectedExtensionResolver = (input: {
    * catalog, or not fully effective there, is skipped rather than refused.
    */
   readonly pinnedExtensionIds?: ReadonlyArray<string>;
+  /**
+   * The thread works in a Project on a server. Only MCP servers reached over
+   * an address are offered: a named selection of anything else is refused,
+   * and a pin of anything else is skipped.
+   */
+  readonly onServer?: true;
   /** The window a person answers this turn's tool approvals in. */
   readonly windowId: WindowId;
 }) => Promise<
@@ -95,8 +112,62 @@ export function createSelectedExtensionResolver(options: {
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
+  /**
+   * How an installed MCP server is reached, read from its verified package.
+   * Absent, no server counts as reached over an address, so a server thread
+   * is offered none.
+   */
+  readonly mcpServerTransport?: (server: {
+    readonly extensionId: string;
+    readonly packageId: string;
+    readonly version: string;
+    readonly digest: string;
+    readonly componentId: string;
+    readonly displayName: string;
+  }) => Promise<McpServerTransport>;
 }): SelectedExtensionResolver {
-  return async ({ mode, thread, selections, pinnedExtensionIds, windowId }) => {
+  // A server thread's turn reaches only MCP servers the host calls over an
+  // address: the call runs from this computer with its sign-in and approvals,
+  // and only the tool's answer goes to the runtime on the server. A command
+  // server, a skill, or a Code tool would act on this computer's programs or
+  // files on behalf of work that happens on the server.
+  const reachedOverAddress = async (
+    snapshot: ExtensionSnapshot,
+    selection: ExtensionSelection,
+  ): Promise<boolean> => {
+    if (selection.kind !== "plugin") return false;
+    const pkg = snapshot.packages.find(
+      (candidate) => String(candidate.packageId) === String(selection.packageId),
+    );
+    const component = pkg?.components.find(
+      (candidate) => String(candidate.component.id) === String(selection.componentId),
+    )?.component;
+    if (pkg === undefined || component === undefined) return false;
+    // A tool, prompt or resource of a server is reached as its server is.
+    const server =
+      component.kind === "mcp-server"
+        ? component
+        : component.parentComponentId === undefined
+          ? undefined
+          : pkg.components.find(
+              (candidate) =>
+                String(candidate.component.id) === String(component.parentComponentId) &&
+                candidate.component.kind === "mcp-server",
+            )?.component;
+    if (server === undefined || options.mcpServerTransport === undefined) return false;
+    const transport = await options
+      .mcpServerTransport({
+        extensionId: String(pkg.extensionId),
+        packageId: String(pkg.packageId),
+        version: pkg.version,
+        digest: pkg.digest,
+        componentId: String(server.id),
+        displayName: server.displayName,
+      })
+      .catch((): McpServerTransport => "unknown");
+    return transport === "streamable-http";
+  };
+  return async ({ mode, thread, selections, pinnedExtensionIds, onServer, windowId }) => {
     const unavailable = (message: string) => ({ kind: "unavailable" as const, message });
     const codeSets: CodeToolSet[] = [];
     let delivered = false;
@@ -105,6 +176,14 @@ export function createSelectedExtensionResolver(options: {
       if (providerFamily === undefined)
         return unavailable("Selected extension provider is unavailable.");
       const snapshot = await options.snapshot();
+      // Refused before any session is reconciled, so a server thread's turn
+      // never starts a program here for a selection it cannot use.
+      if (onServer === true) {
+        for (const selection of selections) {
+          if (!(await reachedOverAddress(snapshot, selection)))
+            return unavailable(SERVER_CONNECTORS_UNAVAILABLE);
+        }
+      }
       let effectiveSnapshot = options.resolveEffectiveState(snapshot, {
         scope: {
           hostId: LOCAL_HOST_ID,
@@ -147,7 +226,12 @@ export function createSelectedExtensionResolver(options: {
         catalogs.addressing,
         String(thread.projectId),
       );
-      scopedSelections = [...scopedSelections, ...pinned];
+      const placedPins: ExtensionSelection[] = [];
+      for (const selection of pinned) {
+        if (onServer !== true || (await reachedOverAddress(snapshot, selection)))
+          placedPins.push(selection);
+      }
+      scopedSelections = [...scopedSelections, ...placedPins];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
       const codeBindings = new Map<string, CodeToolSet>();
       for (const selection of scopedSelections) {
