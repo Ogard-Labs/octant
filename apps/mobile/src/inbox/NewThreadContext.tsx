@@ -919,7 +919,8 @@ export function NewThreadProvider(props: {
   // Every way to the page says where its draft came from, so a source never
   // outlives the page that showed its label.
   const openNewThread = useCallback(() => {
-    setComposerMode("chat");
+    // Words still on the page keep the mode they were written in.
+    if (promptNow.current.trim().length === 0) setComposerMode("chat");
     setStartAsCoordinator(false);
     setTodoSource(undefined);
     setPullRequestSource(undefined);

@@ -456,3 +456,50 @@ it("brings back an unsent New thread message for the same computer after a resta
   expect(createCode).not.toHaveBeenCalled();
   await later.quit();
 }, 60_000);
+
+it("keeps the mode its words were written in when New is pressed again", async () => {
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const element = (testId: string) =>
+    container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const pressNew = () => act(async () => element("new")?.click());
+  const chosen = (mode: "chat" | "work") =>
+    element(`mobile-home-composer-mode-${mode}`)?.firstElementChild?.getAttribute("style");
+  const type = (words: string) =>
+    act(async () => {
+      const input = element("mobile-composer-input") as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        input,
+        words,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  try {
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(MobileThreadsProvider, {
+            children: createElement(Opens, {
+              onOpenThread: () => undefined,
+              children: createElement(NewButton),
+            }),
+          }),
+        }),
+      ),
+    );
+    await pressNew();
+    await act(async () => element("mobile-home-composer-mode-work")?.click());
+    await type("Sort the scans");
+    await pressNew();
+    expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
+    expect(chosen("work")).toContain("font-weight: 600");
+
+    await type("");
+    await pressNew();
+    expect(chosen("chat")).toContain("font-weight: 600");
+  } finally {
+    act(() => root.unmount());
+  }
+});
