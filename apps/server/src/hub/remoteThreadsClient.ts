@@ -70,6 +70,8 @@ export type RemoteThreadsActResult =
 
 export interface RemoteThreadsPort {
   readonly members: () => ReadonlyArray<{ readonly memberId: HubMemberId; readonly name: string }>;
+  /** Bind an approval to this outgoing link locally, without sending anything. */
+  readonly captureLink: (memberId: HubMemberId) => () => boolean;
   /**
    * Whether a member answers a signed request now, asked through its peer
    * grant route. Any answer, a refusal included, counts; only a member that
@@ -115,12 +117,7 @@ export interface RemoteThreadsClientOptions {
 }
 
 export type RemoteThreadsGrantResult =
-  | {
-      readonly status: "granted";
-      readonly response: PeerThreadsGrantResponse;
-      /** Local check for the direct link used to obtain this offer. Never sent to the peer. */
-      readonly current?: () => boolean;
-    }
+  | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
   | {
       readonly status: "refused";
       readonly kind:
@@ -132,12 +129,7 @@ export type RemoteThreadsGrantResult =
     };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
-  | {
-      readonly status: "ok";
-      readonly body: string;
-      readonly used: (() => void) | undefined;
-      readonly current: (() => boolean) | undefined;
-    }
+  | { readonly status: "ok"; readonly body: string; readonly used: (() => void) | undefined }
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
@@ -213,7 +205,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         // caller's reservation and never return data under an old grant.
         return { status: "refused", kind: "unavailable" };
       }
-      return { status: "ok", body: response, used: resolved.used, current: resolved.current };
+      return { status: "ok", body: response, used: resolved.used };
     } catch {
       return { status: "refused", kind: onTransportFailure };
     }
@@ -221,6 +213,16 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
 
   return {
     members: () => options.senders.listFullMembers(),
+    captureLink: (memberId) => {
+      const target = options.senders.target(String(memberId));
+      if (target.status === "refused") return () => false;
+      if (target.current !== undefined) return target.current;
+      // An older membership cannot supply approval for a new direct link.
+      return () => {
+        const live = options.senders.target(String(memberId));
+        return live.status !== "refused" && live.current === undefined;
+      };
+    },
     reachable: async (memberId) => {
       const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
       return sent.status === "ok" || sent.kind !== "unreachable";
@@ -249,7 +251,6 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return {
           status: "granted",
           response: decodePeerThreadsGrantResponse(JSON.parse(sent.body)),
-          ...(sent.current === undefined ? {} : { current: sent.current }),
         };
       } catch {
         return { status: "refused", kind: "unavailable" };

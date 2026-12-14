@@ -265,6 +265,7 @@ function makeAskerService(
     remote: host.remoteThreads,
     remoteActions: {
       members: host.remoteThreads.members,
+      captureLink: host.remoteThreads.captureLink,
       grant: host.remoteThreads.grant,
       act: host.remoteThreads.act,
       recordSent: host.peerThreadActions.recordSent,

@@ -245,6 +245,7 @@ export interface SiblingThreadSource {
 /** Thread actions on another member's computer, and this computer's record of them. */
 export interface SiblingRemoteActions {
   readonly members: RemoteThreadsPort["members"];
+  readonly captureLink: RemoteThreadsPort["captureLink"];
   readonly grant: RemoteThreadsPort["grant"];
   readonly act: RemoteThreadsPort["act"];
   readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
@@ -1757,6 +1758,7 @@ export function createThreadsTools(input: {
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
+        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
         // Strict on this thread holds here, as for the same action on this
         // computer: a content read counts against the turn's read cap, and
         // every write asks the person first, in the local action's words.
@@ -1773,12 +1775,9 @@ export function createThreadsTools(input: {
             if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
             readsThisTurn += 1;
           } else if (!remoteMetadataRead(operation, rest)) {
-            const summary = remoteActionSummary(
-              operation,
-              rest,
-              target,
-              input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
-            );
+            const current = input.source.remoteActions?.captureLink(target.memberId);
+            if (!current?.()) return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+            const summary = remoteActionSummary(operation, rest, target, callerLevel);
             if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
               return policy(
                 "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
@@ -1795,6 +1794,13 @@ export function createThreadsTools(input: {
                   : "The action was not approved.",
               );
             }
+            if (
+              !current() ||
+              currentPosture() === "plan" ||
+              callerLevel !== (input.callerAccess?.() ?? workAccessOfPosture(currentPosture()))
+            ) {
+              return policy("The link or access changed. Review the action again.");
+            }
           }
         }
         return await actRemote.call(input.service, {
@@ -1805,7 +1811,7 @@ export function createThreadsTools(input: {
           ...(target.threadId === undefined ? {} : { threadId: target.threadId }),
           operation,
           fields: rest,
-          callerLevel: input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
+          callerLevel,
           ...(signal === undefined ? {} : { signal }),
         });
       };

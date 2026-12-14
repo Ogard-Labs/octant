@@ -27,6 +27,8 @@ between neighbors. An existing membership can coexist with these links.
 - Each computer checks the version the person reviewed and records its own
   decision. Show partial success by computer and refresh both before retry.
   Check the current grant at request time and before returning private data.
+  A pending approval covers only the outgoing link and caller access it
+  showed. If either changes, ask again before sending the action.
   Ending access on this computer works while the other computer is offline.
   Expiry and revocation hold affected work. Neither restores an older
   introduction. Keep existing device pairings separate.

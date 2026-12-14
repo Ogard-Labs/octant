@@ -151,6 +151,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       ? undefined
       : {
           members: actingRemote.members,
+          captureLink: actingRemote.captureLink,
           grant: actingRemote.grant,
           act: actingRemote.act,
           recordSent: actionsRecord.recordSent,
