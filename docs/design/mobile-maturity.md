@@ -1119,6 +1119,13 @@ physical-device passes, live delivery, and store outcomes are named maintainer
 gates and are never replaced by a green repository suite, a successful EAS
 build, or a processed upload.
 
+An open Code thread that is running an idle turn asks the host for the thread's
+record, one window and a few frame reads only. In one minute it makes at most
+nine frame reads, no extra window or record reads and no bootstrap read; the
+live-follow pace doubles from 750 ms to a 10 s ceiling. The `useCodeThread` test
+holds this count, and the host's matching read costs are budgeted in
+`scripts/scale-budget.json` (maintainer decision, 2026-12-13).
+
 ## Phone app and offline demo
 
 **Mobile (`apps/mobile`).** An Expo iOS/Android remote-control client. Threads
