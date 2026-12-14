@@ -151,7 +151,7 @@ describe("compaction divider in a transcript", () => {
       starting: false,
       stateUnknown: false,
       compact: vi.fn(async () => undefined),
-      compactFirst: vi.fn(async () => ({ kind: "started" as const })),
+      compactFirst: vi.fn(async () => "started" as const),
     };
     return render(
       <ComposerContextMeterProvider
@@ -277,7 +277,7 @@ describe("compaction divider in a transcript", () => {
             starting: false,
             stateUnknown: false,
             compact: vi.fn(async () => undefined),
-            compactFirst: vi.fn(async () => ({ kind: "started" as const })),
+            compactFirst: vi.fn(async () => "started" as const),
           },
           client,
           names: { provider: () => "Codex", model: () => undefined },

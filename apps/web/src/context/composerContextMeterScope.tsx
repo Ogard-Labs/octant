@@ -7,11 +7,6 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { CompactionNames } from "./sessionCompactionPresentation";
 import type { ContextControllerStatus } from "./useContextController";
 import type { SessionCompactionController } from "./useSessionCompaction";
-import {
-  NO_RETURN_COMPACTION,
-  useReturnCompaction,
-  type ComposerReturnCompaction,
-} from "./returnCompaction";
 
 /** The thread's Compact session control, as the host answered it, and the names it shows. */
 export interface ComposerCompaction {
@@ -25,8 +20,6 @@ export interface ComposerContextMeterScopeValue {
   readonly busy: boolean;
   /** Absent where the window has no way to ask the host about compaction. */
   readonly compaction?: ComposerCompaction;
-  /** The offer to compact before the next message, once the cache has probably expired. */
-  readonly returnCompaction: ComposerReturnCompaction;
   /**
    * Opens the host's usage surface. Absent where none is reachable, and then
    * the meter offers no way there rather than a control that does nothing.
@@ -98,7 +91,6 @@ const ComposerContextMeterDataContext = createContext<
   busy: false,
   openNonce: 0,
   modelPickerNonce: 0,
-  returnCompaction: NO_RETURN_COMPACTION,
   rebuild: ignoredRebuild,
   requestOpen: () => undefined,
   setExcluded: ignoredOverride,
@@ -135,11 +127,9 @@ export function ComposerContextMeterProvider(props: ComposerContextMeterProvider
   const rebuild = props.onRebuild ?? ignoredRebuild;
   const setExcluded = props.onSetExcluded ?? ignoredOverride;
   const setPinned = props.onSetPinned ?? ignoredOverride;
-  const returnCompaction = useReturnCompaction(props.compaction, props.subjectKey);
   const value = useMemo(
     () => ({
       busy: props.busy === true,
-      returnCompaction,
       openNonce,
       modelPickerNonce,
       requestModelPicker,
@@ -169,7 +159,6 @@ export function ComposerContextMeterProvider(props: ComposerContextMeterProvider
       props.usageReporting,
       rebuild,
       requestOpen,
-      returnCompaction,
       setExcluded,
       setPinned,
     ],
@@ -208,13 +197,4 @@ export function useComposerCompacting(): boolean {
   return (
     scope.visible && scope.compaction?.controller.state?.latestCompaction?.status === "running"
   );
-}
-
-/**
- * The offer to compact the thread this composer writes to before the next
- * message. Only the visible pane's composer offers it.
- */
-export function useComposerReturnCompaction(): ComposerReturnCompaction {
-  const scope = useComposerContextMeterScope();
-  return scope.visible ? scope.returnCompaction : NO_RETURN_COMPACTION;
 }

@@ -11,12 +11,12 @@ import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
   useComposerContextMeterScope,
-  useComposerReturnCompaction,
   type ComposerContextUsageFallback,
 } from "./composerContextMeterScope";
 import { compactionStateFixture, contextFixture } from "./contextFixtures";
 import type { SessionCompactionController } from "./useSessionCompaction";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { useComposerReturnCompaction } from "./returnCompaction";
 import type { ContextControllerStatus } from "./useContextController";
 import type {
   ContextCompactionState,
@@ -1091,7 +1091,7 @@ describe("Compact session", () => {
       starting: false,
       stateUnknown: false,
       compact: vi.fn(async () => undefined),
-      compactFirst: vi.fn(async () => ({ kind: "started" as const })),
+      compactFirst: vi.fn(async () => "started" as const),
       ...overrides,
     };
   }
@@ -1496,10 +1496,7 @@ describe("Compact session", () => {
       const controller = controllerFor(
         { compaction: { status: "available" }, executor: claudeExecutor, returnOffer: expired },
         {
-          compactFirst: vi.fn(async () => ({
-            kind: "refused" as const,
-            reason: "spend-ceiling-reached" as const,
-          })),
+          compactFirst: vi.fn(async () => "spend-ceiling-reached" as const),
         },
       );
       render(
@@ -1524,7 +1521,7 @@ describe("Compact session", () => {
       starting: false,
       stateUnknown: true,
       compact: vi.fn(async () => undefined),
-      compactFirst: vi.fn(async () => ({ kind: "started" as const })),
+      compactFirst: vi.fn(async () => "started" as const),
     };
     render(
       <CompactionHarness controller={controller} meter={false}>

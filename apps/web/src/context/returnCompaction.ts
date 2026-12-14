@@ -1,12 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ComposerCompaction } from "./composerContextMeterScope";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useComposerContextMeterScope } from "./composerContextMeterScope";
 
 export type ReturnCompactionChoice = "compact" | "keep";
+
+/** What the window remembers about the offer to compact on return, for one thread. */
+interface ReturnCompactionMemory {
+  /** The choice, for the offer it answered (thread and deadline). */
+  readonly chosen?: { readonly key: string; readonly choice: ReturnCompactionChoice };
+  /** Why the last "Compact first" sent the message with the full history. */
+  readonly sentWithout?: string;
+  /** A message waits behind the compaction it chose. */
+  readonly waiting?: boolean;
+}
+
+// Kept here rather than in the composer scope so the first window load
+// carries none of it: the notice and the send both read it by thread, and
+// both load with the thread's composer.
+const memories = new Map<string, ReturnCompactionMemory>();
+const listeners = new Set<() => void>();
+const NOTHING_REMEMBERED: ReturnCompactionMemory = {};
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function remember(
+  thread: string,
+  change: (memory: ReturnCompactionMemory) => ReturnCompactionMemory,
+): void {
+  memories.set(thread, change(memories.get(thread) ?? NOTHING_REMEMBERED));
+  for (const listener of listeners) listener();
+}
 
 /**
  * The offer to compact a Claude Code thread before the person's next message,
  * once its prompt cache has probably expired. The host decides whether the
- * thread qualifies; this holds only the person's choice for the next send.
+ * thread qualifies; the window holds only the person's choice for the next
+ * send, by thread, so the notice and the send share it.
  */
 export interface ComposerReturnCompaction {
   /** The host offers it and its estimated deadline has passed. */
@@ -27,23 +58,20 @@ export interface ComposerReturnCompaction {
   readonly beforeSend: (canQueue: boolean) => Promise<"compacting" | "send">;
 }
 
-export const NO_RETURN_COMPACTION: ComposerReturnCompaction = {
-  offered: false,
-  choice: "compact",
-  choose: () => undefined,
-  beforeSend: async () => "send",
-};
-
-/** The person's choice about the offer, kept for one send on one thread. */
-export function useReturnCompaction(
-  compaction: ComposerCompaction | undefined,
-  subjectKey: string | undefined,
-): ComposerReturnCompaction {
+/**
+ * The offer for the thread this composer writes to. Only the visible pane's
+ * composer offers it.
+ */
+export function useComposerReturnCompaction(): ComposerReturnCompaction {
+  const scope = useComposerContextMeterScope();
+  const compaction = scope.visible ? scope.compaction : undefined;
   const controller = compaction?.controller;
   const state = controller?.state;
+  const thread = scope.subjectKey ?? "";
+  const memory = useSyncExternalStore(subscribe, () => memories.get(thread) ?? NOTHING_REMEMBERED);
   const expiresAt = state?.returnOffer?.cacheExpiresAt;
   const running = state?.latestCompaction?.status === "running";
-  const offerKey = expiresAt === undefined ? undefined : `${subjectKey ?? ""}:${String(expiresAt)}`;
+  const offerKey = expiresAt === undefined ? undefined : `${thread}:${String(expiresAt)}`;
   const [due, setDue] = useState(false);
   useEffect(() => {
     if (expiresAt === undefined) {
@@ -51,87 +79,69 @@ export function useReturnCompaction(
       return;
     }
     const wait = Date.parse(String(expiresAt)) - Date.now();
-    if (wait <= 0) {
-      setDue(true);
-      return;
-    }
+    setDue(wait <= 0);
+    if (wait <= 0) return;
     // The host sent the deadline ahead of time, so the offer appears when it
-    // passes without another read.
-    setDue(false);
-    const timer = setTimeout(() => setDue(true), Math.min(wait, 2_147_483_647));
+    // passes without another read. It is at most an hour after the last turn.
+    const timer = setTimeout(() => setDue(true), wait);
     return () => clearTimeout(timer);
   }, [expiresAt]);
   // A choice belongs to the offer it answered: a new offer starts at Compact first.
-  const [chosen, setChosen] = useState<{
-    readonly key: string;
-    readonly choice: ReturnCompactionChoice;
-  }>();
   const choice: ReturnCompactionChoice =
-    chosen !== undefined && chosen.key === offerKey ? chosen.choice : "compact";
-  const [sentWithout, setSentWithout] = useState<{ readonly key: string; readonly text: string }>();
-  // The compaction a send is waiting behind; its failure is said in the notice.
-  const waitingFor = useRef<string | undefined>(undefined);
+    memory.chosen !== undefined && memory.chosen.key === offerKey
+      ? memory.chosen.choice
+      : "compact";
+  // The compaction a send waited behind; its failure is said in the notice.
   const latest = state?.latestCompaction;
   const names = compaction?.names;
   useEffect(() => {
-    if (waitingFor.current === undefined || latest === undefined || latest.status === "running")
-      return;
-    if (waitingFor.current !== (subjectKey ?? "")) return;
-    waitingFor.current = undefined;
+    if (memory.waiting !== true || latest === undefined || latest.status === "running") return;
+    remember(thread, ({ waiting: _, ...rest }) => rest);
     if (latest.status !== "failed" || names === undefined) return;
-    const key = subjectKey ?? "";
     // The wording loads with the context meter, outside the first bundle.
     void import("./sessionCompactionPresentation").then(({ compactionResultLine }) =>
-      setSentWithout({ key, text: compactionResultLine(latest, names) }),
+      remember(thread, (current) => ({
+        ...current,
+        sentWithout: compactionResultLine(latest, names),
+      })),
     );
-  }, [latest, names, subjectKey]);
+  }, [latest, memory.waiting, names, thread]);
 
   const choose = useCallback(
     (next: ReturnCompactionChoice) => {
-      if (offerKey !== undefined) setChosen({ key: offerKey, choice: next });
+      if (offerKey !== undefined)
+        remember(thread, (current) => ({ ...current, chosen: { key: offerKey, choice: next } }));
     },
-    [offerKey],
+    [offerKey, thread],
   );
   const offered = due && offerKey !== undefined && !running;
   const beforeSend = useCallback(
     async (canQueue: boolean): Promise<"compacting" | "send"> => {
-      setSentWithout(undefined);
-      if (!offered || controller === undefined) return "send";
       // The choice is for this send only.
-      setChosen(undefined);
-      if (choice === "keep" || !canQueue) return "send";
+      remember(thread, ({ waiting }) => (waiting === undefined ? {} : { waiting }));
+      if (!offered || controller === undefined || choice === "keep" || !canQueue) return "send";
       const outcome = await controller.compactFirst();
-      if (outcome.kind === "started") {
-        waitingFor.current = subjectKey ?? "";
+      if (outcome === "started") {
+        remember(thread, (current) => ({ ...current, waiting: true }));
         return "compacting";
       }
-      const { refusalLine } = await import("./sessionCompactionPresentation");
-      setSentWithout({
-        key: subjectKey ?? "",
-        text:
-          outcome.kind === "refused"
-            ? refusalLine(outcome.reason)
-            : "Couldn't compact: this computer did not answer.",
-      });
+      const { compactFirstFailureLine } = await import("./sessionCompactionPresentation");
+      const sentWithout = compactFirstFailureLine(outcome);
+      remember(thread, (current) => ({ ...current, sentWithout }));
       return "send";
     },
-    [choice, controller, offered, subjectKey],
+    [choice, controller, offered, thread],
   );
-  const said =
-    sentWithout === undefined || sentWithout.key !== (subjectKey ?? "")
-      ? undefined
-      : sentWithout.text;
+  const said = memory.sentWithout;
+  // Without a controller nothing is offered and every send goes at once.
   return useMemo(
-    () =>
-      controller === undefined
-        ? NO_RETURN_COMPACTION
-        : {
-            offered,
-            choice,
-            choose,
-            beforeSend,
-            ...(said === undefined ? {} : { sentWithout: said }),
-          },
-    [beforeSend, choice, choose, controller, offered, said],
+    () => ({
+      offered,
+      choice,
+      choose,
+      beforeSend,
+      ...(said === undefined ? {} : { sentWithout: said }),
+    }),
+    [beforeSend, choice, choose, offered, said],
   );
 }

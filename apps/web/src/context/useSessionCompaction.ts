@@ -28,7 +28,7 @@ export interface SessionCompactionController {
    * The host may still be compacting; it refuses a turn until it ends.
    */
   readonly stateUnknown: boolean;
-  readonly compact: () => Promise<void>;
+  readonly compact: () => Promise<unknown>;
   /**
    * Compacts because the person chose "Compact first" when they came back to
    * the thread, and says whether it started, so their message can wait for it
@@ -37,10 +37,8 @@ export interface SessionCompactionController {
   readonly compactFirst: () => Promise<CompactFirstOutcome>;
 }
 
-export type CompactFirstOutcome =
-  | { readonly kind: "started" }
-  | { readonly kind: "refused"; readonly reason: ContextCompactionRefusalReason }
-  | { readonly kind: "unreachable" };
+/** `started`, or why the compaction did not start: the host's refusal, or no answer. */
+export type CompactFirstOutcome = "started" | "unreachable" | ContextCompactionRefusalReason;
 
 export interface UseSessionCompactionOptions {
   readonly client: ContextClient | undefined;
@@ -193,8 +191,8 @@ export function useSessionCompaction(
   const request = useCallback(
     async (occasion: "returned" | undefined): Promise<CompactFirstOutcome> => {
       if (client === undefined || subject === undefined || startingRef.current)
-        return { kind: "unreachable" };
-      let outcome: CompactFirstOutcome = { kind: "started" };
+        return "unreachable";
+      let outcome: CompactFirstOutcome = "started";
       startingRef.current = true;
       setStarting(true);
       setRefusal(undefined);
@@ -207,7 +205,7 @@ export function useSessionCompaction(
           kind: "compact-session",
           subject,
           compactionId,
-          ...(occasion === undefined ? {} : { occasion }),
+          ...(occasion && { occasion }),
         });
       } catch (error) {
         if (
@@ -218,10 +216,10 @@ export function useSessionCompaction(
           // A refusal is decided before anything is journaled.
           watched.current.delete(String(compactionId));
           setRefusal(error.reason);
-          outcome = { kind: "refused", reason: error.reason };
+          outcome = error.reason;
         } else {
           setErrorMessage("Couldn't compact: this computer did not answer. Try again.");
-          outcome = { kind: "unreachable" };
+          outcome = "unreachable";
         }
       } finally {
         startingRef.current = false;
@@ -232,9 +230,7 @@ export function useSessionCompaction(
     },
     [client, load, newCompactionId, subject],
   );
-  const compact = useCallback(async () => {
-    await request(undefined);
-  }, [request]);
+  const compact = useCallback(() => request(undefined), [request]);
   const compactFirst = useCallback(() => request("returned"), [request]);
 
   // One identity while nothing in it moved; see useRetainedRecord.

@@ -41,10 +41,8 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
-import {
-  useComposerCompacting,
-  useComposerReturnCompaction,
-} from "../context/composerContextMeterScope";
+import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import {

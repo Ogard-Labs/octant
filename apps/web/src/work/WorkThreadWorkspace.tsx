@@ -35,10 +35,8 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
-import {
-  useComposerCompacting,
-  useComposerReturnCompaction,
-} from "../context/composerContextMeterScope";
+import { useComposerCompacting } from "../context/composerContextMeterScope";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import {
   decodeWorkAttachmentId,

@@ -208,6 +208,15 @@ export function refusalLine(reason: ContextCompactionRefusalReason): string {
   return `Couldn't compact: ${refusalClause(reason)}.`;
 }
 
+/** Why a "Compact first" did not start: the host's refusal, or no answer. */
+export function compactFirstFailureLine(
+  outcome: ContextCompactionRefusalReason | "unreachable",
+): string {
+  return outcome === "unreachable"
+    ? "Couldn't compact: this computer did not answer."
+    : refusalLine(outcome);
+}
+
 function sentence(clause: string): string {
   return `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
 }

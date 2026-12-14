@@ -23,11 +23,9 @@ import {
   Suspense,
 } from "react";
 import { ArrowUp, Stop } from "../ui/icons";
-import {
-  useComposerCompacting,
-  useComposerReturnCompaction,
-} from "../context/composerContextMeterScope";
+import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
+import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
 import {
