@@ -125,6 +125,7 @@ import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
 import type { HomeSources } from "./app/homeStart";
+import { ThreadPlacementContext, useThreadPlacement } from "./host/useThreadPlacement";
 import { homeAtLaunch, launchThreadList } from "./home/homeAtLaunch";
 import { homeBoardOutline } from "./home/homeBoardOutline";
 import type { HomeThreadCounts } from "./home/HomeStatusLine";
@@ -486,7 +487,7 @@ import { projectPullRequestKey } from "./code/projectPullRequestKey";
 import { OctantToast } from "./ui/base/OctantToast";
 import { OctantDialogPresence } from "./ui/base/OctantDialogPresence";
 import { useProjectController } from "./projects/useProjectController";
-import { countTodos, todoListIsReadOnly } from "./todos/todoListModel";
+import { countTodos, isPersonalListComputer, todoListIsReadOnly } from "./todos/todoListModel";
 import {
   createTodoClient,
   createTodoChangeClient,
@@ -3159,6 +3160,8 @@ function LaunchedShell(
     () => readLastSelectedHealthyHostId(),
   );
   const [createHostId, setCreateHostId] = useState<HostId>(() => defaultCreateHostId());
+  const manualCreateHost = useRef<HostId | undefined>(undefined);
+  const placedCreateHost = useRef<HostId | undefined>(undefined);
   // Whether the destination is only the one a host filter named, not the
   // person's pick: clearing the filter must not keep an offline computer the
   // person never chose.
@@ -3408,6 +3411,10 @@ function LaunchedShell(
     // Read from the current selection rather than a dependency, so choosing a
     // host does not itself rerun this preselection.
     const filtered = createHostViewScope.kind === "host-filter";
+    // A reconnect can update the host list while the person is typing.
+    // Never redirect a placed draft to the last healthy computer.
+    if (placedCreateHost.current !== undefined && !filtered) return;
+    placedCreateHost.current = undefined;
     const keptFromFilter = createHostFromFilter.current && !filtered;
     createHostFromFilter.current = filtered;
     setCreateHostId((selectedHostId) => {
@@ -3427,12 +3434,18 @@ function LaunchedShell(
     });
   }, [createHostViewScope, hosts, lastSelectedHealthyHostId]);
   function handleSelectCreateHost(hostId: HostId) {
+    placedCreateHost.current = undefined;
+    manualCreateHost.current = undefined;
     createHostFromFilter.current = false;
     setCreateHostId(hostId);
     const host = hosts.find((candidate) => candidate.hostId === hostId);
     if (host === undefined) return;
     const remembered = rememberHealthyCreateHost(host);
     if (remembered !== undefined) setLastSelectedHealthyHostId(remembered);
+  }
+  function chooseDraftComputer(hostId: HostId) {
+    handleSelectCreateHost(hostId);
+    manualCreateHost.current = hostId;
   }
   // When the Code picker names a paired computer whose session is ready, the
   // start screen is that computer's own: its Projects, models and threads over
@@ -3612,12 +3625,12 @@ function LaunchedShell(
               }
             >
               <PairedComputerCodeSurface
-                key={String(createHostId)}
+                key={JSON.stringify([createHostId, pairedProject?.sequence])}
                 bridge={pairedComputerCodeBridge}
                 updatePreview={props.hostBridge?.updateRemoteServerPreview}
                 hosts={hosts}
                 selectedHostId={createHostId}
-                onSelectHost={handleSelectCreateHost}
+                onSelectHost={chooseDraftComputer}
                 viewScope={createHostViewScope}
                 {...(pairedComputerOrigin === undefined ? {} : { origin: pairedComputerOrigin })}
                 {...(pairedComputersBridge === undefined
@@ -4153,8 +4166,27 @@ function LaunchedShell(
         : `other-host:${String(todoListChoice.hostId)}`;
   const todoListOtherHostName =
     todoListChoice?.kind === "other-host" ? todoListChoice.name : undefined;
+  const todoListComputers = useMemo(
+    () =>
+      computerSnapshots.flatMap((computer) => {
+        if (
+          !isPersonalListComputer(computer) ||
+          hostFederationTransports?.get(String(computer.hostId))?.kind !== "remote"
+        )
+          return [];
+        try {
+          return [
+            { hostId: decodeStableHostId(String(computer.hostId)), name: computer.displayName },
+          ];
+        } catch {
+          return [];
+        }
+      }),
+    [computerSnapshots, hostFederationTransports],
+  );
   const todoRemoteSlot =
-    todoListChoice?.kind === "other-host"
+    todoListChoice?.kind === "other-host" &&
+    todoListComputers.some((computer) => computer.hostId === todoListChoice.hostId)
       ? hostFederationTransports?.get(String(todoListChoice.hostId))
       : undefined;
   const todoRemoteKnown = todoRemoteSlot !== undefined;
@@ -4217,6 +4249,7 @@ function LaunchedShell(
     todoListSource.remote ? undefined : machineChanges.todos,
     {
       key: todoListChoiceKey,
+      unpaired: todoListChoice?.kind === "other-host" && !todoRemoteKnown,
       ...(todoListSource.waitForChange === undefined
         ? {}
         : { waitForChange: todoListSource.waitForChange }),
@@ -4240,16 +4273,9 @@ function LaunchedShell(
     () => ({
       read: todoListHost.read,
       choose: todoListHost.choose,
-      computers: (hostFederationTransports?.list() ?? []).flatMap((slot) => {
-        if (slot.kind !== "remote") return [];
-        try {
-          return [{ hostId: decodeStableHostId(String(slot.hostId)), name: slot.displayName }];
-        } catch {
-          return [];
-        }
-      }),
+      computers: todoListComputers,
     }),
-    [todoListHost.read, todoListHost.choose, hostFederationTransports, federationRevision],
+    [todoListHost.read, todoListHost.choose, todoListComputers],
   );
   // Read when a link is sent, not when its create started.
   const todoThisHostIdRef = useRef<TodoListView["hostId"]>(undefined);
@@ -4260,6 +4286,12 @@ function LaunchedShell(
       : countTodos(todoList.read.view.todos).waiting;
   const remoteTodoData = useRemoteTodoProjects(hostFederationTransports, federationRevision);
   const remoteTodoProjects = remoteTodoData.projects;
+  const placement = useThreadPlacement(
+    props.hostBridge?.requestPairedComputer === undefined ? undefined : federation,
+    hostResourceClient,
+    projectController.allProjects,
+    remoteTodoProjects,
+  );
   const [remoteTodo, setRemoteTodo] = useState<{
     readonly hostId: string;
     readonly destination?: RemoteTodoProject;
@@ -7876,7 +7908,7 @@ function LaunchedShell(
       handleCreateWorkThread,
       handleDraftCreateCodeThread,
       handleDraftCreateThread,
-      handleSelectCreateHost,
+      handleSelectCreateHost: chooseDraftComputer,
       handleSelectVisibleMode,
       setCoordinatorFilter: (active) => {
         setCoordinatorFilter(active);
@@ -9537,6 +9569,32 @@ function LaunchedShell(
       readonly takeIn?: SavedComposerDraft | undefined;
     },
   ): Promise<boolean> {
+    // Only ordinary new Code drafts may move to a linked Project. Existing
+    // drafts, coordinator starts and branch choices keep their original target.
+    const project =
+      mode === "code" &&
+      !options?.coordinator &&
+      !options?.startFrom &&
+      options?.takeIn === undefined
+        ? projectController.allProjects.find((item) => item.id === projectId)
+        : undefined;
+    const choosePlacement = (manual: HostId | undefined) =>
+      project?.type === "code"
+        ? placement.choose(
+            project,
+            manual,
+            projectController.availabilityByProject.get(project.id)?.status === "available",
+          )
+        : undefined;
+    const placementDecision = choosePlacement(
+      createHostViewScope.kind === "host-filter"
+        ? createHostViewScope.hostId
+        : manualCreateHost.current,
+    );
+    if (placementDecision && !placementDecision.target) {
+      setWindowNotice(couldNotDo(placementDecision.detail));
+      return false;
+    }
     // The draft being left is kept under the Project it was in before this
     // one is named.
     const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
@@ -9544,6 +9602,37 @@ function LaunchedShell(
     if (kept.status !== "kept" && kept.status !== "nothing") return false;
     if (mode === "code" && options?.coordinator) {
       setPendingDraftCoordinator(projectId);
+    }
+    if (placementDecision?.target) {
+      const destination = placementDecision.target;
+      const hostId = decodeHostId(destination.hostId);
+      // Keeping an existing draft can take time. Never silently redirect
+      // the next one to a different computer if a session changed meanwhile.
+      if (!choosePlacement(hostId)?.target) {
+        setWindowNotice(
+          couldNotDo("The computer or its linked Project is unavailable. Choose another computer."),
+        );
+        return false;
+      }
+      setWindowNotice({
+        title: `New draft on ${destination.name}`,
+        detail: placementDecision.detail,
+      });
+      placedCreateHost.current = hostId;
+      setCreateHostId(hostId);
+      if (hostId !== LOCAL_HOST_ID) {
+        closeWorkspaceReaders();
+        setPairedThreadToOpen(undefined);
+        setPairedProject((previous) => ({
+          hostId,
+          projectId: destination.projectId,
+          sequence: (previous?.sequence ?? 0) + 1,
+        }));
+        await controller.openDraftThread("code");
+        return true;
+      }
+    } else {
+      placedCreateHost.current = undefined;
     }
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
@@ -9553,7 +9642,8 @@ function LaunchedShell(
     // coordinator, a just-created Project) is aimed at this computer. With a
     // paired computer left selected in the picker, the draft showed that
     // computer's start screen instead, and the coordinator intent was lost.
-    if (String(createHostId) !== String(LOCAL_HOST_ID)) handleSelectCreateHost(LOCAL_HOST_ID);
+    if (!placementDecision && String(createHostId) !== String(LOCAL_HOST_ID))
+      handleSelectCreateHost(LOCAL_HOST_ID);
     // The branch-start intent belongs to exactly this draft: keyed to the
     // Project it was opened for and cleared for every other way a draft
     // opens, so a later same-Project draft does not inherit it.
@@ -13372,9 +13462,15 @@ function LaunchedShell(
                                                                                                   terminalOpeners
                                                                                                 }
                                                                                               >
-                                                                                                {
-                                                                                                  shell
-                                                                                                }
+                                                                                                <ThreadPlacementContext.Provider
+                                                                                                  value={
+                                                                                                    placement
+                                                                                                  }
+                                                                                                >
+                                                                                                  {
+                                                                                                    shell
+                                                                                                  }
+                                                                                                </ThreadPlacementContext.Provider>
                                                                                               </TerminalOpenerInputsContext>
                                                                                             </CodeTurnAttributionRevealContext.Provider>
                                                                                             {

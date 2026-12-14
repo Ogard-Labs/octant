@@ -4,6 +4,30 @@
 
 ## Persistence
 
+The latest `remote.computer-link-changed@1` event in each
+`direct-computer-link` stream is this host's decision for one other host.
+The stream key is the peer's host ID. Check its expected version on each
+change. Keep public endpoint identity, the local identity binding, scope,
+expiry and actor. A null grant ends access and prevents an earlier grant
+from returning on replay. Rebuild the in-memory index from journal heads and
+check the current key and time before using any entry. As with other remote
+authority records, another host cannot import these decisions.
+
+The peer-keyed `direct-computer-link-routes` stream stores the grant
+version and ordered verified origins in `remote.computer-routes-ordered@1`.
+Null restores automatic order. Check both stream versions on change.
+Ordering cannot grant access, renew an idle deadline or invalidate a
+reviewed move. Carry a manual order into a new grant in the same transaction
+only while the prior grant is active and the identity, certificate and
+verified address set match. Replay ignores an order for any older grant.
+Dial results are ephemeral.
+
+The direct reminder sender keeps one replaceable cache row per owner
+in `direct_wake_report`. The link version, report ticket, opaque times,
+optional LAN hardware address, expiry and last wake packet time survive
+restart outside the event journal. Only a current grant can use the row.
+The owner rebuilds its private mapping from local routines on restart.
+
 The host records a Code Project's lasting conversation with
 `code.project-conversation-bound@1` on the Project-keyed
 `code-project-conversation` aggregate. Its first append and the Code thread

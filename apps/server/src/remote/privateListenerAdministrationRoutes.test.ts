@@ -136,6 +136,24 @@ describe("private listener administration routes", () => {
     };
     expect((await handle(request(path, invalid)))?.status).toBe(400);
   });
+  it("directs earlier group members to pair directly after a listener key change", async () => {
+    const { handle } = setup({
+      transitionKey: async () => ({ status: "refused", code: "roster-transition-required" }),
+    });
+    const response = await handle(
+      request("/api/desktop/private-listener/key-transition", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "activate", newPin: "sha256-new" }),
+      }),
+    );
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toMatchObject({
+      errorCode: "roster-transition-required",
+      message: expect.stringMatching(/pair.*directly/i),
+    });
+  });
+
   it("returns the authoritative persisted host-key fingerprint without exposing SQLite", async () => {
     const { handle, control } = setup();
     const response = await handle(

@@ -37,6 +37,26 @@ const unreachable = () => Promise.reject(new ListenerUnreachable("reach"));
 const answered = (body: string) => () => Promise.resolve(new Response(body));
 
 describe("reaching a host over its routes", () => {
+  it("honors a preferred order only for known routes and only on the next hello", async () => {
+    const { calls, directFor } = routeFetches({
+      [LAN]: answered("lan"),
+      [TAILNET]: answered("tailnet"),
+    });
+    const memory = createHostRouteMemory();
+    memory.lastWorked = TAILNET;
+    const fetch = createRouteFallbackFetch({
+      primary: TAILNET,
+      routes: [TAILNET, LAN],
+      priority: [OTHER_LAN, LAN, LAN],
+      directFor,
+      memory,
+    });
+    const answer = await fetch(`${TAILNET}/api/remote/hello`);
+    expect(dialledOriginOf(answer)).toBe(LAN);
+    await fetch(`${TAILNET}/api/chat/threads`, { method: "POST", body: "{}" });
+    expect(calls.map((each) => each.origin)).toEqual([LAN, TAILNET]);
+  });
+
   it("connects on the second route when the first does not answer", async () => {
     const { calls, directFor } = routeFetches({ [LAN]: unreachable, [TAILNET]: answered("ok") });
     const memory = createHostRouteMemory();

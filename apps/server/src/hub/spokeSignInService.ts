@@ -1,3 +1,6 @@
+import type { SetupPeer, SetupLinks } from "./directComputerLinks";
+import { directSignInPath } from "./directSignIn";
+import { sendDirectMessage } from "./directServiceLink";
 // Hub-started sign-in from a spoke's side. The hub asks; this spoke's person
 // answers. A request is held only if the person ticked Sign-in for the hub, and
 // nothing starts until a person in this spoke's own window (or this spoke's own
@@ -67,6 +70,7 @@ function guidanceFor(request: SignInRequestRecord): string {
 }
 
 export interface SpokeSignInOptions {
+  readonly links?: SetupLinks;
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
@@ -95,6 +99,7 @@ export type SignInCheck =
 export interface SpokeSignInView {
   /** Whether this spoke's hub grant ticks Sign-in, which is the only reason it keeps a request. */
   readonly accepting: boolean;
+  readonly direct?: true;
   readonly requests: ReadonlyArray<HubSignInRequestView>;
 }
 
@@ -109,13 +114,30 @@ export class SpokeSignInService {
     this.#options = options;
   }
 
+  #pending() {
+    const { link, directSignInReceived } = this.#options.state.load();
+    return [
+      ...(link?.removed ? [] : (link?.signIn?.requests ?? [])),
+      ...(directSignInReceived?.requests ?? []),
+    ];
+  }
+
+  #source(request: SignInRequestRecord) {
+    if (!request.direct) return;
+    const peer = this.#options.links?.().setupPeer(request.direct.id);
+    return peer?.access.receiveSignIn && peer.version === request.direct.version ? peer : undefined;
+  }
+
   view(): SpokeSignInView {
-    const link = this.#options.state.load().link;
-    if (link === undefined || link.removed === true) return { accepting: false, requests: [] };
     this.#settle();
+    const link = this.#options.state.load().link;
+    const requests = this.#pending();
+    const direct = !!this.#options.links?.().setupComputers("receiveSignIn").length;
     return {
-      accepting: this.#granted(),
-      requests: (this.#options.state.load().link?.signIn?.requests ?? []).map((request) => ({
+      ...(direct ? { direct: true as const } : {}),
+      accepting: direct || requests.length > 0 || (!!link && !link.removed && this.#granted()),
+      requests: requests.map((request) => ({
+        ...(request.direct ? { from: this.#source(request)?.peer.name ?? "Another computer" } : {}),
         requestId: request.requestId,
         kind: request.kind,
         state: request.state,
@@ -131,38 +153,48 @@ export class SpokeSignInService {
    * it is a question for the person at all. It starts nothing and shows nothing
    * but the request itself.
    */
-  async receive(sender: HubMemberId, delivery: HubSignInDelivery): Promise<SignInReceipt> {
+  async receive(
+    sender: HubMemberId,
+    delivery: HubSignInDelivery,
+    peer?: SetupPeer,
+  ): Promise<SignInReceipt> {
     const link = this.#options.state.load().link;
-    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (!peer && link === undefined) return { status: "refused", kind: "not-a-spoke" };
+    if (!peer && (link?.removed || this.#options.links?.().has(sender)))
+      return { status: "refused", kind: "hub-revoked" };
+    const permitted = () =>
+      peer
+        ? peer.access.receiveSignIn === true && peer.peer.id === String(sender) && peer.current()
+        : this.#granted();
     this.#settle();
     const principal: AuditActingPrincipal = { kind: "hub", memberId: sender };
     // The account is read only for a hub that may ask, so a hub without the item learns nothing of it.
     const kind = delivery.kind;
     const account: SignInAccountState =
-      this.#granted() && isHubSignInKind(kind) ? await this.#accountState(kind) : "unavailable";
+      permitted() && isHubSignInKind(kind) ? await this.#accountState(kind) : "unavailable";
     const command =
-      account === "signed-out" && isHubSignInKind(kind)
+      permitted() && account === "signed-out" && isHubSignInKind(kind)
         ? await this.#signInCommand(kind)
         : undefined;
     // Everything below runs without yielding, so the checks and the save see one state. Other
     // requests may have been admitted, or the grant changed, while the probe was awaited.
     const live = this.#options.state.load().link;
-    if (live === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (live.removed === true) return { status: "refused", kind: "hub-revoked" };
+    if (!peer && live === undefined) return { status: "refused", kind: "not-a-spoke" };
+    if (!peer && live?.removed === true) return { status: "refused", kind: "hub-revoked" };
     this.#settle();
-    const granted = this.#granted();
+    const granted = permitted();
     const now = this.#options.now();
-    const current = this.#options.state.load().link?.signIn;
+    const state = this.#options.state.load();
+    const current = peer ? state.directSignInReceived : state.link?.signIn;
     const recent = (current?.arrivedAtMs ?? []).filter((at) => at > now - HOUR_MS);
-    // A full list refuses the new request: an open request is never dropped to make room.
-    const full = (current?.requests ?? []).length >= MAX_REQUESTS;
+    const pending = this.#pending();
+    const full = pending.length >= MAX_REQUESTS;
     const decision = decideSignInAdmission({
       granted,
       kind,
       supportedKinds: account === "unavailable" || !isHubSignInKind(kind) ? [] : [kind],
       recentRequests: full ? HUB_SIGN_IN_HOURLY_LIMIT : recent.length,
-      alreadyAsked: (current?.requests ?? []).some(
+      alreadyAsked: pending.some(
         (request) => request.kind === kind || String(request.requestId) === delivery.requestId,
       ),
       signedIn: account === "signed-in",
@@ -170,7 +202,10 @@ export class SpokeSignInService {
     if (decision.status === "refuse") {
       // A refusal after the grant counts toward the hour, so asking cannot be used to probe.
       if (decision.kind !== "sign-in-not-granted" && decision.kind !== "unknown-kind") {
-        this.#update((state) => ({ ...state, arrivedAtMs: [...recent, now].slice(-MAX_ARRIVALS) }));
+        this.#update(!!peer, (state) => ({
+          ...state,
+          arrivedAtMs: [...recent, now].slice(-MAX_ARRIVALS),
+        }));
       }
       this.#journal(
         "sign-in-refused",
@@ -183,12 +218,13 @@ export class SpokeSignInService {
       );
       return { status: "refused", kind: decision.kind };
     }
-    this.#update((state) => ({
+    this.#update(!!peer, (state) => ({
       ...state,
       arrivedAtMs: [...recent, now].slice(-MAX_ARRIVALS),
       requests: [
         ...state.requests,
         {
+          ...(peer ? { direct: { id: sender, version: peer.version } } : {}),
           requestId: delivery.requestId,
           kind: decision.kind,
           receivedAtMs: now,
@@ -208,7 +244,7 @@ export class SpokeSignInService {
     if (found.status === "refused") return found;
     const { request } = found;
     if (request.state === "asked") {
-      this.#update((state) => ({
+      this.#update(!!request.direct, (state) => ({
         ...state,
         requests: state.requests.map((entry) =>
           entry.requestId === request.requestId ? { ...entry, state: "accepted" as const } : entry,
@@ -244,6 +280,15 @@ export class SpokeSignInService {
     const { request } = found;
     if (request.state !== "accepted") return { status: "refused", kind: "not-accepted-yet" };
     const account = await this.#accountState(request.kind);
+    const latest = this.#open(requestId);
+    if (
+      latest.status !== "open" ||
+      latest.request.receivedAtMs !== request.receivedAtMs ||
+      latest.request.state !== "accepted" ||
+      latest.request.direct?.id !== request.direct?.id ||
+      latest.request.direct?.version !== request.direct?.version
+    )
+      return { status: "refused", kind: "unknown-request" };
     if (account === "signed-out") return { status: "pending" };
     const outcome: HubSignInOutcome = account === "signed-in" ? "signed-in" : "failed";
     this.#end(request, outcome, principal);
@@ -253,7 +298,6 @@ export class SpokeSignInService {
 
   /** Lets lapsed requests end and tells the hub any outcome word it has not yet been told. */
   async tick(): Promise<void> {
-    if (this.#options.state.load().link === undefined) return;
     this.#settle();
     await this.#flush();
   }
@@ -263,13 +307,11 @@ export class SpokeSignInService {
   ):
     | { readonly status: "open"; readonly request: SignInRequestRecord }
     | { readonly status: "refused"; readonly kind: Unavailable | HubSignInReason } {
-    const link = this.#options.state.load().link;
-    if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
-    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
     this.#settle();
-    const request = this.#options.state
-      .load()
-      .link?.signIn?.requests.find((entry) => entry.requestId === requestId);
+    const request = this.#pending().find((entry) => entry.requestId === requestId);
+    const link = this.#options.state.load().link;
+    if (!request && !link) return { status: "refused", kind: "not-a-spoke" };
+    if (!request && link?.removed) return { status: "refused", kind: "hub-revoked" };
     return request === undefined
       ? { status: "refused", kind: "unknown-request" }
       : { status: "open", request };
@@ -292,7 +334,12 @@ export class SpokeSignInService {
   }
 
   #granted(): boolean {
-    return this.#options.spoke.hubMayUse("sign-in").status === "allowed";
+    const id = this.#options.state.load().link?.hubMemberId;
+    return (
+      !!id &&
+      !this.#options.links?.().has(id) &&
+      this.#options.spoke.hubMayUse("sign-in").status === "allowed"
+    );
   }
 
   /**
@@ -301,12 +348,14 @@ export class SpokeSignInService {
    * the request arrived.
    */
   #settle(): void {
-    const requests = this.#options.state.load().link?.signIn?.requests ?? [];
-    if (requests.length === 0) return;
-    const granted = this.#granted();
+    const requests = this.#pending();
+    if (!requests.length) return;
     const { expired } = settleSignInRequests(requests, this.#options.now());
-    for (const request of granted ? expired : requests) {
-      this.#end(request, granted ? "expired" : "declined", WINDOW);
+    for (const request of requests) {
+      if (request.direct ? !this.#source(request) : !this.#granted())
+        this.#end(request, "declined", WINDOW);
+      else if (expired.some((e) => e.requestId === request.requestId))
+        this.#end(request, "expired", WINDOW);
     }
   }
 
@@ -316,10 +365,20 @@ export class SpokeSignInService {
     outcome: HubSignInOutcome,
     principal: AuditActingPrincipal,
   ): void {
-    this.#update((state) => ({
+    this.#update(!!request.direct, (state) => ({
       ...state,
       requests: state.requests.filter((entry) => entry.requestId !== request.requestId),
-      unreported: [...state.unreported, { requestId: request.requestId, outcome }],
+      unreported:
+        request.direct && !this.#source(request)
+          ? state.unreported
+          : [
+              ...state.unreported,
+              {
+                requestId: request.requestId,
+                outcome,
+                ...(request.direct ? { direct: request.direct } : {}),
+              },
+            ],
     }));
     this.#journal(
       outcome === "declined" ? "sign-in-declined" : "sign-in-ended",
@@ -334,12 +393,36 @@ export class SpokeSignInService {
     if (this.#flushing) return;
     this.#flushing = true;
     try {
+      for (const report of this.#options.state.load().directSignInReceived?.unreported ?? []) {
+        if (!report.direct) continue;
+        const peer = this.#options.links?.().setupPeer(report.direct.id);
+        if (peer?.access.receiveSignIn && peer.version === report.direct.version) {
+          const response = await sendDirectMessage(
+            this.#options,
+            peer,
+            directSignInPath,
+            { requestId: report.requestId, outcome: report.outcome },
+            1024,
+          );
+          if (!response?.ok && response?.status !== 403) continue;
+          if (response.ok) peer.used();
+        }
+        this.#update(true, (state) => ({
+          ...state,
+          unreported: state.unreported.filter((r) => r.requestId !== report.requestId),
+        }));
+      }
       const link = this.#options.state.load().link;
-      if (link === undefined || link.removed === true) return;
+      if (
+        link === undefined ||
+        link.removed === true ||
+        this.#options.links?.().has(link.hubMemberId)
+      )
+        return;
       for (const report of link.signIn?.unreported ?? []) {
         const sent = await this.#report(link, report);
         if (sent) {
-          this.#update((state) => ({
+          this.#update(false, (state) => ({
             ...state,
             unreported: state.unreported.filter((entry) => entry.requestId !== report.requestId),
           }));
@@ -371,8 +454,17 @@ export class SpokeSignInService {
     return answer.response.ok || answer.response.status === 403;
   }
 
-  #update(change: (current: SpokeSignInState) => SpokeSignInState): void {
+  #update(direct: boolean, change: (current: SpokeSignInState) => SpokeSignInState): void {
     const state = this.#options.state.load();
+    if (direct) {
+      this.#options.state.save({
+        ...state,
+        directSignInReceived: change(
+          state.directSignInReceived ?? { requests: [], arrivedAtMs: [], unreported: [] },
+        ),
+      });
+      return;
+    }
     if (state.link === undefined) return;
     this.#options.state.save({
       ...state,

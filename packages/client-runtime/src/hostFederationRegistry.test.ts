@@ -79,6 +79,32 @@ describe("ClientHostRegistry (Post-preview B1)", () => {
     expect(credentialHandlesAreIndependent(studio?.credential, laptop?.credential)).toBe(true);
   });
 
+  it("keeps a direct pairing when an earlier introduction finishes twice across restarts", async () => {
+    const storage = createInMemoryClientHostRegistryStorage();
+    const registry = createClientHostRegistry(storage);
+    const introduced = remoteHost({
+      hostId: HOST_A as ClientHostRegistration["hostId"],
+      displayName: "Studio",
+      origin: "https://studio.tailnet:8443",
+      through: "hub",
+      credential: { keyId: "old", credentialGeneration: 1, hostKeyFingerprint: "a".repeat(64) },
+    });
+    await registry.upsertRemote(introduced);
+    const direct = remoteHost({
+      hostId: introduced.hostId,
+      displayName: "My Studio",
+      origin: "https://studio.lan:8443",
+      credential: { keyId: "direct", credentialGeneration: 1, hostKeyFingerprint: "a".repeat(64) },
+    });
+    await registry.upsertRemote(direct);
+    for (let i = 0; i < 2; i++) {
+      const restarted = createClientHostRegistry(storage);
+      expect(await restarted.upsertRemote(introduced, "old")).toBe("superseded");
+      expect(await restarted.removeRemote(HOST_A, "old")).toBeUndefined();
+      expect(await restarted.get(HOST_A)).toEqual(direct);
+    }
+  });
+
   it("rejects upsert that would join the same credential keyId across hosts", async () => {
     const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
     const shared = {

@@ -54,6 +54,7 @@ export function HubPublicEntranceSection(props: {
   readonly onEntrance: (on: boolean) => void;
   readonly onFunnel: (on: boolean) => void;
   /** This computer is a standby the hub named; only then can it choose to serve. */
+  readonly local?: boolean;
   readonly namedStandby: boolean;
   readonly onStandbyServe: (on: boolean) => void;
   readonly focusedSetting?: string | undefined;
@@ -98,24 +99,26 @@ export function HubPublicEntranceSection(props: {
             onCheckedChange={props.onFunnel}
           />
         </SettingRow>
-        <SettingRow
-          description={
-            mayServe
-              ? "While this computer stands in for the hub, answer visitor links and webhooks here. Off by default."
-              : "Only a computer the hub named a standby can answer visitor links and webhooks while it stands in."
-          }
-          focused={props.focusedSetting === "hub-public-standby"}
-          label="Serve the public entrance"
-          scope="host"
-          settingId="hub-public-standby"
-        >
-          <OctantSwitch
-            checked={view.serveWhileStandingIn}
-            disabled={props.busy || !mayServe}
+        {!props.local && (
+          <SettingRow
+            description={
+              mayServe
+                ? "While this computer stands in for the hub, answer visitor links and webhooks here. Off by default."
+                : "Only a computer the hub named a standby can answer visitor links and webhooks while it stands in."
+            }
+            focused={props.focusedSetting === "hub-public-standby"}
             label="Serve the public entrance"
-            onCheckedChange={props.onStandbyServe}
-          />
-        </SettingRow>
+            scope="host"
+            settingId="hub-public-standby"
+          >
+            <OctantSwitch
+              checked={view.serveWhileStandingIn}
+              disabled={props.busy || !mayServe}
+              label="Serve the public entrance"
+              onCheckedChange={props.onStandbyServe}
+            />
+          </SettingRow>
+        )}
         {!view.enabled || view.address === undefined ? null : (
           <div className="setrow">
             <p className="setrow-hint">

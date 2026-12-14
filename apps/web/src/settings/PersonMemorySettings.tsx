@@ -588,7 +588,7 @@ function PersonMemorySyncSettings({
           focused={focusedSetting === "person-memory-sync-enroll"}
           more={
             choices.length === 0
-              ? "Join another computer to your Hub in Settings › Remote access to select it here."
+              ? "Select Allow memory sync when linking your computers, then enroll them in Settings › Memory on each computer."
               : undefined
           }
           label={primary ? "Allow another computer" : "Choose where shared memory is kept"}

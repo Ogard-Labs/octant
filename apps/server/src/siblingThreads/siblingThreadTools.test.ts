@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   EventActor,
   GlobalSequence,
+  HubMemberId,
   DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   MAX_SIBLING_THREAD_WAIT_MS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
@@ -389,6 +390,44 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
+  it("a delegated thread cannot discover, list, read or wait on a third computer", async () => {
+    const other = Schema.decodeUnknownSync(HubMemberId)(randomUUID());
+    const parent = randomUUID();
+    const sent: string[] = [];
+    const reject = async (member: string) => {
+      sent.push(member);
+      return { status: "refused" as const, kind: "unauthorized" as const };
+    };
+    const { call } = harness({
+      memberStart: () => ({ memberId: parent, fenced: true }),
+      memberActs: () => "full-access",
+      remote: {
+        members: () => [{ memberId: other, name: "Another computer" }],
+        captureLink: () => () => true,
+        reachable: async () => true,
+        grant: reject,
+        list: reject,
+        read: reject,
+        state: reject,
+        act: reject,
+      },
+    });
+    const reference = remoteSiblingThreadReference({
+      threadId: ids.caller,
+      memberId: other,
+      projectId: projectA,
+    });
+    const listed = await call({ operation: "list" });
+    expect(JSON.stringify(listed.result)).not.toContain("Another computer");
+    for (const entry of [
+      { operation: "list", member: other },
+      { operation: "read", reference },
+      { operation: "wait", reference, timeoutMs: 1 },
+    ] as const) {
+      expect((await call(entry)).isError).toBe(true);
+    }
+    expect(sent).toEqual([]);
+  });
   it("a list on a person's turn names each connected computer, whether it answered, and what this computer's agents may do there", async () => {
     const desk = "d0000000-0000-4000-8000-000000000001";
     const laptop = "d0000000-0000-4000-8000-000000000002";
@@ -399,6 +438,7 @@ describe("the sibling threads tool", () => {
           { memberId: laptop as never, name: "Laptop" },
         ],
         reachable: async (memberId) => String(memberId) === desk,
+        captureLink: () => () => true,
         grant: async (memberId) =>
           String(memberId) === desk
             ? {
@@ -1237,6 +1277,7 @@ describe("starting workers through the threads tool", () => {
     const options: HarnessOptions = {
       remote: {
         members: () => [],
+        captureLink: () => () => false,
         reachable: async () => false,
         grant: async () => ({ status: "refused", kind: "unreachable" }),
         list: async () => ({ status: "refused", kind: "unreachable" }),
@@ -1485,6 +1526,8 @@ describe("acting on another computer's threads", () => {
     strict?: {
       readonly askApproval: NonNullable<HarnessOptions["askApproval"]>;
       readonly readsPerTurn: number;
+      readonly linkVersion?: () => number;
+      readonly callerAccess?: NonNullable<HarnessOptions["callerAccess"]>;
     },
   ) {
     const asked: Array<{ readonly memberId: string; readonly request: unknown }> = [];
@@ -1499,9 +1542,13 @@ describe("acting on another computer's threads", () => {
           }),
       // A send or launch needs the caller's own thread actions to be on offer.
       lifecycle: {} as never,
-      callerAccess: () => "auto",
+      callerAccess: strict?.callerAccess ?? (() => "auto"),
       remoteActions: {
         members: () => [],
+        captureLink: () => {
+          const version = strict?.linkVersion?.();
+          return () => strict?.linkVersion?.() === version;
+        },
         grant: async () => ({ status: "refused", kind: "unsupported" }),
         act: async (memberId, request) => {
           asked.push({ memberId: String(memberId), request });
@@ -1624,6 +1671,31 @@ describe("acting on another computer's threads", () => {
     expect(capped.isError).toBe(true);
     expect(summaries).toHaveLength(asks);
     expect(h.asked).toHaveLength(2);
+  });
+
+  it("refuses a pending approval when the link or the caller's access changes", async () => {
+    let version = 1;
+    let access: WorkAccess = "ask-first";
+    const h = remoteHarness(
+      { status: "acted", response: { result: { status: "sent" }, isError: false } },
+      undefined,
+      {
+        linkVersion: () => version,
+        callerAccess: () => access,
+        askApproval: async () => {
+          if (version === 1) version += 1;
+          else access = "full-access";
+          return "approved";
+        },
+        readsPerTurn: 1,
+      },
+    );
+    const send = () => h.call({ operation: "send", reference, message: "Run the tests." });
+    expect((await send()).isError).toBe(true);
+    expect((await send()).isError).toBe(true);
+    expect(h.asked).toHaveLength(0);
+    expect((await send()).isError).toBe(false);
+    expect(h.asked).toHaveLength(1);
   });
 
   it("starts threads on the computer a launch names, and fails at once when it does not answer", async () => {

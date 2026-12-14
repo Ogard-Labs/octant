@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
   THREAD_RETENTION_EVENT_NAMES,
   decodeProjectId,
+  decodeComputerLinkCommand,
+  decodeEventActor,
   decodeMentionableThreadId,
   decodeUtcTimestamp,
   decodeProviderInstanceId,
@@ -14,7 +16,7 @@ import {
   type PersonMemorySyncView,
 } from "@octant/contracts/person-memory";
 import { hubRosterSigningPayload } from "@octant/domain";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PersonMemoryStore } from "../personMemory/personMemoryStore";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
@@ -100,6 +102,145 @@ async function pair() {
     throw new Error("expected regular paired computers");
   return { network, a, b, primary, replica, laptop, desktop };
 }
+
+async function memoryLink(
+  local: HubTestHost,
+  remote: HubTestHost,
+  mode: "allow" | "threads" | "revoke" = "allow",
+) {
+  const peer = remote.direct.endpoint();
+  const expectedVersion =
+    local.direct.inventory().links.find((link) => String(link.peer.id) === remote.hostId)
+      ?.version ?? 0;
+  const command = decodeComputerLinkCommand(
+    mode === "revoke"
+      ? { kind: "revoke", id: remote.hostId, expectedVersion }
+      : {
+          kind: "approve",
+          peer,
+          expectedVersion,
+          access: {
+            incoming: mode === "threads" ? "view" : "off",
+            outgoing: mode === "threads",
+            projects: mode === "threads" ? "all" : [],
+            sendMoves: false,
+            receiveMoves: false,
+            ...(mode === "allow" ? { syncMemory: true } : {}),
+          },
+        },
+  );
+  if (command.kind !== "approve" && command.kind !== "revoke")
+    throw new Error("Expected a link decision.");
+  expect(
+    await local.direct.change(
+      command,
+      decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+      () => true,
+    ),
+  ).toMatchObject({ status: "saved" });
+}
+
+describe("personal memory on independent computers", () => {
+  it("requires separate enrollment on both ends of a memory-only link, replays an offline deletion and renews no revoked enrollment", async () => {
+    const network = new HubTestNetwork();
+    const a = await startHubTestHost({
+      name: "Desktop",
+      address: "100.64.2.1",
+      lanAddresses: ["192.168.2.1"],
+      network,
+      cleanups,
+    });
+    const b = await startHubTestHost({ name: "Laptop", address: "100.64.2.2", network, cleanups });
+    const primary = a.startPersonMemory().store;
+    const replica = b.startPersonMemory().store;
+    learn(primary, preference);
+    await memoryLink(a, b, "threads");
+    await memoryLink(b, a, "threads");
+    expect(sync(replica).availableComputers).toEqual([]);
+    await memoryLink(b, a);
+    setRole(replica, "replica", [a.hostId]);
+    await replica.synchronization.tick();
+    expect(block(replica)).toBeUndefined();
+    await memoryLink(a, b);
+    await replica.synchronization.tick();
+    expect(sync(replica)).toMatchObject({ pending: true, entries: [] });
+    expect(a.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
+    setRole(primary, "primary", [b.hostId]);
+    network.stop(a.address);
+    await replica.synchronization.tick();
+    expect(block(replica)).toContain(preference);
+    for (const host of [a, b]) {
+      expect(host.reopenLinks().inventory().links[0]).toHaveProperty("lastUsedAt");
+      expect(host.direct.senders.listFullMembers()).toEqual([]);
+    }
+    const [entry] = sync(replica).entries;
+    if (!entry) throw new Error("Expected the enrolled memory.");
+    network.stop("192.168.2.1");
+    replica.change(
+      decodePersonMemoryCommand({ kind: "delete-person-memory-entry", entryId: entry.id }),
+    );
+    setRole(replica, "off");
+    for (let i = 0; i < 2; i++) {
+      const replay = b.startPersonMemory().store;
+      await replay.synchronization.tick();
+      expect(sync(replay)).toMatchObject({ role: "off", pendingErasure: true });
+    }
+    const enrolled = b.startPersonMemory().store;
+    network.start(a.address);
+    setRole(enrolled, "replica", [a.hostId]);
+    await enrolled.synchronization.tick();
+    expect(sync(enrolled).pendingErasure).toBe(false);
+    expect(block(primary)).toBeUndefined();
+    learn(primary, outputFormat);
+    await enrolled.synchronization.tick();
+    expect(block(enrolled)).toContain(outputFormat);
+    await memoryLink(b, a, "revoke");
+    expect(block(enrolled)).toBeUndefined();
+    await memoryLink(b, a);
+    const restarted = b.startPersonMemory().store;
+    await restarted.synchronization.tick();
+    expect(sync(restarted)).toMatchObject({ role: "off", entries: [] });
+    expect(journalText(b)).not.toContain(outputFormat);
+  });
+
+  it("drops an in-flight reply when the direct grant changes and never falls through to an older membership", async () => {
+    const network = new HubTestNetwork();
+    const a = await startHubTestHost({ name: "Desktop", address: "100.64.2.1", network, cleanups });
+    let afterReply: (() => Promise<void>) | undefined;
+    const b = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.2.2",
+      network,
+      cleanups,
+      directTransport: (transport) => (target) => async (url, init) => {
+        const reply = await transport(target)(url, init);
+        if (new URL(url).pathname === PERSON_MEMORY_SYNC_PATH) await afterReply?.();
+        return reply;
+      },
+    });
+    a.hub.enable({ kind: "local-window" });
+    await join(a, b);
+    const primary = a.startPersonMemory().store;
+    const replica = b.startPersonMemory().store;
+    learn(primary, preference);
+    setRole(primary, "primary", [b.hostId]);
+    setRole(replica, "replica", [a.hostId]);
+    await memoryLink(a, b);
+    await memoryLink(b, a);
+    expect(sync(replica).availableComputers).toHaveLength(1);
+    afterReply = () => memoryLink(b, a, "revoke");
+    await replica.synchronization.tick();
+    expect(journalText(b)).not.toContain(preference);
+    expect(sync(replica).availableComputers).toEqual([]);
+    expect(a.requests.filter((request) => request.includes(PERSON_MEMORY_SYNC_PATH))).toHaveLength(
+      1,
+    );
+    await replica.synchronization.tick();
+    expect(a.requests.filter((request) => request.includes(PERSON_MEMORY_SYNC_PATH))).toHaveLength(
+      1,
+    );
+  });
+});
 
 describe("person memory between paired computers", () => {
   it("shares eligible notes only after enrollment on both computers", async () => {
@@ -338,6 +479,25 @@ describe("person memory between paired computers", () => {
     expect(journalText(b)).not.toContain(preference);
   });
 
+  it("keeps a queued erasure while an earlier signed roster is unavailable", async () => {
+    const { a, primary, laptop } = await pair();
+    setRole(primary.store, "replica", [laptop.id]);
+    primary.store.change(
+      decodePersonMemoryCommand({ kind: "forget-person-memory", confirmed: true }),
+    );
+    setRole(primary.store, "off");
+    const status = vi.spyOn(a.hub, "status").mockReturnValue({ enabled: true, alerts: [] });
+    const restarted = a.startPersonMemory().store;
+    await restarted.synchronization.tick();
+    expect(sync(restarted)).toMatchObject({
+      role: "off",
+      availableComputers: [],
+      pendingErasure: true,
+    });
+    status.mockRestore();
+    expect(sync(restarted)).toMatchObject({ availableComputers: [laptop], pendingErasure: true });
+  });
+
   it("retires a queued erasure while sync is off after the pairing is revoked", async () => {
     const { a, b, replica, desktop } = await pair();
     setRole(replica.store, "replica", [desktop.id]);
@@ -391,7 +551,17 @@ describe("person memory between paired computers", () => {
     await replica.store.synchronization.tick();
     expect(sync(replica.store)).toMatchObject({ availableComputers: [], pendingErasure: true });
 
-    updateDesktop({ listenerPin: "a".repeat(64) });
+    updateDesktop({ listenerPin: "a".repeat(64), addresses: [a.address] });
+    await replica.store.synchronization.tick();
+    expect(sync(replica.store)).toMatchObject({ role: "off", pendingErasure: false });
+
+    setRole(replica.store, "replica", [desktop.id]);
+    replica.store.change(
+      decodePersonMemoryCommand({ kind: "forget-person-memory", confirmed: true }),
+    );
+    setRole(replica.store, "off");
+    expect(sync(replica.store).pendingErasure).toBe(true);
+    await memoryLink(b, a);
     await replica.store.synchronization.tick();
     expect(sync(replica.store)).toMatchObject({ role: "off", pendingErasure: false });
     expect(a.requests).not.toContain(`POST ${PERSON_MEMORY_SYNC_PATH}`);

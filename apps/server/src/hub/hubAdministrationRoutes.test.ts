@@ -177,12 +177,36 @@ describe("hub administration over the loopback channel", () => {
     expect(await status?.json()).toMatchObject({ enabled: false });
   });
 
-  it("turns the hub role on and off for a window and journals each change with its principal", async () => {
+  it("directs old clients to pairing without creating a group or changing existing memberships", async () => {
     const { host, handle } = await setup();
-
-    const enabled = await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
-    expect(enabled?.status).toBe(200);
-    expect(host.hub.status().enabled).toBe(true);
+    const routes = HUB_ADMINISTRATION_ROUTES;
+    const memberId = "44444444-4444-4444-8444-444444444444";
+    for (const [path, body] of [
+      [routes.enable, undefined],
+      [routes.join, { code: "old" }],
+      [routes.joinCode, { owner: true }],
+      [routes.standInJoinCode, undefined],
+      [routes.promote, { confirmed: true }],
+      [routes.acceptNewHub, { hubMemberId: memberId }],
+      [routes.standbyOrder, { memberIds: [memberId] }],
+    ] as const) {
+      const response = await handle(post(path, body));
+      expect(response?.status, path).toBe(409);
+      expect(await response?.json(), path).toMatchObject({
+        status: "refused",
+        kind: "pair-directly",
+      });
+    }
+    expect(host.hub.status().enabled).toBe(false);
+    expect(host.records).toHaveLength(0);
+    host.hub.enable({ kind: "local-window" });
+    const existing = host.state.load();
+    expect((await handle(post(routes.joinCode, { owner: false })))?.status).toBe(409);
+    expect(host.state.load()).toEqual(existing);
+  });
+  it("still lets a window disable an earlier group and journals the change", async () => {
+    const { host, handle } = await setup();
+    host.hub.enable({ kind: "local-window" });
     const disabled = await handle(post(HUB_ADMINISTRATION_ROUTES.disable));
     expect(disabled?.status).toBe(200);
 
@@ -255,7 +279,7 @@ describe("hub administration over the loopback channel", () => {
     expect(beforeTheHub?.status).toBe(409);
     expect(await beforeTheHub?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
 
-    await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    host.hub.enable({ kind: "local-window" });
     const unauthenticated = await handle(
       post(
         HUB_ADMINISTRATION_ROUTES.wake,
@@ -292,7 +316,7 @@ describe("hub administration over the loopback channel", () => {
     expect(beforeTheHub?.status).toBe(409);
     expect(await beforeTheHub?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
 
-    await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    host.hub.enable({ kind: "local-window" });
     const unauthenticated = await handle(
       post(
         HUB_ADMINISTRATION_ROUTES.push,
@@ -335,7 +359,7 @@ describe("hub administration over the loopback channel", () => {
 
     const beforeTheHub = await handle(post(HUB_ADMINISTRATION_ROUTES.provision, { enabled: true }));
     expect(await beforeTheHub?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
-    await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    host.hub.enable({ kind: "local-window" });
     const switchedOff = await handle(post(HUB_ADMINISTRATION_ROUTES.provisionOffer, { offer }));
     expect(await switchedOff?.json()).toEqual({
       status: "refused",
@@ -488,54 +512,6 @@ describe("hub administration over the loopback channel", () => {
     );
     expect(stranger?.status).not.toBe(200);
     expect(held).toHaveLength(2);
-  });
-
-  it("refuses to turn the hub role on while the listener has a public address", async () => {
-    const { host, handle } = await setup({
-      hostname: "203.0.113.7",
-      origin: "https://203.0.113.7:8443",
-    });
-
-    const response = await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
-
-    expect(response?.status).toBe(409);
-    expect(await response?.json()).toEqual({ status: "refused", kind: "listener-not-private" });
-    expect(host.hub.status().enabled).toBe(false);
-    expect(host.records).toEqual([]);
-  });
-
-  it("refuses to turn the hub role on while the listener is off", async () => {
-    const { handle } = await setup({ state: "disabled", enabled: false });
-
-    const response = await handle(post(HUB_ADMINISTRATION_ROUTES.enable));
-
-    expect(await response?.json()).toEqual({ status: "refused", kind: "listener-not-running" });
-  });
-
-  it("accepts a join code only from a window and refuses one for a hub that is not on", async () => {
-    const { handle } = await setup();
-
-    const response = await handle(post(HUB_ADMINISTRATION_ROUTES.joinCode, { owner: true }));
-
-    expect(response?.status).toBe(409);
-    expect(await response?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
-  });
-
-  it("refuses a join code that names a public hub address before contacting it", async () => {
-    const { handle } = await setup();
-    const forged = `octant-pair-1.${Buffer.from(
-      JSON.stringify({
-        origin: "https://203.0.113.7:8443",
-        ticketId: "11111111-1111-4111-8111-111111111111",
-        ticketProof: "A".repeat(43),
-        pin: `sha256-${Buffer.alloc(32, 1).toString("base64url")}`,
-      }),
-    ).toString("base64url")}`;
-
-    const response = await handle(post(HUB_ADMINISTRATION_ROUTES.join, { code: forged }));
-
-    expect(response?.status).toBe(409);
-    expect(await response?.json()).toEqual({ status: "refused", kind: "hub-origin-not-private" });
   });
 
   it("refuses a request with a field it does not take", async () => {
@@ -797,7 +773,7 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     expect(host.records).toHaveLength(recorded);
   });
 
-  it("turns a window's order away while the hub role is off and needs the confirmation to promote", async () => {
+  it("refuses new standby orders and promotions even with confirmation", async () => {
     const { host, handle } = await setup();
 
     const order = await handle(
@@ -811,11 +787,11 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     );
 
     expect(order?.status).toBe(409);
-    expect(await order?.json()).toMatchObject({ status: "refused", kind: "hub-role-off" });
+    expect(await order?.json()).toMatchObject({ status: "refused", kind: "pair-directly" });
     expect(unconfirmed?.status).toBe(400);
     expect(denied?.status).toBe(400);
     expect(promoted?.status).toBe(409);
-    expect(await promoted?.json()).toMatchObject({ status: "refused", kind: "not-a-spoke" });
+    expect(await promoted?.json()).toMatchObject({ status: "refused", kind: "pair-directly" });
     expect(repeated?.status).toBe(400);
     expect(host.hub.status().enabled).toBe(false);
   });
@@ -872,7 +848,7 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     expect(beforeEnable?.status).toBe(409);
     expect(await beforeEnable?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
 
-    await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    hubHost.hub.enable({ kind: "local-window" });
     const unauth = await hubHandle(
       post(
         HUB_ADMINISTRATION_ROUTES.readThreads,
@@ -993,7 +969,7 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     expect((await readUsage(hubHandle))?.status).toBe(409);
     expect((await readUsage(spokeHandle))?.status).toBe(409);
 
-    expect((await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable)))?.status).toBe(200);
+    hubHost.hub.enable({ kind: "local-window" });
     const code = hubHost.hub.mintJoinCode({ owner: false });
     if (code.status !== "minted") throw new Error("expected minted code");
     expect((await spokeHost.spoke.startJoin({ code: code.code })).status).toBe("awaiting-approval");
@@ -1082,7 +1058,7 @@ describe("who may set the standby order, promote a standby, and accept a new hub
       network,
       cleanups,
     });
-    await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable));
+    hubHost.hub.enable({ kind: "local-window" });
 
     for (const spoke of [spokeA, spokeB]) {
       const minted = hubHost.hub.mintJoinCode({ owner: false });

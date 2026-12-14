@@ -315,9 +315,9 @@ export const MEMBER_INSTALL_STEPS = [
   "install",
   "start",
   "listen",
-  "join",
+  "identify",
 ] as const;
-export const MemberInstallStep = Schema.Literals(MEMBER_INSTALL_STEPS);
+export const MemberInstallStep = Schema.Literals([...MEMBER_INSTALL_STEPS, "join"]);
 export type MemberInstallStep = typeof MemberInstallStep.Type;
 
 /** Why a step failed, as a closed list: the journal never holds a server's own words. */
@@ -326,6 +326,7 @@ export const MemberInstallFailure = Schema.Literals([
   "digest-mismatch",
   "build-mismatch",
   "command-failed",
+  "identity-unproven",
   "join-code-unavailable",
   "comparison-mismatch",
   "timed-out",
@@ -350,11 +351,17 @@ export const MemberInstallRequestedPayload = Schema.Struct({
   ring: MemberInstallReleaseRing,
   listenAddress: MemberInstallAddress,
   listenPort: MemberInstallPort,
-  joins: Schema.Literal("hub"),
+  joins: Schema.Literals(["direct", "hub"]),
 });
 export type MemberInstallRequestedPayload = typeof MemberInstallRequestedPayload.Type;
 
 /** How one step ended, journaled as it ends, with the same actor as the request. */
+const InstalledComputerIdentity = Schema.Struct({
+  hostId: HubMemberId,
+  pin: Schema.String.check(Schema.isPattern(/^sha256-[A-Za-z0-9_-]{43}$/)),
+  fingerprint: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+});
+export type InstalledComputerIdentity = typeof InstalledComputerIdentity.Type;
 export const MemberInstallStepRecordedPayload = Schema.Struct({
   installId: AggregateId,
   serverId: AggregateId,
@@ -367,6 +374,7 @@ export const MemberInstallStepRecordedPayload = Schema.Struct({
    * this identity, never on whichever member holds the listener address later.
    */
   memberId: Schema.optional(HubMemberId),
+  direct: Schema.optional(InstalledComputerIdentity),
 });
 export type MemberInstallStepRecordedPayload = typeof MemberInstallStepRecordedPayload.Type;
 
@@ -402,10 +410,13 @@ export const MemberInstallPlan = Schema.Struct({
     Schema.isMaxLength(16),
   ),
   listenPort: MemberInstallPort,
-  joins: Schema.Struct({
-    kind: Schema.Literal("hub"),
-    hubName: Schema.String.check(Schema.isMaxLength(128)),
-  }),
+  joins: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("direct") }),
+    Schema.Struct({
+      kind: Schema.Literal("hub"),
+      hubName: Schema.String.check(Schema.isMaxLength(128)),
+    }),
+  ]),
 });
 export type MemberInstallPlan = typeof MemberInstallPlan.Type;
 
@@ -420,7 +431,7 @@ export type MemberInstallStepState = typeof MemberInstallStepState.Type;
 export const MemberInstallProgress = Schema.Struct({
   installId: AggregateId,
   serverId: AggregateId,
-  state: Schema.Literals(["running", "joined", "failed"]),
+  state: Schema.Literals(["running", "installed", "joined", "failed"]),
   steps: Schema.Array(MemberInstallStepState).check(
     Schema.isMaxLength(MEMBER_INSTALL_STEPS.length),
   ),
@@ -442,6 +453,7 @@ export const MemberComputer = Schema.Struct({
   listenPort: MemberInstallPort,
   /** The hub member the join made it; absent for a join recorded without one. */
   memberId: Schema.optional(HubMemberId),
+  direct: Schema.optional(InstalledComputerIdentity),
 });
 export type MemberComputer = typeof MemberComputer.Type;
 
@@ -521,7 +533,7 @@ export const MemberUpdateStepRecordedPayload = Schema.Struct({
 export type MemberUpdateStepRecordedPayload = typeof MemberUpdateStepRecordedPayload.Type;
 
 export const MEMBER_REMOVAL_STEPS = ["leave", "stop", "delete"] as const;
-export const MemberRemovalStep = Schema.Literals(MEMBER_REMOVAL_STEPS);
+export const MemberRemovalStep = Schema.Literals([...MEMBER_REMOVAL_STEPS, "identify"]);
 export type MemberRemovalStep = typeof MemberRemovalStep.Type;
 
 export const MemberRemovalFailure = Schema.Literals([
@@ -637,6 +649,7 @@ export type MemberUpdateProgress = typeof MemberUpdateProgress.Type;
 
 /** What the Remove Octant sheet states before anything runs. */
 export const MemberRemovalPlan = Schema.Struct({
+  direct: Schema.optional(Schema.Literal(true)),
   planId: AggregateId,
   serverId: AggregateId,
   alias: ShieldServerAlias,

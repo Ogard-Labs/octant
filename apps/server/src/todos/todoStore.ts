@@ -42,7 +42,6 @@ import {
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
-import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 
 const decodeCreated = Schema.decodeUnknownSync(TodoCreated);
@@ -101,8 +100,6 @@ export interface TodoStoreDependencies {
   readonly clock: () => UtcTimestamp;
   /** This host's stable id, which names its own Projects in a to-do's links. */
   readonly hostId: () => StableHostId;
-  readonly defaultActor: EventActor;
-  readonly defaultListHost?: () => Extract<TodoListHostChoice, { kind: "other-host" }> | undefined;
 }
 
 /**
@@ -115,9 +112,7 @@ export class TodoStore {
   readonly #dependencies: TodoStoreDependencies;
   readonly #todos = new Map<string, TodoRecord>();
   readonly #deleted = new Set<string>();
-  #defaultListHost:
-    | (() => Extract<TodoListHostChoice, { kind: "other-host" }> | undefined)
-    | undefined;
+  // Legacy system choices replay like explicit choices. Membership never changes the list on read.
   #listHost: { readonly choice: TodoListHostChoice; readonly version: number } = {
     choice: { kind: "this-host" },
     version: 0,
@@ -125,7 +120,6 @@ export class TodoStore {
 
   constructor(dependencies: TodoStoreDependencies) {
     this.#dependencies = dependencies;
-    this.#defaultListHost = dependencies.defaultListHost;
     this.reload();
   }
 
@@ -169,7 +163,7 @@ export class TodoStore {
   }
 
   read(): TodoResult {
-    const keptOn = this.#effectiveListHost();
+    const keptOn = this.#listHost.choice;
     if (keptOn.kind === "other-host") {
       return decodeTodoResult({
         kind: "todo-refused",
@@ -180,38 +174,11 @@ export class TodoStore {
     return this.view();
   }
 
-  setDefaultListHost(
-    read: () => Extract<TodoListHostChoice, { kind: "other-host" }> | undefined,
-  ): void {
-    this.#defaultListHost = read;
-  }
-
-  #effectiveListHost(): TodoListHostChoice {
-    if (this.#listHost.version !== 0 || this.#todos.size > 0) return this.#listHost.choice;
-    const choice = this.#defaultListHost?.();
-    if (choice === undefined) return this.#listHost.choice;
-    try {
-      this.chooseListHost(
-        { kind: "choose-todo-list-host", choice },
-        this.#dependencies.defaultActor,
-      );
-    } catch (error) {
-      if (error instanceof ConcurrencyConflict) {
-        // Another writer committed the list-host choice concurrently; reload
-        // from the journal rather than failing an authorized read.
-        this.reload();
-        return this.#listHost.choice;
-      }
-      throw error;
-    }
-    return this.#listHost.choice;
-  }
-
   listHost(): TodoListHostView {
     return {
       kind: "todo-list-host",
       thisHostId: this.#dependencies.hostId(),
-      choice: this.#effectiveListHost(),
+      choice: this.#listHost.choice,
       ownListEmpty: this.#todos.size === 0,
     };
   }
@@ -274,7 +241,7 @@ export class TodoStore {
     // A list kept elsewhere is changed there. A to-do added here, by a stale
     // window or a phone paired with this host, would sit in a list nobody is
     // shown, and would lock the choice that hid it.
-    const keptOn = this.#effectiveListHost();
+    const keptOn = this.#listHost.choice;
     if (keptOn.kind === "other-host") {
       return decodeTodoResult({
         kind: "todo-refused",

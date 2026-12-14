@@ -429,7 +429,6 @@ export function startOctantServer(
       protectedFilesRoutes,
       sandboxRestrictionsRoutes,
       todoRoutes,
-      todos,
       processAuthorityNow,
       processAuthorityTime,
       routineProposalService,
@@ -3709,7 +3708,6 @@ export function startOctantServer(
     });
     const {
       childWorkGoing,
-      defaultTodoListHost,
       composeHostDiagnostics,
       externalContentRoutes,
       hostControlRoutes,
@@ -3744,6 +3742,7 @@ export function startOctantServer(
       hostDrain,
       shieldServerStore,
       serverConnection,
+      serverSshKeys,
       routeCodeService,
       onCodeTurnCancelled,
       codeThreadWakeupPort,
@@ -3806,6 +3805,8 @@ export function startOctantServer(
       heldSecretValues,
       pushSenderService,
       codeProjectAccess,
+      ghPullRequestActions,
+      projectPullRequestService,
       credentialBroker,
       credentialResolver,
       externalContentIngestionStore,
@@ -3851,7 +3852,6 @@ export function startOctantServer(
       agentRunOrchestration,
       parentRunsAtFullAccess,
     });
-    todos.setDefaultListHost(defaultTodoListHost);
     // The idle check of a restorable worktree cleanup: every kind of work the
     // host tracks for a thread, the same turns and child runs a move waits for.
     setThreadWorkCheck((threadId, options) =>

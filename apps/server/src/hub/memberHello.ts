@@ -1,13 +1,15 @@
-// Reading a member's signed hello from the hub, to confirm an update made
-// over SSH. The hub reaches the member's listener only over its pinned
-// connection, and believes the hello only when the member's own identity key,
-// the one the hub admitted it with, signed it for a nonce made for this read.
+// The SSH login reports a listener pin. A fresh signed challenge binds that
+// listener to a computer identity before installation or maintenance succeeds.
 
 import { randomBytes } from "node:crypto";
-import { decodeHostAnswer } from "@octant/contracts";
+import { Schema } from "effect";
+import { remoteListenerOrigin } from "@octant/domain";
+import type { InstalledComputerIdentity } from "@octant/contracts/shield-servers";
+import { HubMemberId, decodeHostAnswer } from "@octant/contracts";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
 import type { MemberHelloReading, MemberListener } from "../shield/memberUpkeep";
-import { listenerPinFromDigest } from "./hubCrypto";
+import { digestFromListenerPin, listenerPinFromDigest } from "./hubCrypto";
+import { originIsPrivate } from "./privateListenerReading";
 import { helloIsProven } from "./hubPairing";
 import type { HubSideState, HubStatePort } from "./hubStateStore";
 import type { HubTransport } from "./pinnedHubTransport";
@@ -81,12 +83,72 @@ export async function readMemberHello(input: {
   readonly now: () => number;
 }): Promise<MemberHelloReading> {
   const { member } = input;
+  const hello = await readPinnedHello({ ...input, origin: member.origin, pin: member.pin });
+  if ("status" in hello) return hello;
+  if (
+    hello.hostKeyFingerprint !== member.identityKeyFingerprint ||
+    String(hello.hostId) !== String(member.memberId)
+  )
+    return { status: "unproven" };
+  return {
+    status: "read",
+    buildVersion: hello.serverBuildVersion,
+    protocolRange: hello.supportedProtocolRange,
+  };
+}
+
+export async function identifyInstalledComputer(input: {
+  readonly address: string;
+  readonly port: number;
+  readonly output: string;
+  readonly version: string;
+  readonly transport: HubTransport;
+  readonly now: () => number;
+  readonly protocolVersion: number;
+}): Promise<InstalledComputerIdentity | undefined> {
+  const origin = remoteListenerOrigin(input.address, input.port);
+  if (!originIsPrivate(origin)) return;
+  const lines = input.output.split(/\r?\n/);
+  const pins = lines.filter((line) => line.startsWith("Key pin "));
+  const origins = lines.filter((line) => line.startsWith("Origin "));
+  const pin = pins[0]?.slice(8);
+  const digest = pin && digestFromListenerPin(pin);
+  if (
+    origins.length !== 1 ||
+    origins[0] !== "Origin " + origin ||
+    pins.length !== 1 ||
+    !pin ||
+    !digest ||
+    listenerPinFromDigest(digest) !== pin
+  )
+    return;
+  const hello = await readPinnedHello({ ...input, origin, pin });
+  if (
+    "status" in hello ||
+    hello.serverBuildVersion !== input.version ||
+    hello.supportedProtocolRange.min > input.protocolVersion ||
+    hello.supportedProtocolRange.max < input.protocolVersion
+  )
+    return;
+  return {
+    hostId: Schema.decodeUnknownSync(HubMemberId)(hello.hostId),
+    fingerprint: hello.hostKeyFingerprint,
+    pin,
+  };
+}
+
+async function readPinnedHello(input: {
+  readonly origin: string;
+  readonly pin: string;
+  readonly transport: HubTransport;
+  readonly now: () => number;
+}): Promise<HostHelloV1 | { readonly status: "unreachable" | "unproven" }> {
   const clientNonce = randomBytes(32).toString("base64url");
-  const url = new URL("/api/remote/hello", member.origin);
+  const url = new URL("/api/remote/hello", input.origin);
   url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, clientNonce);
   let body: unknown;
   try {
-    const response = await input.transport({ origin: member.origin, pin: member.pin })(
+    const response = await input.transport({ origin: input.origin, pin: input.pin })(
       url.toString(),
       { signal: AbortSignal.timeout(10_000) },
     );
@@ -101,15 +163,8 @@ export async function readMemberHello(input: {
   } catch {
     return { status: "unproven" };
   }
-  if (
-    hello.hostKeyFingerprint !== member.identityKeyFingerprint ||
-    !helloIsProven(hello, clientNonce, input.now())
-  ) {
+  if (hello.remoteOrigin !== input.origin || !helloIsProven(hello, clientNonce, input.now())) {
     return { status: "unproven" };
   }
-  return {
-    status: "read",
-    buildVersion: hello.serverBuildVersion,
-    protocolRange: hello.supportedProtocolRange,
-  };
+  return hello;
 }

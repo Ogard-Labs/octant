@@ -6,12 +6,14 @@
 // outside Octant. The hub is told one word. Each host's view of the provider's
 // own app is a fake a test sets, as the person would by signing in in a terminal.
 
+import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HubMemberId,
   HubSignInRequestId,
   decodeHubSignInAsk,
+  decodeEventActor,
   type HubGrant,
   type HubSignInKind,
 } from "@octant/contracts";
@@ -604,4 +606,75 @@ describe("what the hub and the journal learn", () => {
     ]);
     expect(changes(hub, "sign-in-outcome-received")[0]?.signInOutcome).toBe("signed-in");
   });
+});
+
+it("asks one independent computer with both sign-in grants and stops reporting after revocation", async () => {
+  const network = new HubTestNetwork();
+  const clock = makeClock();
+  const laptop = await start(network, clock, "Laptop", 110);
+  const box = await start(network, clock, "Devbox", 111);
+  const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+  const link = async (
+    host: HubTestHost,
+    other: HubTestHost,
+    grant: "requestSignIn" | "receiveSignIn",
+  ) => {
+    const peer = other.direct.endpoint();
+    if (!peer) throw Error("Missing listener");
+    expect(
+      await host.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion: 0,
+          access: {
+            incoming: "off",
+            outgoing: false,
+            sendMoves: false,
+            receiveMoves: false,
+            projects: [],
+            [grant]: true,
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+  };
+  await link(laptop, box, "requestSignIn");
+  expect(await ask(laptop, box)).toMatchObject({ status: "refused" });
+  expect(held(box)).toEqual([]);
+  await link(box, laptop, "receiveSignIn");
+  expect(await ask(box, laptop)).toMatchObject({ status: "refused" });
+  expect(laptop.direct.senders.listFullMembers()).toEqual([]);
+  const id = await askedId(laptop, box);
+  expect(held(box)).toMatchObject([{ requestId: id, from: "Laptop", state: "asked" }]);
+  expect(await box.spokeSignIn.check(id, window)).toMatchObject({ status: "refused" });
+  expect(box.spokeSignIn.accept(id, window)).toMatchObject({ status: "accepted" });
+  box.accounts[CLAUDE] = "signed-in";
+  expect(await box.spokeSignIn.check(id, window)).toMatchObject({
+    status: "ended",
+    outcome: "signed-in",
+  });
+  expect(hubWord(laptop)).toEqual(["signed-in"]);
+  const second = await askedId(laptop, box, CODEX);
+  expect(box.spokeSignIn.accept(second, window)).toMatchObject({ status: "accepted" });
+  let release = () => {};
+  box.accountGate.current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const checking = box.spokeSignIn.check(second, window);
+  expect(
+    await box.direct.change(
+      { kind: "revoke", id: decodeMemberId(laptop.hostId), expectedVersion: 1 },
+      actor,
+      () => true,
+    ),
+  ).toMatchObject({ status: "saved" });
+  box.accounts[CODEX] = "signed-in";
+  release();
+  expect(await checking).toMatchObject({ status: "refused" });
+  expect(held(box)).toEqual([]);
+  await box.spokeSignIn.tick();
+  expect(laptop.signIn.status().find((entry) => entry.requestId === second)?.result).toBe("asked");
 });

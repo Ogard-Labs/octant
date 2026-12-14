@@ -8827,7 +8827,13 @@ describe("App", () => {
     const directory = document.querySelector<HTMLElement>(".projects-directory");
     if (directory === null) throw new Error("Expected the Projects directory.");
     await user.click(within(directory).getByRole("button", { name: "Add Project" }));
-    await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
+    // The creation dialog loads on demand after the directory opens.
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Create Project" },
+      { timeout: 5_000 },
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Choose a folder" }));
 
     await waitFor(() => expect(hostBridge.selectProjectRoot).toHaveBeenCalledWith("code"));
     expect(projectApi.executeProject).not.toHaveBeenCalled();

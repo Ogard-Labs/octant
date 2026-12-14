@@ -149,7 +149,9 @@ function linkDetail(link: PendingComputerLinkRequest): string {
   const level = link.level === undefined ? "" : ` It suggests ${LEVEL[link.level]}.`;
   const next =
     link.joined.length === 0
-      ? "Link it with a hub join code in Settings › Remote access, then come back to say which computer it was."
+      ? link.memberName
+        ? "Review and save this computer’s link in Settings › Remote access on the requesting computer."
+        : "In Settings › Remote access, pair the computer and review its link. Then confirm which computer you linked."
       : "Say which computer you linked.";
   return `${next}${where}${level}`;
 }
@@ -159,7 +161,7 @@ function refusalMessage(reason: string): string {
     case "no-such-request":
       return "That request is no longer waiting.";
     case "not-joined":
-      return "That computer was linked before the agent asked.";
+      return "Check that the link is active and was approved after the request.";
     default:
       return "This computer refused the answer.";
   }

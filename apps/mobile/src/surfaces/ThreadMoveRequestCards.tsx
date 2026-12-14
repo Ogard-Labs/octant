@@ -65,7 +65,9 @@ export function ThreadMoveRequestCards(props: {
         <Text style={text}>{link.reason}</Text>
         <Text style={text}>
           {link.joined.length === 0
-            ? "Link it with a hub join code in Settings › Remote access on your computer, then say which it was here."
+            ? link.memberName
+              ? "Review and save this computer’s link in Settings › Remote access on the requesting computer."
+              : "On the requesting computer, pair the computer and review its link in Settings › Remote access. Then confirm it here."
             : "Say which computer you linked."}
         </Text>
         {note === undefined ? null : <Text style={text}>{note}</Text>}
@@ -116,7 +118,7 @@ function refusalNote(reason: string): string {
     case "no-such-request":
       return "That request is no longer waiting.";
     case "not-joined":
-      return "That computer was linked before the agent asked.";
+      return "Check that the link is active and was approved after the request.";
     default:
       return "That computer refused the answer.";
   }

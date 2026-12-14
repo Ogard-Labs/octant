@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -47,7 +48,7 @@ function fixtureServer(environment = ""): {
   readonly scratch: string;
   readonly connection: ServerConnection;
 } {
-  const scratch = mkdtempSync(join(tmpdir(), "octant-listeners-"));
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-listeners-")));
   cleanups.push(() => rmSync(scratch, { recursive: true, force: true }));
   const executable = join(scratch, "ssh");
   // The last argument is the remote command, which a server's login shell runs.
