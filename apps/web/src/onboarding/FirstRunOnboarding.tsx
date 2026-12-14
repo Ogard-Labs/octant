@@ -28,6 +28,8 @@ import {
   stopProviderCliInstall,
 } from "../providers/providerCliInstallRequests";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
+import { FirstRunSessionImport } from "./FirstRunSessionImport";
+import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
 import { buildFirstRunSteps, FIRST_RUN_STEP_IDS, type FirstRunStepId } from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
@@ -103,6 +105,11 @@ export interface FirstRunOnboardingProps {
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
+  /**
+   * Optional, local window only, and absent under Strict: lists and imports
+   * the provider sessions the Projects already have. Absent hides the step.
+   */
+  readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
   readonly onCreateProject: (mode: FirstRunTaskMode) => void;
   /** Open the new-task composer for this Project. It creates no thread by itself. */
@@ -178,6 +185,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     if (added !== undefined) setChosenProjectId(added.id);
   }
 
+  const sessionImportProjects = props.projects.filter(
+    (project) => project.type === "code" && project.lifecycle === "active",
+  );
   const busy = controller.submitting !== undefined || resolving;
   const modeGroups = mode === "work" ? props.workModelGroups : props.codeModelGroups;
   const modeModel = mode === "work" ? props.workModel : props.codeModel;
@@ -463,6 +473,17 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           {handoffOpen ? (
             <FirstRunReadinessStep
               resumeComputerUse={props.capabilities?.computerUse?.setupPending === true}
+              {...(sessionImportProjects.length === 0 || props.sessionImport === undefined
+                ? {}
+                : {
+                    sessionImport: (
+                      <FirstRunSessionImport
+                        client={props.sessionImport}
+                        onBusyChange={setImportingProjects}
+                        projects={sessionImportProjects}
+                      />
+                    ),
+                  })}
               handoff={handoff}
               onSetup={openSetup}
               updateChecks={

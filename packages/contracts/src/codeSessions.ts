@@ -4,6 +4,8 @@ import { CodeThreadId } from "./code";
 import { CodeNativeSessionId } from "./codeOperations";
 import { UtcTimestamp } from "./events";
 import { ImportedSessionHistory } from "./importedSessionHistory";
+import { ProjectId } from "./projects";
+import { ProviderInstanceId } from "./providers";
 
 /**
  * Why the host opened a turn the runtime started by itself in a thread's kept
@@ -194,3 +196,124 @@ export const ImportCodeNativeSessionResult = Schema.Union([
   }),
 ]);
 export type ImportCodeNativeSessionResult = typeof ImportCodeNativeSessionResult.Type;
+
+/** The time ranges first run offers; absent means every session the provider holds. */
+export const FIRST_RUN_SESSION_WINDOW_DAYS = [7, 30, 90] as const;
+export const FirstRunSessionWindowDays = Schema.Literals(FIRST_RUN_SESSION_WINDOW_DAYS);
+export type FirstRunSessionWindowDays = typeof FirstRunSessionWindowDays.Type;
+
+const MAX_FIRST_RUN_SESSION_PROJECTS = 64;
+const MAX_FIRST_RUN_SESSION_INSTANCES = 16;
+export const MAX_FIRST_RUN_SESSIONS_PER_IMPORT = 20;
+
+/**
+ * First run lists the outside sessions of the Projects it just added, within
+ * the scope the person chose: which Projects, which provider accounts, and how
+ * far back. The host reads each Project's own folder (and its linked
+ * worktrees) through each account's provider; no folder comes from the client.
+ */
+export const ListFirstRunSessions = Schema.Struct({
+  kind: Schema.Literal("list-first-run-sessions"),
+  projectIds: Schema.NonEmptyArray(ProjectId).check(
+    Schema.makeFilter(
+      (ids) =>
+        ids.length <= MAX_FIRST_RUN_SESSION_PROJECTS &&
+        new Set(ids.map(String)).size === ids.length,
+    ),
+  ),
+  /** Absent means every account whose provider keeps sessions. */
+  providerInstanceIds: Schema.optional(
+    Schema.NonEmptyArray(ProviderInstanceId).check(
+      Schema.makeFilter(
+        (ids) =>
+          ids.length <= MAX_FIRST_RUN_SESSION_INSTANCES &&
+          new Set(ids.map(String)).size === ids.length,
+      ),
+    ),
+  ),
+  withinDays: Schema.optional(FirstRunSessionWindowDays),
+});
+export type ListFirstRunSessions = typeof ListFirstRunSessions.Type;
+export const decodeListFirstRunSessions = Schema.decodeUnknownSync(
+  ListFirstRunSessions,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** One outside session, on the account whose provider home holds it. */
+export const FirstRunSession = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  nativeSessionId: CodeNativeSessionId,
+  title: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+  lastModified: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  gitBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  worktreeBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+});
+export type FirstRunSession = typeof FirstRunSession.Type;
+
+export const FirstRunSessionProject = Schema.Struct({
+  projectId: ProjectId,
+  sessions: Schema.Array(FirstRunSession).check(Schema.isMaxLength(200)),
+  /** The account holds more sessions in range than the host read; narrow the scope to reach them. */
+  more: Schema.optional(Schema.Boolean),
+});
+export type FirstRunSessionProject = typeof FirstRunSessionProject.Type;
+
+/** A provider account first run may bring sessions in from, and why it cannot when it cannot. */
+export const FirstRunSessionAccount = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  displayName: Schema.String.check(Schema.isMaxLength(200)),
+  driverKind: Schema.String.check(Schema.isMaxLength(64)),
+  unavailable: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
+});
+export type FirstRunSessionAccount = typeof FirstRunSessionAccount.Type;
+
+export const FirstRunSessionList = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("first-run-sessions-listed"),
+    accounts: Schema.Array(FirstRunSessionAccount).check(Schema.isMaxLength(64)),
+    projects: Schema.Array(FirstRunSessionProject).check(
+      Schema.isMaxLength(MAX_FIRST_RUN_SESSION_PROJECTS),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("first-run-sessions-refused"),
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type FirstRunSessionList = typeof FirstRunSessionList.Type;
+
+/**
+ * The person imports exactly the sessions they ticked for one Project on one
+ * account. The host lists the Project's folder again and refuses any id it did
+ * not list, so a client cannot name a session by a path or a guess.
+ */
+export const ImportFirstRunSessions = Schema.Struct({
+  kind: Schema.Literal("import-first-run-sessions"),
+  projectId: ProjectId,
+  providerInstanceId: ProviderInstanceId,
+  nativeSessionIds: Schema.NonEmptyArray(CodeNativeSessionId).check(
+    Schema.makeFilter(
+      (ids) => ids.length <= MAX_FIRST_RUN_SESSIONS_PER_IMPORT && new Set(ids).size === ids.length,
+    ),
+  ),
+});
+export type ImportFirstRunSessions = typeof ImportFirstRunSessions.Type;
+export const decodeImportFirstRunSessions = Schema.decodeUnknownSync(
+  ImportFirstRunSessions,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ImportFirstRunSessionsResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("first-run-sessions-imported"),
+    /** One answer per requested id, in the order asked. */
+    results: Schema.Array(ImportCodeNativeSessionResult).check(
+      Schema.isMaxLength(MAX_FIRST_RUN_SESSIONS_PER_IMPORT),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("first-run-sessions-refused"),
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type ImportFirstRunSessionsResult = typeof ImportFirstRunSessionsResult.Type;

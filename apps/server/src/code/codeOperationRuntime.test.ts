@@ -81,6 +81,7 @@ import {
   decodeDesktopLeaseId,
   decodeProjectId,
   decodeProviderInstanceId,
+  type ProviderInstance,
   decodeProviderModelId,
   decodeProviderSessionId,
   decodeCodeNativeSessionId,
@@ -9044,6 +9045,8 @@ describe("CodeOperationRuntime", () => {
       /** A driver whose own pages these are, in place of paging `listed`. */
       readonly page?: NonNullable<ProviderDriver["nativeSessions"]>["list"];
       readonly archiveFails?: true;
+      /** First run's import: the Project is read from its own folder, with no asking thread. */
+      readonly firstRun?: { readonly withModel: boolean };
     }) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const held = input.held ?? new Set<string>();
@@ -9108,6 +9111,7 @@ describe("CodeOperationRuntime", () => {
           return { status: "started" as const, thread: next };
         },
       );
+      const firstRun = input.firstRun;
       const fixture = runtimeFixture({
         provider,
         recordExternalContentIngestion,
@@ -9116,6 +9120,45 @@ describe("CodeOperationRuntime", () => {
           archived.push(String(next.id));
           if (input.archiveFails === true) throw new Error("The journal refused the archive.");
         },
+        ...(firstRun === undefined
+          ? {}
+          : {
+              readProject: () =>
+                decodeProject({
+                  id: thread().projectId,
+                  type: "code",
+                  name: "Project",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "0/1",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: "/private/exact" },
+                  bindingHistory: [
+                    {
+                      revisionId: thread().bindingRevisionId,
+                      revision: 1,
+                      currentBinding: { canonicalRoot: "/private/exact" },
+                      actor: { kind: "local-user", actorId: windowId },
+                      changedAt: now,
+                    },
+                  ],
+                  codeAccessPersistence: "current-session",
+                }),
+              firstRunSessionAccounts: () => [
+                {
+                  instance: {
+                    id: thread().providerInstanceId,
+                    displayName: "Codex",
+                    driverKind: "codex",
+                    enabled: true,
+                  } as ProviderInstance,
+                  nativeSessions: { list, adopt },
+                  modelId: firstRun.withModel ? thread().modelId : undefined,
+                },
+              ],
+            }),
       });
       addThread = (next) => fixture.setOtherThread(next);
       return {
@@ -9165,6 +9208,136 @@ describe("CodeOperationRuntime", () => {
       } finally {
         imported.fixture.close();
       }
+    });
+
+    describe("from first run, with no asking thread", () => {
+      const first = decodeCodeNativeSessionId("outside-session-1");
+      const second = decodeCodeNativeSessionId("outside-session-2");
+      const third = decodeCodeNativeSessionId("outside-session-3");
+      const old = decodeCodeNativeSessionId("outside-session-old");
+      const day = 24 * 60 * 60 * 1_000;
+      const request = (ids: ReadonlyArray<typeof first>) => ({
+        kind: "import-first-run-sessions" as const,
+        projectId: thread().projectId,
+        providerInstanceId: thread().providerInstanceId,
+        nativeSessionIds: ids as unknown as [typeof first, ...Array<typeof first>],
+      });
+
+      it("imports each ticked session as its own thread of the Project and reports each one", async () => {
+        const imported = importFixture({
+          listed: [
+            { nativeSessionId: first, lastModified: 30, title: "Login" },
+            { nativeSessionId: second, lastModified: 20, title: "Billing" },
+            { nativeSessionId: third, lastModified: 10, title: "Not ticked" },
+          ],
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([first, second]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-imported", nativeSessionId: first },
+              { kind: "code-native-session-imported", nativeSessionId: second },
+            ],
+          });
+          expect(imported.created.map((made) => made.title)).toEqual(["Login", "Billing"]);
+          expect(imported.startProjectThread).toHaveBeenCalledWith(windowId, {
+            projectId: thread().projectId,
+            title: "Login",
+            model: { providerInstanceId: thread().providerInstanceId, modelId: thread().modelId },
+          });
+          expect(imported.archived).toEqual([]);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("refuses an id the host did not list for the Project and account, and starts no thread for it", async () => {
+        const imported = importFixture({
+          listed: [{ nativeSessionId: first, lastModified: 30 }],
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([third, first]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-refused" },
+              { kind: "code-native-session-imported", nativeSessionId: first },
+            ],
+          });
+          expect(imported.created).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("refuses an account that has no model to start threads with before reading its sessions", async () => {
+        const imported = importFixture({
+          listed: [{ nativeSessionId: first, lastModified: 30 }],
+          firstRun: { withModel: false },
+        });
+        try {
+          imported.list.mockClear();
+          expect(
+            await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+              windowId,
+              request([first]),
+            ),
+          ).toMatchObject({ kind: "first-run-sessions-refused" });
+          expect(imported.list).not.toHaveBeenCalled();
+          expect(imported.created).toHaveLength(0);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
+      it("lists only the sessions inside the chosen time range and leaves out held ones", async () => {
+        const at = Date.parse(now);
+        const held = new Set<string>([second]);
+        const imported = importFixture({
+          listed: [
+            { nativeSessionId: first, lastModified: at - 2 * day, title: "Login" },
+            { nativeSessionId: second, lastModified: at - 3 * day },
+            { nativeSessionId: old, lastModified: at - 40 * day, title: "Old" },
+          ],
+          held,
+          firstRun: { withModel: true },
+        });
+        try {
+          const firstRun = imported.fixture.runtime.nativeSessions!.firstRun!;
+          const scope = {
+            kind: "list-first-run-sessions" as const,
+            projectIds: [thread().projectId] as const,
+          };
+          const month = await firstRun.list(windowId, { ...scope, withinDays: 30 });
+          expect(month).toMatchObject({
+            kind: "first-run-sessions-listed",
+            accounts: [{ providerInstanceId: thread().providerInstanceId }],
+            projects: [{ projectId: thread().projectId }],
+          });
+          const monthSessions =
+            month.kind === "first-run-sessions-listed" ? month.projects[0]?.sessions : [];
+          expect(monthSessions?.map((session) => session.nativeSessionId)).toEqual([first]);
+          const all = await firstRun.list(windowId, scope);
+          const allSessions =
+            all.kind === "first-run-sessions-listed" ? all.projects[0]?.sessions : [];
+          expect(allSessions?.map((session) => session.nativeSessionId)).toEqual([first, old]);
+          const week = await firstRun.list(windowId, { ...scope, withinDays: 7 });
+          expect(
+            week.kind === "first-run-sessions-listed" ? week.projects[0]?.sessions : [],
+          ).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
     });
 
     it("names an imported thread after the session's own title, or a host-made one when it has none", async () => {
@@ -17378,6 +17551,9 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
   readProject?: Parameters<typeof createCodeOperationRuntime>[0]["readProject"];
+  firstRunSessionAccounts?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["firstRunSessionAccounts"];
   compactionRunning?: (threadId: CodeThreadId) => boolean;
   sessionCompactions?: Parameters<typeof createCodeOperationRuntime>[0]["sessionCompactions"];
   spendCeiling?: Parameters<typeof createCodeOperationRuntime>[0]["spendCeiling"];
@@ -17931,6 +18107,9 @@ function runtimeFixture(options: {
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),
     ...(options.readProject === undefined ? {} : { readProject: options.readProject }),
+    ...(options.firstRunSessionAccounts === undefined
+      ? {}
+      : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),

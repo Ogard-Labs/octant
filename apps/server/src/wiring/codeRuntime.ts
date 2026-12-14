@@ -288,7 +288,11 @@ import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivi
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { createCodePullRequestWaitRouteHandler } from "../code/codePullRequestWaitRoutes";
 import { createCodeSessionRouteHandler } from "../code/codeSessionRoutes";
-import { codeSessionKey, codeSessionTerms } from "../code/codeOperationRuntime";
+import {
+  codeSessionKey,
+  codeSessionTerms,
+  type FirstRunSessionSource,
+} from "../code/codeOperationRuntime";
 import { stopKeptSessionsOfChangedCodeThreads } from "../code/codeKeptSessions";
 
 export function withCodeOperationRuntime(
@@ -666,6 +670,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "codeSessionConversation"
     | "workThreadProjection"
     | "threadWakeups"
+    | "resolveHostStrict"
     | "resolveThreadStrict"
   > & {
     /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
@@ -704,6 +709,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   const imageDescriber = deps.imageDescriber;
   const {
     threadWakeups,
+    resolveHostStrict,
     resolveThreadStrict,
     conversationInputTransfer,
     threadAwaitsHarnessApproval,
@@ -1805,6 +1811,39 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   : "The thread for this linked-worktree session could not be started.",
             };
           }
+        },
+        // A first-run import takes the provider and model from the account the
+        // session lives on: the Code default model where it is the same kind of
+        // provider, since model ids are shared by one provider's accounts.
+        firstRunSessionAccounts: () => {
+          const defaultModel = persistence.readCodeSettings()?.settings.defaultModel;
+          const defaultKind =
+            defaultModel === undefined
+              ? undefined
+              : persistence.readProviderInstance(defaultModel.providerInstanceId)?.driverKind;
+          const accounts: FirstRunSessionSource[] = [];
+          for (const instance of persistence.readProviderInstances()) {
+            if (!instance.enabled) continue;
+            let nativeSessions;
+            try {
+              nativeSessions = makeConfiguredProviderDriver(
+                instance,
+                configuredDriverOptions,
+              ).nativeSessions;
+            } catch {
+              continue;
+            }
+            if (nativeSessions === undefined) continue;
+            accounts.push({
+              instance,
+              nativeSessions,
+              modelId:
+                defaultModel !== undefined && defaultKind === instance.driverKind
+                  ? defaultModel.modelId
+                  : undefined,
+            });
+          }
+          return accounts;
         },
         discoverExternalLinkedWorktrees: (input, signal) =>
           discoverExternalLinkedWorktreesForProject(input, signal),
@@ -4907,6 +4946,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       liveTasks: (threadId) => outlivingCodeSessions.liveTasks(codeSessionKey(threadId)),
       stopLiveTasks: (threadId) => outlivingCodeSessions.stopThread(codeSessionKey(threadId)),
       isPerson: isCodePerson,
+      isStrict: resolveHostStrict,
       nativeSessions: () => codeOperationRuntime?.nativeSessions,
     });
     const codePullRequestWaitPort = {

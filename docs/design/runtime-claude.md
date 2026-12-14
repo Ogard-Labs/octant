@@ -1223,6 +1223,33 @@ the new thread, so no active thread is left behind; an adoption refused
 because another thread took the session meanwhile answers skipped. Work keeps
 single adoption only.
 
+First run offers the same import without an asking thread, as an optional,
+collapsed **Bring in past sessions** step on the readiness view (see
+[Start screen](start-screen.md#first-run-bring-in-past-sessions)). It brings in
+provider sessions only, never another agent app's history (maintainer decision,
+2026-12-13). The host lists a
+Code Project's own folder and its discovered linked worktrees through each
+provider account the person scoped
+(`POST /api/code-native-sessions/first-run`, naming Project ids, optional
+provider instance ids and a range of 7, 30 or 90 days or none), and
+imports exactly the ids the person ticked
+(`POST /api/code-native-sessions/first-run/import`, naming one Project, one
+provider instance and at most 20 session ids). Each id is listed again from the
+Project's bound folder through that instance, so the session is read from the
+provider home the instance names; an id the host did not list is refused and
+starts no thread, and a session a thread holds meanwhile is skipped. The
+scan's one-time folder ids are spent when the folder becomes a Project, so the
+Project's bound folder is the anchor, not a client-named path. Each session
+becomes a thread as above, on the instance whose home holds it, at the
+Project's own access level (`current-session` for a Project first run created),
+and with the Code default model when that model's provider is the instance's
+own provider (accounts of one provider share model ids); an instance with no
+such model is listed as unavailable and its sessions are not offered, because
+no thread exists to take a model from. Both routes answer only a window on this
+computer, never a paired device, and refuse under Strict before reading any
+provider file (a Strict-only refusal, so it names no hard line). Imports run
+one request at a time and journal as above.
+
 An empty Work thread can continue such a session the same way (maintainer
 request, 2026-11-15), under Work's own folder rules rather than a checkout:
 the folder listed and adopted is the one the thread's turns run in, the

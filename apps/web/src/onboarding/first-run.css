@@ -667,3 +667,20 @@ button.first-run__fact-action {
   align-items: center;
   gap: var(--oct-space-3);
 }
+
+.first-run__session-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.first-run__session-project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}

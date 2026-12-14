@@ -91,6 +91,7 @@ import type { ComputerUseClient } from "@octant/client-runtime/computer-use-clie
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
+import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
 import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./code/GuardrailLevelIndicator";
 import { useAppUpdateReadyNotice } from "./settings/useAppUpdateReadyNotice";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -5358,6 +5359,17 @@ function LaunchedShell(
     projectController.importProviderFolders,
     projectController.scanProviderFolders,
   ]);
+
+  const firstRunSessionImport = useMemo(
+    () =>
+      firstRunHostStrict || props.projectWindowCapability === undefined
+        ? undefined
+        : createFirstRunSessionImportClient({
+            serverUrl: props.launch.serverUrl,
+            windowCapability: props.projectWindowCapability,
+          }),
+    [firstRunHostStrict, props.launch.serverUrl, props.projectWindowCapability],
+  );
 
   const codeProviderGroups = useMemo(
     () =>
@@ -12511,6 +12523,7 @@ function LaunchedShell(
               ...(firstRunProviderFolderScan === undefined
                 ? {}
                 : { providerFolderScan: firstRunProviderFolderScan }),
+              sessionImport: firstRunSessionImport,
               onCreateProject: (mode) => openProjectCreate(mode),
               onStartThread: ({ mode, projectId }) => {
                 const project = firstRunProjects.find(

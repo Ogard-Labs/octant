@@ -15,12 +15,14 @@ import {
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
+import { decodeCodeNativeSessionId, type FirstRunSessionList } from "@octant/contracts";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
+import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
 import {
   useFirstRunOnboardingController,
@@ -1098,5 +1100,111 @@ describe.each(HOSTS)("FirstRunOnboarding on a $hostPlatform host", (host) => {
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
     expect(railStep("Providers")).toHaveTextContent(host.computer);
     expect(railStep("Providers")).not.toHaveTextContent(host.elsewhere);
+  });
+});
+
+describe("FirstRunOnboarding bringing in past sessions", () => {
+  const session = (id: string, title: string, lastModified: number) => ({
+    providerInstanceId: instanceId,
+    nativeSessionId: decodeCodeNativeSessionId(id),
+    title,
+    lastModified,
+  });
+  const listed: FirstRunSessionList = {
+    kind: "first-run-sessions-listed",
+    accounts: [{ providerInstanceId: instanceId, displayName: "Ollama", driverKind: "ollama" }],
+    projects: [
+      {
+        projectId: codeProjectId,
+        sessions: [
+          session("session-a", "Fix the login", Date.parse("2026-12-01T10:00:00Z")),
+          session("session-b", "Add billing", Date.parse("2026-11-28T10:00:00Z")),
+          session("session-c", "Tidy the docs", Date.parse("2026-11-20T10:00:00Z")),
+        ],
+      },
+    ],
+  };
+  function fakeClient() {
+    const list = vi.fn<FirstRunSessionImportClient["list"]>(async () => listed);
+    const importSessions = vi.fn<FirstRunSessionImportClient["importSessions"]>(
+      async (request) => ({
+        kind: "first-run-sessions-imported" as const,
+        results: request.nativeSessionIds.map((nativeSessionId) => ({
+          kind: "code-native-session-imported" as const,
+          threadId: "95000000-0000-4000-8000-000000000001" as never,
+          nativeSessionId,
+        })),
+      }),
+    );
+    return { client: { list, importSessions }, list, importSessions };
+  }
+
+  it("imports nothing when first run finishes without ticking a session", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    const view = mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+
+    expect(screen.getByText("Bring in past sessions (optional)")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
+    expect(list).not.toHaveBeenCalled();
+    expect(importSessions).not.toHaveBeenCalled();
+  });
+
+  it("lists the sessions in the chosen range with nothing ticked and imports exactly the ones ticked", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+
+    await screen.findByRole("checkbox", { name: "Fix the login" });
+    expect(list).toHaveBeenCalledWith(
+      { projectIds: [codeProjectId], withinDays: 30 },
+      expect.anything(),
+    );
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("checkbox", { name: "Tidy the docs" }));
+    expect(screen.getByText("2 sessions selected")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select none in octant" }));
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Select all in octant" }));
+    await user.click(screen.getByRole("checkbox", { name: "Add billing" }));
+    await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
+
+    await waitFor(() => expect(importSessions).toHaveBeenCalledOnce());
+    expect(importSessions).toHaveBeenCalledWith({
+      projectId: codeProjectId,
+      providerInstanceId: instanceId,
+      nativeSessionIds: ["session-a", "session-c"],
+    });
+    expect(await screen.findByText("Imported 2 sessions; skipped 0; refused 0.")).toBeVisible();
+  });
+
+  it("asks again with the range the person picks", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await screen.findByRole("checkbox", { name: "Fix the login" });
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(list).toHaveBeenLastCalledWith(
+      { projectIds: [codeProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
+      expect.anything(),
+    );
+  });
+
+  it("offers no step when the host gave this window no way to import", async () => {
+    const user = userEvent.setup();
+    mount(readyHandoff());
+    await openHandoff(user);
+    expect(screen.queryByText("Bring in past sessions (optional)")).toBeNull();
   });
 });
