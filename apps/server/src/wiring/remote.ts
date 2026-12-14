@@ -168,6 +168,7 @@ import {
   forgetComputer,
 } from "../environment/computerLinkRequests";
 import { createHubMemberSenders } from "../hub/memberSenders";
+import { installedComputerRoute } from "../hub/computerSshRoute";
 import { createDirectComputerLinks } from "../hub/directComputerLinks";
 import { createSharedPullRequests } from "../hub/sharedPullRequests";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
@@ -334,6 +335,7 @@ export type RemoteDependencies = {
     | "nativeHarnessSessions"
     | "serverAttachmentCleanup"
     | "serverConnection"
+    | "serverSshKeys"
   > &
   Pick<IntegrationsWiring, "agentMessageService" | "githubAdmittedHosts" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
@@ -1903,6 +1905,11 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const directLinks = createDirectComputerLinks({
+    sshRoute: installedComputerRoute({
+      store: deps.shieldServerStore,
+      connection: deps.serverConnection,
+      keys: deps.serverSshKeys,
+    }),
     journal: persistence.journal,
     connection: persistence.connection,
     projects: () =>

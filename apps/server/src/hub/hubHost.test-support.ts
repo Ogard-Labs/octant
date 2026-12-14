@@ -234,6 +234,7 @@ export interface HubTestHost {
   readonly address: string;
   readonly name: string;
   readonly directory: string;
+  readonly networkPort: number;
   readonly administration: LocalDeviceAdministrationPort;
   readonly gateway: RemoteGateway;
   readonly hub: HubService;
@@ -358,6 +359,7 @@ export async function startHubTestHost(input: {
   readonly listenerStatus?: Partial<PrivateListenerHostStatus>;
   /** Additional served LAN addresses, all on this host's private listener. */
   readonly lanAddresses?: ReadonlyArray<string>;
+  readonly sshRoute?: Parameters<typeof createDirectComputerLinks>[0]["sshRoute"];
   readonly directTransport?: (transport: HubTransport) => HubTransport;
   /**
    * The relay address this host names as hub; absent, it works it out from
@@ -1092,6 +1094,7 @@ export async function startHubTestHost(input: {
       listener: () => listener,
       transport: input.directTransport?.(transport) ?? transport,
       now: input.now ?? Date.now,
+      ...(input.sshRoute ? { sshRoute: input.sshRoute } : {}),
       hold: input.peerThreadsHoldMember ?? (async () => {}),
     });
   const direct = reopenLinks();
@@ -1378,6 +1381,7 @@ export async function startHubTestHost(input: {
     address: input.address,
     name: input.name,
     directory,
+    networkPort,
     administration,
     gateway,
     hub,

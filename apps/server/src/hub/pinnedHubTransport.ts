@@ -12,7 +12,7 @@ import { connect as connectTls, type TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { classifyRemoteListenerAddress } from "@octant/domain";
 import { digestFromListenerPin } from "./hubCrypto";
-import type { PrivateComputerRoutes } from "./privateRouteOrder";
+import type { ComputerSshRoute, PrivateComputerRoutes } from "./privateRouteOrder";
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 // A host that drops packets silently never answers the dial; without its own
@@ -36,6 +36,8 @@ export interface HubTransportTarget {
   readonly pin: string;
   /** Every additional origin has already proven the same identity and pin. */
   readonly routes?: PrivateComputerRoutes;
+  /** Used only to verify an offered route before the owner saves it. */
+  readonly proveSsh?: ComputerSshRoute;
   readonly current?: () => boolean;
 }
 
@@ -162,6 +164,14 @@ export async function openPinnedSocket(
     tcp.destroy();
     throw new HubTransportRefused("not-private");
   }
+  return await verifySocket(tcp, expectedDigest, signal);
+}
+
+async function verifySocket(
+  tcp: import("node:stream").Duplex,
+  expectedDigest: string,
+  signal?: AbortSignal,
+) {
   const secure = connectTls({
     socket: tcp,
     // The pin judges the certificate, not a name or a chain.
@@ -172,12 +182,19 @@ export async function openPinnedSocket(
     // tailnet name serves that one to a client naming it, and the pin
     // is the key of the listener's own certificate.
   });
+  const abort = () => secure.destroy(new Error("Connection cancelled"));
+  signal?.addEventListener("abort", abort, { once: true });
   try {
+    signal?.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error("handshake timed out")),
         HANDSHAKE_TIMEOUT_MS,
       );
+      secure.once("close", () => {
+        clearTimeout(timer);
+        reject(new Error("Connection ended before verification."));
+      });
       secure.once("secureConnect", () => {
         clearTimeout(timer);
         resolve();
@@ -195,31 +212,63 @@ export async function openPinnedSocket(
   } catch (error) {
     secure.destroy();
     throw error;
+  } finally {
+    signal?.removeEventListener("abort", abort);
   }
   return secure;
 }
 
+async function openSsh(route: ComputerSshRoute, target: HubTransportTarget, signal?: AbortSignal) {
+  const digest = digestFromListenerPin(target.pin);
+  if (!digest) throw new HubTransportRefused("invalid-pin");
+  const timeout = AbortSignal.timeout(DIAL_TIMEOUT_MS);
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const stream = await route
+    .dial(
+      deadline,
+      () =>
+        target.current?.() !== false &&
+        (!target.routes || target.routes.sshBinding === route.binding),
+    )
+    .catch(() => {
+      signal?.throwIfAborted();
+      throw new HubDialFailed("SSH connection failed");
+    });
+  return await verifySocket(stream, digest, deadline);
+}
+
 async function openRoute(target: HubTransportTarget, network: HubNetwork, signal?: AbortSignal) {
-  const origins = target.routes?.candidates(target.origin) ?? [target.origin];
-  for (const [index, origin] of origins.entries()) {
+  const origins = target.proveSsh
+    ? ["SSH"]
+    : (target.routes?.candidates(target.origin) ?? [target.origin]);
+  for (const [index, path] of origins.entries()) {
     signal?.throwIfAborted();
     if (target.current?.() === false) throw new Error("The computer link changed.");
     try {
       const start = performance.now();
-      const secure = await openPinnedSocket(
-        { origin, pin: target.pin },
-        network,
-        signal,
-        index + 1 < origins.length ? 1000 : undefined,
-      );
-      target.routes?.connected(origin, performance.now() - start);
+      const ssh = path === "SSH" ? (target.proveSsh ?? target.routes?.ssh()) : undefined;
+      if (path === "SSH" && !ssh) throw new HubDialFailed("SSH route unavailable");
+      const origin = ssh?.origin ?? path;
+      const secure = ssh
+        ? await openSsh(ssh, target, signal)
+        : await openPinnedSocket(
+            { origin, pin: target.pin },
+            network,
+            signal,
+            index + 1 < origins.length ? 1000 : undefined,
+          );
+      if (ssh && target.routes && target.routes.ssh()?.binding !== ssh.binding) {
+        secure.destroy();
+        throw new Error("The server changed.");
+      }
+      target.routes?.connected(path, performance.now() - start);
       return { secure, host: new URL(origin).host };
     } catch (error) {
       // Never try another route after a TLS refusal or an ambiguous write.
       if (!(error instanceof HubDialFailed)) throw error;
       // Avoid paying a full dial timeout for every part of the same move.
       // A failed route stays eligible if the working route also goes away.
-      target.routes?.failedDial(origin);
+      target.routes?.failedDial(path);
       if (index + 1 === origins.length) throw error;
     }
   }

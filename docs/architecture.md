@@ -623,8 +623,9 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   stay with the computers chosen by the owner.
   [SSH setup](design/hub-and-spokes.md#adding-a-computer-over-ssh)
   verifies the installed host against its private listener. The resulting
-  identity is for maintenance. Client and worker access require their own
-  explicit decisions.
+  identity supports maintenance. The local owner can also verify and
+  enable SSH as a path to that computer's existing pinned private listener.
+  Client and worker access require their own explicit decisions.
   Independent permissions cover requests to sign in locally and offers
   of configuration to a named computer. The receiving computer keeps
   control of its accounts and decides which offers to apply.

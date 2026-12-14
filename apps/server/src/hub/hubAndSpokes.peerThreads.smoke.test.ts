@@ -1,6 +1,12 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { installedComputerRoute } from "./computerSshRoute";
+import { listenerPinFromDigest } from "./hubCrypto";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ShieldServer,
+  MemberComputer,
   decodeEventActor,
   decodeComputerLinkCommand,
   HUB_THREAD_ACTION_AGGREGATE,
@@ -557,6 +563,152 @@ describe("standalone computers", () => {
     expect((await laptop.remoteThreads.list(peer.id)).status).toBe("listed");
     expect(network.dialled.slice(dials)).toEqual(["192.168.0.3", "192.168.0.2"]);
   });
+  it.skipIf(process.platform === "win32")(
+    "uses an installed computer over SSH only after local approval and a fresh identity check",
+    async () => {
+      const network = new HubTestNetwork();
+      const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+      const studio = await startHubTestHost({
+        name: "Studio",
+        address: "100.64.0.2",
+        network,
+        cleanups,
+        peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+      });
+      const b = studio.direct.endpoint();
+      if (!b) throw new Error("Missing listener");
+      const sshPath = join(studio.directory, "route-ssh");
+      const writeTarget = (port: number) =>
+        writeFileSync(
+          sshPath,
+          [
+            "#!" + process.execPath,
+            'const target=process.argv[process.argv.indexOf("-W")+1];',
+            'if(target!=="100.64.0.2:8443" || process.argv.at(-1)!=="studio")process.exit(255);',
+            'const socket=require("node:net").connect(' + port + ',"127.0.0.1");',
+            "socket.setTimeout(8000,()=>process.exit(255));",
+            "process.stdin.pipe(socket).pipe(process.stdout);",
+            'socket.on("close",()=>process.exit(0));',
+            'socket.on("error",()=>process.exit(255));',
+            "",
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+      const server = Schema.decodeUnknownSync(ShieldServer)({
+        alias: "studio",
+        serverId: randomUUID(),
+        user: "developer",
+        profile: "admin",
+        deployCommands: [],
+      });
+      const installed = Schema.decodeUnknownSync(MemberComputer)({
+        serverId: server.serverId,
+        target: "linux-x64",
+        artifactVersion: "1.2.3",
+        listenAddress: studio.address,
+        listenPort: 8443,
+        direct: { hostId: b.id, pin: listenerPinFromDigest(b.pin), fingerprint: b.fingerprint },
+      });
+      let alias = server.alias;
+      let dials = 0;
+      const sshRoute = installedComputerRoute({
+        store: { servers: () => [{ ...server, alias }], memberComputers: () => [installed] },
+        connection: {
+          refusal: () => undefined,
+          pinnedKnownHostsFile: () => {
+            dials++;
+            return undefined;
+          },
+        },
+        sshPath,
+        keys: undefined,
+      });
+      expect(sshRoute({ ...b, pin: "0".repeat(64) })).toBeUndefined();
+      const binding = sshRoute(b)?.binding;
+      if (!binding) throw new Error("No matching installation");
+      const laptop = await startHubTestHost({
+        name: "Laptop",
+        address: "100.64.0.1",
+        network,
+        cleanups,
+        sshRoute,
+      });
+      const a = laptop.direct.endpoint();
+      if (!a) throw new Error("Missing listener");
+      for (const [host, peer] of [
+        [laptop, b],
+        [studio, a],
+      ] as const) {
+        const command = decodeComputerLinkCommand({
+          kind: "approve",
+          peer,
+          expectedVersion: 0,
+          access: {
+            incoming: host === studio ? "view" : "off",
+            outgoing: host === laptop,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        });
+        if (command.kind !== "approve") throw new Error("Missing approval");
+        expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+          status: "saved",
+        });
+      }
+      const inspect = () => laptop.direct.inventory(true, true, true).links[0]?.routing;
+      expect(inspect()?.ssh).toEqual({ binding, name: "studio", enabled: false });
+      expect(laptop.direct.inventory(true, true).links[0]?.routing?.ssh).toBeUndefined();
+      expect(dials).toBe(0);
+      const enable = {
+        kind: "ssh-route",
+        id: b.id,
+        expectedVersion: 1,
+        expectedOrderVersion: 0,
+        binding,
+      } as const;
+      const change = (command: typeof enable) => laptop.direct.change(command, actor, () => true);
+      writeTarget(laptop.networkPort);
+      expect(await change(enable)).toMatchObject({ status: "refused" });
+      writeTarget(studio.networkPort);
+      network.split(laptop.address, studio.address);
+      expect(await change(enable)).toMatchObject({ status: "saved" });
+      expect(await change(enable)).toMatchObject({ status: "refused" });
+      expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+      expect(inspect()?.paths).toContainEqual({ origin: "SSH", state: "last-used" });
+      const order = {
+        kind: "order-routes",
+        id: b.id,
+        expectedVersion: 1,
+        expectedOrderVersion: 1,
+        order: ["SSH", b.origin],
+      } as const;
+      expect(await laptop.direct.change(order, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+      for (let i = 0; i < 2; i++)
+        expect(laptop.reopenLinks().inventory(true, true, true).links[0]?.routing).toMatchObject({
+          ssh: { enabled: true },
+          paths: [{ origin: "SSH" }, { origin: b.origin }],
+        });
+      const calls = dials;
+      alias = "other";
+      expect((await laptop.remoteThreads.list(b.id)).status).not.toBe("listed");
+      expect(dials).toBe(calls);
+      expect(
+        await laptop.direct.change(
+          { ...enable, binding: null, expectedOrderVersion: 2 },
+          actor,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+      expect(inspect()?.ssh?.enabled).toBe(false);
+      network.heal(laptop.address, studio.address);
+      expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+      expect(dials).toBe(calls);
+    },
+  );
+
   it("uses proven private routes for one link and never resends after a lost response or changed permission", async () => {
     const network = new HubTestNetwork();
     const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });

@@ -50,6 +50,19 @@ remove its key, pages and pin.
   are needed. Check the grant before each dial and again after TLS.
   A changed certificate, lost permission
   or lost reply stops the request. Never resend an action on another path.
+- A local owner may add SSH to a saved link from its **Routes** controls.
+  Offer it only for a single matching registered installation with the same
+  identity, key, certificate pin and verified private listener. The owner
+  confirms use of the server sign-in on this computer. The reviewed choice
+  binds the server record, login, sign-in method, listener and identity.
+  Recheck those before opening the stream and again after TLS. Only the
+  installed private address and port are eligible. No shell, local listener
+  or externally supplied target is involved. Use the server's existing SSH
+  key checks and sign-in. Prove the same signed hello over pinned TLS before
+  recording the choice. SSH comes after the private addresses in automatic
+  order. It may also be ordered manually or removed while offline. Changing
+  the registration makes that path unavailable until explicitly approved
+  again. Save the choice with the route order. A revocation clears both.
 - Each receiving host admits **View only**, **Work with approval** or
   **Full access** for all Projects or a selection. The initial review offers
   View only in one direction. The requester and destination both cap work.

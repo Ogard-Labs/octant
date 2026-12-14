@@ -42,7 +42,7 @@ import type { HubHostIdentity } from "./hubService";
 import type { HubMemberSenders, MemberSignedRequest } from "./memberSenders";
 import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
-import { PrivateComputerRoutes } from "./privateRouteOrder";
+import { PrivateComputerRoutes, type ComputerSshRoute } from "./privateRouteOrder";
 
 const memberId = Schema.decodeUnknownSync(HubMemberId);
 const aggregateType = "direct-computer-link";
@@ -66,6 +66,7 @@ interface DirectLinkOptions {
   readonly identity: () => HubHostIdentity;
   readonly listener: () => PrivateListenerHostStatus;
   readonly transport: HubTransport;
+  readonly sshRoute?: (peer: ComputerEndpoint) => ComputerSshRoute | undefined;
   readonly now: () => number;
   readonly hold: (id: string) => Promise<void>;
   readonly projects?: () => ComputerLinkInventory["projects"];
@@ -126,11 +127,12 @@ async function proveRoutes(
   peer: ComputerEndpoint,
   options: DirectLinkOptions,
   current: () => boolean,
+  proveSsh?: ComputerSshRoute,
 ): Promise<
   { readonly peer: ComputerEndpoint; readonly timings: ReadonlyMap<string, number> } | undefined
 > {
   const timings = new Map<string, number>();
-  const candidates = [peer.origin, ...(peer.routes ?? [])];
+  const candidates = proveSsh ? [proveSsh.origin] : [peer.origin, ...(peer.routes ?? [])];
   if (
     !candidates.every(originIsPrivate) ||
     new Set(candidates).size !== candidates.length ||
@@ -145,7 +147,12 @@ async function proveRoutes(
     url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, nonce);
     const signal = AbortSignal.timeout(candidates.length === 1 ? 10000 : 2000);
     try {
-      const fetch = options.transport({ origin, pin: listenerPinFromDigest(peer.pin), current });
+      const fetch = options.transport({
+        origin,
+        pin: listenerPinFromDigest(peer.pin),
+        current,
+        ...(proveSsh ? { proveSsh } : {}),
+      });
       const start = options.now();
       const response = await fetch(url.toString(), { signal });
       if (!response.ok) return undefined;
@@ -216,7 +223,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     version: number,
     timings?: ReadonlyMap<string, number>,
   ) {
-    if (!change.access || !change.peer.routes?.length) return;
+    if (!change.access || (!change.peer.routes?.length && !options.sshRoute)) return;
     const latest = options.journal.latestAggregateEvent({
       aggregateType: routeAggregateType,
       aggregateId: change.peer.id,
@@ -228,6 +235,8 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       latest?.aggregateVersion ?? 0,
       saved?.linkVersion === version ? saved.order : null,
       timings,
+      () => options.sshRoute?.(change.peer),
+      saved?.linkVersion === version ? saved.sshBinding : undefined,
     );
   }
   const rows = options.connection
@@ -357,14 +366,18 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     const entry = active(id);
     return entry && incomingGrant(entry);
   }
-  function inventory(includeRoutes = true, includeRouteStatus = false): ComputerLinkInventory {
+  function inventory(
+    includeRoutes = true,
+    includeRouteStatus = false,
+    local = false,
+  ): ComputerLinkInventory {
     return {
       endpoint: endpoint(includeRoutes),
       projects: options.projects?.() ?? [],
       links: Array.from(links, ([id, { change, version, lastUsedAt, routes }]) => ({
         peer: includeRoutes ? change.peer : singleOrigin(change.peer),
         ...(includeRoutes && includeRouteStatus && routes && active(id)
-          ? { routing: routes.describe() }
+          ? { routing: routes.describe(local) }
           : {}),
         access: active(id)?.access ?? null,
         version,
@@ -387,6 +400,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     expectedVersion: number,
     order: readonly string[] | null,
     actor: EventActor,
+    sshBinding?: string,
   ) {
     options.journal.append({
       aggregate: { aggregateType: routeAggregateType, aggregateId: id },
@@ -399,13 +413,16 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
           actor,
           correlationId: randomUUID(),
           occurredAt: new Date(now()).toISOString(),
-          payload: { linkVersion, order },
+          payload: { linkVersion, order, ...(sshBinding ? { sshBinding } : {}) },
         },
       ],
     });
   }
   async function change(
-    command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" | "order-routes" }>,
+    command: Extract<
+      ComputerLinkCommand,
+      { kind: "approve" | "revoke" | "order-routes" | "ssh-route" }
+    >,
     actor: EventActor,
     current: () => boolean,
   ) {
@@ -414,6 +431,38 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     const previous = links.get(id);
     if (!current() || command.expectedVersion !== (previous?.version ?? 0))
       return refuse("The link changed. Review the computers again.");
+    if (command.kind === "ssh-route") {
+      const routes = previous?.routes;
+      const binding = command.binding ?? undefined;
+      if (
+        !routes ||
+        !previous ||
+        routes.version !== command.expectedOrderVersion ||
+        !active(id) ||
+        !!routes.sshBinding === !!binding
+      )
+        return refuse("The routes changed. Review this computer again.");
+      if (binding) {
+        const peer = previous.change.peer;
+        const offer = options.sshRoute?.(peer);
+        const valid = () =>
+          current() &&
+          links.get(id) === previous &&
+          !!active(id) &&
+          routes.version === command.expectedOrderVersion &&
+          options.sshRoute?.(peer)?.binding === binding;
+        if (
+          !offer ||
+          offer.binding !== binding ||
+          !(await proveRoutes(peer, options, valid, offer)) ||
+          !valid()
+        )
+          return refuse("Couldn’t verify this computer over SSH. Check the server and try again.");
+      }
+      saveOrder(id, previous.version, routes.version, routes.orderWithSsh(binding), actor, binding);
+      routes.selectSsh(binding);
+      return { status: "saved" as const, version: routes.version };
+    }
     if (command.kind === "order-routes") {
       const routes = previous?.routes;
       if (
@@ -425,7 +474,14 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         return refuse("The verified routes changed. Review the link again.");
       // Route preferences must not renew access, reset idle expiry, or
       // invalidate a pending move that reviewed this grant.
-      saveOrder(id, command.expectedVersion, command.expectedOrderVersion, command.order, actor);
+      saveOrder(
+        id,
+        command.expectedVersion,
+        command.expectedOrderVersion,
+        command.order,
+        actor,
+        routes.sshBinding,
+      );
       routes.ordered(command.order);
       return { status: "saved" as const, version: command.expectedOrderVersion + 1 };
     }
@@ -507,7 +563,14 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         ],
       });
       if (retained)
-        saveOrder(id, command.expectedVersion + 1, retained.version, retained.order, actor);
+        saveOrder(
+          id,
+          command.expectedVersion + 1,
+          retained.version,
+          retained.order,
+          actor,
+          retained.binding,
+        );
     });
     links.set(id, {
       routes: verifiedRoutes(payload, command.expectedVersion + 1, timings),

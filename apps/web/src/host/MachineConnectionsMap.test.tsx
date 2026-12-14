@@ -202,6 +202,7 @@ describe("MachineConnectionsMap", () => {
               ? {
                   routing: {
                     version: 3 + writes.length,
+                    ssh: { name: "studio", binding: "a".repeat(64), enabled: writes.length === 3 },
                     manual,
                     paths: (manual ? [vpn, lan] : [lan, vpn]).map((origin) => ({
                       origin,
@@ -247,6 +248,23 @@ describe("MachineConnectionsMap", () => {
         order: null,
       },
     ]);
+    await user.click(screen.getByRole("button", { name: "Verify and use SSH via studio" }));
+    expect(await screen.findByRole("button", { name: "Stop using SSH" })).toBeEnabled();
+    expect(writes[2]).toEqual({
+      kind: "ssh-route",
+      id: peer.id,
+      expectedVersion: 7,
+      expectedOrderVersion: 5,
+      binding: "a".repeat(64),
+    });
+    await user.click(screen.getByRole("button", { name: "Stop using SSH" }));
+    await vi.waitFor(() =>
+      expect(writes[3]).toMatchObject({
+        kind: "ssh-route",
+        expectedOrderVersion: 6,
+        binding: null,
+      }),
+    );
   });
   it.each(["Settings", "phone notifications", "sign-in requests", "setup", "routes"] as const)(
     "reviews both computers for %s and reports a partial refusal",

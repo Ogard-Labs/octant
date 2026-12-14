@@ -79,7 +79,10 @@ async function request(
   const body = reply.body;
   if (
     reply.status !== 200 ||
-    ((command.kind === "approve" || command.kind === "revoke" || command.kind === "order-routes") &&
+    ((command.kind === "approve" ||
+      command.kind === "revoke" ||
+      command.kind === "order-routes" ||
+      command.kind === "ssh-route") &&
       !(body && typeof body === "object" && "status" in body && body.status === "saved"))
   ) {
     const reason =
@@ -118,22 +121,35 @@ function LinkRoutes({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   if (!link.access || !link.routing) return null;
-  const { paths, manual, version } =
+  const { paths, manual, version, ssh } =
     updated && updated.version >= link.routing.version ? updated : link.routing;
-  if (paths.length < 2) return null;
+  if (paths.length < 2 && !ssh) return null;
   const label = "Routes from " + from + " to " + link.peer.name;
-  async function refresh(order?: readonly string[] | null) {
+  async function refresh(order?: readonly string[] | null | "ssh") {
     setBusy(true);
     setMessage("");
     try {
       if (order !== undefined)
-        await request(stack, hub, node, {
-          kind: "order-routes",
-          id: link.peer.id,
-          expectedVersion: link.version,
-          expectedOrderVersion: version,
-          order,
-        });
+        await request(
+          stack,
+          hub,
+          node,
+          order === "ssh"
+            ? {
+                kind: "ssh-route",
+                id: link.peer.id,
+                expectedVersion: link.version,
+                expectedOrderVersion: version,
+                binding: ssh?.enabled ? null : (ssh?.binding ?? null),
+              }
+            : {
+                kind: "order-routes",
+                id: link.peer.id,
+                expectedVersion: link.version,
+                expectedOrderVersion: version,
+                order,
+              },
+        );
     } catch (error) {
       setMessage(failureMessage(error, "Couldn’t change the route order."));
     }
@@ -176,6 +192,17 @@ function LinkRoutes({
     >
       <div className="host-settings__controls">
         <strong>{manual ? "Manual order" : "Automatic · LAN first"}</strong>
+        {node.kind === "this-computer" && ssh && (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={disabled || busy || (!ssh.enabled && !ssh.binding)}
+            onClick={() => void refresh("ssh")}
+          >
+            {ssh.enabled ? "Stop using SSH" : "Verify and use SSH via " + ssh.name}
+          </OctantButton>
+        )}
         {manual && (
           <OctantButton
             type="button"
@@ -189,16 +216,23 @@ function LinkRoutes({
         )}
       </div>
       <span className="connections-map__node-meta">
+        {ssh &&
+          !ssh.enabled &&
+          "SSH uses this computer’s saved server sign-in if the private addresses are unreachable. "}
+        {ssh?.enabled && !ssh.name && "The saved server changed or is unavailable. "}
         Changes apply to the next connection. Access stays the same.
       </span>
       <ol className="host-settings__routes" aria-label={label} aria-busy={busy}>
         {paths.map(({ origin, state }, index) => (
           <li key={origin}>
             <span>
-              {index + 1}. {machineConnectionPathLabel(classifyMachineConnectionPath(origin))} ·{" "}
-              {routeStates[state]}
+              {index + 1}.{" "}
+              {origin === "SSH"
+                ? "SSH"
+                : machineConnectionPathLabel(classifyMachineConnectionPath(origin))}{" "}
+              · {routeStates[state]}
               <br />
-              {origin}
+              {origin === "SSH" ? ssh?.name || link.peer.name : origin}
             </span>
             <div className="host-settings__controls">
               <OctantIconButton

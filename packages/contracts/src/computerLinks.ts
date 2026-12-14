@@ -14,7 +14,7 @@ const routeOrigin = Schema.String.check(Schema.isMaxLength(320));
 const routeOrder = Schema.NullOr(
   Schema.Array(routeOrigin).check(
     Schema.isMinLength(2),
-    Schema.isMaxLength(MAX_COMPUTER_LINK_ALTERNATES + 1),
+    Schema.isMaxLength(MAX_COMPUTER_LINK_ALTERNATES + 2),
   ),
 );
 
@@ -119,6 +119,13 @@ export const ComputerLinkCommand = Schema.Union([
     includeRouteStatus: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
+    kind: Schema.Literal("ssh-route"),
+    id: HubMemberId,
+    expectedVersion: version,
+    expectedOrderVersion: version,
+    binding: Schema.NullOr(digest),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("order-routes"),
     id: HubMemberId,
     expectedVersion: version,
@@ -179,6 +186,7 @@ export const COMPUTER_ROUTES_ORDERED = "remote.computer-routes-ordered@1";
 export const ComputerRoutesOrdered = Schema.Struct({
   linkVersion: Schema.Int.check(Schema.isGreaterThan(0)),
   order: routeOrder,
+  sshBinding: Schema.optional(digest),
 });
 export const decodeComputerRoutesOrdered = Schema.decodeUnknownSync(
   ComputerRoutesOrdered,
@@ -206,6 +214,13 @@ export const ComputerLinkInventory = Schema.Struct({
         Schema.Struct({
           version,
           manual: Schema.Boolean,
+          ssh: Schema.optional(
+            Schema.Struct({
+              binding: Schema.NullOr(digest),
+              name: Schema.String,
+              enabled: Schema.Boolean,
+            }),
+          ),
           paths: Schema.Array(
             Schema.Struct({
               origin: routeOrigin,

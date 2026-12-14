@@ -286,7 +286,11 @@ export function createLocalDeviceAdministrationRouteHandler(
       }
       if (command.kind === "inspect")
         return Response.json(
-          links.inventory(command.includeRoutes === true, command.includeRouteStatus === true),
+          links.inventory(
+            command.includeRoutes === true,
+            command.includeRouteStatus === true,
+            !asking,
+          ),
         );
       if (command.kind === "list-threads" || command.kind === "read-thread") {
         // A paired device must connect to the computer it wants to read directly.
@@ -340,6 +344,7 @@ export function createLocalDeviceAdministrationRouteHandler(
         );
         return Response.json(result);
       }
+      if (command.kind === "ssh-route" && asking) return failure("unauthorized", 401);
       if (command.kind !== "revoke" && (!control || control.remoteAccessPaused()))
         return failure("unavailable", 503);
       const result = await links.change(command, changedBy, current);

@@ -3724,6 +3724,7 @@ export function startOctantServer(
       hostDrain,
       shieldServerStore,
       serverConnection,
+      serverSshKeys,
       routeCodeService,
       onCodeTurnCancelled,
       codeThreadWakeupPort,

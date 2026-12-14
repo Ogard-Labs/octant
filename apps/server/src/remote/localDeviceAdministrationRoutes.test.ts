@@ -388,6 +388,14 @@ describe("device administration from a paired device", () => {
       expectedOrderVersion: 0,
       order: null,
     };
+    const ssh = {
+      kind: "ssh-route",
+      id: ticketId,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      binding: "a".repeat(64),
+    };
+    expect((await handle(fromDevice(path, ssh, "host-person")))?.status).toBe(401);
     expect((await handle(fromDevice(path, preference, "hub-roster")))?.status).toBe(401);
     expect((await handle(fromDevice(path, preference, "host-person", "read-only")))?.status).toBe(
       401,
