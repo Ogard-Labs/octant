@@ -1,3 +1,4 @@
+import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
 import type { ProjectId } from "@octant/contracts";
 import type { StableHostId } from "@octant/contracts/remote-access";
 import {
@@ -8,6 +9,18 @@ import {
   type Todo,
   type TodoProjectLink,
 } from "@octant/contracts/todos";
+
+/** A direct pairing can be offline. A roster introduction never allows personal list access. */
+export function isPersonalListComputer(
+  computer: Pick<FederatedHostLifecycleSnapshot, "kind" | "through" | "state">,
+): boolean {
+  return (
+    computer.kind === "remote" &&
+    computer.through !== "hub" &&
+    computer.state !== "unauthorized" &&
+    computer.state !== "incompatible"
+  );
+}
 
 /** A Project the person can attach to a to-do from this window. */
 export interface TodoProjectChoice {
@@ -198,7 +211,7 @@ export function tagsInList(todos: ReadonlyArray<Todo>): ReadonlyArray<string> {
 
 /**
  * Whether the list takes no change from this window: its host cannot be
- * reached, or it lives on another computer whose last read failed. A paired
+ * reached, or it lives on another computer awaiting a successful read. A paired
  * computer can drop off while its transport still reads as ready, so the
  * failed read is what says so; the next read that succeeds unlocks it.
  */
@@ -206,5 +219,5 @@ export function todoListIsReadOnly(
   source: { readonly remote: boolean; readonly unreachable?: string },
   readStatus: "loading" | "ready" | "failed",
 ): boolean {
-  return source.unreachable !== undefined || (source.remote && readStatus === "failed");
+  return source.unreachable !== undefined || (source.remote && readStatus !== "ready");
 }

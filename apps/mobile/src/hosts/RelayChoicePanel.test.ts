@@ -25,7 +25,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("the phone's choice to reach a computer through its hub", () => {
+describe("the phone’s choice to use a computer’s relay", () => {
   it("is off until the person turns it on, and is kept with the address the computer told it", async () => {
     const choices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
     await choices.rememberAddress(ORIGIN, ADDRESS);
@@ -48,15 +48,15 @@ describe("the phone's choice to reach a computer through its hub", () => {
       ),
     );
     const toggle = container.querySelector<HTMLElement>(
-      '[aria-label="Reach Studio Mac through the hub when away"]',
+      '[aria-label="Use a relay for Studio Mac when away"]',
     );
     if (toggle === null) throw new Error("No relay switch.");
-    expect(container.textContent).not.toContain("reaches it through its hub");
+    expect(container.textContent).not.toContain("tries the saved relay");
     await act(async () => toggle.click());
     await vi.waitFor(async () =>
       expect(await choices.read(ORIGIN)).toEqual({ enabled: true, address: ADDRESS }),
     );
-    expect(container.textContent).toContain("reaches it through its hub");
+    expect(container.textContent).toContain("tries the saved relay");
   });
 
   it("shows the address as soon as it is learned, without reopening the list", async () => {
@@ -78,10 +78,10 @@ describe("the phone's choice to reach a computer through its hub", () => {
         }),
       ),
     );
-    expect(container.textContent).toContain("hasn't told this phone");
+    expect(container.textContent).toContain("Connect directly once");
     await act(async () => choices.rememberAddress(ORIGIN, ADDRESS));
     await act(async () => Promise.resolve());
-    expect(container.textContent).toContain("reaches it through its hub");
+    expect(container.textContent).toContain("tries the saved relay");
     await act(async () => root.unmount());
   });
 

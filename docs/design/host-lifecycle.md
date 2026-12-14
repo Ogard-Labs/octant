@@ -4,6 +4,21 @@
 
 ## Process topology
 
+The **Local environment** switch applies on the next normal Stable desktop
+launch. It defaults to on. With it off, a sandboxed window opens the list of
+directly paired computers and accepts new pairing codes even when all saved
+computers are offline. It starts or attaches to no local host and creates no
+private listener. Explicit host-only launches and independently running
+services keep their own lifetime.
+
+Only the window's trusted main frame can manage its pairings, change the
+next-launch preference, update the desktop app and answer its own
+unsaved file checks. The paired
+window receives no local server address, Project capability, administrative
+bridge or automatic introductions. Its selected computer owns the session
+and checks every operation. Changing computers or quitting still checks for
+unsaved file edits.
+
 An unexpected shell renderer exit retires its authority and opens a replacement,
 with at most two automatic recoveries per minute. The desktop retains its
 lifetime across retirement and replacement preparation, so last-window closure
@@ -98,10 +113,21 @@ broker APIs does not itself prove every tracked managed-tool process exited.
 This preserves the existing emergency termination path and its deadline;
 it does not add a process-exit guarantee for managed tools.
 
-The desktop waits up to 60 seconds for the host it spawned to open its store;
-a host that exits first ends the wait at once with its last error output. The
-host migrates (taking a verified backup first when a migration is pending),
-checks and catches up its journal before it listens, and on a loaded
+The desktop waits for the host it spawned to open its store while the host
+shows start-up progress (maintainer decision, 2026-12-13): it stops the host
+after 60 seconds without progress, and in any case after 15 minutes. The host
+writes the progress record (`octant-start-progress.json`: phase `backing-up`,
+`migrating`, `verifying`, `catching-up` or `rebuilding`, done of total, time)
+beside its host-info receipt at most twice a second, from inside the
+synchronous scans, and removes it once the store is open or the start is
+refused. It moves between migrations, between projection batches and during a
+rebuild; a single migration, one `VACUUM INTO` backup or one very large batch
+still reports nothing until it ends, so the 60 seconds apply to each of those; the desktop watches the same directory as the
+receipt, so no polling is added. Without a record (an older host, or a
+Windows host) the plain 60 seconds apply. A host that exits first ends the
+wait at once with its last error output. The host migrates (taking a verified
+backup first, only when a migration is pending), checks and catches up its
+journal before it listens, and on a loaded
 machine (load average above 60) a large journal outlasted the former 15
 seconds, so each launch stopped the host mid-start and showed a failure. A
 start-up that cannot proceed writes its reason to stderr and releases the
@@ -348,8 +374,9 @@ Turning off desktop startup takes effect at the next login.
 
 Headless installations use `octant server enable` and `octant server disable`.
 The Linux headless unit starts with the user's default target, including at
-boot when the account has lingering enabled. A macOS headless login agent
-starts at login and the hub's launch daemon can start before login. Headless
+boot when the account has lingering enabled. On macOS the headless host
+starts at sign-in through the user's LaunchAgent, including on a Mac running
+the hub role. After a restart, the host is unavailable until sign-in. Headless
 services run without a desktop window or tray. Startup reuses the host's
 existing listener, pairing and thread recovery rules.
 

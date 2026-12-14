@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWindowId, type UtcTimestamp } from "@octant/contracts";
+import {
+  decodePeerThreadReadResponse,
+  decodePeerThreadsListResponse,
+  decodeWindowId,
+  type UtcTimestamp,
+} from "@octant/contracts";
+import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import type { DeviceRegistrationV1, StableHostId } from "@octant/contracts/remote-access";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
@@ -34,7 +40,16 @@ function device(): DeviceRegistrationV1 {
   };
 }
 
-function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}) {
+function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}, listener = true) {
+  const peerThreads = {
+    list: vi.fn<RemoteThreadsPort["list"]>(),
+    read: vi.fn<RemoteThreadsPort["read"]>(),
+  };
+  const computerLinks = {
+    outgoing: vi.fn((id: string, version: number) => id === hostId && version === 1),
+    inventory: vi.fn(() => ({ endpoint: null, links: [], projects: [] })),
+    change: vi.fn(async () => ({ status: "saved" as const, version: 1 })),
+  };
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: Date.now() });
   const control: LocalDeviceAdministrationPort = {
@@ -90,10 +105,14 @@ function setup(overrides: Partial<LocalDeviceAdministrationPort> = {}) {
   };
   return {
     control,
+    computerLinks,
+    peerThreads,
     handle: createLocalDeviceAdministrationRouteHandler({
+      computerLinks,
+      peerThreads,
       desktopBridgeSecret: secret,
       windowAuthorityStore: authority,
-      control,
+      control: listener ? control : () => undefined,
       now: () => Date.parse("2026-08-01T10:00:00.000Z"),
     }),
   };
@@ -111,6 +130,22 @@ function request(path: string, init: RequestInit = {}) {
 }
 
 describe("local device administration routes", () => {
+  it("allows a local owner to inspect and revoke a link while the listener is off", async () => {
+    const { handle, computerLinks } = setup({}, false);
+    const post = (body: unknown) =>
+      handle(
+        request("/api/desktop/remote/devices/computer-links", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    expect(await post({ kind: "inspect" })).toMatchObject({ status: 200 });
+    expect(await post({ kind: "revoke", id: hostId, expectedVersion: 1 })).toMatchObject({
+      status: 200,
+    });
+    expect(computerLinks.change).toHaveBeenCalledTimes(1);
+  });
   it("returns redacted pending claims and inventory only to the owned loopback window", async () => {
     const { handle, control } = setup();
     const response = await handle(request("/api/desktop/remote/pairing-requests"));
@@ -262,9 +297,117 @@ describe("device administration from a paired device", () => {
         ...(accessLevel === undefined ? {} : { accessLevel }),
       }),
       scopeId: approver as never,
+      ...(path.endsWith("/computer-links") ? { abortSignal: remote.signal } : {}),
     });
     return remote;
   }
+
+  it("only previews a directly linked computer from a local window while the reviewed grant is current", async () => {
+    const { handle, computerLinks, peerThreads } = setup();
+    const post = (body: unknown) =>
+      handle(
+        request("/api/desktop/remote/devices/computer-links", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    const list = { kind: "list-threads", id: hostId, expectedVersion: 1 };
+    const reference = [deviceId, windowId, hostId].join("@");
+    const read = { ...list, kind: "read-thread", reference };
+    const path = "/api/remote/devices/computer-links";
+    for (const command of [list, read]) {
+      expect((await handle(fromDevice(path, command, "host-person")))?.status).toBe(401);
+      expect((await post({ ...command, expectedVersion: 2 }))?.status).toBe(401);
+    }
+    expect(
+      (await post({ ...read, reference: [deviceId, windowId, deviceId].join("@") }))?.status,
+    ).toBe(400);
+    expect((await post({ ...read, message: "Send" }))?.status).toBe(400);
+    expect(peerThreads.list).not.toHaveBeenCalled();
+    expect(peerThreads.read).not.toHaveBeenCalled();
+    const row = {
+      reference,
+      title: "Billing fix",
+      state: "working",
+      stateChangedAt: timestamp,
+      kind: "worker",
+      projectTitle: "Billing",
+    };
+    peerThreads.list.mockResolvedValue({
+      status: "listed",
+      response: decodePeerThreadsListResponse({
+        threads: [{ ...row, branch: "unrelated", repository: "example/finance" }],
+        truncated: false,
+      }),
+    });
+    expect(await (await post(list))?.json()).toEqual({ threads: [row], truncated: false });
+    expect(peerThreads.list).toHaveBeenCalledWith(hostId);
+    const response = decodePeerThreadReadResponse({
+      reference,
+      title: row.title,
+      state: "idle",
+      transcript: [{ role: "assistant", text: "Finished.", occurredAt: timestamp }],
+      truncated: true,
+    });
+    peerThreads.read.mockResolvedValue({ status: "read", response });
+    expect(await (await post(read))?.json()).toEqual(response);
+    expect(peerThreads.read).toHaveBeenCalledWith(hostId, windowId, deviceId);
+    peerThreads.read.mockImplementationOnce(async () => {
+      computerLinks.outgoing.mockReturnValue(false);
+      return { status: "read", response };
+    });
+    const expired = await post(read);
+    expect(expired?.status).toBe(401);
+    expect(await expired?.text()).not.toContain("Finished.");
+    expect(computerLinks.change).not.toHaveBeenCalled();
+  });
+
+  it("only a current directly paired full device can review or change computer links", async () => {
+    const path = "/api/remote/devices/computer-links";
+    const inspect = { kind: "inspect" };
+    const { handle, computerLinks } = setup();
+    expect((await handle(fromDevice(path, inspect, "host-person")))?.status).toBe(200);
+    expect((await handle(fromDevice(path, inspect, "hub-roster")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, inspect, "host-person", "read-only")))?.status).toBe(401);
+    const limited = setup({ deviceAccessLevel: () => undefined });
+    expect((await limited.handle(fromDevice(path, inspect, "host-person")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, { kind: "approve" }, "host-person")))?.status).toBe(400);
+    const forwarded = {
+      kind: "pull-request",
+      id: ticketId,
+      expectedVersion: 1,
+      request: { kind: "read", number: 5 },
+    };
+    expect((await handle(fromDevice(path, forwarded, "host-person")))?.status).toBe(401);
+    expect(computerLinks.change).not.toHaveBeenCalled();
+    const preference = {
+      kind: "order-routes",
+      id: ticketId,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      order: null,
+    };
+    const ssh = {
+      kind: "ssh-route",
+      id: ticketId,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      binding: "a".repeat(64),
+    };
+    expect((await handle(fromDevice(path, ssh, "host-person")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, preference, "hub-roster")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, preference, "host-person", "read-only")))?.status).toBe(
+      401,
+    );
+    expect(computerLinks.change).not.toHaveBeenCalled();
+    expect((await handle(fromDevice(path, preference, "host-person")))?.status).toBe(200);
+    expect(computerLinks.change).toHaveBeenCalledWith(preference, actor, expect.any(Function));
+    const revoke = { kind: "revoke", id: ticketId, expectedVersion: 1 };
+    expect((await handle(fromDevice(path, revoke, "host-person")))?.status).toBe(200);
+    expect(computerLinks.change).toHaveBeenCalledWith(revoke, actor, expect.any(Function));
+    expect(computerLinks.inventory).toHaveBeenCalledTimes(1);
+  });
 
   function pending(deviceKeyFingerprint: string) {
     return {

@@ -409,10 +409,19 @@ default and can be shared among the person's own computers.
   computer. At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each
   replica independently opts in at its own local window. The memory-specific
-  enrollment names the peer's member identity key and private listener pin.
-  Exchange uses signed requests on the pinned direct private listener.
-  Roster membership and ordinary remote-device sessions grant no sync authority.
-  A revoked grant or changed peer key requires fresh enrollment. Turning sync
+  enrollment names the computer's identity key and private listener pin.
+  For a direct link, select **Allow memory sync** for the pair. It starts
+  off, works with thread access off, and only makes the computers eligible
+  for local enrollment. Neither computer needs a roster. Earlier pairs can
+  continue using their existing enrollment and signed roster until a direct
+  link decision takes precedence for that pair. The same identity and pin
+  can retain that enrollment when the person approves memory on the link.
+  Signed requests use the approved private routes and pin. Each side checks
+  link access and local enrollment, including when a reply arrives. Roster
+  membership and ordinary remote-device sessions grant no sync authority.
+  A revoked grant, expired link or changed peer key requires fresh enrollment,
+  even after a restart or reapproval. A missing roster or an unavailable
+  route leaves the enrollment and pending erasures intact. Turning sync
   off stops exchange and erases this computer's shared copy and unpublished sync
   entries. A queued, content-free erasure stays tied to its original pairing
   and can be delivered when the person rejoins it. A confirmed revocation or

@@ -186,6 +186,7 @@ export default function HubWebhooksSection(props: {
   /** The status body's `webhooks` part, read here so the parsing loads with this chunk. */
   readonly body: unknown;
   /** Whether this computer is a member of a hub; the hub alone has only its counts to show. */
+  readonly local?: boolean;
   readonly member: boolean;
   /** Whether this computer's person ticked Public in its hub grant. */
   readonly publicGranted: boolean;
@@ -388,7 +389,7 @@ export default function HubWebhooksSection(props: {
 
   return (
     <SettingsSection
-      description="Let a service start one of this computer's automations by sending a signed request to the hub."
+      description="Let a service start one of this computer's automations by sending a signed request to the public entrance."
       title="Webhook endpoints"
     >
       {!props.member ? null : (
@@ -497,7 +498,7 @@ export default function HubWebhooksSection(props: {
                 {`${minted.label}: give the sender the full URL and this secret now. Octant does not show the secret again.`}
               </p>
               <div className="setrow">
-                <span className="setrow-label">Path on your hub's public address</span>
+                <span className="setrow-label">Path on the public address</span>
                 <code className="setrow-hint hub-entrance__secret">{minted.path}</code>
                 <div className="setrow-control">
                   <OctantButton
@@ -555,7 +556,7 @@ export default function HubWebhooksSection(props: {
                     : `${pasting.label}: after you roll the secret in Stripe, paste the new one here. Octant keeps taking the old one for 24 hours.`}
               </p>
               <div className="setrow">
-                <span className="setrow-label">Path on your hub's public address</span>
+                <span className="setrow-label">Path on the public address</span>
                 <code className="setrow-hint hub-entrance__secret">{pasting.path}</code>
                 <div className="setrow-control">
                   <OctantButton
@@ -721,7 +722,7 @@ export default function HubWebhooksSection(props: {
 
       {view.hub === undefined ? null : (
         <p className="setrow-hint">
-          {`As the hub: holding ${view.hub.endpoints} endpoint${view.hub.endpoints === 1 ? "" : "s"}, ${view.hub.queued} queued, ${view.hub.forwarded} forwarded, ${view.hub.refused} refused, ${view.hub.expired} expired.`}
+          {`${props.local ? "On this computer ·" : "As the hub: holding"} ${view.hub.endpoints} endpoint${view.hub.endpoints === 1 ? "" : "s"}, ${view.hub.queued} queued, ${view.hub.forwarded} forwarded, ${view.hub.refused} refused, ${view.hub.expired} expired.`}
         </p>
       )}
 

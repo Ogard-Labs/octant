@@ -876,8 +876,7 @@ describe("TerminalProcessPort", () => {
         | ((event: { exitCode: number }) => void)
         | undefined;
       exitListener?.({ exitCode: 0 });
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(await readdir(receiptDirectory)).toHaveLength(0);
+      await vi.waitFor(async () => expect(await readdir(receiptDirectory)).toHaveLength(0));
     } finally {
       await rm(receiptDirectory, { recursive: true, force: true });
     }

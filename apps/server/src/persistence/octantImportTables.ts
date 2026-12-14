@@ -206,6 +206,7 @@ export const EXCLUDED_TABLES = [
   "remote_request_nonce_store",
   "remote_session_store",
   "remote_clock_guard",
+  "direct_wake_report",
   "local_authority_clock_guard",
   "code_restart_continuation_store",
   "thread_background_task_store",

@@ -5,7 +5,13 @@ import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHostRuntimePaths } from "@octant/host-runtime";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveHubCliCommand, runHubCliCommand, type HubCliCommand } from "./hubCommand";
+import {
+  resolveSetupCliCommand,
+  resolvePublicCliCommand,
+  resolveHubCliCommand,
+  runHubCliCommand,
+  type HubCliCommand,
+} from "./hubCommand";
 import type { LocalControlRequest, LocalControlResponse } from "./localControl";
 import { createHubBootService, type ServiceCommandRunner } from "./serviceManager";
 
@@ -707,6 +713,44 @@ describe("octant hub offer", () => {
     expect(resolveHubCliCommand(["offer", "plugin", "a", "b"], {})).toBeUndefined();
   });
 
+  it("only offers setup to a named computer and lists direct choices without a group", async () => {
+    expect(resolveSetupCliCommand(["offer", "update-channel", "preview"], {})).toBeUndefined();
+    expect(resolveSetupCliCommand(["enable"], {})).toBeUndefined();
+    const send = resolveSetupCliCommand(["offer", OFFER_ID, "update-channel", "preview"], {});
+    const show = resolveSetupCliCommand(["status"], {});
+    if (!send || !show) throw Error("missing setup commands");
+    const host = await fixture(
+      (req) =>
+        req.method === "GET"
+          ? ok({
+              provision: {
+                targets: [{ memberId: OFFER_ID, name: "Studio" }],
+                direct: { enabled: true, offers: [] },
+                spoke: {
+                  offering: false,
+                  proposals: [
+                    {
+                      from: "Laptop",
+                      offerId: OFFER_ID,
+                      offer: { kind: "plugin" },
+                      expiresAt: "tomorrow",
+                    },
+                  ],
+                },
+              },
+            })
+          : ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }),
+      { platform: "win32" },
+    );
+    expect(await host.run(send)).toBe(0);
+    expect(host.sent[0]).toMatchObject({
+      body: { computerId: OFFER_ID, offer: { kind: "update-channel", channel: "preview" } },
+    });
+    expect(await host.run(show)).toBe(0);
+    expect(host.text()).toContain("Studio");
+    expect(host.text()).toContain("Laptop");
+  });
+
   it("sends an offer through the window-only route, with a mirrored feed read from its file", async () => {
     const host = await fixture(() => ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }), {
       files: { "feed.json": '{"schemaVersion":1}' },
@@ -1030,6 +1074,37 @@ describe("octant hub push", () => {
 });
 
 describe("octant hub public", () => {
+  it("opens a standalone entrance without starting Funnel unless explicitly requested", async () => {
+    expect(resolvePublicCliCommand(["on"], {})).toEqual({
+      action: "public",
+      mode: "on",
+      front: "own",
+    });
+    expect(resolvePublicCliCommand(["on"], { port: "443" })).toBeUndefined();
+    expect(resolvePublicCliCommand(["on"], { funnel: true, port: "10000" })).toEqual({
+      action: "public",
+      mode: "on",
+      front: "funnel",
+      port: 10000,
+    });
+    for (const action of ["visitor", "relay", "webhook"])
+      expect(resolvePublicCliCommand([action, "list"], {})).toEqual({ action, mode: "list" });
+    expect(resolvePublicCliCommand(["standby", "on"], {})).toBeUndefined();
+    expect(resolvePublicCliCommand(["enable"], {})).toBeUndefined();
+    const host = await fixture(() =>
+      ok({
+        publicEntrance: {
+          enabled: true,
+          role: "local",
+          listening: true,
+          funnel: { enabled: false },
+        },
+      }),
+    );
+    expect(await host.run({ action: "public", mode: "status" })).toBe(0);
+    expect(host.text()).toContain("Public entrance on");
+    expect(host.text()).not.toMatch(/hub|standing in/i);
+  });
   it("reads the fronts on another machine, and clearing them", () => {
     expect(
       resolveHubCliCommand(["public", "fronts", "100.101.102.103", "fd7a:115c:a1e0::1"], {}),
@@ -1679,7 +1754,7 @@ describe("octant hub webhook", () => {
       await created.run({ action: "webhook", mode: "create", scheme: "stripe", label: "Payments" }),
     ).toBe(0);
     expect(created.text()).toContain("/hooks/AAAAAAAAAAAAAAAAAAAAAA");
-    expect(created.text()).toContain("octant hub webhook secret AAAAAAAAAAAAAAAAAAAAAA");
+    expect(created.text()).toContain("octant public webhook secret AAAAAAAAAAAAAAAAAAAAAA");
   });
 
   it("reads Stripe's secret from standard input, never from the command line", async () => {
@@ -1824,7 +1899,7 @@ describe("octant hub visitor", () => {
       body: { mode: "code", threadId: "thread-1", scope: "read" },
     });
     expect(shared.out.join("")).toContain("Path  /v/AAAAAAAAAAAAAAAAAAAAAA#k=secret");
-    expect(shared.out.join("")).toContain("put it in front of the path");
+    expect(shared.out.join("")).toContain("Put your public address in front of this path");
   });
 
   it("prints a whole link when the host knows the hub's public address", async () => {
@@ -1846,7 +1921,7 @@ describe("octant hub visitor", () => {
       scope: "read",
     });
     expect(shared.out.join("")).toContain(`Link  ${url}`);
-    expect(shared.out.join("")).not.toContain("put it in front");
+    expect(shared.out.join("")).not.toContain("Put your public address");
   });
 });
 

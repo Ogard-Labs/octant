@@ -19,7 +19,11 @@ import {
   type PinnedListenerTransportPort,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
-import type { MobileHostRegistry, MobileHostRegistryStorage } from "./HostRegistry";
+import {
+  holdsGuestTarget,
+  type MobileHostRegistry,
+  type MobileHostRegistryStorage,
+} from "./HostRegistry";
 
 /** A spoke that admitted this phone, as the host list holds it. */
 export interface GuestSpokeHost {
@@ -80,9 +84,9 @@ export function createGuestHubStore(storage: MobileHostRegistryStorage): GuestHu
 export interface GuestSpokeDependencies {
   readonly transport: PinnedListenerTransportPort;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
-  readonly registry: Pick<MobileHostRegistry, "upsert">;
+  readonly registry: Pick<MobileHostRegistry, "list" | "get" | "upsert" | "insertGuest">;
   /** Takes a host off the phone and deletes what the phone holds for it. */
-  readonly removeHost: (hostId: string) => Promise<unknown>;
+  readonly removeHost: (hostId: string, expectedKeyId: string) => Promise<unknown>;
   /** Waits before asking a spoke again; the phone uses a real timer, tests an instant one. */
   readonly retryDelay?: (milliseconds: number) => Promise<void>;
 }
@@ -173,14 +177,40 @@ interface AdmittedSpokeResult {
   readonly admission: GuestSpokeAdmission;
 }
 
-async function admitGuestSpokes(input: {
-  readonly record: GuestHubRecord;
-  readonly signer: GuestSigner;
-  readonly deviceLabel: string;
-  readonly transport: PinnedListenerTransportPort;
-  readonly retryDelay?: (milliseconds: number) => Promise<void>;
-  readonly signal?: AbortSignal;
-}): Promise<ReadonlyArray<AdmittedSpokeResult> | undefined> {
+// The same host can later be paired directly. A guest record only owns the
+// registration for the device the spoke admitted at the recorded origin.
+async function guestKeyId(
+  store: RemoteDeviceKeyStore,
+  spoke: GuestSpokeHost,
+): Promise<string | undefined> {
+  if (spoke.origin === undefined || spoke.deviceId === undefined) return undefined;
+  const key = await store.findByOrigin(spoke.origin);
+  return key !== undefined && String(key.hostId) === spoke.hostId && key.deviceId === spoke.deviceId
+    ? key.keyId
+    : undefined;
+}
+
+async function removeGuestSpoke(
+  input: Pick<GuestSpokeDependencies, "deviceKeyStore" | "registry" | "removeHost">,
+  spoke: GuestSpokeHost,
+): Promise<void> {
+  const keyId = await guestKeyId(input.deviceKeyStore, spoke);
+  if (keyId !== undefined && (await input.registry.get(spoke.hostId))?.keyId === keyId) {
+    await input.removeHost(spoke.hostId, keyId);
+  }
+}
+
+async function admitGuestSpokes(
+  input: Pick<GuestSpokeDependencies, "registry" | "deviceKeyStore"> & {
+    readonly record: GuestHubRecord;
+    readonly signer: GuestSigner;
+    readonly deviceLabel: string;
+    readonly previous?: GuestHubState;
+    readonly transport: PinnedListenerTransportPort;
+    readonly retryDelay?: (milliseconds: number) => Promise<void>;
+    readonly signal?: AbortSignal;
+  },
+): Promise<ReadonlyArray<AdmittedSpokeResult> | undefined> {
   if (input.signal?.aborted) return undefined;
   const targets = guestSpokeTargets(input.record).filter(
     (target) => target.role === "spoke" || target.role === "standby-hub",
@@ -191,6 +221,29 @@ async function admitGuestSpokes(input: {
   const results: AdmittedSpokeResult[] = [];
   for (const target of targets) {
     if (input.signal?.aborted) return undefined;
+    const listed = await input.registry.list();
+    if (listed.kind !== "ok") return undefined;
+    const existing = listed.hosts.filter((host) =>
+      holdsGuestTarget(host, target.memberId, target.origin),
+    );
+    // An upgrade can check a saved introduction for revocation. A roster
+    // alone cannot add, restore or replace a pairing on this phone.
+    if (input.previous !== undefined || existing.length > 0) {
+      const saved = input.previous?.spokes.find((spoke) => spoke.memberId === target.memberId);
+      if (
+        saved === undefined ||
+        saved.origin !== target.origin ||
+        saved.pin !== target.pin ||
+        saved.hostKeyFingerprint !==
+          input.record.roster.roster.members.find(
+            (member) => String(member.memberId) === target.memberId,
+          )?.identityKeyFingerprint ||
+        existing.length !== 1 ||
+        existing[0]?.hostId !== target.memberId ||
+        existing[0].keyId !== (await guestKeyId(input.deviceKeyStore, saved))
+      )
+        continue;
+    }
     const admission = await admitGuestWithRetry(
       {
         target,
@@ -225,19 +278,17 @@ async function persistGuestSpokes(
   for (const [memberId, spoke] of held) {
     if (input.signal?.aborted) break;
     if (onRoster.has(memberId)) continue;
-    await input.removeHost(spoke.hostId);
+    await removeGuestSpoke(input, spoke);
     held.delete(memberId);
   }
 
   const notAccepted = new Map<string, GuestSpokeRefusal>();
   for (const { target, admission } of input.admissions) {
     if (input.signal?.aborted) break;
-    // A saved spoke is asked again: one that left and rejoined while the phone
-    // was away revoked its device and now answers with a new one.
     const saved = held.get(target.memberId);
     if (admission.status === "refused" && admission.kind !== "devices-unavailable") {
       if (saved !== undefined) {
-        await input.removeHost(saved.hostId);
+        await removeGuestSpoke(input, saved);
         held.delete(target.memberId);
         if (input.signal?.aborted) break;
       }
@@ -265,9 +316,10 @@ async function persistGuestSpokes(
       ) {
         continue;
       }
-      await input.removeHost(saved.hostId);
+      await removeGuestSpoke(input, saved);
       held.delete(target.memberId);
-      if (input.signal?.aborted) break;
+      // A replacement device needs a fresh direct pairing.
+      continue;
     }
     // The phone reaches the spoke with the key it paired with at the hub, held
     // to the pin the roster gave: the spoke admitted that key as a paired device.
@@ -295,7 +347,7 @@ async function persistGuestSpokes(
         await input.deviceKeyStore.remove(keyId).catch(() => undefined);
         break;
       }
-      await input.registry.upsert({
+      const inserted = await input.registry.insertGuest({
         hostId: target.memberId,
         origin: target.origin,
         label: target.name,
@@ -303,6 +355,10 @@ async function persistGuestSpokes(
         credentialGeneration: 1,
         hostKeyFingerprint: member.identityKeyFingerprint,
       });
+      if (!inserted) {
+        await input.deviceKeyStore.remove(keyId).catch(() => undefined);
+        continue;
+      }
     } catch {
       // One spoke that cannot be saved must not undo the others or the join:
       // it is left out and admitted again the next time the app opens.
@@ -328,11 +384,9 @@ async function persistGuestSpokes(
 }
 
 /**
- * Brings the phone's hosts in line with a roster: every spoke on it is asked,
- * directly, to admit this phone and is added as a host when it does; a spoke
- * that refuses is recorded as not accepting; a host for a spoke that left the
- * roster is removed. A spoke that cannot be reached is left as it was and asked
- * again the next time the app opens.
+ * Refresh only the phone's saved introductions. A refused or removed
+ * registration expires, an unreachable one stays, and a computer first
+ * seen on refresh needs its own pairing.
  */
 export async function connectGuestSpokes(
   input: GuestSpokeDependencies & {
@@ -343,14 +397,7 @@ export async function connectGuestSpokes(
     readonly signal?: AbortSignal;
   },
 ): Promise<GuestHubState> {
-  const admissions = await admitGuestSpokes({
-    record: input.record,
-    signer: input.signer,
-    deviceLabel: input.deviceLabel,
-    transport: input.transport,
-    ...(input.retryDelay === undefined ? {} : { retryDelay: input.retryDelay }),
-    ...(input.signal === undefined ? {} : { signal: input.signal }),
-  });
+  const admissions = await admitGuestSpokes(input);
   if (admissions === undefined || input.signal?.aborted) {
     return {
       record: input.record,
@@ -406,6 +453,8 @@ export async function finishGuestJoin(
   // Admit spokes before writing to the host registry so canceling while spoke
   // network requests are in flight leaves neither the hub nor spokes persisted.
   const admissions = await admitGuestSpokes({
+    registry: input.registry,
+    deviceKeyStore: input.deviceKeyStore,
     record: finished.record,
     signer: finished.signer,
     deviceLabel: input.deviceLabel,
@@ -475,8 +524,8 @@ export async function reopenGuestHub(
     // Only the hub saying it does not know this guest ends membership. A stale
     // signed request (clock drift), a replay or a hub that is off is transient.
     if (refreshed.kind !== "unknown-sender") return { status: "retry-later", state: held };
-    for (const spoke of held.spokes) await input.removeHost(spoke.hostId);
-    await input.removeHost(held.record.hub.memberId);
+    for (const spoke of held.spokes) await removeGuestSpoke(input, spoke);
+    await input.removeHost(held.record.hub.memberId, held.record.deviceKeyId);
     await input.store.clear();
     return { status: "removed" };
   }

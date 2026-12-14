@@ -187,6 +187,8 @@ export const HubDirectPushState = Schema.Struct({
 });
 export type HubDirectPushState = typeof HubDirectPushState.Type;
 
+const directSource = Schema.optional(Schema.Struct({ id: HubMemberId, version: Schema.Int }));
+
 /** How the hub's last attempt to hand one spoke one offer ended. */
 export const ProvisionDeliveryRecord = Schema.Struct({
   memberId: HubMemberId,
@@ -202,6 +204,7 @@ export type ProvisionDeliveryRecord = typeof ProvisionDeliveryRecord.Type;
  * spoke later does with the proposal is the spoke's own and never told back.
  */
 export const ProvisionOfferRecord = Schema.Struct({
+  target: directSource,
   offerId: HubOfferId,
   createdAt: Schema.Int,
   offer: HubOfferBody,
@@ -219,6 +222,7 @@ export type HubProvisionState = typeof HubProvisionState.Type;
 
 /** An offer a spoke holds as a proposal until its person applies it, dismisses it, or it lapses. */
 export const ProvisionProposalRecord = Schema.Struct({
+  direct: directSource,
   offerId: HubOfferId,
   offer: HubOfferBody,
   receivedAtMs: Schema.Int,
@@ -244,6 +248,7 @@ export type SpokeProvisionState = typeof SpokeProvisionState.Type;
  * spoke refused it. Nothing of the sign-in itself is ever kept here.
  */
 export const SignInAskRecord = Schema.Struct({
+  directVersion: Schema.optional(Schema.Int),
   memberId: HubMemberId,
   requestId: HubSignInRequestId,
   kind: HubSignInKind,
@@ -260,6 +265,7 @@ export type HubSignInState = typeof HubSignInState.Type;
 
 /** A request a spoke holds for its person: asked, then accepted once they say so. */
 export const SignInRequestRecord = Schema.Struct({
+  direct: directSource,
   requestId: HubSignInRequestId,
   kind: HubSignInKind,
   receivedAtMs: Schema.Int,
@@ -279,7 +285,11 @@ export const SpokeSignInState = Schema.Struct({
   requests: Schema.Array(SignInRequestRecord),
   arrivedAtMs: Schema.Array(Schema.Int),
   unreported: Schema.Array(
-    Schema.Struct({ requestId: HubSignInRequestId, outcome: HubSignInOutcome }),
+    Schema.Struct({
+      requestId: HubSignInRequestId,
+      outcome: HubSignInOutcome,
+      direct: directSource,
+    }),
   ),
 });
 export type SpokeSignInState = typeof SpokeSignInState.Type;
@@ -457,6 +467,8 @@ export type HubLinkState = typeof HubLinkState.Type;
  * acting hub forwards to the one that is.
  */
 export const PublicEntranceState = Schema.Struct({
+  /** Only an explicit standalone enable records the machine that may serve this entrance. */
+  localHostId: Schema.optional(Schema.String.check(Schema.isGUID())),
   enabled: Schema.Boolean,
   port: Schema.optional(
     Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))),
@@ -670,6 +682,10 @@ export const SpokeRelayState = Schema.Struct({
 export type SpokeRelayState = typeof SpokeRelayState.Type;
 
 export const HubState = Schema.Struct({
+  directProvisionSent: Schema.optional(HubProvisionState),
+  directProvisionReceived: Schema.optional(SpokeProvisionState),
+  directSignInSent: Schema.optional(HubSignInState),
+  directSignInReceived: Schema.optional(SpokeSignInState),
   hub: Schema.optional(HubSideState),
   link: Schema.optional(HubLinkState),
   publicEntrance: Schema.optional(PublicEntranceState),

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { PushMessageV2, RemotePushPlatform, RemotePushToken } from "./remotePushNotifications";
 
 /**
@@ -8,6 +8,18 @@ import { PushMessageV2, RemotePushPlatform, RemotePushToken } from "./remotePush
  * well below this bound.
  */
 export const HUB_PUSH_BODY_MAX_BYTES = 16_384;
+
+// The phone registration leaves its owner only in a reply to an authorized claim.
+const DirectPushRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("status") }),
+  Schema.Struct({ kind: Schema.Literal("offer"), id: GuidString, platform: RemotePushPlatform }),
+  Schema.Struct({ kind: Schema.Literal("claim"), id: GuidString }),
+]);
+export type DirectPushRequest = typeof DirectPushRequest.Type;
+export const decodeDirectPushRequest = Schema.decodeUnknownSync(
+  DirectPushRequest,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * Direct-push handoff from a spoke to its hub (v2). The spoke sends the phone's

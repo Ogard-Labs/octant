@@ -6,19 +6,16 @@ import { ThemeProvider } from "../../design-system/theme";
 import { diagnoseConnectionFailure, ListenerUnreachable } from "@octant/client-runtime";
 import { HostsScreen } from "./HostsScreen";
 
-const { context, none, ownerAlertsProps, guestHubProps, removeComputer, copied } = vi.hoisted(
-  () => {
-    Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-    return {
-      context: { session: undefined as unknown },
-      none: () => null,
-      ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
-      guestHubProps: { onJoinedCallbacks: [] as Array<unknown> },
-      removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
-      copied: [] as Array<string>,
-    };
-  },
-);
+const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
+  Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
+  return {
+    context: { session: undefined as unknown },
+    none: () => null,
+    ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
+    removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
+    copied: [] as Array<string>,
+  };
+});
 
 vi.mock("expo-clipboard", () => ({
   setStringAsync: async (text: string) => {
@@ -101,10 +98,6 @@ vi.mock("./expoOwnerUnlockPorts", () => ({
   }),
 }));
 vi.mock("./GuestHubPanel", () => ({
-  GuestHubPanel: (props: { readonly onJoined?: unknown }) => {
-    guestHubProps.onJoinedCallbacks.push(props.onJoined);
-    return null;
-  },
   GuestHubRefusals: none,
 }));
 vi.mock("./NewDevicesPanel", () => ({ NewDevicesPanel: none }));
@@ -114,7 +107,9 @@ vi.mock("./OwnerAlertsPanel", () => ({
     return null;
   },
 }));
-vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
+vi.mock("./PairingPanel", () => ({
+  PairingPanel: () => createElement("div", { "data-testid": "pair-direct" }),
+}));
 vi.mock("./RemoveHostPanel", () => ({
   RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
     createElement("button", { "data-testid": "remove", onClick: props.onRemove }),
@@ -129,7 +124,6 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   ownerAlertsProps.refreshKeys.length = 0;
-  guestHubProps.onJoinedCallbacks.length = 0;
 });
 
 afterEach(() => {
@@ -353,11 +347,9 @@ it("refreshes OwnerAlertsPanel when Settings regains focus or hosts update", asy
   expect(afterHostsKey).not.toBe(afterFocusKey);
 });
 
-it("keeps GuestHubPanel onJoined referentially stable across re-renders", async () => {
-  const session = pairedSession();
-  context.session = session;
+it("offers direct pairing without enrolling the phone through another computer", async () => {
+  context.session = pairedSession();
   await show("add");
-  await show("add");
-  expect(guestHubProps.onJoinedCallbacks.length).toBeGreaterThanOrEqual(2);
-  expect(guestHubProps.onJoinedCallbacks[0]).toBe(guestHubProps.onJoinedCallbacks[1]);
+  expect(seen("pair-direct")).toBeTruthy();
+  expect(seen("mobile-existing-invitation")).toBeFalsy();
 });

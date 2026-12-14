@@ -423,9 +423,9 @@
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
-  A hub acting on its spoke, or a linked member acting on a peer's threads
-  under its peer grant, is such a remote principal on the receiving
-  host, held to the hub or peer grant that host's person chose there; it can
+  A directly linked computer acting on a peer's threads is such a remote
+  principal on the receiving host, held to that host's direct grant.
+  Group membership alone authorizes no thread operations. A peer can
   never approve, read credentials, or loosen confinement on it
   ([Hub and spokes](hub-and-spokes.md), built). An outside agent on
   another machine on the person's own network is a third such principal, held
@@ -803,9 +803,20 @@
       one origin as its only route. One trust, device key and host id cover
       every route, still kept under the primary origin. A paired browser
       keeps one origin.
-    - **Routes.** A client reaches a host on the route that last worked
-      (kept in memory), then the saved order, then the hub's relay when the
-      person turned it on. The hello, which carries no authority, is dialled
+    - **Routes.** On each new direct connection the desktop tries LAN first.
+      Within each class, try paths that failed the previous hello last.
+      Prefer the shortest recent round trip from the existing signed-in
+      route refresh, then the last successful hello and saved order. Keep
+      one sample per path in memory for five minutes. A failed refresh or
+      a relay reply supplies no timing. A changed pairing or address list
+      drops the samples. No extra requests run to compare paths.
+      A manual order takes priority over all automatic choices. The main
+      process accepts only a permutation of this computer's known routes.
+      Drop retired addresses and append newly learned ones. Show the active
+      path, failed paths and standby paths in Settings. Restoring automatic
+      order or reordering paths applies on the next connection. An active
+      session stays on its own origin. Phones try the last working route
+      first. Any enabled relay remains a fallback. The hello, which carries no authority, is dialled
       on the next route 300 ms after the one before or as soon as it fails;
       the first answer wins and the others are aborted, so dead addresses do
       not each spend a full dial timeout. When the relay can follow, the
@@ -889,10 +900,9 @@
       a live key on startup, renewal or ordinary reconnect.
       Activation is refused while this computer is an enabled hub or joined
       spoke: signed roster pins retain their separate authority. Disable the
-      hub role and leave the hub before activation, then explicitly rejoin
-      affected members with the new key. Turning a hub role back on is not a
-      client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. Roster trust migration is retired (maintainer decision,
+      hub role and leave the hub before activation. Pair affected computers
+      directly with the new key. Existing peers cannot fetch a new roster
+      through an unknown pin. Roster trust migration is retired (maintainer decision,
       2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.

@@ -204,16 +204,15 @@ try:
     device = created
     run(["xcrun", "simctl", "boot", device])
     run(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=180)
-    # Build once for both text-size scenarios so the second pass does not
-    # re-run the Release JS bundle and Xcode build-phase scripts.
+    # All three scenarios reuse one Release build. A cold hosted build was
+    # still bundling the app near the 45-minute cutoff. Reserve 25 minutes
+    # of the 80-minute job for setup, tests and cleanup.
     run(["xcodebuild", "build-for-testing", "-workspace", str(ios / "Octant.xcworkspace"),
          "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
          "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
          # A Release build makes every architecture; the Simulator runs one.
          "ONLY_ACTIVE_ARCH=YES",
-         # A cold build with the native look's modules runs past 30 minutes on
-         # a hosted runner (seen at 1800 s on 2026-11-27).
-         "CODE_SIGNING_ALLOWED=NO"], timeout=2700)
+         "CODE_SIGNING_ALLOWED=NO"], timeout=3300)
     if os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
         # The app and its test runner, before the scenarios, so a failing one
         # can be looked into by hand.

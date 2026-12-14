@@ -3179,6 +3179,19 @@ CREATE INDEX validation_evidence_authority_idx
       DELETE FROM projection_checkpoints WHERE projection_name = 'push-delivery-recent';
     `,
   },
+  {
+    version: 130,
+    name: "keep_direct_wake_reports",
+    sql: `
+      CREATE TABLE direct_wake_report (
+        peer_id TEXT PRIMARY KEY,
+        link_version INTEGER NOT NULL CHECK(link_version > 0),
+        ticket TEXT NOT NULL,
+        report_json TEXT NOT NULL CHECK(json_valid(report_json)),
+        last_packet_at INTEGER
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {
@@ -3248,6 +3261,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
+  onApplied?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3262,6 +3276,7 @@ export function applyMigrations(
     INSERT INTO schema_migrations (version, name, checksum, applied_at)
     VALUES (?, ?, ?, ?)
   `);
+  const pending = orderedMigrations.filter((migration) => !appliedByVersion.has(migration.version));
 
   for (const migration of orderedMigrations) {
     if (appliedByVersion.has(migration.version)) {
@@ -3278,6 +3293,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
+    onApplied?.(appliedVersions.length, pending.length);
   }
 
   return {

@@ -13,8 +13,14 @@ afterEach(async () => {
   );
 });
 
-// These scenarios rely on OS notification delivery. On a loaded macOS runner,
-// parallel unit workers can miss the notification before the fixture changes again.
+// On macOS fs.watch can return before the native stream starts delivering
+// events. Keep the first fixture edit out of that window. Subsequent edits
+// still run immediately after discovery to exercise watcher replacement.
+async function startWatching(service: SkillDiscoveryService) {
+  await service.startWatching();
+  if (process.platform === "darwin") await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
 describe("standalone skill discovery from filesystem notifications", () => {
   it("recovers an unreadable chosen root after permissions are repaired using only existence metadata", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-skill-root-repair-"));
@@ -39,7 +45,7 @@ describe("standalone skill discovery from filesystem notifications", () => {
       await chmod(added, 0o000);
       await service.reconcile();
       expect(service.rootStatuses()[0]?.status).toBe("unreadable");
-      await service.startWatching();
+      await startWatching(service);
       await chmod(added, 0o700);
       await vi.waitFor(
         () => expect(service.snapshot().skills[0]?.instructions).toBe("# Repaired root\n"),
@@ -77,7 +83,7 @@ describe("standalone skill discovery from filesystem notifications", () => {
     });
     const release = Promise.withResolvers<void>();
     await service.reconcile();
-    await service.startWatching();
+    await startWatching(service);
     const original = service.reconcile.bind(service);
     let held = false;
     const spy = vi.spyOn(service, "reconcile").mockImplementation(async () => {
@@ -132,7 +138,7 @@ describe("standalone skill discovery from filesystem notifications", () => {
     });
     try {
       await service.reconcile();
-      await service.startWatching();
+      await startWatching(service);
       await mkdir(join(added, "example"), { recursive: true });
       await writeFile(join(added, "example", "SKILL.md"), "# First instructions\n");
       await vi.waitFor(
@@ -179,7 +185,7 @@ describe("standalone skill discovery from filesystem notifications", () => {
     });
     try {
       await service.reconcile();
-      await service.startWatching();
+      await startWatching(service);
       expect(service.snapshot().skills[0]?.instructions).toBe("# First instructions\n");
       await writeFile(path, "# Changed instructions\n");
       await vi.waitFor(

@@ -271,6 +271,46 @@ describe("forgetting a paired computer", () => {
     return built.stack;
   }
 
+  it("keeps pairing available offline and opens the existing session after this computer reconnects", async () => {
+    const stack = await pairedStack();
+    const ready = stack.lifecycle.list();
+    const offline = ready.map((item) => ({
+      ...item,
+      state: "unavailable" as const,
+      actions: { ...item.actions, canReconnect: true },
+    }));
+    const list = vi.spyOn(stack.lifecycle, "list").mockReturnValue(offline);
+    const reconnect = vi.spyOn(stack.lifecycle, "reconnect").mockImplementation(async () => {
+      list.mockReturnValue(ready);
+      return { ok: true, hostId: decodeHostId(HOST_ID) };
+    });
+    const open = vi.fn();
+    const bridge = bridgeWith({ listPairedComputers: async () => [studio] });
+    render(
+      <HostFederationStackContext.Provider value={stack}>
+        <PairedComputersSettingsSection bridge={bridge} onOpenComputer={open} />
+      </HostFederationStackContext.Provider>,
+    );
+    expect(screen.getByLabelText("Pairing code")).toBeEnabled();
+    await userEvent.click(await screen.findByRole("button", { name: "Reconnect to Studio Mac" }));
+    expect(reconnect).toHaveBeenCalledWith(HOST_ID);
+    await userEvent.click(await screen.findByRole("button", { name: "Open Studio Mac" }));
+    expect(open).toHaveBeenCalledWith(HOST_ID);
+    expect(bridge.pairWithPairingCode).not.toHaveBeenCalled();
+  });
+
+  it("sets the next launch to use paired computers only without disconnecting a running host", async () => {
+    const localEnvironment = vi.fn(async (value?: boolean) => value ?? true);
+    const bridge = bridgeWith({ localEnvironment });
+    renderSection(bridge, undefined);
+    const toggle = await screen.findByRole("switch", { name: "Local environment" });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(localEnvironment).toHaveBeenLastCalledWith(false);
+    expect(toggle).not.toBeChecked();
+    expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
   it("asks first, and forgets nothing when the person keeps it", async () => {
     const stack = await pairedStack();
     const bridge = bridgeWith({ listPairedComputers: vi.fn(async () => [studio]) });
@@ -343,7 +383,34 @@ describe("forgetting a paired computer", () => {
     expect(await screen.findByText("Nope.")).toBeTruthy();
   });
 
-  it("turns this app's own choice to reach a computer through its hub on, off by default", async () => {
+  it("shows the ordered paths to one computer and can restore automatic selection", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const automatic = [lan, studio.origin];
+    let routeOrder: ReadonlyArray<string> = automatic;
+    const change = vi.fn(async (_origin: string, value: ReadonlyArray<string> | "automatic") => {
+      routeOrder = value === "automatic" ? automatic : value;
+      return true;
+    });
+    const bridge = bridgeWith({
+      listPairedComputers: async () => [
+        { ...studio, routeOrder, manualRouteOrder: routeOrder !== automatic, offlineRoutes: [lan] },
+      ],
+      setPairedComputerRouteOrder: change,
+    });
+    renderSection(bridge, undefined);
+    await userEvent.click(await screen.findByLabelText("More about Studio Mac"));
+    expect(await screen.findByText("Offline")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Move " + studio.origin + " up" }));
+    expect(change).toHaveBeenCalledWith(studio.origin, [studio.origin, lan]);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Use automatic order for Studio Mac" }),
+    );
+    expect(change).toHaveBeenLastCalledWith(studio.origin, "automatic");
+    expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
+    expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
+  it("uses a paired computer’s relay only when the person turns it on", async () => {
     let enabled = false;
     const setPairedComputerRelay = vi.fn(async (_origin: string, next: boolean) => {
       enabled = next;
@@ -357,13 +424,15 @@ describe("forgetting a paired computer", () => {
     });
     renderSection(bridge, undefined);
     const choice = await screen.findByRole("switch", {
-      name: "Reach Studio Mac through the hub when away",
+      name: "Use a relay for Studio Mac when away",
     });
     expect(choice.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/Away: private network only/)).toBeTruthy();
     await userEvent.click(choice);
     expect(setPairedComputerRelay).toHaveBeenCalledWith(studio.origin, true);
-    expect(await screen.findByText(/Away, Octant reaches it through its hub/)).toBeTruthy();
+    expect(
+      await screen.findByText(/When the computer is out of reach, Octant tries the saved relay/),
+    ).toBeTruthy();
   });
 
   it("offers no relay choice where the app cannot relay", async () => {

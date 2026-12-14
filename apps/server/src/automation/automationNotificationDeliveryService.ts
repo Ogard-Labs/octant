@@ -24,6 +24,7 @@ import {
 import {
   automationNotificationKindForLifecycle,
   buildPushAlert,
+  isAutomationNotificationKindEnabled,
   remotePushPreferenceAllows,
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
@@ -369,6 +370,7 @@ export class AutomationNotificationDeliveryService {
       let lastFailure:
         | { readonly kind: "failed"; readonly retryable: boolean; readonly category: string }
         | undefined;
+      let unconfirmed: typeof lastFailure;
       for (const destination of input.destinations) {
         if (this.#cancelledDedupeKeys.has(input.dedupeKey)) {
           this.#recordReceipt({
@@ -419,18 +421,17 @@ export class AutomationNotificationDeliveryService {
         } catch {
           heldSecrets = { status: "unavailable" };
         }
-        const stillCurrent = this.#tokens.get({
-          hostId: current.hostId,
-          deviceId: current.deviceId,
-        });
-        if (
-          stillCurrent === undefined ||
-          !this.#hasStanding(stillCurrent.hostId, stillCurrent.deviceId)
-        ) {
+        const stillCurrent = () =>
+          !this.#cancelledDedupeKeys.has(input.dedupeKey) &&
+          this.#tokens.get(current) === current &&
+          this.#hasStanding(current.hostId, current.deviceId) &&
+          remotePushPreferenceAllows(current.preferences, input.kind) &&
+          isAutomationNotificationKindEnabled(this.#preferences.current(), input.kind);
+        if (!stillCurrent()) {
           lastFailure = {
             kind: "failed",
             retryable: false,
-            category: "destination-without-standing",
+            category: "delivery-withdrawn",
           };
           continue;
         }
@@ -440,23 +441,24 @@ export class AutomationNotificationDeliveryService {
           run: input.run,
           ...(input.definition === undefined ? {} : { definition: input.definition }),
           kind: input.kind,
-          destination: stillCurrent,
+          destination: current,
           sequence: this.#sequence,
           occurredAt: now,
           heldSecrets,
         });
         const result = await this.#transport.send({
           destination: {
-            deviceId: stillCurrent.deviceId,
-            platform: stillCurrent.platform,
-            token: stillCurrent.token,
+            deviceId: current.deviceId,
+            platform: current.platform,
+            token: current.token,
           },
           message,
+          current: stillCurrent,
         });
         if (result.kind === "destination-gone") {
-          this.#clearGone(stillCurrent);
+          if (this.#tokens.get(current) === current) this.#clearGone(current);
           this.#recordDeviceDeliveryReceipt({
-            destination: stillCurrent,
+            destination: current,
             run: input.run,
             kind: input.kind,
             dedupeKey: input.dedupeKey,
@@ -469,7 +471,7 @@ export class AutomationNotificationDeliveryService {
         if (result.kind === "delivered") {
           deliveredAny = true;
           this.#recordDeviceDeliveryReceipt({
-            destination: stillCurrent,
+            destination: current,
             run: input.run,
             kind: input.kind,
             dedupeKey: input.dedupeKey,
@@ -479,7 +481,7 @@ export class AutomationNotificationDeliveryService {
           continue;
         }
         this.#recordDeviceDeliveryReceipt({
-          destination: stillCurrent,
+          destination: current,
           run: input.run,
           kind: input.kind,
           dedupeKey: input.dedupeKey,
@@ -490,6 +492,7 @@ export class AutomationNotificationDeliveryService {
           recordedAt: this.#clock(),
         });
         lastFailure = result;
+        if (!result.retryable && result.category === "delivery-unconfirmed") unconfirmed = result;
       }
 
       if (deliveredAny) {
@@ -508,6 +511,9 @@ export class AutomationNotificationDeliveryService {
         return;
       }
 
+      // A retry sends to the entire set of phones. A later failure cannot
+      // justify repeating an earlier send whose receipt was lost.
+      if (unconfirmed) lastFailure = unconfirmed;
       const decision = nextAutomationNotificationOutcome({
         cancelled: this.#cancelledDedupeKeys.has(input.dedupeKey),
         attemptCount: nextAttempt,
@@ -532,6 +538,8 @@ export class AutomationNotificationDeliveryService {
       if (decision.outcome === "queued" && decision.retryAtOffsetMs !== undefined) {
         const delay = decision.retryAtOffsetMs;
         setTimeout(() => {
+          const latest = this.#deliveries.getByDedupeKey(input.dedupeKey);
+          if (latest?.outcome !== "queued" || latest.attemptCount !== nextAttempt) return;
           void this.#deliver({
             ...input,
             attemptCount: nextAttempt,

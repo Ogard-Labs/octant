@@ -232,6 +232,34 @@ describe("database recovery", () => {
     connection.close();
   });
 
+  it("runs the quick check on request and the full integrity check otherwise", () => {
+    const connection = openConnection();
+    const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
+    const journal = createJournal(connection, projections);
+    appendTwo(journal);
+    const pragmas: Array<string> = [];
+    const watched: SqliteConnection = {
+      ...connection,
+      pragma: (source, options) => {
+        pragmas.push(source);
+        return connection.pragma(source, options);
+      },
+    };
+
+    const quick = databaseStatus({
+      connection: watched,
+      journal,
+      projections,
+      integrityCheck: "quick",
+    });
+    expect(pragmas).toEqual(["quick_check"]);
+    pragmas.length = 0;
+    const full = databaseStatus({ connection: watched, journal, projections });
+    expect(pragmas).toEqual(["integrity_check"]);
+    expect(quick).toEqual(full);
+    connection.close();
+  });
+
   it("skips the integrity check and verified rows on a start that trusts its watermark", () => {
     const connection = openConnection();
     const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());

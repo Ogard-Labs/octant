@@ -236,7 +236,10 @@ export const HubOfferDeliveryResult = Schema.Literals(["proposed", "refused", "u
 export type HubOfferDeliveryResult = typeof HubOfferDeliveryResult.Type;
 
 /** The person on the hub turning the offer switch on or off. */
-export const HubProvisionSwitchRequest = Schema.Struct({ enabled: Schema.Boolean });
+export const HubProvisionSwitchRequest = Schema.Struct({
+  direct: Schema.optional(Schema.Literal(true)),
+  enabled: Schema.Boolean,
+});
 export type HubProvisionSwitchRequest = typeof HubProvisionSwitchRequest.Type;
 export const decodeHubProvisionSwitchRequest = Schema.decodeUnknownSync(
   HubProvisionSwitchRequest,
@@ -245,6 +248,7 @@ export const decodeHubProvisionSwitchRequest = Schema.decodeUnknownSync(
 
 /** The person on the hub making an offer; `memberIds` names the spokes, and absent means every spoke. */
 export const HubOfferRequest = Schema.Struct({
+  computerId: Schema.optional(HubMemberId),
   offer: HubOfferBody,
   /** The signed update feed document to mirror; only for an update-channel offer that says `mirror`. */
   mirrorFeed: Schema.optional(AppUpdateFeed),
@@ -286,6 +290,7 @@ export const decodeHubAutoApplyRequest = Schema.decodeUnknownSync(
 
 /** A proposal as Settings shows it. */
 export const HubProposalView = Schema.Struct({
+  from: Schema.optional(Schema.String),
   offerId: HubOfferId,
   offer: HubOfferBody,
   receivedAt: UtcTimestamp,

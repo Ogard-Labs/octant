@@ -130,6 +130,8 @@ export const PersonMemorySyncComputer = Schema.Struct({
   name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   key: MemoryFingerprint,
   pin: MemoryFingerprint,
+  /** Local only. Removing and reapproving a direct link never restores an old enrollment. */
+  memoryReset: Schema.optional(NonNegativeInt),
 });
 export type PersonMemorySyncComputer = typeof PersonMemorySyncComputer.Type;
 

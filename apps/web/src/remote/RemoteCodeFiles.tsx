@@ -62,7 +62,7 @@ export function RemoteCodeFiles(props: {
         </Suspense>
       )}
       {/* The question about unsaved edits; the desktop draws it at its root. */}
-      <FilesClosePrompt />
+      {globalThis.window?.octantPairedClient === undefined ? <FilesClosePrompt /> : null}
     </RemoteThreadToolPanel>
   );
 }

@@ -47,6 +47,94 @@ afterEach(() => {
 });
 
 describe("createStoreBackup", () => {
+  function recordingOpener(checks: Array<string>) {
+    return (path: string): SqliteConnection => {
+      const connection = openSqlite(path);
+      return {
+        ...connection,
+        pragma: (source, options) => {
+          checks.push(source);
+          return connection.pragma(source, options);
+        },
+        close: () => connection.close(),
+      };
+    };
+  }
+
+  it("runs the full integrity check on a manual backup", () => {
+    const { directory, databasePath } = temporaryStore();
+    const connection = openSqlite(databasePath);
+    applyMigrations(connection, MIGRATIONS, () => now);
+    seedEvent(connection, "1");
+    const checks: Array<string> = [];
+
+    createStoreBackup({
+      connection,
+      dataDirectory: directory,
+      backupPath: backupPathFor(databasePath, "manual"),
+      openConnection: recordingOpener(checks),
+    });
+    connection.close();
+
+    expect(checks).toContain("integrity_check");
+    expect(checks).not.toContain("quick_check");
+  });
+
+  it.runIf(process.platform === "darwin")(
+    "clones the store with its committed rows and verifies the clone with the quick check",
+    () => {
+      const { directory, databasePath } = temporaryStore();
+      const connection = openSqlite(databasePath);
+      applyMigrations(connection, MIGRATIONS, () => now);
+      seedEvent(connection, "1");
+      seedEvent(connection, "2");
+      const checks: Array<string> = [];
+      const backupPath = backupPathFor(databasePath, "pre-migration");
+
+      const receipt = createStoreBackup({
+        connection,
+        dataDirectory: directory,
+        backupPath,
+        method: "clone-when-possible",
+        openConnection: recordingOpener(checks),
+      });
+
+      expect(receipt.journalHead).toBe(2);
+      expect(checks).toContain("quick_check");
+      expect(checks).not.toContain("integrity_check");
+      connection.close();
+      const restored = restoreStoreBackup({
+        dataDirectory: directory,
+        databasePath,
+        backupPath,
+      });
+      expect(restored.journalHead).toBe(2);
+    },
+  );
+
+  it("falls back to a full copy that still verifies when the volume cannot clone", () => {
+    const { directory, databasePath } = temporaryStore();
+    const connection = openSqlite(databasePath);
+    applyMigrations(connection, MIGRATIONS, () => now);
+    seedEvent(connection, "1");
+    const checks: Array<string> = [];
+
+    const receipt = createStoreBackup({
+      connection,
+      dataDirectory: directory,
+      backupPath: backupPathFor(databasePath, "pre-migration"),
+      method: "clone-when-possible",
+      cloneFile: () => {
+        throw new Error("clone unsupported");
+      },
+      openConnection: recordingOpener(checks),
+    });
+    connection.close();
+
+    expect(receipt.journalHead).toBe(1);
+    expect(checks).toContain("integrity_check");
+  });
+
   it("writes a verified, self-contained snapshot without WAL sidecars", () => {
     const { directory, databasePath } = temporaryStore();
     const connection = openSqlite(databasePath);

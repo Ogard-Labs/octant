@@ -19,10 +19,7 @@ import {
   createDefaultDeviceKeyStore,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime/remote-pairing-client";
-import {
-  createHubWindowIdentityStore,
-  type HubWindowComputersSync,
-} from "@octant/client-runtime/hub-window-computers";
+import type { HubWindowComputersSync } from "@octant/client-runtime/hub-window-computers";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
@@ -109,6 +106,7 @@ export function useHostFederationLifecycle(
     | "hubAdministrationRequest"
     | "answerPairedComputerRelaySigning"
   >,
+  pairedOnly = false,
 ): HostFederationStack | undefined {
   const [stack, setStack] = useState<HostFederationStack | undefined>();
   // Read when a host is cleared, not when the stack is built, so a bridge that
@@ -129,7 +127,18 @@ export function useHostFederationLifecycle(
     try {
       const deviceKeyStore = createDefaultDeviceKeyStore();
       const storage = createBrowserHostRegistryStorage();
-      const registry = createClientHostRegistry(storage);
+      const saved = createClientHostRegistry(storage);
+      // A client-only window resumes only computers paired by this device.
+      // Filtering the read leaves other windows' registrations unchanged.
+      const registry: ClientHostRegistry = pairedOnly
+        ? {
+            ...saved,
+            list: async () =>
+              (await saved.list()).filter(
+                (host) => host.kind === "remote" && host.through !== "hub",
+              ),
+          }
+        : saved;
       const transports = createHostFederationTransports({
         registry,
         deviceKeyStore,
@@ -179,16 +188,16 @@ export function useHostFederationLifecycle(
     } catch {
       return undefined;
     }
-  }, []);
+  }, [pairedOnly]);
 
   useEffect(() => {
     if (built === undefined) return;
     let cancelled = false;
     const { storage, rosterLifecycle, hubWindowRefusals, ...stackBase } = built;
     const stackOnly: HostFederationStack = { ...stackBase, hubWindowRefusals };
-    // A desktop window on a hub member lists the hub's other members too. Only
-    // the desktop offers the introduction; a browser joins a hub as a guest.
+    // Check legacy introductions for revocation during direct re-pairing.
     const syncHubComputers = async (): Promise<void> => {
+      if (pairedOnly) return;
       const introduce = introduceToHub.current;
       const request = requestComputer.current;
       if (introduce === undefined || request === undefined) return;
@@ -201,13 +210,19 @@ export function useHostFederationLifecycle(
         },
         stack: stackOnly,
         storage,
-        removeHost: (hostId) => rosterLifecycle.removeLocal(hostId),
+        removeHost: rosterLifecycle.removeLocal,
       }).catch(() => undefined);
       if (outcome !== undefined && !cancelled) {
-        const identity = await createHubWindowIdentityStore(storage)
-          .load()
-          .catch(() => undefined);
-        hubWindowRefusals.update(outcome, identity?.memberId);
+        if (outcome.status === "unavailable") return;
+        const identity =
+          outcome.status === "synced"
+            ? await import("@octant/client-runtime/hub-window-computers")
+                .then(({ createHubWindowIdentityStore }) =>
+                  createHubWindowIdentityStore(storage).load(),
+                )
+                .catch(() => undefined)
+            : undefined;
+        if (!cancelled) hubWindowRefusals.update(outcome, identity?.memberId);
       }
     };
     // In the desktop app each paired computer tells main where its hub's relay
@@ -242,7 +257,7 @@ export function useHostFederationLifecycle(
       stopRefresh();
       stopLearning();
     };
-  }, [built]);
+  }, [built, pairedOnly]);
 
   // The window answers main's request to sign a relay admission, and only
   // that: the signer refuses any text but the exact admission for the

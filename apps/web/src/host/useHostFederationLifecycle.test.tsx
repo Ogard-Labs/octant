@@ -117,6 +117,36 @@ describe("the main window's view of computers paired through Other computers", (
 });
 
 describe("the main window on a hub member", () => {
+  it.each([
+    { hub: { enabled: false }, spoke: { membership: "none" } },
+    { hub: { enabled: true } },
+    { spoke: { membership: "member" } },
+  ])("keeps a directly paired window independent of legacy membership %j", async (body) => {
+    await pairedHostRecord("key-1");
+    const dismissed = "octant.client.hub-window-dismissed.v1";
+    localStorage.setItem(dismissed, JSON.stringify([HOST]));
+    const introduceWindowToHub = vi.fn<HubComputersBridge["introduceWindowToHub"]>(async () => ({
+      membership: "none",
+    }));
+    const hubAdministrationRequest = vi.fn(async () => ({
+      status: 200,
+      body,
+    }));
+    const { result } = renderHook(() =>
+      useHostFederationLifecycle({
+        forgetPairedComputer: vi.fn(),
+        requestPairedComputer: vi.fn(),
+        introduceWindowToHub,
+        hubAdministrationRequest,
+      }),
+    );
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(hubAdministrationRequest).not.toHaveBeenCalled();
+    expect(introduceWindowToHub).not.toHaveBeenCalled();
+    expect(await result.current?.registry.get(HOST)).toMatchObject({ displayName: "Studio Mac" });
+    expect(localStorage.getItem(dismissed)).toBe(JSON.stringify([HOST]));
+  });
+
   it("asks its host to introduce it with a key of its own, and lets a hub computer go when its host is in no hub", async () => {
     await createClientHostRegistry(createBrowserHostRegistryStorage()).upsertRemote({
       hostId: decodeHostId(HOST),
