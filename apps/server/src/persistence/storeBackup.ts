@@ -1,5 +1,5 @@
 import type { WindowsSqliteStores } from "@octant/host-runtime";
-import { win32 } from "node:path";
+import { dirname, win32 } from "node:path";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import {
@@ -292,10 +292,17 @@ function tryCloneStore(
   }
 }
 
-// `cp -c` calls clonefile(2) and fails rather than copying when the volume
-// cannot clone. Node's copyFileSync with COPYFILE_FICLONE_FORCE answers ENOSYS
-// on macOS (observed on Node 24), so the system tool is the portable route.
+// `cp -c` calls clonefile(2) but, on a volume that cannot clone (HFS+, exFAT,
+// SMB), quietly falls back to copyfile(2): a full byte copy that keeps index
+// damage and would be checked only by quick_check. `df -T apfs` lists a path
+// only when it sits on APFS, so a volume that cannot clone is refused here and
+// the caller takes `VACUUM INTO` instead. Node's copyFileSync with
+// COPYFILE_FICLONE_FORCE answers ENOSYS on macOS (observed on Node 24), so the
+// system tools are the portable route.
 function cloneFileOnWrite(from: string, to: string): void {
+  for (const path of [from, dirname(to)]) {
+    execFileSync("/bin/df", ["-T", "apfs", path], { stdio: "ignore" });
+  }
   execFileSync("/bin/cp", ["-c", from, to], { stdio: "ignore" });
 }
 

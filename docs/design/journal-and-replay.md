@@ -241,8 +241,9 @@ flowchart LR
   indexes, so a clone can carry index-to-table damage into a restore; the
   snapshot is transient, retired after a successful upgrade, and used only to
   undo an interrupted migration, and that restore still runs the full
-  `integrity_check`. A volume that cannot clone, Linux, and Windows keep
-  `VACUUM INTO`; manual backups, imports, and restores keep it and the full
+  `integrity_check`. The host clones only a volume `df -T apfs` lists, because
+  `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
+  and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
   check. While a start runs, the host writes a start-progress record beside its
   host-info receipt (phase, done of total, at most twice a second; see
   [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
