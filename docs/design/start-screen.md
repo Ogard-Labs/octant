@@ -78,7 +78,10 @@ all** on a thread.
   for the first thread, and choosing another Project in first run starts the
   step afresh for that one. The person scopes the listing by range (last 7, 30
   or 90 days, or all time; 30 days at first) and by provider account (shown
-  when there is more than one to choose). Changing the scope lists again.
+  when there is more than one to choose). The four date ranges share a row
+  at the standard text size in a 350 px window. They use two rows when space
+  is tighter or the text is larger. Account choices wrap below the range.
+  Changing the scope lists again unless no account remains selected.
 - **Binding.** The host lists and imports only for Projects the window binds,
   and a Project added during first run is bound to none yet. So before its
   first listing the step switches the window to that Project with the same
@@ -92,7 +95,10 @@ all** on a thread.
   exactly those. Clearing the last account clears the selection and any prior
   import result. While a listing is pending or has failed, the count is zero
   and import is disabled. A successful refresh keeps only selections still
-  listed for the same Project and account.
+  listed for the same Project and account. The Project name, session count and
+  bulk actions head the list. Each row pairs its title with quieter metadata
+  and the whole row toggles its checkbox. An action that would leave every
+  checkbox unchanged is disabled.
   A listing is capped at 200 sessions per Project and says when
   more match. An account with no Code model for its provider is named as
   unavailable rather than listed, with its reason shown even when it is the only
@@ -106,8 +112,8 @@ all** on a thread.
   refuses an id it did not list for that Project and account. Only a window on
   this computer may use them; a paired device is refused, and Strict refuses
   and hides the step.
-- **Result.** The step says how many sessions were imported, skipped and
-  refused, and drops the ones that were brought in. A session a thread came to
+- **Result.** The step groups the imported, skipped and refused counts above
+  any reasons and drops the sessions brought in. A session a thread came to
   hold after the listing counts as skipped, not refused. A failure or refusal
   appears beside the counts. For each refused session, show its title and the
   host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
@@ -1324,7 +1330,10 @@ The dialog holds one height across steps. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
 descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
-the left and Skip setup and Continue on the right. In a narrow dialog the
+the left and Skip setup and Continue on the right. On the final view Back
+and Skip setup are quiet text controls beside the filled primary action.
+They fit in one row at 350 px with the standard text size and may wrap to
+keep larger labels readable. In a narrow dialog the
 steps move above the answers and scroll with them. At the smallest widths
 only their numbered or checked markers show. In a very short window the
 dialog can also scroll to keep the footer reachable.

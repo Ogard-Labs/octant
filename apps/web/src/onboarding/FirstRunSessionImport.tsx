@@ -274,13 +274,11 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           }
         : previous,
     );
+    if (controller.signal.aborted) {
+      problems.unshift("Stopped. Sessions not yet brought in stay listed.");
+    }
     setNotice({
-      summary: [
-        `Imported ${countLabel(imported, "session")}; skipped ${String(skipped)}; refused ${String(refused)}.`,
-        controller.signal.aborted ? "Stopped. Sessions not yet brought in stay listed." : undefined,
-      ]
-        .filter((part) => part !== undefined)
-        .join(" "),
+      summary: `${String(imported)} imported · ${String(skipped)} skipped · ${String(refused)} refused`,
       problems,
     });
   }
@@ -300,7 +298,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
   return (
     <OctantCollapsible
-      className="first-run__optional"
+      className="first-run__optional first-run__sessions"
       open={open}
       summary="Bring in past sessions (optional)"
       summaryProps={{
@@ -312,15 +310,14 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
       }}
     >
       <p className="first-run__caveat" role="note">
-        Choose sessions to bring in as threads. Nothing is selected by default. The original files
-        stay in place.
+        Import sessions as threads. Your original files stay in place.
       </p>
 
       <fieldset className="first-run__session-scope" disabled={importing}>
-        <legend className="first-run__caveat">How far back</legend>
+        <legend>Date range</legend>
         <OctantRadioGroup
           appearance="segmented"
-          aria-label="How far back"
+          aria-label="Date range"
           onValueChange={(next) => {
             if (
               next === "all" ||
@@ -331,18 +328,25 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           value={range}
         >
           {(Object.keys(RANGE_LABEL) as ReadonlyArray<Range>).map((value) => (
-            <OctantRadioGroupItem appearance="segmented" key={value} value={value}>
-              {RANGE_LABEL[value]}
+            <OctantRadioGroupItem
+              appearance="segmented"
+              aria-label={RANGE_LABEL[value]}
+              key={value}
+              value={value}
+            >
+              {value === "all" ? RANGE_LABEL[value] : `${value} days`}
             </OctantRadioGroupItem>
           ))}
         </OctantRadioGroup>
         {accountsSeen.length > 1 ? (
-          <div role="group" aria-label="Provider accounts to read">
+          <div
+            className="first-run__session-accounts"
+            role="group"
+            aria-label="Provider accounts to read"
+          >
+            <span aria-hidden="true">Accounts</span>
             {accountsSeen.map((account) => (
-              <label
-                className="first-run__discovered-choice"
-                key={String(account.providerInstanceId)}
-              >
+              <label key={String(account.providerInstanceId)}>
                 <OctantCheckbox
                   aria-label={`Read ${account.displayName}`}
                   checked={!skippedAccounts.has(String(account.providerInstanceId))}
@@ -355,10 +359,12 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                     })
                   }
                 />
-                <span className="first-run__discovered-title">{account.displayName}</span>
-                {account.unavailable === undefined ? null : (
-                  <span className="first-run__discovered-meta">{account.unavailable}</span>
-                )}
+                <span className="first-run__discovered-text">
+                  <span className="first-run__discovered-title">{account.displayName}</span>
+                  {account.unavailable === undefined ? null : (
+                    <span className="first-run__discovered-meta">{account.unavailable}</span>
+                  )}
+                </span>
               </label>
             ))}
           </div>
@@ -390,55 +396,65 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         : null}
       {listing.status === "ready" && totalListed === 0 ? (
         <p className="first-run__caveat" role="status">
-          No sessions to bring in for this scope.
+          {accountsSeen.length > 1 && scopedAccountIds.length === 0
+            ? "Choose an account to see its sessions."
+            : "No matching sessions found."}
         </p>
       ) : null}
       {listing.status === "ready"
         ? listing.projects
             .filter((project) => project.sessions.length > 0)
             .map((project) => {
+              const checked = project.sessions.filter((session) =>
+                selected.has(keyOf(project.projectId, session)),
+              ).length;
+              const name = nameOf(project.projectId);
               return (
                 <section
-                  aria-label={`Sessions in ${nameOf(project.projectId)}`}
+                  aria-label={`Sessions in ${name}`}
                   className="first-run__session-project"
                   key={String(project.projectId)}
                 >
-                  <div className="first-run__discovered-group-header">
-                    <span className="first-run__discovered-title">{nameOf(project.projectId)}</span>
-                    <span className="first-run__discovered-meta">
-                      {countLabel(project.sessions.length, "session")}
+                  <div className="first-run__session-header">
+                    <span className="first-run__discovered-title">
+                      {name}
+                      <span className="first-run__session-total">
+                        {project.sessions.length}
+                        <span className="sr-only">
+                          {project.sessions.length === 1 ? " session" : " sessions"}
+                        </span>
+                      </span>
                     </span>
-                    <span>
+                    <span className="first-run__session-tools">
                       <OctantButton
-                        aria-label={`Select all in ${nameOf(project.projectId)}`}
-                        disabled={importing}
+                        aria-label={`Select all in ${name}`}
+                        disabled={importing || checked === project.sessions.length}
                         onClick={() => setProjectSelection(project, true)}
                         type="button"
-                        variant="link"
+                        size="sm"
+                        variant="ghost"
                       >
                         Select all
-                      </OctantButton>{" "}
+                      </OctantButton>
                       <OctantButton
-                        aria-label={`Select none in ${nameOf(project.projectId)}`}
-                        disabled={importing}
+                        aria-label={`Select none in ${name}`}
+                        disabled={importing || checked === 0}
                         onClick={() => setProjectSelection(project, false)}
                         type="button"
-                        variant="link"
+                        size="sm"
+                        variant="ghost"
                       >
                         Select none
                       </OctantButton>
                     </span>
                   </div>
-                  <ul
-                    aria-label={`Sessions in ${nameOf(project.projectId)}`}
-                    className="first-run__discovered-clones"
-                  >
+                  <ul aria-label={`Sessions in ${name}`} className="first-run__session-list">
                     {project.sessions.map((session) => {
                       const key = keyOf(project.projectId, session);
                       const title = session.title ?? "Untitled session";
                       return (
-                        <li className="first-run__discovered-clone" key={key}>
-                          <label className="first-run__discovered-choice">
+                        <li key={key}>
+                          <label>
                             <OctantCheckbox
                               aria-label={title}
                               checked={selected.has(key)}
@@ -494,20 +510,21 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           >
             Stop
           </OctantButton>
-        ) : null}
-        <OctantButton
-          disabled={importing || selectedCount === 0}
-          onClick={() => void bringIn()}
-          type="button"
-          variant="secondary"
-        >
-          {selectedCount === 0
-            ? "Import selected"
-            : `Import ${countLabel(selectedCount, "session")}`}
-        </OctantButton>
+        ) : (
+          <OctantButton
+            disabled={selectedCount === 0}
+            onClick={() => void bringIn()}
+            type="button"
+            variant="secondary"
+          >
+            {selectedCount === 0
+              ? "Import selected"
+              : `Import ${countLabel(selectedCount, "session")}`}
+          </OctantButton>
+        )}
       </div>
       {notice === undefined ? null : (
-        <div className="first-run__caveat" role="status">
+        <div className="first-run__session-result" role="status">
           <p>{notice.summary}</p>
           {notice.problems.length > 0 ? (
             <ul className="grid gap-1 mt-2">

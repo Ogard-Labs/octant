@@ -698,7 +698,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       {/* Outside the scroller, so Back, Skip setup and Continue stay in view
           on a step taller than the dialog. */}
       <footer className="first-run__actions">
-        <div className="first-run__buttons">
+        <div className="first-run__buttons" data-handoff={handoffOpen || undefined}>
           {handoffOpen || back !== undefined ? (
             <OctantButton
               className="first-run__back"
@@ -713,7 +713,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 if (back !== undefined) goTo(back);
               }}
               type="button"
-              variant="secondary"
+              variant={handoffOpen ? "ghost" : "secondary"}
             >
               <ArrowLeft aria-hidden="true" size={16} /> Back
             </OctantButton>
@@ -723,7 +723,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant="secondary"
+            variant={handoffOpen ? "ghost" : "secondary"}
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>
