@@ -37,6 +37,7 @@ export interface OctantSelectOption {
 }
 
 export interface OctantSelectFieldProps {
+  readonly "aria-describedby"?: string;
   readonly "aria-label"?: string;
   readonly "data-testid"?: string;
   readonly className?: string;
@@ -124,6 +125,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
         value={encodeSelectValue(selectedId)}
       >
         <SelectTrigger
+          aria-describedby={props["aria-describedby"]}
           {...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] })}
           {...(props["data-testid"] === undefined ? {} : { "data-testid": props["data-testid"] })}
           className={cn("window-no-drag", props.triggerClassName, props.className)}

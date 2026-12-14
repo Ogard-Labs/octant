@@ -62,37 +62,42 @@ click (continuing existing sessions is already built per provider).
 
 ## Optional capability card in Your first task
 
-The first-run readiness view, **Your first thread**, puts the memory explanation
-and **Explore capabilities** card under one **Memory and optional capabilities**
-disclosure. Where the card is unavailable or dismissed, **Memory** still opens
-the explanation. The disclosure starts closed unless Computer use setup is
-pending. It adds no setup step, progress count or readiness requirement.
+On **Your first thread**, **Computer use** has its own optional row directly
+below the readiness facts. It stays visible when **Memory and optional
+capabilities** is closed or the **Explore capabilities** card is dismissed.
+That disclosure starts closed and holds the memory explanation and the card.
+Where the card is unavailable or dismissed, **Memory** still opens the
+explanation. Neither option adds a step, progress count or readiness requirement.
 
-The card explains Browser, Computer use, helper agents and person memory. Browser
+The card explains Browser, helper agents and person memory. Browser
 names tool-transport support from the selected model's current host observation,
 including model-specific verification; it does not promise a future task's grants.
-Computer use reports the existing host setting and desktop support/permission
-facts when reported. Helper agents and memory read their current host settings.
+Helper agents and memory read their current host settings.
 Missing, refused or failed reads say Not reported instead of assuming a default.
 The existing defaults remain unchanged.
 
-Each capability is a compact disclosure row showing its current state, with a static, labelled example when expanded. Viewing it starts no provider call, agent, Browser, control session, driver installation or permission request. Reading status may start the bundled driver to check its actual grants when Computer use is enabled and macOS allows Octant.
-**Review** links open the existing owning Settings surfaces, whose controls,
-server checks and refusal handling own every change. Computer use additionally offers the same guided setup as Settings after the
-person expands its row: Set up Computer use saves enablement and pending setup
-through the existing settings command, then requests macOS permissions. It offers
+Each card row shows its current state and expands to a labelled static example.
+**Review** links open the corresponding Settings controls. Viewing the card or
+setup guide starts no provider call, agent, Browser, control session, driver
+installation or permission request.
+
+The Computer use row reports host enablement and desktop availability separately
+from permission and test results. Reading status may start the bundled driver to
+check its actual grants when Computer use is enabled and macOS allows Octant.
+**Show setup** opens the same guide as Settings. **Set up Computer use** saves
+enablement and pending setup through the existing settings command before
+requesting macOS permissions. The guide offers
 separate Accessibility and Screen Recording shortcuts, Recheck and an explicitly
 approved local test. A refused save requests no permissions. Pending setup resumes
 in Your first thread after relaunch, even if provider setup is incomplete. When
 onboarding was already completed or skipped, the local desktop opens Computer
 use Settings once on launch instead, preserving the onboarding outcome. Skip for
-now clears pending setup without disabling Computer use; it remains optional for
-starting a task. The state distinguishes enabled, permissions granted and verified
-working. See [Computer use](computer-use.md#computer-use-plugin) for the
-diagnostic's exact-window scope and lifecycle. A read-only surface omits those
-links; paired clients have no first-run capability card, because those
-permissions are granted on the host computer, and (not built yet) today they
-acquire no local settings authority.
+now clears pending setup without disabling Computer use. See
+[Computer use](computer-use.md#computer-use-plugin) for the diagnostic's
+exact-window scope and lifecycle. When guided setup is unavailable in this
+window, the row can link to the host setting. A read-only surface omits
+Settings actions. Paired clients have no first-run capability card or local
+settings authority.
 Installation, package trust, enablement and task access remain separate.
 
 **Dismiss capability card** hides only this card for the current setup session.
@@ -1227,15 +1232,14 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view puts provider, Project and model above update checks and
-the optional disclosure. Its last line scrolls clear of the footer. The
-Explore capabilities card covers Browser, Computer use, helper agents and person memory. It reports current host settings,
-uses labelled static examples and links to existing Settings controls. Computer use
-shares the guided permission setup and working test from Settings, with saved
-progress across relaunch. Setup is optional and never grants an agent app access. Dismissing
-it changes no setting or readiness answer. It adds no step or progress count.
-[Start screen](#optional-capability-card-in-your-first-task)
-owns its behavior.
+The readiness view puts provider, Project and model first. **Computer use**
+has its own optional row with the current desktop status. **Show setup** opens
+the same guided permissions and working test as Settings. Merely opening it
+requests no access. Progress survives relaunch. Update checks and the
+**Memory and optional capabilities** disclosure follow. **Explore capabilities**
+covers Browser, helper agents and person memory. Dismissing it leaves Computer
+use available. The last line scrolls clear of the footer. See
+[Optional capabilities](#optional-capability-card-in-your-first-task).
 
 The dialog holds one height across steps. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
@@ -1252,21 +1256,39 @@ this computer, first run enables a detected Claude Code or Codex, and other
 detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
-yet. The rows sit directly on the dialog surface, separated by a single
+yet. The setup and rescan buttons sit above the list so they remain easy to
+find when many accounts are installed. On narrow screens the rescan button
+reads **Check again**. **More** keeps a route to Provider settings when
+account setup opens in place. The rows sit directly on the dialog surface, separated by a single
 hairline aligned with the list edges. Ready providers come first, then
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
 that are off or missing. Past the first five, rows fold
-behind **Show N more** with vertical breathing room above the secondary controls
+behind **Show N more** with a down chevron. The same button reads **Show fewer**
+with an up chevron when expanded. Leave space above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one
-vertical edge. The switch stands alone at the trailing edge. Its accessible
+vertical edge. An installed provider keeps its mark at full opacity even when
+off. On a light ground, coloured marks take a little of the label ink for
+contrast. Missing providers and unconfirmed installations that are off keep
+muted marks. The switch stands alone at the trailing edge. Its accessible
 name includes the Enable action, the provider and its state.
-A sign-in problem offers **Sign in via Settings**, and credential, model,
-connection and compatibility problems link to the corresponding review in
-Providers & Models. These links make no configuration changes. A missing
+With the host's provider registry available, **Set up a provider** opens the
+account wizard in place. Closing it returns to the same step. An enabled
+Codex account or Claude Code subscription that needs authentication offers
+**Sign in** in the row and when connecting a new account. The provider's own
+sign-in flow opens in the browser. After authentication Octant checks that
+account's connection. A pending sign-in keeps competing checks and updates
+unavailable. **Manage** exposes **Check connection**, the observed version
+when known, and **Update CLI** for supported enabled runtimes. Each action
+targets the named account. A cached newer version can be shown before the
+update. Setup never starts an update on its own.
+
+Other sign-in methods and credential, model, connection and compatibility
+problems link to Providers & Models. If the account wizard is unavailable,
+**Set up a provider** opens Settings. These links change no configuration. A missing
 runtime that is off has no enable switch. The state is
 Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider

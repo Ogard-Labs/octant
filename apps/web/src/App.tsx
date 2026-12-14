@@ -568,6 +568,7 @@ import {
   serverCodeProjectFor,
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
+import { providerSetupProps } from "./providers/providerSettingsViewProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
 import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
@@ -12526,6 +12527,13 @@ function LaunchedShell(
               onRescan: discoveryController.scan,
               onSetProviderEnabled: providerController.setEnabled,
               providerClient: providerController.client,
+              providerSetup:
+                providerController.client === undefined || providerController.status !== "ready"
+                  ? undefined
+                  : {
+                      ...providerSetupProps(providerController, props.hostBridge),
+                      discoverySnapshot: discoveryController.snapshot,
+                    },
               scanning: discoveryController.scanning,
             }}
             announcement={controller.announcement}

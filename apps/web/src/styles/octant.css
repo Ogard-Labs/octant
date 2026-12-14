@@ -4986,6 +4986,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
+/* Anchor the panel above the writing surface. A held thread has only the
+   context row, so it keeps the row as its containing block. */
+.composer-frame:not(.composer-frame--held)
+  > .composer-under:has(.thread-info__panel:not([hidden])) {
+  position: static;
+}
 /* The frame is the container the row's width rules ask (a container cannot be
    restyled by its own query). */
 .composer-frame:not(.composer-frame--held) {
@@ -5646,8 +5652,6 @@ html[data-octant-reduced-motion="true"] .callout {
    cloud sessions, continuing elsewhere) used to sit at four places on the
    thread page, two of them outside the reading column. */
 .thread-info {
-  /* Not positioned: the panel is placed against the row (`.composer-under`),
-     whatever stands before the trigger, so it cannot run past the composer. */
   position: static;
   display: inline-flex;
   flex: 0 0 auto;
