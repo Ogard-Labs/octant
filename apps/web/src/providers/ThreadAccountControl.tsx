@@ -166,7 +166,7 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
         <div className="thread-info__setting flex items-center justify-between gap-3 text-xs">
           <span id="thread-continue-there">
             And continue there
-            <span className="block text-muted-foreground">
+            <span className="block text-pretty text-muted-foreground">
               Sends the stopped message once on {nameOf(chosen)}
             </span>
           </span>

@@ -5854,6 +5854,11 @@ html[data-octant-reduced-motion="true"] .callout {
 .thread-info__panel > .thread-info__report {
   margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
 }
+/* At the panel's own width a refusal longer than one line wrapped whole
+   under its icon, leaving the icon alone on the first line. */
+.thread-info__panel > .thread-info__report > .callout__body {
+  flex-basis: 0;
+}
 /* an attachment, a mentioned file, a scoped folder */
 .chip {
   display: inline-flex;
