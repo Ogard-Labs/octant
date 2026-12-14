@@ -2,6 +2,36 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
+## Moving an idle Code conversation
+
+A [personal move](hub-and-spokes.md#moving-a-personal-conversation) keeps the
+source checkout intact. The computer running the thread checks the local
+window, reads a clean branch and exports the completed conversation. The
+destination must have exactly one eligible, active single-root Code Project
+with the same origin digest and HEAD, an allowed provider and a current
+binding. No checkout path, repository address, file content, provider
+session or standing approval travels in the checkout description.
+
+To avoid competing writers or lost context, refuse active work, waiting
+approvals, live terminals, pending saves, missing evidence, attachments,
+artifacts, dirty or untracked files, detached heads, ambiguous matches
+and stale reviews. A Project conversation, coordinator, worker, profile,
+fork, alternate folder or linked checkout also stays here because a new
+checkout cannot recreate those dependencies or restrictions. These checks
+apply with Strict off. The source rechecks its branch and conversation
+before release. The destination validates managed creation before accepting
+the text and rechecks the Project before activation.
+
+Activation creates a new managed worktree from the exact local commit on a
+fresh branch. The move performs no fetch, push or file copy. The destination
+starts with Strict on to preserve protections across different host defaults.
+Plan stays Plan. Other conversations start with approvals required. The
+person can change permissions there. Earlier conversation text is available
+to read on the new thread. Its next accepted message carries up to the last
+12,000 characters of framed history once to limit context consumption. The
+review discloses this limit. The original remains readable under
+[personal thread ownership](journal-and-replay.md#personal-thread-ownership).
+
 ## Saved file review
 
 From a file in current Changes a person can inspect retained final turn

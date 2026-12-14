@@ -22,8 +22,15 @@ afterward. The private listener sends receipts after durable commit.
    From release onwards the source stays read-only even on timeout, restart
    or revocation. A pending move must never be treated as safe to shut down.
 3. Activation commits the new thread, its outside-content mark, the receipt
-   and staging removal together. A retry of the same id returns the existing
+   and either staging removal (Chat) or history binding (Code) together. A retry of the same id returns the existing
    receipt. Only a matching receipt completes the source record.
+
+For Code the staged text becomes retained conversation history under the
+destination thread id. Its `thread.personal-history@1` record on
+`personal-thread-history` names the content id, digest and first-turn
+delivery state. Replay retains the read-only text after delivery while
+preventing repeated provider handoff. Purging that thread deletes the
+retained bytes.
 
 ## Persistence
 

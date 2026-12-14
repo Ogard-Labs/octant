@@ -896,3 +896,34 @@ function isMissingError(error: unknown): boolean {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/** Local observation only. Neither the repository address nor the checkout path crosses the link. */
+export async function cleanMoveCheckout(root: string) {
+  const { repository, git } = createManagedWorktreeNodePorts();
+  const signal = AbortSignal.timeout(GIT_READ_TIME_LIMIT_MS);
+  const observed = await repository.observe(root, signal);
+  if (
+    observed.status !== "available" ||
+    observed.checkout.canonicalPath !== root ||
+    !observed.checkout.branch
+  )
+    return undefined;
+  const remote = await run(
+    "git",
+    ["-C", root, "config", "--local", "--no-includes", "--get-all", "remote.origin.url"],
+    signal,
+  );
+  const origin = remote.stdout.trim();
+  if (
+    remote.exitCode !== 0 ||
+    !/^(?:https:\/\/|ssh:\/\/(?:git@)?|git@)[\w.-]+[/:][\w./-]+$/.test(origin)
+  )
+    return undefined;
+  const status = await git.isDirty(root, signal);
+  if (status.status !== "observed" || status.dirty) return undefined;
+  return {
+    repository: createHash("sha256").update(origin).digest("hex"),
+    head: observed.checkout.head,
+    branch: observed.checkout.branch.replace(/^refs\/heads\//, ""),
+  };
+}

@@ -11,6 +11,7 @@ type MoveAction =
 
 interface MoveState {
   readonly threadId: string;
+  readonly history?: Extract<PersonalMoveResult, { status: "available" }>["history"];
   readonly result?: PersonalMoveResult;
   readonly pending?: MoveAction["kind"];
   readonly uncertain?: boolean;
@@ -45,10 +46,22 @@ export function usePersonalMove(
         if (active.current === request) active.current = undefined;
       }
       if (request.signal.aborted) return;
-      if (result) setState({ threadId, result });
-      else
+      if (result) {
+        const reply = result;
         setState((previous) => ({
           threadId,
+          result: reply,
+          history:
+            "history" in reply
+              ? reply.history
+              : previous?.threadId === threadId
+                ? previous.history
+                : undefined,
+        }));
+      } else
+        setState((previous) => ({
+          threadId,
+          history: previous?.history,
           ...(previous?.result === undefined ? {} : { result: previous.result }),
           uncertain:
             previous?.uncertain === true ||
@@ -78,6 +91,13 @@ export function usePersonalMove(
       : result?.status === "pending" || pending === "confirm"
         ? "Moving this conversation. Check progress in Environment."
         : undefined;
-  return { result, run, busy: pending !== undefined, notice, uncertain };
+  return {
+    ...(state.history ? { history: state.history } : {}),
+    result,
+    run,
+    busy: pending !== undefined,
+    notice,
+    uncertain,
+  };
 }
 export type PersonalMoveControl = NonNullable<ReturnType<typeof usePersonalMove>>;

@@ -389,7 +389,10 @@ export class ThreadMessageQueuePersistence {
       readonly actor?: EventActor;
     } = {},
   ): "applied" | "conflict" | "unavailable" {
-    if (state.scope.mode === "chat" && threadMoveHeld(this.#journal, state.scope.threadId))
+    if (
+      (state.scope.mode === "chat" || state.scope.mode === "code") &&
+      threadMoveHeld(this.#journal, state.scope.threadId)
+    )
       return "unavailable";
     const contentJson = input.content === undefined ? undefined : JSON.stringify(input.content);
     try {

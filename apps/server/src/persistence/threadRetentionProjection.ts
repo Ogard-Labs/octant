@@ -75,6 +75,10 @@ export class ThreadRetentionProjection implements Projection {
     }
     if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const payload = decodeThreadRetentionThreadPurged(event.payload);
+      if (payload.mode === "code")
+        connection
+          .prepare("DELETE FROM chat_content_store WHERE thread_id=?")
+          .run(payload.threadId);
       connection
         .prepare(
           `INSERT INTO thread_purge_tombstone (

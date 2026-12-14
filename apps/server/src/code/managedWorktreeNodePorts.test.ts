@@ -16,7 +16,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
-import { assessWorktreeLocation, createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
+import {
+  assessWorktreeLocation,
+  createManagedWorktreeNodePorts,
+  cleanMoveCheckout,
+} from "./managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import { ManagedWorktreeReclaimService } from "./managedWorktreeReclaim";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
@@ -1391,3 +1395,39 @@ async function createRepository() {
   );
   return { root, repository, data };
 }
+
+it("matches clean clones by origin and commit and refuses a new untracked file", async () => {
+  const repository = await realpath((await createRepository()).repository);
+  const origin = "https://example.test/owner/project.git";
+  await execFileAsync("git", ["-C", repository, "remote", "add", "origin", origin]);
+  const source = await cleanMoveCheckout(repository);
+  expect(source).toMatchObject({ branch: "development" });
+  expect(JSON.stringify(source)).not.toContain(origin);
+  const target = join(dirname(repository), "clone");
+  await execFileAsync("git", ["clone", "--local", repository, target]);
+  await execFileAsync("git", ["-C", target, "remote", "set-url", "origin", origin]);
+  expect(await cleanMoveCheckout(target)).toEqual(source);
+  const worktree = join(dirname(repository), "managed");
+  await execFileAsync("git", [
+    "-C",
+    repository,
+    "worktree",
+    "add",
+    "-b",
+    "feature/branch",
+    worktree,
+    "HEAD",
+  ]);
+  expect(await cleanMoveCheckout(worktree)).toEqual({ ...source, branch: "feature/branch" });
+  await execFileAsync("git", [
+    "-C",
+    target,
+    "remote",
+    "set-url",
+    "origin",
+    "https://example.test/owner/other.git",
+  ]);
+  expect((await cleanMoveCheckout(target))?.repository).not.toEqual(source?.repository);
+  await writeFile(join(repository, "unsaved.txt"), "my changes");
+  expect(await cleanMoveCheckout(repository)).toBeUndefined();
+});

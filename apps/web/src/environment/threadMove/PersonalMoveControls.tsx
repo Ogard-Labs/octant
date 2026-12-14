@@ -7,7 +7,13 @@ import { ArrowRight } from "../../ui/icons";
 import { EnvironmentTile } from "../EnvironmentGroup";
 import type { PersonalMoveControl } from "./usePersonalMove";
 
-export function PersonalMoveControls({ transfer }: { readonly transfer: PersonalMoveControl }) {
+export function PersonalMoveControls({
+  transfer,
+  mode,
+}: {
+  readonly mode: "chat" | "code";
+  readonly transfer: PersonalMoveControl;
+}) {
   const federation = useHostFederationStack();
   const { result, run, busy, uncertain } = transfer;
   const back = (
@@ -58,7 +64,7 @@ export function PersonalMoveControls({ transfer }: { readonly transfer: Personal
     const slot = federation.transports.get(result.destination);
     if (slot?.kind !== "remote" || !slot.origin || String(slot.hostId) !== result.destination)
       return;
-    return continuationLink(slot.origin, "chat", result.destinationThreadId);
+    return continuationLink(slot.origin, mode, result.destinationThreadId);
   };
   return (
     <div className="environment-move__review" aria-live="polite" aria-busy={busy}>
@@ -71,6 +77,14 @@ export function PersonalMoveControls({ transfer }: { readonly transfer: Personal
       {result.status === "preview" ? (
         <>
           <strong>Move to {result.name}?</strong>
+          {result.code ? (
+            <span>
+              {result.code.project.name} · {result.code.checkout.branch} at{" "}
+              {result.code.checkout.head.slice(0, 8)}. A new worktree starts there with Strict on
+              and {result.code.checkout.plan ? "Plan" : "approval required"}. Files stay here. The
+              next message includes up to 12,000 characters of recent history.
+            </span>
+          ) : null}
           <span>
             {result.turns} {result.turns === 1 ? "turn" : "turns"} · {result.bytes.toLocaleString()}{" "}
             bytes of text

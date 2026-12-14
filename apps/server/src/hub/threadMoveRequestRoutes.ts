@@ -109,6 +109,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
             command,
             eventActorForPrincipal(context.principal),
             current,
+            context.scopeId,
           ),
           200,
           origin,

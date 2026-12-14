@@ -346,6 +346,9 @@ const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
 
 export interface CodeThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly onOpenReview?: (request?: CodeReviewFileRequest) => void;
   /**
    * Opens a file a reply cited in this thread's Files view. Without it a
@@ -521,7 +524,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     readonly excerpt: string;
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
-  const readOnly = props.readOnly === true;
+  const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
@@ -2469,6 +2472,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A refused send sets both messages from one failure; the turn callout in the
   // transcript already says it, so this one does not repeat the sentence.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.transfer?.notice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
     ...(connectionLost ||
     props.controller.errorMessage === undefined ||
     (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
@@ -2769,6 +2775,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
+                    {props.transfer?.history?.length ? (
+                      <details className="personal-move-history">
+                        <summary>Earlier conversation on another computer</summary>
+                        {props.transfer.history.map((entry, index) => (
+                          <section key={index}>
+                            <strong>{entry.role === "user" ? "You" : "Assistant"}</strong>
+                            <p>{entry.text}</p>
+                          </section>
+                        ))}
+                      </details>
+                    ) : null}
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
                       {...(props.terminalSessionClient === undefined

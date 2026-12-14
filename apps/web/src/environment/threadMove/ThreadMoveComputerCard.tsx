@@ -60,8 +60,8 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
             <OctantBadge variant="secondary">This computer</OctantBadge>
           ) : null}
         </div>
-        {props.isThisComputer && props.thread.mode === "chat" && props.transfer ? (
-          <PersonalMoveControls transfer={props.transfer} />
+        {props.isThisComputer && props.thread.mode !== "work" && props.transfer ? (
+          <PersonalMoveControls mode={props.thread.mode} transfer={props.transfer} />
         ) : null}
         {!canShare ? null : (
           <OctantButton

@@ -165,9 +165,37 @@ export const decodePersonalMoveCommand = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const MoveCheckout = Schema.Struct({
+  repository: moveDigest,
+  head: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)),
+  branch: bounded(255),
+  plan: Schema.Boolean,
+});
+export type MoveCheckout = typeof MoveCheckout.Type;
+const MoveProject = Schema.Struct({
+  projectId: GuidString,
+  bindingRevisionId: GuidString,
+  name: bounded(256),
+});
+export type MoveProject = typeof MoveProject.Type;
+const codeTarget = {
+  code: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
+};
+
 const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
+const priorConversation = {
+  history: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ role: Schema.Literals(["user", "assistant"]), text: Schema.String }),
+    ),
+  ),
+};
 export const PersonalMoveResult = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("available"), computers: Schema.Array(computer) }),
+  Schema.Struct({
+    status: Schema.Literal("available"),
+    computers: Schema.Array(computer),
+    ...priorConversation,
+  }),
   Schema.Struct({
     status: Schema.Literal("preview"),
     review: moveDigest,
@@ -175,17 +203,20 @@ export const PersonalMoveResult = Schema.Union([
     providerName: bounded(256),
     ...destination,
     ...provider,
+    ...codeTarget,
     turns: Schema.Int,
     bytes: Schema.Int,
   }),
   Schema.Struct({ status: Schema.Literal("refused"), message: bounded(512) }),
   Schema.Struct({
+    ...priorConversation,
     status: Schema.Literal("pending"),
     ...destination,
     name: bounded(256),
     canCancel: Schema.Boolean,
   }),
   Schema.Struct({
+    ...priorConversation,
     status: Schema.Literal("complete"),
     name: bounded(256),
     ...destination,
@@ -224,6 +255,7 @@ export const decodeMovedConversation = Schema.decodeUnknownSync(
 
 const transfer = {
   moveId: GuidString,
+  ...codeTarget,
   source: GuidString,
   ...source,
   ...destination,
@@ -253,7 +285,7 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const PersonalMoveRequest = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("check") }),
+  Schema.Struct({ kind: Schema.Literal("check"), checkout: Schema.optional(MoveCheckout) }),
   Schema.Struct({
     kind: Schema.Literal("prepare"),
     move: PersonalMove,
@@ -272,7 +304,12 @@ export const decodePersonalMoveRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const PersonalMoveReply = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("ready"), providerName: bounded(256), ...provider }),
+  Schema.Struct({
+    status: Schema.Literal("ready"),
+    project: Schema.optional(MoveProject),
+    providerName: bounded(256),
+    ...provider,
+  }),
   Schema.Struct({ status: Schema.Literal("refused") }),
   Schema.Struct({ status: Schema.Literal("cancelled"), moveId: GuidString }),
   Schema.Struct({
@@ -291,3 +328,13 @@ export const decodePersonalMoveReply = Schema.decodeUnknownSync(
 export const PERSONAL_MOVE_PATH = "/api/hub/peer/threads/move";
 export const PERSONAL_MOVE_MAX_BYTES = 4 * 1024 * 1024;
 export const PERSONAL_MOVE_COMMAND_PATH = "/api/thread-move-requests/transfer";
+
+export const PersonalMoveHistory = Schema.Struct({
+  contentId: GuidString,
+  digest: moveDigest,
+  delivered: Schema.Boolean,
+});
+export const decodePersonalMoveHistory = Schema.decodeUnknownSync(
+  PersonalMoveHistory,
+  STRICT_DECODE_OPTIONS,
+);

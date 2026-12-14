@@ -33,5 +33,6 @@ it("keeps transfer commands on an authenticated window and rejects unreviewed ex
     { kind: "inspect", threadId },
     expect.objectContaining({ kind: "local-user" }),
     expect.any(Function),
+    expect.any(String),
   );
 });

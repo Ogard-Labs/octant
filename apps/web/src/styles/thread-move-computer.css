@@ -55,3 +55,8 @@ button.environment-move__row:hover {
   flex-wrap: wrap;
   gap: var(--oct-space-1);
 }
+
+.personal-move-history p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

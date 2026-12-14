@@ -7,10 +7,12 @@ import {
   decodeProviderModelId,
   decodeProviderSessionId,
   type EventActor,
+  type WindowId,
 } from "@octant/contracts";
 import {
   decodeMovedConversation,
   type MovedConversation,
+  type MoveCheckout,
   type PersonalMove,
   type PersonalMoveCommand,
   type PersonalMoveRecord,
@@ -27,7 +29,9 @@ import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMov
 import { redactHostSecrets } from "../process/secretRedaction";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
+import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
 interface MoveOptions {
+  readonly code?: ReturnType<typeof personalCodeMoves>;
   readonly persistence: Pick<PersistenceService, "journal" | "connection">;
   readonly chat: Pick<
     ChatService,
@@ -43,6 +47,12 @@ interface MoveOptions {
   readonly childWorkGoing: (threadId: string) => boolean;
 }
 
+const sameCheckout = (left: MoveCheckout | undefined, right: MoveCheckout | undefined) =>
+  left?.repository === right?.repository &&
+  left?.head === right?.head &&
+  left?.branch === right?.branch &&
+  left?.plan === right?.plan;
+
 type Head = NonNullable<ReturnType<typeof moveHead>>;
 const denied = { status: "refused" } as const;
 const refuse = (message: string): PersonalMoveResult => ({ status: "refused", message });
@@ -55,8 +65,25 @@ const reviewOf = ({
   digest: sum,
   provider,
   model,
+  code,
 }: Omit<PersonalMove, "moveId">) =>
-  digest(JSON.stringify([source, destination, threadId, revision, sum, provider, model]));
+  digest(
+    JSON.stringify([
+      source,
+      destination,
+      threadId,
+      revision,
+      sum,
+      provider,
+      model,
+      code?.checkout.repository,
+      code?.checkout.head,
+      code?.checkout.branch,
+      code?.checkout.plan,
+      code?.project.projectId,
+      code?.project.bindingRevisionId,
+    ]),
+  );
 
 // Check each text independently. JSON escaping must not hide a key or local path.
 function portable(value: MovedConversation) {
@@ -129,8 +156,58 @@ export class PersonalThreadMoves {
     });
   }
 
-  #snapshot(threadId: string) {
-    const { chat, childWorkGoing, persistence } = this.#options;
+  #pendingWork(threadId: string) {
+    const { childWorkGoing, persistence } = this.#options;
+    return (
+      childWorkGoing(threadId) ||
+      Boolean(
+        persistence.connection
+          .prepare(
+            "SELECT 1 FROM thread_message_queue_projection WHERE thread_id=? AND json_array_length(state_json,'$.items')>0",
+          )
+          .get(threadId),
+      )
+    );
+  }
+  #stillIdle(threadId: string, revision: number) {
+    if (this.#pendingWork(threadId)) return false;
+    const { chat, code } = this.#options;
+    return code?.owns(threadId)
+      ? code.idle(threadId, revision)
+      : chat.idleForMove(threadId) &&
+          chat.read(decodeChatThreadId(threadId)).thread.version === revision;
+  }
+  async #snapshot(threadId: string, windowId: WindowId | undefined) {
+    const { code } = this.#options;
+    if (this.#pendingWork(threadId))
+      return {
+        error: "Finish pending work and queued messages before moving this conversation.",
+      } as const;
+    const input:
+      | { readonly error: string }
+      | {
+          readonly conversation: MovedConversation;
+          readonly revision: number;
+          readonly checkout?: MoveCheckout;
+        } =
+      code?.owns(threadId) && windowId
+        ? await code.snapshot(threadId, windowId)
+        : this.#chatSnapshot(threadId);
+    if ("error" in input) return { error: input.error } as const;
+    const { conversation, revision } = input;
+    const checkout = input.checkout;
+    const body = JSON.stringify(conversation);
+    const bytes = Buffer.byteLength(body);
+    if (bytes > 4_000_000)
+      return { error: "This conversation exceeds the receiving computer’s move limit." } as const;
+    if (!portable(conversation))
+      return {
+        error: "The conversation contains a private path or sensitive text. It stayed here.",
+      } as const;
+    return { conversation, bytes, revision, digest: digest(body), checkout };
+  }
+  #chatSnapshot(threadId: string) {
+    const { chat } = this.#options;
     const view = chat.read(decodeChatThreadId(threadId));
     const { thread } = view;
     const turns = activeChatTurns(view.turns);
@@ -140,12 +217,6 @@ export class PersonalThreadMoves {
       thread.snooze ||
       thread.usageResume ||
       !chat.idleForMove(threadId) ||
-      childWorkGoing(threadId) ||
-      persistence.connection
-        .prepare(
-          "SELECT 1 FROM thread_message_queue_projection WHERE mode='chat' AND thread_id=? AND json_array_length(state_json,'$.items')>0",
-        )
-        .get(threadId) ||
       turns.some((t) => !t.attempts.length || t.attempts.some((a) => a.outcome !== "completed"))
     )
       return {
@@ -182,15 +253,7 @@ export class PersonalThreadMoves {
         })),
       })),
     });
-    const body = JSON.stringify(conversation);
-    const bytes = Buffer.byteLength(body);
-    if (bytes > 4_000_000)
-      return { error: "This conversation exceeds the receiving computer’s move limit." } as const;
-    if (!portable(conversation))
-      return {
-        error: "The conversation contains a private path or sensitive text. It stayed here.",
-      } as const;
-    return { conversation, bytes, revision: thread.version, digest: digest(body) };
+    return { conversation, revision: thread.version };
   }
 
   #out(threadId: string) {
@@ -224,30 +287,64 @@ export class PersonalThreadMoves {
     command: PersonalMoveCommand,
     actor: EventActor,
     current: () => boolean,
+    windowId?: WindowId,
   ): Promise<PersonalMoveResult> {
     const { threadId } = command;
     const { self, send } = this.#options;
     const unavailable = refuse(
-      "Check the connection, move permissions and the other computer’s Chat provider, then try again.",
+      "Check the connection, move permissions and the other computer’s provider, then try again.",
     );
     if (!current() || actor.kind !== "local-user") return unavailable;
+    let admitted = false;
     try {
-      this.#options.chat.read(decodeChatThreadId(threadId));
+      const code = this.#options.code?.owns(threadId) ? this.#options.code : undefined;
+      if (code) {
+        if (!windowId) return unavailable;
+        await code.authorized(threadId, windowId);
+        if (!current()) return unavailable;
+      } else this.#options.chat.read(decodeChatThreadId(threadId));
+      admitted = true;
       let head = this.#out(threadId);
-      if (command.kind === "inspect" || head?.record.phase === "complete")
-        return this.#status(head);
+      if (command.kind === "inspect" || head?.record.phase === "complete") {
+        const status = this.#status(head);
+        const history = code?.history.entries(threadId);
+        return (status.status === "available" ||
+          status.status === "pending" ||
+          status.status === "complete") &&
+          history
+          ? { ...status, history }
+          : status;
+      }
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
         const { destination } = command;
         if (!this.#canSend(destination)) return unavailable;
-        const peer = await send(destination, { kind: "check" });
-        if (!current() || !this.#canSend(destination) || peer?.status !== "ready")
-          return unavailable;
-        const snapshot = this.#snapshot(threadId);
+        const snapshot = await this.#snapshot(threadId, windowId);
         if ("error" in snapshot) return refuse(snapshot.error);
+        if (!current() || !this.#canSend(destination)) return unavailable;
+        const peer = await send(destination, {
+          kind: "check",
+          ...(snapshot.checkout ? { checkout: snapshot.checkout } : {}),
+        });
+        if (
+          !current() ||
+          !this.#canSend(destination) ||
+          peer?.status !== "ready" ||
+          Boolean(peer.project) !== Boolean(snapshot.checkout)
+        )
+          return snapshot.checkout
+            ? refuse(
+                "The destination needs one matching clean Code Project at this commit and an enabled provider.",
+              )
+            : unavailable;
+        const target =
+          snapshot.checkout && peer.project
+            ? { code: { checkout: snapshot.checkout, project: peer.project } }
+            : {};
         const { revision, digest: sum, conversation, bytes } = snapshot;
         const { provider, model } = peer;
         const selection = {
+          ...target,
           source: self(),
           destination,
           threadId,
@@ -260,6 +357,7 @@ export class PersonalThreadMoves {
         if (command.kind === "preview")
           return {
             status: "preview",
+            ...target,
             destination,
             name: this.#name(destination),
             providerName: peer.providerName,
@@ -269,7 +367,7 @@ export class PersonalThreadMoves {
             turns: conversation.turns.length,
             bytes,
           };
-        if (review !== command.review)
+        if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
         const move = { ...selection, moveId: randomUUID() };
         this.#durable(() => this.#record(true, head, { phase: "preparing", move }, actor));
@@ -294,8 +392,15 @@ export class PersonalThreadMoves {
       }
       if (command.kind === "cancel") return this.#status(head);
       if (head?.record.phase === "preparing") {
-        const before = this.#snapshot(threadId);
-        if ("error" in before || before.revision !== move.revision || before.digest !== move.digest)
+        const before = await this.#snapshot(threadId, windowId);
+        if (
+          "error" in before ||
+          before.revision !== move.revision ||
+          before.digest !== move.digest ||
+          !allowed() ||
+          !this.#stillIdle(threadId, move.revision) ||
+          !sameCheckout(before.checkout, move.code?.checkout)
+        )
           return this.#status(head);
         const peer = await send(destination, {
           kind: "prepare",
@@ -309,8 +414,15 @@ export class PersonalThreadMoves {
           !allowed()
         )
           return this.#status(this.#out(threadId));
-        const after = this.#snapshot(threadId);
-        if ("error" in after || after.revision !== move.revision || after.digest !== move.digest)
+        const after = await this.#snapshot(threadId, windowId);
+        if (
+          "error" in after ||
+          after.revision !== move.revision ||
+          after.digest !== move.digest ||
+          !allowed() ||
+          !this.#stillIdle(threadId, move.revision) ||
+          !sameCheckout(after.checkout, move.code?.checkout)
+        )
           return this.#status(head);
         this.#durable(() =>
           this.#record(
@@ -338,6 +450,7 @@ export class PersonalThreadMoves {
       }
       return this.#status(this.#out(threadId));
     } catch {
+      if (!admitted || !current()) return unavailable;
       const head = this.#out(threadId);
       return head && head.record.phase !== "cancelled" ? this.#status(head) : unavailable;
     }
@@ -352,7 +465,12 @@ export class PersonalThreadMoves {
     } = this.#options;
     try {
       if (sender === self() || !permitted(sender, "receive")) return denied;
-      if (request.kind === "check") return { status: "ready", ...chat.providerForMove() };
+      const code = this.#options.code;
+      if (request.kind === "check") {
+        if (!request.checkout) return { status: "ready", ...chat.providerForMove() };
+        const target = await code?.target(request.checkout);
+        return target && permitted(sender, "receive") ? { status: "ready", ...target } : denied;
+      }
       const { move } = request;
       const { moveId } = move;
       if (move.source !== sender || move.destination !== self()) return denied;
@@ -380,7 +498,22 @@ export class PersonalThreadMoves {
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
+      if (move.code) {
+        const target = await code?.target(move.code.checkout);
+        if (
+          !target ||
+          target.project.projectId !== move.code.project.projectId ||
+          target.project.bindingRevisionId !== move.code.project.bindingRevisionId
+        )
+          return denied;
+      }
       const ready = () => {
+        if (move.code)
+          return (
+            permitted(sender, "receive") &&
+            move.destination === self() &&
+            code?.current(move) === true
+          );
         const settings = chat.providerForMove();
         return (
           permitted(sender, "receive") &&
@@ -393,6 +526,7 @@ export class PersonalThreadMoves {
       if (request.kind === "prepare") {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
+        if (move.code) managedMoveCommand(move, destinationThreadId, request.conversation.title);
         if (!prior) {
           const contentId = randomUUID();
           this.#durable(() => {
@@ -427,35 +561,44 @@ export class PersonalThreadMoves {
       )
         return denied;
       const conversation = decodeMovedConversation(JSON.parse(content.body));
-      // A remote attempt is history only. Even if the computers use identical
-      // provider IDs, no destination driver can resume a source session.
-      const origin = decodeProviderInstanceId(randomUUID());
-      await chat.importMovedThread(
-        {
-          moveId,
-          threadId: decodeChatThreadId(destinationThreadId),
-          title: conversation.title,
-          externalContentIngested: true,
-          turns: conversation.turns.map((t) => ({
-            ...t,
-            attempts: t.attempts.map((a) => ({
-              ...a,
-              modelId: decodeProviderModelId(a.modelId),
-              providerInstanceId: origin,
-              providerSessionId: decodeProviderSessionId(randomUUID()),
-              contextManifestId: decodeContextManifestId(randomUUID()),
+      const commit = (write: () => void) =>
+        this.#durable(() => {
+          if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
+            throw new Error("Move admission changed.");
+          write();
+          if (move.code && code && prior.contentId)
+            code.history.record(destinationThreadId, prior.contentId, move.digest);
+          else discard();
+          this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);
+        });
+      if (move.code) {
+        if (!code) return denied;
+        await code.activate(move, destinationThreadId, conversation, ready, commit);
+      } else {
+        // A remote attempt is history only. Even if the computers use identical
+        // provider IDs, no destination driver can resume a source session.
+        const origin = decodeProviderInstanceId(randomUUID());
+        await chat.importMovedThread(
+          {
+            moveId,
+            threadId: decodeChatThreadId(destinationThreadId),
+            title: conversation.title,
+            externalContentIngested: true,
+            turns: conversation.turns.map((t) => ({
+              ...t,
+              attempts: t.attempts.map((a) => ({
+                ...a,
+                modelId: decodeProviderModelId(a.modelId),
+                providerInstanceId: origin,
+                providerSessionId: decodeProviderSessionId(randomUUID()),
+                contextManifestId: decodeContextManifestId(randomUUID()),
+              })),
             })),
-          })),
-        },
-        (write) =>
-          this.#durable(() => {
-            if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
-              throw new Error("Move admission changed.");
-            write();
-            discard();
-            this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);
-          }),
-      );
+          },
+          commit,
+        );
+      }
+      if (moveHead(journal, INCOMING_MOVE, moveId)?.record.phase !== "active") return denied;
       return { status: "active", ...receipt };
     } catch {
       return denied;

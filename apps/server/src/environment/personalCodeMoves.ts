@@ -1,0 +1,230 @@
+import {
+  decodeCodeCommand,
+  decodeCodeThreadId,
+  decodeProjectId,
+  type WindowId,
+} from "@octant/contracts";
+import {
+  decodeMovedConversation,
+  type MoveCheckout,
+  type PersonalMove,
+  type MovedConversation,
+} from "@octant/contracts/thread-move-requests";
+import { projectExtraFolderRoots } from "@octant/domain";
+import type { CodeService } from "../code/codeService";
+import { cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
+import type { PersistenceService } from "../persistence/persistenceService";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type { ThreadExportService } from "../threadExportService";
+import { personalMoveHistory } from "./personalMoveHistory";
+
+export function managedMoveCommand(move: PersonalMove, destinationThreadId: string, title: string) {
+  if (!move.code) throw new Error("Missing Code checkout.");
+  const { project, checkout } = move.code;
+  return decodeCodeCommand({
+    kind: "create-managed-code-thread",
+    threadId: destinationThreadId,
+    projectId: project.projectId,
+    bindingRevisionId: project.bindingRevisionId,
+    title: title,
+    providerInstanceId: move.provider,
+    modelId: move.model,
+    executionPolicy: checkout.plan ? "plan" : "approval-gated",
+    permissionPersistence: "current-session",
+    deliveryTarget: {
+      branchIntent: "octant/move-" + destinationThreadId.slice(0, 12),
+      remoteName: "origin",
+      proposedBaseRepository: project.projectId,
+      proposedBaseBranch: checkout.branch,
+      outcomeKind: "local-implementation",
+      confirmedAt: new Date().toISOString(),
+    },
+    sourceBranch: checkout.branch,
+    startFromOrigin: false,
+    sourceRevision: checkout.head,
+  });
+}
+
+export function personalCodeMoves(options: {
+  readonly persistence: PersistenceService;
+  readonly service: CodeService;
+  readonly exporter: Pick<ThreadExportService, "exportThread">;
+  readonly busy: (id: string) => boolean;
+}) {
+  const { persistence, service, busy } = options;
+  const history = personalMoveHistory(persistence);
+  const thread = (id: string) => persistence.readCodeThread(decodeCodeThreadId(id));
+  const provider = () => {
+    const model = persistence.readCodeSettings()?.settings.defaultModel;
+    const instance = model && persistence.readProviderInstance(model.providerInstanceId);
+    if (!model || !instance?.enabled) return;
+    return {
+      provider: model.providerInstanceId,
+      providerName: instance.displayName,
+      model: model.modelId,
+    };
+  };
+  const target = async (checkout: MoveCheckout) => {
+    const configured = provider();
+    if (!configured) return;
+    const matches = [];
+    for (const project of persistence.readProjects()) {
+      if (
+        project.type !== "code" ||
+        project.lifecycle !== "active" ||
+        projectExtraFolderRoots(project).length
+      )
+        continue;
+      const revision = project.bindingHistory.at(-1);
+      if (
+        !revision ||
+        !(await service.admitsMoveProject(project.id, configured.provider, configured.model))
+      )
+        continue;
+      const local = await cleanMoveCheckout(project.binding.canonicalRoot).catch(() => undefined);
+      if (local?.head !== checkout.head || local.repository !== checkout.repository) continue;
+      matches.push({
+        projectId: project.id,
+        bindingRevisionId: revision.revisionId,
+        name: project.name,
+      });
+    }
+    const project = matches[0];
+    if (matches.length === 1 && project) return { ...configured, project };
+  };
+  function current(move: PersonalMove) {
+    const settings = provider();
+    if (
+      !move.code ||
+      !settings ||
+      settings.provider !== move.provider ||
+      settings.model !== move.model
+    )
+      return false;
+    const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+    return (
+      project?.type === "code" &&
+      project.lifecycle === "active" &&
+      project.bindingHistory.at(-1)?.revisionId === move.code.project.bindingRevisionId
+    );
+  }
+  function idle(id: string, revision: number) {
+    const source = thread(id);
+    if (!source || source.version !== revision || busy(id)) return false;
+    const activity = service.threadActivity(source.id);
+    return (
+      !activity.executing &&
+      !activity.awaitingInput &&
+      !persistence.readCodeFileReferences(source.id).some((file) => file.state === "saving") &&
+      !persistence
+        .readCodeRuntimeWorks(source.id)
+        .some(({ work }) => ["running", "waiting", "ambiguous"].includes(work.state))
+    );
+  }
+  return {
+    idle,
+    target,
+    provider,
+    current,
+    history,
+    owns: (id: string) => thread(id) !== undefined,
+    async authorized(id: string, windowId: WindowId) {
+      await service.read(windowId, decodeCodeThreadId(id));
+    },
+    async snapshot(id: string, windowId: WindowId) {
+      const source = thread(id);
+      if (
+        !source ||
+        source.lifecycle !== "active" ||
+        source.completedAt ||
+        source.snooze ||
+        source.usageResume ||
+        source.coordinator ||
+        source.coordinatorThreadId ||
+        source.usageLimitHandoff ||
+        source.documentDelivery ||
+        source.forkedFrom ||
+        source.workingFolderId ||
+        source.linkedCheckouts?.length ||
+        (source.workingDirectory && source.workingDirectory !== ".") ||
+        source.profileId ||
+        source.toolConstraints?.length ||
+        source.profileContext ||
+        !idle(id, source.version)
+      )
+        return {
+          error: "Finish work, approvals and terminals before moving an independent Code thread.",
+        } as const;
+      const root = await service.moveRoot(windowId, source);
+      const local = root && (await cleanMoveCheckout(root));
+      if (!local)
+        return {
+          error: "Use a clean Git branch with an origin. Commit or set aside changes first.",
+        } as const;
+      const exported = await options.exporter.exportThread(windowId, "local-window", {
+        mode: "code",
+        threadId: id,
+      });
+      if (
+        exported.kind !== "exported" ||
+        exported.bundle.evidence.artifacts.length ||
+        exported.bundle.evidence.attachments.length ||
+        exported.bundle.omissions.some((row) => row.kind !== "bulk-outside-journal") ||
+        !idle(id, source.version)
+      )
+        return {
+          error: "The complete text history of this Code thread could not be moved.",
+        } as const;
+      const entries = exported.bundle.transcript.entries;
+      const turns = [...(history.read(id) ?? [])];
+      for (let index = 0; index < entries.length; index += 2) {
+        const user = entries[index];
+        const answer = entries[index + 1];
+        if (user?.role !== "user" || answer?.role !== "assistant")
+          return { error: "Only completed Code conversations can move." } as const;
+        turns.push({
+          userText: user.text,
+          createdAt: user.occurredAt,
+          attempts: [
+            {
+              modelId: source.modelId,
+              responses: [answer.text],
+              createdAt: user.occurredAt,
+              updatedAt: answer.occurredAt,
+            },
+          ],
+        });
+      }
+      const checkout = { ...local, plan: source.executionPolicy === "plan" };
+      return {
+        revision: source.version,
+        checkout,
+        conversation: decodeMovedConversation({ title: source.title, turns }),
+      };
+    },
+    async activate(
+      move: PersonalMove,
+      destinationThreadId: string,
+      conversation: MovedConversation,
+      authorized: () => boolean,
+      commit: (write: () => void) => void,
+    ) {
+      if (!move.code || !current(move) || !authorized()) throw new Error("Code move changed.");
+      await service.execute(
+        ROUTINE_HOST_SCOPE_ID,
+        managedMoveCommand(move, destinationThreadId, conversation.title),
+        undefined,
+        {
+          inheritedMark: {
+            sourceLabel: "moved-thread",
+            contentReference: "moved-thread-" + move.moveId,
+          },
+          onCreationBoundary: () => {
+            if (!current(move) || !authorized()) throw new Error("Code move changed.");
+          },
+          commitPersonalMove: commit,
+        },
+      );
+    },
+  };
+}

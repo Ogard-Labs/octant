@@ -1850,8 +1850,18 @@ function renderTab(
     };
     return (
       <PullRequestThreadScopeContext.Provider value={prThreadScope}>
-        <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
-          {(controller) => renderCodeTab(tab, props, paneId, controller)}
+        <CodeThreadTabSurface
+          controllers={props.codeControllers}
+          key={tab.id}
+          tab={tab}
+          moveServer={
+            threadMoveEnvironmentFor(props, "code").isThisComputer && tab.kind === "code-overview"
+              ? props.projectServerUrl
+              : undefined
+          }
+          moveCapability={props.projectWindowCapability}
+        >
+          {(controller, transfer) => renderCodeTab(tab, props, paneId, controller, transfer)}
         </CodeThreadTabSurface>
       </PullRequestThreadScopeContext.Provider>
     );
@@ -1869,15 +1879,25 @@ function renderTab(
 function CodeThreadTabSurface(props: {
   readonly controllers: CodeThreadControllers;
   readonly tab: ThreadBoundCodeTab;
-  readonly children: (controller: CodeController) => React.ReactNode;
+  readonly moveServer: string | undefined;
+  readonly moveCapability: string | undefined;
+  readonly children: (
+    controller: CodeController,
+    transfer: ReturnType<typeof usePersonalMove>,
+  ) => React.ReactNode;
 }) {
+  const transfer = usePersonalMove(
+    String(props.tab.threadId),
+    props.moveServer,
+    props.moveCapability,
+  );
   const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
     return (
       <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
     );
   }
-  return <>{props.children(controller)}</>;
+  return <>{props.children(controller, transfer)}</>;
 }
 
 function WorkThreadDisplayBoundary(props: {
@@ -1960,6 +1980,7 @@ function renderCodeTab(
   props: WorkspaceViewProps,
   paneId: PaneId,
   codeController: CodeController,
+  transfer: ReturnType<typeof usePersonalMove>,
 ): React.ReactNode {
   if (
     tab.kind === "code-pr" &&
@@ -2069,6 +2090,7 @@ function renderCodeTab(
       }
     >
       <CodeWorkspaceTab
+        transfer={transfer}
         {...(props.revealTurn?.mode === "code" &&
         String(props.revealTurn.threadId) === String(tab.threadId)
           ? {
@@ -2243,7 +2265,7 @@ function renderCodeTab(
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <CodeThreadEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={threadMoveEnvironmentFor(props, "code")}
+              threadMove={{ ...threadMoveEnvironmentFor(props, "code"), transfer }}
               observe={codeController.conversationHistory === "loaded"}
               checkoutAvailability={checkoutAvailability}
               {...(props.environmentDockOpen === undefined

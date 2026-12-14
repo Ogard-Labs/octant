@@ -17150,7 +17150,7 @@ describe("moving a personal conversation", () => {
     const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const source = "88000000-0000-4000-8000-000000000001";
     const destination = "88000000-0000-4000-8000-000000000002";
-    const access = { send: true, receive: true, lost: "", busy: false };
+    const access = { send: true, receive: true, lost: "", busy: false, startWorkOnCheck: false };
     const receiver = () =>
       new PersonalThreadMoves({
         persistence: box.persistence,
@@ -17171,6 +17171,7 @@ describe("moving a personal conversation", () => {
         send: async (id, request) => {
           expect(id).toBe(destination);
           const result = await receiver().receive(source, request);
+          if (request.kind === "check" && access.startWorkOnCheck) access.busy = true;
           return access.lost === request.kind ? undefined : result;
         },
         childWorkGoing: () => access.busy,
@@ -17203,6 +17204,16 @@ describe("moving a personal conversation", () => {
     };
     return { laptop, box, access, threadId, command, preview, confirm, send };
   }
+
+  it("keeps the source writable if new work begins while checking the destination", async () => {
+    const { access, threadId, command, confirm, send } = await pair();
+    const review = await confirm();
+    access.startWorkOnCheck = true;
+    expect(await command(review)).toMatchObject({ status: "refused" });
+    expect(await command({ kind: "inspect", threadId })).toMatchObject({ status: "available" });
+    access.busy = false;
+    await send();
+  });
 
   it("keeps the original read-only across lost activation receipts, with one paused copy on retry", async () => {
     const { laptop, box, access, threadId, command, confirm, send } = await pair();

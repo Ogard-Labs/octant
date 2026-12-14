@@ -491,13 +491,25 @@ export class Journal {
       committed = this.#connection.transaction(() => {
         // Fence writes here too: background work can arrive after UI admission.
         if (
-          ["chat-thread", "thread-work-list", "thread-follow-up"].includes(
+          ["chat-thread", "code-thread", "thread-work-list", "thread-follow-up"].includes(
             request.aggregate.aggregateType,
           ) &&
           threadMoveHeld(this, request.aggregate.aggregateId)
         ) {
           throw new JournalInputInvalid({ operation: "append" });
         }
+        if (
+          request.aggregate.aggregateType === "code-operation" &&
+          request.events.some(
+            ({ payload }) =>
+              typeof payload === "object" &&
+              payload !== null &&
+              "threadId" in payload &&
+              typeof payload.threadId === "string" &&
+              threadMoveHeld(this, payload.threadId),
+          )
+        )
+          throw new JournalInputInvalid({ operation: "append" });
         const head = this.#selectHead.get(
           request.aggregate.aggregateType,
           request.aggregate.aggregateId,

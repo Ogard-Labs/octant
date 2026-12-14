@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
 import type {
@@ -1808,7 +1809,10 @@ export function createCodeOperationRuntime(
     Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>
   >();
   const authority: CodeOperationAuthorityPort = {
-    readThread: (threadId) => options.persistence.readCodeThread(threadId),
+    readThread: (threadId) =>
+      threadMoveHeld(options.persistence.journal, threadId)
+        ? undefined
+        : options.persistence.readCodeThread(threadId),
     effectiveThread: (windowId, thread) =>
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
