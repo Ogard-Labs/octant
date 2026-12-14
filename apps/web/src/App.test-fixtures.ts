@@ -395,6 +395,28 @@ export function archivedChatThread(): ChatThread {
   });
 }
 
+/**
+ * The Code thread `codes()` lists, then `count - 1` more in the same Project, as
+ * a host with that many listed threads answers. Rows are fresh objects on every
+ * call, so a list read after a change never shares identity with the one before.
+ */
+export async function codeThreadRows(base: CodeClient, count: number) {
+  const first = (await base.navigation()).threads[0];
+  if (first === undefined) throw new Error("The Code fixture listed no thread.");
+  return (version = 0, changed?: { readonly index: number; readonly title: string }) =>
+    Array.from({ length: count }, (_, index) => {
+      if (index === 0) return { ...first };
+      const id = `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+      return {
+        ...first,
+        id,
+        title: changed?.index === index ? changed.title : `Synthetic thread ${index}`,
+        version: changed?.index === index ? version + 1 : 1,
+        updatedAt: new Date(Date.parse("2026-06-01T00:00:00.000Z") + index * 60_000).toISOString(),
+      };
+    });
+}
+
 export function codes(): CodeClient {
   const now = "2026-07-21T12:00:00.000Z";
   const checkout = {

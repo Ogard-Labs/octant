@@ -107,15 +107,21 @@ flowchart LR
   dependency that runs the journal's schemas), the registry's event names and
   versions, and the schema head. A source run (no bundle) or an unreadable build
   has no identity: it neither reads nor writes a watermark and scans
-  everything, and a start that migrated computes nothing. The first start of
+  everything. A start that migrated scans everything too, and records the
+  watermark once that scan has proved the journal, under a fingerprint taken
+  after its migrations (maintainer decision, 2026-12-13): the start after an
+  update that migrated used to pay a second full scan. The first start of
   every new build therefore runs one full scan; hashing the bundle costs about
-  10 ms. The next start of the same build decodes only rows after the watermark,
-  and its status inspection walks only those rows for version gaps and stale
-  aggregate heads (every stored head must still name a journal row) and skips
-  SQLite's `integrity_check`, which runs on every full scan; a tail that looks
-  wrong falls back to the full inspection, and a refused start clears the
+  10 ms. A full-scan start checks SQLite with `quick_check` (maintainer
+  decision, 2026-12-13), which walks pages and records but does not compare
+  indexes with their tables; diagnostics with `fresh`, `db:verify`, and
+  `db:rebuild` run the full `integrity_check`. The next start of the same build
+  decodes only rows after the watermark, and its status inspection walks only
+  those rows for version gaps and stale aggregate heads (every stored head must
+  still name a journal row) and skips SQLite's integrity check; a tail that
+  looks wrong falls back to the full inspection, and a refused start clears the
   watermark. A different fingerprint, a
-  migration in the same start, a missing, malformed or too-high watermark, or
+  migration in the same start (which scans, then records the watermark again), a missing, malformed or too-high watermark, or
   any rewrite or delete of a journal row (a trigger clears it in the same
   transaction, so purge, compaction and host-identity rewrites are covered;
   nothing deletes at run time except a purge, an erase the person asks for, or
@@ -227,7 +233,21 @@ flowchart LR
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
   unknown newer migration fails closed; a store backup is taken before a
-  migration runs. Restart integration tests prove replay per feature.
+  migration runs, and only then: a start with no pending migration takes none.
+  On macOS the pre-migration snapshot is a copy-on-write clone of the main file
+  (taken after a `wal_checkpoint(TRUNCATE)`) checked with `quick_check` plus the
+  migration-history and journal-head checks, which takes about constant time
+  (maintainer decision, 2026-12-13). The tradeoff: `VACUUM INTO` rebuilds
+  indexes, so a clone can carry index-to-table damage into a restore; the
+  snapshot is transient, retired after a successful upgrade, and used only to
+  undo an interrupted migration, and that restore still runs the full
+  `integrity_check`. The host clones only a volume `df -T apfs` lists, because
+  `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
+  and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
+  check. While a start runs, the host writes a start-progress record beside its
+  host-info receipt (phase, done of total, at most twice a second; see
+  [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
+  integration tests prove replay per feature.
 
 ## Diagnostics, recovery, and reads
 
