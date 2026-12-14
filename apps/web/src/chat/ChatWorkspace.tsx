@@ -810,6 +810,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     if (previous === undefined || previous.threadId !== threadId || !replyRunning) return;
     if ([...previous.ids].some((id) => !ids.has(id))) void refreshOpenThread?.();
   }, [queueSnapshot, replyRunning, refreshOpenThread]);
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   if (view === undefined) {
     return (
       <section aria-label="Chat workspace" className="chat-workspace">
@@ -977,8 +979,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   };
   takeOfferedFile.current = attachChatFile;
   const connectionLost = props.controller.status === "disconnected";
-  const anotherComputer = onAnotherComputer(props.hostId);
-  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   const canvasClient = props.canvasClient;
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   // A Canvas sits inline after the turn that wrote it, in whichever run the
