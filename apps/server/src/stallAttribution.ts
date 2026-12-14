@@ -41,6 +41,13 @@ export class StallAttribution {
   readonly #labels: string[] = new Array<string>(RING_SIZE).fill("");
   #next = 0;
   #filled = 0;
+  // Routes that started and have not answered: a route waiting on I/O when a
+  // stall is detected has no finished span yet, and is still in flight.
+  readonly #activeRoutes = new Map<
+    number,
+    { readonly startMs: number; readonly label: () => string }
+  >();
+  #nextRouteId = 0;
   #windowSqlMs = 0;
   #windowProjectionMs = 0;
   #windowGcMs = 0;
@@ -54,6 +61,21 @@ export class StallAttribution {
     this.#labels[this.#next] = label;
     this.#next = (this.#next + 1) % RING_SIZE;
     if (this.#filled < RING_SIZE) this.#filled += 1;
+  }
+
+  /**
+   * Names a route as in flight from `startMs` until the returned function runs
+   * with its end, which records its span. The label is built only when a stall
+   * or a long span needs it, since most requests are short.
+   */
+  routeStarted(startMs: number, label: () => string): (endMs: number) => void {
+    const id = this.#nextRouteId;
+    this.#nextRouteId += 1;
+    this.#activeRoutes.set(id, { startMs, label });
+    return (endMs) => {
+      if (!this.#activeRoutes.delete(id)) return;
+      if (endMs - startMs >= MIN_STALL_SPAN_MS) this.recordSpan("route", startMs, endMs, label());
+    };
   }
 
   /**
@@ -115,8 +137,14 @@ export class StallAttribution {
       }
       return best;
     };
+    const activeRoutes = [...this.#activeRoutes.values()]
+      .filter((route) => route.startMs < toMs)
+      .map((route) => route.label());
     const routes = [
-      ...new Set(spans.filter((span) => span.kind === "route").map((span) => span.label)),
+      ...new Set([
+        ...activeRoutes,
+        ...spans.filter((span) => span.kind === "route").map((span) => span.label),
+      ]),
     ].slice(0, MAX_ROUTES_NAMED);
     return {
       sqlMs,

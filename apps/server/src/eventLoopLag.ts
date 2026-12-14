@@ -53,8 +53,21 @@ export interface EventLoopLagDetectorOptions {
   readonly now?: () => number;
   readonly log?: (line: string) => void;
   readonly setTimer?: (tick: () => void, intervalMs: number) => RepeatingTimer;
+  /** Runs a stall's attribution once the runtime has reported its collection pauses. */
+  readonly afterCollectionReports?: (attribute: () => void) => void;
   /** Where spans are read from; defaults to the host's own ring. */
   readonly attribution?: StallAttribution;
+}
+
+/**
+ * Node reports a collection pause to its observer two check phases after the
+ * pause (one to make the entry, one to deliver it), so a late tick in the same
+ * timers phase as the stalling callback runs before the pause is recorded.
+ * Measured under Node 24: attributed at the tick, a GC-heavy stall showed no
+ * collection time, and every report had arrived before a second immediate.
+ */
+function afterTwoChecks(run: () => void): void {
+  setImmediate(() => setImmediate(run));
 }
 
 /**
@@ -78,6 +91,7 @@ export function startEventLoopLagDetector(options: EventLoopLagDetectorOptions =
       ? undefined
       : (line: string) => console.warn(line));
   const attribution = options.attribution ?? stallAttribution;
+  const afterCollectionReports = options.afterCollectionReports ?? afterTwoChecks;
   // An injected clock means a test, whose time is not the performance timeline
   // the runtime stamps collection pauses with.
   const stopObservingGc =
@@ -94,18 +108,22 @@ export function startEventLoopLagDetector(options: EventLoopLagDetectorOptions =
       if (lagMs > worstLagMs) worstLagMs = lagMs;
       windowLagCount += 1;
       if (lagMs > windowWorstLagMs) windowWorstLagMs = lagMs;
-      const split = attribution.attribute(stalledFrom, current);
-      const parts = [
-        `sql ${Math.round(split.sqlMs)} ms${split.topStatement === undefined ? "" : ` (${split.topStatement})`}`,
-        `projection ${Math.round(split.projectionMs)} ms${split.topProjection === undefined ? "" : ` (${split.topProjection})`}`,
-        `gc ${Math.round(split.gcMs)} ms`,
-        `unattributed ${Math.round(split.unattributedMs)} ms`,
-      ];
-      const routes =
-        split.routesInFlight.length === 0 ? "" : `; in flight: ${split.routesInFlight.join(", ")}`;
-      log?.(
-        `[event-loop-lag] ${Math.round(lagMs)} ms over ${thresholdMs} ms: ${parts.join(", ")}${routes}`,
-      );
+      afterCollectionReports(() => {
+        const split = attribution.attribute(stalledFrom, current);
+        const parts = [
+          `sql ${Math.round(split.sqlMs)} ms${split.topStatement === undefined ? "" : ` (${split.topStatement})`}`,
+          `projection ${Math.round(split.projectionMs)} ms${split.topProjection === undefined ? "" : ` (${split.topProjection})`}`,
+          `gc ${Math.round(split.gcMs)} ms`,
+          `unattributed ${Math.round(split.unattributedMs)} ms`,
+        ];
+        const routes =
+          split.routesInFlight.length === 0
+            ? ""
+            : `; in flight: ${split.routesInFlight.join(", ")}`;
+        log?.(
+          `[event-loop-lag] ${Math.round(lagMs)} ms over ${thresholdMs} ms: ${parts.join(", ")}${routes}`,
+        );
+      });
     }
   }, intervalMs);
   timer.unref();

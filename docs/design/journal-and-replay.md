@@ -253,7 +253,10 @@ flowchart LR
   worst memory, stall, and latency. A paired device may read it like the usage reads. The stall split comes from a fixed
   ring of recent synchronous spans (statements and projection applies over 5
   ms, and collection pauses where the runtime reports them: Node, not Bun, so
-  there collection time stays unattributed); routes in flight are noted in
+  there collection time stays unattributed). The split is taken just after
+  the late tick, once Node has delivered the stall's collection pauses, which
+  it reports two check phases after they end. Routes in flight, including one
+  still waiting on its response, are noted in
   the host log and never counted as the cause, because a route is asynchronous.
   The log line for a stall names the slowest statement shape and projection;
   those names never enter a sample. Slow-request lines keep route words and
