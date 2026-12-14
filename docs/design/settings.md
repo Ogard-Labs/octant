@@ -129,7 +129,8 @@ eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
 Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
-device only), which says what a Work or Code message sent during a turn does
+device only), which says what a Chat, Work or Code message sent during a turn
+does (Chat since maintainer decision, 2026-12-13)
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
