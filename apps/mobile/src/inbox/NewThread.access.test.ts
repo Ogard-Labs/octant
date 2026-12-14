@@ -98,7 +98,12 @@ const standing = {
 };
 const permitted: MobileRemoteTransport = {
   hostId: hostA,
-  authenticatedFetch: vi.fn(async () => Response.json({ ...standing, accessLevel: "full" })),
+  // It names no thread Leave no trace, without which no new draft is kept.
+  authenticatedFetch: vi.fn(async ({ path }: { readonly path: string }) =>
+    path === "/api/person-memory"
+      ? Response.json({ kind: "person-memory", untracedThreads: [] })
+      : Response.json({ ...standing, accessLevel: "full" }),
+  ),
 };
 const watching: MobileRemoteTransport = {
   hostId: hostB,

@@ -50,6 +50,20 @@ describe("what was written before the app was closed", () => {
     expect(drafts.mayBeSent("c")).toBe("sent maybe");
   });
 
+  it("does not bring back words cleared or sent in this run before the kept ones were read", () => {
+    const drafts = createThreadDrafts(() => 10);
+    drafts.keep("a", "typed now");
+    drafts.keep("a", "");
+    drafts.keep("b", "sent now");
+    drafts.sent("b", "sent now");
+    drafts.restore([
+      { thread: "a", text: "kept earlier", at: 1 },
+      { thread: "b", text: "kept earlier", at: 2 },
+    ]);
+    expect(drafts.read("a")).toBe("");
+    expect(drafts.read("b")).toBe("");
+  });
+
   it("lists each draft with its marks and when it last changed, and tells listeners", () => {
     let now = 100;
     const drafts = createThreadDrafts(() => now);

@@ -5,6 +5,8 @@ import type { KeptPairing } from "./keptThreads";
 import type { ThreadDrafts } from "./threadDrafts";
 
 const READ_AGAIN_MS = 5_000;
+/** Draft keys begin with the computer's key and id, which binds them to it. */
+const prefixOf = (pairing: KeptPairing) => `${pairing.hostKeyFingerprint}:${pairing.hostId}:`;
 /** How long one answer about Leave no trace stands for the writes that follow. */
 const UNTRACED_FRESH_MS = 60_000;
 /** A computer that does not answer in time does not hold up writing the others. */
@@ -35,6 +37,8 @@ export function createKeptDraftsStore(ports: {
   const now = ports.now ?? Date.now;
   const delay = ports.writeDelayMs ?? 1_000;
   let pairings: ReadonlyArray<KeptPairing> | undefined;
+  // The last pairings known, kept while they cannot be told.
+  let lastKnown: ReadonlyArray<KeptPairing> = [];
   let loaded = false;
   let loading = false;
   let markRestored: () => void = () => undefined;
@@ -42,6 +46,9 @@ export function createKeptDraftsStore(ports: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastWritten: string | undefined | null = null;
   const untracedAnswers = new Map<string, { sets: ReadonlySet<string>; at: number }>();
+  // The threads whose drafts the file held when it was read: written under an
+  // earlier answer, they stay kept while this run has none for their computer.
+  const keptBefore = new Set<string>();
   /** The last answer per computer; asked again when it is old, and an unreachable computer keeps its last answer. */
   const untracedNow = async (
     hostIds: ReadonlyArray<string>,
@@ -71,12 +78,26 @@ export function createKeptDraftsStore(ports: {
     clearTimeout(timer);
     timer = undefined;
     if (!loaded || pairings === undefined) return;
-    const text = keptDraftsText(
-      drafts.entries(),
-      pairings,
-      now(),
-      await untracedNow(pairings.map((pairing) => pairing.hostId)),
-    );
+    const untraced = await untracedNow(pairings.map((pairing) => pairing.hostId));
+    // Read after the wait, so a write that waited longer never keeps older
+    // words than one that started after it.
+    const current = pairings;
+    if (current === undefined) return;
+    // A computer whose Leave no trace list this run has not read may name any
+    // new thread: its new drafts stay in memory until it answers. Before a
+    // restart the last answer was in memory only.
+    const unknown =
+      ports.untraced === undefined
+        ? []
+        : current.filter((pairing) => !untraced.has(pairing.hostId));
+    const entries = drafts
+      .entries()
+      .filter(
+        (entry) =>
+          keptBefore.has(entry.thread) ||
+          !unknown.some((pairing) => entry.thread.startsWith(prefixOf(pairing))),
+      );
+    const text = keptDraftsText(entries, current, now(), untraced);
     if (text === lastWritten) return;
     lastWritten = text;
     // Tried again with the next change.
@@ -98,7 +119,9 @@ export function createKeptDraftsStore(ports: {
         const current = pairings;
         // Read again once the pairings are known.
         if (current === undefined) return;
-        drafts.restore(restoreKeptDrafts(text, current, now()));
+        const kept = restoreKeptDrafts(text, current, now());
+        for (const entry of kept) keptBefore.add(entry.thread);
+        drafts.restore(kept);
         loaded = true;
         markRestored();
         // What was dropped on the way in (old, or of a computer gone) leaves the file too.
@@ -113,8 +136,30 @@ export function createKeptDraftsStore(ports: {
     );
   };
   const setPairings = (current: ReadonlyArray<KeptPairing> | undefined) => {
+    if (current === undefined) {
+      pairings = current;
+      return;
+    }
+    // A computer paired again (a new key on either side) or no longer listed
+    // takes what was written under the pairing before. Draft keys name only
+    // the computer, so without this its drafts were kept under the new one.
+    const gone = lastKnown.filter(
+      (before) =>
+        !current.some(
+          (after) =>
+            after.hostId === before.hostId &&
+            after.hostKeyFingerprint === before.hostKeyFingerprint &&
+            after.keyId === before.keyId,
+        ),
+    );
     pairings = current;
-    if (current === undefined) return;
+    lastKnown = current;
+    if (gone.length > 0) {
+      drafts.keepOnly((thread) => !gone.some((before) => thread.startsWith(prefixOf(before))));
+      for (const before of gone)
+        for (const thread of [...keptBefore])
+          if (thread.startsWith(prefixOf(before))) keptBefore.delete(thread);
+    }
     if (!loaded && !loading) read();
     else schedule();
   };

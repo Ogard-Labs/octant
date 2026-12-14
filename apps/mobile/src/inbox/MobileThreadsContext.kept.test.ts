@@ -246,6 +246,9 @@ const transport: MobileRemoteTransport = {
   hostId: studio,
   authenticatedFetch: async ({ path }) => {
     asked.push(path);
+    // It names no thread Leave no trace, without which no new draft is kept.
+    if (path === "/api/person-memory")
+      return Response.json({ kind: "person-memory", untracedThreads: [] });
     return Response.json({});
   },
 };
@@ -1166,6 +1169,8 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
       hostId: studio,
       authenticatedFetch: async ({ path }) => {
         if (!answers) throw new Error("The computer cannot be reached.");
+        if (path === "/api/person-memory")
+          return Response.json({ kind: "person-memory", untracedThreads: [] });
         if (path === "/api/chat/threads/purged-chat/window")
           return Response.json(
             { category: "invalid", message: "Chat thread was not found." },

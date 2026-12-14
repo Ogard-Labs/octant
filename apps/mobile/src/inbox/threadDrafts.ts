@@ -141,8 +141,9 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     restore: (kept) => {
       for (const entry of kept) {
         const { thread } = entry;
-        // Whatever was written or marked in this run is newer than the file.
-        if (held.has(thread) || unanswered.has(thread) || unclear.has(thread)) continue;
+        // Whatever was written, marked, cleared or sent in this run is newer
+        // than the file, even when it left nothing behind.
+        if (changedAt.has(thread)) continue;
         if (entry.text.trim().length > 0) held.set(thread, entry.text);
         if (entry.mode !== undefined) modes.set(thread, entry.mode);
         if (entry.fileMentions !== undefined) mentions.set(thread, entry.fileMentions);

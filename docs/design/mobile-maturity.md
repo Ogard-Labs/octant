@@ -149,7 +149,10 @@ These rules hold for every phase and are not reopened by any slice:
   lists leave out. A draft of a thread the computer's Leave no trace
   list (`GET /api/person-memory`) names, and a draft whose words hold
   secret-shaped text, stay in memory and are never written; a computer that
-  cannot be asked keeps the answer it last gave. A kept draft is never sent and never enters the
+  cannot be asked keeps the answer it last gave in this run. That answer is
+  held in memory only, so until a run has read a computer's list, the drafts
+  the phone already kept for it stay kept and a new one stays in memory. A
+  kept draft is never sent and never enters the
   outbox: only the person's Send does that. The demo keeps none. While the
   New thread page holds words, opening New again keeps the mode they were
   written in.
