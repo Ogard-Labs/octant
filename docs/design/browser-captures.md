@@ -718,7 +718,11 @@ attached the same way.
   recorded tab's main page starts to load, or is redirected to, a page the
   approval does not cover (another origin, or one with no web origin), the
   recording ends there and keeps the frames before it (`unapproved-page`),
-  even if the view comes back to an approved page before the call ends; a
+  even if the view comes back to an approved page before the call ends. A
+  load like that which was already in flight when the recording started, or
+  that starts while the recording is still starting, ends it as soon as it is
+  running, keeping no frame from after that load started; so does a page like
+  that being committed or already shown. A
   change within the page, a load in a frame inside it, and a load from one
   approved origin to another leave it running (maintainer decision,
   2026-12-14).
