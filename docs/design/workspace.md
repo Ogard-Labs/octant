@@ -1278,8 +1278,9 @@ focus back so its keys keep working. The page holds no pull-request action
 and no destructive one. Code's **Review N changes** tile and the command
 palette open it.
 
-**Read state** is each client's own, kept on that device and not synced through
-the host. A client keeps it per host and per mode, because journal positions
+**Read state** is kept on each device as a cache and as the whole answer for a
+host that shares none ([Read state follows the person](#read-state-follows-the-person)).
+A client keeps it per host and per mode, because journal positions
 are each host's: a **baseline**, where the host's threads stood when this client
 first saw it (all of that is read, so a fresh client does not mark every old
 thread unread), and how far it has read each thread past the baseline. A thread
@@ -1293,6 +1294,23 @@ Chat's navigation read carries each thread's journal position, so a Chat
 client with no earlier record takes its baseline from the first such read. A
 first read that lists no activity sets the baseline at zero, so the first turn
 after it reads as unread instead of becoming the baseline.
+
+**Read state follows the person** (maintainer decision, 2026-12-13). Each host
+keeps how far its own person has read each thread, journaled forward-only as
+`thread.read-through@1`, and a Mark unread as `thread.marked-unread@1`. A later
+read from any of the person's windows or devices clears the mark. The host
+returns both on the list rows it already serves (`readThrough`, `markedUnread`),
+only to its local windows and the devices its person paired at any access level.
+A hub guest, a hub-introduced device and an agent grant get neither and keep
+their own state on the device. A thread reads unread when it is marked unread on
+the host, or when its lastSequence is past both the host's position and this
+device's own read cursor and baseline. A position is per host, because each
+host's journal numbers its own positions. A window posts a read when it opens a
+thread, from Mark as read and the Review page's mark-seen, and while a thread on
+screen moves. It sends its moves to the host at most every 2 s, and the host
+journals at most one event per thread every 5 s. With a host that sends no
+`readThrough`, the device's own store decides, as before. A Code coordinator's
+project-report cursor stays per device.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives

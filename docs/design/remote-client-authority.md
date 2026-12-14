@@ -170,7 +170,10 @@
     optional, and a client reads anything but a plain yes (an older host, a
     refusal, an unreachable host) as restricted and hides what the host would
     refuse. The answer shapes only what a client shows; the host decides every
-    request from its own record.
+    request from its own record. Read state is shared only with the host's local
+    windows and devices its person admitted (`principalIsDirectlyPaired`): the
+    route refuses every other device session with `not-shared`, and list reads
+    give them no read fields (maintainer decision, 2026-12-13).
   - **A device's access level.** The person picks one of three levels when
     approving a pairing (at a window or from a Full device) and can change it
     later in Settings › Remote access › Paired devices: **Full** (the default),
@@ -184,7 +187,11 @@
     (`project.overview.read`,
     `code.language.read`, `browser.observe`, `simulator.observe`,
     `terminal.read`, `preview.open-authorized`, `settings.read-non-secret`,
-    `provider.list-models`, `usage.spend-ceiling.read`). The level is the
+    `provider.list-models`, `usage.spend-ceiling.read`) and may move its own
+    person's read position (`thread.read-position.move`,
+    `POST /api/threads/read-positions`), which records only what the person has
+    looked at and changes no thread, turn or authority (maintainer decision,
+    2026-12-13). The level is the
     host's record, never the client's: the `device-approved` audit record
     carries it (absent on older records, which read as Full) and
     `remote.device-access-level-changed@1` records each change with its actor

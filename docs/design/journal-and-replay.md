@@ -188,6 +188,20 @@ flowchart LR
   Automations are also in memory; the host rebuilds them with their own
   hydration after catch-up instead, which leaves them empty and reported
   unloaded rather than partial when it cannot finish (see the next item).
+- **Read positions** (maintainer decision, 2026-12-13). `thread.read-through@1`
+  and `thread.marked-unread@1` are journaled on the `thread-read-position`
+  aggregate keyed by the thread id, with the device or local person as actor.
+  The host holds moves in memory and journals at most one event per thread
+  every 5 s (`READ_POSITION_FLUSH_MS`), in one transaction per flush, and
+  flushes on a graceful stop, so a crash loses at most the last 5 s of read
+  moves. A client's own store still holds those. A Mark unread is journaled at
+  once. A move that does not advance the position and clears no mark journals
+  nothing. The `thread-read-positions` projection is derived. A thread purge
+  removes the aggregate, and an import from another Octant host leaves
+  positions behind, since a position is a sequence of the host that kept it.
+  Rationale: this is the option the maintainer chose over a host store outside
+  the journal, because the journal stays authoritative and replay restores the
+  positions. The write load is bounded by the 5 s coalescing.
 - **Authoritative projections and derived views.** Every projection applies
   inside the append's transaction. A projection is authoritative unless it
   declares `derived`: a failure in an authoritative projection rolls the
@@ -204,9 +218,11 @@ flowchart LR
   still reports the store invalid, and `db:rebuild` replays it (authoritative
   projections first as one unit, then each derived view on its own, reporting
   any that still fail as `held` with exit code 1). An authoritative
-  projection may not depend on a derived one. Today only `diagnostics-exports`
-  is derived: its incidents are journaled beside failing turns, and the export
-  that reads them refuses when one is missing. Rationale: usage
+  projection may not depend on a derived one. The derived views are
+  `diagnostics-exports`, `activity-history`, `code-transcript-search`,
+  `thread-search` and `thread-read-positions`. Take the export: its incidents
+  are journaled beside failing turns, and the export that reads them refuses
+  when one is missing. Rationale: usage
   (`usage`, `code-usage`) feeds spend-ceiling admission and product feedback
   enforces its note limit and lifecycle from its rows, so both stay
   authoritative; cache and latency statistics live in process memory, not in

@@ -87,6 +87,18 @@ describe("thread read outbox", () => {
     expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(false);
   });
 
+  it("remembers a read for ten seconds so a thread just opened does not read unread from a stale list", async () => {
+    const { outbox, advance } = setup();
+    outbox.setShared(true);
+    outbox.moved("code", THREAD, 5);
+    expect(outbox.readSinceHostMark("code", THREAD)).toBe(true);
+    advance(11_000);
+    expect(outbox.readSinceHostMark("code", THREAD)).toBe(false);
+    outbox.moved("code", THREAD, 6);
+    outbox.markedUnread("code", THREAD);
+    expect(outbox.readSinceHostMark("code", THREAD)).toBe(false);
+  });
+
   it("sends nothing to a host that has not shown read state", async () => {
     const { outbox, sent, fire } = setup();
     outbox.moved("code", THREAD, 19);

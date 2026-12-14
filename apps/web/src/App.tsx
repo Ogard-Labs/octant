@@ -719,6 +719,7 @@ import {
 import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
+import { createThreadReadSync } from "./threads/threadReadSync";
 import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
 import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
 import {
@@ -2577,6 +2578,7 @@ function LaunchedShell(
     workThreadClient,
     workTurnClient,
     finishedReceiptClient,
+    threadReadPositionClient,
   } = launchedClients;
   const machineChanges = useMachineChangeFeed(machineChangeClient);
   // Which bundled plugins (GitHub, the board) the person has switched on,
@@ -2686,7 +2688,18 @@ function LaunchedShell(
       zen.exitZen();
     }
   }, [controller.settingsOpen, settingsAsSheet, zen.active, zen.exitZen]);
-  const chatReadCursorStore = useMemo(() => createChatReadCursorStore(), []);
+  // This window's reads go to the host that keeps them for its person, so a
+  // thread read here stops reading Ready for review in their other windows and
+  // on their phone. The stores below stay the cache and the whole answer for a
+  // host that sends no read state.
+  const threadReadSync = useMemo(
+    () => createThreadReadSync({ send: (request) => threadReadPositionClient.send(request) }),
+    [threadReadPositionClient],
+  );
+  const chatReadCursorStore = useMemo(
+    () => createChatReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   // The Chat bootstrap lists only active threads because it feeds the sidebar,
   // so the Thread Search overlay's Archived group is filled from the host's own
   // lifecycle-spanning Chat thread search instead.
@@ -2732,6 +2745,7 @@ function LaunchedShell(
     navigationRefreshMs: 0,
     changeRevision: machineChanges.chatNavigation,
     readCursorStore: chatReadCursorStore,
+    readSync: threadReadSync,
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
@@ -2930,11 +2944,15 @@ function LaunchedShell(
       }),
     [props.launch.serverUrl, props.projectWindowCapability],
   );
-  const workReadCursorStore = useMemo(() => createWorkReadCursorStore(), []);
+  const workReadCursorStore = useMemo(
+    () => createWorkReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const workNavigation = useWorkThreadNavigation(workThreadClient, {
     navigationRefreshMs: 0,
     changeRevision: machineChanges.workNavigation,
     readCursorStore: workReadCursorStore,
+    readSync: threadReadSync,
     watchedThreadId:
       activeMode === "work" && activeWorkThreadId !== undefined
         ? String(activeWorkThreadId)
@@ -3698,7 +3716,10 @@ function LaunchedShell(
   }
   // Read cursors are the window's, not a thread's: the sidebar's unread marks
   // have to agree no matter which thread's controller cleared them.
-  const codeReadCursorStore = useMemo(() => createCodeReadCursorStore(), []);
+  const codeReadCursorStore = useMemo(
+    () => createCodeReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const codeThreadControllers = useMemo(() => createCodeThreadControllers(), []);
   // The window's own Code reader: the thread list, settings, and the commands
   // that create a thread. It deliberately binds to no thread, so no thread's
@@ -3708,6 +3729,7 @@ function LaunchedShell(
     navigationRefreshMs: 0,
     changeRevision: machineChanges.codeNavigation,
     readCursorStore: codeReadCursorStore,
+    readSync: threadReadSync,
   });
   const listedCodeThreads = useMemo(
     () => codeController.navigation.filter((thread) => thread.projectConversation !== true),

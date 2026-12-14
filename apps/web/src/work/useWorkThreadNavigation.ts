@@ -13,6 +13,7 @@ import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentV
 import { samePollingData } from "../polling/samePollingData";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { readThrough } from "../threads/readCursorStore";
+import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
 import type { WorkReadCursorStore } from "./workReadCursors";
 
 export type WorkThreadNavigationStatus = "loading" | "ready" | "unavailable";
@@ -109,6 +110,8 @@ export interface UseWorkThreadNavigationOptions {
   readonly changeRevision?: number;
   /** Where this device records what it has read; absent leaves Work without read state. */
   readonly readCursorStore?: WorkReadCursorStore;
+  /** Where the host's read state is observed; absent, this device's own cursors decide. */
+  readonly readSync?: ThreadReadSync;
   /** The Work thread in view, which counts as read as its position moves. */
   readonly watchedThreadId?: string | undefined;
 }
@@ -280,6 +283,26 @@ export function useWorkThreadNavigation(
     }
     return byThread;
   }, [bootstrap]);
+  // How far the host says its person has read each thread, from the activity
+  // entries and the runtime rows, which carry it.
+  const hostRead = useMemo(() => {
+    const rows = [
+      ...(bootstrap !== undefined && "activity" in bootstrap ? (bootstrap.activity ?? []) : []),
+      ...(bootstrap?.runtime ?? []),
+    ];
+    return hostReadStates(
+      rows.map((row) => ({
+        threadId: String(row.threadId),
+        readThrough: row.readThrough,
+        markedUnread: row.markedUnread,
+      })),
+    );
+  }, [bootstrap]);
+  const readSync = options.readSync;
+  useEffect(() => {
+    if (readSync === undefined || positions.size === 0) return;
+    readSync.observe(hostRead.size > 0);
+  }, [hostRead, positions, readSync]);
   // A first look at this host starts with nothing to review, not its whole
   // past. The store ignores this once the host has a baseline. A host that
   // listed its activity and had none starts at zero, so its first turn after
@@ -305,9 +328,18 @@ export function useWorkThreadNavigation(
     () =>
       readStore === undefined
         ? undefined
-        : (id: string, lastSequence: number) =>
-            markedUnread.has(id) || lastSequence > readThrough(readBaseline, readCursors, id),
-    [markedUnread, readBaseline, readCursors, readStore],
+        : (id: string, lastSequence: number) => {
+            const state = readStateOf({
+              threadId: id,
+              localReadThrough: readThrough(readBaseline, readCursors, id),
+              localMarkedUnread: markedUnread.has(id),
+              host: hostRead,
+              pendingMarkedUnread: readSync?.pendingMarkedUnread("work", id) === true,
+              readSinceHostMark: readSync?.readSinceHostMark("work", id) === true,
+            });
+            return state.markedUnread || lastSequence > state.readSequence;
+          },
+    [hostRead, markedUnread, readBaseline, readCursors, readStore, readSync],
   );
   const navigation = useMemo(
     () =>

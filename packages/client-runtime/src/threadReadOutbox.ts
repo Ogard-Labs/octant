@@ -37,6 +37,12 @@ export interface ThreadReadOutbox {
   moved(mode: Mode, threadId: string, sequence: number): void;
   markedUnread(mode: Mode, threadId: string): void;
   pendingMarkedUnread(mode: Mode, threadId: string): boolean;
+  /**
+   * This device read the thread after the host's rows last said it was marked
+   * unread, and the host has not yet said otherwise. Without it a thread the
+   * person just opened would keep reading unread until the next list read.
+   */
+  readSinceHostMark(mode: Mode, threadId: string): boolean;
   flush(): Promise<void>;
 }
 
@@ -59,6 +65,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
   const moves = new Map<string, { mode: Mode; threadId: string; sequence: number }>();
   const unsentMarks = new Map<string, { mode: Mode; threadId: string }>();
   const pendingMarks = new Map<string, number>();
+  const readSinceMarks = new Map<string, number>();
 
   const cancelTimer = (): void => {
     if (timer === undefined) return;
@@ -71,6 +78,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
     moves.clear();
     unsentMarks.clear();
     pendingMarks.clear();
+    readSinceMarks.clear();
     cancelTimer();
   };
   const schedule = (): void => {
@@ -138,6 +146,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       if (!shared) return;
       // Reading the thread again clears a Mark unread on the host.
       pendingMarks.delete(key(mode, threadId));
+      readSinceMarks.set(key(mode, threadId), now() + pendingMarkTtlMs);
       const held = moves.get(key(mode, threadId));
       if (held === undefined || held.sequence < sequence) {
         moves.set(key(mode, threadId), { mode, threadId, sequence });
@@ -148,6 +157,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       if (!shared) return;
       const id = key(mode, threadId);
       moves.delete(id);
+      readSinceMarks.delete(id);
       unsentMarks.set(id, { mode, threadId });
       pendingMarks.set(id, now() + pendingMarkTtlMs);
       void flush();
@@ -157,6 +167,13 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       if (expiry === undefined) return false;
       if (expiry > now()) return true;
       pendingMarks.delete(key(mode, threadId));
+      return false;
+    },
+    readSinceHostMark(mode, threadId) {
+      const expiry = readSinceMarks.get(key(mode, threadId));
+      if (expiry === undefined) return false;
+      if (expiry > now()) return true;
+      readSinceMarks.delete(key(mode, threadId));
       return false;
     },
     flush,
