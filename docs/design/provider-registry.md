@@ -472,8 +472,20 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   per stopped turn and only toward the account the person named; when that
   account is missing, turned off, cannot take the model, or is the account
   that just hit its limit (so it is limited too), the host does not move the
-  thread and records why, and the thread info panel shows it. It never starts
-  the next turn itself. Either move, the person's or the opt-in's, made while
+  thread and records why, and the thread info panel shows it. The person may
+  also turn on **And continue there** for the thread. It is journaled with the
+  opt-in, set by the person only, and off by default (maintainer decision,
+  2026-12-13). After such a move the host sends the stopped turn's own prompt
+  once on the named account, as the host and journaled as the `system` actor,
+  through the mode's ordinary turn admission, the same path Resume at reset
+  takes. The spend ceiling, the level or Plan the stopped turn was held at,
+  Work's mode switch, Project access and compaction all still apply. The host
+  records on the thread whether the turn continued or why not. It never
+  continues on any other account. It does not continue when a newer turn has
+  replaced the stopped one, the thread moved again, or the account's sign-in
+  refuses unattended runs. A continued turn that stops on a limit too only
+  records that. Without the check, the handoff never starts the next turn
+  (maintainer decision, 2026-11-14). Either move, the person's or the opt-in's, made while
   the latest turn is parked on the old account's usage limit records that
   turn as released on the provider change (`releasedStopId`): the turn keeps
   its limit in history, and the message queue, the composer and the thread

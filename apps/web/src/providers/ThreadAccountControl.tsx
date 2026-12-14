@@ -1,6 +1,7 @@
 import type {
   ProviderInstanceId,
   ProviderModelId,
+  ThreadUsageLimitContinuation,
   ThreadUsageLimitHandoff,
 } from "@octant/contracts";
 import { providerAccountMoveTargets, type PickerGroup } from "@octant/domain";
@@ -10,12 +11,20 @@ import { MoveToAccountDialog } from "../chat/MoveToAccountDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { octantButtonClassName } from "../ui/base/OctantButton";
 import type { TranscriptProviderSelection } from "../transcript/TranscriptHandoff";
 import { accountMoveContinuesOn, accountMoveCopiesSession } from "./conversationHandoff";
 import { useHostProviderAccounts } from "./hostProviderAccounts";
 
 const WAIT = "wait";
+
+function continuationLine(continuation: ThreadUsageLimitContinuation | undefined): string {
+  if (continuation === undefined) return "";
+  return continuation.kind === "continued"
+    ? " Continued there."
+    : ` Did not continue: ${continuation.detail ?? "the host did not send it."}`;
+}
 
 export interface ThreadAccountControlProps {
   readonly groups: ReadonlyArray<PickerGroup>;
@@ -41,9 +50,14 @@ export interface ThreadAccountControlProps {
    * message takes no session up.
    */
   readonly continuableSession?: TranscriptProviderSelection | undefined;
-  /** Sets the opt-in to that account, or off; resolves to the host's refusal. */
+  /**
+   * Sets the opt-in to that account, or off; resolves to the host's refusal.
+   * `continuesTurn` is sent only by the "And continue there" switch: absent,
+   * the host keeps it for the same account and clears it for another.
+   */
   readonly onUsageLimitHandoffChange: (
     providerInstanceId: ProviderInstanceId | undefined,
+    continuesTurn?: boolean,
   ) => Promise<string | undefined>;
   readonly disabled?: boolean;
 }
@@ -81,8 +95,18 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
     last === undefined
       ? undefined
       : last.kind === "handed-off"
-        ? `${nameOf(last.fromProviderInstanceId)} hit its usage limit; handed off to ${nameOf(last.toProviderInstanceId)}.`
+        ? `${nameOf(last.fromProviderInstanceId)} hit its usage limit; handed off to ${nameOf(last.toProviderInstanceId)}.${continuationLine(last.continuation)}`
         : `${nameOf(last.fromProviderInstanceId)} hit its usage limit; did not hand off to ${nameOf(last.toProviderInstanceId)}. ${last.detail ?? ""}`.trim();
+
+  async function changeContinuation(checked: boolean) {
+    if (chosen === undefined) return;
+    setRefusal(undefined);
+    try {
+      setRefusal(await props.onUsageLimitHandoffChange(chosen, checked));
+    } catch (error) {
+      setRefusal(refusalOf(error, "The choice could not be saved. Nothing changed."));
+    }
+  }
 
   async function changeHandoff(value: string) {
     const target = handoffTargets.find((candidate) => String(candidate.id) === value)?.id;
@@ -138,6 +162,26 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
         triggerLabel="This thread's account"
         value={chosen === undefined ? WAIT : String(chosen)}
       />
+      {chosen === undefined ? null : (
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span id="thread-continue-there">
+            And continue there
+            <span className="block text-muted-foreground">
+              Sends the stopped message once on {nameOf(chosen)}
+            </span>
+          </span>
+          <OctantSwitch
+            checked={props.usageLimitHandoff?.continuesTurn === true}
+            describedBy="thread-continue-there"
+            disabled={props.disabled === true || props.unavailableReason !== undefined}
+            {...(props.unavailableReason === undefined
+              ? {}
+              : { disabledReason: props.unavailableReason })}
+            label="And continue there"
+            onCheckedChange={(checked) => void changeContinuation(checked)}
+          />
+        </div>
+      )}
       {refusal === undefined ? null : <OctantAlert tone="warning">{refusal}</OctantAlert>}
       {lastLine === undefined ? null : (
         <p className="text-xs text-muted-foreground" role="status">

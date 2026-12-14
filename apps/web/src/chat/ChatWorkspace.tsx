@@ -2416,12 +2416,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         unavailableReason:
                           "Turn off the model pool first. Its models stay on this account.",
                       })}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-chat-thread-usage-limit-handoff",
                       threadId: view.thread.id,
                       expectedVersion: view.thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined
