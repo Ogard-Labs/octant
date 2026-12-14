@@ -224,3 +224,32 @@ describe("flattening grouped threads into one virtualized list", () => {
     });
   });
 });
+
+describe("settling a whole heading", () => {
+  it("offers Settle all on Ready for review and Idle, with the threads it would settle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("finished one", { unread: true }),
+        row("finished two", { unread: true }),
+        row("quiet one"),
+        row("asks", { live: "needs-input" }),
+        row("asks too", { live: "needs-input" }),
+      ],
+    });
+    const items = flattenThreadGroups(
+      groups.map((group) => ({ ...group, folded: false, foldable: true })),
+    );
+    const settleRows = (id: string) =>
+      items.flatMap((item) =>
+        item.kind === "heading" && item.groupId === id
+          ? [item.settleRows?.map((entry) => entry.threadId)]
+          : [],
+      );
+    expect(settleRows("ready-for-review")).toEqual([["finished one", "finished two"]]);
+    // One thread is just a swipe.
+    expect(settleRows("idle")).toEqual([undefined]);
+    expect(settleRows("needs-input")).toEqual([undefined]);
+  });
+});

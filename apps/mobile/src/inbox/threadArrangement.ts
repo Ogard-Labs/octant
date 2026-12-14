@@ -215,6 +215,8 @@ export type ThreadListItem =
       readonly label: string;
       readonly folded: boolean;
       readonly foldable: boolean;
+      /** The threads a heading-wide settle would put away; absent where the heading offers none. */
+      readonly settleRows?: ReadonlyArray<MobileInboxRow>;
     }
   | {
       readonly kind: "row";
@@ -229,6 +231,9 @@ export type ThreadListItem =
       readonly key: "older-settled";
       readonly count: number;
     };
+
+/** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
+const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
 
 export const threadRowKey = (row: MobileInboxRow): string =>
   `${row.hostId}:${row.mode}:${row.threadId}`;
@@ -255,6 +260,10 @@ export function flattenThreadGroups(
         label: group.folded ? `${label} (${group.rows.length})` : label,
         folded: group.folded,
         foldable: group.foldable,
+        // Only the Status groups of finished or quiet threads, and only where there is more than one.
+        ...(SETTLE_ALL_GROUPS.has(group.id) && group.rows.length > 1
+          ? { settleRows: group.rows }
+          : {}),
       });
     }
     if (group.folded) continue;

@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts";
 import {
   MobileInboxFailure,
+  readMobileThreadPage,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
@@ -14,14 +15,21 @@ import {
  * What the phone may do to a thread's place in the list, through the same
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
  * away or reopen it, and pin or unpin a Code thread (pinning is Code-only, as
- * on the desktop). The host checks authority and the thread's version.
+ * on the desktop). It may also rename, archive or restore a thread, and mark a
+ * Code thread done. A Work thread's Done needs its delivery target, which a
+ * row does not carry, so it is refused here and left to Settle. The host checks
+ * authority and the thread's version.
  */
 export type MobileThreadRestAction =
   | { readonly kind: "snooze"; readonly until: string }
   | { readonly kind: "wake" }
   | { readonly kind: "put-away" }
   | { readonly kind: "reopen" }
-  | { readonly kind: "pin"; readonly pinned: boolean };
+  | { readonly kind: "pin"; readonly pinned: boolean }
+  | { readonly kind: "rename"; readonly title: string }
+  | { readonly kind: "archive" }
+  | { readonly kind: "unarchive" }
+  | { readonly kind: "mark-done" };
 
 export type MobileThreadRestResult =
   | { readonly status: "done" }
@@ -38,6 +46,10 @@ function commandKind(
   mode: MobileInboxRow["mode"],
 ): string | undefined {
   if (action.kind === "pin") return mode === "code" ? "pin-code-thread" : undefined;
+  if (action.kind === "mark-done") return mode === "code" ? "mark-code-thread-done" : undefined;
+  if (action.kind === "rename") return `rename-${mode}-thread`;
+  if (action.kind === "archive" || action.kind === "unarchive")
+    return `change-${mode}-thread-lifecycle`;
   const verb =
     action.kind === "put-away"
       ? "complete"
@@ -56,12 +68,47 @@ export async function setMobileThreadRest(input: {
 }): Promise<MobileThreadRestResult> {
   const kind = commandKind(input.action, input.row.mode);
   if (kind === undefined) {
-    return { status: "refused", message: "Only a Code thread can be pinned." };
+    return {
+      status: "refused",
+      message:
+        input.action.kind === "pin"
+          ? "Only a Code thread can be pinned."
+          : "Only a Code thread can be marked done from the phone. Settle this one instead.",
+    };
   }
   return postThreadCommand(input.transport, input.row, {
     kind,
     ...(input.action.kind === "snooze" ? { until: input.action.until } : {}),
     ...(input.action.kind === "pin" ? { pinned: input.action.pinned } : {}),
+    ...(input.action.kind === "rename" ? { title: input.action.title } : {}),
+    ...(input.action.kind === "archive" ? { lifecycle: "archived" } : {}),
+    ...(input.action.kind === "unarchive" ? { lifecycle: "active" } : {}),
+  });
+}
+
+/**
+ * The way back from an archive. An archived thread has left the phone's list
+ * and its version moved on, so the computer's archive is read for the thread as
+ * it stands now, newest first, before it is restored.
+ */
+export async function restoreArchivedMobileThread(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId">;
+  readonly readArchive?: typeof readMobileThreadPage;
+}): Promise<MobileThreadRestResult> {
+  const read = input.readArchive ?? readMobileThreadPage;
+  const page = await read(input.transport, { shelf: "archived" });
+  const held = page.rows.find(
+    (entry) =>
+      entry.mode === input.row.mode && String(entry.threadId) === String(input.row.threadId),
+  );
+  if (held === undefined) {
+    return { status: "refused", message: "This thread is no longer in the archive." };
+  }
+  return setMobileThreadRest({
+    transport: input.transport,
+    row: held,
+    action: { kind: "unarchive" },
   });
 }
 

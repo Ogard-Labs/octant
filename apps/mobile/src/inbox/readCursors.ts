@@ -13,6 +13,12 @@ interface ModeCursors {
   readonly baseline: number;
   /** Threads opened past the baseline, the one read longest ago first. */
   readonly read: Readonly<Record<string, number>>;
+  /**
+   * Threads the person marked unread, by the position they stood at: a thread
+   * at the baseline has no read entry below it to step back to. Opening the
+   * thread clears the mark.
+   */
+  readonly markedUnread?: Readonly<Record<string, number>>;
 }
 
 export const NO_READ_CURSORS: ReadCursors = {};
@@ -44,7 +50,23 @@ export function seedRead(cursors: ReadCursors, rows: ReadonlyArray<MobileInboxRo
 export function isUnread(cursors: ReadCursors, row: MobileInboxRow): boolean {
   const mode = cursors[modeKey(row)];
   if (mode === undefined || row.lastSequence === undefined) return false;
+  const marked = mode.markedUnread?.[row.threadId];
+  if (marked !== undefined && row.lastSequence >= marked) return true;
   return row.lastSequence > Math.max(mode.baseline, mode.read[row.threadId] ?? 0);
+}
+
+/** Puts an opened thread back to unread, on this phone only. */
+export function markUnread(cursors: ReadCursors, row: MobileInboxRow): ReadCursors {
+  const mode = cursors[modeKey(row)];
+  if (mode === undefined || row.lastSequence === undefined || isUnread(cursors, row))
+    return cursors;
+  return {
+    ...cursors,
+    [modeKey(row)]: {
+      ...mode,
+      markedUnread: { ...mode.markedUnread, [row.threadId]: row.lastSequence },
+    },
+  };
 }
 
 export function markRead(cursors: ReadCursors, row: MobileInboxRow): ReadCursors {
@@ -52,10 +74,16 @@ export function markRead(cursors: ReadCursors, row: MobileInboxRow): ReadCursors
   if (mode === undefined || row.lastSequence === undefined || !isUnread(cursors, row))
     return cursors;
   const { [row.threadId]: _earlier, ...others } = mode.read;
+  const { [row.threadId]: _marked, ...stillMarked } = mode.markedUnread ?? {};
+  const { markedUnread: _all, ...rest } = mode;
   const read = [...Object.entries(others), [row.threadId, row.lastSequence] as const];
   return {
     ...cursors,
-    [modeKey(row)]: { ...mode, read: Object.fromEntries(read.slice(-MAX_TRACKED_THREADS)) },
+    [modeKey(row)]: {
+      ...rest,
+      read: Object.fromEntries(read.slice(-MAX_TRACKED_THREADS)),
+      ...(Object.keys(stillMarked).length === 0 ? {} : { markedUnread: stillMarked }),
+    },
   };
 }
 
@@ -83,12 +111,23 @@ export function pruneReadCursors(
     const read = Object.entries(mode.read).filter(
       ([threadId, sequence]) => threads.has(threadId) && sequence > mode.baseline,
     );
-    if (read.length === Object.keys(mode.read).length) {
+    const marked = Object.entries(mode.markedUnread ?? {}).filter(([threadId]) =>
+      threads.has(threadId),
+    );
+    if (
+      read.length === Object.keys(mode.read).length &&
+      marked.length === Object.keys(mode.markedUnread ?? {}).length
+    ) {
       next[key] = mode;
       continue;
     }
     changed = true;
-    next[key] = { ...mode, read: Object.fromEntries(read) };
+    const { markedUnread: _dropped, ...rest } = mode;
+    next[key] = {
+      ...rest,
+      read: Object.fromEntries(read),
+      ...(marked.length === 0 ? {} : { markedUnread: Object.fromEntries(marked) }),
+    };
   }
   return changed ? next : cursors;
 }
@@ -133,7 +172,19 @@ export function parseReadCursors(kept: string | null): ReadCursors {
         if (typeof sequence !== "number") return NO_READ_CURSORS;
         read[threadId] = sequence;
       }
-      cursors[key] = { baseline: mode.baseline, read };
+      const markedUnread: Record<string, number> = {};
+      if (mode.markedUnread !== undefined) {
+        if (!isRecord(mode.markedUnread)) return NO_READ_CURSORS;
+        for (const [threadId, sequence] of Object.entries(mode.markedUnread)) {
+          if (typeof sequence !== "number") return NO_READ_CURSORS;
+          markedUnread[threadId] = sequence;
+        }
+      }
+      cursors[key] = {
+        baseline: mode.baseline,
+        read,
+        ...(Object.keys(markedUnread).length === 0 ? {} : { markedUnread }),
+      };
     }
     return cursors;
   } catch {

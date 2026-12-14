@@ -121,7 +121,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
     projectName,
     provider: providerOf,
     refresh,
-    settled,
   } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
   const transport = transportFor(row.hostId);
@@ -286,10 +285,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const { run } = useThreadRowAction({
     row,
     transport,
-    onDone: (action) => {
-      if (action.kind === "put-away") settled(row);
-      void refresh();
-    },
+    onDone: () => void refresh(),
     onFailed: (message) => Alert.alert(title, message),
   });
   const offered = threadRowActions(row, now).flatMap((offer) =>

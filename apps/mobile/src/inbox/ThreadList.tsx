@@ -7,6 +7,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { ListRow } from "../ui/NativeChrome";
 import { MOBILE_COPY } from "../copy";
 import { ThreadRow } from "./ThreadRow";
+import { useSettleAll } from "./useSettleAll";
 import type { ThreadListItem } from "./threadArrangement";
 import {
   useKeptListScroll,
@@ -52,6 +53,7 @@ export function ThreadList(props: {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
+  const settleAll = useSettleAll();
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(
     ({ item }: { readonly item: ThreadListItem }) =>
@@ -60,6 +62,14 @@ export function ThreadList(props: {
           folded={item.folded}
           inset={inset}
           label={item.label}
+          action={
+            item.settleRows === undefined || item.folded
+              ? undefined
+              : {
+                  label: `Settle all ${item.settleRows.length}`,
+                  onPress: () => settleAll(item.settleRows ?? []),
+                }
+          }
           onToggle={
             item.foldable && onToggleGroup !== undefined
               ? () => onToggleGroup(item.groupId)
@@ -84,7 +94,7 @@ export function ThreadList(props: {
           selected={selectedKey !== undefined && selectedKey === item.key}
         />
       ),
-    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey],
+    [inset, onOpen, onShowOlderSettled, onToggleGroup, selectedKey, settleAll],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
   drawn.current = (

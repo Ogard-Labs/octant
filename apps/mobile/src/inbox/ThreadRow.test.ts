@@ -23,7 +23,7 @@ vi.mock("./MobileThreadsContext", () => ({
     projectName: () => "Octant",
     provider: () => undefined,
     refresh: async () => undefined,
-    settled: () => undefined,
+    offerUndo: () => undefined,
   }),
 }));
 vi.mock("./ThreadRowMenu", () => ({

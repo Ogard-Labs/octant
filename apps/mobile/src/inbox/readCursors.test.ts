@@ -4,6 +4,7 @@ import {
   forgetHosts,
   isUnread,
   markRead,
+  markUnread,
   NO_READ_CURSORS,
   type ReadCursors,
   parseReadCursors,
@@ -129,5 +130,22 @@ describe("pruning what this phone has read", () => {
     expect(pruneReadCursors(cursors, new Map([["studio:code", new Set(["listed", "gone"])]]))).toBe(
       cursors,
     );
+  });
+
+  it("reads an opened thread as Finished again once it is marked unread, until it is opened", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    // At the baseline there is nothing below it to step back to, yet it still counts.
+    const marked = markUnread(seeded, row("a", 4));
+    expect(isUnread(marked, row("a", 4))).toBe(true);
+    expect(isUnread(markRead(marked, row("a", 4)), row("a", 4))).toBe(false);
+    const opened = markRead(seeded, row("a", 12));
+    expect(isUnread(markUnread(opened, row("a", 12)), row("a", 12))).toBe(true);
+  });
+
+  it("keeps a thread marked unread through a save and load, and drops the mark with the thread", () => {
+    const marked = markUnread(seedRead(NO_READ_CURSORS, [row("a", 4)]), row("a", 4));
+    expect(isUnread(parseReadCursors(JSON.stringify(marked)), row("a", 4))).toBe(true);
+    const pruned = pruneReadCursors(marked, new Map([["studio:code", new Set<string>()]]));
+    expect(isUnread(pruned, row("a", 4))).toBe(false);
   });
 });
