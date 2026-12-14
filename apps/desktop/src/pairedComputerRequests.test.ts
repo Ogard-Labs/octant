@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+import { PairedBrowserStreams } from "./pairedBrowserStreams";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +78,50 @@ async function ask(
 const hello = { origin: ORIGIN, method: "GET", path: "/api/remote/hello?clientNonce=abc" };
 
 describe("a window's request to a paired computer", () => {
+  it("passes only live Browser replies to the viewer and keeps a refusal finite", async () => {
+    const request = {
+      origin: ORIGIN,
+      method: "POST",
+      path: "/api/browser/remote-control/watch",
+      body: "{}",
+    };
+    const pins = pinsWith();
+    const openBrowserStream = vi.fn(() => "stream-id");
+    const { fetchFor } = transport(
+      () => new Response("picture", { headers: { "content-type": "application/x-ndjson" } }),
+    );
+    expect(
+      await requestPairedComputer({ request, pins, fetchFor, openBrowserStream }),
+    ).toMatchObject({ status: "answered", browserStreamId: "stream-id" });
+    const denied = transport(() => Response.json({ status: "refused" }, { status: 403 }));
+    expect(
+      await requestPairedComputer({ request, pins, fetchFor: denied.fetchFor, openBrowserStream }),
+    ).toMatchObject({ status: "answered", httpStatus: 403 });
+    expect(openBrowserStream).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a live page with its window and drops a pending frame after the computer is forgotten", async () => {
+    const streams = new PairedBrowserStreams();
+    const owner = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const other = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const cancelled = vi.fn();
+    let paired = true;
+    const body = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = body.writable.getWriter();
+    void writer.closed.catch(cancelled);
+    const id = streams.open(owner, body.readable, () => paired);
+    expect(await streams.next(other, id, false)).toBeNull();
+    const first = streams.next(owner, id, false);
+    await writer.write(Uint8Array.of(1));
+    expect(await first).toEqual(Uint8Array.of(1));
+    const pending = streams.next(owner, id, false);
+    paired = false;
+    await writer.write(Uint8Array.of(2));
+    expect(await pending).toBeNull();
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+    expect(owner.listenerCount("destroyed")).toBe(0);
+  });
+
   it("is sent over the connection held to that computer's pin, with the signed request's headers", async () => {
     const { answer, sent, fetchFor } = await ask({
       origin: ORIGIN,
@@ -274,6 +320,8 @@ describe("a window's request to a paired computer", () => {
       { path: "/api/remote/auth/session" },
       { path: "/api/remote/hello", method: "POST" },
       { path: "/api/code/local-servers/other", method: "POST" },
+      { path: "/api/browser/remote-control/other", method: "POST" },
+      { path: "/api/browser/remote-control/stream", method: "GET" },
       { path: "/api/remote/auth/device", method: "POST" },
       { path: "/api/remote/hello#fragment" },
       { path: "/api/desktop/provider-sign-in/begin", method: "POST" },
@@ -345,6 +393,35 @@ describe("a window's request to a paired computer", () => {
         "POST /api/code/local-servers/commands",
         "POST /api/code/desktops",
         "POST /api/code/desktops/frame",
+        "POST /api/browser/scope",
+        "POST /api/browser/contexts",
+        "POST /api/browser/contexts/current",
+        "POST /api/browser/contexts/inspect",
+        "POST /api/browser/contexts/take-over",
+        "POST /api/browser/contexts/hand-back",
+        "POST /api/browser/contexts/cancel",
+        "POST /api/browser/contexts/stop",
+        "POST /api/browser/contexts/release",
+        "POST /api/browser/actions",
+        "POST /api/browser/remote-control/watch",
+        "POST /api/browser/remote-control/stream",
+        "POST /api/browser/remote-control/input",
+        "POST /api/browser/remote-control/file",
+        "POST /api/browser/task-profile/current",
+        "POST /api/browser/task-profile",
+        "POST /api/browser/captures",
+        "POST /api/browser/captures/image",
+        "POST /api/browser/captures/take",
+        "POST /api/browser/steps",
+        "POST /api/browser/downloads",
+        "POST /api/browser/download-permissions",
+        "POST /api/browser/upload-permissions",
+        "POST /api/browser/session-grants",
+        "POST /api/browser/profiles",
+        "POST /api/browser/extensions",
+        "POST /api/browser/flows",
+        "POST /api/browser/approvals",
+        "POST /api/browser/credential-use",
         "GET /api/todos",
         "GET /api/todos/changes",
         "POST /api/todos/commands",

@@ -1023,6 +1023,14 @@
       choose a folder on that computer and make it a Code Project there; and,
       only to a member of this host's hub (below), `POST /api/hub/guest`. An
       `:id` segment matches only a lowercase UUID.
+      A paired desktop Code thread also carries the Browser client's named
+      `POST` operations for scope, contexts, actions, task profiles, credential
+      use, permissions, session grants, profiles, extensions, approvals, flows,
+      steps, downloads, captures and remote control. The desktop lists each
+      exact path in `PAIRED_COMPUTER_ALLOWED_REQUESTS`. The receiving host
+      applies the same device and page checks as for a paired web client.
+      Only a chooser upload to `/api/browser/remote-control/file` accepts the
+      Browser lease, chooser and file name headers and up to 10 MiB.
       Thread events are carried only with `wait=0` because without it the
       computer holds the read open until the next change, past this channel's
       time limit; with it the computer answers once it has caught up, and the
@@ -1039,12 +1047,16 @@
       `x-octant-csrf`, `x-octant-command-id`, `x-octant-code-thread-id`
       for a thread's first prompt, and `x-octant-hub-link` for a guest
       admission the window signs with its guest key); any other header refuses
-      the request. A body is text or bytes, at most 8 MiB, and not on `GET`. A
+      the request. Ordinary bodies carry at most 8 MiB of text or bytes. A `GET` carries none. A
       redirect is returned and never followed. A reply's cookies and any header
       whose name reads as a credential (`authorization`, `credential`,
       `secret`, `token`, `key`) are removed, a reply over 16 MiB or slower than
-      30 seconds fails, and replies arrive whole, so the channel carries
-      requests and short reads, not streams. Settings → Remote access lists
+      30 seconds fails, and ordinary replies arrive whole. The two exceptions
+      are successful NDJSON responses on `/api/browser/remote-control/watch`
+      and `/api/browser/remote-control/stream`. The opening window pulls one
+      bounded chunk at a time. Main checks the pairing before and after each read
+      and cancels on viewer cancellation, window reload or destruction, a changed
+      pin or 30 seconds without progress. Settings → Remote access lists
       paired computers with a Forget action and says which are not connected in
       this window (a pin with no record here, as the earlier version left, which
       must be forgotten and paired again).

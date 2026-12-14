@@ -64,6 +64,33 @@ function client(
 }
 
 describe("a thread's servers on another computer", () => {
+  it("opens an eligible server beside the thread and leaves the external browser available", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn(async () => ({ kind: "opened" as const }));
+    const preview = vi.fn();
+    render(
+      <PairedComputerThreadServers
+        client={client()}
+        hostName="Studio"
+        inOwnWorktree
+        open={open}
+        onPreview={preview}
+        projectId={PROJECT}
+        threadId={THREAD}
+      />,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /Preview vite on port 5173 in this thread/ }),
+    );
+    expect(preview).toHaveBeenCalledWith(
+      { surface: "local-servers", threadId: THREAD, projectId: PROJECT, listenerId: LISTENER },
+      5173,
+    );
+    expect(open).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /in your default browser/ }));
+    expect(open).toHaveBeenCalledWith(expect.anything(), "default-browser");
+  });
+
   it("offers each server that computer can open and asks for a grant on that thread's listing", async () => {
     const user = userEvent.setup();
     const open = vi.fn(async () => ({ kind: "opened" as const }));
