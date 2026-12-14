@@ -82,6 +82,17 @@ export interface ScriptedWorkflowWorkReceiver {
   }) => boolean;
   /** Why a cut-off turn must wait before it continues (an uncertain tool call), if it must. */
   readonly cutOffHold?: (threadId: string, requestId: string) => string | undefined;
+  /** The thread's turns in the order Work accepted them. */
+  readonly turnsOnThread: (threadId: string) => ReadonlyArray<WorkTurnState>;
+  /**
+   * The steps Work's restart path takes before it continues a stopped turn,
+   * each idempotent: the resumability check and the harness recovery lift.
+   * `held` says why the turn cannot continue now.
+   */
+  readonly prepareContinuation: (
+    threadId: string,
+    stoppedRequestId: string,
+  ) => Promise<{ readonly status: "ready" } | { readonly status: "held"; readonly detail: string }>;
 }
 
 export interface ScriptedWorkflowWorkLaunchOptions {
@@ -150,6 +161,60 @@ function promptFor(
     return RESTART_CONTINUATION_PROMPT;
   }
   return withSchema(request.brief);
+}
+
+/** The stopped turn a continuation slot continues: the attempt's last accepted claim before it. */
+function stoppedClaim(
+  run: ScriptedWorkflowFoldedRun,
+  claim: ScriptedWorkflowClaimRef,
+): ScriptedWorkflowFoldedClaim | undefined {
+  const claims =
+    run.steps[claim.seq - 1]?.attempts.find((attempt) => attempt.attempt === claim.attempt)
+      ?.claims ?? [];
+  return [...claims]
+    .reverse()
+    .find((candidate) => candidate.claim < claim.claim && candidate.accepted !== undefined);
+}
+
+/**
+ * The predecessor rule for a Work continuation, read from Work's own turns.
+ * Call the stopped turn A and the continuation's turn B. Before Work accepts
+ * B, A is still the thread's latest turn; once Work accepted B, the thread's
+ * turns after A are exactly B. Throughout, the thread is not Done and still
+ * runs on A's provider instance, which an account move changes.
+ */
+export function scriptedWorkflowWorkPredecessorHolds(
+  work: Pick<ScriptedWorkflowWorkReceiver, "observeTurn" | "readThread" | "turnsOnThread">,
+): (
+  run: ScriptedWorkflowFoldedRun,
+  claim: ScriptedWorkflowClaimRef,
+  phase: "before-acceptance" | "after-acceptance",
+) => boolean {
+  return (run, claim, phase) => {
+    const own = run.steps[claim.seq - 1]?.attempts
+      .find((attempt) => attempt.attempt === claim.attempt)
+      ?.claims.find(
+        (candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim,
+      );
+    const stopped = stoppedClaim(run, claim);
+    if (own?.identity.mode !== "work" || stopped?.identity.mode !== "work") return false;
+    const read = work.observeTurn(stopped.identity.requestId);
+    if (read.status !== "found") return false;
+    const predecessor = read.turn;
+    const threadId = String(predecessor.threadId);
+    const thread = work.readThread(threadId);
+    if (thread === undefined || thread.completionConfirmed === true) return false;
+    if (String(thread.providerInstanceId) !== String(predecessor.authority.providerInstanceId)) {
+      return false;
+    }
+    const turns = work.turnsOnThread(threadId).map((turn) => String(turn.requestId));
+    const index = turns.indexOf(String(predecessor.requestId));
+    if (index < 0) return false;
+    const after = turns.slice(index + 1);
+    return phase === "before-acceptance"
+      ? after.length === 0
+      : after.length === 1 && after[0] === own.identity.requestId;
+  };
 }
 
 function truncateReply(text: string): { readonly text: string; readonly truncated: boolean } {
@@ -348,6 +413,18 @@ export function createScriptedWorkflowWorkLaunchPort(
           answer: "unauthorized",
           message: "The thread has no bound Project revision.",
         };
+      }
+      if (claim.slot.startsWith("continuation-")) {
+        const stopped = stoppedClaim(input.run, claim);
+        if (stopped?.identity.mode === "work") {
+          const prepared = await work.prepareContinuation(
+            input.threadId,
+            stopped.identity.requestId,
+          );
+          if (prepared.status === "held") {
+            return { status: "refused", answer: "cannot-resume", message: prepared.detail };
+          }
+        }
       }
       const prompt = promptFor(input.run, claim, input.request, (previous) => {
         if (previous.identity.mode !== "work") return undefined;

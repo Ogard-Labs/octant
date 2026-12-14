@@ -1,4 +1,8 @@
-import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import {
+  storedUsageLimitDefaultRecords,
+  UsageLimitDefaults,
+  type UsageLimitStop,
+} from "../usage/usageLimitDefaults";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
@@ -855,8 +859,14 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentRunProviderSlotScheduler.start();
-    const restartRecovery = startRestartContinuation(deps);
-    return { restartRecovery };
+    const restart = startRestartContinuation(deps);
+    return {
+      restartRecovery: restart.summary,
+      restartContinuationSettled: restart.settled,
+      usageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
+        usageLimitDefaults.resetValid({ mode: "work", ...stop }),
+      cutOffToolCallHold: cutOffToolCallHold(deps),
+    };
   });
 }
 
@@ -866,9 +876,11 @@ export function wireContinuation(deps: ContinuationDependencies) {
  * once per start, after the queues have recovered, and answers the summary
  * the restart notice reads.
  */
-function startRestartContinuation(
-  deps: ContinuationDependencies,
-): () => HostRestartRecovery | undefined {
+function startRestartContinuation(deps: ContinuationDependencies): {
+  readonly summary: () => HostRestartRecovery | undefined;
+  /** Every mode's restart path has decided its cut-off turns. */
+  readonly settled: Promise<void>;
+} {
   // Read and removed on every start, whether or not anything was cut off, so
   // a quit with nothing running holds nothing after a later crash.
   const quitByPerson = consumePersonQuit(deps.persistence.dataDirectory);
@@ -882,7 +894,7 @@ function startRestartContinuation(
     deps.agentRunsCutOffByRestart.length === 0 &&
     openWakes.length === 0
   )
-    return () => undefined;
+    return { summary: () => undefined, settled: Promise.resolve() };
   let summary: HostRestartRecovery | undefined;
   const settled = <T>(promise: Promise<T>, mode: string) =>
     promise.catch((error: unknown) => {
@@ -890,7 +902,7 @@ function startRestartContinuation(
       return undefined;
     });
   const uncertainToolCall = cutOffToolCallHold(deps);
-  void (async () => {
+  const decided = (async () => {
     const code = await settled(continueCodeTurns(deps, quitByPerson), "Code");
     const chat = await settled(
       continueChatTurns({
@@ -986,7 +998,7 @@ function startRestartContinuation(
       wakes,
     ]);
   })();
-  return () => summary;
+  return { summary: () => summary, settled: decided };
 }
 
 /** What continuing Chat answers after a restart reads and does. */
