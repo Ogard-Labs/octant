@@ -67,6 +67,13 @@ export interface ScaleHost {
   readonly databasePath: string;
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
+  /**
+   * Runs `body` with `Date.now` held still, so host caches that expire by age
+   * answer every read in it alike however slow the machine is. The Projects
+   * bootstrap is kept for one second: a run where that second ran out between
+   * a warm read and the measured one counted 17 more statements.
+   */
+  readonly withClockHeld: <T>(body: () => Promise<T>) => Promise<T>;
 }
 
 /**
@@ -81,6 +88,19 @@ export async function withScaleHost<A>(input: {
 }): Promise<A> {
   const { directory, counter } = input;
   let outcome: { readonly value: A } | undefined;
+  // Services keep the `Date.now` they were built with, so the spy goes in before
+  // the host starts; it passes through to the real clock except in
+  // `withClockHeld`.
+  const realNow = Date.now;
+  const clock = vi.spyOn(Date, "now");
+  const withClockHeld = async <T>(body: () => Promise<T>): Promise<T> => {
+    clock.mockReturnValue(realNow());
+    try {
+      return await body();
+    } finally {
+      clock.mockImplementation(realNow);
+    }
+  };
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -207,6 +227,7 @@ export async function withScaleHost<A>(input: {
               summary,
               databasePath: join(directory, "octant.sqlite3"),
               get,
+              withClockHeld,
             }),
           };
         });
@@ -219,7 +240,7 @@ export async function withScaleHost<A>(input: {
         }),
       ),
     ),
-  );
+  ).finally(() => clock.mockRestore());
   if (outcome === undefined) throw new Error("The scale host did not run");
   return outcome.value;
 }

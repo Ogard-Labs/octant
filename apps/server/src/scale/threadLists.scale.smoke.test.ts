@@ -95,20 +95,22 @@ async function run(): Promise<void> {
   await withScaleHost({
     directory,
     counter,
-    body: async ({ persistence, summary, databasePath, get }) => {
+    body: async ({ persistence, summary, databasePath, get, withClockHeld }) => {
       const reads = scaleReads(summary);
       // Plans without planner statistics first, then as a long-lived host holds them.
       const sqlByRead = new Map<string, ReadonlySet<string>>();
       const sized = new Map<string, { bytes: number; statements: number }>();
       for (const read of reads) {
-        // The first read warms caches the host keeps between refreshes.
-        await (await get(read.path)).arrayBuffer();
-        const { result, statements, sql, runs } = await counter.measure(async () => {
-          const response = await get(read.path);
-          if (response.status !== 200) {
-            throw new Error(`${read.name} answered ${response.status}`);
-          }
-          return Buffer.byteLength(await response.text());
+        const { result, statements, sql, runs } = await withClockHeld(async () => {
+          // The first read warms caches the host keeps between refreshes.
+          await (await get(read.path)).arrayBuffer();
+          return counter.measure(async () => {
+            const response = await get(read.path);
+            if (response.status !== 200) {
+              throw new Error(`${read.name} answered ${response.status}`);
+            }
+            return Buffer.byteLength(await response.text());
+          });
         });
         if (process.env.OCTANT_SCALE_BUDGET_REPORT === "1") {
           const top = [...runs].sort((a, b) => b[1] - a[1]).slice(0, 4);
