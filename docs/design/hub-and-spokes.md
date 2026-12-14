@@ -2613,7 +2613,10 @@ See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. Each selected thread gets its own preview, confirmation
+the moves together. Use one default destination and allow an override per
+thread. Changing a destination clears the affected previews. Pending moves
+and completed receipts keep their original destination. Each selected
+thread gets its own preview, confirmation
 and durable receipt. Send confirmed moves one at a time. Report refusals and
 pending moves separately. A missing response is never a success. Retry or
 check the affected move without submitting successful moves again.

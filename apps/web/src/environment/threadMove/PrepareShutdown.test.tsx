@@ -11,10 +11,17 @@ import { PrepareShutdown } from "./PrepareShutdown";
 const chat = "11111111-1111-4111-8111-111111111111";
 const code = "22222222-2222-4222-8222-222222222222";
 const destination = "33333333-3333-4333-8333-333333333333";
+const studio = "66666666-6666-4666-8666-666666666666";
 const review = (threadId: string) => (threadId === chat ? "a" : "b").repeat(64);
 const target = { destination, name: "Devbox" };
 
-function open(move: (command: PersonalMoveCommand) => Response | Promise<Response>) {
+function open(
+  move: (command: PersonalMoveCommand) => Response | Promise<Response>,
+  available = [
+    { memberId: destination, name: "Devbox" },
+    { memberId: studio, name: "Studio" },
+  ],
+) {
   const hold = { current: false };
   const onClose = vi.fn();
   const calls: Array<PersonalMoveCommand> = [];
@@ -24,12 +31,12 @@ function open(move: (command: PersonalMoveCommand) => Response | Promise<Respons
     if (command.kind === "inspect")
       return Response.json({
         status: "available",
-        computers: [{ memberId: destination, name: "Devbox" }],
+        computers: available,
       });
     if (command.kind === "preview")
       return Response.json({
         status: "preview",
-        ...target,
+        ...(command.destination === studio ? { destination: studio, name: "Studio" } : target),
         review: review(command.threadId),
         providerName: "Example",
         provider: destination,
@@ -122,6 +129,49 @@ it("reviews each idle conversation and retries only the pending move before allo
     { kind: "confirm", threadId: code, destination, review: review(code) },
     { kind: "retry", threadId: code },
   ]);
+});
+
+it("reviews the new destination again and sends each thread to its own computer", async () => {
+  const { user, calls } = open((command) =>
+    Response.json({
+      status: "complete",
+      ...(command.threadId === code ? { destination: studio, name: "Studio" } : target),
+      destinationThreadId: command.threadId,
+    }),
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Select Trip" }));
+  await user.click(screen.getByRole("checkbox", { name: "Select Fix" }));
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  expect(await screen.findByRole("button", { name: "Move 2 threads" })).toBeEnabled();
+  await user.click(screen.getByRole("combobox", { name: "Destination for Fix" }));
+  await user.click(await screen.findByRole("option", { name: "Studio" }));
+  expect(screen.queryByRole("button", { name: "Move 2 threads" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  expect(await screen.findByText(/Studio · Example/)).toBeVisible();
+  expect(calls.at(-1)).toEqual({ kind: "preview", threadId: code, destination: studio });
+  await user.click(screen.getByRole("button", { name: "Move 2 threads" }));
+  expect(await screen.findByText(/2 of 2 moves confirmed/)).toBeVisible();
+  expect(calls.filter((c) => c.kind === "confirm")).toEqual([
+    { kind: "confirm", threadId: chat, destination, review: review(chat) },
+    { kind: "confirm", threadId: code, destination: studio, review: review(code) },
+  ]);
+});
+
+it("requires a fresh choice if the selected computer disappears during recovery", async () => {
+  const available = [
+    { memberId: destination, name: "Devbox" },
+    { memberId: studio, name: "Studio" },
+  ];
+  const { user } = open(() => new Response(null, { status: 503 }), available);
+  await user.click(screen.getByRole("checkbox", { name: "Select Trip" }));
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  await user.click(await screen.findByRole("button", { name: "Move 1 thread" }));
+  available.shift();
+  await user.click(await screen.findByRole("button", { name: "Check move" }));
+  expect(await screen.findByRole("button", { name: "Review moves" })).toBeDisabled();
+  await user.click(screen.getByRole("combobox", { name: "Destination computer" }));
+  await user.click(await screen.findByRole("option", { name: "Studio" }));
+  expect(screen.getByRole("button", { name: "Review moves" })).toBeEnabled();
 });
 
 it("checks for a lost confirmation before offering a new review", async () => {

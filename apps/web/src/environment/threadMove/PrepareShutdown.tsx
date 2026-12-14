@@ -79,7 +79,14 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
   const [threads] = useState(() => candidates(props));
   const [selected, setSelected] = useState<ReadonlyMap<string, Outcome>>(() => new Map());
   const [computers, setComputers] = useState<Computers>();
-  const [destination, setDestination] = useState("");
+  const [defaultComputer, setDefaultComputer] = useState("");
+  const [destinations, setDestinations] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const options = computers?.map(({ memberId, name }) => ({ id: memberId, label: name })) ?? [];
+  const defaultLabel = options.find((option) => option.id === defaultComputer)?.label;
+  const perThreadOptions = [
+    { id: "", label: defaultLabel ? "Default · " + defaultLabel : "Choose a destination" },
+    ...options,
+  ];
   const [acknowledged, setAcknowledged] = useState(false);
   const [current, setCurrent] = useState<PersonalMoveCommand>();
   const active = useRef<AbortController | undefined>(undefined);
@@ -90,9 +97,12 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
   const confirm: PersonalMoveCommand[] = [];
   let moved = 0;
   let pending = false;
+  let missingDestination: string | undefined;
   for (const [threadId, result] of selected) {
+    const destination = destinations.get(threadId) ?? defaultComputer;
     if (unresolved(result)) pending = true;
     else if (result?.status === "complete") moved++;
+    else if (!options.some((option) => option.id === destination)) missingDestination ??= threadId;
     else if (result?.status === "preview" && result.destination === destination) {
       confirm.push({ kind: "confirm", threadId, destination, review: result.review });
     } else review.push({ kind: "preview", threadId, destination });
@@ -115,7 +125,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       if (result?.status === "available") {
         setComputers(result.computers);
         const first = result.computers[0];
-        if (first && !destination) setDestination(first.memberId);
+        if (first && !defaultComputer) setDefaultComputer(first.memberId);
         next.set(threadId, undefined);
       } else if (result?.status === "complete") {
         // An inspection can carry earlier conversation text. Keep only the receipt.
@@ -157,8 +167,12 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
 
   function toggle(threadId: string) {
     const next = new Map(selected);
-    if (next.has(threadId)) next.delete(threadId);
-    else {
+    if (next.has(threadId)) {
+      next.delete(threadId);
+      const remaining = new Map(destinations);
+      remaining.delete(threadId);
+      setDestinations(remaining);
+    } else {
       next.set(threadId, undefined);
       if (!computers?.length) void run([{ kind: "inspect", threadId }], next);
     }
@@ -190,21 +204,23 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       </p>
       {computers?.length ? (
         <>
-          <span className="project-dialog__field-label">Move to</span>
+          <span className="project-dialog__field-label">Default destination</span>
           <OctantSelectField
             aria-label="Destination computer"
-            value={destination}
+            value={defaultComputer}
+            placeholder="Choose a destination"
             disabled={busy}
-            options={computers.map(({ memberId, name }) => ({ id: memberId, label: name }))}
+            options={options}
             onValueChange={(value) => {
-              setDestination(value);
+              setDefaultComputer(value);
               const next = new Map(selected);
-              for (const [id, result] of next) if (editable(result)) next.set(id, undefined);
+              for (const [id, result] of next)
+                if (editable(result) && !destinations.has(id)) next.set(id, undefined);
               setSelected(next);
             }}
           />
         </>
-      ) : selected.size && !busy && review.length ? (
+      ) : selected.size && !busy && missingDestination ? (
         <p>
           {computers
             ? "Allow moves on a linked computer, then check again."
@@ -213,8 +229,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
             variant="outline"
             size="sm"
             onClick={() => {
-              const first = review[0];
-              if (first) void run([{ kind: "inspect", threadId: first.threadId }]);
+              if (missingDestination) void run([{ kind: "inspect", threadId: missingDestination }]);
             }}
           >
             Check computers
@@ -237,6 +252,25 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                   {mode} · {title}
                 </span>
               </label>
+              {selected.has(threadId) &&
+              editable(result) &&
+              options.length > 0 &&
+              (options.length > 1 || destinations.has(threadId)) ? (
+                <OctantSelectField
+                  aria-label={"Destination for " + title}
+                  value={destinations.get(threadId) ?? ""}
+                  disabled={busy}
+                  placeholder="Choose a destination"
+                  options={perThreadOptions}
+                  onValueChange={(value) => {
+                    const next = new Map(destinations);
+                    if (value) next.set(threadId, value);
+                    else next.delete(threadId);
+                    setDestinations(next);
+                    setSelected(new Map(selected).set(threadId, undefined));
+                  }}
+                />
+              ) : null}
               {current?.threadId === threadId ? (
                 <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
               ) : result?.status === "preview" ? (
@@ -339,11 +373,11 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         >
           Close
         </OctantButton>
-        {review.length && computers?.length ? (
+        {(review.length || missingDestination) && computers?.length ? (
           <OctantButton
             size="sm"
             variant="outline"
-            disabled={busy || !destination}
+            disabled={busy || missingDestination !== undefined}
             onClick={() => void run(review)}
           >
             Review moves
