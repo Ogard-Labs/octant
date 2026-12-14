@@ -4,6 +4,7 @@ import {
   MAX_SIBLING_THREAD_LIST_ROWS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
   MAX_SIBLING_THREAD_WAIT_MS,
   decodeProjectId,
   decodeSiblingThreadId,
@@ -286,8 +287,12 @@ describe("sibling thread policy", () => {
     expect(siblingThreadWaitMs(undefined)).toBe(DEFAULT_SIBLING_THREAD_WAIT_MS);
     expect(siblingThreadWaitMs(5_000)).toBe(5_000);
     expect(siblingThreadWaitMs(-1)).toBe(0);
-    expect(siblingThreadWaitMs(MAX_SIBLING_THREAD_WAIT_MS * 10)).toBe(MAX_SIBLING_THREAD_WAIT_MS);
-    expect(MAX_SIBLING_THREAD_WAIT_MS).toBe(120_000);
+    expect(siblingThreadWaitMs(MAX_SIBLING_THREAD_WAIT_MS * 10)).toBe(
+      DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+    );
+    expect(DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS).toBe(120_000);
+    expect(siblingThreadWaitMs(600_000, 900_000)).toBe(600_000);
+    expect(siblingThreadWaitMs(1_000_000, 900_000)).toBe(900_000);
   });
 
   it("marks the caller as having read outside content on list and read, but not on wait", () => {

@@ -3449,6 +3449,9 @@ export function wireWork(deps: WorkDependencies) {
         waitsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitsPerTurn,
+        waitLimitMs: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitLimitSeconds * 1_000,
       });
     };
     if (deps.workThreadActionsSlot !== undefined)
