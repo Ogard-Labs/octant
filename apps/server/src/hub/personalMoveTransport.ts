@@ -46,7 +46,12 @@ export function personalMoveTransport(options: {
       try {
         const sent = await sendHubLinkRequest({
           transport: options.transport,
-          target: { origin, pin: listenerPinFromDigest(resolved.member.listenerPin) },
+          target: {
+            origin,
+            pin: listenerPinFromDigest(resolved.member.listenerPin),
+            ...(resolved.routes ? { routes: resolved.routes } : {}),
+            current: () => resolved.current?.() !== false && permitted(memberId, "send"),
+          },
           signHostPayload: signing.signHostPayload,
           senderMemberId: self(),
           recipientMemberId: memberId,
