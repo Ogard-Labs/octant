@@ -6,7 +6,8 @@ import {
   type NativeWindowStateFilePort,
 } from "./nativeWindowState";
 
-const displays = [{ x: 0, y: 0, width: 1440, height: 900 }];
+const primaryWorkArea = { x: 0, y: 0, width: 1440, height: 900 };
+const displays = [primaryWorkArea];
 const uuid = "00000000-0000-4000-8000-000000000801";
 
 function memoryFiles(initial?: string): {
@@ -47,12 +48,13 @@ function persisted(overrides: Record<string, unknown> = {}): string {
 
 describe("native window state", () => {
   it.each([undefined, "not json", JSON.stringify({ schemaVersion: 1 })])(
-    "centers safe defaults for missing or corrupt state",
+    "fills the work area when there is no usable window state",
     async (initial) => {
       const { files } = memoryFiles(initial);
       const store = createNativeWindowStateStore({
         directory: "/data",
         displays,
+        primaryWorkArea,
         files,
         uuid: () => uuid,
       });
@@ -66,42 +68,30 @@ describe("native window state", () => {
     },
   );
 
-  it("fits fresh windows to smaller work areas while retaining saved custom bounds", async () => {
-    const fresh = createNativeWindowStateStore({
-      directory: "/data",
-      displays: [{ x: 20, y: 30, width: 1280, height: 760 }],
-      files: memoryFiles().files,
-      uuid: () => uuid,
-    });
-    expect((await fresh.load()).bounds).toEqual({ x: 20, y: 30, width: 1280, height: 760 });
-    const restored = createNativeWindowStateStore({
-      directory: "/data",
-      displays,
-      files: memoryFiles(persisted()).files,
-      uuid: () => uuid,
-    });
-    expect((await restored.load()).bounds).toEqual({ x: 100, y: 80, width: 1100, height: 720 });
-  });
+  it.each([
+    { x: 20, y: 30, width: 1280, height: 760 },
+    { x: 0, y: 25, width: 1512, height: 944 },
+    { x: 60, y: 25, width: 3780, height: 2135 },
+  ])(
+    "fills the primary work area on first launch at $width × $height and remembers a resize",
+    async (workArea) => {
+      const secondary = { x: -1920, y: 0, width: 1920, height: 1080 };
+      const store = createNativeWindowStateStore({
+        directory: "/data",
+        displays: [secondary, workArea],
+        primaryWorkArea: workArea,
+        files: memoryFiles().files,
+        uuid: () => uuid,
+      });
+      const first = await store.load();
+      expect(first.bounds).toEqual(workArea);
+      expect(first.maximized).toBe(false);
 
-  it("opens a first window over most of a large display, centred, and never under its default size", async () => {
-    // On a 3840 by 2160 display at 1x the default 1440 by 900 covered a sixth
-    // of the screen, and the first thing a person did was drag it larger.
-    const large = createNativeWindowStateStore({
-      directory: "/data",
-      displays: [{ x: 0, y: 25, width: 3840, height: 2135 }],
-      files: memoryFiles().files,
-      uuid: () => uuid,
-    });
-    expect((await large.load()).bounds).toEqual({ x: 384, y: 185, width: 3072, height: 1815 });
-    // A laptop's display is already filled by the default, which stays the floor.
-    const laptop = createNativeWindowStateStore({
-      directory: "/data",
-      displays: [{ x: 0, y: 25, width: 1512, height: 944 }],
-      files: memoryFiles().files,
-      uuid: () => uuid,
-    });
-    expect((await laptop.load()).bounds).toEqual({ x: 36, y: 47, width: 1440, height: 900 });
-  });
+      const resized = { ...first, bounds: { x: -1700, y: 80, width: 1100, height: 720 } };
+      await store.save(resized);
+      await expect(store.load()).resolves.toEqual(resized);
+    },
+  );
 
   it("keeps the stable window id while clamping minimum size into the intersecting display", async () => {
     const { files } = memoryFiles(
@@ -110,6 +100,7 @@ describe("native window state", () => {
     const store = createNativeWindowStateStore({
       directory: "/data",
       displays,
+      primaryWorkArea,
       files,
       uuid: () => "new-id",
     });
@@ -126,9 +117,11 @@ describe("native window state", () => {
     const { files } = memoryFiles(
       persisted({ bounds: { x: 5000, y: 5000, width: 1000, height: 700 }, maximized: true }),
     );
+    const workArea = { x: 0, y: 25, width: 3840, height: 2135 };
     const store = createNativeWindowStateStore({
       directory: "/data",
-      displays,
+      displays: [workArea],
+      primaryWorkArea: workArea,
       files,
       uuid: () => "new-id",
     });
@@ -136,7 +129,7 @@ describe("native window state", () => {
     const state = await store.load();
 
     expect(state.windowId).toBe(uuid);
-    expect(state.bounds).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+    expect(state.bounds).toEqual({ x: 384, y: 185, width: 3072, height: 1815 });
     expect(state.maximized).toBe(false);
   });
 
@@ -145,6 +138,7 @@ describe("native window state", () => {
     const store = createNativeWindowStateStore({
       directory: "/data",
       displays,
+      primaryWorkArea,
       files,
       uuid: () => uuid,
     });
@@ -166,6 +160,7 @@ describe("native window state", () => {
     const first = createNativeWindowStateStore({
       directory: "/data",
       displays,
+      primaryWorkArea,
       files: memory.files,
       uuid: () => uuid,
     });
@@ -174,6 +169,7 @@ describe("native window state", () => {
     const afterCrash = createNativeWindowStateStore({
       directory: "/data",
       displays,
+      primaryWorkArea,
       files: memory.files,
       uuid: () => "00000000-0000-4000-8000-000000000899",
     });
@@ -191,6 +187,7 @@ describe("native window state", () => {
     const store = createNativeWindowStateStore({
       directory: "/data",
       displays,
+      primaryWorkArea,
       uuid: () => uuid,
       files: {
         mkdir: async () => undefined,
