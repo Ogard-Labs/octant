@@ -377,6 +377,12 @@ export const PersonalMoveResult = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    researchReview: Schema.optional(
+      Schema.Struct({
+        citations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        notes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      }),
+    ),
     scratchDocuments: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -481,6 +487,14 @@ const movedCommit = Schema.Struct({
   files: Schema.Array(movedFile),
 });
 export type MovedCommit = typeof movedCommit.Type;
+const movedCitation = Schema.Struct({
+  sourceTitle: bounded(1_000_000),
+  sourceUrl: bounded(1_000_000),
+  backend: Schema.Literals(["searxng", "provider-native"]),
+  snippet: Schema.optional(messageText),
+  retrievedAt: UtcTimestamp,
+});
+export type MovedCitation = typeof movedCitation.Type;
 export const MovedConversation = Schema.Struct({
   attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
   commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),
@@ -499,6 +513,8 @@ export const MovedConversation = Schema.Struct({
         Schema.Struct({
           modelId: bounded(256),
           responses: Schema.Array(messageText),
+          research: Schema.optional(messageText),
+          citations: Schema.optional(Schema.Array(movedCitation).check(Schema.isMinLength(1))),
           createdAt: UtcTimestamp,
           updatedAt: UtcTimestamp,
         }),
@@ -588,6 +604,7 @@ export const PersonalMoveRequest = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withResearch: Schema.optional(Schema.Literal(true)),
     withAttachments: Schema.optional(Schema.Literal(true)),
     withImages: Schema.optional(Schema.Literal(true)),
     withFiles: Schema.optional(Schema.Literal(true)),
@@ -672,6 +689,7 @@ export const PersonalMoveReply = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     canReceiveDocuments: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
+    canReceiveResearch: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canReceiveImages: Schema.optional(Schema.Literal(true)),
     canContinueCode: Schema.optional(Schema.Literal(true)),

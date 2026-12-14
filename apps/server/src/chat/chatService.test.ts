@@ -13068,7 +13068,7 @@ describe("completing and snoozing a Chat thread", () => {
  * event per further delta — the shape a long streamed reply leaves for a
  * subscriber that replays it.
  */
-function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
+function streamedReplyDriver(deltas: ReadonlyArray<string>, citationUrl?: string): ProviderDriver {
   return {
     acquire: () =>
       Effect.sync(() => {
@@ -13085,6 +13085,14 @@ function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
             }),
           send: () =>
             Effect.gen(function* () {
+              if (citationUrl)
+                yield* emit({
+                  kind: "citation",
+                  citationId: "ref-1",
+                  sourceTitle: "Reference",
+                  sourceUrl: citationUrl,
+                  snippet: "Quoted evidence.",
+                });
               for (const text of deltas) {
                 yield* emit({ kind: "text-delta", text });
               }
@@ -17156,8 +17164,11 @@ it("refuses Chat retry and resume while the host is draining before an update, i
 });
 
 describe("moving a personal conversation", () => {
-  async function pair(probe = probeFixture()) {
-    const laptop = openFixture({ probe });
+  async function pair(probe = probeFixture(), citationUrl?: string) {
+    const laptop = openFixture({
+      probe,
+      ...(citationUrl ? { driver: streamedReplyDriver(["Checked."], citationUrl) } : {}),
+    });
     const box = openFixture();
     const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const source = "88000000-0000-4000-8000-000000000001";
@@ -17228,6 +17239,14 @@ describe("moving a personal conversation", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
     const threadId = created.thread.id;
+    if (citationUrl)
+      await laptop.service.execute({
+        kind: "change-chat-research",
+        threadId,
+        expectedVersion: created.thread.version,
+        researchEnabled: true,
+        researchRouting: "provider-native",
+      });
     const send = (attachmentId?: ReturnType<typeof decodeChatAttachmentId>) =>
       laptop.service.execute(
         {
@@ -17295,6 +17314,98 @@ describe("moving a personal conversation", () => {
       received,
     };
   }
+
+  it("keeps the citation, snippet and original attempt together on a round trip without a fresh search", async () => {
+    const url = "https://octant.example/reference";
+    const { laptop, box, threadId, access, command, confirm, preview, source, returning } =
+      await pair(probeFixture(), url);
+    const original = laptop.service.read(threadId).citations[0];
+    if (!original) throw Error("Missing source citation.");
+    access.textFilesOnly = true;
+    expect(await preview()).toMatchObject({ status: "refused" });
+    access.textFilesOnly = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      researchReview: { citations: 1, notes: 0 },
+    });
+    expect(JSON.stringify(reviewed)).not.toContain("Quoted evidence.");
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const copy = box.service.read(id);
+    const citation = copy.citations[0];
+    if (!citation?.snippetRef) throw Error("Missing copied snippet.");
+    expect(citation.citationId).not.toBe(original.citationId);
+    expect(citation).toMatchObject({
+      sourceUrl: url,
+      sourceTitle: "Reference",
+      backend: original.backend,
+      retrievedAt: original.retrievedAt,
+      threadId: id,
+      turnId: copy.turns[0]?.id,
+      attemptId: copy.turns[0]?.attempts[0]?.id,
+    });
+    expect(copy.turns[0]?.attempts[0]?.citationIds).toEqual([citation.citationId]);
+    expect(box.persistence.readChatContent(citation.snippetRef.contentId)?.body).toBe(
+      "Quoted evidence.",
+    );
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    const back = returning(true);
+    const review = await back({ kind: "preview", threadId: id, destination: source });
+    if (review.status !== "preview") throw Error(JSON.stringify(review));
+    const returned = await back({
+      kind: "confirm",
+      threadId: id,
+      destination: source,
+      review: review.review,
+    });
+    if (returned.status !== "complete") throw Error(JSON.stringify(returned));
+    expect(
+      laptop.service.read(decodeChatThreadId(returned.destinationThreadId)).citations,
+    ).toMatchObject([{ sourceUrl: url }]);
+  });
+
+  it("recreates stored research text as research rather than a second answer", async () => {
+    const { box, laptop, source, threadId, returning } = await pair();
+    const turn = laptop.service.read(threadId).turns[0];
+    const attempt = turn?.attempts[0];
+    if (!attempt) throw Error("Missing test attempt");
+    const imported = await box.service.importMovedThread({
+      moveId: "91110000-0000-4000-8000-000000000001",
+      threadId: decodeChatThreadId("92220000-0000-4000-8000-000000000001"),
+      title: "Notes",
+      externalContentIngested: true,
+      turns: [
+        {
+          createdAt: attempt.createdAt,
+          userText: "Check the report",
+          attempts: [{ ...attempt, responses: ["Checked"], research: "Saved findings" }],
+        },
+      ],
+    });
+    const back = returning(true);
+    const target = { threadId: imported.id, destination: source };
+    const review = await back({ kind: "preview", ...target });
+    expect(review).toMatchObject({ status: "preview", researchReview: { citations: 0, notes: 1 } });
+    if (review.status !== "preview") throw Error("Missing research preview");
+    const moved = await back({ kind: "confirm", ...target, review: review.review });
+    if (moved.status !== "complete") throw Error(JSON.stringify(moved));
+    const arrived = laptop.service.read(decodeChatThreadId(moved.destinationThreadId)).turns[0]
+      ?.attempts[0];
+    expect(arrived?.responseRefs).toHaveLength(1);
+    if (!arrived?.researchRef) throw Error("Missing research");
+    expect(laptop.persistence.readChatContent(arrived.researchRef.contentId)).toMatchObject({
+      role: "research",
+      body: "Saved findings",
+    });
+  });
+
+  it("keeps a private citation on the source computer", async () => {
+    const { box, preview } = await pair(probeFixture(), "file:///home/person/private.md");
+    expect(await preview()).toMatchObject({ status: "refused" });
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+  });
 
   it("reviews sent text attachments locally and keeps them on the right Chat turn through concurrent activation and a move back", async () => {
     const { laptop, box, access, threadId, send, preview, confirm, command, source, returning } =

@@ -60,6 +60,7 @@ import {
   decodeChatAttempt,
   decodeChatAttemptResponseAppended,
   decodeChatAttemptUpdated,
+  decodeChatAttemptId,
   decodeChatCitation,
   decodeChatCitationId,
   decodeChatCommand,
@@ -91,6 +92,7 @@ import {
   type ChatAttachment,
   type ChatAttachmentMediaType,
   type ChatAttempt,
+  type ChatCitation,
   type AccountMoveSessionHandoff,
   type AccountMoveTextHandoffCause,
   type ChatAttemptHandoff,
@@ -1224,6 +1226,10 @@ export interface MovedChatThreadImport {
       readonly modelId: ChatAttempt["modelId"];
       readonly contextManifestId: ChatAttempt["contextManifestId"];
       readonly responses: ReadonlyArray<string>;
+      readonly research?: string | undefined;
+      readonly citations?:
+        | ReadonlyArray<import("@octant/contracts/thread-move-requests").MovedCitation>
+        | undefined;
       readonly createdAt: ChatAttempt["createdAt"];
       readonly updatedAt: ChatAttempt["updatedAt"];
     }>;
@@ -4783,6 +4789,7 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     const copiedContent: PreparedChatContent[] = [];
     const turns: ChatTurn[] = [];
+    const citations: ChatCitation[] = [];
     const carried = new Map<MovedChatAttachment, ChatTurn["id"] | undefined>();
     for (const file of input.unsentAttachments ?? []) carried.set(file, undefined);
     for (const moved of input.turns) {
@@ -4798,8 +4805,31 @@ export class ChatService {
           this.#prepareContent(threadId, "assistant", text),
         );
         copiedContent.push(...responses);
+        const id = decodeChatAttemptId(this.#uuid());
+        const research =
+          attempt.research === undefined
+            ? undefined
+            : this.#prepareContent(threadId, "research", attempt.research);
+        if (research) copiedContent.push(research);
+        const citationIds = (attempt.citations ?? []).map(({ snippet, ...source }) => {
+          const citationId = decodeChatCitationId(this.#uuid());
+          const content =
+            snippet === undefined ? undefined : this.#prepareContent(threadId, "snippet", snippet);
+          if (content) copiedContent.push(content);
+          citations.push(
+            decodeChatCitation({
+              ...source,
+              citationId,
+              threadId,
+              turnId,
+              attemptId: id,
+              ...(content ? { snippetRef: content.reference } : {}),
+            }),
+          );
+          return citationId;
+        });
         return decodeChatAttempt({
-          id: this.#uuid(),
+          id,
           turnId,
           threadId,
           providerInstanceId: attempt.providerInstanceId,
@@ -4808,7 +4838,8 @@ export class ChatService {
           contextManifestId: attempt.contextManifestId,
           outcome: "completed",
           responseRefs: responses.map((content) => content.reference),
-          citationIds: [],
+          citationIds,
+          ...(research ? { researchRef: research.reference } : {}),
           createdAt: attempt.createdAt,
           updatedAt: attempt.updatedAt,
         });
@@ -4869,7 +4900,7 @@ export class ChatService {
     });
     const settled = decodeChatThread({
       ...created,
-      version: (turns.length + attachments.length + 2) as AggregateVersion,
+      version: (turns.length + attachments.length + citations.length + 2) as AggregateVersion,
       updatedAt: timestamp,
     });
     // What the thread read on its source is in its context from the first
@@ -4889,6 +4920,12 @@ export class ChatService {
                 this.#pending("chat.thread-created@1", { kind: "thread-created", thread: created }),
                 ...turns.map((turn) =>
                   this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                ),
+                ...citations.map((citation) =>
+                  this.#pending("chat.citation-recorded@1", {
+                    kind: "citation-recorded",
+                    citation,
+                  }),
                 ),
                 ...attachments.map((attachment) =>
                   this.#pending("chat.attachment-updated@1", {

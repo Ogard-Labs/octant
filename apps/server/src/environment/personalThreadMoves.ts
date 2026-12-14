@@ -18,6 +18,7 @@ import {
   PERSONAL_MOVE_INLINE_BYTES,
   type MovedThreadReference,
   type MoveSuggestion,
+  type MovedCitation,
   type MovedConversation,
   type MoveCheckout,
   type MoveWorkSource,
@@ -145,6 +146,37 @@ const reviewOf = ({
     ]),
   );
 
+function researchSummary(value: MovedConversation) {
+  let citations = 0,
+    notes = 0;
+  for (const turn of value.turns)
+    for (const attempt of turn.attempts) {
+      citations += attempt.citations?.length ?? 0;
+      if (attempt.research !== undefined) notes++;
+    }
+  return citations || notes ? { citations, notes } : undefined;
+}
+
+function portableCitation(source: MovedCitation) {
+  try {
+    const url = new URL(source.sourceUrl);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password &&
+      !Array.from(url.searchParams.keys()).some((name) =>
+        /^(?:access[_-]?token|token|api[_-]?key|signature|sig|auth|key|x-amz-.+)$/i.test(name),
+      ) &&
+      portableText(source.sourceTitle) &&
+      portableText(source.sourceUrl) &&
+      portableText(decodeURIComponent(source.sourceUrl)) &&
+      portableText(source.snippet ?? "")
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Check each text independently. JSON escaping must not hide a key or local path.
 function portable(value: MovedConversation) {
   const safe = portableText;
@@ -175,7 +207,14 @@ function portable(value: MovedConversation) {
       )) &&
     value.turns.every(
       (t) =>
-        safe(t.userText) && t.attempts.every((a) => safe(a.modelId) && a.responses.every(safe)),
+        safe(t.userText) &&
+        t.attempts.every(
+          (a) =>
+            safe(a.modelId) &&
+            a.responses.every(safe) &&
+            safe(a.research ?? "") &&
+            (!a.citations || a.citations.every(portableCitation)),
+        ),
     )
   );
 }
@@ -369,13 +408,12 @@ export class PersonalThreadMoves {
       } as const;
     if (
       thread.projectId ||
-      view.citations.length ||
       view.workItems.length ||
       view.followUp ||
-      turns.some((t) => t.originalInputs?.length || t.attempts.some((a) => a.researchRef))
+      turns.some((t) => t.originalInputs?.length)
     )
       return {
-        error: "Move a Chat without a Project, linked inputs, research, citations or to-dos.",
+        error: "Move a Chat without a Project, linked inputs or to-dos.",
       } as const;
     const referenced = new Set(view.turns.flatMap((turn) => turn.attachmentIds));
     if (view.attachments.some((file) => file.status !== "purged" && !referenced.has(file.id)))
@@ -402,6 +440,14 @@ export class PersonalThreadMoves {
     );
     if (files.error !== undefined) return { error: files.error } as const;
     const text = new Map(view.contents.map((c) => [c.contentId, c.body]));
+    const citations = new Map(view.citations.map((c) => [c.citationId, c]));
+    const requiredText = (ref: {
+      readonly contentId: (typeof view.contents)[number]["contentId"];
+    }) => {
+      const body = text.get(ref.contentId);
+      if (body === undefined) throw Error("Missing research content.");
+      return body;
+    };
     const conversation = decodeMovedConversation({
       title: thread.title,
       ...files.content,
@@ -414,6 +460,29 @@ export class PersonalThreadMoves {
           createdAt: a.createdAt,
           updatedAt: a.updatedAt,
           responses: a.responseRefs.map((r) => text.get(r.contentId)),
+          ...(a.researchRef ? { research: requiredText(a.researchRef) } : {}),
+          ...(a.citationIds.length
+            ? {
+                citations: a.citationIds.map((id) => {
+                  const entry = citations.get(id);
+                  if (
+                    !entry ||
+                    entry.threadId !== thread.id ||
+                    entry.turnId !== t.id ||
+                    entry.attemptId !== a.id
+                  )
+                    throw Error("Missing citation.");
+                  const { sourceTitle, sourceUrl, backend, retrievedAt, snippetRef } = entry;
+                  return {
+                    sourceTitle,
+                    sourceUrl,
+                    backend,
+                    retrievedAt,
+                    ...(snippetRef ? { snippet: requiredText(snippetRef) } : {}),
+                  };
+                }),
+              }
+            : {}),
         })),
       })),
     });
@@ -666,10 +735,12 @@ export class PersonalThreadMoves {
               };
             }) ?? [],
         );
+        const researchReview = researchSummary(initial.conversation);
         const withImages = attachmentReview.some((file) => "image" in file);
         const check = (findBase = false) =>
           send(destination, {
             kind: "check",
+            ...(researchReview ? { withResearch: true as const } : {}),
             ...(attachmentReview.length ? { withAttachments: true as const } : {}),
             ...(withImages ? { withImages: true as const } : {}),
             ...chosen,
@@ -761,6 +832,10 @@ export class PersonalThreadMoves {
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (researchReview && (peer?.status !== "ready" || !peer.canReceiveResearch))
+          return refuse(
+            "The destination couldn’t confirm support for research history. This thread stays here.",
+          );
         if (withImages && (peer?.status !== "ready" || !peer.canReceiveImages))
           return refuse(
             "The destination couldn’t confirm support for images. Check its connection and version. This thread stays here.",
@@ -878,6 +953,7 @@ export class PersonalThreadMoves {
             ...(peer.phoneRequired ? { phoneRequired: true as const } : {}),
             ...(phoneRequestId ? { phoneRequestId } : {}),
             status: "preview",
+            ...(researchReview ? { researchReview } : {}),
             ...(snapshot.work?.scratch && conversation.files
               ? {
                   scratchDocuments: conversation.files.map((file) => ({
@@ -1123,6 +1199,7 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.withResearch && (request.work || request.checkout)) return denied;
         if (request.withImages && !request.withAttachments) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
@@ -1151,6 +1228,7 @@ export class PersonalThreadMoves {
             ...(phoneRequired ? { phoneRequired: true as const } : {}),
             receiveVersion,
             ...chat.providerForMove(),
+            ...(request.withResearch ? { canReceiveResearch: true as const } : {}),
             ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
             ...(request.withImages ? { canReceiveImages: true as const } : {}),
           };
@@ -1327,6 +1405,7 @@ export class PersonalThreadMoves {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
         if (move.continueCode && request.conversation.attachments) return denied;
+        if ((move.work || move.code) && researchSummary(request.conversation)) return denied;
         if (
           (request.conversation.files ||
             request.conversation.commits ||

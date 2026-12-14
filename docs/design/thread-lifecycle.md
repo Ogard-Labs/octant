@@ -170,8 +170,8 @@ An active, idle Chat without a Project may move to another approved computer.
 A hidden thread, outstanding child, queued message, unfinished attempt,
 completion, snooze or usage recovery blocks the move to prevent competing
 writers or an unintended restart. The transfer carries the title and
-active user and assistant text and eligible sent files. A Project, research reference,
-citation, to-do or saved thread follow-up blocks the move to prevent losing
+active user and assistant text, research notes, cited sources and eligible
+sent files. A Project, to-do or saved thread follow-up blocks the move to prevent losing
 required context. Separately scheduled automations, including scheduled
 follow-ups, stay on the source and appear in the
 [move review](hub-and-spokes.md#moving-a-personal-conversation).
@@ -179,6 +179,14 @@ Material exceeding the
 [signed transfer limit](hub-and-spokes.md#moving-a-personal-conversation), known secrets,
 key-shaped text and detected private paths stay here to prevent incomplete
 delivery or disclosure. These checks apply regardless of Strict.
+
+Review the number of citations and research notes. Require destination
+support before sending either. Preserve each active attempt’s notes and
+citations in order, including the original title, web URL, backend,
+retrieval time and any snippet. Use fresh local content references and
+citation IDs bound to the new attempt. Never fetch a URL, run a new search
+or copy credentials. Refuse a missing reference, non-web URL or sensitive
+source even with Strict off to prevent loss or disclosure of private data.
 
 Review the name, byte count and turn of each sent attachment. Copy
 ordinary UTF-8 text, JSON, XML and YAML within Chat and signed transfer

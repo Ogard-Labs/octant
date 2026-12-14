@@ -52,6 +52,15 @@ export function MoveContentReview({
           {work?.source.scratch ? "Folder" : "Project"} ID · {projectChoice.projectId.slice(0, 8)}
         </span>
       ) : null}
+      {result.researchReview && (
+        <span>
+          Research history · {result.researchReview.citations}{" "}
+          {result.researchReview.citations === 1 ? "citation" : "citations"} ·{" "}
+          {result.researchReview.notes}{" "}
+          {result.researchReview.notes === 1 ? "research note" : "research notes"}. No new search
+          runs.
+        </span>
+      )}
       {attachments?.length ? (
         <>
           <span>

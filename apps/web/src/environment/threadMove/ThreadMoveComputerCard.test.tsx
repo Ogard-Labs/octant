@@ -398,6 +398,7 @@ it.each(["chat", "code", "work"] as const)(
                   { turn: 2, name: "photo.png", bytes: 68, image: true },
                   { turn: 3, name: "draft.txt", bytes: 380 },
                 ],
+                researchReview: { citations: 2, notes: 1 },
               }
             : {}),
           ...(mode === "work"
@@ -475,6 +476,7 @@ it.each(["chat", "code", "work"] as const)(
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
       if (mode === "chat") {
         expect(screen.getByText(/copies.*attachments.*Devbox.*originals stay here/i)).toBeVisible();
+        expect(screen.getByText(/2 citations.*1 research note/)).toBeVisible();
         const attachments = screen.getByRole("list", { name: "Attachments to copy" });
         expect(attachments).toHaveTextContent("Turn 1 · draft.txt · 140 B");
         expect(attachments).toHaveTextContent(/Turn 2 · photo.png · 68 B.*metadata/i);
