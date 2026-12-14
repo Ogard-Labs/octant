@@ -1136,7 +1136,8 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
         })),
       }),
     );
-    return { client: { list, importSessions }, list, importSessions };
+    const bindProject = vi.fn<FirstRunSessionImportClient["bindProject"]>(async () => true);
+    return { client: { list, importSessions, bindProject }, list, importSessions, bindProject };
   }
 
   it("imports nothing when first run finishes without ticking a session", async () => {
@@ -1280,6 +1281,49 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       { projectIds: [codeProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
       expect.anything(),
     );
+  });
+
+  it("brings a Project just added in first run into this window before listing its sessions", async () => {
+    const user = userEvent.setup();
+    const addedId = decodeProjectId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    const added = { ...codeProject, id: addedId, name: "billing" };
+    // Like the host: a window lists only the Projects it has bound.
+    const bound = new Set<string>();
+    const bindProject = vi.fn<FirstRunSessionImportClient["bindProject"]>(async (projectId) => {
+      bound.add(String(projectId));
+      return true;
+    });
+    const list = vi.fn<FirstRunSessionImportClient["list"]>(async (request) => ({
+      ...listed,
+      projects: request.projectIds
+        .filter((projectId) => bound.has(String(projectId)))
+        .map((projectId) => ({ projectId, sessions: listed.projects[0]?.sessions ?? [] })),
+    }));
+    const client = { ...fakeClient().client, list, bindProject };
+    const view = mount({ ...readyHandoff(), sessionImport: client });
+    // The folder chosen through Project create arrives while first run waits.
+    view.rerender({ projects: [codeProject, added] });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeVisible();
+    expect(bindProject).toHaveBeenCalledWith(addedId, "billing");
+    expect(list).toHaveBeenCalledWith({ projectIds: [addedId], withinDays: 30 }, expect.anything());
+    expect(screen.queryByRole("group", { name: "Projects to look in" })).toBeNull();
+  });
+
+  it("says so and lists nothing when the window cannot take the Project", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({
+      ...readyHandoff(),
+      sessionImport: { ...client, bindProject: vi.fn(async () => false) },
+    });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+
+    expect(await screen.findByText(/Could not open octant in this window/)).toBeVisible();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("offers no step when the host gave this window no way to import", async () => {

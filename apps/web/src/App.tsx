@@ -5367,6 +5367,14 @@ function LaunchedShell(
         : createFirstRunSessionImportClient({
             serverUrl: props.launch.serverUrl,
             windowCapability: props.projectWindowCapability,
+            // The window switch is the authority transition: the host admits
+            // only the Projects this window binds. It opens the Project's
+            // overview behind first run, never a draft, and first run stays up
+            // because it follows the host's onboarding answer, not the layout.
+            // Read through the ref: the controller's functions change every
+            // render, and a new client would list the sessions again each time.
+            bindProject: (projectId, name) =>
+              shellControllerRef.current.openProject(projectId, "code", name),
           }),
     [firstRunHostStrict, props.launch.serverUrl, props.projectWindowCapability],
   );

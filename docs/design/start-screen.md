@@ -66,19 +66,27 @@ click (continuing existing sessions is already built per provider; bringing them
 The readiness view, **Your first thread**, may carry one more optional step,
 **Bring in past sessions (optional)**, above **Memory and optional
 capabilities**. It is collapsed, adds no counted setup step and no readiness
-requirement, and appears only in a local window outside Strict when an active
-Code Project exists. It brings in the sessions Claude Code, Codex, OpenCode and
-Pi (with Oh My Pi) already hold for those Projects as Octant threads. Importing
+requirement, and appears only in a local window outside Strict when the first
+thread is a Code thread with a chosen Project. It brings in the sessions Claude
+Code, Codex, OpenCode and Pi (with Oh My Pi) already hold for that Project as
+Octant threads. Importing
 from another agent app is not offered (maintainer decision, 2026-12-13). An ACP
 agent's sessions are not scanned here; they stay available through **Import
 all** on a thread.
 
-- **Scope.** Opening it reads nothing until then. The person scopes the listing
-  by range (last 7, 30 or 90 days, or all time; 30 days at first), by Project
-  and by provider account (each control shows when there is more than one to
-  choose). Changing the scope lists again.
-- **Selection.** The host lists the matching sessions per Project with title,
-  provider account, last activity and branch. Nothing is ticked at first. Each
+- **Scope.** Opening it reads nothing until then. It lists the Project chosen
+  for the first thread, and choosing another Project in first run starts the
+  step afresh for that one. The person scopes the listing by range (last 7, 30
+  or 90 days, or all time; 30 days at first) and by provider account (shown
+  when there is more than one to choose). Changing the scope lists again.
+- **Binding.** The host lists and imports only for Projects the window binds,
+  and a Project added during first run is bound to none yet. So before its
+  first listing the step switches the window to that Project with the same
+  shell Project switch **Start a thread** makes: the window opens the
+  Project's overview behind first run, opens no draft, and first run stays up.
+  If the switch does not land, the step says so and lists nothing.
+- **Selection.** The host lists the matching sessions with title,
+  provider account, last activity and branch. Nothing is ticked at first. The
   Project has **Select all** and **Select none**, the count of selected
   sessions updates as the person ticks, and **Import N sessions** brings in
   exactly those. A listing is capped at 200 sessions per Project and says when

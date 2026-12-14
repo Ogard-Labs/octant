@@ -107,7 +107,8 @@ export interface FirstRunOnboardingProps {
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /**
    * Optional, local window only, and absent under Strict: lists and imports
-   * the provider sessions the Projects already have. Absent hides the step.
+   * the provider sessions the chosen Code Project already has. Absent hides
+   * the step.
    */
   readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
@@ -185,9 +186,6 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     if (added !== undefined) setChosenProjectId(added.id);
   }
 
-  const sessionImportProjects = props.projects.filter(
-    (project) => project.type === "code" && project.lifecycle === "active",
-  );
   const busy = controller.submitting !== undefined || resolving;
   const modeGroups = mode === "work" ? props.workModelGroups : props.codeModelGroups;
   const modeModel = mode === "work" ? props.workModel : props.codeModel;
@@ -473,14 +471,18 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           {handoffOpen ? (
             <FirstRunReadinessStep
               resumeComputerUse={props.capabilities?.computerUse?.setupPending === true}
-              {...(sessionImportProjects.length === 0 || props.sessionImport === undefined
+              {...(mode !== "code" ||
+              handoff.project === undefined ||
+              props.sessionImport === undefined
                 ? {}
                 : {
                     sessionImport: (
                       <FirstRunSessionImport
                         client={props.sessionImport}
+                        // Another Project is another listing, bound afresh.
+                        key={String(handoff.project.id)}
                         onBusyChange={setImportingProjects}
-                        projects={sessionImportProjects}
+                        project={handoff.project}
                       />
                     ),
                   })}

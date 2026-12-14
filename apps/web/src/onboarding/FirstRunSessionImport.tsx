@@ -17,13 +17,11 @@ import type { FirstRunHandoffProject } from "./firstRunHandoffModel";
 
 export interface FirstRunSessionImportProps {
   readonly client: FirstRunSessionImportClient;
-  /** The Code Projects first run can bring sessions into. */
-  readonly projects: ReadonlyArray<FirstRunHandoffProject>;
+  /** The Code Project chosen for the first thread: the one sessions come into. */
+  readonly project: FirstRunHandoffProject;
   /** Called while an import runs so the wizard can hold navigation. */
   readonly onBusyChange?: (busy: boolean) => void;
 }
-
-const MAX_LISTED_PROJECTS = 64;
 
 type Range = `${FirstRunSessionWindowDays}` | "all";
 const RANGE_LABEL: Readonly<Record<Range, string>> = {
@@ -71,15 +69,19 @@ function countLabel(count: number, noun: string): string {
 
 /**
  * An optional, collapsed step on the readiness view: bring in the provider
- * sessions Projects already have. The person scopes it (Projects, provider
+ * sessions the chosen Code Project already has. The person scopes it (provider
  * accounts, how far back), then ticks the sessions to bring in; nothing is
  * ticked at first and leaving it closed imports nothing.
+ *
+ * The host lists only Projects this window has bound, and a Project added in
+ * first run is bound to none yet: the step listed nothing for it. Opening the
+ * step therefore first brings the Project into this window through the shell's
+ * own Project switch, the same authority transition Start makes.
  */
 export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
-  const { client, onBusyChange } = props;
+  const { client, onBusyChange, project } = props;
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState<Range>("30");
-  const [skippedProjects, setSkippedProjects] = useState<ReadonlySet<string>>(() => new Set());
   const [skippedAccounts, setSkippedAccounts] = useState<ReadonlySet<string>>(() => new Set());
   const [accountsSeen, setAccountsSeen] = useState<ReadonlyArray<FirstRunSessionAccount>>([]);
   const [listing, setListing] = useState<Listing>({ status: "idle" });
@@ -90,28 +92,19 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;
 
-  const scopedProjectIds = props.projects
-    // The host reads at most this many Projects in one listing.
-    .slice(0, MAX_LISTED_PROJECTS)
-    .filter((project) => !skippedProjects.has(String(project.id)))
-    .map((project) => project.id);
+  // Whether this window holds the Project yet: bound once, then listed again freely.
+  const boundRef = useRef(false);
   const scopedAccountIds = accountsSeen
     .filter((account) => !skippedAccounts.has(String(account.providerInstanceId)))
     .map((account) => account.providerInstanceId);
   // What the person left out, so the first answer naming the accounts does not list twice.
-  const projectScope = [...skippedProjects].sort().join(",");
   const accountScope = [...skippedAccounts].sort().join(",");
-  const scopeRef = useRef({ scopedProjectIds, scopedAccountIds, accountsSeen });
-  scopeRef.current = { scopedProjectIds, scopedAccountIds, accountsSeen };
+  const scopeRef = useRef({ scopedAccountIds, accountsSeen });
+  scopeRef.current = { scopedAccountIds, accountsSeen };
 
   useEffect(() => {
     if (!open) return;
     const scope = scopeRef.current;
-    const projectIds = nonEmpty(scope.scopedProjectIds);
-    if (projectIds === undefined) {
-      setListing({ status: "ready", accounts: scope.accountsSeen, projects: [] });
-      return;
-    }
     const accountIds = nonEmpty(scope.scopedAccountIds);
     if (accountIds === undefined && scope.accountsSeen.length > 0) {
       setListing({ status: "ready", accounts: scope.accountsSeen, projects: [] });
@@ -120,19 +113,33 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     const controller = new AbortController();
     setListing({ status: "loading" });
     setNotice(undefined);
-    void client
-      .list(
-        {
-          projectIds,
-          // Before the first answer names the accounts, none are excluded yet.
-          ...(accountIds === undefined ? {} : { providerInstanceIds: accountIds }),
-          ...(range === "all" ? {} : { withinDays: Number(range) as FirstRunSessionWindowDays }),
-        },
-        controller.signal,
-      )
+    const bound = boundRef.current
+      ? Promise.resolve(true)
+      : client.bindProject(project.id, project.name);
+    void bound
+      .then((held) => {
+        if (controller.signal.aborted) return undefined;
+        if (!held) {
+          setListing({
+            status: "failed",
+            message: `Could not open ${project.name} in this window, so its sessions cannot be listed.`,
+          });
+          return undefined;
+        }
+        boundRef.current = true;
+        return client.list(
+          {
+            projectIds: [project.id],
+            // Before the first answer names the accounts, none are excluded yet.
+            ...(accountIds === undefined ? {} : { providerInstanceIds: accountIds }),
+            ...(range === "all" ? {} : { withinDays: Number(range) as FirstRunSessionWindowDays }),
+          },
+          controller.signal,
+        );
+      })
       .then(
         (answer) => {
-          if (controller.signal.aborted) return;
+          if (answer === undefined || controller.signal.aborted) return;
           if (answer.kind === "first-run-sessions-refused") {
             setListing({ status: "failed", message: answer.message });
             return;
@@ -156,7 +163,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         },
       );
     return () => controller.abort();
-  }, [client, open, projectScope, accountScope, range]);
+  }, [client, open, project.id, project.name, accountScope, range]);
 
   useEffect(
     () => () => {
@@ -276,7 +283,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
       ? listing.projects.reduce((sum, project) => sum + project.sessions.length, 0)
       : 0;
   const nameOf = (projectId: ProjectId): string =>
-    props.projects.find((project) => String(project.id) === String(projectId))?.name ?? "Project";
+    String(projectId) === String(project.id) ? project.name : "Project";
   const accountName = (session: FirstRunSession): string =>
     accountsSeen.find(
       (account) => String(account.providerInstanceId) === String(session.providerInstanceId),
@@ -321,27 +328,6 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
             </OctantRadioGroupItem>
           ))}
         </OctantRadioGroup>
-        {props.projects.length > 1 ? (
-          <div role="group" aria-label="Projects to look in">
-            {props.projects.map((project) => (
-              <label className="first-run__discovered-choice" key={String(project.id)}>
-                <OctantCheckbox
-                  aria-label={`Look in ${project.name}`}
-                  checked={!skippedProjects.has(String(project.id))}
-                  onChange={(event) =>
-                    setSkippedProjects((previous) => {
-                      const next = new Set(previous);
-                      if (event.target.checked) next.delete(String(project.id));
-                      else next.add(String(project.id));
-                      return next;
-                    })
-                  }
-                />
-                <span className="first-run__discovered-title">{project.name}</span>
-              </label>
-            ))}
-          </div>
-        ) : null}
         {accountsSeen.length > 1 ? (
           <div role="group" aria-label="Provider accounts to read">
             {accountsSeen.map((account) => (

@@ -1,5 +1,6 @@
 import {
   FirstRunSessionList,
+  type ProjectId,
   ImportFirstRunSessionsResult,
   decodeHostAnswer,
   type ImportFirstRunSessions,
@@ -13,6 +14,12 @@ import {
  * list itself.
  */
 export interface FirstRunSessionImportClient {
+  /**
+   * Bring the Project into this window through the shell's Project switch, as
+   * Start does. The host lists and imports only for Projects the window binds,
+   * so this is asked before the first listing. Resolves to whether it landed.
+   */
+  readonly bindProject: (projectId: ProjectId, name: string) => Promise<boolean>;
   readonly list: (
     request: Omit<ListFirstRunSessions, "kind">,
     signal?: AbortSignal,
@@ -26,6 +33,7 @@ export interface FirstRunSessionImportClient {
 export function createFirstRunSessionImportClient(options: {
   readonly serverUrl: string;
   readonly windowCapability: string;
+  readonly bindProject: FirstRunSessionImportClient["bindProject"];
   readonly fetch?: typeof fetch;
 }): FirstRunSessionImportClient {
   const request = options.fetch ?? globalThis.fetch;
@@ -45,6 +53,7 @@ export function createFirstRunSessionImportClient(options: {
     return await response.json();
   }
   return {
+    bindProject: options.bindProject,
     list: async (scope, signal) =>
       decodeHostAnswer(FirstRunSessionList)(
         await post(
