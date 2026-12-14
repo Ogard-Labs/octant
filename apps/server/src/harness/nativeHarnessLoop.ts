@@ -29,6 +29,7 @@ import type {
   ProviderConnection,
   ProviderSessionCompaction,
 } from "@octant/provider-sdk/driver";
+import { preparesInBackground } from "@octant/domain/context-compaction";
 import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
 import { renderProviderTurnPrompt } from "@octant/provider-sdk/chat-conformance";
 import { Effect, Option, PubSub, Schema, Stream, type Scope } from "effect";
@@ -187,10 +188,42 @@ export interface NativeHarnessConnectionOptions {
    * window fill when no compaction point carries a window.
    */
   readonly contextWindow?: (modelId: ProviderModelId) => number | undefined;
+  /**
+   * Whether the person turned background compaction on, read at every step
+   * boundary. Absent reads as off: a step that passes the compaction point
+   * then summarizes earlier turns first, as before.
+   */
+  readonly backgroundCompaction?: () => boolean;
   readonly onSessionCountChange?: (delta: 1 | -1) => void;
   readonly onReleased?: () => void;
   readonly clock: () => string;
   readonly correlationId: () => string;
+}
+
+/**
+ * A summary of earlier turns being written beside the running steps. It
+ * records exactly what it covers, so a later step boundary can tell whether
+ * those turns are unchanged before swapping it in.
+ */
+interface BackgroundSummary {
+  readonly controller: AbortController;
+  /** How many of the visible turns it summarizes. */
+  readonly turns: number;
+  /** The earlier summary it builds on and the messages it replaces, as they were. */
+  readonly covered: string;
+  outcome:
+    | {
+        readonly kind: "written";
+        readonly summary: string;
+        readonly usage: NativeHarnessUsage | undefined;
+        readonly retried: boolean;
+      }
+    | {
+        readonly kind: "failed";
+        readonly usage: NativeHarnessUsage | undefined;
+        readonly retried: boolean;
+      }
+    | undefined;
 }
 
 interface PendingStep {
@@ -332,6 +365,8 @@ interface SessionState {
   compactedThisTurn: boolean;
   /** The person's compaction point for this session; earlier turns are summarized once a step passes it. */
   compactionPoint: ProviderCompactionPoint | undefined;
+  /** At most one summary written in the background; never journaled until swapped in. */
+  background: BackgroundSummary | undefined;
   /** What the latest request put in the window: its input, cached input included. */
   contextTokens: number | undefined;
   /** Everything this turn's requests have cost so far; a figure no request reported stays absent. */
@@ -496,6 +531,9 @@ export function createNativeHarnessConnection(
       if (state.stopped) return;
       state.stopped = true;
       retirePrediction(state);
+      // A restart or a stop forgets a background summary; nothing of it was journaled.
+      state.background?.controller.abort();
+      state.background = undefined;
       state.acceptingSteering = false;
       for (const note of state.steering.splice(0)) note.resolve("unsupported");
       state.fallback?.endpoint.release();
@@ -586,6 +624,7 @@ export function createNativeHarnessConnection(
       agentText: undefined,
       compactedThisTurn: false,
       compactionPoint: input.compactionPoint,
+      background: undefined,
       contextTokens: undefined,
       usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
       latestReportedUsage: undefined,
@@ -785,8 +824,33 @@ export function createNativeHarnessConnection(
       // the request passes the compaction point the person set, and when the
       // endpoint refuses the request as too large.
       let compactionTried = false;
+      // A summary written in the background is swapped in at a step boundary
+      // when it is ready and still covers the same turns; a request on its way
+      // to the point starts one. No step ever waits for it.
+      if (options.backgroundCompaction?.() === true) {
+        current = swapBackgroundSummary(state) ?? current;
+        if (
+          state.background === undefined &&
+          state.fallback === undefined &&
+          !state.compactedThisTurn &&
+          state.compactionPoint !== undefined &&
+          !passesCompactionPoint(state.compactionPoint, current) &&
+          preparesInBackground({
+            requestTokens: requestTokenEstimate(current),
+            pointTokens: state.compactionPoint.tokens,
+          })
+        ) {
+          prepareInBackground(state);
+        }
+      } else {
+        dropBackgroundSummary(state);
+      }
       if (leftOutHistory(current) || passesCompactionPoint(state.compactionPoint, current)) {
         compactionTried = true;
+        // The point came before the background summary was ready: today's
+        // in-turn summary runs, and the background one would only cover turns
+        // that summary replaces.
+        dropBackgroundSummary(state);
         current = (await compactToFit(state, signal)) ?? current;
       }
       // The endpoint accepted the request's size estimate yet still refused it
@@ -1153,6 +1217,42 @@ export function createNativeHarnessConnection(
       emit(state, { kind: "rate-limit-bucket", ...bucket });
 
     /**
+     * The request that summarizes as many of the oldest turns before
+     * `keepFrom` (or before the latest turn) as fit one request.
+     */
+    const chooseSummaryRequest = (
+      state: SessionState,
+      keepFrom: NativeHarnessMessage | undefined,
+    ):
+      | { readonly turns: number; readonly request: NativeHarnessRequest }
+      | "nothing-to-compact"
+      | undefined => {
+      const body = state.compaction === undefined ? state.messages : state.messages.slice(1);
+      const starts = turnStarts(body);
+      const latest =
+        keepFrom === undefined
+          ? starts.length - 1
+          : starts.findIndex((start) => body[start] === keepFrom);
+      if (latest < 1) return "nothing-to-compact";
+      for (let turns = latest; turns >= 1; turns -= 1) {
+        const request: NativeHarnessRequest = {
+          sessionId: state.transcriptId,
+          modelId: state.modelId,
+          system: compactionInstruction(options.mode),
+          history: [
+            {
+              role: "user",
+              text: compactionMaterial(state.compaction, body.slice(0, starts[turns])),
+            },
+          ],
+          tools: [],
+        };
+        if (state.endpoint.fits(request)) return { turns, request };
+      }
+      return undefined;
+    };
+
+    /**
      * Summarizes the turns before the latest with the session's own endpoint
      * and journals the summary in their place. As many of the oldest turns are
      * summarized as fit one request; the rest stay as they were. Nothing is
@@ -1175,33 +1275,15 @@ export function createNativeHarnessConnection(
       readonly sent?: { readonly usage: NativeHarnessUsage | undefined; readonly retried: boolean };
     }> => {
       const body = state.compaction === undefined ? state.messages : state.messages.slice(1);
-      const starts = turnStarts(body);
       if (body.length === 0 && state.compaction === undefined) {
         return { result: { kind: "refused", reason: "no-session" } };
       }
-      const latest =
-        keepFrom === undefined
-          ? starts.length - 1
-          : starts.findIndex((start) => body[start] === keepFrom);
-      if (latest < 1) return { result: { kind: "refused", reason: "nothing-to-compact" } };
-      let chosen: { readonly turns: number; readonly request: NativeHarnessRequest } | undefined;
-      for (let turns = latest; turns >= 1 && chosen === undefined; turns -= 1) {
-        const request: NativeHarnessRequest = {
-          sessionId: state.transcriptId,
-          modelId: state.modelId,
-          system: compactionInstruction(options.mode),
-          history: [
-            {
-              role: "user",
-              text: compactionMaterial(state.compaction, body.slice(0, starts[turns])),
-            },
-          ],
-          tools: [],
-        };
-        if (state.endpoint.fits(request)) chosen = { turns, request };
-      }
       const unchanged = (message: string) =>
         ({ kind: "failed", message, sessionMayHaveChanged: false }) as const;
+      const chosen = chooseSummaryRequest(state, keepFrom);
+      if (chosen === "nothing-to-compact") {
+        return { result: { kind: "refused", reason: "nothing-to-compact" } };
+      }
       if (chosen === undefined) {
         return { result: unchanged("Not even the oldest turn fits one compaction request.") };
       }
@@ -1243,13 +1325,36 @@ export function createNativeHarnessConnection(
       if (summarized.length === 0 || state.stopped || signal.aborted) {
         return { result: unchanged("The endpoint returned no summary."), sent: { usage, retried } };
       }
-      const replaced = body.slice(0, starts[chosen.turns]);
+      const applied = applySummary(state, summarized, chosen.turns, keepFrom);
+      if (applied !== undefined) return { result: applied, sent: { usage, retried } };
+      return { result: { kind: "compacted" }, sent: { usage, retried } };
+    };
+
+    /**
+     * Journals a summary of the first `turns` visible turns in their place and
+     * rebuilds the session's messages from it. Undefined once it is recorded;
+     * a failure leaves the session exactly as it was.
+     */
+    const applySummary = (
+      state: SessionState,
+      summarized: string,
+      turns: number,
+      /** The running turn's opening message, when a turn reads the summary itself. */
+      keepFrom: NativeHarnessMessage | undefined,
+    ): ProviderSessionCompaction | undefined => {
+      const body = state.compaction === undefined ? state.messages : state.messages.slice(1);
+      const starts = turnStarts(body);
+      const latest =
+        keepFrom === undefined
+          ? starts.length - 1
+          : starts.findIndex((start) => body[start] === keepFrom);
+      const replaced = body.slice(0, starts[turns]);
       const taskList = carriedTaskList(state.compaction, replaced);
       const hidden = state.compaction?.turns ?? 0;
       const compaction = {
         summary:
           taskList === undefined ? summarized : `${summarized}\n\n${TASK_LIST_LEAD}\n${taskList}`,
-        turns: hidden + chosen.turns,
+        turns: hidden + turns,
         // The turns run before the first one that reads the summary: every
         // visible turn for a requested compaction, which the next turn reads,
         // but not the running turn when it compacts mid-turn, since that turn
@@ -1263,11 +1368,12 @@ export function createNativeHarnessConnection(
         // The marker never reached the journal, so the session still reads
         // the turns it would have replaced.
         return {
-          result: unchanged("The compaction could not be recorded."),
-          sent: { usage, retried },
+          kind: "failed",
+          message: "The compaction could not be recorded.",
+          sessionMayHaveChanged: false,
         };
       }
-      const kept = starts[chosen.turns] ?? 0;
+      const kept = starts[turns] ?? 0;
       state.messages.splice(
         0,
         state.messages.length,
@@ -1279,7 +1385,99 @@ export function createNativeHarnessConnection(
       // asked for the compaction or the running turn needed the room.
       state.journalOffset += kept;
       state.compaction = compaction;
-      return { result: { kind: "compacted" }, sent: { usage, retried } };
+      return undefined;
+    };
+
+    /** What a background summary covers, compared again before it is swapped in. */
+    const coveredBy = (state: SessionState, turns: number): string | undefined => {
+      const body = state.compaction === undefined ? state.messages : state.messages.slice(1);
+      const end = turnStarts(body)[turns];
+      if (end === undefined) return undefined;
+      // A new turn copies the earlier messages, so they are compared by value.
+      return JSON.stringify({
+        compaction: state.compaction ?? null,
+        replaced: body.slice(0, end).map(({ attachments: _sent, ...message }) => message),
+      });
+    };
+
+    /**
+     * Starts summarizing the turns before the running one beside the step,
+     * with the same tool-less request the in-turn summary sends. Only on the
+     * lead's own model, as that summary is.
+     */
+    const prepareInBackground = (state: SessionState) => {
+      if (state.turnMessage === undefined) return;
+      const chosen = chooseSummaryRequest(state, state.turnMessage);
+      if (chosen === undefined || chosen === "nothing-to-compact") return;
+      const covered = coveredBy(state, chosen.turns);
+      if (covered === undefined) return;
+      const controller = new AbortController();
+      const background: BackgroundSummary = {
+        controller,
+        turns: chosen.turns,
+        covered,
+        outcome: undefined,
+      };
+      state.background = background;
+      let retried = false;
+      state.endpoint
+        .send(chosen.request, {
+          signal: controller.signal,
+          onEvent: (event) => {
+            if (event.kind === "retrying") retried = true;
+          },
+        })
+        .then(
+          (response) => {
+            const summary = response.text.trim();
+            background.outcome =
+              summary.length === 0
+                ? { kind: "failed", usage: response.usage, retried }
+                : { kind: "written", summary, usage: response.usage, retried };
+          },
+          () => {
+            background.outcome = { kind: "failed", usage: undefined, retried };
+          },
+        );
+    };
+
+    /** Ends a background summary that will not be used; the turn pays for what it sent. */
+    const dropBackgroundSummary = (state: SessionState) => {
+      const background = state.background;
+      if (background === undefined) return;
+      state.background = undefined;
+      background.controller.abort();
+      chargeRequest(state, background.outcome?.usage);
+    };
+
+    /**
+     * The step's request rebuilt from a background summary that is ready and
+     * still covers the same turns, or undefined. A summary that is ready but
+     * no longer covers them (a requested compaction, a rewind, a new session)
+     * is discarded; one still being written is left to finish.
+     */
+    const swapBackgroundSummary = (state: SessionState): NativeHarnessRequest | undefined => {
+      const background = state.background;
+      if (background?.outcome === undefined) return undefined;
+      state.background = undefined;
+      const { outcome } = background;
+      // The summary request went out whether or not it is used; the turn pays for it.
+      if (outcome.retried) state.pricingBoundariesKnown = false;
+      chargeRequest(state, outcome.usage);
+      if (
+        outcome.kind !== "written" ||
+        state.compactedThisTurn ||
+        state.fallback !== undefined ||
+        state.turnMessage === undefined ||
+        coveredBy(state, background.turns) !== background.covered
+      ) {
+        return undefined;
+      }
+      const applied = applySummary(state, outcome.summary, background.turns, state.turnMessage);
+      if (applied !== undefined) return undefined;
+      state.compactedThisTurn = true;
+      emit(state, { kind: "context-compacted", trigger: "automatic", background: true });
+      return requestFor(state, [...state.messages]);
     };
 
     const compactSession = async (state: SessionState): Promise<ProviderSessionCompaction> => {

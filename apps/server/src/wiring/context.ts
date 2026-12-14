@@ -610,6 +610,8 @@ export function wireContext(deps: ContextDependencies) {
     },
     capacity: capacityScheduler,
     spendCeiling: spendCeilingService,
+    backgroundCompaction: () =>
+      persistence.readShellSettings()?.settings.backgroundCompaction === true,
     uuid: randomUUID,
   });
   const idleCompactions = new IdleCompactions({
@@ -639,6 +641,7 @@ export function wireContext(deps: ContextDependencies) {
           : [],
       );
     },
+    background: () => persistence.readShellSettings()?.settings.backgroundCompaction === true,
     rules: () => {
       const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
       return {

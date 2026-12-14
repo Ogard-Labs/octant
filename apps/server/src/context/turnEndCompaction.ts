@@ -34,7 +34,13 @@ export interface TurnEndRules {
 }
 
 export interface TurnEndCompactionOptions {
-  readonly compactions: Pick<SessionCompactionService, "start" | "windowFill">;
+  readonly compactions: Pick<SessionCompactionService, "start" | "windowFill"> &
+    Partial<Pick<SessionCompactionService, "prepare">>;
+  /**
+   * Whether the person turned background compaction on, read on every turn's
+   * end. Absent reads as off.
+   */
+  readonly background?: () => boolean;
   readonly latestCompaction: (subject: ContextSubjectRef) => ContextCompactionRecord | undefined;
   /** Whether the thread already has a compaction under this id. */
   readonly compactionExists: (
@@ -110,12 +116,31 @@ export class TurnEndCompactions {
     const rules = this.#options.rules();
     const decided = this.#decide(input, fill, rules);
     if (decided === undefined) return "skipped";
+    const command = {
+      kind: "compact-session",
+      subject: input.subject,
+      compactionId: automaticCompactionId(input.subject, decided.key, 1),
+    } as const;
+    if (
+      decided.cause.kind === "window-fill" &&
+      fill.keeper === "octant" &&
+      this.#options.background?.() === true
+    ) {
+      // Octant Harness prepares a Code thread's summary inside its own
+      // session, at a step boundary, and swaps it in at a later one.
+      if (String(input.subject.aggregateType) === "code-thread") return "skipped";
+      const prepared = this.#options.compactions.prepare?.(command, decided.cause);
+      if (prepared?.kind === "preparing" || prepared?.kind === "already-prepared") {
+        return "started";
+      }
+      if (prepared?.kind === "compaction-refused" && prepared.reason === "turn-running") {
+        return "turn-running";
+      }
+      // Refused (the spend ceiling among others) or kept by a runtime:
+      // nothing was prepared, and today's compaction is asked instead.
+    }
     const result = this.#options.compactions.start(
-      {
-        kind: "compact-session",
-        subject: input.subject,
-        compactionId: automaticCompactionId(input.subject, decided.key, 1),
-      },
+      command,
       "host-policy",
       input.windowId,
       decided.cause,

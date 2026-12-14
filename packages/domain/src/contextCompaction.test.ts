@@ -5,6 +5,8 @@ import {
   decideReturnCompactionOffer,
   returnCompactionMinTokens,
   ContextCompactionRejected,
+  compactionPrefixHolds,
+  preparesInBackground,
   decideContextLengthRecovery,
   decideSessionCompaction,
   decideIdleCompaction,
@@ -760,5 +762,40 @@ describe("offering to compact when the person returns", () => {
     expect(returnCompactionMinTokens(30_000)).toBe(20_000);
     expect(returnCompactionMinTokens(undefined)).toBe(150_000);
     expect(returnCompactionMinTokens(200_000)).toBe(100_000);
+  });
+});
+
+describe("a summary prepared in the background", () => {
+  const item = (key: string, content = key, summarizable = true) => ({
+    key,
+    content,
+    summarizable,
+  });
+
+  it("still holds when the conversation only grew after the summarized part", () => {
+    expect(
+      compactionPrefixHolds(
+        [item("a"), item("b")],
+        [item("a"), item("b"), item("c"), item("d", "d", false)],
+      ),
+    ).toBe(true);
+  });
+
+  it("no longer holds after a pin, an exclusion, an edit or a rewind inside the summarized part", () => {
+    const prepared = [item("a"), item("b")];
+    // Pinned or excluded: the entry is still there but may no longer be summarized.
+    expect(compactionPrefixHolds(prepared, [item("a"), item("b", "b", false)])).toBe(false);
+    // Edited.
+    expect(compactionPrefixHolds(prepared, [item("a", "changed"), item("b")])).toBe(false);
+    // Rewound past it.
+    expect(compactionPrefixHolds(prepared, [item("a")])).toBe(false);
+    // Something inserted before the cut.
+    expect(compactionPrefixHolds(prepared, [item("a"), item("x"), item("b")])).toBe(false);
+  });
+
+  it("prepares once a request passes 65% of the point, and never without a point", () => {
+    expect(preparesInBackground({ requestTokens: 649, pointTokens: 1_000 })).toBe(false);
+    expect(preparesInBackground({ requestTokens: 650, pointTokens: 1_000 })).toBe(true);
+    expect(preparesInBackground({ requestTokens: 650, pointTokens: 0 })).toBe(false);
   });
 });

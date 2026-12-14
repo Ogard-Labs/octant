@@ -46,8 +46,10 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   ContextCompactionRejected,
+  compactionPrefixHolds,
   reconcileContextVariance,
   selectSessionCompaction,
+  type CompactionPrefixItem,
   type SessionCompactionItem,
 } from "@octant/domain/context-compaction";
 import {
@@ -279,6 +281,51 @@ export type CompactSessionResult =
   // the request, so no outcome is journaled for it.
   | { readonly kind: "discarded" };
 
+/**
+ * A summary written in the background after a turn, not yet committed. It
+ * records the exact conversation prefix it covers, so the next request can
+ * tell whether that prefix is unchanged before using it.
+ */
+export interface PreparedSessionCompaction {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
+  /** Every item up to and including the last one summarized, oldest first. */
+  readonly prefix: ReadonlyArray<CompactionPrefixItem>;
+  /** The keys of the items the summary replaces. */
+  readonly summarizedKeys: ReadonlyArray<string>;
+  readonly materialTokens: number;
+  readonly throughExchangeKey: string;
+  readonly summary: GeneratedContextSummary;
+  /** What the summary request cost, journaled when it returned. */
+  readonly usage: UsageReconciliation | undefined;
+}
+
+export type PrepareSessionCompactionResult =
+  | { readonly kind: "prepared"; readonly prepared: PreparedSessionCompaction }
+  | { readonly kind: "not-prepared" };
+
+/** What a host-kept thread's next request finds of a background summary. */
+export type PreparedCompactionUse =
+  | { readonly kind: "none" }
+  // Still being written: the request goes out as it would without one.
+  | { readonly kind: "preparing" }
+  | { readonly kind: "committed"; readonly record: ContextCompactionRecord }
+  | { readonly kind: "discarded" };
+
+/** A finished background summary, held until the thread's next request. */
+export interface HeldPreparedCompaction {
+  readonly compactionId: ContextCompactionId;
+  readonly cause?: ContextCompactionCause;
+  readonly prepared: PreparedSessionCompaction;
+  /**
+   * Read when the next request is built: false once background compaction
+   * was turned off, or the thread was archived, moved, deleted or done.
+   */
+  readonly stillWanted: () => boolean;
+  /** Carries the committed compaction to the thread's live stream. */
+  readonly committed?: (record: ContextCompactionRecord) => void;
+}
+
 export class ContextHarnessError extends Error {
   override readonly name = "ContextHarnessError";
 
@@ -302,6 +349,11 @@ export class ContextHarnessService {
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #snapshots = new Map<string, ContextInspectorSnapshot>();
+  /**
+   * At most one background summary per thread, in memory only: a restart
+   * forgets it, and nothing of it is journaled until it is committed.
+   */
+  readonly #preparations = new Map<string, "preparing" | HeldPreparedCompaction>();
   readonly #planningFactsBySubject = new Map<
     string,
     { readonly requestShape: string; readonly watchHeadroomTokens: number }
@@ -1057,38 +1109,15 @@ export class ContextHarnessService {
         snapshot = this.#commitSummary(current, summary, outcome.summary.content, {
           expectedVersion: plannedVersion,
           events: ({ plan, timestamp }) => {
-            const tokensBefore = current.next.plan.plannedInputTokens;
-            const tokensAfter = plan.plannedInputTokens;
-            const receipt = decodeContextCompactionReceipt({
+            const receipt = hostCompactionReceipt({
               compactionId: input.compactionId,
               subject: input.subject,
-              executor: hostExecutor(current),
-              trigger: "requested",
-              ...(latest.cause === undefined ? {} : { cause: latest.cause }),
-              // Both figures are the planner's own estimate of the same request
-              // before and after, so their difference is an estimate too.
-              tokensBefore: {
-                kind: "known",
-                tokens: tokensBefore,
-                accuracy: "conservative-heuristic",
-              },
-              tokensAfter: {
-                kind: "known",
-                tokens: tokensAfter,
-                accuracy: "conservative-heuristic",
-              },
-              tokensFreed: {
-                kind: "estimated",
-                tokens: Math.max(0, tokensBefore - tokensAfter),
-                accuracy: "conservative-heuristic",
-              },
-              summary: {
-                visibility: "stored",
-                summaryId: summary.id,
-                summaryTokens,
-                throughTurnId: selected.throughExchangeKey,
-              },
-              usage: compactionUsageOf(usageReconciliation),
+              current,
+              plan,
+              cause: latest.cause,
+              summary,
+              throughTurnId: selected.throughExchangeKey,
+              usage: usageReconciliation,
               completedAt: timestamp,
             });
             return [
@@ -1123,6 +1152,236 @@ export class ContextHarnessService {
         materialTokens: selected.materialTokens,
       });
     }
+  }
+
+  /**
+   * Writes a summary of the conversation before the recent tail without
+   * journaling a compaction, so nothing holds the thread while it is written.
+   * The summary request's usage is journaled when it returns, whatever
+   * becomes of the summary: that is the only extra spend a discarded one
+   * costs. `conversation` is the one the next request will be compared
+   * against; `materialConversation`, when given, is the same conversation
+   * with attached files read in, which only the summary sees.
+   */
+  async prepareSessionCompaction(input: {
+    readonly subject: ContextSubjectRef;
+    readonly conversation: ReadonlyArray<SessionConversationMessage>;
+    readonly materialConversation?: ReadonlyArray<SessionConversationMessage>;
+    readonly generateSummary: (
+      request: GenerateContextSummaryRequest,
+    ) => Promise<CompactionSummaryOutcome>;
+    readonly reportedUsage: () => ReportedCompactionUsage | undefined;
+  }): Promise<PrepareSessionCompactionResult> {
+    this.#assertReady();
+    const current = this.#restored(input.subject);
+    if (current === undefined) return { kind: "not-prepared" };
+    const selected = this.#selectCompaction(
+      current,
+      input.materialConversation ?? input.conversation,
+    );
+    if (selected.kind === "nothing-to-compact") return { kind: "not-prepared" };
+    const keyByEntryId = new Map(
+      current.next.manifest.entries.map((entry) => [
+        String(entry.id),
+        contextSourceKey(entry.source),
+      ]),
+    );
+    const summarizedKeys = selected.entryIds.flatMap((entryId) => {
+      const key = keyByEntryId.get(String(entryId));
+      return key === undefined ? [] : [key];
+    });
+    const items = this.#compactionItems(current, input.conversation).prefixItems;
+    // The summary covers whole items of the conversation the next request is
+    // compared against; one it cannot place there could never be checked.
+    if (
+      summarizedKeys.length !== selected.entryIds.length ||
+      summarizedKeys.some((key) => !items.some((item) => item.key === key && item.summarizable))
+    ) {
+      return { kind: "not-prepared" };
+    }
+    const lastIndex = Math.max(
+      ...summarizedKeys.map((key) => items.findIndex((item) => item.key === key)),
+    );
+    const manifest = current.next.manifest;
+    const outcome = await input.generateSummary({
+      providerInstanceId: manifest.providerInstanceId,
+      modelId: manifest.modelId,
+      materials: selected.materials,
+    });
+    const usage = this.#recordCompactionUsage(
+      input.subject,
+      current,
+      input.reportedUsage(),
+      selected.materialTokens,
+    );
+    if (outcome.kind === "failed") return { kind: "not-prepared" };
+    const { summaryTokens } = outcome.summary;
+    if (summaryTokens.kind !== "known" || summaryTokens.tokens >= selected.materialTokens) {
+      return { kind: "not-prepared" };
+    }
+    return {
+      kind: "prepared",
+      prepared: {
+        providerInstanceId: manifest.providerInstanceId,
+        modelId: manifest.modelId,
+        prefix: items.slice(0, lastIndex + 1),
+        summarizedKeys,
+        materialTokens: selected.materialTokens,
+        throughExchangeKey: selected.throughExchangeKey,
+        summary: outcome.summary,
+        usage,
+      },
+    };
+  }
+
+  /**
+   * Claims the thread's one background slot; false while another summary is
+   * being written or waits to be used.
+   */
+  beginPreparation(subject: ContextSubjectRef): boolean {
+    const key = subjectKey(subject);
+    if (this.#preparations.has(key)) return false;
+    this.#preparations.set(key, "preparing");
+    return true;
+  }
+
+  /** Keeps a finished background summary for the thread's next request. */
+  holdPreparation(subject: ContextSubjectRef, held: HeldPreparedCompaction): void {
+    this.#preparations.set(subjectKey(subject), held);
+  }
+
+  /** Forgets the thread's background summary, written or not. */
+  discardPreparation(subject: ContextSubjectRef): void {
+    this.#preparations.delete(subjectKey(subject));
+  }
+
+  /**
+   * Called as a host-kept thread's next request is built. A held summary is
+   * committed when the conversation still begins with exactly the prefix it
+   * covers, on the provider and model it was written with; otherwise it is
+   * discarded. It is committed as the same records and receipt a rule's
+   * compaction writes, requested and completed at once, so the time it held
+   * the thread is nil. A summary still being written is left alone and
+   * nothing waits for it.
+   */
+  usePreparedCompaction(
+    subject: ContextSubjectRef,
+    facts: {
+      /** Read only when a summary is held, so a thread with none pays nothing. */
+      readonly conversation: () => ReadonlyArray<SessionConversationMessage>;
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly modelId: ProviderModelId;
+    },
+  ): PreparedCompactionUse {
+    const key = subjectKey(subject);
+    const held = this.#preparations.get(key);
+    if (held === undefined) return { kind: "none" };
+    if (held === "preparing") return { kind: "preparing" };
+    this.#preparations.delete(key);
+    if (!held.stillWanted()) return { kind: "discarded" };
+    const record = this.#commitPrepared(subject, held, facts);
+    if (record === undefined) return { kind: "discarded" };
+    held.committed?.(record);
+    return { kind: "committed", record };
+  }
+
+  #commitPrepared(
+    subject: ContextSubjectRef,
+    held: HeldPreparedCompaction,
+    facts: {
+      readonly conversation: () => ReadonlyArray<SessionConversationMessage>;
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly modelId: ProviderModelId;
+    },
+  ): ContextCompactionRecord | undefined {
+    this.#assertReady();
+    const { prepared } = held;
+    const current = this.#restored(subject);
+    if (current === undefined || this.compactionRunning(subject)) return undefined;
+    const manifest = current.next.manifest;
+    // A model or provider change is journaled on the thread before the next
+    // plan names it, so the thread's own facts are compared too.
+    if (
+      String(manifest.providerInstanceId) !== String(prepared.providerInstanceId) ||
+      String(manifest.modelId) !== String(prepared.modelId) ||
+      String(facts.providerInstanceId) !== String(prepared.providerInstanceId) ||
+      String(facts.modelId) !== String(prepared.modelId)
+    ) {
+      return undefined;
+    }
+    if (
+      !compactionPrefixHolds(
+        prepared.prefix,
+        this.#compactionItems(current, facts.conversation()).prefixItems,
+      )
+    ) {
+      return undefined;
+    }
+    // A turn rebuilds its entries with fresh ids, so the summary is mapped
+    // back onto the plan as it stands now by source.
+    const entryByKey = new Map(
+      manifest.entries
+        .filter((entry) => entry.category === "conversation" && entry.state !== "summarized")
+        .map((entry) => [contextSourceKey(entry.source), entry]),
+    );
+    const entries = prepared.summarizedKeys.map((key) => entryByKey.get(key));
+    if (entries.some((entry) => entry === undefined)) return undefined;
+    const summarizedEntries = entries.filter((entry) => entry !== undefined);
+    const requested = this.requestCompaction({
+      subject,
+      compactionId: held.compactionId,
+      executor: hostExecutor(current),
+      requestedBy: "host-policy",
+      ...(held.cause === undefined ? {} : { cause: held.cause }),
+    });
+    if (requested.kind === "existing") return undefined;
+    const { summaryTokens } = prepared.summary;
+    try {
+      if (summaryTokens.kind !== "known") throw new Error("A prepared summary has a known size.");
+      const summary = decodeContextSummary({
+        id: this.#uuid(),
+        sourceEntryIds: summarizedEntries.map((entry) => entry.id),
+        providerInstanceId: manifest.providerInstanceId,
+        modelId: manifest.modelId,
+        createdAt: decodeTimestamp(this.#clock()),
+        usageCount: 0,
+        summaryTokens,
+        originalTokens: {
+          kind: "known",
+          tokens: prepared.materialTokens,
+          accuracy: "conservative-heuristic",
+        },
+        estimatedSavingsTokens: prepared.materialTokens - summaryTokens.tokens,
+        replacedSummaryIds: summarizedEntries.flatMap((entry) =>
+          entry.source.kind === "summary" ? [decodeContextSummaryId(entry.source.referenceId)] : [],
+        ),
+      });
+      this.#commitSummary(current, summary, prepared.summary.content, {
+        expectedVersion: requested.version,
+        events: ({ plan, timestamp }) => [
+          this.#pending(CONTEXT_COMPACTION_EVENT_NAMES.completed, {
+            receipt: hostCompactionReceipt({
+              compactionId: held.compactionId,
+              subject,
+              current,
+              plan,
+              cause: held.cause,
+              background: true,
+              summary,
+              throughTurnId: prepared.throughExchangeKey,
+              // Journaled when the summary returned; the receipt only names it.
+              usage: prepared.usage,
+              completedAt: timestamp,
+            }),
+          }),
+        ],
+      });
+    } catch {
+      // The request is journaled, so it must not be left running.
+      this.#failCompaction(subject, held.compactionId, "context-changed");
+      return undefined;
+    }
+    return this.compaction(subject, held.compactionId);
   }
 
   /** Records a requested compaction that ended without changing the session. */
@@ -1306,6 +1565,7 @@ export class ContextHarnessService {
       subject,
       executor: input.executor,
       trigger: "automatic",
+      ...(sighting.background === true ? { background: true } : {}),
       tokensBefore: before,
       ...(sighting.tokensAfter === undefined
         ? {
@@ -1492,17 +1752,15 @@ export class ContextHarnessService {
     basePlan: ContextInspectorSnapshot,
     usage: ReportedCompactionUsage | undefined,
     materialTokens: number,
-  ): void {
-    if (usage === undefined) return;
+  ): UsageReconciliation | undefined {
+    if (usage === undefined) return undefined;
+    const reconciliation = this.#compactionUsage(basePlan, usage, materialTokens);
     this.#persistence.journal.append({
       aggregate: { aggregateType: "context-ledger", aggregateId: subject.aggregateId },
       expectedVersion: this.#aggregateVersion(subject.aggregateId),
-      events: [
-        this.#pending("context.usage-reconciled@1", {
-          reconciliation: this.#compactionUsage(basePlan, usage, materialTokens),
-        }),
-      ],
+      events: [this.#pending("context.usage-reconciled@1", { reconciliation })],
     });
+    return reconciliation;
   }
 
   /**
@@ -1557,68 +1815,7 @@ export class ContextHarnessService {
         readonly throughExchangeKey: string;
         readonly replacedSummaryIds: ReadonlyArray<ContextSummaryId>;
       } {
-    const manifest = current.next.manifest;
-    const pinned = new Set(manifest.overrides.pinnedEntryIds.map(String));
-    const excluded = new Set(manifest.overrides.excludedEntryIds.map(String));
-    const summarizable = (entry: ContextEntry) =>
-      entry.category === "conversation" &&
-      entry.eligibility.status === "eligible" &&
-      entry.state !== "summarized" &&
-      entry.tokens.kind === "known" &&
-      !pinned.has(String(entry.id)) &&
-      !excluded.has(String(entry.id));
-    const contentByEntryId = new Map<string, string>();
-    const items: Array<SessionCompactionItem> = [];
-    // An earlier summary stands for the oldest conversation, ahead of every
-    // message it did not replace.
-    for (const entry of manifest.entries) {
-      if (
-        entry.source.kind !== "summary" ||
-        entry.category !== "conversation" ||
-        entry.state === "summarized"
-      ) {
-        continue;
-      }
-      const content = readContextSummaryContent(
-        this.#persistence.connection,
-        decodeContextSummaryId(entry.source.referenceId),
-      );
-      const usable = content !== undefined && content.length > 0 && summarizable(entry);
-      if (usable) contentByEntryId.set(String(entry.id), `Earlier summary: ${content}`);
-      items.push({
-        ...(usable ? { entryId: entry.id } : {}),
-        kind: "summary",
-        exchangeKey: contextSourceKey(entry.source),
-        tokens: entry.tokens.kind === "known" ? entry.tokens.tokens : 0,
-        summarizable: usable,
-      });
-    }
-    const entryBySource = new Map(
-      manifest.entries
-        .filter((entry) => entry.category === "conversation" && entry.source.kind === "message")
-        .map((entry) => [contextSourceKey(entry.source), entry]),
-    );
-    for (const message of conversation) {
-      const entry = entryBySource.get(contextSourceKey(message.source));
-      if (entry?.state === "summarized") continue;
-      const usable = entry !== undefined && summarizable(entry);
-      if (usable) {
-        contentByEntryId.set(
-          String(entry.id),
-          `${message.role === "user" ? "User" : "Assistant"}: ${message.content}`,
-        );
-      }
-      items.push({
-        ...(usable ? { entryId: entry.id } : {}),
-        kind: "message",
-        exchangeKey: message.exchangeKey,
-        tokens:
-          entry?.tokens.kind === "known"
-            ? entry.tokens.tokens
-            : Math.max(16, Math.ceil(message.content.length / 4)),
-        summarizable: usable,
-      });
-    }
+    const { items, contentByEntryId } = this.#compactionItems(current, conversation);
     const selection = selectSessionCompaction({
       items,
       // The summary request is measured by the endpoint as sent, and the
@@ -1631,6 +1828,7 @@ export class ContextHarnessService {
       summaryFraming: SUMMARY_PROMPT_FRAMING,
     });
     if (selection.kind === "nothing-to-compact") return selection;
+    const manifest = current.next.manifest;
     const selectedIds = new Set(selection.entryIds.map(String));
     const sizeByEntryId = new Map(
       items.flatMap((item) =>
@@ -1653,6 +1851,92 @@ export class ContextHarnessService {
           : [],
       ),
     };
+  }
+
+  /**
+   * The conversation a compaction reads, oldest first: the earlier summaries
+   * still standing, then every message not already summarized. Each item
+   * carries the key and text a background summary's prefix is compared by.
+   */
+  #compactionItems(
+    current: ContextInspectorSnapshot,
+    conversation: ReadonlyArray<SessionConversationMessage>,
+  ): {
+    readonly items: ReadonlyArray<SessionCompactionItem>;
+    readonly contentByEntryId: ReadonlyMap<string, string>;
+    readonly prefixItems: ReadonlyArray<CompactionPrefixItem>;
+  } {
+    const manifest = current.next.manifest;
+    const pinned = new Set(manifest.overrides.pinnedEntryIds.map(String));
+    const excluded = new Set(manifest.overrides.excludedEntryIds.map(String));
+    const summarizable = (entry: ContextEntry) =>
+      entry.category === "conversation" &&
+      entry.eligibility.status === "eligible" &&
+      entry.state !== "summarized" &&
+      entry.tokens.kind === "known" &&
+      !pinned.has(String(entry.id)) &&
+      !excluded.has(String(entry.id));
+    const contentByEntryId = new Map<string, string>();
+    const items: Array<SessionCompactionItem> = [];
+    const prefixItems: Array<CompactionPrefixItem> = [];
+    // An earlier summary stands for the oldest conversation, ahead of every
+    // message it did not replace.
+    for (const entry of manifest.entries) {
+      if (
+        entry.source.kind !== "summary" ||
+        entry.category !== "conversation" ||
+        entry.state === "summarized"
+      ) {
+        continue;
+      }
+      const content = readContextSummaryContent(
+        this.#persistence.connection,
+        decodeContextSummaryId(entry.source.referenceId),
+      );
+      const usable = content !== undefined && content.length > 0 && summarizable(entry);
+      const text = `Earlier summary: ${content ?? ""}`;
+      if (usable) contentByEntryId.set(String(entry.id), text);
+      items.push({
+        ...(usable ? { entryId: entry.id } : {}),
+        kind: "summary",
+        exchangeKey: contextSourceKey(entry.source),
+        tokens: entry.tokens.kind === "known" ? entry.tokens.tokens : 0,
+        summarizable: usable,
+      });
+      prefixItems.push({
+        key: contextSourceKey(entry.source),
+        content: text,
+        summarizable: usable,
+      });
+    }
+    const entryBySource = new Map(
+      manifest.entries
+        .filter((entry) => entry.category === "conversation" && entry.source.kind === "message")
+        .map((entry) => [contextSourceKey(entry.source), entry]),
+    );
+    for (const message of conversation) {
+      const entry = entryBySource.get(contextSourceKey(message.source));
+      if (entry?.state === "summarized") continue;
+      const usable = entry !== undefined && summarizable(entry);
+      const text = `${message.role === "user" ? "User" : "Assistant"}: ${message.content}`;
+      if (usable) contentByEntryId.set(String(entry.id), text);
+      items.push({
+        ...(usable ? { entryId: entry.id } : {}),
+        kind: "message",
+        exchangeKey: message.exchangeKey,
+        tokens:
+          entry?.tokens.kind === "known"
+            ? entry.tokens.tokens
+            : Math.max(16, Math.ceil(message.content.length / 4)),
+        summarizable: usable,
+      });
+      prefixItems.push({
+        key: contextSourceKey(message.source),
+        content: text,
+        summarizable: usable,
+      });
+    }
+    return { items, contentByEntryId, prefixItems };
   }
 
   /** The subject's current snapshot, restored from its projection after a restart. */
@@ -1997,6 +2281,48 @@ function describesSession(
     String(snapshot.next.manifest.providerInstanceId) === String(thread.providerInstanceId) &&
     String(snapshot.next.manifest.modelId) === String(thread.modelId)
   );
+}
+
+/** The receipt of a compaction the host summarized, with the plan it produced. */
+function hostCompactionReceipt(input: {
+  readonly compactionId: ContextCompactionId;
+  readonly subject: ContextSubjectRef;
+  readonly current: ContextInspectorSnapshot;
+  readonly plan: { readonly plannedInputTokens: number };
+  readonly cause: ContextCompactionCause | undefined;
+  readonly background?: true;
+  readonly summary: ContextSummary;
+  readonly throughTurnId: string;
+  readonly usage: UsageReconciliation | undefined;
+  readonly completedAt: ReturnType<typeof decodeTimestamp>;
+}): ContextCompactionReceipt {
+  const tokensBefore = input.current.next.plan.plannedInputTokens;
+  const tokensAfter = input.plan.plannedInputTokens;
+  return decodeContextCompactionReceipt({
+    compactionId: input.compactionId,
+    subject: input.subject,
+    executor: hostExecutor(input.current),
+    trigger: "requested",
+    ...(input.cause === undefined ? {} : { cause: input.cause }),
+    ...(input.background === undefined ? {} : { background: input.background }),
+    // Both figures are the planner's own estimate of the same request
+    // before and after, so their difference is an estimate too.
+    tokensBefore: { kind: "known", tokens: tokensBefore, accuracy: "conservative-heuristic" },
+    tokensAfter: { kind: "known", tokens: tokensAfter, accuracy: "conservative-heuristic" },
+    tokensFreed: {
+      kind: "estimated",
+      tokens: Math.max(0, tokensBefore - tokensAfter),
+      accuracy: "conservative-heuristic",
+    },
+    summary: {
+      visibility: "stored",
+      summaryId: input.summary.id,
+      summaryTokens: input.summary.summaryTokens,
+      throughTurnId: input.throughTurnId,
+    },
+    usage: compactionUsageOf(input.usage),
+    completedAt: input.completedAt,
+  });
 }
 
 function compactionUsageOf(

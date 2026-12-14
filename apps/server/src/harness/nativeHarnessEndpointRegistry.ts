@@ -93,4 +93,6 @@ export interface NativeHarnessEndpointHooks {
   readonly retry?: EndpointRetryOptions;
   /** Where what a request teaches about its model's window is kept past the session. */
   readonly contextWindows?: ModelContextWindowMemory;
+  /** Whether the person turned background compaction on; absent reads as off. */
+  readonly backgroundCompaction?: () => boolean;
 }

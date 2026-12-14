@@ -27,6 +27,7 @@ function receipt(options: {
   readonly completedAt: string;
   readonly cause?: ContextCompactionCause;
   readonly requestedAt?: string;
+  readonly background?: true;
 }) {
   return decodeContextCompactionReceipt({
     compactionId: options.id,
@@ -39,6 +40,7 @@ function receipt(options: {
     trigger: options.trigger,
     ...(options.requestedAt === undefined ? {} : { requestedAt: options.requestedAt }),
     ...(options.cause === undefined ? {} : { cause: options.cause }),
+    ...(options.background === undefined ? {} : { background: options.background }),
     tokensBefore: { kind: "known", tokens: 52_000, accuracy: "provider-reported" },
     tokensAfter: { kind: "known", tokens: 10_800, accuracy: "provider-reported" },
     tokensFreed: { kind: "measured", tokens: 41_200, accuracy: "provider-reported" },
@@ -207,6 +209,23 @@ describe("compaction divider in a transcript", () => {
     const dividers = await pane.findAllByRole("separator");
     expect(dividers.map((divider) => divider.textContent)).toEqual([
       "Compacted automatically · window 91% full · 41.2K freed · summary by Codex",
+    ]);
+  });
+
+  it("says a compaction ran in the background when nothing waited for it", async () => {
+    const background = receipt({
+      id: "60000000-0000-4000-8000-000000000005",
+      trigger: "requested",
+      completedAt: "2026-07-18T11:30:00.000Z",
+      cause: { kind: "window-fill", filledPercent: 91, thresholdPercent: 85 },
+      background: true,
+    });
+    renderPanes(clientFor(new Map([[String(subject.aggregateId), [background]]])));
+
+    const pane = within(screen.getByRole("region", { name: "Active pane" }));
+    const dividers = await pane.findAllByRole("separator");
+    expect(dividers.map((divider) => divider.textContent)).toEqual([
+      "Compacted in the background · window 91% full · 41.2K freed · summary by Codex",
     ]);
   });
 

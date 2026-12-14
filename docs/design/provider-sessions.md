@@ -320,7 +320,15 @@ summary planned from the earlier state can never undo that edit; the person can
 compact again. Automatic maintenance (`maintainContext`) holds the same
 guard: a pin, an exclusion, or a new plan between the ledger read and the
 summary's return ends the pass with the typed result `context-changed`, commits
-no summary, and leaves the turn on its deterministic reduction.
+no summary, and leaves the turn on its deterministic reduction. With background
+compaction on, a rule's summary is written before anything is journaled, and
+its guard is the summarized prefix rather than the ledger version: it records
+each earlier summary and message it covers, by source, with its text and
+whether it may be summarized, and commits at the thread's next request only if
+the conversation still begins with exactly that prefix on the same provider
+and model. New entries after the prefix leave it valid; a pin, an exclusion,
+an edit or a rewind inside it discards it
+([Automatic compaction](automatic-compaction.md#background-compaction)).
 
 _Authority._ Compaction is a command on the thread, not a tool call, and the
 server checks it before any side effect:

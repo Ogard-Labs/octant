@@ -2299,6 +2299,8 @@ export function wireProviders(deps: ProvidersDependencies) {
         return instance !== undefined && providerOwnSearchOrigin(instance) !== undefined;
       },
       providerSearch: nativeHarnessProviderSearchGrants,
+      backgroundCompaction: () =>
+        persistence.readShellSettings()?.settings.backgroundCompaction === true,
     };
     const isProjectConfinedPath = options.isProjectConfinedPath ?? pathIsProjectConfined;
     const credentialBroker =

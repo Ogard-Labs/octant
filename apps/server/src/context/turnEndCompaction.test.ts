@@ -20,6 +20,12 @@ const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
 const providerInstanceId = decodeProviderInstanceId("81000000-0000-4000-8000-000000000001");
 
 type Start = Parameters<SessionCompactionService["start"]>;
+type Prepare = Parameters<SessionCompactionService["prepare"]>;
+type Preparation = ReturnType<SessionCompactionService["prepare"]>;
+const chatSubject = decodeContextSubjectRef({
+  aggregateType: "chat-thread",
+  aggregateId: "22222222-2222-4222-8222-222222222222",
+});
 type Fill = ReturnType<SessionCompactionService["windowFill"]>;
 
 function harness(input: {
@@ -30,14 +36,21 @@ function harness(input: {
   readonly existing?: ReadonlyArray<string>;
   readonly latest?: ContextCompactionRecord;
   readonly refusals?: ReadonlyArray<"turn-running" | "spend-ceiling-reached">;
+  readonly background?: boolean;
+  readonly preparation?: Preparation;
 }) {
   const starts: Array<Start> = [];
+  const prepares: Array<Prepare> = [];
   const refusals = [...(input.refusals ?? [])];
   const pending: Array<() => void> = [];
   const rules = { octant: 85, runtime: null, limit: null, ...input.rules };
   const compactions = new TurnEndCompactions({
     compactions: {
       windowFill: () => input.fill,
+      prepare: (...args: Prepare) => {
+        prepares.push(args);
+        return input.preparation ?? { kind: "preparing" };
+      },
       start: (...args: Start) => {
         starts.push(args);
         const reason = refusals.shift();
@@ -61,6 +74,7 @@ function harness(input: {
       (input.existing ?? []).includes(String(compactionId)) ||
       starts.some(([command]) => String(command.compactionId) === String(compactionId)),
     rules: () => rules,
+    background: () => input.background === true,
     nextRun: () => input.nextRun,
     accountWindows: () => input.windows ?? [],
     clock: () => Date.parse("2026-11-07T10:00:00.000Z"),
@@ -71,7 +85,7 @@ function harness(input: {
   const drain = () => {
     while (pending.length > 0) pending.shift()?.();
   };
-  return { compactions, starts, drain };
+  return { compactions, starts, prepares, drain };
 }
 
 describe("compacting a thread after its turn ends", () => {
@@ -309,5 +323,66 @@ describe("compacting a thread after its turn ends", () => {
     drain();
     expect(starts).toHaveLength(1);
     expect(starts[0]?.[3]).toMatchObject({ kind: "limit-near", window: "seven_day" });
+  });
+});
+
+describe("compacting in the background after a turn ends", () => {
+  const full = {
+    tokens: 90_000,
+    contextWindow: 100_000,
+    keeper: "octant",
+    providerInstanceId,
+  } as const;
+
+  it("leaves today's foreground compaction in place while background compaction is off", () => {
+    const { compactions, starts, prepares, drain } = harness({ fill: full });
+    compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    drain();
+    expect(prepares).toEqual([]);
+    expect(starts).toHaveLength(1);
+  });
+
+  it("prepares a host-planned thread's summary instead of compacting it in the foreground", () => {
+    const { compactions, starts, prepares, drain } = harness({ fill: full, background: true });
+    compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    drain();
+    expect(starts).toEqual([]);
+    expect(prepares).toHaveLength(1);
+    const [command, cause] = prepares[0] ?? [];
+    expect(command?.subject).toEqual(chatSubject);
+    expect(cause).toEqual({ kind: "window-fill", filledPercent: 90, thresholdPercent: 85 });
+  });
+
+  it("runs today's path when the spend ceiling refuses the background summary", () => {
+    const { compactions, starts, prepares, drain } = harness({
+      fill: full,
+      background: true,
+      preparation: { kind: "compaction-refused", reason: "spend-ceiling-reached" },
+    });
+    compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    drain();
+    expect(prepares).toHaveLength(1);
+    expect(starts).toHaveLength(1);
+    expect(String(starts[0]?.[0].compactionId)).toBe(String(prepares[0]?.[0].compactionId));
+  });
+
+  it("leaves an Octant Harness Code thread to the summary its own session prepares", () => {
+    const { compactions, starts, prepares, drain } = harness({ fill: full, background: true });
+    compactions.turnEnded({ subject, turnKey: "turn-a", windowId });
+    drain();
+    expect(starts).toEqual([]);
+    expect(prepares).toEqual([]);
+  });
+
+  it("keeps a runtime-kept thread on its foreground compaction", () => {
+    const { compactions, starts, prepares, drain } = harness({
+      fill: { ...full, keeper: "runtime" },
+      rules: { runtime: 85 },
+      background: true,
+    });
+    compactions.turnEnded({ subject: chatSubject, turnKey: "turn-a", windowId });
+    drain();
+    expect(prepares).toEqual([]);
+    expect(starts).toHaveLength(1);
   });
 });

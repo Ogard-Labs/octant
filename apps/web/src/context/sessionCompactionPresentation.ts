@@ -197,7 +197,7 @@ function completedLine(receipt: ContextCompactionReceipt, names: CompactionNames
     // A rule the person set: say which rule and how full the window was, so
     // a compaction they did not ask for this time is never a mystery.
     const parts = [
-      "Compacted automatically",
+      receipt.background === true ? "Compacted in the background" : "Compacted automatically",
       causeClause(receipt.cause),
       ...(freed.kind === "unknown"
         ? []
@@ -209,7 +209,7 @@ function completedLine(receipt: ContextCompactionReceipt, names: CompactionNames
   if (receipt.trigger === "automatic") {
     // Nothing revisits a receipt the runtime's own compaction left, so an
     // amount it did not report is left out rather than promised for later.
-    const line = `Compacted automatically by ${executorName(receipt.executor, names)}`;
+    const line = `${receipt.background === true ? "Compacted in the background" : "Compacted automatically"} by ${executorName(receipt.executor, names)}`;
     if (freed.kind === "unknown") return line;
     if (freed.tokens === 0) return `${line} · nothing freed`;
     return `${line} · ${compactTokenCount(freed.tokens)} freed`;

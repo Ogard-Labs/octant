@@ -881,6 +881,13 @@ export const ContextCompactionReceipt = Schema.Struct({
   executor: ContextCompactionExecutor,
   trigger: Schema.Literals(["requested", "automatic"]),
   cause: Schema.optional(ContextCompactionCause),
+  /**
+   * The summary was written in the background after an earlier turn and
+   * committed when the next request was built, so nothing waited for it.
+   * Absent on every other compaction, and on receipts journaled before it
+   * existed.
+   */
+  background: Schema.optional(Schema.Literal(true)),
   tokensBefore: KnownTokenMeasurement,
   tokensAfter: ContextCompactionTokensAfter,
   tokensFreed: ContextCompactionTokensFreed,

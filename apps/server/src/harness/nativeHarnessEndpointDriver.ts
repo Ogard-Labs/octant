@@ -123,6 +123,9 @@ export function runOnNativeHarness(
         ...(host.harness?.providerSearch === undefined
           ? {}
           : { providerSearch: host.harness.providerSearch }),
+        ...(host.harness?.backgroundCompaction === undefined
+          ? {}
+          : { backgroundCompaction: host.harness.backgroundCompaction }),
         admitTurn,
         contextWindow: (modelId) => {
           const model = host.runtimeRegistry

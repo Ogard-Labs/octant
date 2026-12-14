@@ -101,7 +101,9 @@ function connect(
   transcripts: NativeHarnessTranscriptStore,
   leadFallback?: NativeHarnessLeadFallback,
   mode: "chat" | "work" | "code" = "code",
-  extra: Partial<Pick<NativeHarnessConnectionOptions, "ownSearchOn" | "providerSearch">> = {},
+  extra: Partial<
+    Pick<NativeHarnessConnectionOptions, "ownSearchOn" | "providerSearch" | "backgroundCompaction">
+  > = {},
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return createNativeHarnessConnection({
     instanceId,
@@ -2574,6 +2576,66 @@ describe("compacting an Octant Harness session", () => {
     expect(requests[3]?.history[0]?.text).toContain("Earlier: chose the queue design.");
     expect(requests[3]?.history.at(-2)?.text).toBe(long);
     expect(events.some((event) => event.kind === "context-compacted")).toBe(true);
+  });
+
+  it("swaps a summary prepared earlier in the turn at a step boundary", async () => {
+    const transcripts = new MemoryNativeHarnessTranscriptStore();
+    const { transport, requests } = scriptedTransport([
+      ...answers(2),
+      // The third turn's first step passes 65% of the point: the summary is
+      // asked for beside it, and the step goes out without waiting.
+      { text: "Earlier: chose the queue design.", toolCalls: [] },
+      {
+        text: "Looking",
+        toolCalls: [{ toolCallId: "read-1", toolName: "read", argumentsJson: "{}" }],
+      },
+      { text: "answer 3", toolCalls: [] },
+    ]);
+    const medium = "y".repeat(8_000);
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(transport, transcripts, undefined, "code", {
+            backgroundCompaction: () => true,
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            tools,
+            compactionPoint: { tokens: 3_000, contextWindow: 100_000 },
+          });
+          yield* sendAndCollect(connection, "first", isTerminal);
+          yield* sendAndCollect(connection, "second", isTerminal);
+          yield* sendAndCollect(connection, medium, (event) => event.kind === "tool-request");
+          const terminal = yield* Effect.forkChild(
+            Stream.runCollect((yield* connection.subscribe).pipe(Stream.takeUntil(isTerminal))),
+          );
+          yield* connection.answerTool({
+            sessionId,
+            requestId: "read-1",
+            resultJson: '{"text":"hello"}',
+            isError: false,
+          });
+          return Array.from(yield* Fiber.join(terminal));
+        }),
+      ),
+    );
+    expect(requests).toHaveLength(5);
+    // The summary request, sent beside the step and not before it.
+    expect(requests[2]?.tools).toEqual([]);
+    expect(requests[2]?.history[0]?.text).toContain("User: first");
+    expect(requests[3]?.history[0]?.text).toBe("first");
+    // The next step boundary swaps it in.
+    expect(requests[4]?.history[0]?.text).toContain("Earlier: chose the queue design.");
+    expect(requests[4]?.history.some((message) => message.text === medium)).toBe(true);
+    expect(events.find((event) => event.kind === "context-compacted")).toMatchObject({
+      trigger: "automatic",
+      background: true,
+    });
+    expect(transcripts.load(sessionId)?.compactions).toEqual([
+      { summary: "Earlier: chose the queue design.", turns: 2, afterTurns: 2 },
+    ]);
   });
 
   it("ends every request with how full the window is, and never keeps that note", async () => {
