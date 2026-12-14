@@ -94,6 +94,8 @@ export interface TranscriptRow {
   readonly key: string;
   /** The turn a message search named. */
   readonly focused: boolean;
+  /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
+  readonly aboveTurns?: true;
   readonly node: ReactElement;
 }
 
@@ -394,8 +396,10 @@ export function useThreadTranscriptRows(
     const rows: TranscriptRow[] = [];
     const row = (key: string, node: ReactElement, focused = false) =>
       rows.push({ key, focused, node });
+    const rowAboveTurns = (key: string, node: ReactElement) =>
+      rows.push({ key, focused: false, aboveTurns: true, node });
     if (hasEarlier) {
-      row(
+      rowAboveTurns(
         "earlier",
         <LoadEarlier state={earlierState} onPress={() => onLoadEarlierRef.current?.()} />,
       );
@@ -599,7 +603,7 @@ export function useThreadTranscriptRows(
       });
     }
     if (view !== undefined) {
-      row(
+      rowAboveTurns(
         "chat-head",
         <View style={styles.chatHead}>
           {pendingPrompt !== undefined ? (
