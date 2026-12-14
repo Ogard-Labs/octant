@@ -258,7 +258,7 @@ export {
   deriveExistingWorktreeCheckoutId,
   plainFolderCheckoutIdentity,
 } from "./wiring/code";
-import { resolveWebAssetsPath } from "./wiring/computerUse";
+import { resolveWebAssetsPath } from "./webAssetsPath";
 export { resolveWebAssetsPath };
 export { stableAppleRootId } from "./wiring/devices";
 export { makeConfiguredProviderDriver, pathIsProjectConfined } from "./wiring/providers";
