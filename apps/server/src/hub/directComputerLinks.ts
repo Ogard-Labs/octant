@@ -19,6 +19,7 @@ import {
   type UtcTimestamp,
   type WorkAccess,
 } from "@octant/contracts";
+import type { PersonMemorySyncComputer } from "@octant/contracts/person-memory";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
 import {
   peerAgentsMayDo,
@@ -169,10 +170,11 @@ function validAccess(access: ComputerLinkAccess, now: number) {
       access.receiveMoves ||
       access.incoming !== "off" ||
       access.offerUsage ||
-      access.useUsage) &&
+      access.useUsage ||
+      access.syncMemory) &&
     (access.projects === "all" ||
       access.projects.length > 0 ||
-      (access.incoming === "off" && (access.offerUsage || access.useUsage))) &&
+      (access.incoming === "off" && (access.offerUsage || access.useUsage || access.syncMemory))) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
     (!access.usePullRequests || access.outgoing) &&
@@ -359,7 +361,19 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     if (!current() || links.get(id) !== previous)
       return refuse("The link or your access changed. Review it again.");
     const changedAt = new Date(now()).toISOString();
+    // Keep a withdrawal across reapproval and restart, even when the
+    // next memory sweep never saw the revoked or expired link. Reordering
+    // routes or changing an unrelated permission keeps the enrollment.
+    const memoryReset =
+      command.kind === "revoke" ||
+      (previous &&
+        (!active(id) ||
+          previous.change.peer.pin !== peer.pin ||
+          (previous.change.access?.syncMemory && !command.access.syncMemory)))
+        ? command.expectedVersion + 1
+        : previous?.change.memoryReset;
     const payload = decodeComputerLinkChanged({
+      ...(memoryReset === undefined ? {} : { memoryReset }),
       localId: local.hostId,
       localKey: local.signing.hostKeyFingerprint,
       peer,
@@ -438,6 +452,21 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       ];
     });
   }
+  // Memory has its own local enrollment on both hosts. Never reuse
+  // thread actions to nominate or authenticate a memory computer.
+  function memoryPeer(id: string) {
+    const record = active(id);
+    if (!record?.access?.syncMemory) return;
+    return {
+      peer: record.peer,
+      self: record.localId,
+      memoryReset: record.memoryReset,
+      current: () => active(id) === record,
+      verify: (request: MemberSignedRequest) =>
+        active(id) === record && signedBy(id, record, request),
+      used: () => used(id, record),
+    };
+  }
   function authorizeUsage(request: MemberSignedRequest) {
     const id = request.header?.split(".", 2)[1];
     if (!id) return undefined;
@@ -513,6 +542,17 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
+    memoryPeer,
+    memoryPeerIds: () => Array.from(links.keys()).filter((id) => active(id)?.access?.syncMemory),
+    memoryRevoked: ({ id, key, pin, memoryReset }: PersonMemorySyncComputer) => {
+      const record = active(id);
+      return (
+        !record ||
+        record.peer.fingerprint !== key ||
+        record.peer.pin !== pin ||
+        record.memoryReset !== memoryReset
+      );
+    },
     usageTargets,
     authorizeUsage,
     endpoint,

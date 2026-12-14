@@ -47,6 +47,9 @@ participates in a group. Existing introductions still check for revocation.
   no move access. Review that permission separately in the picker. Saving
   a link refreshes the picker and never moves a conversation by itself. The
   general worker grant provides no memory, credential or forge sharing.
+- [Memory sync](memory.md#person-memory) defaults off. A pair can allow it
+  independently of thread access. The person must also enroll both computers
+  in their own local Memory settings. Each uses its approved private routes.
 - [Plan-limit sharing](provider-usage.md) defaults off in each direction.
   The reporting computer must offer it and the reader must request it.
   This works with thread reads and actions off. A direct decision supersedes

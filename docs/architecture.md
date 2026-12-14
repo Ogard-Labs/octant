@@ -338,7 +338,9 @@ before writing.
 
 Person memory uses typed-person provenance and respects the person's opt-outs
 and read scope. Cross-computer sync is a separate opt-in across the person's
-own computers.
+own computers. A direct link can allow memory alone. The person enrolls each
+computer locally and chooses one to order the shared notes. That role gives
+it no authority over other work or links.
 
 [Person memory](design/memory.md#person-memory).
 

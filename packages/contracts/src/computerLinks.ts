@@ -86,6 +86,7 @@ export const ComputerLinkAccess = Schema.Struct({
   /** Omission keeps access off independently at either end of the link. */
   offerUsage: Schema.optional(Schema.Boolean),
   useUsage: Schema.optional(Schema.Boolean),
+  syncMemory: Schema.optional(Schema.Boolean),
   offerPullRequests: Schema.optional(pullRequestGrant),
   usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),
@@ -134,6 +135,8 @@ export const COMPUTER_LINK_CHANGED = "remote.computer-link-changed@1";
 export const ComputerLinkChanged = Schema.Struct({
   localId: HubMemberId,
   localKey: digest,
+  /** Local link version that last invalidated a separate memory enrollment. */
+  memoryReset: Schema.optional(version),
   peer: ComputerEndpoint,
   /** A revocation supersedes all grants, including older introductions. */
   access: Schema.NullOr(ComputerLinkAccess),

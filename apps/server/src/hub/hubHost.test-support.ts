@@ -1156,8 +1156,9 @@ export async function startHubTestHost(input: {
     });
     const sync = createPersonMemorySyncTransport({
       senders: memberSenders,
+      links: direct,
       identity: () => identity,
-      transport,
+      transport: input.directTransport?.(transport) ?? transport,
       synchronization: store.synchronization,
       now: input.now ?? Date.now,
     });

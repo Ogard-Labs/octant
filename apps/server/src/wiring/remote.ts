@@ -1984,6 +1984,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const personMemorySync = createPersonMemorySyncTransport({
     senders: legacySenders,
+    links: directLinks,
     identity: resolveHubIdentity,
     transport: hubTransport,
     synchronization: personMemory.synchronization,

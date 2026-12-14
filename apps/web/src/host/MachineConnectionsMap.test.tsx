@@ -287,6 +287,7 @@ describe("MachineConnectionsMap", () => {
         }),
       ]);
       for (const write of writes) {
+        expect(write).not.toHaveProperty("access.syncMemory");
         expect(write).not.toHaveProperty("access.offerUsage");
         expect(write).not.toHaveProperty("access.useUsage");
       }
@@ -306,6 +307,19 @@ describe("MachineConnectionsMap", () => {
       ]);
       expect(writes[0]).not.toHaveProperty("access.offerUsage");
       expect(writes[1]).not.toHaveProperty("access.useUsage");
+      writes.length = 0;
+      await user.click(await screen.findByLabelText("Allow memory sync"));
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+        "Thread reads and actions off",
+      );
+      await user.click(screen.getByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: false, syncMemory: true } },
+        { access: { incoming: "off", outgoing: false, syncMemory: true } },
+      ]);
       writes.length = 0;
       await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
       await user.click(screen.getByRole("button", { name: "Approve link" }));

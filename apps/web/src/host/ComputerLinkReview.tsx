@@ -339,6 +339,7 @@ export function SavedComputerLinks({
                   access.outgoing ? "Outgoing link" : undefined,
                   access.sendMoves ? "Send moves" : undefined,
                   access.receiveMoves ? "Accept moves" : undefined,
+                  access.syncMemory ? "Memory sync allowed" : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,
                   access.offerPullRequests
@@ -485,6 +486,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       b.incoming !== "off" ||
       a.receiveMoves ||
       b.receiveMoves ||
+      (a.syncMemory && b.syncMemory) ||
       (a.offerUsage && b.useUsage) ||
       (b.offerUsage && a.useUsage)) &&
     [a, b].every(
@@ -600,6 +602,26 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         lookup={(projectId) => request(stack, hub, from, { kind: "pull-request-scope", projectId })}
         onChange={(offering, using) => setReview({ ...review, a: offering, b: using })}
       />
+      <label className="connections-map__node-select">
+        <OctantCheckbox
+          checked={a.syncMemory === true && b.syncMemory === true}
+          onChange={(event) => {
+            const syncMemory = event.target.checked;
+            setReview({ ...review, a: { ...a, syncMemory }, b: { ...b, syncMemory } });
+          }}
+        />
+        Allow memory sync
+      </label>
+      {Boolean(a.syncMemory) !== Boolean(b.syncMemory) && (
+        <span className="connections-map__node-meta">
+          Memory sync needs approval on both computers.
+        </span>
+      )}
+      {a.syncMemory && b.syncMemory && (
+        <span className="connections-map__node-meta">
+          Choose which computers share notes in Settings › Memory on each computer.
+        </span>
+      )}
       <div className="connections-map__actions">
         <OctantButton
           type="button"

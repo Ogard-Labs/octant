@@ -61,6 +61,8 @@ export type AuthenticatedMemberSender =
   | { readonly status: "refused" };
 
 export interface HubMemberSenders {
+  /** Absence from an unavailable roster is not evidence of revocation. */
+  readonly hasRoster?: () => boolean;
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly target: (memberId: string) => MemberTarget & {
@@ -114,6 +116,8 @@ export function createHubMemberSenders(options: {
   };
 
   return {
+    hasRoster: () =>
+      hubRoleOn() ? hubRoster() !== undefined : options.spoke.status().membership === "member",
     authenticate: (request) => {
       if (!hubRoleOn()) {
         const verified = options.spoke.authenticateMember(request);
