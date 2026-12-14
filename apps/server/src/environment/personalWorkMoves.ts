@@ -24,7 +24,12 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { WorkThreadService } from "../work/workThreadService";
-import { shareableProjectName } from "./movePreflight";
+import {
+  restoreScratchDocuments,
+  scratchDocuments,
+  validScratchDocuments,
+} from "./scratchDocuments";
+import { moveSpaceAvailable, shareableProjectName } from "./movePreflight";
 import type { WorkTurnService } from "../work/workTurnService";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
@@ -68,7 +73,6 @@ function portableTurn(turn: WorkTurnState) {
     turn.status === "completed" &&
     !turn.attachments?.some((file) => file.source) &&
     !turn.describedImages &&
-    !turn.wroteFiles?.paths.length &&
     !turn.wroteFiles?.truncated &&
     !turn.inputReceipt &&
     !turn.failure &&
@@ -180,7 +184,21 @@ export function personalWorkMoves(options: {
     owns: (id: string) => projection.read(decodeWorkThreadId(id)) !== undefined,
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeWorkThreadId(id)),
-    async target(source: MoveWorkSource, choice?: MoveProjectChoice) {
+    canReceiveDocuments(move: PersonalMove, conversation: MovedConversation) {
+      if (!move.work?.source.scratch || conversation.commits || !conversation.files) return false;
+      const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
+      return (
+        project?.type === "work" &&
+        project.origin === "scratch" &&
+        validScratchDocuments(project.binding.canonicalRoot, conversation.files)
+      );
+    },
+    async target(
+      source: MoveWorkSource,
+      choice?: MoveProjectChoice,
+      documentBytes = 0,
+      resuming = false,
+    ) {
       if (source.scratch && !choice) return;
       const matches = [];
       for (const project of persistence.readProjects()) {
@@ -195,9 +213,11 @@ export function personalWorkMoves(options: {
           if (
             source.scratch &&
             (projection.list().some((t) => t.projectId === project.id) ||
-              (await readdir(root)).length)
+              (!resuming && (await readdir(root)).length))
           )
             continue;
+          if (documentBytes && !(await moveSpaceAvailable(root, documentBytes)))
+            return { reason: "storage" as const };
           matches.push(candidate);
         } catch {
           // An unavailable folder or a refused Project is never offered.
@@ -263,10 +283,20 @@ export function personalWorkMoves(options: {
       )
         return { error: "Choose a Work thread in a single local folder outside Git." } as const;
       const scratch = project.origin === "scratch";
-      if (scratch && (await readdir(project.binding.canonicalRoot)).length)
+      const documents = scratch ? await scratchDocuments(project.binding.canonicalRoot) : undefined;
+      if (scratch && !documents)
         return {
           error:
-            "This scratch folder contains files. Keep working here or turn it into a Project and account for the files first.",
+            "The scratch folder contains a private, unreadable or unsupported item. Only ordinary text documents can move. Your work stays here.",
+        } as const;
+      const written = turnProjection
+        .listForThread(threadId)
+        .flatMap((t) => t.wroteFiles?.paths ?? []);
+      const included = new Set(documents?.files.map((file) => file.path));
+      if (written.some((path) => !included.has(path)))
+        return {
+          error:
+            "A file changed by this thread cannot be included. Check the original folder before moving.",
         } as const;
       const exported = await options.exporter.exportThread(windowId, "local-window", {
         mode: "work",
@@ -331,7 +361,13 @@ export function personalWorkMoves(options: {
       }
       return {
         revision: source.version,
-        conversation: decodeMovedConversation({ title: source.title, turns, ...files.content }),
+        conversation: decodeMovedConversation({
+          title: source.title,
+          turns,
+          ...files.content,
+          ...(documents?.files.length ? { files: documents.files } : {}),
+        }),
+        ...(documents?.bytes ? { checkoutBytes: documents.bytes } : {}),
         work: {
           ...(scratch ? { scratch: true as const } : {}),
           nameDigest: digest(scratch ? "No Project" : project.name),
@@ -350,6 +386,19 @@ export function personalWorkMoves(options: {
       commit: (write: () => void) => void,
     ) {
       if (!move.work || !current(move) || !authorized()) throw new Error("Work move changed.");
+      if (move.work.source.scratch) {
+        const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
+        if (
+          project?.type !== "work" ||
+          !(await restoreScratchDocuments(
+            project.binding.canonicalRoot,
+            conversation.files ?? [],
+            authorized,
+          )) ||
+          !authorized()
+        )
+          throw Error("The scratch folder changed. Check its files and retry.");
+      }
       const created = await service.execute(
         ROUTINE_HOST_SCOPE_ID,
         workMoveCommand(move, destinationThreadId, conversation.title),

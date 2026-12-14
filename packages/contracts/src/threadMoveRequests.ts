@@ -377,6 +377,14 @@ export const PersonalMoveResult = Schema.Union([
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    scratchDocuments: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          path: bounded(1024),
+          bytes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        }),
+      ),
+    ),
     attachmentReview: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -662,6 +670,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
     phoneRequired: Schema.optional(Schema.Literal(true)),
+    canReceiveDocuments: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canReceiveImages: Schema.optional(Schema.Literal(true)),

@@ -2691,7 +2691,10 @@ binds both Projects and shows the destination Project and access level.
 For No project work, the readiness check names the scratch requirement.
 A move grant alone cannot create a folder. Only the separate direct
 owner pairing can authorize setup, after which the signed request must
-name the resulting binding.
+name the resulting binding. Before sending scratch documents, require the
+receiving computer to confirm support and check free space on the folder
+volume. Only the size travels during preflight. Paths and document contents
+stay on the source until confirmation.
 A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
 also binds the checkout, Project and binding revision. A move with files
 additionally binds all selected file versions and the Project and provider

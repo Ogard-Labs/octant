@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, readFile, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -233,8 +233,10 @@ it("requires a fresh review of the chosen non-Git Work Project and never switche
 
 it("waits for the selected phone, refusing changed work, a denial, expiry or revocation before sending any content", () =>
   moveWork(false, "phone"));
-it("moves No project work only into the selected empty scratch folder and refuses a named Project", () =>
+it("moves reviewed documents into the selected empty scratch folder and refuses a named Project", () =>
   moveWork(false, "scratch"));
+it("keeps an intervening document and resumes the reviewed copy from its durable preparation", () =>
+  moveWork(true, "scratch"));
 async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "scratch") {
   const choose = scenario === "choose";
   const requirePhone = scenario === "phone";
@@ -330,6 +332,8 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
               status: "refused",
             });
           }
+          if (request.kind === "activate" && scratch && loseReceipt && !moveId)
+            await writeFile(join(root, "target", "agenda.md"), "Someone else’s draft");
           if (request.kind === "activate") moveId = request.move.moveId;
           const reply = decodePersonalMoveReply(
             await receiver().receive(
@@ -397,6 +401,30 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
           await mkdir(other);
           expect(await run({ ...preview, projectChoice })).toMatchObject({ status: "refused" });
           await rm(other, { recursive: true });
+          const path = join(root, "source", "agenda.md");
+          await symlink(join(root, "target"), path);
+          expect(await run({ ...preview, projectChoice })).toMatchObject({ status: "refused" });
+          await rm(path);
+          await writeFile(path, "Draft");
+          source.turns[0] = { ...turn, wroteFiles: { paths: ["agenda.md"], truncated: false } };
+          const stale = await run({ ...preview, projectChoice });
+          expect(stale).toMatchObject({
+            status: "preview",
+            scratchDocuments: [{ path: "agenda.md", bytes: 5 }],
+          });
+          if (stale.status !== "preview") throw Error("Missing document review");
+          await writeFile(path, "Revised draft");
+          expect(
+            await run({ ...preview, kind: "confirm", projectChoice, review: stale.review }),
+          ).toMatchObject({ status: "refused" });
+          expect(sent).toBe(0);
+          expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+          const privatePath = join(root, "source", ".env");
+          await writeFile(privatePath, "private");
+          expect(await run({ ...preview, projectChoice })).toMatchObject({ status: "refused" });
+          await rm(privatePath);
+          await mkdir(join(root, "source", "Notes"));
+          await writeFile(join(root, "source", "Notes", "intro.txt"), "Hello");
         }
         const git = join(root, "target", scratch ? "occupied" : ".git");
         await mkdir(git);
@@ -503,6 +531,18 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
             status: "complete",
             nextWork: { submissionId: moveId, expectedVersion: 1 },
           });
+        if (scratch && loseReceipt) {
+          expect(target.projection.list()).toHaveLength(0);
+          expect(await readFile(join(root, "target", "agenda.md"), "utf8")).toBe(
+            "Someone else’s draft",
+          );
+          await rm(join(root, "target", "agenda.md"));
+          await writeFile(join(root, "target", "agenda.md"), "Revised draft");
+          expect(await run({ kind: "retry", threadId })).toMatchObject({
+            status: "pending",
+            canCancel: false,
+          });
+        }
         expect(lost).toBe(loseReceipt);
         expect(target.projection.list()).toHaveLength(1);
         await expect(
@@ -559,6 +599,13 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         expect(target.turns).toEqual([]);
         const history = target.options.work.history;
         expect(history.peek(moved.id)?.text).toContain("Wednesday.");
+        if (scratch) {
+          for (const dir of ["source", "target"]) {
+            expect(await readFile(join(root, dir, "agenda.md"), "utf8")).toBe("Revised draft");
+            expect(await readFile(join(root, dir, "Notes", "intro.txt"), "utf8")).toBe("Hello");
+          }
+          expect(history.peek(moved.id)?.text).not.toContain("Revised draft");
+        }
         if (choose) {
           expect(history.peek(moved.id)?.text).not.toContain("Agenda");
           const file = { kind: "read-attachment", threadId: moved.id, index: 0 } as const;

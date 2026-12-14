@@ -86,6 +86,7 @@ const sameCheckout = (left: MoveCheckout | undefined, right: MoveCheckout | unde
   left?.plan === right?.plan;
 
 const sameWorkSource = (left: MoveWorkSource | undefined, right: MoveWorkSource | undefined) =>
+  left?.scratch === right?.scratch &&
   left?.bindingDigest === right?.bindingDigest &&
   left?.nameDigest === right?.nameDigest &&
   left?.plan === right?.plan;
@@ -789,7 +790,7 @@ export class PersonalThreadMoves {
         if (
           peer?.status !== "ready" ||
           ((snapshot.conversation.files || snapshot.conversation.commits) &&
-            !peer.project?.versions) ||
+            (snapshot.work?.scratch ? !peer.canReceiveDocuments : !peer.project?.versions)) ||
           Boolean(peer.project) !== Boolean(snapshot.checkout) ||
           Boolean(peer.workProject) !== Boolean(snapshot.work)
         )
@@ -877,6 +878,14 @@ export class PersonalThreadMoves {
             ...(peer.phoneRequired ? { phoneRequired: true as const } : {}),
             ...(phoneRequestId ? { phoneRequestId } : {}),
             status: "preview",
+            ...(snapshot.work?.scratch && conversation.files
+              ? {
+                  scratchDocuments: conversation.files.map((file) => ({
+                    path: file.path,
+                    bytes: Buffer.byteLength(file.unstaged ?? ""),
+                  })),
+                }
+              : {}),
             ...(canContinueCode ? { canContinueCode } : {}),
             ...chosen,
             ...target,
@@ -1117,7 +1126,11 @@ export class PersonalThreadMoves {
         if (request.withImages && !request.withAttachments) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
-        if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
+        if (request.withUntracked && !request.checkout) return denied;
+        if (
+          ((request.withFiles && !request.work?.scratch) || request.offerCodeContinuation) &&
+          !request.checkout
+        )
           return denied;
         if (request.projectChoice && !request.work && !request.checkout) return denied;
         const authorized = () =>
@@ -1144,7 +1157,7 @@ export class PersonalThreadMoves {
         if (request.work?.scratch && !request.projectChoice)
           return work ? { status: "scratch" } : denied;
         const target = request.work
-          ? await work?.target(request.work, request.projectChoice)
+          ? await work?.target(request.work, request.projectChoice, request.withFiles ? bytes : 0)
           : request.checkout
             ? await code?.target(
                 request.checkout,
@@ -1169,6 +1182,9 @@ export class PersonalThreadMoves {
           ...target,
           ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
           ...(request.withImages ? { canReceiveImages: true as const } : {}),
+          ...(request.work?.scratch && request.withFiles
+            ? { canReceiveDocuments: true as const }
+            : {}),
           ...(request.withUntracked ? { canReceiveUntracked: true as const } : {}),
         };
       }
@@ -1258,7 +1274,14 @@ export class PersonalThreadMoves {
       )
         return permitted(sender, "receive") ? { status: "refused", reason: "storage" } : denied;
       if (move.work) {
-        const target = await work?.target(move.work.source, move.work.project);
+        const target = await work?.target(
+          move.work.source,
+          move.work.project,
+          request.kind === "prepare" && request.conversation.files ? bytes : 0,
+          request.kind === "activate" && prior?.phase === "prepared",
+        );
+        if (target && "reason" in target && target.reason)
+          return { status: "refused", reason: target.reason };
         if (!target || !("workProject" in target) || !target.workProject) return denied;
       }
       if (move.code) {
@@ -1308,7 +1331,10 @@ export class PersonalThreadMoves {
           (request.conversation.files ||
             request.conversation.commits ||
             move.code?.checkout.commits) &&
-          (!move.code || !(await code?.canReceiveFiles(move, request.conversation)) || !ready())
+          (!(move.work
+            ? work?.canReceiveDocuments(move, request.conversation)
+            : move.code && (await code?.canReceiveFiles(move, request.conversation))) ||
+            !ready())
         )
           return denied;
         if (move.code) managedMoveCommand(move, destinationThreadId, request.conversation.title);

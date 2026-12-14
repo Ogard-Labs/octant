@@ -232,9 +232,21 @@ name. The source title stays private until confirmation. Creating the
 folder is separate from moving the thread. Cancellation leaves the new
 folder in place. Require a fresh preview bound to that exact scratch
 Project and revision. Never select an existing folder by a matching name.
-Refuse a nonempty folder at either end or an occupied destination even
-with Strict off to prevent overlooking files or sharing a working folder.
-The original folder stays on the source.
+The sender reviews all scratch documents by relative path and size. Include
+ordinary UTF-8 Markdown, plain text, reStructuredText, CSV and TSV files
+with their folders in the content digest. Unsupported files, ambiguous
+names, links, hidden entries, empty subfolders, executable files, sensitive
+content and instruction files block the move even with Strict off. This
+prevents disclosure, copying executable instructions or silently dropping
+work. Account for every recorded file write. Recheck the source after
+preparation. Leave the original folder and documents on the source.
+
+Require an empty, unused destination at preparation. On activation use
+exclusive confined creates and verify the result before activating the
+thread. A retry may reuse byte-identical prepared documents. A conflicting
+file stays untouched and blocks activation until resolved. The durable
+preparation remains recoverable. Keep copies in the destination folder
+out of the conversation and provider context.
 
 The host checks both roots, the original window's Project access and the
 destination's provider policy. Pending work, Project file edits, tools,

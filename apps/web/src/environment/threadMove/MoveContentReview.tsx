@@ -80,6 +80,18 @@ export function MoveContentReview({
           next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
+      {work?.source.scratch && result.scratchDocuments?.length ? (
+        <>
+          <span>Copy these documents to the new folder on {result.name}</span>
+          <ul className="move-thread__list" aria-label="Documents to copy">
+            {result.scratchDocuments.map((file) => (
+              <li key={file.path}>
+                <bdi className="whitespace-pre-wrap">{file.path}</bdi> · {formatBytes(file.bytes)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {code ? (
         <span>
           {code.project.name} · {code.checkout.branch} at {code.checkout.head.slice(0, 8)}. A new
@@ -168,7 +180,11 @@ export function MoveContentReview({
         {bytes >= 1024 * 1024
           ? formatBytes(bytes) + " to transfer"
           : bytes.toLocaleString() +
-            (attachments?.length || commits || changes?.length || selected.size
+            (attachments?.length ||
+            result.scratchDocuments?.length ||
+            commits ||
+            changes?.length ||
+            selected.size
               ? " bytes total"
               : " bytes of text")}
       </span>

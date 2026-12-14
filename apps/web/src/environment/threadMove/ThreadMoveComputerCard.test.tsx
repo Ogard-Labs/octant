@@ -830,8 +830,10 @@ it.each([
             : {}),
           ...(mode === "work"
             ? {
+                scratchDocuments: [{ path: "Notes/intro.txt", bytes: 5 }],
                 work: {
                   source: {
+                    scratch: true,
                     nameDigest: "a".repeat(64),
                     bindingDigest: "b".repeat(64),
                     plan: false,
@@ -877,6 +879,7 @@ it.each([
         return;
       }
       expect(await screen.findByRole("button", { name: "Move and pause" })).toBeEnabled();
+      if (mode === "work") expect(screen.getByText(/Notes\/intro.txt/)).toBeVisible();
       await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
       expect(screen.getByText(/may incur charges/i)).toBeVisible();
       const submit = screen.getByRole("button", { name: "Move and continue" });
