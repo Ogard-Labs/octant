@@ -237,7 +237,9 @@ it("moves reviewed documents into the selected empty scratch folder and refuses 
   moveWork(false, "scratch"));
 it("keeps an intervening document and resumes the reviewed copy from its durable preparation", () =>
   moveWork(true, "scratch"));
-async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "scratch") {
+it("keeps a long conversation readable while providing one intact recent excerpt to the destination", () =>
+  moveWork(true, "long"));
+async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "scratch" | "long") {
   const choose = scenario === "choose";
   const requirePhone = scenario === "phone";
   const scratch = scenario === "scratch";
@@ -380,6 +382,23 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         const preview = { kind: "preview", threadId, destination: target.id } as const;
         expect(await run(preview)).toMatchObject({ status: "refused" });
         source.turns[0] = turn;
+        if (scenario === "long") {
+          for (let i = 1; i <= 50; i++) {
+            // The last answer puts a two-unit character across the excerpt boundary.
+            source.turns.push(
+              decodeWorkTurnState({
+                ...turn,
+                turnId: randomUUID(),
+                requestId: randomUUID(),
+                prompt: "Review item " + i,
+                response:
+                  i === 50
+                    ? "📋" + "Detail. ".repeat(1498) + "Next Wednesday."
+                    : "Item " + i + " is complete.",
+              }),
+            );
+          }
+        }
         source.setIssuePending(true);
         expect(await run(preview)).toMatchObject({ status: "refused" });
         source.setIssuePending(false);
@@ -459,7 +478,7 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         const result = await run(choose || scratch ? { ...preview, projectChoice } : preview);
         expect(result).toMatchObject({
           status: "preview",
-          turns: 1,
+          turns: source.turns.length,
           ...(choose ? { attachmentReview: [{ turn: 1, name: "agenda.txt", bytes: 6 }] } : {}),
           work: { project: { projectId: target.projectId, name: "Design" } },
         });
@@ -599,6 +618,22 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
         expect(target.turns).toEqual([]);
         const history = target.options.work.history;
         expect(history.peek(moved.id)?.text).toContain("Wednesday.");
+        if (scenario === "long") {
+          const excerpt = history.peek(moved.id)?.text;
+          expect(excerpt).toContain("Earlier text omitted.");
+          expect(excerpt).not.toContain("Which day?");
+          expect(excerpt).toContain("Next Wednesday.");
+          expect(excerpt?.isWellFormed()).toBe(true);
+          history.consume(moved.id);
+          expect(history.peek(moved.id)).toBeUndefined();
+          expect(history.entries(moved.id)).toEqual(
+            source.turns.flatMap((t) => [
+              { role: "user", text: t.prompt },
+              { role: "assistant", text: t.response },
+            ]),
+          );
+          return;
+        }
         if (scratch) {
           for (const dir of ["source", "target"]) {
             expect(await readFile(join(root, dir, "agenda.md"), "utf8")).toBe("Revised draft");

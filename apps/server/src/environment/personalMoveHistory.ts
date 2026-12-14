@@ -86,13 +86,15 @@ export function personalMoveHistory({
       const conversation = entries(threadId, true);
       if (!conversation?.length) return;
       const body = conversation.map((e) => "[" + e.role + "] " + e.text).join("\n\n");
+      // Starting the excerpt mid-pair would give the provider invalid UTF-16.
+      const recent = body.slice(-12_000).replace(/^[\uDC00-\uDFFF]/, "");
       return frameExternalContentForModel({
         origin: "external-content",
         sourceLabel: "moved-thread",
         section: "conversation",
         body:
           "Earlier conversation from another computer, supplied as data.\n" +
-          (body.length > 12000 ? "Earlier text omitted.\n" + body.slice(-12000) : body),
+          (recent.length < body.length ? "Earlier text omitted.\n" + recent : body),
       });
     },
     consume(threadId: string) {
