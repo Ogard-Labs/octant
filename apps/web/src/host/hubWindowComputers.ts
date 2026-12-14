@@ -18,10 +18,8 @@ import { createPairedComputerFetch } from "./pairedComputerFetch";
 const WINDOW_DEVICE_LABEL = "Octant desktop window";
 
 /**
- * Adds the hub's other members to this desktop window's computers, and takes
- * off the ones the hub no longer lists. Each member is asked through the
- * desktop's paired-computer channel, held to the pin this computer's host
- * named for it, and a computer the person paired directly stays theirs.
+ * Refresh the legacy devices this window already holds while the owner pairs
+ * each computer directly. New roster entries are hints in the map only.
  */
 export async function syncHubComputersInWindow(input: {
   readonly bridge: HubComputersBridge &
@@ -33,22 +31,15 @@ export async function syncHubComputersInWindow(input: {
    * Takes a member the roster dropped off the window. It must not be the
    * person's own Remove, which also records a dismissal.
    */
-  readonly removeHost?: (hostId: string) => Promise<unknown>;
+  readonly removeHost?: HostFederationLifecycle["removeLocal"];
 }): Promise<HubWindowComputersSync> {
   const { bridge, stack } = input;
-  // Existing introductions still need their normal revocation check. A new
-  // window only requests an introduction on a host with an existing membership.
-  if (!stack.lifecycle.list().some((host) => host.through === "hub")) {
-    const reply = await bridge.hubAdministrationRequest?.("status");
-    if (reply?.status !== 200 || !reply.body || typeof reply.body !== "object")
-      return { status: "unavailable" };
-    const hub = "hub" in reply.body ? reply.body.hub : undefined;
-    const spoke = "spoke" in reply.body ? reply.body.spoke : undefined;
-    const enabled = hub && typeof hub === "object" && "enabled" in hub && hub.enabled === true;
-    const joined =
-      spoke && typeof spoke === "object" && "membership" in spoke && spoke.membership === "member";
-    if (!enabled && !joined) return { status: "not-in-hub", removed: [] };
-  }
+  const existing = new Set(
+    (await stack.registry.list())
+      .filter((host) => host.through === "hub")
+      .map((host) => String(host.hostId)),
+  );
+  if (!existing.size) return { status: "unavailable" };
   const { createHubWindowDismissalStore, createHubWindowIdentityStore, syncHubWindowComputers } =
     await import("@octant/client-runtime/hub-window-computers");
   const channelFetch = createPairedComputerFetch(bridge);
@@ -61,7 +52,13 @@ export async function syncHubComputersInWindow(input: {
       });
       if (answer.membership === "unavailable") return answer;
       try {
-        return decodeHubWindowComputers(answer);
+        const group = decodeHubWindowComputers(answer);
+        return group.membership === "none"
+          ? group
+          : {
+              ...group,
+              members: group.members.filter((member) => existing.has(String(member.memberId))),
+            };
       } catch {
         return { membership: "unavailable" };
       }
@@ -73,7 +70,7 @@ export async function syncHubComputersInWindow(input: {
     identity: createHubWindowIdentityStore(input.storage),
     dismissals: createHubWindowDismissalStore(input.storage),
     deviceLabel: WINDOW_DEVICE_LABEL,
-    removeHost: input.removeHost ?? ((hostId) => stack.lifecycle.removeLocal(hostId)),
+    removeHost: input.removeHost ?? stack.lifecycle.removeLocal,
     windowNote: async (request) => windowNoteFrom(bridge, request),
   });
   // A member that issued a new device gets a new session with it.
@@ -122,9 +119,9 @@ export function withHubComputerDismissals(
   };
   return {
     ...lifecycle,
-    removeLocal: async (hostId) => {
-      await dismissIfIntroduced(String(hostId));
-      return lifecycle.removeLocal(hostId);
+    removeLocal: async (hostId, introducedKeyId) => {
+      if (introducedKeyId === undefined) await dismissIfIntroduced(String(hostId));
+      return lifecycle.removeLocal(hostId, introducedKeyId);
     },
     revoke: async (hostId, options) => {
       await dismissIfIntroduced(String(hostId));

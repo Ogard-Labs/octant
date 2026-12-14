@@ -14,8 +14,12 @@ The original page sends no code or key to it. The phone also offers direct
 pairing first. Group invitations have an explicit, separate entry. The
 command line lists pairing in the main help and keeps group operations
 under `hub --help`. A client-only desktop skips group introduction.
-An independent local host requests no introduction unless it already
-participates in a group. Existing introductions still check for revocation.
+A window checks old introductions for revocation only for the computers
+it already holds. Merely being listed in a group never adds a new computer
+to this window. Pair directly from the map or list. Compare the saved
+introduction again at the time of each refresh or removal. A newer direct
+pairing wins even if a late answer would replace the earlier device or
+remove its key, pages and pin.
 
 - Review either direction, or both, from a directly paired window. A local
   window can review its own computer. Each remote host checks its own direct

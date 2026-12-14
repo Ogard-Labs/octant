@@ -195,8 +195,7 @@ export function useHostFederationLifecycle(
     let cancelled = false;
     const { storage, rosterLifecycle, hubWindowRefusals, ...stackBase } = built;
     const stackOnly: HostFederationStack = { ...stackBase, hubWindowRefusals };
-    // A desktop window on a hub member lists the hub's other members too. Only
-    // the desktop offers the introduction; a browser joins a hub as a guest.
+    // Check legacy introductions for revocation during direct re-pairing.
     const syncHubComputers = async (): Promise<void> => {
       if (pairedOnly) return;
       const introduce = introduceToHub.current;
@@ -211,7 +210,7 @@ export function useHostFederationLifecycle(
         },
         stack: stackOnly,
         storage,
-        removeHost: (hostId) => rosterLifecycle.removeLocal(hostId),
+        removeHost: rosterLifecycle.removeLocal,
       }).catch(() => undefined);
       if (outcome !== undefined && !cancelled) {
         if (outcome.status === "unavailable") return;

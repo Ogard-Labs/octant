@@ -117,7 +117,11 @@ describe("the main window's view of computers paired through Other computers", (
 });
 
 describe("the main window on a hub member", () => {
-  it("does not introduce a standalone window or forget its pairings and dismissals", async () => {
+  it.each([
+    { hub: { enabled: false }, spoke: { membership: "none" } },
+    { hub: { enabled: true } },
+    { spoke: { membership: "member" } },
+  ])("keeps a directly paired window independent of legacy membership %j", async (body) => {
     await pairedHostRecord("key-1");
     const dismissed = "octant.client.hub-window-dismissed.v1";
     localStorage.setItem(dismissed, JSON.stringify([HOST]));
@@ -126,7 +130,7 @@ describe("the main window on a hub member", () => {
     }));
     const hubAdministrationRequest = vi.fn(async () => ({
       status: 200,
-      body: { hub: { enabled: false }, spoke: { membership: "none" } },
+      body,
     }));
     const { result } = renderHook(() =>
       useHostFederationLifecycle({
@@ -137,6 +141,7 @@ describe("the main window on a hub member", () => {
       }),
     );
     await waitFor(() => expect(result.current).toBeDefined());
+    expect(hubAdministrationRequest).not.toHaveBeenCalled();
     expect(introduceWindowToHub).not.toHaveBeenCalled();
     expect(await result.current?.registry.get(HOST)).toMatchObject({ displayName: "Studio Mac" });
     expect(localStorage.getItem(dismissed)).toBe(JSON.stringify([HOST]));
