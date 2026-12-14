@@ -5,6 +5,7 @@ import {
   formatMobileCloneStatus,
   isValidMobileSubfolderName,
   mobileCloneStatusOf,
+  mobileClonesInFlight,
   mobileProfileLabel,
   mobileRepoKey,
   parseMobileRepoReference,
@@ -157,5 +158,35 @@ describe("cloneRepositoriesPresentation", () => {
         undefined,
       ),
     ).toEqual({ kind: "failed", message: "The clone did not complete." });
+  });
+
+  it("shows again only the clones a computer still has queued or running", () => {
+    const operation = (requestId: string, state: GithubCloneOperation["state"]) =>
+      ({
+        requestId,
+        state,
+        mode: "clone",
+        repository: { nodeId: "R_1", owner: "acme", name: requestId, visibility: "private" },
+        destination: {
+          inventoryPath: "/Users/me/Repos",
+          destinationPath: `/Users/me/Repos/${requestId}`,
+          digest: "a".repeat(64),
+        },
+        version: 2,
+        requestedAt: "2026-12-14T10:00:00.000Z",
+        updatedAt: "2026-12-14T10:00:00.000Z",
+      }) as GithubCloneOperation;
+
+    const shown = mobileClonesInFlight([
+      { operation: operation("never-confirmed", "awaiting-confirmation") },
+      { operation: operation("waiting", "queued") },
+      { operation: operation("cloning", "cloning"), progress: { phase: "cloning" } },
+      { operation: operation("done", "completed") },
+    ]);
+
+    expect(shown.map((entry) => [entry.operation.requestId, entry.status.kind])).toEqual([
+      ["waiting", "queued"],
+      ["cloning", "running"],
+    ]);
   });
 });

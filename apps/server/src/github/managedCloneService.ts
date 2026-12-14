@@ -948,65 +948,70 @@ export class ManagedCloneService {
     if (addAsCodeProjects && this.#projects === undefined) return this.#refuse("unavailable");
     const seen = new Set<string>();
     const results: GithubCloneBatchItemResult[] = [];
-    for (const item of command.items) {
-      const refuse = (reason: GithubCloneRefusalReason, remediation?: string) =>
+    // Items queued before a failed journal append still start: an append that
+    // throws partway must not strand the ones already accepted.
+    try {
+      for (const item of command.items) {
+        const refuse = (reason: GithubCloneRefusalReason, remediation?: string) =>
+          results.push({
+            requestId: item.requestId,
+            outcome: {
+              kind: "refused",
+              reason,
+              ...(remediation === undefined ? {} : { remediation }),
+            },
+          });
+        if (seen.has(item.requestId)) {
+          refuse("invalid", "duplicate-request-in-batch");
+          continue;
+        }
+        seen.add(item.requestId);
+        const operation = this.#projection.getByRequestId(item.requestId);
+        if (operation === undefined) {
+          refuse("not-found");
+          continue;
+        }
+        const confirmation = decideGithubCloneConfirmation({
+          operation: {
+            state: operation.state,
+            nodeId: operation.repository.nodeId,
+            destinationDigest: operation.destination.digest,
+          },
+          command: { nodeId: item.nodeId, destinationDigest: item.destinationDigest },
+        });
+        if (confirmation.decision === "deny") {
+          refuse(confirmation.code === "state" ? "conflict" : "invalid");
+          continue;
+        }
+        if (operation.mode !== item.mode) {
+          refuse(
+            "conflict",
+            operation.mode === "clone" ? "managed-clone-required" : "attach-existing-required",
+          );
+          continue;
+        }
+        if (this.#activeRuns.has(item.requestId)) {
+          refuse("conflict");
+          continue;
+        }
+        const queued = this.#transition(item.requestId, "queued", {}, actor);
+        this.#queue.push({
+          requestId: item.requestId,
+          mode: operation.mode,
+          windowId,
+          actor,
+          completion: addAsCodeProjects
+            ? { kind: "project", name: item.projectName ?? operation.repository.name }
+            : { kind: "disk-only" },
+        });
         results.push({
           requestId: item.requestId,
-          outcome: {
-            kind: "refused",
-            reason,
-            ...(remediation === undefined ? {} : { remediation }),
-          },
+          outcome: { kind: "operation", operation: queued },
         });
-      if (seen.has(item.requestId)) {
-        refuse("invalid", "duplicate-request-in-batch");
-        continue;
       }
-      seen.add(item.requestId);
-      const operation = this.#projection.getByRequestId(item.requestId);
-      if (operation === undefined) {
-        refuse("not-found");
-        continue;
-      }
-      const confirmation = decideGithubCloneConfirmation({
-        operation: {
-          state: operation.state,
-          nodeId: operation.repository.nodeId,
-          destinationDigest: operation.destination.digest,
-        },
-        command: { nodeId: item.nodeId, destinationDigest: item.destinationDigest },
-      });
-      if (confirmation.decision === "deny") {
-        refuse(confirmation.code === "state" ? "conflict" : "invalid");
-        continue;
-      }
-      if (operation.mode !== item.mode) {
-        refuse(
-          "conflict",
-          operation.mode === "clone" ? "managed-clone-required" : "attach-existing-required",
-        );
-        continue;
-      }
-      if (this.#activeRuns.has(item.requestId)) {
-        refuse("conflict");
-        continue;
-      }
-      const queued = this.#transition(item.requestId, "queued", {}, actor);
-      this.#queue.push({
-        requestId: item.requestId,
-        mode: operation.mode,
-        windowId,
-        actor,
-        completion: addAsCodeProjects
-          ? { kind: "project", name: item.projectName ?? operation.repository.name }
-          : { kind: "disk-only" },
-      });
-      results.push({
-        requestId: item.requestId,
-        outcome: { kind: "operation", operation: queued },
-      });
+    } finally {
+      this.#startQueuedClones();
     }
-    this.#startQueuedClones();
     return decodeGithubCloneCommandResponse({ kind: "batch", results });
   }
 

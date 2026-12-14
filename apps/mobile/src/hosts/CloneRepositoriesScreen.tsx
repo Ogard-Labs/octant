@@ -38,6 +38,7 @@ import {
   formatMobileCloneStatus,
   mobileCloneStatusOf,
   isValidMobileSubfolderName,
+  mobileClonesInFlight,
   mobileProfileKey,
   mobileProfileLabel,
   mobileRepoKey,
@@ -428,6 +429,22 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     searchQuery,
     transport,
   ]);
+
+  // Opening the screen while the computer still works through an earlier
+  // batch shows that batch instead of an empty picker.
+  useEffect(() => {
+    if (environment.kind === "mock" || transport === undefined) return;
+    let current = true;
+    void listMobileGithubCloneOperations(transport).then((result) => {
+      if (!current || !aliveRef.current || result.status !== "ready") return;
+      const entries = mobileClonesInFlight(result.value.operations);
+      if (entries.length === 0) return;
+      setStep((step) => (step.kind === "pick" ? { kind: "running", entries } : step));
+    });
+    return () => {
+      current = false;
+    };
+  }, [environment.kind, transport]);
 
   // The computer runs the batch; the phone reads where each repository is,
   // including after it comes back from the background.
@@ -837,7 +854,6 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     setStep({
       kind: "running",
       entries: readyEntries.map((entry) => ({
-        item: entry.item,
         operation: entry.operation,
         status: { kind: "queued" },
       })),

@@ -40,10 +40,35 @@ export type MobileCloneRunStatus =
   | { readonly kind: "cancelled" };
 
 export interface MobileCloneRunEntry {
-  readonly item: MobileCloneQueueItem;
   readonly operation: GithubCloneOperation;
   readonly status: MobileCloneRunStatus;
 }
+
+/**
+ * The clones a computer still holds for an earlier batch, so reopening the
+ * screen shows that batch again. A request never confirmed is left out.
+ */
+export function mobileClonesInFlight(
+  operations: ReadonlyArray<{
+    readonly operation: GithubCloneOperation;
+    readonly progress?: GithubCloneProgress | undefined;
+  }>,
+): ReadonlyArray<MobileCloneRunEntry> {
+  return operations
+    .filter((entry) => IN_FLIGHT_STATES.has(entry.operation.state))
+    .map((entry) => ({
+      operation: entry.operation,
+      status: mobileCloneStatusOf(entry.operation, entry.progress),
+    }));
+}
+
+const IN_FLIGHT_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
+  "queued",
+  "reserved",
+  "cloning",
+  "verifying",
+  "attaching",
+]);
 
 export function mobileRepoKey(row: Pick<GithubRepositoryRow, "host" | "nodeId">): string {
   return `${(row.host ?? "github.com").toLowerCase()}|${row.nodeId}`;

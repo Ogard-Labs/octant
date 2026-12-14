@@ -1374,7 +1374,8 @@ describe("a confirmed batch the host runs", () => {
       expect(operation?.bindingIssued).toBe(true);
       expect(operation?.projectId).toMatch(/^aaaaaaaa-/);
     }
-    // The receipts were spent on the Projects; none is left for anyone to replay.
+    // Each receipt the host handed its own Project create is bound to the
+    // window that confirmed the batch (this fake create does not spend it).
     for (const project of created) {
       expect(() =>
         harness.receipts.consume({
@@ -1385,6 +1386,28 @@ describe("a confirmed batch the host runs", () => {
         }),
       ).not.toThrow();
     }
+  });
+
+  it("still starts the repositories it queued when a later journal write fails", async () => {
+    const { harness } = createBatchHarness();
+    const operations = await requestBatch(harness);
+    const original = harness.journal.append.bind(harness.journal);
+    vi.spyOn(harness.journal, "append")
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(() => {
+        throw new Error("disk full");
+      });
+
+    await harness.service.execute(confirmBatch(operations), context, signal).catch(() => undefined);
+
+    await vi.waitFor(() =>
+      expect(harness.projection.getByRequestId(requestIds[0] ?? "")?.state).toBe("completed"),
+    );
+    expect(harness.cloneCalls.map((call) => call.name)).toContain("alpha");
+    // The failed write left the second repository unconfirmed, not queued.
+    expect(harness.projection.getByRequestId(requestIds[1] ?? "")?.state).toBe(
+      "awaiting-confirmation",
+    );
   });
 
   it("cancels a queued repository without ever starting its clone", async () => {
