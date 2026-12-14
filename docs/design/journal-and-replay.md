@@ -13,6 +13,12 @@ from returning on replay. Rebuild the in-memory index from journal heads and
 check the current key and time before using any entry. As with other remote
 authority records, another host cannot import these decisions.
 
+The direct reminder sender keeps one replaceable cache row per owner
+in `direct_wake_report`. The link version, report ticket, opaque times,
+optional LAN hardware address, expiry and last wake packet time survive
+restart outside the event journal. Only a current grant can use the row.
+The owner rebuilds its private mapping from local routines on restart.
+
 The host records a Code Project's lasting conversation with
 `code.project-conversation-bound@1` on the Project-keyed
 `code-project-conversation` aggregate. Its first append and the Code thread

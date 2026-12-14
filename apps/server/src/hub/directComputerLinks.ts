@@ -33,6 +33,7 @@ import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import { publicKeyFingerprint, listenerPinFromDigest } from "./hubCrypto";
+import { withdrawReminders } from "./directWake";
 import { HubLinkVerifier } from "./hubLink";
 import { helloIsProven } from "./hubPairing";
 import type { HubHostIdentity } from "./hubService";
@@ -165,16 +166,13 @@ function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerE
 }
 
 function validAccess(access: ComputerLinkAccess, now: number) {
+  const independent =
+    access.offerUsage || access.useUsage || access.syncMemory || access.offerWake || access.useWake;
   return (
-    (access.outgoing ||
-      access.receiveMoves ||
-      access.incoming !== "off" ||
-      access.offerUsage ||
-      access.useUsage ||
-      access.syncMemory) &&
+    (access.outgoing || access.receiveMoves || access.incoming !== "off" || independent) &&
     (access.projects === "all" ||
       access.projects.length > 0 ||
-      (access.incoming === "off" && (access.offerUsage || access.useUsage || access.syncMemory))) &&
+      (access.incoming === "off" && independent)) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
     (!access.usePullRequests || access.outgoing) &&
@@ -249,16 +247,18 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     };
   }
 
-  function expired(link: LinkState) {
+  function expiresAt(link: LinkState) {
     const access = link.change.access;
-    if (!access) return false;
-    const time = now();
-    return (
-      (access.expiresAt !== undefined && Date.parse(access.expiresAt) <= time) ||
-      (access.inactivityDays !== undefined &&
-        Date.parse(link.lastUsedAt ?? link.change.changedAt) + access.inactivityDays * 86_400_000 <=
-          time)
+    return Math.min(
+      access?.expiresAt ? Date.parse(access.expiresAt) : Infinity,
+      access?.inactivityDays
+        ? Date.parse(link.lastUsedAt ?? link.change.changedAt) + access.inactivityDays * 86_400_000
+        : Infinity,
     );
+  }
+
+  function expired(link: LinkState) {
+    return expiresAt(link) <= now();
   }
 
   function active(id: string) {
@@ -330,6 +330,10 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     };
   }
 
+  function wakeSender() {
+    for (const id of links.keys()) if (active(id)?.access?.useWake) return id;
+  }
+
   async function change(
     command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" }>,
     actor: EventActor,
@@ -357,6 +361,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       if (!peer) return refuse("Could not verify the computer at its private address.");
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Review this link again.");
+      if (command.access.useWake) {
+        const selected = wakeSender();
+        if (selected && selected !== id)
+          return refuse(
+            "Turn off routine reminders from the current computer before choosing another one.",
+          );
+      }
     }
     if (!current() || links.get(id) !== previous)
       return refuse("The link or your access changed. Review it again.");
@@ -401,7 +412,15 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       useVersion: previous?.useVersion ?? 0,
       nextWriteAt: 0,
     });
-    await options.hold(id);
+    if (previous?.change.access?.offerWake)
+      options.connection.prepare("DELETE FROM direct_wake_report WHERE peer_id=?").run(id);
+    const withdrawal =
+      previous?.change.access?.useWake &&
+      previous.change.localKey === local.signing.hostKeyFingerprint &&
+      previous.change.localId === String(local.hostId)
+        ? withdrawReminders(options, previous.change.peer, previous.version)
+        : undefined;
+    await Promise.all([options.hold(id), withdrawal]);
     return { status: "saved" as const, version: command.expectedVersion + 1 };
   }
 
@@ -542,6 +561,26 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
+    wakeSender,
+    wakePeer(id: string) {
+      const record = active(id);
+      const link = links.get(id);
+      if (!record || !link || !(record.access?.offerWake || record.access?.useWake)) return;
+      const end = expiresAt(link);
+      return {
+        version: link.version,
+        peer: record.peer,
+        use: record.access.useWake,
+        offer: record.access.offerWake,
+        expiresAt: Number.isFinite(end)
+          ? decodeUtcTimestamp(new Date(end).toISOString())
+          : undefined,
+        current: () => active(id) === record,
+        verify: (request: MemberSignedRequest) =>
+          active(id) === record && signedBy(id, record, request),
+        used: () => used(id, record),
+      };
+    },
     memoryPeer,
     memoryPeerIds: () => Array.from(links.keys()).filter((id) => active(id)?.access?.syncMemory),
     memoryRevoked: ({ id, key, pin, memoryReset }: PersonMemorySyncComputer) => {

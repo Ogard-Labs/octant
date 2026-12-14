@@ -262,6 +262,12 @@ saved link can be revoked here without reconnecting to the other computer.
 Each computer can also end a link after a fixed interval or after a period
 without use. Show its last use and both limits in the saved link.
 
+**Routine reminders** default to Off in each direction. Identify the sender
+and the computer that owns the routines. Explain that the sender receives
+the next run times. Wake on LAN additionally shares the owner's active LAN
+hardware address when available. Show differing choices on the two
+computers and require an explicit choice to reconcile them.
+
 **Load balancing** is off by default in each desktop client. For ordinary
 new Code drafts the person may link specific local and remote Projects and
 choose Preferred, Normal, Less often or Manual only per computer. Only

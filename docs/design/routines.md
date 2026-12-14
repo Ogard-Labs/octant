@@ -1063,11 +1063,11 @@ yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
   older clients never see unknown trigger or proposal shapes, and the journal
   store version advances on migration so older builds refuse downgrade.
 - **Asleep or offline.** The scheduler is an in-process timer in the running
-  host over journaled definitions. Nothing wakes the computer or runs in a
-  cloud today. A self-hosted wake service on a person's hub, which only wakes
-  a spoke and never holds or runs its routines, is built
-  ([Hub and spokes](hub-and-spokes.md#wake-service)); it has run only
-  between hosts on loopback with a fake socket. On return it reconciles missed occurrences by the routine's policy:
+  host over journaled definitions. The person may nominate one directly
+  linked computer for [reminders and optional Wake on LAN](hub-and-spokes.md#wake-service).
+  It learns next occurrence times and can prompt a scheduler check. The
+  owner alone runs the routine, including when the sender is unavailable.
+  On return the owner reconciles missed occurrences by the routine's policy:
   `skip` records them as skipped; `run-once` records all but the newest as
   skipped and runs the newest once. No catch-up burst. More than the missed-run
   cap blocks the routine as `missed-run-cap-exceeded`. A routine with an active

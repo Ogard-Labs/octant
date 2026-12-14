@@ -111,21 +111,23 @@ function AccessFields({
   computer,
   peer,
   access,
-  usageRequested,
-  onUsageChange,
+  peerAccess,
+  onPairChange,
   onChange,
 }: {
   readonly computer: ReviewedComputer;
   readonly peer: ComputerEndpoint;
   readonly access: ComputerLinkAccess;
-  readonly usageRequested: boolean;
-  readonly onUsageChange: (share: boolean) => void;
+  readonly peerAccess: ComputerLinkAccess;
+  readonly onPairChange: (offering: ComputerLinkAccess, using: ComputerLinkAccess) => void;
   readonly onChange: (value: ComputerLinkAccess) => void;
 }) {
   const id = useId();
   const { projects, incoming, expiresAt, inactivityDays } = access;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
   const path = peer.name + " → " + computer.endpoint.name;
+  const wakeLabel = "Routine reminders from " + computer.endpoint.name + " to " + peer.name;
+  const wakeMismatch = access.offerWake !== peerAccess.useWake;
   return (
     <div className="connections-map__list-copy">
       <div className="connections-map__plan-row">
@@ -186,16 +188,60 @@ function AccessFields({
       )}
       <label className="connections-map__node-select">
         <OctantCheckbox
-          checked={access.offerUsage === true && usageRequested}
-          onChange={(event) => onUsageChange(event.target.checked)}
+          checked={access.offerUsage === true && peerAccess.useUsage === true}
+          onChange={(event) => {
+            const share = event.target.checked;
+            onPairChange({ ...access, offerUsage: share }, { ...peerAccess, useUsage: share });
+          }}
         />
         Share plan limits from {computer.endpoint.name} with {peer.name}
       </label>
-      {Boolean(access.offerUsage) !== usageRequested && (
+      {Boolean(access.offerUsage) !== Boolean(peerAccess.useUsage) && (
         <span className="connections-map__node-meta">
           Plan limits need approval on both computers.
         </span>
       )}
+      <label className="connections-map__actions">
+        {wakeLabel}
+        <OctantSelectField
+          aria-label={wakeLabel}
+          value={wakeMismatch ? "different" : (access.offerWake ?? "off")}
+          options={[
+            ...(wakeMismatch
+              ? [{ id: "different", label: "Different choices", disabled: true }]
+              : []),
+            { id: "off", label: "Off" },
+            { id: "nudge", label: "Send a reminder" },
+            { id: "lan", label: "Wake on LAN and remind" },
+          ]}
+          onValueChange={(value) => {
+            if (value === "off") {
+              const { offerWake: _offer, ...sender } = access;
+              const { useWake: _use, ...owner } = peerAccess;
+              onPairChange(sender, owner);
+            } else if (value === "nudge" || value === "lan") {
+              onPairChange({ ...access, offerWake: value }, { ...peerAccess, useWake: value });
+            }
+          }}
+        />
+      </label>
+      {wakeMismatch ? (
+        <span className="connections-map__node-meta">
+          Both computers must agree. Choose a setting to update both.
+        </span>
+      ) : access.offerWake ? (
+        <span className="connections-map__node-meta">
+          {peer.name} shares its next run times with {computer.endpoint.name}. A reminder only
+          prompts {peer.name} to check for due routines.
+          {access.offerWake === "lan" && (
+            <>
+              {" "}
+              Both computers should be on the same local network. {peer.name} also shares its active
+              LAN hardware address when available.
+            </>
+          )}
+        </span>
+      ) : null}
       {projects === "all" && (
         <label className="connections-map__node-select">
           <OctantCheckbox
@@ -301,7 +347,13 @@ export function SavedComputerLinks({
         id: link.peer.id,
         expectedVersion: link.version,
       });
-      setMessage("Access revoked on this computer.");
+      setMessage(
+        link.access?.useWake === "lan"
+          ? "Access revoked on this computer. If " +
+              link.peer.name +
+              " was offline, it may still send a scheduled wake packet."
+          : "Access revoked on this computer.",
+      );
     } catch (error) {
       setMessage(failureMessage(error, "Review the saved link again."));
     } finally {
@@ -340,6 +392,16 @@ export function SavedComputerLinks({
                   access.sendMoves ? "Send moves" : undefined,
                   access.receiveMoves ? "Accept moves" : undefined,
                   access.syncMemory ? "Memory sync allowed" : undefined,
+                  access.offerWake === "lan"
+                    ? "Send Wake on LAN and reminders"
+                    : access.offerWake
+                      ? "Send routine reminders"
+                      : undefined,
+                  access.useWake === "lan"
+                    ? "Receive Wake on LAN and reminders"
+                    : access.useWake
+                      ? "Receive routine reminders"
+                      : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,
                   access.offerPullRequests
@@ -487,6 +549,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       a.receiveMoves ||
       b.receiveMoves ||
       (a.syncMemory && b.syncMemory) ||
+      (a.useWake && a.useWake === b.offerWake) ||
+      (b.useWake && b.useWake === a.offerWake) ||
       (a.offerUsage && b.useUsage) ||
       (b.offerUsage && a.useUsage)) &&
     [a, b].every(
@@ -552,14 +616,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         computer={right}
         peer={left.endpoint}
         access={b}
-        usageRequested={a.useUsage === true}
-        onUsageChange={(share) =>
-          setReview({
-            ...review,
-            a: { ...a, useUsage: share },
-            b: { ...b, offerUsage: share },
-          })
-        }
+        peerAccess={a}
+        onPairChange={(offering, using) => setReview({ ...review, b: offering, a: using })}
         onChange={(value) => {
           const [offering, using] = narrowSharing(value, a);
           setReview({ ...review, b: offering, a: using });
@@ -579,14 +637,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         computer={left}
         peer={right.endpoint}
         access={a}
-        usageRequested={b.useUsage === true}
-        onUsageChange={(share) =>
-          setReview({
-            ...review,
-            b: { ...b, useUsage: share },
-            a: { ...a, offerUsage: share },
-          })
-        }
+        peerAccess={b}
+        onPairChange={(offering, using) => setReview({ ...review, a: offering, b: using })}
         onChange={(value) => {
           const [offering, using] = narrowSharing(value, b);
           setReview({ ...review, a: offering, b: using });

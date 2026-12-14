@@ -618,6 +618,9 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   between two hosts. Either direction works without a hub, shared account,
   relay or third computer. An introduction never grants access. Existing
   memberships retain their original scope until replaced or revoked.
+  A computer may choose one directly linked computer to send routine
+  reminders and optionally wake it on the LAN. Routine definitions,
+  execution and permissions stay with the computer that owns them.
   See [Direct computer links](design/hub-and-spokes.md#direct-computer-links).
 - **One coordinator can use the person's other computers.** A desktop,
   paired browser or phone with authority to send work can direct an existing

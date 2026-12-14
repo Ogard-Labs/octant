@@ -3148,6 +3148,19 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 128,
+    name: "keep_direct_wake_reports",
+    sql: `
+      CREATE TABLE direct_wake_report (
+        peer_id TEXT PRIMARY KEY,
+        link_version INTEGER NOT NULL CHECK(link_version > 0),
+        ticket TEXT NOT NULL,
+        report_json TEXT NOT NULL CHECK(json_valid(report_json)),
+        last_packet_at INTEGER
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -77,6 +77,7 @@ export const decodeSharedPullRequestResult = Schema.decodeUnknownSync(
 );
 
 export const COMPUTER_LINK_INACTIVITY_DAYS = [1, 7, 30, 90] as const;
+export const ComputerWakeMode = Schema.Literals(["nudge", "lan"]);
 export const ComputerLinkAccess = Schema.Struct({
   incoming: Schema.Literals(["off", "view", "ask", "full"]),
   outgoing: Schema.Boolean,
@@ -87,6 +88,8 @@ export const ComputerLinkAccess = Schema.Struct({
   offerUsage: Schema.optional(Schema.Boolean),
   useUsage: Schema.optional(Schema.Boolean),
   syncMemory: Schema.optional(Schema.Boolean),
+  offerWake: Schema.optional(ComputerWakeMode),
+  useWake: Schema.optional(ComputerWakeMode),
   offerPullRequests: Schema.optional(pullRequestGrant),
   usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),

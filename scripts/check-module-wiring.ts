@@ -745,6 +745,10 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
   [
+    "/api/computers/wake",
+    "Only the signed host client in apps/server/src/hub/directWake.ts calls this private listener route. Remove when this check counts server-to-server callers.",
+  ],
+  [
     "/api/computers/usage",
     "Only apps/server/src/hub/hubService.ts signs and sends this request between computers. Clients read the local usage summary. Remove when this check counts server-to-server callers.",
   ],

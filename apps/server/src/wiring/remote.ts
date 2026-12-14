@@ -230,6 +230,7 @@ import { visitorViewer } from "../hub/visitorViewer";
 import { SpokeWakeService } from "../hub/spokeWakeService";
 import { createUdpWakeOnLanPort } from "../hub/wakeOnLan";
 import { WakeService } from "../hub/wakeService";
+import { createDirectWake, servedWakeAddress } from "../hub/directWake";
 import { createPrivateListenerLifecycleController } from "../remote/privateListenerLifecycleController";
 import {
   resolvePrivateListenerHostIdentity,
@@ -855,6 +856,7 @@ export function wireRemote(deps: RemoteDependencies) {
           services.hubLink ??
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
+            (await directWake.route(request, facts)) ??
             (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
             (await personMemorySync.route(request, facts)) ??
@@ -1247,11 +1249,18 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   // The wake service is off until the person turns it on in the hub's window; its
   // looks do nothing while it is off. A spoke reports only if its hub grant ticks Wake.
+  const wakeOnLan = createUdpWakeOnLanPort();
+  const routineTimes = () =>
+    persistence.automationProjection.listDefinitions().map((definition) => ({
+      id: String(definition.id),
+      enabled: definition.lifecycle === "enabled",
+      nextDueAt: definition.nextDueAt,
+    }));
   const wakeService = new WakeService({
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
-    wakeOnLan: createUdpWakeOnLanPort(),
+    wakeOnLan,
     record: recordHubMembership,
     now: Date.now,
   });
@@ -1262,12 +1271,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     spoke: spokeLinkService,
     // Only whether a routine is enabled and when it is next due leaves the automation projection.
-    routines: () =>
-      persistence.automationProjection.listDefinitions().map((definition) => ({
-        id: String(definition.id),
-        enabled: definition.lifecycle === "enabled",
-        nextDueAt: definition.nextDueAt,
-      })),
+    routines: routineTimes,
     scheduler: automationScheduler,
     hubUnreachable: () => failoverService.hubUnreachable(),
     record: recordHubMembership,
@@ -1965,6 +1969,27 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const hubMemberSenders = directLinks.senders;
+  const directWake = createDirectWake({
+    links: directLinks,
+    identity: resolveHubIdentity,
+    connection: persistence.connection,
+    transport: hubTransport,
+    routines: routineTimes,
+    scheduler: automationScheduler,
+    now: Date.now,
+    wakeOnLan,
+    hardwareAddress: () => {
+      const local = directLinks.endpoint();
+      return local
+        ? servedWakeAddress(
+            [local.origin, ...(local.routes ?? [])],
+            (options.listenerNetworkInterfaces ?? networkInterfaces)(),
+          )
+        : undefined;
+    },
+  });
+  scheduleBackgroundInterval(() => void directWake.tick().catch(() => undefined), WAKE_LOOK_MS);
+  scheduleBackgroundInterval(() => void directWake.report().catch(() => undefined), WAKE_REPORT_MS);
   const actions = deps.ghPullRequestActions;
   const sharedPullRequests = createSharedPullRequests({
     links: directLinks,

@@ -59,6 +59,9 @@ participates in a group. Existing introductions still check for revocation.
   The reporting computer must offer it and the reader must request it.
   This works with thread reads and actions off. A direct decision supersedes
   the same computer's earlier membership-based usage permission.
+- [Routine reminders](#wake-service) work over an independent direct link.
+  Both computers opt in to each direction. Only one computer at a time
+  can remind a given routine owner. No thread or Project access is implied.
 - Each computer checks the version the person reviewed and records its own
   decision. Show partial success by computer and refresh both before retry.
   Check the current grant at request time and before returning private data.
@@ -4533,9 +4536,37 @@ Built, run only between three hosts on loopback (maintainer decision,
 
 ### Wake service
 
-Routines today run only while their host is awake, and nothing wakes it
-(Architecture: Routines, asleep or offline). The hub, inside the Octant server,
-may run a self-hosted wake service for spokes whose hub grant includes Wake:
+**Direct reminders.** A routine owner checks for changed occurrences every
+30 seconds. It asks its chosen sender for a fresh offer on a signed, pinned
+private connection. Only an authorized sender can issue a single-use ticket,
+valid for 30 seconds and bound to both link versions. While there are
+occurrences, recheck the offer every five minutes to recover from a changed
+sender grant. Checks alone do not count as link use.
+
+The owner replaces the sender's list with the earliest 256 enabled next
+occurrences. Each has a random identifier meaningful only to the owner and
+a UTC time. No routine name, permanent id, prompt, Project or provider
+travels. Send the served private LAN adapter's hardware address only when
+both sides chose Wake on LAN and at least one time is pending. Otherwise
+use signed reminders alone. A sleeping or unreachable sender never stops
+the owner's scheduler.
+
+The sender checks every 15 seconds from two minutes before a due time.
+It can broadcast a wake packet once for that window and retry an unanswered
+reminder until due. The owner rechecks both versions, the random id, the
+exact time and its enabled routine. A reminder can only prompt the local
+scheduler to check for work. A repeated reminder for that occurrence
+is acknowledged without repeating the prompt.
+
+An empty report clears the list. End the sender's local grant immediately
+on revocation and discard its cached times. An owner changing a grant
+also sends a signed withdrawal for the previous version. If the sender is
+offline it may still send a previously authorized wake packet until those
+times pass or the earlier grant deadline expires. The owner rejects old
+reminders immediately. Neither side gains authority to start work remotely.
+
+**Existing memberships.** The hub inside the Octant server may run a
+self-hosted wake service for spokes whose hub grant includes Wake:
 
 - **The spoke keeps the routine.** Definitions, authority snapshots,
   revalidation, and runs stay on the spoke. Each report replaces the hub's held

@@ -9,6 +9,7 @@ import {
 } from "@octant/client-runtime/host-federation-registry";
 import { createHostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import { decodeComputerLinkCommand } from "@octant/contracts";
 import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
@@ -116,6 +117,8 @@ describe("MachineConnectionsMap", () => {
     const access = {
       incoming: "view",
       inactivityDays: 30,
+      offerWake: "nudge",
+      useWake: "lan",
       outgoing: false,
       projects: "all",
       sendMoves: false,
@@ -147,11 +150,15 @@ describe("MachineConnectionsMap", () => {
     };
     render(<MachineConnectionsMap hub={hub} />);
     expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Send routine reminders");
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
     expect(writes).toHaveLength(0);
     await user.click(
       await screen.findByRole("button", { name: "Revoke Travel computer on this computer" }),
     );
-    expect(await screen.findByText("Access revoked on this computer.")).toBeVisible();
+    expect(await screen.findByText(/Access revoked on this computer\./)).toHaveTextContent(
+      /offline.*wake packet/i,
+    );
     expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
   });
   it.each(["Settings", "Move"] as const)(
@@ -197,12 +204,17 @@ describe("MachineConnectionsMap", () => {
         },
       ]);
       const writes: unknown[] = [];
+      const localLinks: unknown[] = [];
       const hub: HubAdministrationBridge = {
         hubAdministrationRequest: async (operation, body) => {
           if (operation === "status") return { status: 200, body: {} };
           expect(operation).toBe("computer-links");
           if (body && typeof body === "object" && "kind" in body && body.kind === "inspect")
-            return { status: 200, body: { endpoint: laptop, links: [], projects: [] } };
+            return { status: 200, body: { endpoint: laptop, links: localLinks, projects: [] } };
+          const command = decodeComputerLinkCommand(body);
+          if (command.kind === "approve" && command.access.useWake) {
+            localLinks.push({ peer: studio, version: 1, access: command.access });
+          }
           writes.push(body);
           return { status: 200, body: { status: "saved", version: 1 } };
         },
@@ -290,6 +302,8 @@ describe("MachineConnectionsMap", () => {
         expect(write).not.toHaveProperty("access.syncMemory");
         expect(write).not.toHaveProperty("access.offerUsage");
         expect(write).not.toHaveProperty("access.useUsage");
+        expect(write).not.toHaveProperty("access.offerWake");
+        expect(write).not.toHaveProperty("access.useWake");
       }
       expect(screen.queryByText("Computers linked.")).toBeNull();
       writes.length = 0;
@@ -328,6 +342,41 @@ describe("MachineConnectionsMap", () => {
         { access: { incoming: "off", sendMoves: true } },
         { access: { incoming: "view", receiveMoves: true } },
       ]);
+      writes.length = 0;
+      const reminders = { name: "Routine reminders from Studio to Laptop" };
+      const choice = await screen.findByRole("combobox", reminders);
+      expect(choice).toHaveTextContent("Off");
+      await chooseSelectFieldOption(user, choice, "Send a reminder");
+      expect(screen.getByText(/Laptop shares its next run times/)).toBeVisible();
+      expect(screen.queryByText(/hardware address/)).toBeNull();
+      await chooseSelectFieldOption(user, choice, "Wake on LAN and remind");
+      expect(screen.getByText(/hardware address/)).toHaveTextContent(/same local network/);
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Access from Laptop to Studio" }),
+        "Thread reads and actions off",
+      );
+      expect(writes).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toMatchObject([
+        { access: { incoming: "off", outgoing: false, useWake: "lan" } },
+        { access: { incoming: "off", outgoing: false, offerWake: "lan" } },
+      ]);
+      expect(writes[0]).not.toHaveProperty("access.offerWake");
+      expect(writes[1]).not.toHaveProperty("access.useWake");
+      const partial = await screen.findByRole("combobox", reminders);
+      expect(partial).toHaveTextContent("Different choices");
+      await chooseSelectFieldOption(user, partial, "Off");
+      await user.click(screen.getByLabelText("Allow memory sync"));
+      writes.length = 0;
+      await user.click(screen.getByRole("button", { name: "Approve link" }));
+      expect(await screen.findByText(/Access changed/)).toBeVisible();
+      expect(writes).toHaveLength(2);
+      for (const write of writes) {
+        expect(write).not.toHaveProperty("access.useWake");
+        expect(write).not.toHaveProperty("access.offerWake");
+      }
     },
   );
 

@@ -125,6 +125,7 @@ import { SpokePushService } from "./spokePushService";
 import { SpokeSignInService, type SignInAccountState } from "./spokeSignInService";
 import { SpokeWakeService, type WakeRoutineView } from "./spokeWakeService";
 import { WakeService } from "./wakeService";
+import { createDirectWake, servedWakeAddress } from "./directWake";
 import {
   HUB_ACT_WITHDRAWN_REASON,
   HUB_OWNER_STANDING_ENDED_REASON,
@@ -240,6 +241,8 @@ export interface HubTestHost {
   readonly failover: FailoverService;
   /** The hub side of the wake service, and what a standing-in standby wakes with. */
   readonly wake: WakeService;
+  readonly reminders: ReturnType<typeof createDirectWake>;
+  readonly restartReminders: () => void;
   /** This host's side of the wake service as a spoke. */
   readonly spokeWake: SpokeWakeService;
   /** The hub side of push through the hub, and what a standing-in standby forwards with. */
@@ -648,17 +651,18 @@ export async function startHubTestHost(input: {
   });
   const wakeNow = input.wakeClock ?? Date.now;
   const magicPackets: Uint8Array[] = [];
+  const wakeOnLan = {
+    broadcast: async (packet: Uint8Array) => {
+      if (input.wakeSocketFails === true) return false;
+      magicPackets.push(packet);
+      return true;
+    },
+  };
   const wake = new WakeService({
     state,
     identity: () => identity,
     transport,
-    wakeOnLan: {
-      broadcast: async (packet) => {
-        if (input.wakeSocketFails === true) return false;
-        magicPackets.push(packet);
-        return true;
-      },
-    },
+    wakeOnLan,
     record: (change) => records.push(change),
     now: wakeNow,
     ...(input.wakeLeadMs === undefined ? {} : { leadMs: input.wakeLeadMs }),
@@ -1080,6 +1084,35 @@ export async function startHubTestHost(input: {
       hold: input.peerThreadsHoldMember ?? (async () => {}),
     });
   const direct = reopenLinks();
+  const makeReminders = () =>
+    createDirectWake({
+      links: direct,
+      connection,
+      identity: () => identity,
+      transport: input.wakeTransport?.(transport) ?? transport,
+      routines: () => routines,
+      scheduler: {
+        poke: () => {
+          schedulerPokes.count += 1;
+        },
+      },
+      now: wakeNow,
+      wakeOnLan,
+      hardwareAddress: () =>
+        servedWakeAddress(direct.endpoint()?.routes ?? [], {
+          en0: [
+            {
+              address: "192.168.1.12",
+              family: "IPv4",
+              internal: false,
+              cidr: "192.168.1.12/24",
+              netmask: "255.255.255.0",
+              mac: "02:03:04:05:06:07",
+            },
+          ],
+        }),
+    });
+  let reminders = makeReminders();
   const sharing = createSharedPullRequests({
     links: direct,
     transport,
@@ -1169,6 +1202,7 @@ export async function startHubTestHost(input: {
   };
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
+    (await reminders.route(request, facts)) ??
     (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
@@ -1328,6 +1362,12 @@ export async function startHubTestHost(input: {
     wake,
     get spokeWake() {
       return spokeWake;
+    },
+    get reminders() {
+      return reminders;
+    },
+    restartReminders: () => {
+      reminders = makeReminders();
     },
     restartSpokeWake: () => {
       spokeWake = makeSpokeWake();
