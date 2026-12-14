@@ -303,6 +303,15 @@ export function useWorkThreadNavigation(
     if (readSync === undefined || positions.size === 0) return;
     readSync.observe(hostRead.size > 0);
   }, [hostRead, positions, readSync]);
+  // A Mark unread on the host, from this person's other windows or devices,
+  // is cleared by the next read of the thread here, even when this window had
+  // already sent that position: reopening the thread posts it again.
+  useEffect(() => {
+    if (readStore === undefined) return;
+    for (const [threadId, state] of hostRead) {
+      if (state.markedUnread) readStore.hostMarkedUnread(threadId);
+    }
+  }, [hostRead, readStore]);
   // A first look at this host starts with nothing to review, not its whole
   // past. The store ignores this once the host has a baseline. A host that
   // listed its activity and had none starts at zero, so its first turn after

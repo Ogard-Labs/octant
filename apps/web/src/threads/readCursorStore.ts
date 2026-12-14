@@ -20,6 +20,12 @@ export interface ReadCursorStore<ThreadId> {
   readonly mark: (threadId: ThreadId, sequence: number) => void;
   readonly markDeferred: (threadId: ThreadId, sequence: number) => void;
   readonly unmark: (threadId: ThreadId) => void;
+  /**
+   * The host's rows report the thread marked unread, by this person on any
+   * device. The next read of it here posts, so opening the thread clears that
+   * mark even when this window's cursor already covers it.
+   */
+  readonly hostMarkedUnread: (threadId: string) => void;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -437,6 +443,9 @@ export function createReadCursorStore<ThreadId>(options: {
       record({ kind: "unmark", key }, true);
       announcedToHost.delete(key);
       if (synced(key)) options.sync?.markedUnread(key);
+    },
+    hostMarkedUnread: (threadId) => {
+      announcedToHost.delete(threadId);
     },
     subscribe: (listener) => {
       listeners.add(listener);

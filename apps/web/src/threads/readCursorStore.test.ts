@@ -609,6 +609,20 @@ describe("thread read cursors shared with the host", () => {
     ]);
   });
 
+  it("posts a read when a thread is reopened after another device marked it unread on the host", async () => {
+    const { store, sync, sent } = syncedStore();
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    store.hostMarkedUnread("thread-1");
+    store.markDeferred("thread-1", 12);
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    expect(sent).toEqual([
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+    ]);
+  });
+
   it("sends a streamed read only when it moves this window's cursor, and never a project report cursor", async () => {
     const { store, sync, sent } = syncedStore();
     store.markDeferred("thread-1", 7);

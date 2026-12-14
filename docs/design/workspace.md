@@ -1307,8 +1307,10 @@ the host, or when its lastSequence is past both the host's position and this
 device's own read cursor and baseline. A position is per host, because each
 host's journal numbers its own positions. A window posts a read when it opens a
 thread, from Mark as read and the Review page's mark-seen, and while a thread on
-screen moves. It sends its moves to the host at most every 2 s, and the host
-journals at most one event per thread every 5 s. A read that fails to reach the host is sent again, unless the person marked
+screen moves. Opening a thread the host reports marked unread posts its read
+even when this window had already sent that position. It sends its moves to the
+host at most every 2 s, and the host journals at most one event per thread every
+5 s. A read that fails to reach the host is sent again, unless the person marked
 the thread unread meanwhile: sent after that mark, it would clear it. With a host that sends no
 `readThrough`, the device's own store decides, as before. A Code coordinator's
 project-report cursor stays per device.

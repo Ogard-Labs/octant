@@ -466,11 +466,17 @@ export function useChatController(options: ChatControllerOptions) {
           markedUnread: thread.markedUnread,
         })),
       );
+      // A Mark unread on the host, from this person's other windows or
+      // devices, is cleared by the next read of the thread here, even when
+      // this window had already sent that position.
+      for (const [threadId, state] of reported) {
+        if (state.markedUnread) readCursorStore.hostMarkedUnread(threadId);
+      }
       setHostReadByThread((current) =>
         reported.size === 0 && current.size === 0 ? current : new Map([...current, ...reported]),
       );
     },
-    [readSync],
+    [readCursorStore, readSync],
   );
   const applyNavigation = useCallback((threads: ReadonlyArray<ChatNavigationThread>) => {
     setSequenceByThread((current) => {
