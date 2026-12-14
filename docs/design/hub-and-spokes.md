@@ -2649,6 +2649,13 @@ also binds the checkout, Project and binding revision. A move with files
 additionally binds all selected file versions and the Project and provider
 versions, even for a single match. Before sending new files the receiver
 must explicitly report support for preserving their untracked state.
+On a revision mismatch a separate signed check can request the clean
+destination commit id. If several eligible Projects exist, choose one
+first. For a supported linear history the sender checks again with the
+base, count, tip and updated size. Commit messages and file contents stay
+local until confirmation. A peer without this capability still accepts
+exact matches. The same Project, provider and content checks apply to
+commit-only moves.
 Unselected paths and contents stay on the source. Local transfer commands
 allow a list of selected paths up to the private request size limit.
 Hosts that negotiate Code continuation

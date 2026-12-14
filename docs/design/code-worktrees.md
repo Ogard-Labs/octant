@@ -8,7 +8,7 @@ A [personal move](hub-and-spokes.md#moving-a-personal-conversation) keeps the
 source checkout intact. The computer running the thread checks the local
 window, inspects the branch and exports the completed conversation. The
 destination must have an eligible, active single-root Code Project
-with the same origin digest and HEAD, an allowed provider and a current
+with the same origin digest and an eligible base, an allowed provider and a current
 binding. When several qualify, the person chooses one before reviewing
 the move. No checkout path, repository address, file content, provider
 session or standing approval travels in the checkout description.
@@ -60,10 +60,23 @@ An unsupported change stops the whole move. A staged file is measured
 before reading the Git object. Decode UTF-8 across pipe boundaries so a
 character split between reads arrives intact.
 
-Both copies must already have the same commit checked out. A different
-branch name or lack of a tracking branch alone does not block the move.
-If commits differ, local upstream information helps explain unpushed or
-diverging work. Octant never pushes or reconciles those branches. The
+Prefer an exact commit match. If the destination is behind, it can report
+its clean HEAD as a possible base. The source checks that this is an
+ancestor along a linear chain of ordinary, unsigned text commits. Show the
+range, subjects and paths in order and disclose that author information,
+full messages and committed changes will travel. Review binds the base,
+count, tip and exact content. Check every intermediate change and commit
+message, including changes later removed. To prevent disclosure, corruption
+or silent loss of metadata even with Strict off, refuse sensitive text,
+merges, signatures, unsupported headers and unsupported file changes.
+
+Before accepting, reconstruct each tree and commit in temporary object
+storage using the destination's base and local file modes. Verify the
+parents, tree ids, final commit id and any additional file layers. Only
+after source release may activation install the verified objects. Recheck
+the complete chain before an opted-in first turn. No branch is pushed,
+merged or reset. A different branch name or lack of a tracking branch
+alone does not block the move. The
 destination checks its managed worktree location and estimates space from
 the local committed file sizes. Neither file names nor Git diagnostics are
 sent back. It rechecks before accepting the conversation and again before

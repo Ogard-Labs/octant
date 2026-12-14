@@ -67,6 +67,8 @@ interface MoveOptions {
 const sameCheckout = (left: MoveCheckout | undefined, right: MoveCheckout | undefined) =>
   left?.repository === right?.repository &&
   left?.head === right?.head &&
+  left?.commits?.base === right?.commits?.base &&
+  left?.commits?.count === right?.commits?.count &&
   left?.branch === right?.branch &&
   left?.plan === right?.plan;
 
@@ -107,6 +109,7 @@ const reviewOf = ({
       code?.checkout.head,
       code?.checkout.branch,
       code?.checkout.plan,
+      ...(code?.checkout.commits ? [code.checkout.commits.base, code.checkout.commits.count] : []),
       code?.project.projectId,
       code?.project.bindingRevisionId,
       ...(code?.project.versions
@@ -137,6 +140,11 @@ function portable(value: MovedConversation) {
     redactSecretsAndPrivateKeys(text) === text;
   return (
     safe(value.title) &&
+    (!value.commits ||
+      value.commits.every(
+        ({ raw, files }) =>
+          safe(raw) && files.every((file) => safe(file.path) && safe(file.staged ?? "")),
+      )) &&
     (!value.files ||
       value.files.every(
         (file) => safe(file.path) && safe(file.staged ?? "") && safe(file.unstaged ?? ""),
@@ -252,7 +260,12 @@ export class PersonalThreadMoves {
       : chat.idleForMove(threadId) &&
           chat.read(decodeChatThreadId(threadId)).thread.version === revision;
   }
-  async #snapshot(threadId: string, windowId: WindowId | undefined, selection?: NewFileSelection) {
+  async #snapshot(
+    threadId: string,
+    windowId: WindowId | undefined,
+    selection?: NewFileSelection,
+    base?: string,
+  ) {
     const { code, work } = this.#options;
     if (this.#pendingWork(threadId))
       return {
@@ -270,7 +283,7 @@ export class PersonalThreadMoves {
           readonly work?: MoveWorkSource;
         } =
       code?.owns(threadId) && windowId
-        ? await code.snapshot(threadId, windowId, selection)
+        ? await code.snapshot(threadId, windowId, selection, base)
         : work?.owns(threadId) && windowId
           ? await work.snapshot(threadId, windowId)
           : this.#chatSnapshot(threadId);
@@ -281,9 +294,10 @@ export class PersonalThreadMoves {
     const bytes = Buffer.byteLength(body);
     if (bytes > PERSONAL_MOVE_CONTENT_BYTES)
       return {
-        error: conversation.files
-          ? movePreflightMessage("size")
-          : "This conversation exceeds the 64 MiB move limit. It stays here. You can continue remotely.",
+        error:
+          conversation.files || conversation.commits
+            ? movePreflightMessage("size")
+            : "This conversation exceeds the 64 MiB move limit. It stays here. You can continue remotely.",
       } as const;
     if (!portable(conversation))
       return {
@@ -455,34 +469,63 @@ export class PersonalThreadMoves {
         const chosen = projectChoice ? { projectChoice } : {};
         if (!this.#canSend(destination)) return unavailable;
         const sendVersion = this.#options.permissionVersion(destination);
-        const snapshot = await this.#snapshot(threadId, windowId, {
-          paths: command.selectedUntracked ?? [],
-        });
-        if ("error" in snapshot) return refuse(snapshot.error);
+        const pathSelection = { paths: command.selectedUntracked ?? [] };
+        const initial = await this.#snapshot(threadId, windowId, pathSelection);
+        if ("error" in initial) return refuse(initial.error);
+        let snapshot = initial;
         if (command.selectedUntracked && !snapshot.checkout) return unavailable;
+        if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
+        const authorized = () =>
+          current() &&
+          this.#canSend(destination) &&
+          this.#options.permissionVersion(destination) === sendVersion;
+        const check = (findBase = false) =>
+          send(destination, {
+            kind: "check",
+            ...chosen,
+            ...(findBase ? { findBase: true as const } : {}),
+            bytes: snapshot.bytes,
+            ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
+            ...(snapshot.newFiles?.review.selectedUntracked.length
+              ? { withUntracked: true as const }
+              : {}),
+            ...(snapshot.checkout
+              ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
+              : {}),
+            ...(snapshot.work ? { work: snapshot.work } : {}),
+          });
+        if (!authorized()) return unavailable;
+        let peer = await check();
+        // Keep the exact-match check compatible with existing computers.
+        // Only ask for a base when a clean Project is at a different revision.
+        if (
+          snapshot.checkout &&
+          peer?.status === "refused" &&
+          peer.reason === "revision" &&
+          authorized()
+        ) {
+          const candidate = await check(true);
+          if (!authorized()) return unavailable;
+          if (candidate?.status === "projects") peer = candidate;
+          if (candidate?.status === "base") {
+            const updated = await this.#snapshot(threadId, windowId, pathSelection, candidate.base);
+            if ("error" in updated) return refuse(updated.error);
+            if (
+              !authorized() ||
+              updated.revision !== snapshot.revision ||
+              updated.checkout?.head !== snapshot.checkout.head ||
+              !updated.checkout.commits
+            )
+              return unavailable;
+            snapshot = updated;
+            peer = await check();
+          }
+        }
+        if (!authorized()) return unavailable;
         const { newFiles } = snapshot;
         if (command.kind === "confirm" && newFiles && !command.selectedUntracked)
           return refuse("Review the working files and choose which new files to take.");
         const withUntracked = !!newFiles?.review.selectedUntracked.length;
-        if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
-        if (!current() || !this.#canSend(destination)) return unavailable;
-        const peer = await send(destination, {
-          kind: "check",
-          ...chosen,
-          bytes: snapshot.bytes,
-          ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
-          ...(withUntracked ? { withUntracked: true as const } : {}),
-          ...(snapshot.checkout
-            ? { checkout: snapshot.checkout, offerCodeContinuation: true as const }
-            : {}),
-          ...(snapshot.work ? { work: snapshot.work } : {}),
-        });
-        if (
-          !current() ||
-          !this.#canSend(destination) ||
-          this.#options.permissionVersion(destination) !== sendVersion
-        )
-          return unavailable;
         if (
           peer?.status === "projects" &&
           command.kind === "preview" &&
@@ -517,7 +560,8 @@ export class PersonalThreadMoves {
         }
         if (
           peer?.status !== "ready" ||
-          (snapshot.conversation.files && !peer.project?.versions) ||
+          ((snapshot.conversation.files || snapshot.conversation.commits) &&
+            !peer.project?.versions) ||
           Boolean(peer.project) !== Boolean(snapshot.checkout) ||
           Boolean(peer.workProject) !== Boolean(snapshot.work)
         )
@@ -570,6 +614,19 @@ export class PersonalThreadMoves {
             provider,
             model,
             turns: conversation.turns.length,
+            ...(conversation.commits
+              ? {
+                  commitReview: conversation.commits.map(({ raw, files }) => ({
+                    subject:
+                      raw
+                        .slice(raw.indexOf("\n\n") + 2)
+                        .split("\n", 1)[0]
+                        ?.trim()
+                        .slice(0, 512) || "Untitled commit",
+                    paths: files.map((file) => file.path),
+                  })),
+                }
+              : {}),
             ...newFiles?.review,
             ...(schedules ? { sourceSchedules: schedules.counts } : {}),
             estimatedDestinationBytes: snapshot.estimatedDestinationBytes,
@@ -631,7 +688,12 @@ export class PersonalThreadMoves {
       if (head?.record.phase === "preparing") {
         const unchanged = () =>
           allowed() && this.#options.permissionVersion(destination) === move.sendVersion;
-        const before = await this.#snapshot(threadId, windowId, head.record.newFiles);
+        const before = await this.#snapshot(
+          threadId,
+          windowId,
+          head.record.newFiles,
+          move.code?.checkout.commits?.base,
+        );
         if (
           "error" in before ||
           before.revision !== move.revision ||
@@ -657,7 +719,12 @@ export class PersonalThreadMoves {
           !unchanged()
         )
           return this.#status(this.#out(threadId));
-        const after = await this.#snapshot(threadId, windowId, head.record.newFiles);
+        const after = await this.#snapshot(
+          threadId,
+          windowId,
+          head.record.newFiles,
+          move.code?.checkout.commits?.base,
+        );
         if (
           "error" in after ||
           after.revision !== move.revision ||
@@ -750,6 +817,7 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
         if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
           return denied;
@@ -777,6 +845,7 @@ export class PersonalThreadMoves {
                 request.projectChoice,
                 request.withFiles,
                 request.offerCodeContinuation,
+                request.findBase,
               )
             : undefined;
         if (!target || !authorized()) return denied;
@@ -784,6 +853,8 @@ export class PersonalThreadMoves {
           return request.projectChoice ? denied : { status: "projects", projects: target.projects };
         if ("reason" in target && target.reason)
           return { status: "refused", reason: target.reason };
+        if ("base" in target && target.base !== undefined)
+          return { status: "base", base: target.base };
         return {
           status: "ready",
           receiveVersion,
@@ -902,10 +973,10 @@ export class PersonalThreadMoves {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
         if (
-          request.conversation.files &&
-          (!move.code ||
-            !(await code?.canReceiveFiles(move, request.conversation.files)) ||
-            !ready())
+          (request.conversation.files ||
+            request.conversation.commits ||
+            move.code?.checkout.commits) &&
+          (!move.code || !(await code?.canReceiveFiles(move, request.conversation)) || !ready())
         )
           return denied;
         if (move.code) managedMoveCommand(move, destinationThreadId, request.conversation.title);
@@ -950,7 +1021,7 @@ export class PersonalThreadMoves {
             throw new Error("Move admission changed.");
           write();
           const projectMode = move.code ? code : move.work ? work : undefined;
-          if (projectMode && conversation.files) {
+          if (projectMode && (conversation.files || conversation.commits)) {
             // Only the checkout owns file content after activation. Keep it
             // out of the transcript and the next provider's context.
             const body = JSON.stringify({ title: conversation.title, turns: conversation.turns });

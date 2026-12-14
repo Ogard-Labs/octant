@@ -196,9 +196,13 @@ export const decodePersonalMoveCommand = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const gitObjectId = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
 const MoveCheckout = Schema.Struct({
   repository: moveDigest,
-  head: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)),
+  head: gitObjectId,
+  commits: Schema.optional(
+    Schema.Struct({ base: gitObjectId, count: Schema.Int.check(Schema.isGreaterThan(0)) }),
+  ),
   branch: bounded(255),
   plan: Schema.Boolean,
 });
@@ -258,6 +262,9 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("preview"),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    commitReview: Schema.optional(
+      Schema.Array(Schema.Struct({ subject: bounded(512), paths: Schema.Array(bounded(1024)) })),
+    ),
     sourceSchedules: Schema.optional(
       Schema.Struct({
         routines: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -333,7 +340,13 @@ const movedFile = Schema.Struct({
   untracked: Schema.optional(Schema.Literal(true)),
 });
 export type MovedFile = typeof movedFile.Type;
+const movedCommit = Schema.Struct({
+  raw: Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES)),
+  files: Schema.Array(movedFile),
+});
+export type MovedCommit = typeof movedCommit.Type;
 export const MovedConversation = Schema.Struct({
+  commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),
   files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
   title: bounded(512),
   turns: Schema.Array(
@@ -412,6 +425,7 @@ export const PersonalMoveRequest = Schema.Union([
       Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PERSONAL_MOVE_CONTENT_BYTES })),
     ),
     checkout: Schema.optional(MoveCheckout),
+    findBase: Schema.optional(Schema.Literal(true)),
     offerCodeContinuation: Schema.optional(Schema.Literal(true)),
     work: Schema.optional(MoveWorkSource),
   }),
@@ -465,6 +479,7 @@ const MovePreflightIssue = Schema.Literals([
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("base"), base: gitObjectId }),
   Schema.Struct({
     status: Schema.Literal("receiving"),
     moveId: GuidString,

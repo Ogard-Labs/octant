@@ -924,6 +924,7 @@ export async function cleanMoveCheckout(
   root: string,
   expected?: MoveCheckout,
   selection?: NewFileSelection,
+  findBase = false,
 ) {
   const blocked = (reason: MovePreflightIssue) => ({ reason });
   const signal = AbortSignal.timeout(15_000);
@@ -1123,7 +1124,8 @@ export async function cleanMoveCheckout(
     const name = branch.replace(/^refs\/heads\//, "");
     if (!lines.includes("# branch.oid " + head) || !lines.includes("# branch.head " + name))
       return blocked("checkout");
-    if (expected && expected.head !== head) return blocked("revision");
+    if (expected && !findBase && (expected.commits?.base ?? expected.head) !== head)
+      return blocked("revision");
     const tracking = lines
       .find((line) => line.startsWith("# branch.ab "))
       ?.match(/^# branch\.ab \+(\d+) -(\d+)$/);

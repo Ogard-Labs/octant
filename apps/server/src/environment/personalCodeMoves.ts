@@ -16,7 +16,6 @@ import {
   type MovePreflightIssue,
   type PersonalMove,
   type MovedConversation,
-  type MovedFile,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import type { CodeService } from "../code/codeService";
@@ -32,6 +31,8 @@ import { assessWorktreeLocation, cleanMoveCheckout } from "../code/managedWorktr
 import {
   moveFileModes,
   moveFileTrees,
+  readMoveCommits,
+  restoreMoveCommits,
   restoredInventory,
   restoredMoveFiles,
   type NewFileSelection,
@@ -186,7 +187,11 @@ export async function inspectMovedCodeTurn(
       return;
     const turns = personalMoveHistory(persistence).read(thread.id, true);
     if (!turns) return;
+    const commits =
+      expected.commits && (await readMoveCommits(root, expected.commits.base, expected.head));
+    if (expected.commits && commits?.length !== expected.commits.count) return;
     const conversation = decodeMovedConversation({
+      ...(commits ? { commits } : {}),
       title: thread.title,
       turns,
       ...(local.files ? { files: local.files } : {}),
@@ -215,6 +220,7 @@ export function personalCodeMoves(options: {
     choice?: MoveProjectChoice,
     withFiles = false,
     offerContinuation = false,
+    findBase = false,
   ) => {
     const settings = provider();
     if (!settings) return;
@@ -238,9 +244,10 @@ export function personalCodeMoves(options: {
       )
         continue;
       const root = project.binding.canonicalRoot;
-      const local = await cleanMoveCheckout(root, checkout);
+      const local = await cleanMoveCheckout(root, checkout, undefined, findBase);
       if ("reason" in local) {
-        if (local.reason !== "origin") issue = local.reason;
+        // An unrelated dirty copy must not hide a usable base in another Project.
+        if (local.reason !== "origin" && issue !== "revision") issue = local.reason;
         continue;
       }
       const location = resolveWorktreeSettingsForProject(
@@ -259,14 +266,15 @@ export function personalCodeMoves(options: {
           base.status === "will-create",
         ))
       ) {
-        issue = "location";
+        if (issue !== "revision") issue = "location";
         continue;
       }
       matches.push({
+        base: local.checkout.head,
         projectId: project.id,
         bindingRevisionId: revision.revisionId,
         name: project.name,
-        ...(choice || withFiles || offerContinuation
+        ...(choice || withFiles || offerContinuation || checkout.commits
           ? { versions: { project: project.version, provider: providerVersion } }
           : {}),
       });
@@ -279,8 +287,9 @@ export function personalCodeMoves(options: {
           bindingRevisionId,
         })),
       };
-    const project = matches[0];
-    if (matches.length === 1 && project) {
+    if (matches.length === 1 && matches[0]) {
+      const { base, ...project } = matches[0];
+      if (findBase) return { base };
       const destination = persistence.readProject(project.projectId);
       const canContinue =
         offerContinuation &&
@@ -314,19 +323,25 @@ export function personalCodeMoves(options: {
       const created = thread(id);
       if (created) return { expectedVersion: created.version, checkoutId: created.checkoutId };
     },
-    async canReceiveFiles(move: PersonalMove, files: readonly MovedFile[]) {
+    async canReceiveFiles(move: PersonalMove, { files, commits }: MovedConversation) {
       if (!move.code || !current(move)) return false;
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-      return (
-        project?.type === "code" &&
-        !!(await moveFileModes(project.binding.canonicalRoot, move.code.checkout.head, files))
-      );
+      if (project?.type !== "code") return false;
+      const { checkout } = move.code;
+      const root = project.binding.canonicalRoot;
+      if (checkout.commits)
+        return (
+          !!move.code.project.versions &&
+          commits?.length === checkout.commits.count &&
+          restoreMoveCommits(root, checkout.commits.base, checkout.head, commits, files, false)
+        );
+      return !commits && !!files && !!(await moveFileModes(root, checkout.head, files));
     },
     owns: (id: string) => thread(id) !== undefined,
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
     },
-    async snapshot(id: string, windowId: WindowId, selection?: NewFileSelection) {
+    async snapshot(id: string, windowId: WindowId, selection?: NewFileSelection, base?: string) {
       const source = thread(id);
       if (
         !source ||
@@ -388,7 +403,17 @@ export function personalCodeMoves(options: {
           ],
         });
       }
-      const checkout = { ...local.checkout, plan: source.executionPolicy === "plan" };
+      const commits = base ? await readMoveCommits(root, base, local.checkout.head) : undefined;
+      if (base && !commits)
+        return {
+          error:
+            "The destination needs the same commit or a direct ancestor with only unsigned, ordinary text commits in between. Nothing was pushed.",
+        } as const;
+      const checkout = {
+        ...local.checkout,
+        plan: source.executionPolicy === "plan",
+        ...(base && commits ? { commits: { base, count: commits.length } } : {}),
+      };
       return {
         revision: source.version,
         checkout,
@@ -396,6 +421,7 @@ export function personalCodeMoves(options: {
         ...(local.newFiles ? { newFiles: local.newFiles } : {}),
         upstream: { ahead: local.ahead, behind: local.behind },
         conversation: decodeMovedConversation({
+          ...(commits ? { commits } : {}),
           title: source.title,
           turns,
           ...(local.files ? { files: local.files } : {}),
@@ -412,6 +438,22 @@ export function personalCodeMoves(options: {
       if (!move.code || !current(move) || !authorized()) throw new Error("Code move changed.");
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
       if (project?.type !== "code") throw new Error("Code move changed.");
+      const expected = move.code.checkout;
+      if (
+        expected.commits &&
+        (!conversation.commits ||
+          !(await restoreMoveCommits(
+            project.binding.canonicalRoot,
+            expected.commits.base,
+            expected.head,
+            conversation.commits,
+            conversation.files,
+            true,
+          )) ||
+          !current(move) ||
+          !authorized())
+      )
+        throw new Error("Code history changed.");
       const movedFiles = conversation.files
         ? await moveFileTrees(
             project.binding.canonicalRoot,
@@ -420,7 +462,6 @@ export function personalCodeMoves(options: {
           )
         : undefined;
       if (!current(move) || !authorized()) throw new Error("Code move changed.");
-      const expected = move.code.checkout;
       await service.execute(
         ROUTINE_HOST_SCOPE_ID,
         managedMoveCommand(move, destinationThreadId, conversation.title),

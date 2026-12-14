@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import {
   PERSONAL_MOVE_CONTENT_BYTES as limit,
+  type MovedCommit,
   type MovedFile,
   type PersonalMoveRecord,
 } from "@octant/contracts/thread-move-requests";
@@ -168,6 +169,23 @@ async function readWorkingFile(root: string, path: string, remaining: number, un
   }
 }
 
+// Read raw objects only. A filtered or lossy text conversion would produce a
+// different tree or commit on the other computer.
+async function textObject(read: ReadGit, type: "commit" | "blob", oid: string, remaining: number) {
+  const size = await read("cat-file", "-s", oid);
+  if (size.exitCode !== 0 || size.stderr || !/^\d+$/.test(size.stdout.trim())) return;
+  if (Number(size.stdout) > remaining) return tooLarge;
+  const result = await read("cat-file", type, oid);
+  if (
+    result.exitCode !== 0 ||
+    result.stderr ||
+    Buffer.byteLength(result.stdout) !== Number(size.stdout) ||
+    !plain(result.stdout)
+  )
+    return;
+  return result.stdout;
+}
+
 // Porcelain v2 carries distinct modes and object IDs for HEAD and the index.
 export async function readMoveChanges(
   root: string,
@@ -205,18 +223,10 @@ export async function readMoveChanges(
     let staged: string | null | undefined;
     if (xy[0] === "D") staged = null;
     else if (xy[0] !== ".") {
-      const size = await read("cat-file", "-s", oid);
-      if (size.exitCode !== 0 || size.stderr || !/^\d+$/.test(size.stdout.trim())) return;
-      if (Number(size.stdout) > remaining) return "size" as const;
-      const blob = await read("cat-file", "blob", oid);
-      if (
-        blob.exitCode !== 0 ||
-        blob.stderr ||
-        Buffer.byteLength(blob.stdout) !== Number(size.stdout) ||
-        !plain(blob.stdout)
-      )
-        return;
-      staged = blob.stdout;
+      const blob = await textObject(read, "blob", oid, remaining);
+      if (blob === tooLarge) return "size" as const;
+      if (blob === undefined) return;
+      staged = blob;
       remaining -= Buffer.byteLength(staged);
     }
     let unstaged: string | null | undefined;
@@ -255,18 +265,38 @@ export function moveEnvironment() {
   };
 }
 
-function repository(root: string, index?: string) {
+function repository(
+  root: string,
+  index?: string,
+  quarantine?: { readonly objects: string; readonly alternate: string },
+) {
   const signal = AbortSignal.timeout(15_000);
   return async (...args: string[]) => {
     const result = await runBoundedGit({
       executable: "git",
-      args: ["--no-pager", "-c", "core.hooksPath=" + devNull, "-C", root, ...args],
+      args: [
+        "--no-pager",
+        "-c",
+        "core.hooksPath=" + devNull,
+        "-c",
+        "core.splitIndex=false",
+        "-C",
+        root,
+        ...args,
+      ],
       env: {
         ...moveEnvironment(),
         ...(index ? { GIT_INDEX_FILE: index } : {}),
+        ...(quarantine
+          ? {
+              GIT_OBJECT_DIRECTORY: quarantine.objects,
+              GIT_ALTERNATE_OBJECT_DIRECTORIES: quarantine.alternate,
+            }
+          : {}),
       },
       signal,
       timeoutMs: 10_000,
+      ...(args[0] === "cat-file" ? { maxBuffer: limit } : {}),
     });
     if (result.timedOut) throw new Error("Checkout operation timed out.");
     return result;
@@ -275,8 +305,12 @@ function repository(root: string, index?: string) {
 
 // Trust modes only from the local base tree. A file must not shadow a
 // directory or descend through a file, including on case-insensitive disks.
-export async function moveFileModes(root: string, head: string, files: readonly MovedFile[]) {
-  const read = repository(root);
+export async function moveFileModes(
+  root: string,
+  head: string,
+  files: readonly MovedFile[],
+  read: ReadGit = repository(root),
+) {
   if (!(await unchangedLineEndings(read))) return;
   const tree = await read("ls-tree", "-rz", head);
   if (tree.exitCode !== 0 || tree.stderr) return;
@@ -364,40 +398,230 @@ export async function moveFileTrees(root: string, head: string, files: readonly 
   if (!modes) throw new Error("The reviewed files are no longer eligible.");
   const temp = await mkdtemp(join(tmpdir(), "octant-move-"));
   try {
-    const read = repository(root, join(temp, "index"));
-    const git = async (...args: string[]) => {
-      const result = await read(...args);
-      if (result.exitCode !== 0 || result.stderr)
-        throw new Error("Could not prepare the reviewed changes.");
-      return result.stdout.trim();
-    };
-    const object = async (...args: string[]) => {
-      const id = await git(...args);
-      if (!objectId.test(id)) throw new Error("Git did not return an object.");
-      return id;
-    };
-    await git("read-tree", head);
-    const layer = async (which: "staged" | "unstaged") => {
-      for (const file of files) {
-        const value = file[which];
-        if (value === undefined) continue;
-        if (value === null) await git("update-index", "--force-remove", "--", file.path);
-        else {
-          const blob = join(temp, "blob");
-          await writeFile(blob, value, { mode: 0o600 });
-          const id = await object("hash-object", "-w", "--no-filters", "--", blob);
-          await git(
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            modes.get(file.path) + "," + id + "," + file.path,
-          );
-        }
-      }
-      return object("write-tree");
-    };
-    return { index: await layer("staged"), worktree: await layer("unstaged") };
+    return await buildTrees(repository(root, join(temp, "index")), temp, head, files, modes);
   } finally {
     await rm(temp, { recursive: true, force: true });
+  }
+}
+
+async function buildTrees(
+  read: ReadGit,
+  temp: string,
+  head: string,
+  files: readonly MovedFile[],
+  modes: ReadonlyMap<string, string>,
+) {
+  const git = async (...args: string[]) => {
+    const result = await read(...args);
+    if (result.exitCode !== 0 || result.stderr)
+      throw new Error("Could not prepare the reviewed changes.");
+    return result.stdout.trim();
+  };
+  const object = async (...args: string[]) => {
+    const id = await git(...args);
+    if (!objectId.test(id)) throw new Error("Git did not return an object.");
+    return id;
+  };
+  await git("read-tree", head);
+  const layer = async (which: "staged" | "unstaged") => {
+    for (const file of files) {
+      const value = file[which];
+      if (value === undefined) continue;
+      if (value === null) await git("update-index", "--force-remove", "--", file.path);
+      else {
+        const blob = join(temp, "blob");
+        await writeFile(blob, value, { mode: 0o600 });
+        const id = await object("hash-object", "-w", "--no-filters", "--", blob);
+        await git(
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          modes.get(file.path) + "," + id + "," + file.path,
+        );
+      }
+    }
+    return object("write-tree");
+  };
+  return { index: await layer("staged"), worktree: await layer("unstaged") };
+}
+
+// Only a single-parent commit with ordinary identity headers can be replayed
+// exactly. In particular, never drop a signature or rewrite a merge as a patch.
+function commitTree(raw: string, parent: string) {
+  const separator = raw.indexOf("\n\n");
+  if (separator < 0 || !plain(raw)) return;
+  const fields = raw.slice(0, separator).split("\n");
+  const [tree, previous, author, committer] = fields;
+  const identity = /^[^<>\r\n\0]+ <[^<>\r\n\0]+> \d+ [+-]\d{4}$/;
+  if (
+    fields.length !== 4 ||
+    !tree?.startsWith("tree ") ||
+    !objectId.test(tree.slice(5)) ||
+    previous !== "parent " + parent ||
+    !author?.startsWith("author ") ||
+    !identity.test(author.slice(7)) ||
+    !committer?.startsWith("committer ") ||
+    !identity.test(committer.slice(10))
+  )
+    return;
+  return tree.slice(5);
+}
+
+export async function readMoveCommits(
+  root: string,
+  base: string,
+  head: string,
+): Promise<readonly MovedCommit[] | undefined> {
+  if (!objectId.test(base) || !objectId.test(head) || base === head) return;
+  const read = repository(root);
+  try {
+    if (!(await unchangedLineEndings(read))) return;
+    const range = await read(
+      "rev-list",
+      "--reverse",
+      "--first-parent",
+      "--ancestry-path",
+      base + ".." + head,
+      "--",
+    );
+    if (range.exitCode !== 0 || range.stderr) return;
+    let remaining = limit;
+    const commits: MovedCommit[] = [];
+    let parent = base;
+    for (const oid of range.stdout.trim().split("\n")) {
+      if (!objectId.test(oid)) return;
+      const raw = await textObject(read, "commit", oid, remaining);
+      if (typeof raw !== "string" || !commitTree(raw, parent)) return;
+      remaining -= Buffer.byteLength(JSON.stringify(raw));
+      if (remaining < 0) return;
+      const diff = await read(
+        "diff-tree",
+        "-r",
+        "--raw",
+        "--no-abbrev",
+        "--no-commit-id",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=none",
+        "-z",
+        parent,
+        oid,
+        "--",
+      );
+      if (diff.exitCode !== 0 || diff.stderr) return;
+      const rows = diff.stdout.split("\0");
+      if (rows.pop() !== "" || rows.length % 2) return;
+      const files: MovedFile[] = [];
+      for (let i = 0; i < rows.length; i += 2) {
+        const row = rows[i];
+        const path = rows[i + 1];
+        if (!row || !path || !(await eligible(root, path, read))) return;
+        const [mode, next, , id, kind] = row.slice(1).split(" ");
+        if (!row.startsWith(":") || !mode || !next || !id || !objectId.test(id)) return;
+        if (
+          !(kind === "A" && mode === "000000" && next === "100644") &&
+          !(kind === "M" && regular(mode) && mode === next) &&
+          !(kind === "D" && regular(mode) && next === "000000")
+        )
+          return;
+        const staged = kind === "D" ? null : await textObject(read, "blob", id, remaining);
+        if (staged === undefined || staged === tooLarge) return;
+        const file = { path, staged };
+        remaining -= Buffer.byteLength(JSON.stringify(file));
+        if (remaining < 0) return;
+        files.push(file);
+      }
+      commits.push({ raw, files });
+      parent = oid;
+    }
+    if (parent === head && Buffer.byteLength(JSON.stringify(commits)) <= limit) return commits;
+  } catch {
+    return;
+  }
+}
+
+// Rebuild the chain in an isolated object directory first. The destination's
+// existing objects are read-only inputs. A refused move leaves no new objects
+// in the repository, including when its final working files fail validation.
+export async function restoreMoveCommits(
+  root: string,
+  base: string,
+  head: string,
+  commits: readonly MovedCommit[],
+  files: readonly MovedFile[] | undefined,
+  install: boolean,
+): Promise<boolean> {
+  if (
+    !objectId.test(base) ||
+    !objectId.test(head) ||
+    base === head ||
+    !commits.length ||
+    Buffer.byteLength(JSON.stringify(commits)) +
+      (files ? Buffer.byteLength(JSON.stringify(files)) : 0) >
+      limit
+  )
+    return false;
+  let temp: string | undefined;
+  try {
+    const read = repository(root);
+    const location = await read("rev-parse", "--path-format=absolute", "--git-path", "objects");
+    const alternate = location.stdout.trimEnd();
+    if (
+      location.exitCode !== 0 ||
+      location.stderr ||
+      !isAbsolute(alternate) ||
+      alternate.includes(delimiter) ||
+      /[\r\n]/.test(alternate)
+    )
+      return false;
+    const folder = await mkdtemp(join(tmpdir(), "octant-commits-"));
+    temp = folder;
+    const objects = join(folder, "objects");
+    await mkdir(objects);
+    const rebuild = async (isolated: boolean) => {
+      const quarantine = isolated ? { objects, alternate } : undefined;
+      const inspect = repository(root, undefined, quarantine);
+      const write = repository(
+        root,
+        join(folder, isolated ? "check-index" : "install-index"),
+        quarantine,
+      );
+      let parent = base;
+      const commit = join(folder, "commit");
+      for (const item of commits) {
+        const expectedTree = commitTree(item.raw, parent);
+        if (
+          !expectedTree ||
+          item.files.some(
+            (file) => file.staged === undefined || file.unstaged !== undefined || file.untracked,
+          )
+        )
+          return false;
+        const modes = await moveFileModes(root, parent, item.files, inspect);
+        if (!modes) return false;
+        const trees = await buildTrees(write, folder, parent, item.files, modes);
+        if (trees.index !== expectedTree) return false;
+        await writeFile(commit, item.raw, { mode: 0o600 });
+        const result = await write(
+          "hash-object",
+          "-t",
+          "commit",
+          "-w",
+          "--no-filters",
+          "--",
+          commit,
+        );
+        const oid = result.stdout.trim();
+        if (result.exitCode !== 0 || result.stderr || !objectId.test(oid)) return false;
+        parent = oid;
+      }
+      return parent === head && (!files || !!(await moveFileModes(root, head, files, inspect)));
+    };
+    return (await rebuild(true)) && (!install || (await rebuild(false)));
+  } catch {
+    return false;
+  } finally {
+    if (temp) await rm(temp, { recursive: true, force: true });
   }
 }

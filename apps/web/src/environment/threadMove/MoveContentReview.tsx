@@ -2,7 +2,9 @@ import type {
   PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
+import { useState } from "react";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { formatBytes } from "../../ui/formatBytes";
 
 type Preview = Extract<PersonalMoveResult, { status: "preview" }>;
@@ -19,6 +21,8 @@ export function MoveContentReview({
 }) {
   const { projectChoice, work, code, turns, bytes, sourceSchedules } = result;
   const changes = code && result.workingChanges;
+  const commits = code?.checkout.commits;
+  const [showCommits, setShowCommits] = useState(false);
   const selected = new Set(result.selectedUntracked);
   const excluded = result.excludedUntracked ?? 0;
   function select(path: string, checked: boolean) {
@@ -48,10 +52,39 @@ export function MoveContentReview({
           {code.project.name} · {code.checkout.branch} at {code.checkout.head.slice(0, 8)}. A new
           worktree starts there with Strict on and{" "}
           {code.checkout.plan ? "Plan" : "approval required"}.{" "}
-          {changes?.length || result.selectedUntracked ? null : "Files stay here. "}
+          {commits || changes?.length || result.selectedUntracked ? null : "Files stay here. "}
           The next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
+      {code && commits && (
+        <>
+          <span>
+            Octant copies author details, full commit messages and committed changes to the new
+            worktree on {result.name}. Nothing is pushed or overwritten.
+          </span>
+          <OctantCollapsible
+            summary={`${commits.count} ${commits.count === 1 ? "commit" : "commits"} · ${commits.base.slice(0, 8)} → ${code.checkout.head.slice(0, 8)}`}
+            onToggle={(event) => setShowCommits(event.currentTarget.open)}
+          >
+            {showCommits && (
+              <ol aria-label="Commits to copy" className="move-thread__list">
+                {result.commitReview?.map(({ subject, paths }, index) => (
+                  <li key={index}>
+                    <strong>
+                      <bdi>{subject || "Untitled commit"}</bdi>
+                    </strong>
+                    {paths.map((path) => (
+                      <bdi key={path} className="block whitespace-pre-wrap">
+                        {path}
+                      </bdi>
+                    ))}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </OctantCollapsible>
+        </>
+      )}
       {changes?.length ? (
         <>
           <span>
@@ -102,7 +135,7 @@ export function MoveContentReview({
         {bytes >= 1024 * 1024
           ? formatBytes(bytes) + " to transfer"
           : bytes.toLocaleString() +
-            (changes?.length || selected.size ? " bytes total" : " bytes of text")}
+            (commits || changes?.length || selected.size ? " bytes total" : " bytes of text")}
       </span>
       {result.estimatedDestinationBytes !== undefined && (
         <span>

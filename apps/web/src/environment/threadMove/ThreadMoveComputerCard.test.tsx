@@ -292,6 +292,59 @@ it.each(["chat", "code", "work"] as const)(
   },
 );
 
+it("reviews every commit and its files before moving even when the working tree is clean", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const run = vi.fn();
+  render(
+    <ThreadMoveComputerCard
+      hostName="Laptop"
+      isThisComputer
+      thread={THREAD}
+      threadTitle="Release notes"
+      transfer={{
+        busy: false,
+        uncertain: false,
+        notice: undefined,
+        run,
+        result: {
+          status: "preview",
+          destination,
+          name: "Devbox",
+          review: "b".repeat(64),
+          provider: destination,
+          providerName: "My provider",
+          model: "Example",
+          turns: 2,
+          bytes: 900,
+          code: {
+            checkout: {
+              repository: "a".repeat(64),
+              head: "d".repeat(40),
+              branch: "notes",
+              plan: true,
+              commits: { base: "e".repeat(40), count: 2 },
+            },
+            project: { name: "Site", projectId: THREAD.threadId, bindingRevisionId: destination },
+          },
+          commitReview: [
+            { subject: "Write notes", paths: ["draft.md", "notes.md"] },
+            { subject: "Remove draft", paths: ["draft.md"] },
+          ],
+        },
+      }}
+    />,
+  );
+  expect(screen.queryByText(/Files stay here/)).toBeNull();
+  expect(screen.getByText(/900 bytes total/)).toBeVisible();
+  expect(screen.getByText(/author details.*messages.*changes.*Devbox/i)).toHaveTextContent(
+    /nothing is pushed or overwritten/i,
+  );
+  await userEvent.click(screen.getByText(/2 commits.*eeeeeeee.*dddddddd/));
+  const commits = await screen.findByRole("list", { name: "Commits to copy" });
+  expect(commits).toHaveTextContent(/Write notes.*draft.md.*notes.md.*Remove draft.*draft.md/);
+  expect(run).not.toHaveBeenCalled();
+});
+
 it.each(["reviewed", "offline", "changed"] as const)(
   "only confirms a new file after reviewing that exact selection (%s)",
   async (outcome) => {
