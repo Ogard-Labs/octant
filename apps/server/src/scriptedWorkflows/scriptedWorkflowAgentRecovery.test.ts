@@ -294,6 +294,38 @@ function usageLimited(
   });
 }
 
+/** The settlement an earlier start wrote for a turn it cut off while the turn was still only accepted. */
+function cutOffBeforeProvider(persistence: PersistenceService, step: Step): void {
+  const at = new Date().toISOString();
+  persistence.journal.append({
+    aggregate: { aggregateType: "work-turn", aggregateId: step.requestId },
+    expectedVersion: readAggregateVersion(persistence.connection, "work-turn", step.requestId),
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "work.turn-updated@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: SYSTEM_ACTOR,
+        occurredAt: at,
+        payload: {
+          kind: "turn-updated",
+          requestId: step.requestId,
+          threadId: step.threadId,
+          turnId: step.turnId,
+          status: "failed",
+          failure: {
+            category: "interrupted",
+            message: "Octant restarted before this turn finished.",
+            cause: "restart-before-provider",
+          },
+          updatedAt: at,
+        },
+      },
+    ],
+  });
+}
+
 /** A side-effecting call the turn started and nobody saw finish, as the ledger journals its start. */
 function toolCallStarted(persistence: PersistenceService, step: Step): void {
   persistence.journal.append({
@@ -485,6 +517,27 @@ describe.each([
       expect(pause?.payload.message).toBe(
         'Octant stopped while the tool "write" was running, so it may or may not have taken effect. Check it, then continue.',
       );
+      expect(host.provider.requests).toHaveLength(1);
+      expect(turnsOn(host, step.threadId)).toHaveLength(1);
+    }, 60_000);
+
+    it("a turn an earlier start cut off before it reached its provider still cannot resume on a later start", async () => {
+      const host = await realHost(defaults);
+      replyInOrder(host, heldReply().reply);
+      const step = await startOpenStep(host, "[fx:never-sent]");
+      // This start finds the turn settled already; only the turn's own record says it never reached its provider.
+      await whileStopped(host, (persistence) => cutOffBeforeProvider(persistence, step));
+      await pausedAs(host, step.runId, "cut-off");
+
+      expect(personContinues(host, step.runId).status).toBe("done");
+      await vi.waitFor(
+        () =>
+          expect(pauseOf(host, step.runId)?.payload.message).toBe(
+            "The turn stopped before it reached its provider, so its message was never sent. Send it again.",
+          ),
+        { timeout: 20_000, interval: 50 },
+      );
+      expect(pauseOf(host, step.runId)?.payload.reason).toBe("cut-off");
       expect(host.provider.requests).toHaveLength(1);
       expect(turnsOn(host, step.threadId)).toHaveLength(1);
     }, 60_000);
@@ -960,6 +1013,51 @@ describe.each([
       expect(host.provider.requests).toHaveLength(2);
       expect(host.provider.requests[1]?.userMessages.join("\n")).toContain("[fx:stopped-prompt]");
       expect(turnsOn(host, step.threadId)).toHaveLength(2);
+    }, 60_000);
+
+    it("a continuation withdrawn in preparation is not the stopped turn: the next one still sends the stopped prompt and passes the predecessor rule", async () => {
+      const host = await realHost(defaults);
+      const step = await usageStoppedStep(host, "[fx:withdrawn-continuation]", {
+        kind: "temporary",
+        resetsAt: later(HOUR_MS),
+      });
+      await pausedAs(host, step.runId, "usage-limited");
+      const stoppedPrompt = host.turn(step.requestId)?.prompt;
+
+      // The thread reads as in Plan once Work prepares the accepted continuation.
+      const work = host.engine.host.work;
+      const original = work.startTurn;
+      const intercepted = vi.spyOn(work, "startTurn").mockImplementation(async (command, options) =>
+        original(command, {
+          ...options,
+          admissionCurrent: (phase) => {
+            if (phase === "preparation") host.policy.facts = "plan-mode";
+            return options.admissionCurrent?.(phase) ?? true;
+          },
+        }),
+      );
+      expect(personContinues(host, step.runId).status).toBe("done");
+      await pausedAs(host, step.runId, "plan-mode");
+      const withdrawnTurn = stepOf(host, step.runId, "continuation-1");
+      expect(host.turn(withdrawnTurn.requestId)).toMatchObject({
+        status: "failed",
+        failure: { cause: "admission-withdrawn" },
+      });
+      expect(host.provider.requests).toHaveLength(1);
+
+      intercepted.mockRestore();
+      host.policy.facts = "hold";
+      replyInOrder(host, { kind: "text", text: "Labelled after the withdrawal." });
+      expect(personContinues(host, step.runId).status).toBe("done");
+      await settled(host, step.runId);
+
+      const own = claimsOf(host, step.runId).at(-1);
+      expect(`${own?.slot}#${own?.claim}`).toBe("continuation-1#2");
+      const ownRequest = own?.identity.mode === "work" ? own.identity.requestId : "";
+      expect(host.turn(ownRequest)?.prompt).toBe(stoppedPrompt);
+      expect(runOf(host, step.runId).pause).toBeUndefined();
+      expect(host.provider.requests).toHaveLength(2);
+      expect(turnsOn(host, step.threadId)).toHaveLength(3);
     }, 60_000);
 
     it("a person's continue racing the reset dispatches one continuation", async () => {

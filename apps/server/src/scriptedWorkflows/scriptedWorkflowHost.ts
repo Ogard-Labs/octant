@@ -12,7 +12,6 @@ import type { Journal } from "../persistence/journal";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { WorkThreadService } from "../work/workThreadService";
-import type { WorkTurnCutOffByRestart } from "../work/workTurnProjection";
 import type { WorkTurnService } from "../work/workTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
 import { scriptedWorkflowTurnOwner } from "./scriptedWorkflowOwnership";
@@ -51,15 +50,12 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
     | "observeTurn"
     | "cancelFirstTurn"
     | "isTurnStarting"
+    | "holdsThreadForNow"
     | "restartContinuationReadiness"
   >;
   readonly turnsOnThread: (
     threadId: ReturnType<typeof decodeWorkThreadId>,
   ) => ReadonlyArray<WorkTurnState>;
-  /** The turns this start found cut off, which say whether each reached its provider. */
-  readonly cutOffByRestart: ReadonlyArray<
-    Pick<WorkTurnCutOffByRestart, "requestId" | "reachedRuntime">
-  >;
   readonly liftRestartRecovery: (
     threadId: string,
   ) => Promise<
@@ -116,7 +112,8 @@ export function createScriptedWorkflowWorkReceiver(
     threadBusy: (threadId) => {
       const id = decoded(decodeWorkThreadId, threadId);
       if (id === undefined) return false;
-      if (deps.turns.isTurnStarting(id)) return true;
+      // A compaction or an adoption refuses a turn only until it ends.
+      if (deps.turns.isTurnStarting(id) || deps.turns.holdsThreadForNow(id)) return true;
       // A turn stopped by a usage limit waits for nothing on the thread: Work
       // accepts a Resume now beside it, so it does not hold a continuation back.
       return deps
@@ -142,16 +139,15 @@ export function createScriptedWorkflowWorkReceiver(
       return id === undefined ? [] : deps.turnsOnThread(id);
     },
     prepareContinuation: async (threadId, stoppedRequestId) => {
-      const cut = deps.cutOffByRestart.find(
-        (candidate) => String(candidate.requestId) === stoppedRequestId,
-      );
       const requestId = decoded(decodeWorkTurnRequestId, stoppedRequestId);
       if (requestId !== undefined) {
-        // A turn cut off on an earlier start reached its provider unless that
-        // start said otherwise; only the start that settled it knows.
+        // Read from the turn's own settlement, so every later start answers
+        // as the start that cut it off did.
+        const stopped = deps.turns.observeTurn(requestId);
         const readiness = deps.turns.restartContinuationReadiness(readThread(threadId), {
           requestId,
-          reachedRuntime: cut?.reachedRuntime ?? true,
+          reachedRuntime:
+            stopped.status !== "found" || stopped.turn.failure?.cause !== "restart-before-provider",
         });
         if (readiness.kind === "owed" && readiness.cannotResume !== undefined) {
           return { status: "held", detail: readiness.cannotResume };

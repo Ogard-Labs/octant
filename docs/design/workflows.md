@@ -224,10 +224,6 @@ So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may
 still refuse in its own preparation.
 
-Wiring the real Work receiver to call the fence, the typed spend refusal and the
-`admission-withdrawn` failure cause is not built yet. The tests use a fake
-receiver that follows these rules.
-
 ## Launch evidence
 
 After the claim, the adapter prepares the thread (creating it with its derived id,
@@ -504,29 +500,33 @@ services (`scriptedWorkflowHost.ts`).
   continuation after a cut-off sends the restart continuation prompt. After a
   usage limit it sends the stopped turn's own prompt again, as Resume now does.
   "Previous" means earlier in journal order: claim numbers restart in each slot.
+  A claim whose turn ended `refused` sent nothing, so it is never the previous
+  turn, the stopped turn, or another turn after the stopped one.
 - **The fence by phase.** Work asks the claim's fence at every check before it
   journals acceptance (`admission`), and again while it prepares an accepted turn
-  (`preparation`). A refusal in preparation fails the accepted turn with the cause
-  `admission-withdrawn` before its provider request. A spend refusal calls the
-  claim's `recordRefusal` before Work answers, and fails with the cause
-  `spend-ceiling`.
+  (`preparation`), the last time just before its provider request. A refusal in
+  preparation fails the accepted turn with the cause `admission-withdrawn` before
+  its provider request. A spend refusal calls the claim's `recordRefusal` before
+  Work answers, and fails with the cause `spend-ceiling`.
 - **Work's answers.** Each answer maps to a receiver answer:
   - `unauthorized` maps to `unauthorized`.
   - The refusal for a thread marked Done maps to `thread-done`.
-  - `stale`, a compaction or another start holding the thread, maps to
-    `thread-busy`.
+  - `stale` maps to `thread-busy` only while the thread is busy. Otherwise it is
+    a changed binding, folder or model, which no wait clears, and maps to
+    `other-refusal`.
   - Draining maps to `draining`.
   - Anything else maps to `other-refusal`.
 
   Before it sends, the adapter answers `thread-busy` itself when another turn
-  runs on the thread. A turn stopped by a usage limit does not count, because Work
-  accepts a Resume now beside it.
+  runs or starts on the thread, or a compaction or session adoption holds it. A
+  turn stopped by a usage limit does not count, because Work accepts a Resume now
+  beside it.
 
 - **Turn ends.** The adapter reads them from the turn record:
   - `completed` is completed.
   - `cancelled` is stopped.
-  - `failed` with the cause `restart` is cut-off, and `admission-withdrawn` is
-    refused.
+  - `failed` with the cause `restart` or `restart-before-provider` is cut-off,
+    and `admission-withdrawn` is refused.
   - A usage limit is usage-limited, with `resetValid` by the usage-limit defaults'
     own rule.
   - Any other failure is failed.
@@ -547,7 +547,9 @@ services (`scriptedWorkflowHost.ts`).
 - **Continuations.** Before a continuation is sent, it is fenced first, so a stale
   or revoked one lifts nothing. Then come the steps Work's restart path takes,
   each idempotent: the resumability check and the harness recovery lift. A `held`
-  answer from either is `cannot-resume` with its detail. Work never substitutes a
+  answer from either is `cannot-resume` with its detail. Whether the stopped turn
+  reached its provider is read from its cause, `restart-before-provider`, so every
+  later start answers as the start that cut it off did. Work never substitutes a
   goal round: the send is always `start-work-thread-turn` with the claim's ids.
 - **Every continuation path leaves an owned turn to the run:**
   - Restart continuation records the cut-off and stops there. It records no

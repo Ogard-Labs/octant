@@ -408,10 +408,11 @@ export class WorkTurnProjection {
         continue;
       }
       if (turn.status === "waiting" && turn.failure?.usageLimit !== undefined) continue;
+      const reachedRuntime = turn.status !== "accepted";
       const failure = {
         category: "interrupted" as const,
         message: RESTART_INTERRUPTED_MESSAGE,
-        cause: "restart" as const,
+        cause: reachedRuntime ? ("restart" as const) : ("restart-before-provider" as const),
       };
       const transcript = [
         { role: "user" as const, text: turn.prompt },
@@ -420,7 +421,7 @@ export class WorkTurnProjection {
       cutOff.push({
         threadId: turn.threadId,
         requestId,
-        reachedRuntime: turn.status !== "accepted",
+        reachedRuntime,
         journaledVersion: turn.version,
         settlement: decodeWorkTurnUpdated({
           kind: "turn-updated",

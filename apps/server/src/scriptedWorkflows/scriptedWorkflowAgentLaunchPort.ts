@@ -19,6 +19,7 @@ import type {
   StructuredOutputOwner,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
+import { WorkThreadServiceError } from "../work/workThreadService";
 import {
   WORK_THREAD_MARKED_DONE_TURN_REFUSAL,
   WorkTurnServiceError,
@@ -142,7 +143,7 @@ function promptFor(
     schema === undefined ? text : `${text}\n\n${outputInstruction(schema)}`;
   const previous = [...claimsBefore(run, claim)]
     .reverse()
-    .find((candidate) => candidate.ended !== undefined);
+    .find((candidate) => candidate.ended !== undefined && !withdrawn(candidate));
   if (claim.slot.startsWith("correction-")) {
     const errors = previous?.ended?.payload.outputErrors;
     return withSchema(
@@ -178,6 +179,15 @@ function claimsBefore(
   return own < 0 ? claims : claims.slice(0, own);
 }
 
+/**
+ * A claim whose accepted turn was refused in preparation, before any provider
+ * request. It reads like an unsent claim, so it is never the turn a later
+ * claim corrects or continues, nor a turn that supersedes a continuation.
+ */
+function withdrawn(claim: ScriptedWorkflowFoldedClaim): boolean {
+  return claim.ended?.payload.outcome === "refused";
+}
+
 /** The stopped turn a continuation slot continues: the attempt's last accepted claim before it. */
 function stoppedClaim(
   run: ScriptedWorkflowFoldedRun,
@@ -185,7 +195,7 @@ function stoppedClaim(
 ): ScriptedWorkflowFoldedClaim | undefined {
   return [...claimsBefore(run, claim)]
     .reverse()
-    .find((candidate) => candidate.accepted !== undefined);
+    .find((candidate) => candidate.accepted !== undefined && !withdrawn(candidate));
 }
 
 /**
@@ -204,11 +214,20 @@ export function scriptedWorkflowWorkPredecessorHolds(
 ) => boolean {
   return (run, claim, phase) => {
     // The driver asks before acceptance while it claims, so B may not be journaled yet.
-    const own = run.steps[claim.seq - 1]?.attempts
-      .find((attempt) => attempt.attempt === claim.attempt)
-      ?.claims.find(
-        (candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim,
-      );
+    const claims =
+      run.steps[claim.seq - 1]?.attempts.find((attempt) => attempt.attempt === claim.attempt)
+        ?.claims ?? [];
+    const own = claims.find(
+      (candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim,
+    );
+    // The attempt's own withdrawn continuations sent nothing; they are not "another turn".
+    const withdrawnTurns = new Set(
+      claims.flatMap((candidate) =>
+        candidate.identity.mode === "work" && withdrawn(candidate)
+          ? [candidate.identity.requestId]
+          : [],
+      ),
+    );
     const stopped = stoppedClaim(run, claim);
     if (stopped?.identity.mode !== "work") return false;
     const read = work.observeTurn(stopped.identity.requestId);
@@ -223,7 +242,7 @@ export function scriptedWorkflowWorkPredecessorHolds(
     const turns = work.turnsOnThread(threadId).map((turn) => String(turn.requestId));
     const index = turns.indexOf(String(predecessor.requestId));
     if (index < 0) return false;
-    const after = turns.slice(index + 1);
+    const after = turns.slice(index + 1).filter((requestId) => !withdrawnTurns.has(requestId));
     if (phase === "before-acceptance") return after.length === 0;
     return (
       own?.identity.mode === "work" && after.length === 1 && after[0] === own.identity.requestId
@@ -269,7 +288,9 @@ function turnEnd(
     case "cancelled":
       return { kind: "stopped", endedAt };
     case "failed":
-      if (turn.failure?.cause === "restart") return { kind: "restart-interrupted", endedAt };
+      if (turn.failure?.cause === "restart" || turn.failure?.cause === "restart-before-provider") {
+        return { kind: "restart-interrupted", endedAt };
+      }
       if (turn.failure?.cause === "admission-withdrawn") return { kind: "withdrawn", endedAt };
       if (usageLimit !== undefined) {
         return {
@@ -287,7 +308,10 @@ function turnEnd(
   }
 }
 
-function refusalAnswer(error: WorkTurnServiceError): ScriptedWorkflowReceiverAnswer {
+function refusalAnswer(
+  error: WorkTurnServiceError,
+  threadBusy: () => boolean,
+): ScriptedWorkflowReceiverAnswer {
   switch (error.failure.category) {
     case "unauthorized":
       return "unauthorized";
@@ -296,8 +320,9 @@ function refusalAnswer(error: WorkTurnServiceError): ScriptedWorkflowReceiverAns
         ? "thread-done"
         : "other-refusal";
     case "stale":
-      // A compaction, an adoption or another start holds the thread for now.
-      return "thread-busy";
+      // Work also answers `stale` for a changed binding, folder or model,
+      // which no wait clears: only a thread that is busy now waits for idle.
+      return threadBusy() ? "thread-busy" : "other-refusal";
     default:
       return "other-refusal";
   }
@@ -379,7 +404,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         return {
           status: "refused",
           answer:
-            error instanceof Error && /unauthori[sz]ed|not authorized/i.test(error.message)
+            error instanceof WorkThreadServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
           message: error instanceof Error ? error.message : "The step's thread was not created.",
@@ -478,6 +503,9 @@ export function createScriptedWorkflowWorkLaunchPort(
               projectId: String(thread.projectId),
               bindingRevisionId,
               workingDirectory: thread.workingDirectory ?? ".",
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: String(thread.workingFolderId) }),
               confinementPosture: "project-root-confined",
               providerInstanceId: String(thread.providerInstanceId),
               modelId: String(thread.modelId),
@@ -503,7 +531,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         if (error instanceof WorkTurnServiceError) {
           return {
             status: "refused",
-            answer: refusalAnswer(error),
+            answer: refusalAnswer(error, () => work.threadBusy(input.threadId)),
             message: error.failure.message,
           };
         }

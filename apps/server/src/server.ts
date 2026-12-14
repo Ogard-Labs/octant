@@ -2510,7 +2510,6 @@ export function startOctantServer(
         turns: workTurnService,
         readThread: (threadId) => workThreadProjection.read(threadId),
         turnsOnThread: (threadId) => workTurnProjection.listForThread(threadId),
-        cutOffByRestart: workTurnsCutOffByRestart,
         liftRestartRecovery,
         readProject: (projectId) => persistence.readProject(projectId),
         resetValid: continuation.usageResetValid,

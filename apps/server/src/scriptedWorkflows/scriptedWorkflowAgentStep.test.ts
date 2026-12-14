@@ -639,6 +639,43 @@ describe("workflow agent steps through the real Work runtime", () => {
   }, 60_000);
 
   it("a later turn on the same thread does not settle the step", async () => {
+    // While the step waits on its own running turn, a later turn on its thread starts and ends.
+    const active = await realHost();
+    const own = heldReply();
+    reply(active, {
+      "[fx:person]": [text("Side reply.")],
+      "[fx:active]": [own.reply, text("Labelled.")],
+    });
+    const activeRun = await startAgent(active, {
+      name: "active",
+      options: { brief: "[fx:active] Label the report.", output: LABEL_SCHEMA },
+    });
+    await vi.waitFor(
+      () => expect(active.provider.requestsMarked("[fx:active]")).toHaveLength(1),
+      WAIT,
+    );
+    const sideRequest = await startPersonTurn(
+      active,
+      threadOf(active, activeRun.runId),
+      "[fx:person] Anything else?",
+    );
+    // Work ends it at once: the thread's runtime is still running the step's turn.
+    await vi.waitFor(() => expect(active.turn(sideRequest)?.status).toBe("failed"), WAIT);
+    await active.settle(activeRun.runId);
+    expect(active.names(activeRun.runId)).not.toContain("turn-ended");
+    expect(settledPayload(active, activeRun.runId)).toBeUndefined();
+    expect(paused(active, activeRun.runId)).toBeUndefined();
+
+    own.release(submitOutput({ label: "bug" }));
+    await settled(active, activeRun.runId);
+    expect(settledPayload(active, activeRun.runId)).toMatchObject({
+      outcome: "done",
+      reply: "Labelled.",
+    });
+    expect(claimsOf(active, activeRun.runId).map((claim) => claim.output?.value)).toEqual([
+      { label: "bug" },
+    ]);
+
     const host = await realHost();
     await setSpendCeiling(host, { turnBudget: 1 });
     reply(host, {

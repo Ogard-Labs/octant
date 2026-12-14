@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { scriptedWorkflowThreadLinkId } from "../scriptedWorkflows/scriptedWorkflowEventStore";
+import { redactScriptedWorkflowValue } from "../scriptedWorkflows/scriptedWorkflowRedaction";
 import {
   heldReply,
   RealWorkflowHost,
@@ -167,6 +168,19 @@ describe("StructuredOutputStore holds", () => {
     expect(await submit(store, claim.turnId, { verdict: "x".repeat(60) })).toMatchObject({
       status: "rejected",
       error: "output-too-large",
+    });
+    expect(claim.admitted).toEqual([]);
+  });
+
+  it("refuses output whose required field sits only under a __proto__ key, as the raw value would be refused", async () => {
+    const store = new StructuredOutputStore();
+    const claim = owner("a", { redact: redactScriptedWorkflowValue });
+    store.hold(THREAD, claim, SCHEMA);
+    const port = createStructuredOutputHostPort(THREAD, store, { turnId: claim.turnId });
+
+    expect(await port?.submit('{"__proto__":{"verdict":"ship"}}')).toMatchObject({
+      status: "rejected",
+      error: "schema-validation-failed",
     });
     expect(claim.admitted).toEqual([]);
   });

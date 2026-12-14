@@ -1616,6 +1616,20 @@ export class WorkTurnService {
   }
 
   /**
+   * Whether a compaction or a session adoption holds the thread now. Either
+   * refuses a new turn as `stale` until it ends, as a changed binding does
+   * for good, so a caller that waits and retries tells the two apart here.
+   */
+  holdsThreadForNow(threadId: WorkThreadId): boolean {
+    return (
+      this.#adoptingThreads.has(String(threadId)) ||
+      this.#contextHarness?.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
+      ) === true
+    );
+  }
+
+  /**
    * Hands the thread's native session to a requested compaction, which
    * resumes it on a connection of its own. A session the host kept past the
    * last turn is stopped first, background tasks and all: two processes must
@@ -4001,6 +4015,20 @@ export class WorkTurnService {
       if (launching !== undefined)
         this.#persistUpdate(launching, { status: "running", strictKept });
     }
+    // The runtime checks admission once more just before its provider
+    // request. A refusal there by the host caller's own check is still a
+    // withdrawal before any provider request, so it carries that cause too.
+    let withdrawnBeforeSend = false;
+    const sendAdmissionCurrent =
+      input.admissionCurrent === undefined
+        ? undefined
+        : () => {
+            if (input.callerAdmissionCurrent?.() === false) {
+              withdrawnBeforeSend = true;
+              return false;
+            }
+            return input.admissionCurrent?.() !== false;
+          };
     try {
       if (input.access !== undefined) {
         this.#runningAccess.set(String(input.command.threadId), {
@@ -4014,11 +4042,9 @@ export class WorkTurnService {
         input.access,
         launchStrict,
       );
-      const outcome = await this.#turnRuntime.run({
+      const ran = await this.#turnRuntime.run({
         prediction,
-        ...(input.admissionCurrent === undefined
-          ? {}
-          : { admissionCurrent: input.admissionCurrent }),
+        ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         command: input.command,
         providerSessionId: input.providerSessionId,
         ...(input.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
@@ -4109,9 +4135,7 @@ export class WorkTurnService {
         ...(appManagedTools === undefined ? {} : { appManagedTools }),
         ...(toolEffects === undefined ? {} : { toolEffects }),
         ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
-        ...(input.admissionCurrent === undefined
-          ? {}
-          : { admissionCurrent: input.admissionCurrent }),
+        ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         ...(input.preparedProductFeedback === undefined
           ? {}
           : {
@@ -4372,6 +4396,10 @@ export class WorkTurnService {
           });
         },
       });
+      const outcome: WorkTurnRuntimeOutcome =
+        withdrawnBeforeSend && ran.kind === "failed" && ran.failure.category === "unauthorized"
+          ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
+          : ran;
       runOutcome = outcome;
       const wroteFiles = observation?.finish();
       const beforeCompletion = this.#projection.lookup(input.command.requestId);

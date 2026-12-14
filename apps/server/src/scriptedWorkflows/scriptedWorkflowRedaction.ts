@@ -34,7 +34,15 @@ export function redactScriptedWorkflowValue(value: unknown): OwnedOutputRedactio
           return undefined;
         }
         seen.add(redactedKey);
-        out[key] = walk(inner);
+        // Defined, not assigned: assigning a parsed `__proto__` key would set
+        // the copy's prototype, and validation would then see fields the
+        // stored value does not have.
+        Object.defineProperty(out, key, {
+          value: walk(inner),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
       return out;
     }

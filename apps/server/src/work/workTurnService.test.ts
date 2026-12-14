@@ -4449,6 +4449,34 @@ describe("WorkTurnService", () => {
     expect(firstPreparation).toBeGreaterThan(0);
   });
 
+  it("a caller's refusal at the last check before the provider request also fails the turn as admission-withdrawn", async () => {
+    let sending = false;
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+      sending = true;
+      return input.admissionCurrent?.() === false
+        ? {
+            kind: "failed",
+            failure: {
+              category: "unauthorized",
+              message: "Work turn admission is no longer current.",
+            },
+          }
+        : { kind: "completed", response: "Provider reply" };
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+
+    await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      admissionCurrent: (phase) => !(sending && phase === "preparation"),
+    });
+    await fixture.waitForIdle();
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "failed",
+      failure: { category: "unauthorized", cause: "admission-withdrawn" },
+    });
+  });
+
   it("releases the spend reservation when a Work turn is cancelled", async () => {
     const gate = deferred<void>();
     const settle = vi.fn();

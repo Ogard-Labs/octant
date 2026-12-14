@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
-import { WorkTurnService } from "../work/workTurnService";
+import { WorkThreadProjection } from "../work/workThreadProjection";
+import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
 import { Gate } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import { RealWorkflowHost, heldReply } from "./scriptedWorkflowRealHost.test-support";
@@ -266,6 +267,78 @@ describe("a launch refused or deferred by the receiving service", () => {
     );
     expect(runOf(refusing, refused.runId).agentTurnsReserved).toBe(0);
     expect(refusing.provider.requests).toHaveLength(0);
+
+    // The same refusal from Work's thread creation is an authority change too.
+    const creating = await realHost();
+    const creation = holdCreation(creating, "before");
+    const uncreated = await startAgent(creating, "[fx:uncreated]");
+    await creation.reached;
+    await archiveProject(creating);
+    creation.open();
+    await waitForEvent(creating, uncreated.runId, "launch-unsent");
+    expect(eventsNamed(creating, uncreated.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "authority",
+    });
+    await vi.waitFor(
+      () =>
+        expect(runOf(creating, uncreated.runId).pause?.payload.reason).toBe("authority-changed"),
+      WAIT,
+    );
+    expect(creating.provider.requests).toHaveLength(0);
+  }, 120_000);
+
+  it("a stale answer waits for the thread only while it is busy, and otherwise pauses the run with one claim", async () => {
+    // A changed binding, folder or model also answers stale, and no wait clears it.
+    const changed = await realHost();
+    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
+      new WorkTurnServiceError({
+        category: "stale",
+        message: "Work Project binding changed; reload and retry.",
+      }),
+    );
+    const refused = await startAgent(changed, "[fx:stale]");
+    await vi.waitFor(
+      () => expect(runOf(changed, refused.runId).pause?.payload.reason).toBe("turn-refused"),
+      WAIT,
+    );
+    await changed.settle(refused.runId);
+    expect(eventsNamed(changed, refused.runId, "launch-claimed")).toHaveLength(1);
+    expect(eventsNamed(changed, refused.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "turn-refused",
+    });
+    expect(changed.provider.requests).toHaveLength(0);
+    vi.restoreAllMocks();
+
+    // A compaction that starts while the send is under way holds the thread for now.
+    const compacted = await realHost();
+    let compacting = false;
+    vi.spyOn(WorkTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
+    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
+      compacting = true;
+      throw new WorkTurnServiceError({
+        category: "stale",
+        message: "This session is being compacted. Send again when it finishes.",
+      });
+    });
+    const waiting = await startAgent(compacted, "[fx:compacting]");
+    await waitForEvent(compacted, waiting.runId, "launch-unsent");
+    expect(eventsNamed(compacted, waiting.runId, "launch-unsent")[0]?.payload).toMatchObject({
+      reason: "thread-busy",
+    });
+    // While the compaction runs, the claim waits and nothing more is claimed.
+    await compacted.settle(waiting.runId);
+    expect(eventsNamed(compacted, waiting.runId, "launch-claimed")).toHaveLength(1);
+    expect(runOf(compacted, waiting.runId).pause).toBeUndefined();
+
+    compacting = false;
+    await vi.waitFor(async () => {
+      await compacted.settle(waiting.runId);
+      expect(compacted.names(waiting.runId)).toContain("step-settled");
+    }, WAIT);
+    expect(eventsNamed(compacted, waiting.runId, "launch-claimed")).toHaveLength(2);
+    expect(compacted.provider.requestsMarked("[fx:compacting]")).toHaveLength(1);
   }, 90_000);
 
   it("a fenced refusal journals its cause before Work answers, and reads the same after a crash", async () => {
@@ -545,6 +618,32 @@ describe("a claim whose thread may not exist", () => {
     expect(host.engine.host.work.readThread(String(threadId))).toBeDefined();
     expect(host.engine.host.work.turnsOnThread(String(threadId))).toHaveLength(1);
     expect(host.provider.requestsMarked("[fx:no-thread]")).toHaveLength(1);
+  }, 90_000);
+
+  it("a linked thread missing with no recorded purge is uncertain", async () => {
+    const host = await realHost();
+    const gate = new Gate();
+    interceptStartTurn(host, { before: () => gate.arrive() });
+    const { runId } = await startAgent(host, "[fx:missing-thread]");
+    await gate.reached;
+    const threadId = linkedThreadId(host, runId);
+    expect(threadId).toBeDefined();
+    // On the next start the thread is gone, and nothing recorded a purge of it.
+    const read = WorkThreadProjection.prototype.read;
+    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(
+      function (this: WorkThreadProjection, id) {
+        return String(id) === threadId ? undefined : read.call(this, id);
+      },
+    );
+    await crash(host);
+
+    await waitForEvent(host, runId, "launch-uncertain");
+    expect(eventsNamed(host, runId, "launch-uncertain")[0]?.payload.message).toBe(
+      "The step's thread is missing and no purge is recorded.",
+    );
+    expect(host.names(runId)).not.toContain("launch-unsent");
+    expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
+    expect(host.provider.requests).toHaveLength(0);
   }, 90_000);
 });
 
