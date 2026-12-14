@@ -86,6 +86,7 @@ describe("Next thread that needs you", () => {
     row(threadId, { live: "needs-input", waitingAsk: { label: "Question", question: true } });
   const queue = [
     row("finished", { unread: true }),
+    row("failed", { latestTurnFailed: true }),
     approval("approval one"),
     question("question"),
     approval("approval two"),
@@ -106,10 +107,11 @@ describe("Next thread that needs you", () => {
       },
     )?.threadId;
 
-  it("goes approvals first, then questions, then finished turns, and wraps to the first", () => {
+  it("goes approvals first, then questions, then failed turns, then finished turns, and wraps to the first", () => {
     expect(after("approval one")).toBe("approval two");
     expect(after("approval two")).toBe("question");
-    expect(after("question")).toBe("finished");
+    expect(after("question")).toBe("failed");
+    expect(after("failed")).toBe("finished");
     expect(after("finished")).toBe("approval one");
   });
 

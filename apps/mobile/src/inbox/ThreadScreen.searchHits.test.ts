@@ -109,6 +109,7 @@ vi.mock("./MobileThreadsContext", async () => {
   const drafts = createThreadDrafts();
   return {
     useMobileThreads: () => ({
+      rows: [],
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,

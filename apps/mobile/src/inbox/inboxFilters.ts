@@ -77,12 +77,14 @@ export function inboxFilterCounts(
   };
 }
 
-const WAITING_RANK = { approval: 0, question: 1, finished: 2 } as const;
+const WAITING_RANK = { approval: 0, question: 1, failed: 2, finished: 3 } as const;
 
 function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
   if (mobileThreadShelf(row, now) !== "active") return undefined;
   if (row.waitingAsk?.question === true) return WAITING_RANK.question;
   if (row.waitingAsk !== undefined || row.live === "needs-input") return WAITING_RANK.approval;
+  // The host's own fact, still shown: a row that reads something above Failed is not here.
+  if (threadRowState(row, now).kind === "failed") return WAITING_RANK.failed;
   // A running thread is not finished, as in the desktop's To review.
   if (row.unread === true && row.live !== "working") return WAITING_RANK.finished;
   return undefined;
@@ -90,9 +92,9 @@ function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
 
 /**
  * The thread after `current` among those waiting on the person, in the
- * desktop's order: approvals, then questions, then finished turns not yet
- * opened, each in list order, wrapping at the end. A failed turn is not in the
- * order. Reads only the rows already held; a computer the phone cannot reach
+ * desktop's order: approvals, then questions, then failed turns, then finished
+ * turns not yet opened, each in list order, wrapping at the end (maintainer
+ * decision, 2026-12-13: a failed turn is visited after questions). Reads only the rows already held; a computer the phone cannot reach
  * is skipped, since opening its thread could not load.
  */
 export function nextThreadNeedingYou(
@@ -101,13 +103,12 @@ export function nextThreadNeedingYou(
   options: { readonly now?: Date; readonly reachable?: (hostId: string) => boolean } = {},
 ): MobileInboxRow | undefined {
   const now = options.now ?? new Date();
-  const waiting = rows
-    .flatMap((row) => {
-      const rank = waitingRank(row, now);
-      return rank === undefined || options.reachable?.(row.hostId) === false ? [] : [{ row, rank }];
-    })
-    .toSorted((left, right) => left.rank - right.rank)
-    .map((entry) => entry.row);
+  const ranked = rows.flatMap((row) => {
+    const rank = waitingRank(row, now);
+    return rank === undefined || options.reachable?.(row.hostId) === false ? [] : [{ row, rank }];
+  });
+  // `ranked` is already a copy; the newer non-mutating sort is missing on Hermes.
+  const waiting = ranked.sort((left, right) => left.rank - right.rank).map((entry) => entry.row);
   if (waiting.length === 0) return undefined;
   const at =
     current === undefined

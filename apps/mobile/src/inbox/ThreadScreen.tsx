@@ -145,6 +145,8 @@ import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { nextThreadNeedingYou } from "./inboxFilters";
+import { NextThreadBar, useJustAnswered } from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
@@ -1503,8 +1505,30 @@ export function ThreadScreen(props: ThreadScreenProps) {
     followReturn.current = false;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage]);
+  const nextThread = useMemo(
+    () =>
+      nextThreadNeedingYou(allThreadRows, selected, {
+        reachable: (id) => {
+          const known = health.find((entry) => entry.hostId === id);
+          return known === undefined || known.kind === "ready";
+        },
+      }),
+    [allThreadRows, health, selected],
+  );
+  const justAnswered = useJustAnswered(
+    selected === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.threadId,
+        ),
+  );
+  const onOpenThread = props.onOpenThread;
   useThreadKeyboardShortcuts(
     {
+      nextWaitingThread: nextThread === undefined ? undefined : () => onOpenThread(nextThread),
       toggleInspector:
         offlineDemo || transport === undefined || saved.shown !== undefined
           ? undefined
@@ -1979,6 +2003,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {props.stageBar !== undefined && fullView ? (
           <View style={{ height: (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT }} />
         ) : null}
+        {nextThread === undefined || fullView ? null : (
+          <NextThreadBar
+            answered={justAnswered}
+            next={nextThread}
+            onOpen={() => onOpenThread(nextThread)}
+          />
+        )}
 
         {/* A view replaces the transcript, so while one is open a single chip
           leads back; the views themselves are chosen in the views and panes
