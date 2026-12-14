@@ -194,8 +194,10 @@ flowchart LR
   The host holds moves in memory and journals at most one event per thread
   every 5 s (`READ_POSITION_FLUSH_MS`), in one transaction per flush, and
   flushes on a graceful stop, so a crash loses at most the last 5 s of read
-  moves. A client's own store still holds those. A Mark unread is journaled at
-  once. A move that does not advance the position and clears no mark journals
+  moves. A client's own store still holds those. A Mark unread is held the same
+  way, shows on list reads at once, and is journaled after the held move it
+  follows, so a device that alternates reads and marks cannot append more than
+  one pair of events per thread per flush. A move that does not advance the position and clears no mark journals
   nothing. The `thread-read-positions` projection is derived. A thread purge
   removes the aggregate, and an import from another Octant host leaves
   positions behind, since a position is a sequence of the host that kept it.

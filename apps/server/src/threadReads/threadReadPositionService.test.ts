@@ -106,16 +106,19 @@ describe("thread read position service", () => {
     connection.close();
   });
 
-  it("journals a mark unread at once and clears it with the next read", () => {
+  it("shows a mark unread at once, journals it with the next flush and clears it with the next read", () => {
     const { service, journaled, fireTimers, flushed, connection } = harness();
     service.recordReadThrough(ACTOR, [{ mode: "code", threadId: THREAD, sequence: 20 }]);
     fireTimers();
     service.markUnread(ACTOR, "code", THREAD);
-    expect(journaled()).toBe(2);
+    expect(journaled()).toBe(1);
     expect(service.positions("code").get(THREAD)).toEqual({ readThrough: 20, markedUnread: true });
+    fireTimers();
+    expect(journaled()).toBe(2);
     expect(flushed.at(-1)).toEqual(["code"]);
     // Marking again changes nothing.
     service.markUnread(ACTOR, "code", THREAD);
+    fireTimers();
     expect(journaled()).toBe(2);
     // A read at an earlier sequence still clears the mark.
     service.recordReadThrough(ACTOR, [{ mode: "code", threadId: THREAD, sequence: 5 }]);
@@ -123,6 +126,22 @@ describe("thread read position service", () => {
     expect(readThreadReadPositions(connection, "code").get(THREAD)).toEqual({
       readThrough: 20,
       markedUnread: false,
+    });
+    connection.close();
+  });
+
+  it("journals at most one read and one mark for a thread a device alternates between within the delay", () => {
+    const { service, journaled, fireTimers, connection } = harness();
+    for (let round = 0; round < 50; round += 1) {
+      service.recordReadThrough(ACTOR, [{ mode: "code", threadId: THREAD, sequence: 10 + round }]);
+      service.markUnread(ACTOR, "code", THREAD);
+    }
+    expect(journaled()).toBe(0);
+    fireTimers();
+    expect(journaled()).toBe(2);
+    expect(readThreadReadPositions(connection, "code").get(THREAD)).toEqual({
+      readThrough: 59,
+      markedUnread: true,
     });
     connection.close();
   });

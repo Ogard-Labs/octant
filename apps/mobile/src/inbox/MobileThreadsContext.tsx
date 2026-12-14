@@ -511,12 +511,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     },
     [outboxes],
   );
+  const [readAnswered, setReadAnswered] = useState(0);
   const postRead = useCallback(
     (row: MobileInboxRow) => {
       // Only a thread the computer still shows as unread needs its person's read sent.
       if (row.hostReadThrough === undefined || row.lastSequence === undefined) return;
       if (row.hostMarkedUnread !== true && row.lastSequence <= row.hostReadThrough) return;
       outboxFor(row.hostId).moved(row.mode, row.threadId, row.lastSequence);
+      // The row still carries the computer's mark until the read lands; render
+      // again so the thread just read stops showing unread.
+      if (row.hostMarkedUnread === true) setReadAnswered((count) => count + 1);
     },
     [outboxFor],
   );
@@ -1194,13 +1198,18 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ),
     [older],
   );
+  // readAnswered stands for the outboxes' own state, which React cannot see.
   const rows = useMemo(() => {
     const before = shown.current;
     const by = new Map<string, MobileInboxRow>();
     const marks = new Map<string, { readonly from: MobileInboxRow; readonly unread: boolean }>();
     const next = listed.map((row) => {
       const key = rowKey(row);
-      const unread = isUnread(cursors, row);
+      const unread = isUnread(
+        cursors,
+        row,
+        outboxes.get(row.hostId)?.readSinceHostMark(row.mode, row.threadId),
+      );
       const earlier = before.marks.get(key);
       const kept = before.by.get(key);
       const shownRow =
@@ -1220,7 +1229,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       next.length === before.rows.length && next.every((row, i) => row === before.rows[i]);
     shown.current = { rows: same ? before.rows : next, by, marks };
     return shown.current.rows;
-  }, [cursors, listed]);
+  }, [cursors, listed, outboxes, readAnswered]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
   const [undoable, offerUndo] = useState<UndoableChange | undefined>();
   const clearUndo = useCallback(() => offerUndo(undefined), []);

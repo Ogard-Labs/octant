@@ -61,16 +61,24 @@ export interface ThreadReadPositionServiceOptions {
   readonly flushDelayMs?: number;
 }
 
+/**
+ * What one thread's next flush journals: a read move, then a Mark unread when
+ * the person marked it after reading. A read after a mark replaces both, since
+ * a read clears the mark.
+ */
 interface PendingMove {
   readonly mode: OctantMode;
-  readonly sequence: number;
+  readonly sequence: number | undefined;
+  readonly markedUnread: boolean;
   readonly actor: EventActor;
 }
 
 /**
  * Keeps how far the host's own person has read each thread. Moves are held in
- * memory and journaled in one transaction per flush; a Mark unread is
- * journaled at once. Who may call it is the route's decision, not this class's.
+ * memory and journaled in one transaction per flush, a Mark unread included, so
+ * a device that alternates reads and marks still appends at most one pair of
+ * events per thread every flush delay. Who may call it is the route's
+ * decision, not this class's.
  */
 export class ThreadReadPositionService {
   readonly #options: ThreadReadPositionServiceOptions;
@@ -88,18 +96,27 @@ export class ThreadReadPositionService {
     positions: ReadonlyArray<ThreadReadMove>,
   ): ThreadReadRecordOutcome {
     const head = this.#options.journal.headSequence();
+    // One projection read per request: a 200-position batch must not re-read
+    // every row of the mode for each position.
+    const projected = new Map<OctantMode, ReadonlyMap<string, ThreadReadState>>();
     let accepted = 0;
     for (const position of positions) {
       const threadId = position.threadId;
       if (!this.#options.threadExists(position.mode, threadId)) continue;
       accepted += 1;
       const sequence = Math.min(position.sequence, head);
-      if (applyThreadReadThrough(this.#current(position.mode, threadId), sequence) === "unchanged")
+      if (
+        applyThreadReadThrough(
+          this.#current(this.#projectedFor(projected, position.mode), threadId),
+          sequence,
+        ) === "unchanged"
+      )
         continue;
       const held = this.#pending.get(threadId);
       this.#pending.set(threadId, {
         mode: position.mode,
         sequence: Math.max(held?.sequence ?? 0, sequence),
+        markedUnread: false,
         actor,
       });
     }
@@ -114,35 +131,17 @@ export class ThreadReadPositionService {
 
   markUnread(actor: EventActor, mode: OctantMode, threadId: string): ThreadReadRecordOutcome {
     if (!this.#options.threadExists(mode, threadId)) return { status: "recorded", accepted: 0 };
-    // A move still held was made before this mark, so it is journaled first
-    // and the mark follows it; flushing it after would clear the mark again.
-    const held = this.#pending.get(threadId);
-    const heldMove =
-      held === undefined
-        ? []
-        : [
-            {
-              threadId,
-              eventName: THREAD_READ_POSITION_EVENT_NAMES.readThrough,
-              payload: { mode: held.mode, threadId, sequence: held.sequence },
-              actor: held.actor,
-            },
-          ];
-    if (held === undefined && this.#current(mode, threadId).markedUnread) {
-      return { status: "recorded", accepted: 1 };
-    }
-    const written = this.#journalInTransaction([
-      ...heldMove,
-      {
-        threadId,
-        eventName: THREAD_READ_POSITION_EVENT_NAMES.markedUnread,
-        payload: { mode, threadId },
-        actor,
-      },
-    ]);
-    if (written.status === "unavailable") return written;
-    this.#pending.delete(threadId);
-    this.#options.onFlushed?.([mode]);
+    const current = this.#current(this.#options.readPositions(mode), threadId);
+    if (current.markedUnread) return { status: "recorded", accepted: 1 };
+    // A move still held was made before this mark, so the flush journals it
+    // first and the mark follows; the other order would clear the mark again.
+    this.#pending.set(threadId, {
+      mode,
+      sequence: this.#pending.get(threadId)?.sequence,
+      markedUnread: true,
+      actor,
+    });
+    this.#schedule();
     return { status: "recorded", accepted: 1 };
   }
 
@@ -153,8 +152,7 @@ export class ThreadReadPositionService {
     const merged = new Map(projected);
     for (const [threadId, move] of this.#pending) {
       if (move.mode !== mode) continue;
-      const next = applyThreadReadThrough(merged.get(threadId) ?? NO_THREAD_READ, move.sequence);
-      if (next !== "unchanged") merged.set(threadId, next);
+      merged.set(threadId, withPending(merged.get(threadId) ?? NO_THREAD_READ, move));
     }
     return merged;
   }
@@ -164,12 +162,28 @@ export class ThreadReadPositionService {
     if (this.#pending.size === 0) return { status: "recorded", accepted: 0 };
     const moves = [...this.#pending];
     const written = this.#journalInTransaction(
-      moves.map(([threadId, move]) => ({
-        threadId,
-        eventName: THREAD_READ_POSITION_EVENT_NAMES.readThrough,
-        payload: { mode: move.mode, threadId, sequence: move.sequence },
-        actor: move.actor,
-      })),
+      moves.flatMap(([threadId, move]) => [
+        ...(move.sequence === undefined
+          ? []
+          : [
+              {
+                threadId,
+                eventName: THREAD_READ_POSITION_EVENT_NAMES.readThrough,
+                payload: { mode: move.mode, threadId, sequence: move.sequence },
+                actor: move.actor,
+              },
+            ]),
+        ...(move.markedUnread
+          ? [
+              {
+                threadId,
+                eventName: THREAD_READ_POSITION_EVENT_NAMES.markedUnread,
+                payload: { mode: move.mode, threadId },
+                actor: move.actor,
+              },
+            ]
+          : []),
+      ]),
     );
     if (written.status === "unavailable") {
       this.#schedule();
@@ -189,12 +203,21 @@ export class ThreadReadPositionService {
     this.#cancelTimer();
   }
 
-  #current(mode: OctantMode, threadId: string): ThreadReadState {
+  #projectedFor(
+    cache: Map<OctantMode, ReadonlyMap<string, ThreadReadState>>,
+    mode: OctantMode,
+  ): ReadonlyMap<string, ThreadReadState> {
+    const cached = cache.get(mode);
+    if (cached !== undefined) return cached;
+    const read = this.#options.readPositions(mode);
+    cache.set(mode, read);
+    return read;
+  }
+
+  #current(projected: ReadonlyMap<string, ThreadReadState>, threadId: string): ThreadReadState {
+    const state = projected.get(threadId) ?? NO_THREAD_READ;
     const held = this.#pending.get(threadId);
-    const projected = this.#options.readPositions(mode).get(threadId) ?? NO_THREAD_READ;
-    if (held === undefined) return projected;
-    const merged = applyThreadReadThrough(projected, held.sequence);
-    return merged === "unchanged" ? projected : merged;
+    return held === undefined ? state : withPending(state, held);
   }
 
   #schedule(): void {
@@ -283,4 +306,10 @@ export class ThreadReadPositionService {
       }
     }
   }
+}
+
+function withPending(state: ThreadReadState, held: PendingMove): ThreadReadState {
+  const moved = held.sequence === undefined ? state : applyThreadReadThrough(state, held.sequence);
+  const base = moved === "unchanged" ? state : moved;
+  return held.markedUnread ? { readThrough: base.readThrough, markedUnread: true } : base;
 }

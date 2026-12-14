@@ -585,6 +585,30 @@ describe("thread read cursors shared with the host", () => {
     });
   });
 
+  it("posts the first streamed read of a thread this window already had read, so a host Mark unread clears", async () => {
+    const storage = memoryStorage();
+    createReadCursorStore<string>({ storageKey: "cursors", storage }).mark("thread-1", 12);
+    const sent: Array<ThreadReadSendRequest> = [];
+    const sync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return { kind: "recorded" };
+      },
+    });
+    sync.observe(true);
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage,
+      sync: sync.forMode("code"),
+    });
+    store.markDeferred("thread-1", 12);
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    expect(sent).toEqual([
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+    ]);
+  });
+
   it("sends a streamed read only when it moves this window's cursor, and never a project report cursor", async () => {
     const { store, sync, sent } = syncedStore();
     store.markDeferred("thread-1", 7);

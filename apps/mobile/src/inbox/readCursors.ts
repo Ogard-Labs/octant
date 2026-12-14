@@ -51,7 +51,16 @@ export function seedRead(cursors: ReadCursors, rows: ReadonlyArray<MobileInboxRo
   };
 }
 
-export function isUnread(cursors: ReadCursors, row: MobileInboxRow): boolean {
+/**
+ * `readSinceHostMark` says this phone read the thread after its computer's rows
+ * last reported it marked unread, so that mark is already answered even though
+ * the read is still on its way to the computer.
+ */
+export function isUnread(
+  cursors: ReadCursors,
+  row: MobileInboxRow,
+  readSinceHostMark = false,
+): boolean {
   const mode = cursors[modeKey(row)];
   if (mode === undefined || row.lastSequence === undefined) return false;
   // A mark made here keeps the thread unread on this phone, even where the
@@ -67,7 +76,10 @@ export function isUnread(cursors: ReadCursors, row: MobileInboxRow): boolean {
     host:
       row.hostReadThrough === undefined
         ? undefined
-        : { readThrough: row.hostReadThrough, markedUnread: row.hostMarkedUnread === true },
+        : {
+            readThrough: row.hostReadThrough,
+            markedUnread: row.hostMarkedUnread === true && !readSinceHostMark,
+          },
     pendingMarkedUnread: markedHere,
   });
 }

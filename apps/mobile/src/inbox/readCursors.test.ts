@@ -30,6 +30,12 @@ const row = (
 });
 
 describe("what this phone has read", () => {
+  it("stops counting the computer's Mark unread once this phone has read the thread since", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    const marked = row("a", 4, "studio", { readThrough: 4, markedUnread: true });
+    expect(isUnread(seeded, marked)).toBe(true);
+    expect(isUnread(seeded, marked, true)).toBe(false);
+  });
   it("counts everything a newly paired computer already finished as read", () => {
     const seeded = seedRead(NO_READ_CURSORS, [row("a", 4), row("b", 9)]);
     expect(isUnread(seeded, row("a", 4))).toBe(false);

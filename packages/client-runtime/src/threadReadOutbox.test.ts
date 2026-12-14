@@ -138,6 +138,24 @@ describe("thread read outbox", () => {
     expect(sent).toHaveLength(delivered);
   });
 
+  it("tries a Mark unread again after a failed send and keeps the thread unread meanwhile", async () => {
+    let answer: ThreadReadSendOutcome = { kind: "failed" };
+    const { outbox, sent, fire, advance } = setup(() => answer);
+    outbox.setShared(true);
+    outbox.markedUnread("code", THREAD);
+    await outbox.flush();
+    const failedSends = sent.length;
+    advance(60_000);
+    expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(true);
+    answer = { kind: "recorded" };
+    await fire();
+    expect(sent).toHaveLength(failedSends + 1);
+    expect(sent.at(-1)).toEqual({ kind: "mark-unread", mode: "code", threadId: THREAD });
+    expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(true);
+    advance(10_001);
+    expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(false);
+  });
+
   it("splits more than two hundred positions into several requests", async () => {
     const { outbox, sent, fire } = setup();
     outbox.setShared(true);

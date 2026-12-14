@@ -314,6 +314,11 @@ export function createReadCursorStore<ThreadId>(options: {
   };
   // A Code coordinator's project-report cursor stays on this device.
   const synced = (key: string): boolean => !key.startsWith("project-reports:");
+  // Threads this window has already told the host about. The first read of one
+  // posts even when the local cursor already covers it, because a Mark unread
+  // another window put on the host is cleared only by a post; later streamed
+  // frames post only when the cursor moves.
+  const announcedToHost = new Set<string>();
   const record = (change: PendingChange, immediately: boolean): boolean => {
     const next = applyChange(state, change);
     if (next === state) return false;
@@ -412,11 +417,16 @@ export function createReadCursorStore<ThreadId>(options: {
       record({ kind: "mark", key, sequence }, true);
       // Opening a thread posts its read even when this window already had it,
       // so a Mark unread another window put on the host is cleared.
-      if (synced(key)) options.sync?.moved(key, sequence);
+      if (synced(key)) {
+        announcedToHost.add(key);
+        options.sync?.moved(key, sequence);
+      }
     },
     markDeferred: (threadId, sequence) => {
       const key = String(threadId);
-      if (record({ kind: "mark", key, sequence }, false) && synced(key)) {
+      const moved = record({ kind: "mark", key, sequence }, false);
+      if ((moved || !announcedToHost.has(key)) && synced(key)) {
+        announcedToHost.add(key);
         options.sync?.moved(key, sequence);
       }
     },
@@ -425,6 +435,7 @@ export function createReadCursorStore<ThreadId>(options: {
     unmark: (threadId) => {
       const key = String(threadId);
       record({ kind: "unmark", key }, true);
+      announcedToHost.delete(key);
       if (synced(key)) options.sync?.markedUnread(key);
     },
     subscribe: (listener) => {

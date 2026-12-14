@@ -46,6 +46,8 @@ export interface ThreadReadOutbox {
   flush(): Promise<void>;
 }
 
+const MAX_RETRY_MS = 60_000;
+
 const key = (mode: Mode, threadId: string): string => `${mode}:${threadId}`;
 
 /**
@@ -66,6 +68,7 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
   const unsentMarks = new Map<string, { mode: Mode; threadId: string }>();
   const pendingMarks = new Map<string, number>();
   const readSinceMarks = new Map<string, number>();
+  let failures = 0;
 
   const cancelTimer = (): void => {
     if (timer === undefined) return;
@@ -80,14 +83,22 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
     pendingMarks.clear();
     readSinceMarks.clear();
     cancelTimer();
+    failures = 0;
   };
-  const schedule = (): void => {
+  const schedule = (afterMs: number = delayMs): void => {
     if (timer !== undefined) return;
     const run = (): void => {
       timer = undefined;
       void flush();
     };
-    timer = options.setTimer?.(run, delayMs) ?? setTimeout(run, delayMs);
+    timer = options.setTimer?.(run, afterMs) ?? setTimeout(run, afterMs);
+  };
+  // A send that failed (a 503 while the host restarts, a dropped connection)
+  // is tried again with a growing wait; otherwise a Mark unread would revert
+  // on screen and never reach the host.
+  const retryLater = (): void => {
+    failures += 1;
+    schedule(Math.min(delayMs * 2 ** failures, MAX_RETRY_MS));
   };
 
   async function drain(): Promise<void> {
@@ -102,9 +113,11 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
           threadId: value.threadId,
         });
         if (outcome.kind === "recorded") {
+          failures = 0;
           pendingMarks.set(markKey, now() + pendingMarkTtlMs);
         } else if (outcome.kind === "failed") {
           unsentMarks.set(markKey, value);
+          retryLater();
           return;
         } else {
           close();
@@ -125,8 +138,10 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
             moves.set(key(move.mode, move.threadId), move);
           }
         }
+        retryLater();
         return;
       }
+      failures = 0;
       if (outcome.kind !== "recorded") close();
     }
   }
@@ -159,7 +174,8 @@ export function createThreadReadOutbox(options: ThreadReadOutboxOptions): Thread
       moves.delete(id);
       readSinceMarks.delete(id);
       unsentMarks.set(id, { mode, threadId });
-      pendingMarks.set(id, now() + pendingMarkTtlMs);
+      // Held until the host has it: the clock starts when the send succeeds.
+      pendingMarks.set(id, Number.POSITIVE_INFINITY);
       void flush();
     },
     pendingMarkedUnread(mode, threadId) {
