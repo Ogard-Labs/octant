@@ -288,8 +288,10 @@ that `stat` cannot follow, so Open in looks for every Windows application with
 setting keeps one list of ids across platforms. A client keeps an id it does
 not know, shows and launches only the ones it knows, and writes the unknown
 ones back unchanged, so a later release can add applications without an older
-phone or window erasing them or failing to read the settings; the host refuses
-a written list that names an id it does not know.
+phone or window erasing them or failing to read the settings. The host refuses
+a written list that adds an id it does not know, and keeps one the saved
+settings already hold, so a person who goes back to an earlier release can
+still change their settings.
 
 ## Windows CLI
 
