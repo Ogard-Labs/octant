@@ -37,6 +37,7 @@ vi.mock("../outbox/sealedFile", () => ({
     remove: () => void phone.files.delete(name),
   }),
 }));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
