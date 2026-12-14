@@ -3491,6 +3491,10 @@ export class ChatService {
           decodeProviderInstanceId(current.providerInstanceId),
         ),
         to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
+        namedByHandoff:
+          target !== undefined &&
+          current.usageLimitHandoff !== undefined &&
+          String(current.usageLimitHandoff.providerInstanceId) === String(target),
         ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
         targetRefusesUnattendedRuns:
           target === undefined

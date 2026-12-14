@@ -4215,6 +4215,10 @@ export class CodeService {
           modelPoolOn: false,
           from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
           to: target === undefined ? "off" : this.#persistence.readProviderInstance?.(target),
+          namedByHandoff:
+            target !== undefined &&
+            current.usageLimitHandoff !== undefined &&
+            String(current.usageLimitHandoff.providerInstanceId) === String(target),
           ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
           targetRefusesUnattendedRuns:
             target === undefined

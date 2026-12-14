@@ -197,6 +197,26 @@ describe("handing a thread off when its account hits its usage limit", () => {
         to: personal,
       }),
     ).toEqual({ kind: "moves" });
+    // After a handoff the thread runs on the account the opt-in names; the
+    // person must still be able to switch "and continue there" there.
+    expect(
+      decideUsageLimitHandoffSetting({
+        actor: person,
+        modelPoolOn: false,
+        from: personal,
+        to: personal,
+        namedByHandoff: true,
+        continuesTurn: false,
+      }),
+    ).toEqual({ kind: "moves" });
+    expect(
+      decideUsageLimitHandoffSetting({
+        actor: person,
+        modelPoolOn: false,
+        from: personal,
+        to: personal,
+      }),
+    ).toMatchObject({ kind: "refused", reason: "same-account" });
     expect(
       decideUsageLimitHandoffSetting({ actor: person, modelPoolOn: true, from: work, to: "off" }),
     ).toEqual({ kind: "moves" });

@@ -141,6 +141,12 @@ export function decideUsageLimitHandoffSetting(input: {
   /** "And continue there": the host would send the stopped message on `to` unattended. */
   readonly continuesTurn?: boolean;
   /**
+   * `to` is the account the thread's opt-in already names. After a handoff the
+   * thread runs there too, and the person still changes "and continue there"
+   * for it, so the same-account refusal does not apply.
+   */
+  readonly namedByHandoff?: boolean;
+  /**
    * The host sentence when `to`'s own sign-in refuses unattended runs. Only
    * a continuing handoff is refused for it: a plain handoff starts no turn.
    */
@@ -158,7 +164,12 @@ export function decideUsageLimitHandoffSetting(input: {
       ? refusal
       : { kind: "moves" };
   }
-  const decision = decideProviderAccountMove({ ...input, to: input.to, turnRunning: false });
+  const decision = decideProviderAccountMove({
+    ...input,
+    from: input.namedByHandoff === true ? undefined : input.from,
+    to: input.to,
+    turnRunning: false,
+  });
   if (
     decision.kind === "moves" &&
     input.continuesTurn === true &&

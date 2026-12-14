@@ -15264,6 +15264,54 @@ describe("handing a Chat conversation to a new provider session", () => {
       });
     });
 
+    it("a continued retry takes the limited account's session to the new account as an account move", async () => {
+      const carried: Array<{ readonly from: string; readonly to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        accountSessionCarrier: {
+          sameProvider: () => true,
+          carry: async (request) => {
+            carried.push({
+              from: String(request.fromInstanceId),
+              to: String(request.toInstanceId),
+            });
+            return {
+              status: "carried",
+              resumeCursor: { ...request.resumeCursor, value: "carried-session" },
+            };
+          },
+        },
+        onUsageLimitHandedOff: () => undefined,
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true },
+      );
+
+      // The limited turn itself ran on the first account; only the retry crosses accounts.
+      expect(carried.at(-1)).toEqual({ from: native, to: otherNative });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        handoff: {
+          reason: "account-move",
+          previousProviderInstanceId: native,
+          nativeSessionTransferred: true,
+        },
+      });
+    });
+
     it("asks nothing of the host after a handoff the person did not ask to continue", async () => {
       const handedOff: Array<unknown> = [];
       const fixture = openMoving({

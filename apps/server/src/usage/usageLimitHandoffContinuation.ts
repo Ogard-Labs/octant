@@ -85,12 +85,18 @@ export class UsageLimitHandoffContinuation {
       verdict = notContinued("The thread could not continue on the new account.");
     }
     const at = this.#options.clock().toISOString() as UtcTimestamp;
+    // The thread schema refuses a blank or padded reason, which would drop the whole outcome.
+    const reason = verdict.kind === "continued" ? "" : verdict.detail.trim().slice(0, 512).trim();
     try {
       this.#options.record(
         stop,
         verdict.kind === "continued"
           ? { kind: "continued", at }
-          : { kind: "not-continued", at, detail: verdict.detail.slice(0, 512) },
+          : {
+              kind: "not-continued",
+              at,
+              detail: reason === "" ? "The thread could not continue on the new account." : reason,
+            },
       );
     } catch (error) {
       this.#options.onError?.("Recording a usage-limit continuation failed.", error);

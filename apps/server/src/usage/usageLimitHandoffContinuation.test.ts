@@ -513,4 +513,31 @@ describe("continuing a thread on the account it was handed to", () => {
       detail: "Project access changed.",
     });
   });
+
+  it("records a reason the thread accepts when the refusal message is blank or padded", async () => {
+    const blank = setup({
+      code: {
+        executeOperation: async () => {
+          throw new Error("");
+        },
+      },
+    });
+    await expect(blank.run(codeStop)).resolves.toEqual({
+      kind: "not-continued",
+      at: NOW,
+      detail: "The thread could not continue on the new account.",
+    });
+    const padded = setup({
+      code: {
+        executeOperation: async () => {
+          throw new Error("  Project access changed.\n");
+        },
+      },
+    });
+    await expect(padded.run(codeStop)).resolves.toEqual({
+      kind: "not-continued",
+      at: NOW,
+      detail: "Project access changed.",
+    });
+  });
 });
