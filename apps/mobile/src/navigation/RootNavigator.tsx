@@ -720,6 +720,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArchived: () => void;
   /** Settings is on top of the stage. */
   readonly settingsOpen: boolean;
 }) {
@@ -941,6 +942,7 @@ function PadShell(props: {
           onOpenSettings={props.onOpenSettings}
           onOpenThread={onOpenThread}
           onOpenTodos={props.onOpenTodos}
+          onOpenArchived={props.onOpenArchived}
           onQuickOpen={() => setGoToOpen(true)}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
@@ -989,6 +991,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArchived: () => void;
   readonly onQuickOpen: () => void;
   readonly onNewThread: () => void;
   readonly newDisabled: boolean;
@@ -1018,6 +1021,7 @@ function PadShellInner(props: {
             onOpenSettings={props.onOpenSettings}
             onOpenThread={props.onOpenThread}
             onOpenTodos={props.onOpenTodos}
+            onOpenArchived={props.onOpenArchived}
             onSelectArrangement={props.onSelectArrangement}
             onSelectMode={props.onSelectMode}
             onSelectPlace={props.onSelectPlace}
@@ -1182,7 +1186,10 @@ export function RootNavigator(props: RootNavigatorProps) {
     [popStageToRoot],
   );
   const openPadSubpage = useCallback(
-    (name: "settings" | "todos" | "pair" | "newThread", params?: Record<string, unknown>) => {
+    (
+      name: "settings" | "todos" | "archived" | "pair" | "newThread",
+      params?: Record<string, unknown>,
+    ) => {
       if (!navigation.isReady()) return;
       if (navigation.canGoBack()) navigation.dispatch(StackActions.popToTop());
       navigation.dispatch(StackActions.push(name, params));
@@ -1547,6 +1554,7 @@ export function RootNavigator(props: RootNavigatorProps) {
                       onOpenSettings={() => openPadSubpage("settings", {})}
                       onOpenThread={openPadThread}
                       onOpenTodos={() => openPadSubpage("todos")}
+                      onOpenArchived={() => openPadSubpage("archived")}
                       onSelectPlace={selectPadPlace}
                       openPullRequest={padPullRequest}
                       openThread={padThread}

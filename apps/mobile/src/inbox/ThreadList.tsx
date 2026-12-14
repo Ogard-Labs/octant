@@ -15,6 +15,14 @@ import {
 } from "../navigation/placeListState";
 
 /**
+ * On the web the list wraps its footer in a plain block element, and a row
+ * there renders as a button, which shrinks to its content: the Archived row
+ * was 161 of 390 px wide, its chevron beside the label. A flex column
+ * stretches the row as a native view does.
+ */
+const footerColumn: ViewStyle = { display: "flex", flexDirection: "column" };
+
+/**
  * Threads, grouped or not, drawn by the virtualized list: with thousands of
  * active threads a list that mounts every row holds a swipe handler, an icon
  * subscription and an outbox lookup for each. What stands above the rows (the
@@ -93,6 +101,7 @@ export function ThreadList(props: {
       keyboardDismissMode="on-drag"
       keyExtractor={(item) => item.key}
       ListFooterComponent={props.footer}
+      ListFooterComponentStyle={footerColumn}
       ListHeaderComponent={props.header}
       renderItem={renderItem}
       testID={props.testID}

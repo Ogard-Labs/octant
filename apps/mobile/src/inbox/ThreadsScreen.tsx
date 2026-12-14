@@ -63,7 +63,7 @@ export function ThreadsScreen(props: {
   readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
-  /** Opens the Archived page; absent beside the sidebar. */
+  /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
   readonly onOpenArchived?: (() => void) | undefined;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
   readonly embeddedInSidebar?: boolean | undefined;

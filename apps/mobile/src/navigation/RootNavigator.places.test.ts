@@ -368,6 +368,26 @@ describe("the phone's navigation", () => {
     }
   });
 
+  it("opens the archived threads on an iPad's stage from the foot of its sidebar list", async () => {
+    const page = document.documentElement;
+    const width = page.clientWidth;
+    const resize = (value: number) => {
+      Object.defineProperty(page, "clientWidth", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    };
+    resize(1024);
+    try {
+      await render();
+      expect(
+        seen("mobile-pad-sidebar")?.querySelector('[data-testid="mobile-threads-open-archived"]'),
+      ).not.toBeNull();
+      await press("mobile-threads-open-archived");
+      expect(seen("mobile-archived-threads")).toBeDefined();
+    } finally {
+      resize(width);
+    }
+  });
+
   it("keeps the open thread as the window widens to an iPad's and narrows again", async () => {
     const page = document.documentElement;
     const width = page.clientWidth;
