@@ -1,0 +1,323 @@
+import { createHash } from "node:crypto";
+import { lstat, realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import {
+  THREAD_TERMINAL_SESSION_AGGREGATE,
+  decodeWorkThreadCommand,
+  decodeWorkThreadId,
+  type WindowId,
+  type WorkThreadId,
+  type WorkProject,
+  type WorkTurnState,
+} from "@octant/contracts";
+import {
+  decodeMovedConversation,
+  type MoveWorkSource,
+  type MovedConversation,
+  type PersonalMove,
+} from "@octant/contracts/thread-move-requests";
+import { projectExtraFolderRoots } from "@octant/domain";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
+import type { PersistenceService } from "../persistence/persistenceService";
+import { redactHostSecrets } from "../process/secretRedaction";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type { ThreadExportService } from "../threadExportService";
+import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { WorkThreadService } from "../work/workThreadService";
+import { personalMoveHistory } from "./personalMoveHistory";
+
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const privateName = (name: string) =>
+  name.includes("/") ||
+  name.includes("\\") ||
+  redactHostSecrets(name) !== name ||
+  redactSecretsAndPrivateKeys(name) !== name;
+
+async function exists(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+// A Work Project may be nested in a checkout. Even a linked worktree's .git file counts.
+async function plainFolder(root: string) {
+  if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory()) return false;
+  for (let path = root; ; path = dirname(path)) {
+    if (
+      (await exists(join(path, ".git"))) ||
+      ((await exists(join(path, "HEAD"))) && (await exists(join(path, "objects"))))
+    )
+      return false;
+    if (path === dirname(path)) return true;
+  }
+}
+
+function compatible(project: WorkProject) {
+  return (
+    project.lifecycle === "active" &&
+    !project.origin &&
+    !projectExtraFolderRoots(project).length &&
+    !privateName(project.name) &&
+    project.name.length <= 256
+  );
+}
+
+function textOnly(turn: WorkTurnState) {
+  return (
+    turn.status === "completed" &&
+    !turn.attachments?.length &&
+    !turn.describedImages &&
+    !turn.wroteFiles?.paths.length &&
+    !turn.wroteFiles?.truncated &&
+    !turn.inputReceipt &&
+    !turn.failure &&
+    !turn.carriedFrom &&
+    !turn.externalInput &&
+    !turn.delivery &&
+    !turn.steeredMessages &&
+    !turn.steeredResults &&
+    !turn.steeredQuestions &&
+    !turn.sideChatReturns &&
+    !turn.toolSteps?.length &&
+    !turn.toolStepsTruncated &&
+    !turn.tasks?.length &&
+    !turn.extensionSelections?.length &&
+    !turn.trackerMentions &&
+    !turn.threadMentionIds &&
+    !turn.childObservations
+  );
+}
+
+export function workMoveCommand(move: PersonalMove, threadId: string, title: string) {
+  if (!move.work) throw new Error("Missing Work Project.");
+  const { project, source } = move.work;
+  return decodeWorkThreadCommand({
+    kind: "create-work-thread",
+    threadId,
+    projectId: project.projectId,
+    bindingRevisionId: project.bindingRevisionId,
+    hostId: "local",
+    title,
+    providerInstanceId: move.provider,
+    modelId: move.model,
+    access: source.plan ? "plan" : "ask-first",
+    strict: true,
+  });
+}
+
+export function personalWorkMoves(options: {
+  readonly persistence: PersistenceService;
+  readonly service: WorkThreadService;
+  readonly projection: WorkThreadProjection;
+  readonly turnProjection: {
+    readonly listForThread: (id: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  };
+  readonly exporter: Pick<ThreadExportService, "exportThread">;
+  readonly busy: (id: WorkThreadId) => boolean;
+}) {
+  const { persistence, projection, turnProjection, service, busy } = options;
+  const history = personalMoveHistory(persistence);
+  function match(source: MoveWorkSource) {
+    const candidates = persistence
+      .readProjects()
+      .filter(
+        (p): p is WorkProject =>
+          p.type === "work" && p.lifecycle === "active" && digest(p.name) === source.nameDigest,
+      );
+    const project = candidates[0];
+    const revision = project?.bindingHistory.at(-1);
+    const settings = projection.settings();
+    const model = settings?.defaultModelId;
+    const provider = settings?.defaultProviderInstanceId
+      ? persistence.readProviderInstance(settings.defaultProviderInstanceId)
+      : undefined;
+    if (
+      candidates.length !== 1 ||
+      !project ||
+      !revision ||
+      !compatible(project) ||
+      !model ||
+      !provider?.enabled
+    )
+      return;
+    return { project, revision, provider, model };
+  }
+  function current(move: PersonalMove) {
+    if (!move.work) return false;
+    const target = match(move.work.source);
+    const { project } = move.work;
+    return Boolean(
+      target &&
+      target.project.id === project.projectId &&
+      target.project.name === project.name &&
+      target.project.version === project.version &&
+      target.revision.revisionId === project.bindingRevisionId &&
+      target.provider.id === move.provider &&
+      target.provider.version === project.providerVersion &&
+      target.model === move.model,
+    );
+  }
+  function idle(id: string, revision: number) {
+    const threadId = decodeWorkThreadId(id);
+    const source = projection.read(threadId);
+    return (
+      source?.version === revision &&
+      !busy(threadId) &&
+      !persistence.journal.latestAggregateEvent({
+        aggregateType: THREAD_TERMINAL_SESSION_AGGREGATE,
+        aggregateId: id,
+      }) &&
+      !persistence.journal.latestAggregateEvent({
+        aggregateType: "thread-moved-history",
+        aggregateId: id,
+      }) &&
+      service.idleForMove(threadId) &&
+      turnProjection.listForThread(threadId).every(textOnly)
+    );
+  }
+  return {
+    history,
+    idle,
+    current,
+    owns: (id: string) => projection.read(decodeWorkThreadId(id)) !== undefined,
+    authorized: (id: string, windowId: WindowId) =>
+      service.authorizeMove(windowId, decodeWorkThreadId(id)),
+    async target(source: MoveWorkSource) {
+      const found = match(source);
+      if (!found || !(await plainFolder(found.project.binding.canonicalRoot))) return;
+      const { project, provider, model, revision } = found;
+      await service.admitsMoveProject(project.id, provider.id, model);
+      return {
+        provider: provider.id,
+        providerName: provider.displayName,
+        model,
+        workProject: {
+          name: project.name,
+          projectId: project.id,
+          bindingRevisionId: revision.revisionId,
+          version: project.version,
+          providerVersion: provider.version,
+        },
+      };
+    },
+    async snapshot(id: string, windowId: WindowId) {
+      const threadId = decodeWorkThreadId(id);
+      const source = projection.read(threadId);
+      if (
+        !source ||
+        source.lifecycle !== "active" ||
+        source.snooze ||
+        source.completedAt ||
+        source.completionConfirmed ||
+        source.completionEvidence ||
+        source.forkedFrom ||
+        source.coordinatorThreadId ||
+        source.adoptedSession ||
+        source.messageWake ||
+        source.usageResume ||
+        source.usageLimitHandoff ||
+        source.documentDelivery ||
+        source.workingFolderId ||
+        (source.workingDirectory && source.workingDirectory !== ".") ||
+        !idle(id, source.version)
+      )
+        return {
+          error:
+            "Move only idle text conversations without file changes, attachments or ongoing work.",
+        } as const;
+      const project = persistence.readProject(source.projectId);
+      if (
+        project?.type !== "work" ||
+        !source.bindingRevisionId ||
+        !compatible(project) ||
+        project.bindingHistory.at(-1)?.revisionId !== source.bindingRevisionId ||
+        !(await plainFolder(project.binding.canonicalRoot))
+      )
+        return { error: "Choose a Work thread in a single local folder outside Git." } as const;
+      const exported = await options.exporter.exportThread(windowId, "local-window", {
+        mode: "work",
+        threadId: id,
+      });
+      const localTurns = turnProjection.listForThread(threadId);
+      if (
+        exported.kind !== "exported" ||
+        exported.bundle.evidence.artifacts.length ||
+        exported.bundle.evidence.attachments.length ||
+        exported.bundle.evidence.toolCalls?.length ||
+        exported.bundle.evidence.citations.length ||
+        exported.bundle.omissions.length ||
+        exported.bundle.transcript.entries.length !== localTurns.length * 2 ||
+        !idle(id, source.version) ||
+        persistence.readProject(project.id)?.version !== project.version
+      )
+        return {
+          error: "This Work conversation includes other content or changed during review.",
+        } as const;
+      const turns = [...(history.read(id) ?? [])];
+      for (const [index, turn] of localTurns.entries()) {
+        const user = exported.bundle.transcript.entries[index * 2];
+        const assistant = exported.bundle.transcript.entries[index * 2 + 1];
+        if (
+          turn.projectId !== project.id ||
+          turn.authority.bindingRevisionId !== source.bindingRevisionId ||
+          turn.authority.workingFolderId ||
+          turn.authority.workingDirectory !== "." ||
+          user?.role !== "user" ||
+          assistant?.role !== "assistant" ||
+          user.status !== "completed" ||
+          assistant.status !== "completed" ||
+          turn.prompt !== user.text ||
+          (turn.response !== undefined && turn.response !== assistant.text)
+        )
+          return { error: "Only complete, portable Work conversations can move." } as const;
+        turns.push({
+          userText: user.text,
+          createdAt: turn.acceptedAt,
+          attempts: [
+            {
+              modelId: turn.authority.modelId,
+              responses: [assistant.text],
+              createdAt: turn.acceptedAt,
+              updatedAt: turn.updatedAt,
+            },
+          ],
+        });
+      }
+      return {
+        revision: source.version,
+        conversation: decodeMovedConversation({ title: source.title, turns }),
+        work: {
+          nameDigest: digest(project.name),
+          bindingDigest: digest(
+            JSON.stringify([project.id, project.version, source.bindingRevisionId]),
+          ),
+          plan: source.access === "plan",
+        },
+      };
+    },
+    async activate(
+      move: PersonalMove,
+      destinationThreadId: string,
+      conversation: MovedConversation,
+      authorized: () => boolean,
+      commit: (write: () => void) => void,
+    ) {
+      if (!move.work || !current(move) || !authorized()) throw new Error("Work move changed.");
+      await service.execute(
+        ROUTINE_HOST_SCOPE_ID,
+        workMoveCommand(move, destinationThreadId, conversation.title),
+        {
+          inheritedMark: {
+            sourceLabel: "moved-thread",
+            contentReference: "moved-thread-" + move.moveId,
+          },
+          commitPersonalMove: commit,
+        },
+      );
+    },
+  };
+}

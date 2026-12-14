@@ -178,7 +178,21 @@ const MoveProject = Schema.Struct({
   name: bounded(256),
 });
 export type MoveProject = typeof MoveProject.Type;
-const codeTarget = {
+const MoveWorkSource = Schema.Struct({
+  nameDigest: moveDigest,
+  bindingDigest: moveDigest,
+  plan: Schema.Boolean,
+});
+export type MoveWorkSource = typeof MoveWorkSource.Type;
+const MoveWorkProject = Schema.Struct({
+  projectId: GuidString,
+  bindingRevisionId: GuidString,
+  name: bounded(256),
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+const projectTarget = {
+  work: Schema.optional(Schema.Struct({ source: MoveWorkSource, project: MoveWorkProject })),
   code: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
 };
 
@@ -204,7 +218,7 @@ export const PersonalMoveResult = Schema.Union([
     providerName: bounded(256),
     ...destination,
     ...provider,
-    ...codeTarget,
+    ...projectTarget,
     turns: Schema.Int,
     bytes: Schema.Int,
   }),
@@ -259,7 +273,7 @@ const transfer = {
   moveId: GuidString,
   sendVersion: permissionVersion,
   receiveVersion: permissionVersion,
-  ...codeTarget,
+  ...projectTarget,
   source: GuidString,
   ...source,
   ...destination,
@@ -289,7 +303,11 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const PersonalMoveRequest = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("check"), checkout: Schema.optional(MoveCheckout) }),
+  Schema.Struct({
+    kind: Schema.Literal("check"),
+    checkout: Schema.optional(MoveCheckout),
+    work: Schema.optional(MoveWorkSource),
+  }),
   Schema.Struct({
     kind: Schema.Literal("prepare"),
     move: PersonalMove,
@@ -312,6 +330,7 @@ export const PersonalMoveReply = Schema.Union([
     status: Schema.Literal("ready"),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
+    workProject: Schema.optional(MoveWorkProject),
     providerName: bounded(256),
     ...provider,
   }),

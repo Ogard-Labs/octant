@@ -14,6 +14,7 @@ import "./prepare-shutdown.css";
 
 interface PrepareShutdownProps {
   readonly chat: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly work: ReadonlyArray<ChatThreadNavigationItem>;
   readonly code: ReadonlyArray<CodeThreadNavigationItem>;
   readonly baseUrl: string;
   readonly windowCapability: string;
@@ -34,11 +35,24 @@ function editable(result: Outcome) {
   return !unresolved(result) && result?.status !== "complete";
 }
 
-function candidates({ chat, code }: PrepareShutdownProps) {
+function candidates({ chat, code, work }: PrepareShutdownProps) {
   return [
     ...chat
       .filter((row) => row.activity !== "working" && row.activity !== "attention" && !row.shelf)
       .map((row) => ({ ...row, mode: "Chat" })),
+    ...work
+      .filter(
+        (row) =>
+          row.activity !== "working" &&
+          row.activity !== "attention" &&
+          !row.shelf &&
+          !row.workDone &&
+          !row.runningTerminalCount &&
+          !row.coordinator &&
+          !row.coordinatorThreadId &&
+          !row.messageWake,
+      )
+      .map((row) => ({ ...row, mode: "Work" })),
     ...code
       .filter(
         (row) =>
@@ -170,8 +184,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       </div>
       <p>
         {threads.length
-          ? "Select idle Chat and Code threads on this computer. Review each move before continuing."
-          : "There are no idle Chat or Code threads to move."}{" "}
+          ? "Select idle threads on this computer. Review each move before continuing."
+          : "There are no idle threads to move."}{" "}
         Octant won’t shut down your computer.
       </p>
       {computers?.length ? (
@@ -234,6 +248,13 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                     {result.turns} {result.turns === 1 ? "turn" : "turns"} ·{" "}
                     {result.bytes.toLocaleString()} bytes of text
                   </span>
+                  {result.work ? (
+                    <span>
+                      {result.work.project.name} · Work · Strict on ·{" "}
+                      {result.work.source.plan ? "Plan" : "Ask first"}. Files stay here. The next
+                      message includes up to 12,000 characters of recent history.
+                    </span>
+                  ) : null}
                   {result.code ? (
                     <span>
                       {result.code.project.name} · {result.code.checkout.branch} at{" "}

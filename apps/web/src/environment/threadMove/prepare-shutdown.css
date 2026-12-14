@@ -1,12 +1,9 @@
 .project-dialog.prepare-shutdown {
   --octant-dialog-width: 640px;
-  --octant-dialog-height: 80vh;
+  --octant-dialog-height: 90vh;
 }
 
 .prepare-shutdown .move-thread__list {
-  max-height: 38vh;
-  overflow: auto;
-  overscroll-behavior: contain;
   font-size: var(--oct-text-sm);
   overflow-wrap: anywhere;
 }

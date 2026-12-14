@@ -159,6 +159,7 @@ import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
+import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
@@ -2114,6 +2115,17 @@ export function wireRemote(deps: RemoteDependencies) {
   const personalMoves = new PersonalThreadMoves({
     ...movesTransport,
     permissionVersion: directLinks.permissionVersion,
+    work: personalWorkMoves({
+      persistence,
+      service: workThreadService,
+      projection: workThreadProjection,
+      turnProjection: deps.workTurnProjection,
+      exporter: threadExportService,
+      busy: (id) =>
+        deps.liveTurns.read(id) !== undefined ||
+        workTurnService.busyForMove(id) ||
+        peerThreadActionsJournal.startedBy(id) !== undefined,
+    }),
     persistence,
     chat: deps.chatService,
     ...(deps.codeService instanceof CodeService

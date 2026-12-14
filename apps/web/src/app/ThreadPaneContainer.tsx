@@ -523,6 +523,26 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const coordinatorActions = codeThreadCoordinatorActions(actions);
   const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
+    if (
+      surface.kind !== "work-thread" &&
+      surface.kind !== "code-overview" &&
+      surface.kind !== "chat-thread"
+    )
+      return undefined;
+    const mode =
+      surface.kind === "code-overview" ? "code" : surface.kind === "work-thread" ? "work" : "chat";
+    const move =
+      active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
+        <OctantContextMenuGroup>
+          <OctantContextMenuItem
+            className="thread-row-context-menu__item"
+            label="Move to another computer…"
+            onClick={() => actions.addDockTab("environment")}
+          >
+            <MenuContent icon={HostTower}>Move to another computer…</MenuContent>
+          </OctantContextMenuItem>
+        </OctantContextMenuGroup>
+      ) : undefined;
     if (surface.kind === "work-thread") {
       const workThread = workNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
@@ -535,7 +555,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 String(candidate.id) === String(workThread.projectId) &&
                 isScratchProject(candidate),
             );
-      if (scratchProject === undefined || workThread === undefined) return undefined;
+      if (scratchProject === undefined || workThread === undefined) return move;
       return (
         <OctantContextMenuGroup>
           <OctantContextMenuItem
@@ -553,20 +573,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </OctantContextMenuGroup>
       );
     }
-    if (surface.kind !== "code-overview" && surface.kind !== "chat-thread") return undefined;
-    const mode = surface.kind === "code-overview" ? "code" : "chat";
-    const move =
-      active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
-        <OctantContextMenuGroup>
-          <OctantContextMenuItem
-            className="thread-row-context-menu__item"
-            label="Move to another computer…"
-            onClick={() => actions.addDockTab("environment")}
-          >
-            <MenuContent icon={HostTower}>Move to another computer…</MenuContent>
-          </OctantContextMenuItem>
-        </OctantContextMenuGroup>
-      ) : undefined;
     if (surface.kind === "chat-thread") return move;
     const row = navigation.codeProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),

@@ -58,6 +58,14 @@ function open(move: (command: PersonalMoveCommand) => Response | Promise<Respons
         { threadId: chat, title: "Trip" },
         { threadId: destination, title: "Active", activity: "working" },
       ]}
+      work={[
+        { threadId: "44444444-4444-4444-8444-444444444444", title: "Outline" },
+        {
+          threadId: "55555555-5555-4555-8555-555555555555",
+          title: "Live terminal",
+          runningTerminalCount: 1,
+        },
+      ]}
       code={[
         {
           threadId: decodeCodeThreadId(code),
@@ -90,6 +98,8 @@ it("reviews each idle conversation and retries only the pending move before allo
       : Response.json({ status: "complete", ...target, destinationThreadId: command.threadId });
   });
   expect(screen.queryByRole("checkbox", { name: "Select Active" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Select Outline" })).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: "Select Live terminal" })).toBeNull();
   await user.click(await screen.findByRole("checkbox", { name: "Select Trip" }));
   await user.click(screen.getByRole("checkbox", { name: "Select Fix" }));
   await user.click(screen.getByRole("button", { name: "Review moves" }));

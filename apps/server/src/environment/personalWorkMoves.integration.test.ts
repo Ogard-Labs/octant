@@ -1,0 +1,332 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  decodeEventActor,
+  decodeHostId,
+  decodeProjectId,
+  decodeProviderInstance,
+  decodeWindowId,
+  decodeWorkSettingsUpdated,
+  decodeWorkThreadId,
+  decodeWorkTurnState,
+  type WorkTurnState,
+} from "@octant/contracts";
+import {
+  decodePersonalMoveRequest,
+  decodePersonalMoveReply,
+  type PersonalMoveRequest,
+} from "@octant/contracts/thread-move-requests";
+import { Effect } from "effect";
+import { expect, it, vi } from "vitest";
+import { BindingReceiptStore } from "../bindingReceiptStore";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
+import {
+  Persistence,
+  makePersistenceLive,
+  type PersistenceService,
+} from "../persistence/persistenceService";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { ProjectService } from "../projectService";
+import { ThreadExportService } from "../threadExportService";
+import { WorkThreadProjection } from "../work/workThreadProjection";
+import { WorkThreadService } from "../work/workThreadService";
+import { PersonalThreadMoves } from "./personalThreadMoves";
+import { personalWorkMoves } from "./personalWorkMoves";
+
+const now = "2026-12-14T08:00:00.000Z";
+const clock = () => now;
+const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+function database<T>(dataDirectory: string, run: (db: PersistenceService) => Promise<T>) {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const db = yield* Persistence;
+        return yield* Effect.promise(() => run(db));
+      }).pipe(Effect.provide(makePersistenceLive({ dataDirectory, clock }))),
+    ),
+  );
+}
+
+async function host(db: PersistenceService, root: string) {
+  const windowId = decodeWindowId(randomUUID());
+  const projectId = decodeProjectId(randomUUID());
+  const id = randomUUID();
+  await mkdir(root);
+  const bindingReceiptStore = new BindingReceiptStore();
+  const { receiptId } = bindingReceiptStore.issue({
+    projectType: "work",
+    windowId,
+    canonicalBinding: { canonicalRoot: root },
+    now: Date.now(),
+  });
+  const projects = new ProjectService({
+    persistence: db,
+    bindingReceiptStore,
+    projectRootPort: { validate: async (_type, path) => ({ canonicalRoot: path }) },
+    clock,
+    uuid: randomUUID,
+  });
+  await projects.executeProject(windowId, {
+    kind: "create-work-project",
+    projectId,
+    expectedVersion: 0,
+    name: "Design",
+    receiptId,
+    hostId: "local",
+  });
+  const project = db.readProject(projectId);
+  const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+  if (!revision) throw new Error("Expected a Work Project.");
+  const provider = decodeProviderInstance({
+    id: randomUUID(),
+    displayName: "Personal",
+    enabled: true,
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://example.invalid/v1/",
+      authentication: "bearer",
+      protocol: "responses",
+      manualModelIds: ["model-a"],
+    },
+    environmentPolicy: "inherit-host",
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
+  });
+  const persistence: PersistenceService = {
+    ...db,
+    readProviderInstance: (candidate) => (candidate === provider.id ? provider : undefined),
+  };
+  const projection = new WorkThreadProjection();
+  projection.applySettings(
+    decodeWorkSettingsUpdated({
+      kind: "settings-updated",
+      settings: {
+        defaultProviderInstanceId: provider.id,
+        defaultModelId: "model-a",
+        defaultAccess: "ask-first",
+        version: 1,
+        updatedAt: now,
+      },
+    }),
+  );
+  const turns: WorkTurnState[] = [];
+  const turnProjection = { listForThread: () => turns };
+  const store = new ExternalContentIngestionStore({
+    journal: db.journal,
+    connection: db.connection,
+    clock,
+    actor,
+    uuid: randomUUID,
+  });
+  let issuePending = false;
+  const service = new WorkThreadService({
+    issueContext: {
+      prepare: vi.fn(),
+      bindCreatedThread: vi.fn(),
+      consumeFramedForFirstTurn: vi.fn(),
+      takeFramedForFirstTurn: vi.fn(),
+      peekFramedForFirstTurn: () =>
+        issuePending ? { section: "conversation", text: "Unsent issue context" } : undefined,
+    },
+    persistence,
+    projects,
+    projection,
+    turnProjection,
+    uuid: randomUUID,
+    clock,
+    moveHeld: (threadId) => threadMoveHeld(db.journal, threadId),
+    recordExternalContentIngestion: (input) => store.record(input),
+    workingDirectories: { resolve: async (path) => path },
+    onWorkingDirectoryChanged: async () => undefined,
+  });
+  const exporter = new ThreadExportService({
+    hostId: decodeHostId("local"),
+    clock,
+    chat: { read: () => undefined },
+    canvases: { byThread: () => [] },
+    code: { readThread: vi.fn(), conversation: vi.fn(), readEvidence: vi.fn() },
+    work: {
+      read: async (window, threadId) => {
+        const thread = await service.read(window, decodeWorkThreadId(threadId));
+        return thread ? { thread, turns } : undefined;
+      },
+    },
+  });
+  const work = personalWorkMoves({
+    persistence,
+    service,
+    projection,
+    turnProjection,
+    exporter,
+    busy: () => false,
+  });
+  const options = {
+    persistence,
+    work,
+    self: () => id,
+    childWorkGoing: () => false,
+    chat: {
+      read: vi.fn(),
+      idleForMove: vi.fn(),
+      providerForMove: vi.fn(),
+      importMovedThread: vi.fn(),
+    },
+  };
+  return {
+    service,
+    projection,
+    turns,
+    windowId,
+    projectId,
+    id,
+    provider,
+    options,
+    bindingRevisionId: revision.revisionId,
+    setIssuePending: (value: boolean) => {
+      issuePending = value;
+    },
+  };
+}
+
+it("moves text-only Work once, refusing file edits and a Git destination before locking the source", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
+  try {
+    await database(join(root, "a"), (a) =>
+      database(join(root, "b"), async (b) => {
+        const source = await host(a, join(root, "source"));
+        const target = await host(b, join(root, "target"));
+        const threadId = decodeWorkThreadId(randomUUID());
+        const authority = {
+          hostId: "local",
+          projectId: source.projectId,
+          bindingRevisionId: source.bindingRevisionId,
+          workingDirectory: ".",
+          providerInstanceId: source.provider.id,
+          modelId: "model-a",
+        };
+        await source.service.execute(source.windowId, {
+          ...authority,
+          kind: "create-work-thread",
+          threadId,
+          title: "Plan the launch",
+          access: "plan",
+        });
+        const turn = decodeWorkTurnState({
+          requestId: randomUUID(),
+          turnId: randomUUID(),
+          threadId,
+          projectId: source.projectId,
+          authority: { ...authority, confinementPosture: "project-root-confined" },
+          status: "completed",
+          prompt: "Which day?",
+          response: "Wednesday.",
+          transcript: [],
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            code: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+          },
+          version: 2,
+          acceptedAt: now,
+          updatedAt: now,
+        });
+        source.turns.push({ ...turn, wroteFiles: { paths: ["agenda.md"], truncated: false } });
+        const receiver = () =>
+          new PersonalThreadMoves({
+            ...target.options,
+            targets: () => [],
+            permissionVersion: () => 1,
+            permitted: (id, dir) => id === source.id && dir === "receive",
+            send: async () => undefined,
+          });
+        let lost = false;
+        const send = async (_id: string, request: PersonalMoveRequest) => {
+          const reply = decodePersonalMoveReply(
+            await receiver().receive(
+              source.id,
+              decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
+            ),
+          );
+          if (reply.status === "active" && !lost) {
+            lost = true;
+            return undefined;
+          }
+          return reply;
+        };
+        const run = (command: Parameters<PersonalThreadMoves["command"]>[0]) =>
+          new PersonalThreadMoves({
+            ...source.options,
+            targets: () => [{ name: "Desktop", memberId: target.id }],
+            permissionVersion: () => 1,
+            permitted: (id, dir) => id === target.id && dir === "send",
+            send,
+          }).command(command, actor, () => true, source.windowId);
+        const preview = { kind: "preview", threadId, destination: target.id } as const;
+        expect(await run(preview)).toMatchObject({ status: "refused" });
+        source.turns[0] = turn;
+        source.setIssuePending(true);
+        expect(await run(preview)).toMatchObject({ status: "refused" });
+        source.setIssuePending(false);
+        const git = join(root, "target", ".git");
+        await mkdir(git);
+        expect(await run(preview)).toMatchObject({ status: "refused" });
+        expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+        await rm(git, { recursive: true });
+        const result = await run(preview);
+        expect(result).toMatchObject({
+          status: "preview",
+          turns: 1,
+          work: { project: { projectId: target.projectId, name: "Design" } },
+        });
+        if (result.status !== "preview") throw new Error("Expected Work preview");
+        expect(await run({ ...preview, kind: "confirm", review: result.review })).toMatchObject({
+          status: "pending",
+          canCancel: false,
+        });
+        expect(lost).toBe(true);
+        expect(target.projection.list()).toHaveLength(1);
+        await expect(
+          source.service.execute(source.windowId, {
+            kind: "rename-work-thread",
+            threadId,
+            expectedVersion: 1,
+            title: "Later",
+          }),
+        ).rejects.toThrow();
+        expect(await run({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+        expect(target.projection.list()).toHaveLength(1);
+        const [moved] = target.projection.list();
+        if (!moved) throw new Error("Expected a thread");
+        expect(moved).toMatchObject({
+          access: "plan",
+          strict: true,
+          providerInstanceId: target.provider.id,
+          projectId: target.projectId,
+        });
+        expect(readThreadExternalContentTaint(b.connection, moved.id).externalContentIngested).toBe(
+          true,
+        );
+        expect(target.turns).toEqual([]);
+        const history = target.options.work.history;
+        expect(history.peek(moved.id)?.text).toContain("Wednesday.");
+        history.consume(moved.id);
+        expect(history.peek(moved.id)).toBeUndefined();
+        expect(history.entries(moved.id)).toEqual([
+          { role: "user", text: "Which day?" },
+          { role: "assistant", text: "Wednesday." },
+        ]);
+      }),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

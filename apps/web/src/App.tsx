@@ -12861,6 +12861,7 @@ function LaunchedShell(
           <Suspense fallback={null}>
             <PrepareShutdown
               chat={chatController.navigation}
+              work={workNavigation.navigation}
               code={codeController.navigation}
               baseUrl={props.launch.serverUrl}
               windowCapability={props.projectWindowCapability}

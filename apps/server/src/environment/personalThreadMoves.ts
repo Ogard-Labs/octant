@@ -13,6 +13,7 @@ import {
   decodeMovedConversation,
   type MovedConversation,
   type MoveCheckout,
+  type MoveWorkSource,
   type PersonalMove,
   type PersonalMoveCommand,
   type PersonalMoveRecord,
@@ -30,7 +31,9 @@ import { redactHostSecrets } from "../process/secretRedaction";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
+import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
 interface MoveOptions {
+  readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
   readonly persistence: Pick<PersistenceService, "journal" | "connection">;
   readonly chat: Pick<
@@ -54,6 +57,11 @@ const sameCheckout = (left: MoveCheckout | undefined, right: MoveCheckout | unde
   left?.branch === right?.branch &&
   left?.plan === right?.plan;
 
+const sameWorkSource = (left: MoveWorkSource | undefined, right: MoveWorkSource | undefined) =>
+  left?.bindingDigest === right?.bindingDigest &&
+  left?.nameDigest === right?.nameDigest &&
+  left?.plan === right?.plan;
+
 type Head = NonNullable<ReturnType<typeof moveHead>>;
 const denied = { status: "refused" } as const;
 const refuse = (message: string): PersonalMoveResult => ({ status: "refused", message });
@@ -69,6 +77,7 @@ const reviewOf = ({
   provider,
   model,
   code,
+  work,
 }: Omit<PersonalMove, "moveId">) =>
   digest(
     JSON.stringify([
@@ -87,6 +96,18 @@ const reviewOf = ({
       code?.checkout.plan,
       code?.project.projectId,
       code?.project.bindingRevisionId,
+      ...(work
+        ? [
+            work.source.nameDigest,
+            work.source.bindingDigest,
+            work.source.plan,
+            work.project.name,
+            work.project.projectId,
+            work.project.bindingRevisionId,
+            work.project.version,
+            work.project.providerVersion,
+          ]
+        : []),
     ]),
   );
 
@@ -176,14 +197,15 @@ export class PersonalThreadMoves {
   }
   #stillIdle(threadId: string, revision: number) {
     if (this.#pendingWork(threadId)) return false;
-    const { chat, code } = this.#options;
+    const { chat, code, work } = this.#options;
+    if (work?.owns(threadId)) return work.idle(threadId, revision);
     return code?.owns(threadId)
       ? code.idle(threadId, revision)
       : chat.idleForMove(threadId) &&
           chat.read(decodeChatThreadId(threadId)).thread.version === revision;
   }
   async #snapshot(threadId: string, windowId: WindowId | undefined) {
-    const { code } = this.#options;
+    const { code, work } = this.#options;
     if (this.#pendingWork(threadId))
       return {
         error: "Finish pending work and queued messages before moving this conversation.",
@@ -194,10 +216,13 @@ export class PersonalThreadMoves {
           readonly conversation: MovedConversation;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
+          readonly work?: MoveWorkSource;
         } =
       code?.owns(threadId) && windowId
         ? await code.snapshot(threadId, windowId)
-        : this.#chatSnapshot(threadId);
+        : work?.owns(threadId) && windowId
+          ? await work.snapshot(threadId, windowId)
+          : this.#chatSnapshot(threadId);
     if ("error" in input) return { error: input.error } as const;
     const { conversation, revision } = input;
     const checkout = input.checkout;
@@ -209,7 +234,7 @@ export class PersonalThreadMoves {
       return {
         error: "The conversation contains a private path or sensitive text. It stayed here.",
       } as const;
-    return { conversation, bytes, revision, digest: digest(body), checkout };
+    return { conversation, bytes, revision, digest: digest(body), checkout, work: input.work };
   }
   #chatSnapshot(threadId: string) {
     const { chat } = this.#options;
@@ -321,10 +346,14 @@ export class PersonalThreadMoves {
     if (!current() || actor.kind !== "local-user") return unavailable;
     let admitted = false;
     try {
-      const code = this.#options.code?.owns(threadId) ? this.#options.code : undefined;
-      if (code) {
+      const projectMode = this.#options.code?.owns(threadId)
+        ? this.#options.code
+        : this.#options.work?.owns(threadId)
+          ? this.#options.work
+          : undefined;
+      if (projectMode) {
         if (!windowId) return unavailable;
-        await code.authorized(threadId, windowId);
+        await projectMode.authorized(threadId, windowId);
         if (!current()) return unavailable;
       } else this.#options.chat.read(decodeChatThreadId(threadId));
       admitted = true;
@@ -341,7 +370,7 @@ export class PersonalThreadMoves {
           status.computers.some((c) => c.memberId === previous)
             ? { previousComputer: previous }
             : {};
-        const history = code?.history.entries(threadId);
+        const history = projectMode?.history.entries(threadId);
         return (status.status === "available" ||
           status.status === "pending" ||
           status.status === "complete") &&
@@ -360,23 +389,31 @@ export class PersonalThreadMoves {
         const peer = await send(destination, {
           kind: "check",
           ...(snapshot.checkout ? { checkout: snapshot.checkout } : {}),
+          ...(snapshot.work ? { work: snapshot.work } : {}),
         });
         if (
           !current() ||
           !this.#canSend(destination) ||
           this.#options.permissionVersion(destination) !== sendVersion ||
           peer?.status !== "ready" ||
-          Boolean(peer.project) !== Boolean(snapshot.checkout)
+          Boolean(peer.project) !== Boolean(snapshot.checkout) ||
+          Boolean(peer.workProject) !== Boolean(snapshot.work)
         )
-          return snapshot.checkout
+          return snapshot.work
             ? refuse(
-                "The destination needs one matching clean Code Project at this commit and an enabled provider.",
+                "The destination needs one Work Project with the same name, a local folder outside Git and a ready provider.",
               )
-            : unavailable;
+            : snapshot.checkout
+              ? refuse(
+                  "The destination needs one matching clean Code Project at this commit and an enabled provider.",
+                )
+              : unavailable;
         const target =
-          snapshot.checkout && peer.project
-            ? { code: { checkout: snapshot.checkout, project: peer.project } }
-            : {};
+          snapshot.work && peer.workProject
+            ? { work: { source: snapshot.work, project: peer.workProject } }
+            : snapshot.checkout && peer.project
+              ? { code: { checkout: snapshot.checkout, project: peer.project } }
+              : {};
         const { revision, digest: sum, conversation, bytes } = snapshot;
         const { provider, model } = peer;
         const selection = {
@@ -439,6 +476,7 @@ export class PersonalThreadMoves {
           before.digest !== move.digest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
+          !sameWorkSource(before.work, move.work?.source) ||
           !sameCheckout(before.checkout, move.code?.checkout)
         )
           return this.#status(head);
@@ -461,6 +499,7 @@ export class PersonalThreadMoves {
           after.digest !== move.digest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
+          !sameWorkSource(after.work, move.work?.source) ||
           !sameCheckout(after.checkout, move.code?.checkout)
         )
           return this.#status(head);
@@ -505,12 +544,17 @@ export class PersonalThreadMoves {
     } = this.#options;
     try {
       if (sender === self() || !permitted(sender, "receive")) return denied;
-      const code = this.#options.code;
+      const { code, work } = this.#options;
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
-        if (!request.checkout)
+        if (request.work && request.checkout) return denied;
+        if (!request.work && !request.checkout)
           return { status: "ready", receiveVersion, ...chat.providerForMove() };
-        const target = await code?.target(request.checkout);
+        const target = request.work
+          ? await work?.target(request.work)
+          : request.checkout
+            ? await code?.target(request.checkout)
+            : undefined;
         return target &&
           permitted(sender, "receive") &&
           this.#options.permissionVersion(sender) === receiveVersion
@@ -519,7 +563,8 @@ export class PersonalThreadMoves {
       }
       const { move } = request;
       const { moveId } = move;
-      if (move.source !== sender || move.destination !== self()) return denied;
+      if (move.source !== sender || move.destination !== self() || (move.work && move.code))
+        return denied;
       const head = moveHead(journal, INCOMING_MOVE, moveId);
       const prior = head?.record;
       if (prior && reviewOf(prior.move) !== reviewOf(move)) return denied;
@@ -544,6 +589,7 @@ export class PersonalThreadMoves {
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
+      if (move.work && !(await work?.target(move.work.source))) return denied;
       if (move.code) {
         const target = await code?.target(move.code.checkout);
         if (
@@ -561,6 +607,12 @@ export class PersonalThreadMoves {
           this.#options.permissionVersion(sender) !== move.receiveVersion
         )
           return false;
+        if (move.work)
+          return (
+            permitted(sender, "receive") &&
+            move.destination === self() &&
+            work?.current(move) === true
+          );
         if (move.code)
           return (
             permitted(sender, "receive") &&
@@ -580,6 +632,7 @@ export class PersonalThreadMoves {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
         if (move.code) managedMoveCommand(move, destinationThreadId, request.conversation.title);
+        if (move.work) workMoveCommand(move, destinationThreadId, request.conversation.title);
         if (!prior) {
           const contentId = randomUUID();
           this.#durable(() => {
@@ -619,14 +672,16 @@ export class PersonalThreadMoves {
           if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head?.version)
             throw new Error("Move admission changed.");
           write();
-          if (move.code && code && prior.contentId)
-            code.history.record(destinationThreadId, prior.contentId, move.digest);
+          const projectMode = move.code ? code : move.work ? work : undefined;
+          if (projectMode && prior.contentId)
+            projectMode.history.record(destinationThreadId, prior.contentId, move.digest);
           else discard();
           this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);
         });
-      if (move.code) {
-        if (!code) return denied;
-        await code.activate(move, destinationThreadId, conversation, ready, commit);
+      if (move.code || move.work) {
+        const projectMode = move.code ? code : work;
+        if (!projectMode) return denied;
+        await projectMode.activate(move, destinationThreadId, conversation, ready, commit);
       } else {
         // A remote attempt is history only. Even if the computers use identical
         // provider IDs, no destination driver can resume a source session.

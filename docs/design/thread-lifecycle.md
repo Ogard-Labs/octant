@@ -167,6 +167,27 @@ The source keeps its original history read-only. Before release, confirmed
 cancellation can restore writes. After release, retry can only reconcile
 that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
 
+## Moving a personal Work conversation
+
+An idle Work thread with completed text exchanges can move between two
+existing, named local Work Projects. Each must have one root outside Git.
+The destination must have exactly one active Work Project with the same
+name. The readiness check sends a digest of the name and binding, without
+a source folder path. The person reviews the destination Project, provider,
+model and access before confirmation. A changed binding or Project requires
+a new review before transfer.
+
+The host checks both roots, the original window's Project access and the
+destination's provider policy. Pending work, file edits, tools, attachments,
+artifacts and unsupported history block the move even with Strict off to
+prevent loss of work or disclosure of private material. Only the conversation
+text moves. No files, source approvals or provider sessions move with it.
+Strict starts on at the destination. Plan stays Plan and all other levels
+start at Ask first. The destination waits for the person's next message,
+which includes up to 12,000 characters of recent conversation as outside
+content. The source keeps its read-only history under the same
+[ownership and retry rules](journal-and-replay.md#personal-thread-ownership).
+
 ## Work, Code, and Chat authority
 
 SSH to the person's own machines goes through the thread's shell, in Work

@@ -1901,14 +1901,19 @@ function CodeThreadTabSurface(props: {
 }
 
 function WorkThreadDisplayBoundary(props: {
+  readonly threadId: string;
+  readonly moveServer: string | undefined;
+  readonly moveCapability: string | undefined;
   readonly children: (state: {
+    readonly transfer: ReturnType<typeof usePersonalMove>;
     readonly displayReady: boolean;
     readonly onDisplayReadyChange: (ready: boolean) => void;
   }) => ReactNode;
 }) {
   const [displayReady, setDisplayReady] = useState(false);
   const onDisplayReadyChange = useCallback((ready: boolean) => setDisplayReady(ready), []);
-  return <>{props.children({ displayReady, onDisplayReadyChange })}</>;
+  const transfer = usePersonalMove(props.threadId, props.moveServer, props.moveCapability);
+  return <>{props.children({ displayReady, onDisplayReadyChange, transfer })}</>;
 }
 
 /**
@@ -3022,12 +3027,21 @@ function renderNonCodeTab(
       </>
     ) : undefined;
     return (
-      <WorkThreadDisplayBoundary key={tab.id}>
-        {({ displayReady, onDisplayReadyChange }) => (
+      <WorkThreadDisplayBoundary
+        key={tab.id}
+        threadId={String(tab.threadId)}
+        moveServer={
+          threadMoveEnvironmentFor(props, "work").isThisComputer
+            ? props.projectServerUrl
+            : undefined
+        }
+        moveCapability={props.projectWindowCapability}
+      >
+        {({ displayReady, onDisplayReadyChange, transfer }) => (
           <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
             <WorkThreadEnvironment
               active={paneIsActive(props, paneId)}
-              threadMove={threadMoveEnvironmentFor(props, "work")}
+              threadMove={{ ...threadMoveEnvironmentFor(props, "work"), transfer }}
               {...(props.environmentDockOpen === undefined
                 ? {}
                 : { environmentOpen: props.environmentDockOpen })}
@@ -3085,6 +3099,7 @@ function renderNonCodeTab(
               >
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <WorkThreadWorkspace
+                    transfer={transfer}
                     projects={props.projects}
                     {...(props.workDefaultStrict === true ? { workDefaultStrict: true } : {})}
                     {...(props.revealTurn?.mode === "work" &&

@@ -75,7 +75,7 @@ describe("Computer card in Environment", () => {
   });
 });
 
-it.each(["chat", "code"] as const)(
+it.each(["chat", "code", "work"] as const)(
   "reviews the %s destination before moving and offers only retry after release",
   async (mode) => {
     const destination = "88888888-8888-4888-8888-888888888888";
@@ -100,6 +100,24 @@ it.each(["chat", "code"] as const)(
           model: "example-model",
           turns: 4,
           bytes: 1280,
+          ...(mode === "work"
+            ? {
+                work: {
+                  source: {
+                    nameDigest: "a".repeat(64),
+                    bindingDigest: "b".repeat(64),
+                    plan: false,
+                  },
+                  project: {
+                    name: "Design",
+                    projectId: threadId,
+                    bindingRevisionId: destination,
+                    version: 1,
+                    providerVersion: 1,
+                  },
+                },
+              }
+            : {}),
           ...(mode === "code"
             ? {
                 code: {
@@ -147,6 +165,8 @@ it.each(["chat", "code"] as const)(
         }),
       );
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
+      if (mode === "work")
+        expect(screen.getByText(/Design.*Work.*Strict on.*Ask first/)).toBeVisible();
       if (mode === "code")
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
       expect(fetch).toHaveBeenCalledTimes(2);

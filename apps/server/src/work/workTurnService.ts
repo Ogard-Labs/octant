@@ -414,6 +414,7 @@ export interface ServerWorkTurns {
 }
 
 export interface WorkTurnServiceDependencies {
+  readonly moveHeld?: (threadId: string) => boolean;
   /**
    * The host's schedule for a thread's wake-ups, read at each session start;
    * absent, or answering undefined, offers the runtime no wake-up tool.
@@ -896,6 +897,7 @@ export type RunningWorkTurnAccess = Map<
 >;
 
 export class WorkTurnService {
+  readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   /** Turns being prepared, per thread, until they are accepted or refused. */
   readonly #startingTurns = new Map<string, number>();
   /**
@@ -1002,6 +1004,7 @@ export class WorkTurnService {
   readonly #platform: NodeJS.Platform | undefined;
 
   constructor(dependencies: WorkTurnServiceDependencies) {
+    this.#moveHeld = dependencies.moveHeld;
     this.#platform = dependencies.platform;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
@@ -1446,6 +1449,8 @@ export class WorkTurnService {
   ): Promise<WorkTurnAdmission> {
     this.#assertReady();
     const command = decodeStartWorkThreadTurnCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
@@ -1569,6 +1574,17 @@ export class WorkTurnService {
     return owed;
   }
 
+  busyForMove(threadId: WorkThreadId) {
+    return (
+      this.isTurnStarting(threadId) ||
+      this.isTurnActive(threadId) ||
+      this.#adoptingThreads.has(threadId) ||
+      this.#contextHarness?.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+      ) === true
+    );
+  }
+
   /** Whether a turn on this thread is being prepared and not yet accepted. */
   isTurnStarting(threadId: WorkThreadId): boolean {
     return this.#startingTurns.has(String(threadId));
@@ -1648,6 +1664,11 @@ export class WorkTurnService {
     nativeSessionId: ProviderNativeSessionId,
     actor?: EventActor,
   ): Promise<AdoptWorkNativeSessionResult> {
+    if (this.#moveHeld?.(threadId))
+      return {
+        kind: "work-native-session-refused",
+        message: "This thread is moving or has moved to another computer.",
+      };
     const key = String(threadId);
     if (this.#adoptingThreads.has(key))
       return {
@@ -3224,6 +3245,8 @@ export class WorkTurnService {
   ): Promise<WorkThreadRewindResult> {
     this.#assertReady();
     const command = decodeRewindWorkThreadCommand(input);
+    if (this.#moveHeld?.(command.threadId))
+      throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Work thread is unavailable for this window.");

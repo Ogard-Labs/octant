@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -681,7 +682,7 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
       try {
         const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined) return undefined;
+        if (thread === undefined || threadMoveHeld(persistence.journal, threadId)) return undefined;
         return {
           strict: resolveThreadStrict(threadId),
           executionPolicy: workThreadAccessOf(
@@ -787,6 +788,7 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
+      moveHeld: (id) => threadMoveHeld(persistence.journal, id),
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         effectiveThreadSettleRules(

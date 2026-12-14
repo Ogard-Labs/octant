@@ -11,7 +11,7 @@ export function PersonalMoveControls({
   transfer,
   mode,
 }: {
-  readonly mode: "chat" | "code";
+  readonly mode: "chat" | "code" | "work";
   readonly transfer: PersonalMoveControl;
 }) {
   const federation = useHostFederationStack();
@@ -77,6 +77,13 @@ export function PersonalMoveControls({
       {result.status === "preview" ? (
         <>
           <strong>Move to {result.name}?</strong>
+          {result.work ? (
+            <span>
+              {result.work.project.name} · Work · Strict on ·{" "}
+              {result.work.source.plan ? "Plan" : "Ask first"}. Files stay here. The next message
+              includes up to 12,000 characters of recent history.
+            </span>
+          ) : null}
           {result.code ? (
             <span>
               {result.code.project.name} · {result.code.checkout.branch} at{" "}

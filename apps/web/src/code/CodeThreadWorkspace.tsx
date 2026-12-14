@@ -284,6 +284,7 @@ import {
   type RewindScope,
 } from "../transcript/RewindDialog";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -2775,17 +2776,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
-                    {props.transfer?.history?.length ? (
-                      <details className="personal-move-history">
-                        <summary>Earlier conversation on another computer</summary>
-                        {props.transfer.history.map((entry, index) => (
-                          <section key={index}>
-                            <strong>{entry.role === "user" ? "You" : "Assistant"}</strong>
-                            <p>{entry.text}</p>
-                          </section>
-                        ))}
-                      </details>
-                    ) : null}
+                    <PersonalMoveHistory history={props.transfer?.history} />
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
                       {...(props.terminalSessionClient === undefined
