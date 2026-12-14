@@ -497,11 +497,13 @@
   alone, so a command is never extended. Resume continues the attempt's own
   session and replays nothing. The history the host rebuilds for a later turn,
   a compaction, a provider handoff, a branch (which journals the messages
-  again as records of its own turns, as a Work fork does), the export, a
-  `#thread` mention, host search and person memory read them after the turn's
-  message. An open desktop Chat transcript reads the thread's newest turns
-  again when a message leaves its queue while a reply runs; the Chat read holds
-  every reply part streamed so far, so nothing streamed is rolled back.
+  again as records of its own turns, in the same transaction as the branch,
+  as a Work fork does), the export, a `#thread` mention, host search and
+  person memory read them after the turn's message. An open desktop Chat
+  transcript reads the thread's newest turns again when a message leaves its
+  queue while a reply runs. A read that answers after a newer reply frame is
+  on screen only adds the steered messages to what is shown, so nothing
+  streamed is rolled back.
   Rationale: a per-attempt record (`chat.attempt-message-steered@1`) was
   considered and rejected. Chat already keys steered child results and helper
   questions by turn id, and Retry replays the turn's steered messages either

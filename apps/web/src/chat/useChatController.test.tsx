@@ -2430,6 +2430,111 @@ describe("useChatController streaming", () => {
     unmount();
   });
 
+  it("keeps a reply already streamed past a refresh that answers late, and still shows the message steered into the turn", async () => {
+    const turnId = "00000000-0000-4000-8000-000000000921";
+    const body = (contentId: string, role: "user" | "assistant", text: string) => ({
+      contentId,
+      role,
+      body: text,
+      digest: "c".repeat(64),
+      byteLength: text.length,
+    });
+    const reference = (content: ReturnType<typeof body>) => ({
+      contentId: content.contentId,
+      digest: content.digest,
+      byteLength: content.byteLength,
+    });
+    const prompt = body("00000000-0000-4000-8000-000000000922", "user", "?");
+    const hello = body("00000000-0000-4000-8000-000000000923", "assistant", "Hello");
+    const world = body("00000000-0000-4000-8000-000000000924", "assistant", ", world");
+    const attempt = (responses: ReadonlyArray<ReturnType<typeof body>>) => ({
+      id: "00000000-0000-4000-8000-000000000925",
+      turnId,
+      threadId,
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      providerSessionId: "00000000-0000-4000-8000-000000000926",
+      modelId: "model-a",
+      contextManifestId: "00000000-0000-4000-8000-000000000927",
+      outcome: "streaming" as const,
+      responseRefs: responses.map(reference),
+      citationIds: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    const turn = {
+      id: turnId,
+      threadId,
+      sequence: 1,
+      userMessageRef: reference(prompt),
+      attachmentIds: [],
+      attempts: [attempt([hello])],
+      createdAt: now,
+    };
+    const snapshot = decodeChatThreadView({
+      ...threadView(1),
+      turns: [turn],
+      contents: [prompt, hello],
+    });
+    const steered = {
+      messageId: "00000000-0000-4000-8000-000000000928",
+      body: "Also check the tests.",
+      steeredAt: now,
+    };
+    // Read before the second reply frame was journaled, after the steer was.
+    const lateRead = decodeChatThreadView({
+      ...threadView(1),
+      turns: [{ ...turn, steeredMessages: [steered] }],
+      contents: [prompt, hello],
+    });
+    const refresh = deferred<ChatThreadView>();
+    const thread = vi.fn().mockResolvedValueOnce(snapshot).mockReturnValue(refresh.promise);
+    const subscribe = vi
+      .fn()
+      .mockImplementationOnce(async function* (_threadId, _cursor, signal: AbortSignal) {
+        yield decodeChatEventFrame({
+          threadId,
+          sequence: 2,
+          event: { kind: "attempt-updated", attempt: attempt([hello, world]) },
+          contents: [world],
+        });
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+      })
+      .mockImplementation(async function* (_threadId, _cursor, signal: AbortSignal) {
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+        yield* [];
+      });
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      thread,
+      subscribe,
+    });
+    const { result, unmount } = renderHook(() =>
+      useChatController({
+        activeThreadId: threadId,
+        client,
+        reconnectDelayMs: 0,
+        serverUrl: "http://127.0.0.1",
+        windowCapability: capability,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(2));
+
+    let refreshed: Promise<void> | undefined;
+    act(() => {
+      refreshed = result.current.refreshOpenThread();
+    });
+    await act(async () => {
+      refresh.resolve(lateRead);
+      await refreshed;
+    });
+
+    expect(result.current.activeView?.lastSequence).toBe(2);
+    expect(result.current.activeView?.turns[0]?.attempts[0]?.responseRefs).toHaveLength(2);
+    expect(result.current.activeView?.contents.map((content) => content.body)).toContain(", world");
+    expect(result.current.activeView?.turns[0]?.steeredMessages).toEqual([steered]);
+    unmount();
+  });
+
   it("batches streamed response deltas on a 50 ms beat and flushes pending deltas on stream exit", async () => {
     try {
       const turnId = "00000000-0000-4000-8000-000000000921";

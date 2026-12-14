@@ -4212,6 +4212,46 @@ describe("ChatService", () => {
       expect(branchTurn?.steeredMessages?.map((message) => message.body)).toEqual(["Use staging."]);
       expect(String(branchTurn?.id)).not.toBe(String(turnId));
     });
+
+    it("creates no branch when a carried steered message cannot be journaled, so the same branch id can be tried again", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const view = fixture.service.read(fixture.threadId);
+      const turnId = view.turns[0]?.id;
+      if (turnId === undefined) throw new Error("Expected a turn.");
+      const branchThreadId = "85000000-0000-4000-8000-0000000003f1";
+      const branchCommand = {
+        kind: "branch-chat-thread",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId,
+        title: "Another way",
+        branchThreadId,
+      } as const;
+      const journal = fixture.persistence.journal;
+      const append = journal.append.bind(journal);
+      vi.spyOn(journal, "append").mockImplementation((request, options) => {
+        const appended = JSON.stringify(request);
+        if (
+          appended.includes('"eventName":"thread.message-steered@1"') &&
+          appended.includes(branchThreadId)
+        ) {
+          throw new Error("disk full");
+        }
+        return append(request, options);
+      });
+
+      await expect(fixture.service.execute(branchCommand)).rejects.toThrow();
+      vi.mocked(journal.append).mockRestore();
+      expect(() => fixture.service.read(decodeChatThreadId(branchThreadId))).toThrow();
+
+      const branched = await fixture.service.execute(branchCommand);
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      expect(
+        fixture.service
+          .read(branched.thread.id)
+          .turns[0]?.steeredMessages?.map((message) => message.body),
+      ).toEqual(["Use staging."]);
+    });
   });
 
   it("carries earlier attached text without duplicating the retried turn's own attachment on a host-rebuilt retry", async () => {

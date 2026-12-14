@@ -217,6 +217,26 @@ type ChatTailRead =
   | { readonly kind: "window"; readonly window: ChatThreadWindow }
   | { readonly kind: "whole"; readonly view: ChatThreadView };
 
+/**
+ * The view on screen with each turn's steered messages taken from an older
+ * read: the reply stream carries everything else about a turn but not those.
+ */
+function withSteeredMessagesFrom(shown: ChatThreadView, read: ChatThreadView): ChatThreadView {
+  const steeredByTurn = new Map(
+    read.turns.flatMap((turn) =>
+      turn.steeredMessages === undefined ? [] : [[String(turn.id), turn.steeredMessages] as const],
+    ),
+  );
+  let changed = false;
+  const turns = shown.turns.map((turn) => {
+    const steered = steeredByTurn.get(String(turn.id));
+    if (steered === undefined || steered.length <= (turn.steeredMessages?.length ?? 0)) return turn;
+    changed = true;
+    return { ...turn, steeredMessages: steered };
+  });
+  return changed ? { ...shown, turns } : shown;
+}
+
 async function readChatTail(client: ChatClient, threadId: ChatThreadId): Promise<ChatTailRead> {
   // A test double or an older client may not carry the window read at all.
   if (typeof client.threadWindow === "function" && !clientsWithoutChatWindow.has(client)) {
@@ -674,13 +694,8 @@ export function useChatController(options: ChatControllerOptions) {
    * so a reconnect, a frame the view cannot apply, or a command's answer
    * keeps the earlier pages the reader loaded while the two runs still touch.
    */
-  const refreshTail = useCallback(
-    async (
-      threadId: ChatThreadId,
-      isCurrent: () => boolean,
-    ): Promise<ChatThreadView | undefined> => {
-      const read = await readChatTail(client, threadId);
-      if (!isCurrent()) return undefined;
+  const applyTailRead = useCallback(
+    (threadId: ChatThreadId, read: ChatTailRead): ChatThreadView | undefined => {
       const threadKey = String(threadId);
       if (read.kind === "whole") {
         applyAuthoritativeView(read.view, true);
@@ -737,7 +752,19 @@ export function useChatController(options: ChatControllerOptions) {
       );
       return activeViewRef.current;
     },
-    [applyAuthoritativeView, applyTail, applyWindowState, client],
+    [applyAuthoritativeView, applyTail, applyWindowState],
+  );
+
+  const refreshTail = useCallback(
+    async (
+      threadId: ChatThreadId,
+      isCurrent: () => boolean,
+    ): Promise<ChatThreadView | undefined> => {
+      const read = await readChatTail(client, threadId);
+      if (!isCurrent()) return undefined;
+      return applyTailRead(threadId, read);
+    },
+    [applyTailRead, client],
   );
 
   /**
@@ -1312,14 +1339,29 @@ export function useChatController(options: ChatControllerOptions) {
   // Reads the open thread's newest turns again: a message that left its queue
   // into a running turn is journaled on that turn, and no frame of the reply
   // stream carries it, so the transcript asks for it.
+  // The reply keeps streaming while this read is in flight, and the stream
+  // skips frames at or below the sequence on screen, so a read that answers
+  // after a newer frame landed only adds the steered messages to what is shown.
   const refreshOpenThread = useCallback(async (): Promise<void> => {
     const currentThreadId = activeThreadIdRef.current;
     if (currentThreadId === undefined) return;
-    await refreshTail(
-      currentThreadId,
-      () => mounted.current && String(activeThreadIdRef.current ?? "") === String(currentThreadId),
-    );
-  }, [refreshTail]);
+    const read = await readChatTail(client, currentThreadId);
+    if (!mounted.current || String(activeThreadIdRef.current ?? "") !== String(currentThreadId)) {
+      return;
+    }
+    const readView = read.kind === "whole" ? read.view : read.window.view;
+    const shown = activeViewRef.current;
+    if (
+      shown !== undefined &&
+      String(shown.thread.id) === String(currentThreadId) &&
+      readView.lastSequence < shown.lastSequence
+    ) {
+      const merged = withSteeredMessagesFrom(shown, readView);
+      if (merged !== shown) applyAuthoritativeView(merged, false);
+      return;
+    }
+    applyTailRead(currentThreadId, read);
+  }, [applyAuthoritativeView, applyTailRead, client]);
 
   // A sent attachment's bytes, for its chip to open. A failure belongs to the
   // chip that asked, not to the thread's error line.

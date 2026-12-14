@@ -4622,49 +4622,54 @@ export class ChatService {
         }
       : undefined;
     await this.#scratchStore.acquire(branch.id);
+    // The branch, its turns and what the person steered into them commit as
+    // one unit: a steered record that fails to journal takes the branch back,
+    // so a retry with the same branch id can make the whole copy.
     this.#journalNewThread(branch.id, inheritedMark, () =>
-      this.#persistence.journal.append(
-        {
-          aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
-          expectedVersion: 0,
-          events: [
-            this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
-            ...branchTurns.map((turn) =>
-              this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
-            ),
-            this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
-          ],
-        },
-        {
-          beforeEvents: (connection) => {
-            for (const content of copiedContent) this.#writePreparedContent(connection, content);
-            copyThreadConnectorApps(connection, {
-              mode: "chat",
-              fromThreadId: String(source.id),
-              toThreadId: String(branch.id),
-              turns: carriedAttempts,
-            });
+      this.#persistence.journal.transaction(() => {
+        this.#persistence.journal.append(
+          {
+            aggregate: { aggregateType: "chat-thread", aggregateId: branch.id },
+            expectedVersion: 0,
+            events: [
+              this.#pending("chat.thread-created@1", { kind: "thread-created", thread: branch }),
+              ...branchTurns.map((turn) =>
+                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+              ),
+              this.#pending("chat.thread-updated@1", { kind: "thread-updated", thread: settled }),
+            ],
           },
-        },
-      ),
+          {
+            beforeEvents: (connection) => {
+              for (const content of copiedContent) this.#writePreparedContent(connection, content);
+              copyThreadConnectorApps(connection, {
+                mode: "chat",
+                fromThreadId: String(source.id),
+                toThreadId: String(branch.id),
+                turns: carriedAttempts,
+              });
+            },
+          },
+        );
+        // Journaled beside their turns, as records of the branch's own turns;
+        // without them the branch forgets what the person said while a carried
+        // turn ran, as a Work fork would.
+        for (const { turnKey, messages } of carriedSteered) {
+          for (const message of messages) {
+            journalThreadMessageSteered(this.#persistence.journal, {
+              mode: "chat",
+              threadId: String(branch.id),
+              turnKey,
+              messageId: message.messageId,
+              body: message.body,
+              steeredAt: message.steeredAt,
+              uuid: this.#uuid,
+              actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+            });
+          }
+        }
+      }),
     );
-    // Journaled beside their turns, as records of the branch's own turns;
-    // without them the branch forgets what the person said while a carried
-    // turn ran, as a Work fork would.
-    for (const { turnKey, messages } of carriedSteered) {
-      for (const message of messages) {
-        journalThreadMessageSteered(this.#persistence.journal, {
-          mode: "chat",
-          threadId: String(branch.id),
-          turnKey,
-          messageId: message.messageId,
-          body: message.body,
-          steeredAt: message.steeredAt,
-          uuid: this.#uuid,
-          actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
-        });
-      }
-    }
     return { kind: "thread-created", thread: settled };
   }
 
