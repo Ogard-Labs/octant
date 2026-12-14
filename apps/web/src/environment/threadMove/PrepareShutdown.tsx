@@ -106,8 +106,10 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
     else if (result?.status === "complete") moved++;
     else if (!options.some((option) => option.id === destination)) missingDestination ??= threadId;
     else if (result?.status === "preview" && result.destination === destination) {
+      if (result.phoneRequired && !result.phoneRequestId) continue;
       confirm.push({
         kind: "confirm",
+        ...(result.phoneRequestId ? { phoneRequestId: result.phoneRequestId } : {}),
         threadId,
         destination,
         review: result.review,
@@ -156,7 +158,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         });
       } else if (
         (result?.status === "preview" || result?.status === "projects") &&
-        kind === "preview" &&
+        (kind === "preview" || kind === "confirm") &&
         result.destination === command.destination
       ) {
         next.set(threadId, result);
@@ -306,6 +308,35 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                     disabled={busy}
                     onReview={(action) => void run([{ ...action, threadId }])}
                   />
+                  {result.phoneRequired &&
+                    (result.phoneRequestId ? (
+                      <span>
+                        Approve this thread on the selected phone in Home, then move it here.
+                      </span>
+                    ) : (
+                      <OctantButton
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void run([
+                            {
+                              kind: "preview",
+                              threadId,
+                              destination: result.destination,
+                              askPhone: result.review,
+                              ...(result.projectChoice
+                                ? { projectChoice: result.projectChoice }
+                                : {}),
+                              ...(result.selectedUntracked
+                                ? { selectedUntracked: result.selectedUntracked }
+                                : {}),
+                            },
+                          ])
+                        }
+                      >
+                        Ask phone
+                      </OctantButton>
+                    ))}
                   {current?.threadId === threadId ? <span role="status">Checking…</span> : null}
                 </>
               ) : result?.status === "complete" ? (

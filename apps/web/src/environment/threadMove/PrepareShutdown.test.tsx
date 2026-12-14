@@ -22,6 +22,7 @@ function open(
     { memberId: studio, name: "Studio" },
   ],
   chooseProject = false,
+  phone = false,
 ) {
   const hold = { current: false };
   const onClose = vi.fn();
@@ -47,6 +48,9 @@ function open(
       return Response.json({
         status: "preview",
         projectChoice: command.projectChoice,
+        ...(phone
+          ? { phoneRequired: true, ...(command.askPhone ? { phoneRequestId: studio } : {}) }
+          : {}),
         ...(command.destination === studio ? { destination: studio, name: "Studio" } : target),
         review: command.selectedUntracked?.length ? "c".repeat(64) : review(command.threadId),
         providerName: "Example",
@@ -112,6 +116,22 @@ function open(
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("requests the selected thread on the phone before batch confirmation", async () => {
+  const { user, calls } = open(
+    (command) =>
+      Response.json({ status: "complete", ...target, destinationThreadId: command.threadId }),
+    undefined,
+    false,
+    true,
+  );
+  await user.click(await screen.findByRole("checkbox", { name: "Select Trip" }));
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  await user.click(await screen.findByRole("button", { name: "Ask phone" }));
+  expect(calls.at(-1)).toMatchObject({ kind: "preview", threadId: chat, askPhone: review(chat) });
+  await user.click(await screen.findByRole("button", { name: "Move 1 thread" }));
+  expect(calls.at(-1)).toMatchObject({ kind: "confirm", threadId: chat, phoneRequestId: studio });
 });
 
 it("reviews each idle conversation and retries only the pending move before allowing quit", async () => {

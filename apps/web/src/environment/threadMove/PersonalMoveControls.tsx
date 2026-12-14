@@ -263,13 +263,19 @@ function ConfirmMove({
     !preview.attachmentReview?.length &&
     (!preview.code || (preview.canContinueCode && preview.code.project.versions)) &&
     !!directTransport(stack, destination);
+  const selected = {
+    destination,
+    ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
+    ...(preview.selectedUntracked ? { selectedUntracked: preview.selectedUntracked } : {}),
+  };
+  const ask = preview.phoneRequired && !preview.phoneRequestId;
   function confirm() {
+    if (ask) return void run({ kind: "preview", ...selected, askPhone: review });
     const action = {
       kind: "confirm" as const,
-      destination,
+      ...selected,
       review,
-      ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
-      ...(preview.selectedUntracked ? { selectedUntracked: preview.selectedUntracked } : {}),
+      ...(preview.phoneRequestId ? { phoneRequestId: preview.phoneRequestId } : {}),
     };
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
@@ -348,6 +354,13 @@ function ConfirmMove({
   }
   return (
     <>
+      {preview.phoneRequired ? (
+        <span>
+          {ask
+            ? "This computer requires phone confirmation. Asking sends the thread title for review."
+            : "Open Home on the selected phone and approve this thread within five minutes. Then confirm the move here."}
+        </span>
+      ) : null}
       {ready || continuing ? (
         <label className="environment-move__actions">
           <OctantCheckbox
@@ -385,18 +398,20 @@ function ConfirmMove({
         {back}
         <OctantButton
           size="sm"
-          disabled={busy || (continuing && (!ready || !instruction || exceedsLimit))}
+          disabled={busy || (!ask && continuing && (!ready || !instruction || exceedsLimit))}
           onClick={confirm}
         >
           {busy
             ? transfer.checking
               ? "Checking…"
               : "Moving…"
-            : continuing
-              ? "Move and continue"
-              : ready
-                ? "Move and pause"
-                : "Move conversation"}
+            : ask
+              ? "Ask phone"
+              : continuing
+                ? "Move and continue"
+                : ready
+                  ? "Move and pause"
+                  : "Move conversation"}
         </OctantButton>
       </div>
     </>

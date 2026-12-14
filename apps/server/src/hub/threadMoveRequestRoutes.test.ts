@@ -88,6 +88,54 @@ it("only the active local window may dismiss its own suggestion and never confir
   expect(dismiss).toHaveBeenCalledExactlyOnceWith(thread, move.requestId);
 });
 
+it("only accepts phone decisions from the currently admitted full device", async () => {
+  const store = new WindowAuthorityStore();
+  const deviceId = Schema.decodeUnknownSync(DeviceId)(randomUUID());
+  const windowId = decodeWindowId(deviceId);
+  const list = vi.fn(() => []);
+  const answer = vi.fn(() => true);
+  const route = createThreadMoveRequestRouteHandler({
+    windowAuthorityStore: store,
+    phones: { list, answer },
+    authorizeThread: () => false,
+  });
+  const requestId = randomUUID();
+  const send = (
+    approved: boolean,
+    admittedBy: "host-person" | "hub-roster",
+    accessLevel: "read-only" | "full" = "full",
+  ) => {
+    const request = new Request(
+      "http://127.0.0.1/api/thread-move-requests/phone",
+      approved ? { method: "POST", body: JSON.stringify({ requestId, approve: true }) } : {},
+    );
+    bindPrincipalRouteContext(request, {
+      scopeId: windowId,
+      abortSignal: request.signal,
+      principal: createRemoteDevicePrincipal({
+        hostId: decodeStableHostId(randomUUID()),
+        deviceId,
+        sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+        credentialGeneration: 1,
+        origin: "https://example.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        admittedBy,
+        accessLevel,
+      }),
+    });
+    return route(request);
+  };
+  expect((await send(false, "hub-roster"))?.status).toBe(403);
+  expect((await send(true, "host-person", "read-only"))?.status).toBe(403);
+  expect(answer).not.toHaveBeenCalled();
+  expect(list).not.toHaveBeenCalled();
+  expect((await send(false, "host-person"))?.status).toBe(200);
+  expect(list).toHaveBeenCalledWith(deviceId);
+  expect((await send(true, "host-person"))?.status).toBe(200);
+  expect(answer).toHaveBeenCalledExactlyOnceWith(deviceId, requestId, true);
+});
+
 it("keeps transfer commands on an authenticated window and rejects unreviewed extra fields", async () => {
   const store = new WindowAuthorityStore();
   const capability = "A".repeat(43);

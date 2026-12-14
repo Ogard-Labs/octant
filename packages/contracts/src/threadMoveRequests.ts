@@ -182,6 +182,7 @@ export const PersonalMoveCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
   Schema.Struct({
     kind: Schema.Literal("preview"),
+    askPhone: Schema.optional(moveDigest),
     ...source,
     ...destination,
     ...choice,
@@ -189,6 +190,7 @@ export const PersonalMoveCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("confirm"),
+    phoneRequestId: Schema.optional(GuidString),
     ...source,
     ...destination,
     ...choice,
@@ -272,6 +274,8 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("preview"),
+    phoneRequired: Schema.optional(Schema.Literal(true)),
+    phoneRequestId: Schema.optional(GuidString),
     canContinueCode: Schema.optional(Schema.Literal(true)),
     attachmentReview: Schema.optional(
       Schema.Array(
@@ -456,7 +460,33 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
   PersonalMoveRecord,
   STRICT_DECODE_OPTIONS,
 );
+export const MovePhoneCard = Schema.Struct({
+  requestId: GuidString,
+  source: bounded(256),
+  destination: bounded(256),
+  threadId: GuidString,
+  title: bounded(512),
+  mode: OctantMode,
+  expiresAt: UtcTimestamp,
+});
+export type MovePhoneCard = typeof MovePhoneCard.Type;
+export const decodeMovePhoneCards = Schema.decodeUnknownSync(
+  Schema.Array(MovePhoneCard),
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMovePhoneAnswer = Schema.decodeUnknownSync(
+  Schema.Struct({ requestId: GuidString, approve: Schema.Boolean }),
+  STRICT_DECODE_OPTIONS,
+);
+export const MOVE_PHONE_PATH = "/api/thread-move-requests/phone";
 export const PersonalMoveRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("phone"),
+    move: PersonalMove,
+    review: moveDigest,
+    title: bounded(512),
+    ask: Schema.Boolean,
+  }),
   Schema.Struct({
     kind: Schema.Literal("check"),
     withAttachments: Schema.optional(Schema.Literal(true)),
@@ -521,6 +551,10 @@ const MovePreflightIssue = Schema.Literals([
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("phone"),
+    decision: Schema.Literals(["waiting", "approved", "denied", "expired"]),
+  }),
   Schema.Struct({ status: Schema.Literal("base"), base: gitObjectId }),
   Schema.Struct({
     status: Schema.Literal("receiving"),
@@ -533,6 +567,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct(projectMatches),
   Schema.Struct({
     status: Schema.Literal("ready"),
+    phoneRequired: Schema.optional(Schema.Literal(true)),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canContinueCode: Schema.optional(Schema.Literal(true)),

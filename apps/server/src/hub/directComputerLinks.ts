@@ -202,6 +202,7 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     (!access.autoApplySetup || access.receiveSetup) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
+    (!access.movePhone || access.receiveMoves) &&
     (!access.usePullRequests || access.outgoing) &&
     (!access.offerPullRequests ||
       (access.incoming !== "off" &&
@@ -372,6 +373,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     local = false,
   ): ComputerLinkInventory {
     return {
+      ...(local && options.movePhones ? { movePhones: options.movePhones() } : {}),
       endpoint: endpoint(includeRoutes),
       projects: options.projects?.() ?? [],
       links: Array.from(links, ([id, { change, version, lastUsedAt, routes }]) => ({
@@ -505,6 +507,11 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       timings = proof.timings;
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Review this link again.");
+      const phone = command.access.movePhone;
+      if (actor.kind !== "local-user" && phone !== previous?.change.access?.movePhone)
+        return refuse("Change phone confirmation on the receiving computer.");
+      if (phone && !options.movePhones?.().some((device) => device.id === phone))
+        return refuse("Choose a full, directly paired phone on this computer.");
       if (command.access.useWake) {
         const selected = wakeSender();
         if (selected && selected !== id)

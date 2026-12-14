@@ -161,6 +161,12 @@ import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
+import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
+import {
+  readDeviceRegistrations,
+  readDeviceAccessLevel,
+  readDeviceApprovedByPerson,
+} from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
@@ -1915,6 +1921,17 @@ export function wireRemote(deps: RemoteDependencies) {
     hub: hubService,
     now: Date.now,
   });
+  function movePhones() {
+    const db = persistence.connection;
+    if (readRemoteAccessPaused(db)) return [];
+    return readDeviceRegistrations(db).filter(
+      (row) =>
+        row.state === "active" &&
+        Date.parse(row.expires_at) > Date.now() &&
+        readDeviceAccessLevel(db, row.device_id) === "full" &&
+        readDeviceApprovedByPerson(db, row.device_id),
+    );
+  }
   const directLinks = createDirectComputerLinks({
     sshRoute: installedComputerRoute({
       store: deps.shieldServerStore,
@@ -2114,7 +2131,21 @@ export function wireRemote(deps: RemoteDependencies) {
     identity: resolveHubIdentity,
     transport: hubTransport,
   });
+  const moveApprovals = new MovePhoneApprovals({
+    selected: directLinks.movePhone,
+    version: directLinks.permissionVersion,
+    sourceName: directLinks.moveSourceName,
+    destinationName: () => resolveHubIdentity().displayName,
+    now: Date.now,
+    registration: (id) => {
+      const device = movePhones().find((row) => row.device_id === id);
+      return device
+        ? `${device.device_key_fingerprint}:${device.credential_generation}`
+        : undefined;
+    },
+  });
   const personalMoves = new PersonalThreadMoves({
+    phones: moveApprovals,
     ...movesTransport,
     activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
@@ -2388,6 +2419,7 @@ export function wireRemote(deps: RemoteDependencies) {
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     transfer: personalMoves,
     proposals: personalMoves,
+    phones: moveApprovals,
     received: (windowId) =>
       receivedMoves({
         persistence,

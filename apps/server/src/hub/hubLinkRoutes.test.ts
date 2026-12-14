@@ -171,6 +171,63 @@ describe("the hub principal on a spoke", () => {
     });
   });
 
+  it("keeps the chosen phone across restart and lets only the destination window change it", async () => {
+    const network = new HubTestNetwork();
+    const phone = { id: randomUUID(), name: "My phone" };
+    const target = await startHubTestHost({
+      network,
+      cleanups,
+      name: "Desktop",
+      address: "100.101.102.103",
+      movePhones: () => [phone],
+    });
+    const source = await startHubTestHost({
+      network,
+      cleanups,
+      name: "Laptop",
+      address: "100.101.102.104",
+    });
+    const change = async (
+      expectedVersion: number,
+      movePhone: string | undefined,
+      remote = false,
+    ) => {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer: source.direct.endpoint(),
+        expectedVersion,
+        access: {
+          projects: "all",
+          incoming: "off",
+          outgoing: false,
+          sendMoves: false,
+          receiveMoves: true,
+          ...(movePhone ? { movePhone } : {}),
+        },
+      });
+      if (command.kind !== "approve") throw Error("Expected approval");
+      return target.direct.change(
+        command,
+        decodeEventActor(
+          remote
+            ? { kind: "remote-device", actorId: phone.id, deviceId: phone.id }
+            : { kind: "local-user", actorId: randomUUID() },
+        ),
+        () => true,
+      );
+    };
+    expect(target.direct.inventory()).not.toHaveProperty("movePhones");
+    expect(target.direct.inventory(true, true, true).movePhones).toEqual([phone]);
+    expect((await change(0, randomUUID())).status).toBe("refused");
+    expect((await change(0, phone.id, true)).status).toBe("refused");
+    expect((await change(0, phone.id)).status).toBe("saved");
+    expect((await change(1, undefined, true)).status).toBe("refused");
+    for (let i = 0; i < 2; i++)
+      expect(target.reopenLinks().movePhone(source.hostId)).toBe(phone.id);
+    expect((await change(1, undefined)).status).toBe("saved");
+    expect(target.reopenLinks().movePhone(source.hostId)).toBeUndefined();
+  });
+
   async function approveUsage(
     host: HubTestHost,
     peer: HubTestHost,

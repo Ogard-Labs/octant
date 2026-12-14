@@ -1,4 +1,5 @@
 import {
+  MOVE_PHONE_PATH,
   PERSONAL_MOVE_MAX_BYTES,
   PERSONAL_MOVE_PATH,
 } from "@octant/contracts/thread-move-requests";
@@ -1654,6 +1655,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
+  },
+  // Full devices only. The destination checks the selected direct registration.
+  {
+    kind: "exact" as const,
+    path: MOVE_PHONE_PATH,
+    methods: ["GET", "POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4096,
   },
   // A thread's move cards: an agent's waiting move request and a limited
   // arrival, read by `?mode=&threadId=` and answered on the commands route.

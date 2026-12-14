@@ -10,6 +10,7 @@ import { hostHealthTone } from "../hosts/hostHealthTone";
 import type { CountedThreads } from "../navigation/routes";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { CountTile } from "../ui/CountTile";
 import { GroupHeading } from "../ui/GroupHeading";
@@ -206,6 +207,9 @@ export function HomeScreen(props: HomeScreenProps) {
       >
         <View style={embedded ? styles.stageColumn : undefined}>
           <ThreadListNotices />
+          {transports.map((transport) => (
+            <IncomingMoveCards key={transport.hostId} transport={transport} />
+          ))}
           {emptyState !== undefined ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
               <Text style={styles.firstRunTitle}>{emptyState.title}</Text>

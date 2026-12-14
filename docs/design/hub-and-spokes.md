@@ -2591,6 +2591,28 @@ On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
 checks again. Earlier source copies stay read-only.
+The receiving computer can require a second confirmation on a selected
+directly paired phone. Pick the device in that computer’s link review.
+Device registrations identify keys, not hardware types. Select a phone
+running the mobile app. A remote link edit cannot choose a different phone
+or remove this condition. No phone is required by default.
+
+**Ask phone** sends the title and selection metadata to the receiving
+computer. No conversation bodies or files travel while confirmation is
+outstanding. Open Home on the selected phone to check the two computers,
+thread, mode and expiry. The phone asks for local authentication to approve.
+Declining needs no unlock. For a batch, each thread has its own decision.
+
+The approval expires after five minutes. It covers a single move ID, both
+link versions, the reviewed thread revision and digest, destination Project
+and provider. A new request for the thread replaces the earlier one.
+Only the receiving host holds the decision, in memory until preparation.
+Before accepting the content it checks that the approval is still current.
+A denial, change of permission, device revocation or restart before durable
+preparation requires a fresh review. Prepared moves recover under the normal
+one-writer protocol. The owner still confirms the move and any next message
+on the source. The phone cannot start a turn.
+
 A readiness check includes the combined conversation and file byte count. Every mode checks
 available space for durable journal writes on both computers, including
 staged text on the receiver. Failure to verify that space stops the move

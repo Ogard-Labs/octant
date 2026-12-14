@@ -1291,6 +1291,17 @@
   Computer use or the Apple workbench, names the Mac, which tells a reader
   nothing the capability does not.
 
+## Move confirmation on a paired phone
+
+A full device paired directly by the receiving host's person may read and
+answer only the [incoming moves](hub-and-spokes.md#moving-a-personal-conversation)
+assigned to its registration. The route checks its current authenticated
+session and matches the selected device, key and credential generation.
+No introduced device, agent, restricted session or local window can answer
+this second confirmation. This protects the device boundary even with
+Strict off. The approval admits only the reviewed content for preparation.
+The source owner's window retains authority over release and continuation.
+
 ## Remote clients and owner devices
 
 - **Remote clients never exceed what the host granted.** Remote clients never

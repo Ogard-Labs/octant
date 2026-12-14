@@ -5,6 +5,8 @@
 
 import { type EventActor, type MovedThreadReference, type WindowId } from "@octant/contracts";
 import {
+  MOVE_PHONE_PATH,
+  decodeMovePhoneAnswer,
   PERSONAL_MOVE_COMMAND_PATH,
   PERSONAL_MOVE_MAX_BYTES,
   RECEIVED_MOVES_PATH,
@@ -37,6 +39,10 @@ const MAX_BODY_BYTES = 4_096;
 export interface ThreadMoveRequestRouteOptions {
   readonly received?: (windowId: WindowId) => ReceivedMoves;
   readonly transfer?: Pick<PersonalThreadMoves, "command">;
+  readonly phones?: Pick<
+    import("../environment/movePhoneApprovals").MovePhoneApprovals,
+    "list" | "answer"
+  >;
   readonly proposals?: Pick<PersonalThreadMoves, "suggestion" | "dismiss">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** The agent's request that the person link a computer. */
@@ -55,7 +61,14 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     const read = url.pathname === THREAD_MOVE_REQUEST_ROUTES.read;
     const received = url.pathname === RECEIVED_MOVES_PATH;
     const transfer = url.pathname === PERSONAL_MOVE_COMMAND_PATH;
-    if (!received && !transfer && !read && url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands)
+    const phone = url.pathname === MOVE_PHONE_PATH;
+    if (
+      !phone &&
+      !received &&
+      !transfer &&
+      !read &&
+      url.pathname !== THREAD_MOVE_REQUEST_ROUTES.commands
+    )
       return undefined;
     const origin = request.headers.get("origin");
     if (
@@ -67,7 +80,13 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: headers(origin) });
     }
-    if (read || received ? request.method !== "GET" : request.method !== "POST") {
+    if (
+      phone
+        ? request.method !== "GET" && request.method !== "POST"
+        : read || received
+          ? request.method !== "GET"
+          : request.method !== "POST"
+    ) {
       return respond({ error: "Computer link card method is not supported." }, 405, origin);
     }
     // An agent's grant never answers a computer link card, as it never answers an approval.
@@ -85,6 +104,38 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         store: options.windowAuthorityStore,
         now: (options.now ?? Date.now)(),
       });
+      if (phone) {
+        const { principal } = context;
+        const current = retainRouteAdmissionCurrent({
+          request,
+          context,
+          store: options.windowAuthorityStore,
+          now: options.now ?? Date.now,
+        });
+        if (
+          !options.phones ||
+          principal.kind !== "remote-device" ||
+          principal.admittedBy !== "host-person" ||
+          principal.accessLevel !== undefined ||
+          !current() ||
+          url.search
+        )
+          return respond({ error: "Use the selected directly paired phone." }, 403, origin);
+        if (request.method === "GET")
+          return respond(options.phones.list(principal.deviceId), 200, origin);
+        let decision;
+        try {
+          const body = await request.text();
+          if (Buffer.byteLength(body) > MAX_BODY_BYTES) throw Error("size");
+          decision = decodeMovePhoneAnswer(JSON.parse(body));
+        } catch {
+          return respond({ error: "Invalid phone decision." }, 400, origin);
+        }
+        return current() &&
+          options.phones.answer(principal.deviceId, decision.requestId, decision.approve)
+          ? respond({ status: "answered" }, 200, origin)
+          : respond({ status: "refused" }, 409, origin);
+      }
       if (received) {
         if (
           !options.received ||

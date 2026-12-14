@@ -1091,6 +1091,7 @@ export async function startHubTestHost(input: {
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const reopenLinks = () =>
     createDirectComputerLinks({
+      ...(input.movePhones ? { movePhones: input.movePhones } : {}),
       journal,
       connection,
       identity: () => identity,

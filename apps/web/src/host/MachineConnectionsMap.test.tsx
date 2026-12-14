@@ -317,7 +317,15 @@ describe("MachineConnectionsMap", () => {
           if (operation === "status") return { status: 200, body: {} };
           expect(operation).toBe("computer-links");
           if (body && typeof body === "object" && "kind" in body && body.kind === "inspect")
-            return { status: 200, body: { endpoint: laptop, links: localLinks, projects: [] } };
+            return {
+              status: 200,
+              body: {
+                endpoint: laptop,
+                links: localLinks,
+                projects: [],
+                movePhones: [{ id: "22550000-0000-4000-8000-000000000002", name: "My phone" }],
+              },
+            };
           const command = decodeComputerLinkCommand(body);
           if (command.kind === "approve" && (command.access.useWake || command.access.usePush)) {
             localLinks.push({ peer: studio, version: 1, access: command.access });
@@ -569,10 +577,19 @@ describe("MachineConnectionsMap", () => {
       ]);
       writes.length = 0;
       await user.click(await screen.findByLabelText("Allow thread moves to Studio"));
+      await user.click(await screen.findByLabelText("Allow thread moves to Laptop"));
+      const phone = screen.getByRole("combobox", { name: "Confirm incoming moves on Laptop" });
+      await chooseSelectFieldOption(user, phone, "My phone");
       await user.click(screen.getByRole("button", { name: "Approve link" }));
       expect(await screen.findByText(/Access changed/)).toBeVisible();
       expect(writes).toMatchObject([
-        { access: { incoming: "off", sendMoves: true } },
+        {
+          access: {
+            incoming: "off",
+            sendMoves: true,
+            movePhone: "22550000-0000-4000-8000-000000000002",
+          },
+        },
         { access: { incoming: "view", receiveMoves: true } },
       ]);
       writes.length = 0;

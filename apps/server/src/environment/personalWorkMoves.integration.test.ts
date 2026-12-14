@@ -33,6 +33,7 @@ import { ProjectService } from "../projectService";
 import { ThreadExportService } from "../threadExportService";
 import { WorkThreadProjection } from "../work/workThreadProjection";
 import { WorkThreadService } from "../work/workThreadService";
+import { MovePhoneApprovals } from "./movePhoneApprovals";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { personalWorkMoves } from "./personalWorkMoves";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -208,7 +209,9 @@ it("offers one first Work message only on the fresh activation receipt", () => m
 it("requires a fresh review of the chosen non-Git Work Project and never switches to a sibling", () =>
   moveWork(true, true));
 
-async function moveWork(loseReceipt: boolean, choose = false) {
+it("waits for the selected phone, refusing changed work, a denial, expiry or revocation before sending any content", () =>
+  moveWork(false, false, true));
+async function moveWork(loseReceipt: boolean, choose = false, requirePhone = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
   try {
     await database(join(root, "a"), (a) =>
@@ -255,17 +258,38 @@ async function moveWork(loseReceipt: boolean, choose = false) {
           updatedAt: now,
         });
         source.turns.push({ ...turn, wroteFiles: { paths: ["agenda.md"], truncated: false } });
+        let phoneNow = Date.now();
+        let receiveVersion = 1;
+        let active = true;
+        const phoneId = randomUUID();
+        const phones = new MovePhoneApprovals({
+          selected: () => (requirePhone ? phoneId : undefined),
+          registration: (id) => (active && id === phoneId ? "registered" : undefined),
+          sourceName: () => "Laptop",
+          destinationName: () => "Desktop",
+          now: () => phoneNow,
+          version: () => receiveVersion,
+        });
         const receiver = () =>
           new PersonalThreadMoves({
             ...target.options,
+            phones,
             targets: () => [],
-            permissionVersion: () => 1,
+            permissionVersion: () => receiveVersion,
             permitted: (id, dir) => id === source.id && dir === "receive",
             send: async () => undefined,
           });
         let lost = false;
         let moveId: string | undefined;
+        let sent = 0;
         const send = async (_id: string, request: PersonalMoveRequest) => {
+          if (request.kind === "prepare" || request.kind === "prepare-part") sent++;
+          if (request.kind === "prepare" && requirePhone) {
+            const wrong = { ...request.move, moveId: randomUUID() };
+            expect(await receiver().receive(source.id, { ...request, move: wrong })).toMatchObject({
+              status: "refused",
+            });
+          }
           if (request.kind === "activate") moveId = request.move.moveId;
           const reply = decodePersonalMoveReply(
             await receiver().receive(
@@ -362,7 +386,59 @@ async function moveWork(loseReceipt: boolean, choose = false) {
           continueWork: true,
         } as const;
         expect(await run({ ...command, continueChat: true })).toMatchObject({ status: "refused" });
-        const receipt = await run(command);
+        let phoneRequestId: string | undefined;
+        if (requirePhone) {
+          expect(result.phoneRequired).toBe(true);
+          expect(await run(command)).toMatchObject({ status: "refused" });
+          const ask = async () => {
+            const waiting = await run({ ...preview, askPhone: result.review });
+            if (waiting.status !== "preview" || !waiting.phoneRequestId)
+              throw Error("Expected phone request");
+            expect(phones.list(randomUUID())).toEqual([]);
+            const [card] = phones.list(phoneId);
+            if (!card) throw Error("Missing phone request.");
+            expect(card).toMatchObject({
+              source: "Laptop",
+              destination: "Desktop",
+              mode: "work",
+              threadId,
+            });
+            expect(phones.answer(randomUUID(), card.requestId, true)).toBe(false);
+            return { card, confirm: { ...command, phoneRequestId: waiting.phoneRequestId } };
+          };
+          const denied = await ask();
+          expect(phones.answer(phoneId, denied.card.requestId, false)).toBe(true);
+          expect(phones.answer(phoneId, denied.card.requestId, true)).toBe(false);
+          expect(await run(denied.confirm)).toMatchObject({ status: "refused" });
+          await ask();
+          receiveVersion++;
+          expect(phones.list(phoneId)).toEqual([]);
+          receiveVersion--;
+          const expired = await ask();
+          phoneNow += 600000;
+          expect(phones.answer(phoneId, expired.card.requestId, true)).toBe(false);
+          expect(await run(expired.confirm)).toMatchObject({ status: "refused" });
+          const approved = await ask();
+          expect(phones.answer(phoneId, approved.card.requestId, true)).toBe(true);
+          active = false;
+          expect(await run(approved.confirm)).toMatchObject({ status: "refused" });
+          active = true;
+          const changed = await ask();
+          expect(phones.answer(phoneId, changed.card.requestId, true)).toBe(true);
+          version++;
+          expect(await run(changed.confirm)).toMatchObject({ status: "refused" });
+          version--;
+          expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+          expect(sent).toBe(0);
+          const latest = await ask();
+          expect(await run(latest.confirm)).toMatchObject({
+            status: "preview",
+            phoneRequired: true,
+          });
+          expect(phones.answer(phoneId, latest.card.requestId, true)).toBe(true);
+          phoneRequestId = latest.confirm.phoneRequestId;
+        }
+        const receipt = await run({ ...command, ...(phoneRequestId ? { phoneRequestId } : {}) });
         if (loseReceipt) expect(receipt).toMatchObject({ status: "pending", canCancel: false });
         else
           expect(receipt).toMatchObject({

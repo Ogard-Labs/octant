@@ -118,6 +118,8 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
         name: "Devbox",
         projectChoice,
         review,
+        phoneRequired: true,
+        ...(command.askPhone ? { phoneRequestId: destination } : {}),
         provider: destination,
         providerName: "My provider",
         model: "Example",
@@ -158,12 +160,16 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
       destination,
       projectChoice,
     });
+    await user.click(screen.getByRole("button", { name: "Ask phone" }));
+    expect(calls.at(-1)).toMatchObject({ kind: "preview", projectChoice, askPhone: review });
+    expect(await screen.findByText(/Open Home on the selected phone/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Move conversation" }));
     expect(calls.at(-1)).toEqual({
       kind: "confirm",
       threadId: THREAD.threadId,
       destination,
       projectChoice,
+      phoneRequestId: destination,
       review,
     });
   } finally {

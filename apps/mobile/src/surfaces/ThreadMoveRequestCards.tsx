@@ -6,7 +6,9 @@ import type { MovedThreadReference } from "@octant/contracts";
 import type { ThreadMoveRequestCommand } from "@octant/contracts/thread-move-requests";
 import { radii, useTheme } from "../../design-system";
 import { usePolledResource } from "../runtime/usePolledResource";
-import type { BiometricAuthenticator } from "../security/BiometricGate";
+import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
+import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
+import { decodeMovePhoneCards, MOVE_PHONE_PATH } from "@octant/contracts/thread-move-requests";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { AskCard, AskCardHead } from "./AskCard";
@@ -109,6 +111,90 @@ export function ThreadMoveRequestCards(props: {
               </Pressable>
             ))}
       </AskCard>
+    </AskSlot>
+  );
+}
+
+/** Each host shows only decisions assigned to this phone. */
+export function IncomingMoveCards({
+  transport,
+  authenticator,
+}: {
+  readonly transport: MobileRemoteTransport;
+  readonly authenticator?: BiometricAuthenticator;
+}) {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const load = useCallback(async () => {
+    const response = await transport.authenticatedFetch({ method: "GET", path: MOVE_PHONE_PATH });
+    return response.ok ? decodeMovePhoneCards(await response.json()) : [];
+  }, [transport]);
+  const cards = usePolledResource(load, { intervalMs: 10000 });
+  async function decide(requestId: string, approve: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const send = () =>
+        transport.authenticatedFetch({
+          method: "POST",
+          path: MOVE_PHONE_PATH,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ requestId, approve }),
+        });
+      const result = approve
+        ? await decideWithConfirmation({
+            authenticator: authenticator ?? createExpoBiometricAuthenticator(),
+            reason: "approve",
+            send,
+          })
+        : { status: "sent" as const, value: await send() };
+      if (result.status === "blocked") {
+        setNotice(result.message);
+        return;
+      }
+      if (!result.value.ok) setNotice("This request changed. Check the source computer.");
+      void cards.reload();
+    } catch {
+      setNotice("Couldn’t confirm the answer. Check the move on the source computer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!cards.value?.length) return null;
+  return (
+    <AskSlot>
+      {cards.value.map((card) => (
+        <AskCard key={card.requestId}>
+          <AskCardHead kind="permission" label="Incoming thread" />
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+            {card.source} → {card.destination}
+          </Text>
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.title}</Text>
+          <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
+            {card.mode} · {card.threadId.slice(0, 8)} · Expires{" "}
+            {new Date(card.expiresAt).toLocaleTimeString()}. Approval allows this transfer only.
+            Confirm the move on {card.source}.
+          </Text>
+          {notice && <Text style={{ color: colors.textSecondary }}>{notice}</Text>}
+          {[false, true].map((approve) => {
+            const label = approve ? "Approve move" : "Decline move";
+            return (
+              <Pressable
+                accessibilityLabel={label}
+                accessibilityRole="button"
+                disabled={busy}
+                key={label}
+                style={[styles.button, { borderColor: colors.border }, busy ? styles.busy : null]}
+                onPress={() => void decide(card.requestId, approve)}
+              >
+                <Text style={{ color: colors.textPrimary }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </AskCard>
+      ))}
     </AskSlot>
   );
 }

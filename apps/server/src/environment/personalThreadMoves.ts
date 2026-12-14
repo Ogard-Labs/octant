@@ -59,6 +59,7 @@ export type PersonalMoveActivity = (threadId: string) => {
 };
 
 interface MoveOptions {
+  readonly phones?: import("./movePhoneApprovals").MovePhoneApprovals;
   readonly activity?: PersonalMoveActivity;
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
@@ -819,8 +820,40 @@ export class PersonalThreadMoves {
             : reviewOf(selection);
         const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
         const tracked = conversation.files?.filter((file) => !file.untracked);
-        if (command.kind === "preview")
+        let phoneRequestId: string | undefined;
+        if (peer.phoneRequired) {
+          const ask = command.kind === "preview";
+          const requested = ask ? command.askPhone : command.review;
+          if (requested !== undefined) {
+            if (requested !== review || !this.#stillIdle(threadId, revision))
+              return refuse("The selection changed. Review the move again.");
+            phoneRequestId = ask ? randomUUID() : command.phoneRequestId;
+            if (!phoneRequestId)
+              return refuse("Ask for confirmation on the destination’s paired phone.");
+            const reply = await send(destination, {
+              kind: "phone",
+              move: { ...selection, moveId: phoneRequestId },
+              title: conversation.title,
+              review,
+              ask,
+            });
+            if (!authorized() || !this.#stillIdle(threadId, revision)) return unavailable;
+            if (reply?.status !== "phone" || reply.decision === "expired")
+              return refuse(
+                "Phone confirmation expired or the computer disconnected. Review the move again.",
+              );
+            if (reply.decision === "denied")
+              return refuse(
+                "Phone confirmation was declined or the selected phone is unavailable. Nothing moved.",
+              );
+            if (reply.decision === "approved" && !ask) phoneRequestId = undefined;
+          }
+        } else if (command.kind === "preview" ? command.askPhone : command.phoneRequestId)
+          return unavailable;
+        if (command.kind === "preview" || phoneRequestId)
           return {
+            ...(peer.phoneRequired ? { phoneRequired: true as const } : {}),
+            ...(phoneRequestId ? { phoneRequestId } : {}),
             status: "preview",
             ...(canContinueCode ? { canContinueCode } : {}),
             ...chosen,
@@ -870,7 +903,7 @@ export class PersonalThreadMoves {
           return refuse("The conversation or destination changed. Review the move again.");
         const move = {
           ...selection,
-          moveId: randomUUID(),
+          moveId: command.phoneRequestId ?? randomUUID(),
           ...(command.continueCode ? { continueCode: true as const } : {}),
         };
         this.#durable(() =>
@@ -1038,7 +1071,8 @@ export class PersonalThreadMoves {
     } = this.#options;
     try {
       if (sender === self() || !permitted(sender, "receive")) return denied;
-      const { code, work } = this.#options;
+      const { code, work, phones } = this.#options;
+      const phoneRequired = phones?.required(sender) === true;
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
@@ -1063,6 +1097,7 @@ export class PersonalThreadMoves {
         if (!request.work && !request.checkout)
           return {
             status: "ready",
+            ...(phoneRequired ? { phoneRequired: true as const } : {}),
             receiveVersion,
             ...chat.providerForMove(),
             ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
@@ -1088,6 +1123,7 @@ export class PersonalThreadMoves {
           return { status: "base", base: target.base };
         return {
           status: "ready",
+          ...(phoneRequired ? { phoneRequired: true as const } : {}),
           receiveVersion,
           ...target,
           ...(request.withUntracked ? { canReceiveUntracked: true as const } : {}),
@@ -1104,6 +1140,16 @@ export class PersonalThreadMoves {
         return denied;
       const head = moveHead(journal, INCOMING_MOVE, moveId);
       const prior = head?.record;
+      if (request.kind === "phone") {
+        if (
+          !phones ||
+          !phoneRequired ||
+          prior ||
+          move.receiveVersion !== this.#options.permissionVersion(sender)
+        )
+          return denied;
+        return { status: "phone", decision: phones.check(request, reviewOf(move)) };
+      }
       if (
         prior &&
         (reviewOf(prior.move) !== reviewOf(move) || prior.move.continueCode !== move.continueCode)
@@ -1118,6 +1164,7 @@ export class PersonalThreadMoves {
       };
       if (request.kind === "cancel") {
         if (prior?.phase === "active") return denied;
+        phones?.finish(move);
         this.#parts.discard(key);
         if (prior?.phase !== "cancelled")
           this.#durable(() => {
@@ -1132,8 +1179,18 @@ export class PersonalThreadMoves {
       if (request.kind === "activate" && request.destinationThreadId !== destinationThreadId)
         return denied;
       if (prior?.phase === "active") return { status: "active", ...receipt };
+      const approved = () =>
+        !phoneRequired ||
+        !!prior ||
+        phones?.approved(
+          move,
+          reviewOf(move),
+          request.kind === "prepare" ? request.conversation.title : undefined,
+        ) === true;
+      if (!approved()) return denied;
       if (request.kind === "prepare-part") {
         const current = () =>
+          approved() &&
           permitted(sender, "receive") &&
           move.destination === self() &&
           this.#options.permissionVersion(sender) === move.receiveVersion &&
@@ -1176,7 +1233,7 @@ export class PersonalThreadMoves {
         // still needs the exact permission that the person reviewed.
         if (
           request.kind === "prepare" &&
-          this.#options.permissionVersion(sender) !== move.receiveVersion
+          (!approved() || this.#options.permissionVersion(sender) !== move.receiveVersion)
         )
           return false;
         if (move.work)
@@ -1236,6 +1293,7 @@ export class PersonalThreadMoves {
           digest(readChatContent(connection, prior.contentId)?.body ?? "") !== move.digest
         )
           return denied;
+        phones?.finish(move);
         return { status: "prepared", ...receipt };
       }
       if (prior?.phase !== "prepared" || !prior.contentId) return denied;
