@@ -452,7 +452,7 @@ function commitTree(raw: string, parent: string) {
   if (separator < 0 || !plain(raw)) return;
   const fields = raw.slice(0, separator).split("\n");
   const [tree, previous, author, committer] = fields;
-  const identity = /^[^<>\r\n\0]+ <[^<>\r\n\0]+> \d+ [+-]\d{4}$/;
+  const identity = /^[^<>\r\n]+ <[^<>\r\n]+> \d+ [+-]\d{4}$/;
   if (
     fields.length !== 4 ||
     !tree?.startsWith("tree ") ||
