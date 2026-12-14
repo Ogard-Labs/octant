@@ -6,8 +6,7 @@ import {
 } from "../computerUse/computerUseToolService";
 import type { ComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import {
   AggregateVersion,
   decodeChatThreadId,
@@ -115,13 +114,7 @@ import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { UsageWiring } from "./usage";
 import type { FoundationsWiring } from "./foundations";
-
-export function resolveWebAssetsPath(): string {
-  const fromEnv = process.env.OCTANT_WEB_DIST_PATH;
-  if (fromEnv !== undefined && isAbsolute(fromEnv)) return fromEnv;
-  const serverRoot = dirname(fileURLToPath(import.meta.url));
-  return resolve(serverRoot, "..", "..", "web", "dist");
-}
+import { resolveWebAssetsPath } from "../webAssetsPath";
 
 /**
  * This host's desktop tag: a random id minted once and kept beside the

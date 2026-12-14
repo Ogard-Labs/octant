@@ -9,7 +9,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { ArrowLeft, ArrowRight, Check } from "../ui/icons";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -31,7 +31,14 @@ import {
   installProviderCli,
   stopProviderCliInstall,
 } from "../providers/providerCliInstallRequests";
+import { FirstRunSessionImport } from "./FirstRunSessionImport";
+import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
+import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
+import {
+  FirstRunCapabilityChecks,
+  type FirstRunCapabilityChecksProps,
+} from "./FirstRunCapabilityChecks";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
 import { buildFirstRunSteps, FIRST_RUN_STEP_IDS, type FirstRunStepId } from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
@@ -62,6 +69,8 @@ const MODE_LABEL: Record<FirstRunTaskMode, string> = {
 };
 
 export interface FirstRunOnboardingProps {
+  readonly appearance?: Omit<FirstRunAppearanceProps, "track">;
+  readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
   readonly capabilities?: Omit<FirstTaskCapabilitiesProps, "browser" | "onDismiss">;
   readonly controller: FirstRunOnboardingController;
   readonly readiness: FirstRunReadinessSummary;
@@ -108,12 +117,19 @@ export interface FirstRunOnboardingProps {
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
+  /**
+   * Optional, local window only, and absent under Strict: lists and imports
+   * the provider sessions the chosen Code Project already has. Absent hides
+   * the step.
+   */
+  readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
   readonly onCreateProject: (mode: FirstRunTaskMode) => void;
   /** Open the new-task composer for this Project. It creates no thread by itself. */
   readonly onStartThread: (input: {
     readonly mode: FirstRunTaskMode;
     readonly projectId: ProjectId;
+    readonly prompt?: string;
   }) => void;
 }
 
@@ -156,6 +172,10 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   );
   const [selectedMode, setSelectedMode] = useState<FirstRunTaskMode>("code");
   const [chosenProjectId, setChosenProjectId] = useState<ProjectId>();
+  const [firstTask, setFirstTask] = useState<{
+    readonly project: FirstRunHandoffProject;
+    readonly prompt: string;
+  }>();
   const [knownProjects, setKnownProjects] = useState(props.projects);
   const [resolving, setResolving] = useState(false);
   const [importingProjects, setImportingProjects] = useState(false);
@@ -208,14 +228,40 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     ],
   );
 
+  const prompt =
+    firstTask &&
+    firstTask.project.id === handoff.project?.id &&
+    firstTask.project.bindingRevisionId === handoff.project.bindingRevisionId
+      ? firstTask.prompt
+      : undefined;
+
+  // The rail and the suggestions stay interactive while the host saves the
+  // final answer. Honour the selection that is still visible when it lands.
+  const currentDraft = useRef<Parameters<FirstRunOnboardingProps["onStartThread"]>[0] | undefined>(
+    undefined,
+  );
+  useLayoutEffect(() => {
+    currentDraft.current =
+      handoffOpen && handoff.primary.kind === "start-thread"
+        ? {
+            mode,
+            projectId: handoff.primary.projectId,
+            ...(prompt === undefined ? {} : { prompt }),
+          }
+        : undefined;
+    return () => {
+      currentDraft.current = undefined;
+    };
+  }, [handoffOpen, handoff.primary, mode, prompt]);
+
   // A rescan or a trip to Settings can withdraw the last usable model while
   // its step is open. Return to the workspace choice without writing a default.
   if (step === "model" && handoff.model === undefined) setStep("project");
 
   // The dialog is one scroller shared by every step, so a step opened after a
   // long one started scrolled past its own header.
-  useEffect(() => {
-    body.current?.scrollTo?.({ top: 0 });
+  useLayoutEffect(() => {
+    body.current?.scrollTo?.({ top: 0, behavior: "instant" });
   }, [step, handoffOpen]);
 
   const selectedModel =
@@ -288,6 +334,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // The provider new tasks start with decides whether Auto applies: the one
   // chosen in the model step, else the first that offers a model.
   const modeProviderId = handoff.model?.providerInstanceId;
+  const group = modeGroups.find((candidate) => candidate.instance.id === modeProviderId);
+  const toolSupport = group?.verifiedToolModelIds?.some(
+    (id) => String(id) === String(handoff.model?.modelId),
+  )
+    ? "supported"
+    : group?.appManagedTools === "unavailable"
+      ? "unknown"
+      : (group?.appManagedTools ?? "unknown");
   const autoSupported =
     modeProviderId !== undefined && props.autoSupportedFor?.(modeProviderId) === true;
   const permissionMode: PermissionMode = chosenMode ?? (autoSupported ? "auto" : "ask-first");
@@ -305,6 +359,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
   function goTo(target: FirstRunStepId) {
     if (importingProjects) return;
+    setFirstTask(undefined);
     if (step === "mode" && !modeRecorded) recordMode(permissionMode);
     // Going back, or opening a step from the readiness view, moves past nothing.
     if (!handoffOpen && FIRST_RUN_STEP_IDS.indexOf(target) > FIRST_RUN_STEP_IDS.indexOf(step)) {
@@ -337,8 +392,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       openSetup(primary.target);
       return;
     }
-    void resolveWith(controller.complete, () => {
-      props.onStartThread({ mode, projectId: primary.projectId });
+    void resolveWith(() => {
+      const draft = currentDraft.current;
+      if (draft?.projectId !== primary.projectId || draft.mode !== mode) return;
+      controller.complete();
+      props.onStartThread(draft);
     });
   }
 
@@ -347,7 +405,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     void resolveWith(controller.skip);
   }
 
-  async function resolveWith(record: () => void, after?: () => void) {
+  async function resolveWith(record: () => void) {
     if (resolving) return;
     setResolving(true);
     const accepted = await settleWrites();
@@ -362,7 +420,6 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       return;
     }
     record();
-    after?.();
   }
 
   function openSetup(target: FirstRunHandoffSetupTarget) {
@@ -389,7 +446,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       onClose={skip}
       open={controller.visible}
     >
-      <div className="first-run__body" ref={body}>
+      <div className="first-run__body" data-handoff={handoffOpen || undefined} ref={body}>
         <nav aria-label="Setup steps" className="first-run__rail">
           <h2 className="first-run__title" id={titleId} aria-label="Welcome to Octant">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" width={34} height={34}>
@@ -467,6 +524,28 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           )}
           {handoffOpen ? (
             <FirstRunReadinessStep
+              options={
+                <>
+                  {props.appearance && <FirstRunAppearance {...props.appearance} track={track} />}
+                  {props.checks && (
+                    <FirstRunCapabilityChecks
+                      {...props.checks}
+                      handoff={handoff}
+                      bindingRevisionId={handoff.project?.bindingRevisionId}
+                      gitRemoteObserved={handoff.project?.gitRemoteObserved}
+                      modelSupportsTools={
+                        toolSupport === "unknown" ? undefined : toolSupport === "supported"
+                      }
+                    />
+                  )}
+                </>
+              }
+              prompt={prompt}
+              onChoosePrompt={(prompt) =>
+                setFirstTask(
+                  prompt && handoff.project ? { project: handoff.project, prompt } : undefined,
+                )
+              }
               computerUse={
                 props.capabilities === undefined ? null : (
                   <FirstRunComputerUse
@@ -485,6 +564,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   />
                 )
               }
+              {...(mode !== "code" ||
+              handoff.project === undefined ||
+              props.sessionImport === undefined
+                ? {}
+                : {
+                    sessionImport: (
+                      <FirstRunSessionImport
+                        client={props.sessionImport}
+                        // Another Project is another listing, bound afresh.
+                        key={String(handoff.project.id)}
+                        onBusyChange={setImportingProjects}
+                        project={handoff.project}
+                      />
+                    ),
+                  })}
               handoff={handoff}
               onSetup={openSetup}
               updateChecks={
@@ -503,20 +597,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               {capabilitiesDismissed || props.capabilities === undefined ? null : (
                 <FirstTaskCapabilities
                   {...props.capabilities}
-                  browser={(() => {
-                    const model = handoff.model;
-                    const group = modeGroups.find(
-                      (candidate) => candidate.instance.id === model?.providerInstanceId,
-                    );
-                    if (
-                      group?.appManagedTools === "supported" ||
-                      group?.verifiedToolModelIds?.some(
-                        (id) => String(id) === String(model?.modelId),
-                      )
-                    )
-                      return "supported";
-                    return group?.appManagedTools === undefined ? "unknown" : "unsupported";
-                  })()}
+                  browser={toolSupport}
                   onDismiss={() => {
                     setCapabilitiesDismissed(true);
                     stepHeading.current?.focus();
@@ -617,7 +698,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       {/* Outside the scroller, so Back, Skip setup and Continue stay in view
           on a step taller than the dialog. */}
       <footer className="first-run__actions">
-        <div className="first-run__buttons">
+        <div className="first-run__buttons" data-handoff={handoffOpen || undefined}>
           {handoffOpen || back !== undefined ? (
             <OctantButton
               className="first-run__back"
@@ -625,13 +706,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               onClick={() => {
                 if (importingProjects) return;
                 if (handoffOpen) {
+                  setFirstTask(undefined);
                   setHandoffOpen(false);
                   return;
                 }
                 if (back !== undefined) goTo(back);
               }}
               type="button"
-              variant="secondary"
+              variant={handoffOpen ? "ghost" : "secondary"}
             >
               <ArrowLeft aria-hidden="true" size={16} /> Back
             </OctantButton>
@@ -641,7 +723,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             disabled={busy || blocked || importingProjects}
             onClick={skip}
             type="button"
-            variant="secondary"
+            variant={handoffOpen ? "ghost" : "secondary"}
           >
             {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
           </OctantButton>

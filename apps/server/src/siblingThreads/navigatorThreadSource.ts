@@ -77,6 +77,7 @@ export function navigatorThreadTools(deps: {
   readonly strict: (threadId: string) => boolean;
   readonly readsPerTurn: () => number;
   readonly waitsPerTurn: () => number;
+  readonly waitLimitMs: () => number;
   readonly clock: () => string;
 }): (windowId: WindowId, thread: ChatThread) => AppManagedToolSet | undefined {
   return (windowId, thread) => {
@@ -105,6 +106,7 @@ export function navigatorThreadTools(deps: {
       strict: () => deps.strict(String(thread.id)),
       readsPerTurn: deps.readsPerTurn,
       waitsPerTurn: deps.waitsPerTurn,
+      waitLimitMs: deps.waitLimitMs,
     });
   };
 }

@@ -11,7 +11,7 @@ import {
   type PairedBrowserTarget,
   type PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -116,9 +116,20 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
+  // The workspace refreshes its snapshot while a person holds the page.
+  // Replacing its callback must not reconnect an exclusive stream.
+  const ended = useEffectEvent((notice: string) => props.onEnded(notice));
   useEffect(() => {
     const abort = new AbortController();
+    let finished = false;
+    const finish = (notice: string) => {
+      if (finished || abort.signal.aborted) return;
+      finished = true;
+      setFrame(undefined);
+      ended(notice);
+    };
     const handleEvent = (event: PairedBrowserStreamEvent) => {
+      if (finished || abort.signal.aborted) return;
       if (event.kind === "frame") {
         if (document.visibilityState === "hidden") return;
         setWithheld(undefined);
@@ -144,12 +155,10 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
         return;
       }
       if (event.kind === "reclaimed-locally") {
-        setFrame(undefined);
-        props.onEnded("Reclaimed on the computer.");
+        finish("Reclaimed on the computer.");
         return;
       }
-      setFrame(undefined);
-      props.onEnded(
+      finish(
         event.reason === "handed-back"
           ? "Handed back to the agent."
           : event.reason === "taken-over"
@@ -164,12 +173,13 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
         onEvent: handleEvent,
         signal: abort.signal,
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .then(() => finish("Remote control disconnected. Take over again to reconnect."));
 
     return () => {
       abort.abort();
     };
-  }, [control, props.lease.leaseId, props.onEnded]);
+  }, [control, props.lease.leaseId]);
 
   const pointFromEvent = (clientX: number, clientY: number) => {
     const rect = imgRef.current?.getBoundingClientRect();

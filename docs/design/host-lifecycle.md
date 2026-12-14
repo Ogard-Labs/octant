@@ -100,7 +100,8 @@ it does not add a process-exit guarantee for managed tools.
 
 The desktop waits up to 60 seconds for the host it spawned to open its store;
 a host that exits first ends the wait at once with its last error output. The
-host backs up and replays its journal before it listens, and on a loaded
+host migrates (taking a verified backup first when a migration is pending),
+checks and catches up its journal before it listens, and on a loaded
 machine (load average above 60) a large journal outlasted the former 15
 seconds, so each launch stopped the host mid-start and showed a failure. A
 start-up that cannot proceed writes its reason to stderr and releases the
@@ -432,6 +433,15 @@ since on some Linux systems `/home` is a link), each folder it makes 0700, and
 the root, its parent and each new folder owned by the person and the first
 two not writable by others. It is made on first
 use, not at host start.
+
+Inside the data directory the host keeps one more private tree, made and
+checked the same way: `runtime-scratch/<thread id>`, a thread's
+[provider runtime scratch](runtime-claude.md#runtime-scratch).
+`prepareScratchRoot` makes and checks each thread's folder before the turn that
+uses it: no symbolic link below the home folder, the folder and
+`runtime-scratch` 0700, owned by the person and not writable by others. The
+name must be a thread id (a UUID). The host data map lists the tree as Provider
+runtime scratch (maintainer request, 2026-12-13).
 
 ## Host resources
 

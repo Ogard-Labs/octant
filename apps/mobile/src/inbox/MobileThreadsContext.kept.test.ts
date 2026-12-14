@@ -20,6 +20,10 @@ const phone = vi.hoisted(() => {
       offline: [] as ReadonlyArray<string>,
     },
     projects: [{ projectId: "travel", name: "Travel" }] as ReadonlyArray<unknown>,
+    /** How often the list, each computer's Projects and its server Projects were read. */
+    reads: { list: 0, work: 0, code: 0, server: 0 },
+    /** A computer's answer is held until its gate opens, as a slow one is. */
+    gates: new Map<string, Promise<void>>(),
     /** Times a launch has applied what it read of the kept list. */
     restores: 0,
     // The shared packages are the same through a restart, and slow to load again.
@@ -78,30 +82,53 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
   const unreachable = () => Promise.reject(new Error("The computer cannot be reached."));
   return {
     ...actual,
-    listAllHostsMobileInbox: async (transports: ReadonlyArray<MobileRemoteTransport>) =>
-      phone.inbox.reachable
-        ? {
-            rows: phone.inbox.rows.filter(
-              (entry) => !phone.inbox.offline.includes((entry as MobileInboxRow).hostId),
-            ),
-            failures: transports
-              .filter(({ hostId }) => phone.inbox.offline.includes(hostId))
-              .map(({ hostId }) => ({
+    listAllHostsMobileInbox: async (
+      transports: ReadonlyArray<MobileRemoteTransport>,
+      options?: { readonly onHost?: (answer: unknown) => void },
+    ) => {
+      phone.reads.list += 1;
+      const answers = await Promise.all(
+        transports.map(async ({ hostId }) => {
+          await phone.gates.get(hostId);
+          const down = !phone.inbox.reachable || phone.inbox.offline.includes(hostId);
+          const answer = down
+            ? {
                 hostId,
-                category: "offline",
-                message: "The computer cannot be reached.",
-              })),
-          }
-        : {
-            rows: [],
-            failures: transports.map(({ hostId }) => ({
-              hostId,
-              category: "offline",
-              message: "The computer cannot be reached.",
-            })),
-          },
-    fetchMobileWorkProjects: async () => (phone.inbox.reachable ? phone.projects : unreachable()),
-    fetchMobileCodeProjects: async () => (phone.inbox.reachable ? [] : unreachable()),
+                rows: [] as ReadonlyArray<MobileInboxRow>,
+                failure: {
+                  hostId,
+                  category: "offline",
+                  message: "The computer cannot be reached.",
+                },
+              }
+            : {
+                hostId,
+                // Each read answers with rows of its own, as a real one does.
+                rows: phone.inbox.rows
+                  .map((entry) => ({ ...(entry as MobileInboxRow) }))
+                  .filter((entry) => entry.hostId === hostId),
+              };
+          options?.onHost?.(answer);
+          return answer;
+        }),
+      );
+      return {
+        rows: answers.flatMap((answer) => answer.rows),
+        failures: answers.flatMap((answer) => ("failure" in answer ? [answer.failure] : [])),
+      };
+    },
+    fetchMobileServerProjects: async () => {
+      phone.reads.server += 1;
+      return [];
+    },
+    fetchMobileWorkProjects: async () => {
+      phone.reads.work += 1;
+      return phone.inbox.reachable ? phone.projects : unreachable();
+    },
+    fetchMobileCodeProjects: async () => {
+      phone.reads.code += 1;
+      return phone.inbox.reachable ? [] : unreachable();
+    },
     fetchMobileProviderCatalog: unreachable,
   };
 });
@@ -212,6 +239,8 @@ beforeAll(async () => {
 }, 60_000);
 
 afterEach(() => {
+  phone.reads = { list: 0, work: 0, code: 0, server: 0 };
+  phone.gates.clear();
   phone.secure.clear();
   phone.files.clear();
   phone.projects = [{ projectId: "travel", name: "Travel" }];
@@ -370,5 +399,126 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     const later = await launchRestored();
     expect(later.threads().projects).toEqual([]);
     later.quit();
+  });
+});
+
+describe("the thread list's reads", { timeout: 60_000 }, () => {
+  const seen = (sequence: number, threadId = "plan-the-trip"): MobileInboxRow => ({
+    ...row,
+    mode: "code",
+    threadId,
+    lastSequence: sequence,
+  });
+  const find = (app: Awaited<ReturnType<typeof launch>>, threadId: string) =>
+    app.threads().rows.find((entry) => entry.threadId === threadId);
+
+  it("keeps every row object when a refresh finds the threads unchanged", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [seen(5), seen(5, "pack")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+    const before = app.threads().rows;
+    await act(async () => app.threads().refresh());
+    expect(app.threads().rows).toHaveLength(2);
+    expect(app.threads().rows[0]).toBe(before[0]);
+    expect(app.threads().rows[1]).toBe(before[1]);
+    app.quit();
+  });
+
+  it("changes only the row of the thread that was just read", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [seen(5), seen(5, "pack")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+    // Both moved on after the phone first saw them.
+    phone.inbox = { rows: [seen(9), seen(9, "pack")], reachable: true, offline: [] };
+    await act(async () => app.threads().refresh());
+    expect(find(app, "plan-the-trip")?.unread).toBe(true);
+    const other = find(app, "pack");
+    expect(other?.unread).toBe(true);
+    const opened = find(app, "plan-the-trip");
+    await act(async () => app.threads().reading(opened));
+    expect(find(app, "plan-the-trip")?.unread).toBeUndefined();
+    expect(find(app, "pack")).toBe(other);
+    app.quit();
+  });
+
+  it("lists a computer's threads as soon as it answers while another is still loading", async () => {
+    pairedWith("key-1", true);
+    let open: () => void = () => undefined;
+    phone.gates.set(
+      laptop,
+      new Promise<void>((resolve) => {
+        open = resolve;
+      }),
+    );
+    phone.inbox = {
+      rows: [seen(5), { ...seen(5, "pack"), hostId: laptop }],
+      reachable: true,
+      offline: [],
+    };
+    const app = await launch();
+    await vi.waitFor(() =>
+      expect(app.threads().rows.map((entry) => entry.threadId)).toEqual(["plan-the-trip"]),
+    );
+    expect(app.threads().loading).toBe(true);
+    open();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(2));
+    app.quit();
+  });
+
+  it("reads each computer's Projects once, and again only on a pull", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [seen(5)], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(phone.reads).toMatchObject({ work: 1, code: 1, server: 1 }));
+    await act(async () => app.threads().refreshIfStale());
+    await act(async () => app.threads().refresh());
+    await vi.waitFor(() => expect(phone.reads).toMatchObject({ work: 2, code: 2, server: 2 }));
+    app.quit();
+  });
+
+  describe("on returning to a list", () => {
+    let skew = 0;
+    const realNow = Date.now.bind(Date);
+    afterEach(() => {
+      skew = 0;
+      vi.restoreAllMocks();
+    });
+    const later = (ms: number) => {
+      skew += ms;
+      vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
+    };
+
+    it("reads nothing within ten seconds, still reads on a pull, and still marks the thread just left as read", async () => {
+      pairedWith("key-1");
+      phone.inbox = { rows: [seen(5)], reachable: true, offline: [] };
+      const app = await launch();
+      await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+      phone.inbox = { rows: [seen(9)], reachable: true, offline: [] };
+      await act(async () => app.threads().refresh());
+      // The person opens it, and leaves it while it moves on to 12.
+      await act(async () => app.threads().reading(find(app, "plan-the-trip")));
+      await act(async () => app.threads().reading(undefined));
+      phone.inbox = { rows: [seen(12)], reachable: true, offline: [] };
+      const reads = phone.reads.list;
+
+      await act(async () => app.threads().refreshIfStale());
+      expect(phone.reads.list).toBe(reads);
+      expect(find(app, "plan-the-trip")?.unread).toBeUndefined();
+
+      // Another thread opened and left meanwhile does not take its place.
+      await act(async () => app.threads().reading(find(app, "plan-the-trip")));
+      await act(async () => app.threads().reading(undefined));
+      later(11_000);
+      await act(async () => app.threads().refreshIfStale());
+      expect(phone.reads.list).toBe(reads + 1);
+      expect(find(app, "plan-the-trip")).toMatchObject({ lastSequence: 12 });
+      expect(find(app, "plan-the-trip")?.unread).toBeUndefined();
+
+      await act(async () => app.threads().refresh());
+      expect(phone.reads.list).toBe(reads + 2);
+      app.quit();
+    });
   });
 });

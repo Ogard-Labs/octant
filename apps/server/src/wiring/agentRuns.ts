@@ -177,6 +177,7 @@ import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktree
 import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 /**
  * Whether the child's thread has Full access now. Read for each attempt, so
@@ -856,6 +857,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "workTurnProjection"
     | "resolveThreadStrict"
   > & {
+    /** Each thread's durable folder for its runtime's own scratch. */
+    readonly threadRuntimeScratch: ThreadRuntimeScratch;
     /** Wired by wireProviders; read only after startup. */
     readonly configuredDriverOptions: () => ConfiguredProviderDriverOptions;
     /** The level a Work thread's running turn holds; wired later, read per call. */
@@ -1534,6 +1537,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           (item) => item.status === "omitted" || inputSource.current(item.input),
         ),
       uuid: randomUUID,
+      runtimeScratch: (run) =>
+        deps.threadRuntimeScratch.forLaunch({
+          mode: run.routingReceipt.mode,
+          threadId: String(run.parentThreadId),
+        }),
       scratchRoot: (run) => {
         const root = join(persistence.dataDirectory, "agent-run-scratch", String(run.id));
         mkdirSync(root, { recursive: true, mode: 0o700 });

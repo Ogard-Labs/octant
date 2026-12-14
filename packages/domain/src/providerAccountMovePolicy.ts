@@ -1,6 +1,7 @@
 import type { EventActor } from "@octant/contracts/events";
 import type { ProviderInstance, ProviderInstanceId } from "@octant/contracts/providers";
 import type {
+  ThreadUsageLimitContinuation,
   ThreadUsageLimitHandoff,
   ThreadUsageLimitHandoffOutcome,
 } from "@octant/contracts/usage-limit-handoff";
@@ -20,7 +21,7 @@ export type ProviderAccountMoveDecision =
   | { readonly kind: "moves" }
   | {
       readonly kind: "refused";
-      readonly reason: ProviderAccountMoveRefusal;
+      readonly reason: ProviderAccountMoveRefusal | "refuses-unattended";
       readonly message: string;
     };
 
@@ -137,6 +138,19 @@ export function decideUsageLimitHandoffSetting(input: {
   readonly from: Pick<ProviderInstance, "id" | "driverKind"> | undefined;
   /** The account to hand off to, or `off` to turn the opt-in off. */
   readonly to: Pick<ProviderInstance, "id" | "driverKind" | "enabled"> | "off" | undefined;
+  /** "And continue there": the host would send the stopped message on `to` unattended. */
+  readonly continuesTurn?: boolean;
+  /**
+   * `to` is the account the thread's opt-in already names. After a handoff the
+   * thread runs there too, and the person still changes "and continue there"
+   * for it, so the same-account refusal does not apply.
+   */
+  readonly namedByHandoff?: boolean;
+  /**
+   * The host sentence when `to`'s own sign-in refuses unattended runs. Only
+   * a continuing handoff is refused for it: a plain handoff starts no turn.
+   */
+  readonly targetRefusesUnattendedRuns?: string | undefined;
 }): ProviderAccountMoveDecision {
   if (input.to === "off") {
     // Turning it off widens nothing, but it is still the person's choice.
@@ -150,7 +164,34 @@ export function decideUsageLimitHandoffSetting(input: {
       ? refusal
       : { kind: "moves" };
   }
-  return decideProviderAccountMove({ ...input, to: input.to, turnRunning: false });
+  const decision = decideProviderAccountMove({
+    ...input,
+    from: input.namedByHandoff === true ? undefined : input.from,
+    to: input.to,
+    turnRunning: false,
+  });
+  if (
+    decision.kind === "moves" &&
+    input.continuesTurn === true &&
+    input.targetRefusesUnattendedRuns !== undefined
+  ) {
+    return {
+      kind: "refused",
+      reason: "refuses-unattended",
+      message: input.targetRefusesUnattendedRuns,
+    };
+  }
+  return decision;
+}
+
+/**
+ * What a service reports after a usage-limit handoff that moved the thread
+ * while "and continue there" was on: the stop it acted on and the account the
+ * thread now runs on.
+ */
+export interface UsageLimitHandedOff {
+  readonly stopId: string;
+  readonly toProviderInstanceId: ProviderInstanceId;
 }
 
 export type UsageLimitHandoffDecision =
@@ -219,20 +260,45 @@ type WithUsageLimitHandoff = {
  * The thread with the person's opt-in set to `target`, or turned off when it
  * is absent. Choosing the same account again keeps what the opt-in last did,
  * so the thread keeps saying it; choosing another account starts afresh.
+ * `continuesTurn` true turns "and continue there" on and false clears it; left
+ * out, it is kept for the same account and cleared for another, so a choice
+ * made for one account never carries over to a different one.
  */
 export function withUsageLimitHandoff<T extends WithUsageLimitHandoff>(
   thread: T,
   target: ProviderInstanceId | undefined,
+  continuesTurn?: boolean,
 ): T {
   const { usageLimitHandoff: previous, ...rest } = thread;
   if (target === undefined) return rest as T;
-  const kept =
-    previous !== undefined &&
-    String(previous.providerInstanceId) === String(target) &&
-    previous.last !== undefined
-      ? { last: previous.last }
-      : {};
-  return { ...rest, usageLimitHandoff: { providerInstanceId: target, ...kept } } as T;
+  const sameAccount =
+    previous !== undefined && String(previous.providerInstanceId) === String(target);
+  const continues = continuesTurn ?? (sameAccount && previous.continuesTurn === true);
+  return {
+    ...rest,
+    usageLimitHandoff: {
+      providerInstanceId: target,
+      ...(continues ? { continuesTurn: true as const } : {}),
+      ...(sameAccount && previous.last !== undefined ? { last: previous.last } : {}),
+    },
+  } as T;
+}
+
+/**
+ * The thread with what "and continue there" did recorded on the handoff
+ * outcome of `stopId`. A later stop or a different outcome leaves the thread
+ * as it is, so a late answer never lands on a stop it does not belong to.
+ */
+export function withUsageLimitContinuation<T extends WithUsageLimitHandoff>(
+  thread: T,
+  stopId: string,
+  continuation: ThreadUsageLimitContinuation,
+): T {
+  const handoff = thread.usageLimitHandoff;
+  const last = handoff?.last;
+  if (handoff === undefined || last === undefined) return thread;
+  if (last.stopId !== stopId || last.kind !== "handed-off") return thread;
+  return { ...thread, usageLimitHandoff: { ...handoff, last: { ...last, continuation } } };
 }
 
 /** The thread with what the opt-in just did recorded on it. */

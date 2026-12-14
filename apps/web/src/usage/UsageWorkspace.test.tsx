@@ -499,6 +499,20 @@ describe("UsageWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Summary" })).not.toBeInTheDocument();
   });
 
+  it("keeps technical filters out of narrow readings and shows how many are applied", async () => {
+    const { client } = clientReturning(dashboard());
+    const user = userEvent.setup();
+    render(<UsageWorkspace client={client} isNarrow />);
+    const field = await screen.findByLabelText("Filter usage by model id");
+    expect(field).not.toBeVisible();
+    await user.click(screen.getByText("More filters"));
+    await user.type(field, "alpha");
+    await user.click(screen.getByText("More filters (1)"));
+    expect(field).not.toBeVisible();
+    expect(field).toHaveValue("alpha");
+    expect(screen.getByText("More filters (1)")).toBeVisible();
+  });
+
   it("clears the previous rows when the newly filtered request is refused", async () => {
     const load = vi
       .fn()

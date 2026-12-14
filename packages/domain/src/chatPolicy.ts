@@ -479,6 +479,15 @@ export interface RetryChatTurnInput {
   readonly describedImages?: ChatAttempt["describedImages"];
   readonly newContextManifestId: ContextManifestId;
   readonly sideChatSourceReceipt?: ChatAttempt["sideChatSourceReceipt"];
+  /**
+   * The account and model the new attempt runs on, when they are not the
+   * retried attempt's: the host continues a stopped turn on the account the
+   * thread was handed to, while the stopped attempt keeps the limited one.
+   */
+  readonly onAccount?: {
+    readonly providerInstanceId: ChatAttempt["providerInstanceId"];
+    readonly modelId: ChatAttempt["modelId"];
+  };
   readonly expectedVersion: AggregateVersion;
   readonly createdAt: UtcTimestamp;
 }
@@ -524,13 +533,13 @@ export function retryChatTurn(
     id: input.newAttemptId,
     turnId: attempt.turnId,
     threadId: attempt.threadId,
-    providerInstanceId: attempt.providerInstanceId,
+    providerInstanceId: input.onAccount?.providerInstanceId ?? attempt.providerInstanceId,
     providerSessionId: input.newProviderSessionId,
     ...(input.resumeCursor === undefined ? {} : { resumeCursor: input.resumeCursor }),
     ...(input.handoff === undefined ? {} : { handoff: input.handoff }),
     ...(input.inputReceipt === undefined ? {} : { inputReceipt: input.inputReceipt }),
     ...(input.describedImages === undefined ? {} : { describedImages: input.describedImages }),
-    modelId: attempt.modelId,
+    modelId: input.onAccount?.modelId ?? attempt.modelId,
     contextManifestId: input.newContextManifestId,
     ...(input.sideChatSourceReceipt === undefined
       ? {}

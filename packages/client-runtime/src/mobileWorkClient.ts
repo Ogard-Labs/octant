@@ -49,7 +49,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
-import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
+import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 
 export interface MobileWorkProjectOption {
   readonly projectId: string;
@@ -366,15 +366,20 @@ function projectFailureParts(body: unknown): {
   };
 }
 
+/**
+ * `serverProjects` is the computer's already-read server Projects, so a screen
+ * that builds both the Work and the Code list reads them once.
+ */
 export async function fetchMobileWorkProjects(
   transport: MobileRemoteTransport,
+  serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
 ): Promise<ReadonlyArray<MobileWorkProjectOption>> {
   const [response, serverProjects] = await Promise.all([
     transport.authenticatedFetch({
       method: "GET",
       path: "/api/projects/bootstrap",
     }),
-    fetchMobileServerProjects(transport),
+    serverProjectsRead ?? fetchMobileServerProjects(transport),
   ]);
   if (!response.ok) {
     throw new MobileInboxFailure(

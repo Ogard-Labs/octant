@@ -740,9 +740,15 @@ window.
   run one already. A file over the size cap, as for an upload, is
   never held.
 - **Clean-up.** A held file is deleted when it is saved, refused, or denied,
-  when its browsing context closes, and when the host starts. The headless
-  and the desktop Browser keep separate folders, so one starting never clears
-  the other's.
+  when its browsing context closes, and when the host starts. Each host has
+  its own hold folder, named for its data directory, and the headless and the
+  desktop Browser keep separate folders inside it. The server empties the
+  headless folder when it starts and each time it launches a headless
+  Browser, whose earlier pages are gone by then; the desktop app empties the
+  desktop folder when it starts. So one host or Browser starting never clears
+  another's held files, and a host saves only a file held in its own. Each
+  emptying also removes the folders that earlier releases shared between
+  hosts.
 - **Journal.** `browser.download-saved@1` records the thread, the page's
   origin, the saved path relative to the workspace, the size, the media type,
   and the SHA-256, and `browser.download-refused@1` records a download that

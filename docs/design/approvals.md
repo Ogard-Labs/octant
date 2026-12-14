@@ -1293,8 +1293,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     (`octant_ask_thread`), eight sibling-thread reads, and four sibling-thread
     waits apply under Strict only (no limit outside Strict; under Strict they
     are host settings with defaults 3, 8, and 4; maintainer decision,
-    2026-11-19; built), and a child run's `wait` limit (120 seconds by default,
-    up to an hour).
+    2026-11-19; built), and a child run's `wait` limit and a sibling-thread
+    `wait` limit (each 120 seconds by default, up to an hour).
   - **Browser.** A wait's 10 minutes applies under Strict only (no limit
     outside Strict; under Strict it is a host setting with default 10 minutes,
     up to an hour, and the host refuses a wait past the setting; a Claude Code

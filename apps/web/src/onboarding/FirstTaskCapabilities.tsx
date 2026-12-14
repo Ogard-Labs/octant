@@ -69,49 +69,49 @@ export function FirstRunComputerUse(
         (supported || (expanded && setup.status === undefined))));
   const toggle = expanded ? "Hide setup" : "Show setup";
   return (
-    <section
-      aria-label="Computer use"
-      className="settings-card-section settings-card-section--open"
-    >
-      <div className="setgroup">
-        <div className="setrow first-run__provider first-run__provider--with-glyph">
-          <span aria-hidden="true" className="first-run__provider-glyph">
-            <MousePointerClick size={16} />
-          </span>
-          <span className="setrow-label">Computer use</span>
-          <p aria-label="Computer use status" className="setrow-hint" role="status">
-            Optional ·{" "}
-            {bridge?.getComputerUseStatus === undefined
-              ? "Requires the desktop app on an Apple Silicon Mac"
-              : computerUseState(computerUse?.enabled, setup.status, setup.error)}
-          </p>
-          <div className="setrow-control">
-            {canGuide ? (
-              <OctantButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-label={`${toggle} for Computer use`}
-                aria-expanded={expanded}
-                aria-controls={guideId}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {toggle}
-              </OctantButton>
-            ) : onOpenSettings === undefined || !supported ? null : (
-              <OctantButton
-                type="button"
-                variant="link"
-                size="sm"
-                aria-label="Review computer use settings"
-                onClick={() =>
-                  onOpenSettings({ section: "computer-use", setting: "computer-use-enabled" })
+    <section aria-label="Computer use" className="first-run__computer">
+      <div className="setrow first-run__provider first-run__provider--with-glyph">
+        <span aria-hidden="true" className="first-run__provider-glyph">
+          <MousePointerClick size={16} />
+        </span>
+        <span className="setrow-label">Computer use</span>
+        <p aria-label="Computer use status" className="setrow-hint" role="status">
+          {bridge?.getComputerUseStatus === undefined
+            ? "Requires the desktop app on an Apple Silicon Mac"
+            : computerUseState(computerUse?.enabled, setup.status, setup.error)}
+        </p>
+        <div className="setrow-control">
+          {canGuide ? (
+            <OctantButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={`${toggle} for Computer use`}
+              aria-expanded={expanded}
+              aria-controls={guideId}
+              onClick={(event) => {
+                const section = event.currentTarget.closest("section");
+                if (!expanded) {
+                  requestAnimationFrame(() => section?.scrollIntoView?.({ block: "nearest" }));
                 }
-              >
-                Settings
-              </OctantButton>
-            )}
-          </div>
+                setExpanded(!expanded);
+              }}
+            >
+              {toggle}
+            </OctantButton>
+          ) : onOpenSettings === undefined || !supported ? null : (
+            <OctantButton
+              type="button"
+              variant="link"
+              size="sm"
+              aria-label="Review computer use settings"
+              onClick={() =>
+                onOpenSettings({ section: "computer-use", setting: "computer-use-enabled" })
+              }
+            >
+              Settings
+            </OctantButton>
+          )}
         </div>
       </div>
       {canGuide ? (

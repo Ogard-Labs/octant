@@ -2521,7 +2521,26 @@ as a link card beside the drawn snapshot. A call's input and output are kept
 apart from the step, as [Tool-call records](thread-data.md#tool-call-records) describes. A
 turn keeps its steps in arrival order up to the tool-step limit and sets a
 truncated flag when it called more; the calls past the limit still run and
-have no row.
+have no row. A cut turn keeps its earliest steps (maintainer decisions,
+2026-11-13 and 2026-11-14) and says how many it lost: Chat and Work journal
+`toolStepsSkipped`, the count of calls past the limit, counted as each call
+starts, and the note reads "64 of 100 steps kept" with **Keep more in
+Settings**, which opens Settings › Limits › Tool steps and is offered only in a
+window that may change this host's settings (never in a remote browser, on a
+paired phone or in a paired computer's Code surface, which runs under that
+computer's own limits). A turn without a count (from a host that sends none, or
+recorded before the count existed) keeps the note "Earliest steps kept", and
+**Keep more in Settings** follows the same rule: it is offered only in a window
+that may change this host's settings.
+Code's conversation page summarizes a turn's first 64 steps so reopening a
+thread stays cheap, and marks the turn when it holds more; once the turn has
+finished, **Show all steps** reads the turn's kept steps through a paged steps
+read (a running turn keeps its live steps instead, since the read is a
+snapshot), through the thread that journaled the turn (the source thread for a
+turn a fork inherited), up to the
+tool-step setting (every call at Full access when it is 0, and never more than
+4,096). A Code reply with more than 256 parts is marked `assistantTruncated`,
+and the transcript says the reply was cut short instead of showing it whole.
 
 - **The tool-step limit is a setting** (maintainer decision, 2026-11-13).
   Settings › Limits › Tool steps holds two numbers (and, beside them, the count of turns a runtime may start by itself inside a held turn; [Provider runtimes](provider-runtimes.md)): **Tool steps kept

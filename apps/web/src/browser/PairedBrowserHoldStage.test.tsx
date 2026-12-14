@@ -42,7 +42,7 @@ describe("PairedBrowserHoldStage", () => {
       }),
     };
     const onEnded = vi.fn();
-    render(
+    const { rerender } = render(
       <PairedBrowserHoldStage
         client={client}
         lease={lease}
@@ -51,6 +51,15 @@ describe("PairedBrowserHoldStage", () => {
       />,
     );
 
+    rerender(
+      <PairedBrowserHoldStage
+        client={client}
+        lease={lease}
+        onEnded={(reason) => onEnded(reason)}
+        onHandBack={vi.fn()}
+      />,
+    );
+    expect(client.stream).toHaveBeenCalledTimes(1);
     emit?.({
       kind: "frame",
       frameId: 5,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
@@ -11,7 +11,8 @@ import { EmptyPlace } from "../ui/EmptyPlace";
 import type { MobileIconName } from "../ui/symbols";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
-import { ThreadGroup } from "./ThreadGroup";
+import { ThreadList } from "./ThreadList";
+import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 
 const COUNTED: Readonly<
@@ -43,13 +44,17 @@ export function CountedThreadsScreen(props: {
   readonly view: CountedThreads;
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
-  const { rows, loading, refresh } = useMobileThreads();
+  const { rows, loading, refreshIfStale } = useMobileThreads();
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void refreshIfStale();
+    }, [refreshIfStale]),
   );
   const counted = useMemo(() => inboxCountedRows(rows, props.view), [props.view, rows]);
+  const items = useMemo(
+    () => flattenThreadGroups([{ id: props.view, rows: counted, folded: false, foldable: false }]),
+    [counted, props.view],
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -60,14 +65,19 @@ export function CountedThreadsScreen(props: {
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-counted-threads">
       <ScreenHeader title={COUNTED[props.view].title} />
-      <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
-        <ThreadListNotices />
-        {counted.length > 0 ? (
-          <ThreadGroup onOpen={props.onOpenThread} rows={counted} />
-        ) : loading ? null : (
-          <EmptyPlace icon={COUNTED[props.view].icon} text={COUNTED[props.view].empty} />
-        )}
-      </ScrollView>
+      <ThreadList
+        contentContainerStyle={styles.content}
+        header={
+          <>
+            <ThreadListNotices />
+            {counted.length === 0 && !loading ? (
+              <EmptyPlace icon={COUNTED[props.view].icon} text={COUNTED[props.view].empty} />
+            ) : null}
+          </>
+        }
+        items={items}
+        onOpen={props.onOpenThread}
+      />
     </ScreenBody>
   );
 }

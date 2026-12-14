@@ -79,7 +79,16 @@ and records relative paths only, reading no file; an unnameable or refused
 path marks the record truncated, and a host that cannot watch records
 nothing. A Code turn compares the checkout tree to tree at start and settle
 and journals at most 32 paths with lines added and removed and a binary flag;
-a rename is both paths. With no starting capture (Plan, an unreadable
+a rename is both paths. When HEAD moved because commits from the branch's
+upstream (or the remote's default branch) came in by a merge, a rebase or a
+pull, a file whose whole difference from the start is that incoming change is
+left out of the record and the review, and the review says how many commits it
+left out. A file the turn also edited stays, labelled as including the incoming
+commits, and so does a commit the agent wrote. One it pushed does not count as
+incoming: Git logs that move of the remote-tracking branch as a push, apart from
+a fetch, and the review skips it. With
+no upstream known the full comparison is shown. Reading trees and commits Git
+already holds, it needs no newer Git. With no starting capture (Plan, an unreadable
 checkout) or no change it records nothing. Recording never fails or delays a
 turn. [Line attribution](workspace.md#file-editing) uses those
 recorded comparisons to infer the turn window in which surviving lines changed.
@@ -957,6 +966,23 @@ rather than being presented as proof that nothing changed.
   2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
+
+  A repository may also check in `.octant/project.json`: `{ "version": 1,
+"actions": [...], "hooks": [...], "setupAction": "<action name>" }`, at most
+  64 KiB, read from the Project folder (never through a symlink) and decoded
+  strictly with the bounds of saved actions and hooks. An unknown field, a
+  version this host does not read, an oversized or malformed file offers
+  nothing and the overview says why. Its contents appear as suggestions marked
+  "From the repository", each command shown in full. Nothing is saved or run
+  until the person adds it and saves; a pushed commit can change the file, so
+  an edit leaves saved actions as they are and the overview says the
+  repository's suggestions changed, offering the new commands for the same
+  review; a suggested command under a saved name replaces that row on request instead of adding a duplicate, and a hook already saved is not offered again. No setting applies the file automatically. Hooks are offered only in
+  a local Project window, never to a paired device, and are added turned off
+  with a prompt hook's text shown in full. A Work Project is not offered a
+  before-commit hook, which only a Code Project can save. `setupAction` only labels one
+  suggested action: the review-and-enable step under Worktree setup still
+  happens on the local host.
   A task with a recorded working-folder choice defaults to that approved folder
   and relative subdirectory; a legacy Code thread defaults to its active checkout.
   The Project folder and approved extra folders remain explicit choices. A selected extra folder

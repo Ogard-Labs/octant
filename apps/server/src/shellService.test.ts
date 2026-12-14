@@ -1869,6 +1869,57 @@ describe("ShellService", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a settings replacement that names an Open in application this host does not know", () => {
+    const { persistence, append } = persistenceStub();
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const settings = decodeShellSettings({
+      ...defaultShellSettings(),
+      openInApplications: ["future-editor"],
+    });
+    service.bootstrap(ids.window);
+
+    expect(() =>
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: 0,
+        settings,
+      } as ShellCommand),
+    ).toThrowError(
+      expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
+    );
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it("keeps an Open in application a later release saved when a window changes another setting", () => {
+    const stored = decodeShellSettings({
+      ...defaultShellSettings(),
+      openInApplications: ["future-editor", "vscode"],
+    });
+    const { persistence, append } = persistenceStub({
+      settings: { settings: stored, aggregateVersion: 1 as never },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    service.bootstrap(ids.window);
+    // The person ran a later release that knows this application, then went
+    // back to this one. The window shows only what it knows and sends the
+    // rest back unchanged with the one setting it changed.
+    const settings = decodeShellSettings({ ...stored, transcriptTextSize: "large" });
+
+    expect(
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: 1,
+        settings,
+      } as ShellCommand),
+    ).toMatchObject({
+      kind: "settings-replaced",
+      settings: { openInApplications: ["future-editor", "vscode"], transcriptTextSize: "large" },
+    });
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
   it("replaces shell settings for a paired device that has no window here, the stalled-turn and tool-call pause limits included, journaled as that device", () => {
     const { persistence, append } = persistenceStub();
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });

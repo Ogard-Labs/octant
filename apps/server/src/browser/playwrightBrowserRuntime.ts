@@ -3038,6 +3038,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     };
     owned.tabs.push(tab);
     owned.nextTabOrdinal += 1;
+    // A tab can close by itself: a link that opens its file in a new tab
+    // closes the tab once the navigation becomes a download. Left in front,
+    // the closed tab was what the click went on to read, so the click failed
+    // and its download was reported to no one (seen on a hosted Linux runner,
+    // 2026-12-14). The tab that remains last comes to the front, as after
+    // `close-tab`.
+    page.on?.("close", () => {
+      owned.tabs = owned.tabs.filter((candidate) => candidate !== tab);
+      if (owned.page === page) owned.page = owned.tabs.at(-1)?.page;
+    });
     // The attach runs with the adopting call's await points, which are before
     // every goto the tab drives; the handler below also closes a tab the
     // guard could not arm, so one is never left live and unguarded.
@@ -4639,10 +4649,11 @@ function jpegDataUrl(bytes: Uint8Array): string {
  * onto this computer with it; production callers get none.
  */
 export function headlessBrowserLaunch(
+  dataDirectory: string,
   chromiumArgs: ReadonlyArray<string> = [],
 ): PlaywrightBrowserRuntimeOptions["launch"] {
   return async (executablePath, onProcessStarted) => {
-    const downloadsPath = await prepareBrowserDownloadHoldRoot("headless");
+    const downloadsPath = await prepareBrowserDownloadHoldRoot("headless", dataDirectory);
     // Loaded at first launch: evaluating it costs boot time a host that never
     // opens a browser should not pay.
     const { chromium } = await import("playwright-core");
@@ -4673,6 +4684,7 @@ export function headlessBrowserLaunch(
 }
 
 export function createPlaywrightBrowserRuntime(
+  dataDirectory: string,
   overrides: Partial<
     Pick<
       PlaywrightBrowserRuntimeOptions,
@@ -4698,8 +4710,8 @@ export function createPlaywrightBrowserRuntime(
     },
     // Downloads arrive here, in a private folder that is emptied when the
     // browser starts, and the runtime watches it to stop a file at the cap.
-    downloadFolder: browserDownloadHoldRoot("headless"),
-    launch: headlessBrowserLaunch(),
+    downloadFolder: browserDownloadHoldRoot("headless", dataDirectory),
+    launch: headlessBrowserLaunch(dataDirectory),
     ...overrides,
   });
 }

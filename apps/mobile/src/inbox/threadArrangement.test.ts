@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads } from "./threadArrangement";
+import { arrangeMobileThreads, flattenThreadGroups } from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -111,6 +111,73 @@ describe("arranging a mode's threads on the phone", () => {
       ["Idle", ["open"]],
       ["Snoozed", ["asleep"]],
       ["Settled", ["done"]],
+    ]);
+  });
+});
+
+describe("flattening grouped threads into one virtualized list", () => {
+  const group = (
+    id: string,
+    label: string | undefined,
+    ids: ReadonlyArray<string>,
+    folded = false,
+  ) => ({
+    id,
+    ...(label === undefined ? {} : { label }),
+    rows: ids.map((threadId) => row(threadId)),
+    folded,
+    foldable: false,
+  });
+
+  it("gives every heading and row one unique key, a row's naming its computer, mode and thread", () => {
+    const items = flattenThreadGroups([
+      group("a", undefined, ["t1", "t2"]),
+      group("b", "Today", ["t3"]),
+    ]);
+    expect(items.map((item) => item.key)).toEqual([
+      "host-1:work:t1",
+      "host-1:work:t2",
+      "heading:b",
+      "host-1:work:t3",
+    ]);
+    expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
+  });
+
+  it("leaves only the counted heading of a folded group", () => {
+    const items = flattenThreadGroups([
+      group("working", "Working", ["t1"]),
+      group("settled", "Settled", ["t2", "t3", "t4"], true),
+    ]);
+    expect(items.map((item) => item.kind)).toEqual(["heading", "row", "heading"]);
+    expect(items[2]).toMatchObject({ kind: "heading", label: "Settled (3)", folded: true });
+  });
+
+  it("marks the last row of each group, and the row above the selected one", () => {
+    const items = flattenThreadGroups(
+      [group("a", "A", ["t1", "t2", "t3"]), group("b", "B", ["t4"])],
+      "host-1:work:t3",
+    );
+    const last = items.flatMap((item) => (item.kind === "row" && item.last ? [item.key] : []));
+    expect(last).toEqual(["host-1:work:t2", "host-1:work:t3", "host-1:work:t4"]);
+  });
+
+  it("files each thread under Today, Yesterday, a weekday or Earlier, as before", () => {
+    const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+    const groups = arrangeMobileThreads({
+      arrangement: "activity",
+      projectName: () => undefined,
+      now,
+      rows: [
+        row("today", { freshness: at(0) }),
+        row("yesterday", { freshness: at(1) }),
+        row("old", { freshness: at(30) }),
+        row("also-today", { freshness: at(0.01) }),
+      ],
+    });
+    expect(names(groups)).toEqual([
+      ["Today", ["today", "also-today"]],
+      ["Yesterday", ["yesterday"]],
+      ["Earlier", ["old"]],
     ]);
   });
 });

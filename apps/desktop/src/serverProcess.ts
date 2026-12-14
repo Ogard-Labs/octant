@@ -567,7 +567,8 @@ function closeLoopbackPort(listener: ReturnType<typeof createServer>): Promise<v
 
 /**
  * How long the desktop waits for the host it spawned to open its store. The
- * host backs up and replays its journal before it listens; with a large
+ * host migrates (backing up first when a migration is pending), checks and
+ * catches up its journal before it listens; with a large
  * journal on a loaded machine (load average above 60) that took longer than
  * the former 15 s, so the desktop stopped the host mid-start and the next
  * launch started over. A host that exits ends the wait at once, so this bound

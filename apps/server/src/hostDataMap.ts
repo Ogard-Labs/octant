@@ -50,6 +50,7 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Browser captures", relative: "browser-captures" },
   { name: "Agent messages", relative: "agent-messages" },
   { name: "Agent-run scratch", relative: "agent-run-scratch" },
+  { name: "Provider runtime scratch", relative: "runtime-scratch" },
   { name: "Agent-run workspace receipts", relative: "agent-run-workspace-receipts" },
   { name: "Managed worktree receipts", relative: "managed-worktree-receipts" },
   { name: "External linked worktree bindings", relative: "external-linked-worktrees" },

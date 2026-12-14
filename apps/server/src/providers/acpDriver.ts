@@ -37,6 +37,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderCapabilitySupport,
   type ProviderFailure,
+  type ProviderUsageLimit,
   type ProviderInputModality,
   type ProviderInstanceId,
   type ProviderModelOptionValues,
@@ -209,6 +210,17 @@ export interface AcpDriverOptions {
   readonly permissionPersistence?: () => PermissionPersistence;
   /** Which of the agent's own sessions Octant threads hold, for `importsSessions`. */
   readonly sessionOwnership?: ProviderSessionOwnership;
+  /**
+   * Applies only to a `refusal` stop, which the protocol leaves ambiguous: the
+   * agent may have declined a request or may have spent the account's quota.
+   * Asked once with the turn's model, it returns a limit only when the
+   * provider's own quota reading confirms one. The turn's failure waits for
+   * the answer (the caller bounds it), and a rejection keeps the plain failure.
+   */
+  readonly usageLimitAfterRefusal?: (input: {
+    readonly modelId: string;
+    readonly signal: AbortSignal;
+  }) => Promise<ProviderUsageLimit | undefined>;
 }
 
 /**
@@ -2973,6 +2985,36 @@ function makeConnection(
               ...(stop === undefined ? {} : { stopReason: stop }),
             }),
           );
+        } else if (
+          result.stopReason === "refusal" &&
+          options.usageLimitAfterRefusal !== undefined
+        ) {
+          const plainMessage = profile.refusalMessage ?? `${name} turn did not complete.`;
+          const confirmed = options.usageLimitAfterRefusal({
+            modelId: state.modelId,
+            signal: AbortSignal.timeout(5_000),
+          });
+          // The turn already ended, so a late offer after the connection shut
+          // down is a no-op and the turn still ends exactly once.
+          void confirmed
+            .then(
+              (usageLimit) =>
+                usageLimit === undefined
+                  ? undefined
+                  : {
+                      ...failure("rate-limited", profile.usageLimitMessage ?? plainMessage),
+                      usageLimit,
+                    },
+              () => undefined,
+            )
+            .then((limited) => {
+              offer(
+                eventFor(state, factories.clock, {
+                  kind: "failed",
+                  failure: limited ?? failure("provider-failed", plainMessage),
+                }),
+              );
+            });
         } else {
           offer(
             eventFor(state, factories.clock, {

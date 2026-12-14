@@ -10,7 +10,13 @@ const otherThreadId = "95000000-0000-4000-8000-000000000009";
 const capability = `${"C".repeat(42)}A`;
 const authorized = { "x-octant-window-capability": capability };
 
-function setup(isPerson: (window: string) => boolean = () => true) {
+const projectId = "95000000-0000-4000-8000-0000000000a1";
+const providerInstanceId = "95000000-0000-4000-8000-0000000000b1";
+
+function setup(
+  isPerson: (window: string) => boolean = () => true,
+  options: { readonly strict?: boolean } = {},
+) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const stopLiveTasks = vi.fn(async () => true);
@@ -25,12 +31,34 @@ function setup(isPerson: (window: string) => boolean = () => true) {
     nativeSessionId: decodeCodeNativeSessionId("outside-session-1"),
   }));
   const list = vi.fn(async () => ({ threadId, sessions: [] }));
+  const firstRunList = vi.fn(async () => ({
+    kind: "first-run-sessions-listed" as const,
+    accounts: [],
+    projects: [],
+  }));
+  const firstRunImport = vi.fn(async () => ({
+    kind: "first-run-sessions-imported" as const,
+    results: [
+      {
+        kind: "code-native-session-imported" as const,
+        threadId,
+        nativeSessionId: decodeCodeNativeSessionId("outside-session-1"),
+      },
+      {
+        kind: "code-native-session-skipped" as const,
+        nativeSessionId: decodeCodeNativeSessionId("outside-session-2"),
+      },
+      { kind: "code-native-session-refused" as const, message: "This session is not listed." },
+    ],
+  }));
   const handle = createCodeSessionRouteHandler({
     isPerson: (window) => isPerson(String(window)),
+    isStrict: () => options.strict === true,
     nativeSessions: () => ({
       list,
       adopt,
       import: importSession,
+      firstRun: { list: firstRunList, import: firstRunImport },
     }),
     windowAuthorityStore: store,
     canOpenThread: (_window, thread) => String(thread) === String(threadId),
@@ -41,7 +69,7 @@ function setup(isPerson: (window: string) => boolean = () => true) {
     stopLiveTasks,
     now: () => 1,
   });
-  return { handle, stopLiveTasks, adopt, importSession, list };
+  return { handle, stopLiveTasks, adopt, importSession, list, firstRunList, firstRunImport };
 }
 
 const importing = (headers: Record<string, string>, before?: unknown) =>
@@ -238,5 +266,113 @@ describe("Code live task routes", () => {
         deviceId: "22222222-2222-4222-8222-222222222222",
       }),
     );
+  });
+});
+
+describe("first-run session routes", () => {
+  const firstRunImporting = (headers: Record<string, string>, extra: object = {}) =>
+    new Request("http://localhost/api/code-native-sessions/first-run/import", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "import-first-run-sessions",
+        projectId,
+        providerInstanceId,
+        nativeSessionIds: ["outside-session-1", "outside-session-2", "outside-session-3"],
+        ...extra,
+      }),
+    });
+  const firstRunListing = (headers: Record<string, string>, extra: object = {}) =>
+    new Request("http://localhost/api/code-native-sessions/first-run", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "list-first-run-sessions",
+        projectIds: [projectId],
+        providerInstanceIds: [providerInstanceId],
+        withinDays: 30,
+        ...extra,
+      }),
+    });
+
+  it("imports exactly the sessions named for one Project and reports imported, skipped and refused", async () => {
+    const { handle, firstRunImport } = setup();
+    const answered = await handle(firstRunImporting(authorized));
+    const body = (await answered?.json()) as { results: ReadonlyArray<{ kind: string }> };
+    expect(body.results.map((result) => result.kind)).toEqual([
+      "code-native-session-imported",
+      "code-native-session-skipped",
+      "code-native-session-refused",
+    ]);
+    expect(firstRunImport).toHaveBeenCalledWith(
+      windowId,
+      {
+        kind: "import-first-run-sessions",
+        projectId,
+        providerInstanceId,
+        nativeSessionIds: ["outside-session-1", "outside-session-2", "outside-session-3"],
+      },
+      expect.objectContaining({ kind: "local-user" }),
+    );
+  });
+
+  it("lists the sessions in the scope the person chose", async () => {
+    const { handle, firstRunList } = setup();
+    const answered = await handle(firstRunListing(authorized));
+    expect(await answered?.json()).toMatchObject({ kind: "first-run-sessions-listed" });
+    expect(firstRunList).toHaveBeenCalledWith(windowId, {
+      kind: "list-first-run-sessions",
+      projectIds: [projectId],
+      providerInstanceIds: [providerInstanceId],
+      withinDays: 30,
+    });
+    expect((await handle(firstRunListing(authorized, { withinDays: 365 })))?.status).toBe(400);
+    expect((await handle(firstRunListing(authorized, { projectIds: [] })))?.status).toBe(400);
+  });
+
+  it("refuses a paired device without reading any provider files", async () => {
+    const { handle, firstRunImport, firstRunList } = setup();
+    for (const make of [firstRunImporting, firstRunListing]) {
+      const request = make({});
+      bindPrincipalRouteContext(request, {
+        principal: {
+          kind: "remote-device",
+          deviceId: "22222222-2222-4222-8222-222222222222",
+        } as never,
+        scopeId: windowId,
+      });
+      expect((await handle(request))?.status).toBe(403);
+    }
+    expect(firstRunImport).not.toHaveBeenCalled();
+    expect(firstRunList).not.toHaveBeenCalled();
+  });
+
+  it("refuses under Strict without reading provider files", async () => {
+    const { handle, firstRunImport, firstRunList } = setup(() => true, { strict: true });
+    const imported = await handle(firstRunImporting(authorized));
+    expect(imported?.status).toBe(403);
+    expect(await imported?.json()).toMatchObject({ kind: "first-run-sessions-refused" });
+    expect((await handle(firstRunListing(authorized)))?.status).toBe(403);
+    expect(firstRunImport).not.toHaveBeenCalled();
+    expect(firstRunList).not.toHaveBeenCalled();
+  });
+
+  it("refuses a request that names a folder, an unauthenticated client and more ids than one import takes", async () => {
+    const { handle, firstRunImport } = setup();
+    expect((await handle(firstRunImporting({})))?.status).toBe(401);
+    expect(
+      (await handle(firstRunImporting(authorized, { projectRoot: "/tmp/elsewhere" })))?.status,
+    ).toBe(400);
+    const tooMany = Array.from({ length: 21 }, (_, index) => `outside-session-${String(index)}`);
+    expect(
+      (await handle(firstRunImporting(authorized, { nativeSessionIds: tooMany })))?.status,
+    ).toBe(400);
+    expect(firstRunImport).not.toHaveBeenCalled();
+  });
+
+  it("refuses a first-run import the host would make for a routine", async () => {
+    const routine = setup(() => false);
+    expect((await routine.handle(firstRunImporting(authorized)))?.status).toBe(403);
+    expect(routine.firstRunImport).not.toHaveBeenCalled();
   });
 });

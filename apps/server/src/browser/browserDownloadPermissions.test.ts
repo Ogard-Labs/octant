@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
@@ -279,7 +279,8 @@ it.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
     const { writeFile, readFile, readdir } = await import("node:fs/promises");
     const { decodeBrowserThreadId } = await import("@octant/contracts");
     const f = await fixture();
-    const holdRoot = browserDownloadHoldRoot("headless");
+    const dataDirectory = join(tmpdir(), `octant-download-manifest-host-${process.pid}`);
+    const holdRoot = browserDownloadHoldRoot("headless", dataDirectory);
     await mkdir(holdRoot, { recursive: true, mode: 0o700 });
     const heldFolder = await mkdtemp(join(holdRoot, "manifest-test-"));
     const heldPath = join(heldFolder, "file");
@@ -327,6 +328,7 @@ it.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
       closeAll: async () => {},
     };
     const delegated = new BrowserDelegatedChildren({
+      dataDirectory,
       runtime,
       grants: account,
       now: Date.now,
@@ -440,7 +442,7 @@ it.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
       await tools.close?.();
       account.close();
       await f.cleanup();
-      await rm(heldFolder, { recursive: true, force: true });
+      await rm(dirname(holdRoot), { recursive: true, force: true });
     }
   },
 );
