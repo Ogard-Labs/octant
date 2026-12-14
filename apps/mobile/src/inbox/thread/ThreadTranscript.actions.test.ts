@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
-import { ThreadTranscript } from "./ThreadTranscript";
+import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
+import { transcriptListBasics } from "./transcriptListShape";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -79,5 +80,120 @@ describe("message actions in a long thread", () => {
     // Every message is still one element a screen reader can land on and act on.
     expect(host.querySelectorAll('[aria-label="Question 3"]').length).toBe(1);
     expect(host.querySelectorAll('[aria-label="Answer 3"]').length).toBe(1);
+  });
+});
+
+describe("the transcript while the person types", () => {
+  it("keeps its rows when only the screen's own closures and objects are new", () => {
+    const turns = Array.from({ length: 3 }, (_, index) => turn(index));
+    const transport = { hostId: "host", authenticatedFetch: vi.fn() };
+    const seen: Array<ReadonlyArray<TranscriptRow>> = [];
+    const chat = { view: undefined } as never;
+    const codeConversation = { turns, hasEarlier: false, hasLater: false } as never;
+    const turnActionsFor = () => [];
+    function Rows() {
+      // New on every render, as the screen builds them on each keystroke.
+      const rows = useThreadTranscriptRows({
+        allowProductMutations: true,
+        chat,
+        codeConversation,
+        replyDetail: "low",
+        turnActionsFor,
+        workTurns: undefined,
+        onOpenReview: () => undefined,
+        onOpenCitedFile: () => undefined,
+        attachments: { transport, mode: "code", threadId: "t1" },
+        connectorApps: { transport, origin: "https://host.example", threadId: "t1" },
+      });
+      seen.push(rows);
+      return null;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const mount = () =>
+      act(() => root.render(createElement(ThemeProvider, null, createElement(Rows))));
+    mount();
+    mount();
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.at(-1)).toBe(seen[0]);
+  });
+});
+
+describe("loading earlier turns", () => {
+  function rowsOf(props: Partial<Parameters<typeof useThreadTranscriptRows>[0]>) {
+    let rows: ReadonlyArray<TranscriptRow> = [];
+    function Rows() {
+      rows = useThreadTranscriptRows({
+        allowProductMutations: true,
+        chat: { view: undefined } as never,
+        codeConversation: undefined,
+        replyDetail: "low",
+        turnActionsFor: () => [],
+        workTurns: undefined,
+        earlier: { state: "idle", onLoad: () => undefined },
+        ...props,
+      });
+      return null;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() => root.render(createElement(ThemeProvider, null, createElement(Rows))));
+    return rows;
+  }
+  // The list keeps the first row in view where it was when turns arrive above
+  // it. A row that stays above the turns does not move, so holding on to it
+  // showed the top of the new page instead of the turn being read.
+  const rowsTheListWillNotHold = (rows: ReadonlyArray<TranscriptRow>) =>
+    rows
+      .filter(
+        (row) => !transcriptListBasics.maintainVisibleContentPosition.shouldRestorePosition(row),
+      )
+      .map((row) => row.key);
+
+  it("keeps the reader on a Code turn, not on Load earlier, when earlier turns arrive", () => {
+    const rows = rowsOf({
+      codeConversation: {
+        turns: Array.from({ length: 3 }, (_, index) => turn(index)),
+        hasEarlier: true,
+        hasLater: false,
+      } as never,
+    });
+    expect(rows.map((row) => row.key)).toEqual(["earlier", "code:op0", "code:op1", "code:op2"]);
+    expect(rowsTheListWillNotHold(rows)).toEqual(["earlier"]);
+  });
+
+  it("keeps the reader on a Chat message, not on Load earlier or the work above the messages", () => {
+    const rows = rowsOf({
+      chat: {
+        view: {
+          thread: { id: "t-chat", version: 1, providerInstanceId: "p", modelId: "m" },
+          turns: [
+            {
+              id: "turn-1",
+              userMessageRef: { contentId: "m1" },
+              attempts: [],
+              createdAt: "2026-11-27T10:00:00Z",
+            },
+          ],
+          attachments: [],
+          citations: [],
+          workItems: [],
+          contents: [{ contentId: "m1", role: "user", body: "first" }],
+          lastSequence: 1,
+        },
+        activeAttempt: undefined,
+        retryableAttempt: undefined,
+        retry: async () => undefined,
+        completeWorkItem: () => undefined,
+        cancelWorkItem: () => undefined,
+        completeFollowUp: () => undefined,
+      } as never,
+    });
+    expect(rows.map((row) => row.key)).toContain("chat:m1");
+    expect(rowsTheListWillNotHold(rows)).toEqual(["earlier", "chat-head"]);
   });
 });

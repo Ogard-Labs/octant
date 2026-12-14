@@ -6,6 +6,7 @@ import {
   agentThreadPort,
   createAgentThread,
   openAgentThreadById,
+  attachAgentThread,
 } from "./agentThread";
 import { changeAgentThreadModel, listAgentModels } from "./agentHost";
 import { statusLineFrom, transcriptFrom } from "./agentTuiModel";
@@ -119,6 +120,8 @@ function host(codeAccessPersistence: "current-session" | "project-default") {
       if (request.path === "/api/projects/bootstrap") {
         return { status: 200, body: projects(codeAccessPersistence) };
       }
+      // A host from before the settings reads.
+      if (request.path === "/api/code/settings") return { status: 404, body: {} };
       if (request.path === "/api/providers/bootstrap") return { status: 200, body: providers };
       if (request.path === "/api/code/bootstrap")
         return {
@@ -611,6 +614,47 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
 
     expect(result).toEqual({ kind: "sent" });
     expect(turns[0]?.body).toMatchObject({ threadMentionIds: [mentionId] });
+  });
+
+  it("reads an archived Work thread through its own route, which the list read leaves out", async () => {
+    const fake = workHost();
+    const archivedId = "71000000-0000-4000-8000-0000000000a1";
+    const reads: string[] = [];
+    const session: OpenedLocalControlSession = {
+      ...fake.session,
+      send: async (request) => {
+        reads.push(request.path);
+        if (request.path === `/api/work/threads/${archivedId}`) {
+          return {
+            status: 200,
+            body: {
+              thread: {
+                id: archivedId,
+                projectId: "71000000-0000-4000-8000-000000000002",
+                bindingRevisionId: "71000000-0000-4000-8000-000000000003",
+                title: "Put away",
+                lifecycle: "archived",
+                providerInstanceId: "71000000-0000-4000-8000-000000000004",
+                modelId: "loopback-model",
+                workingDirectory: ".",
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          };
+        }
+        if (request.path === `/api/work/turns/transcript/${archivedId}`) {
+          return { status: 200, body: { threadId: archivedId, turns: [], liveCursor: 0 } };
+        }
+        return fake.session.send(request);
+      },
+    };
+
+    const read = await agentThreadPort(session, "work", archivedId).read();
+
+    expect(read).toMatchObject({ title: "Put away" });
+    expect(reads).not.toContain("/api/work/threads/bootstrap");
   });
 
   it("requires an explicit model for noninteractive Work creation without a usable default", async () => {
@@ -1616,6 +1660,58 @@ describe("coding provider selection from the terminal", () => {
       await createAgentThread(session, { mode: "code", title: "No default", projectName: "Repo" }),
     ).toMatchObject({ kind: "refused" });
     expect(fake.created()).toBeUndefined();
+  });
+
+  it("reads the host's Code settings when no model is named, and the bootstrap on a host that answers 404", async () => {
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      defaultModel: { providerInstanceId: ids.provider, modelId: "loopback-model" },
+      version: 0,
+      updatedAt: now,
+    };
+    for (const hasRoute of [true, false]) {
+      const fake = host("current-session");
+      const reads: string[] = [];
+      const session = {
+        ...fake.session,
+        send: async (request: LocalControlRequest) => {
+          reads.push(request.path);
+          if (hasRoute && request.path === "/api/code/settings")
+            return { status: 200, body: settings };
+          return fake.session.send(request);
+        },
+      };
+
+      const result = await createAgentThread(session, {
+        mode: "code",
+        title: "Default model",
+        projectName: "Repo",
+      });
+
+      expect(result.kind).toBe("created");
+      expect(reads).toContain("/api/code/settings");
+      expect(reads.includes("/api/code/bootstrap")).toBe(!hasRoute);
+    }
+  });
+
+  it("lists a Project's threads from Code navigation, not the bootstrap", async () => {
+    const fake = host("current-session");
+    const reads: string[] = [];
+    const session = {
+      ...fake.session,
+      send: async (request: LocalControlRequest) => {
+        reads.push(request.path);
+        if (request.path === "/api/code/navigation")
+          return { status: 200, body: { threads: [], activity: [], runtime: [] } };
+        return fake.session.send(request);
+      },
+    };
+
+    await attachAgentThread(session, { mode: "code", projectName: "Repo" });
+
+    expect(reads).toContain("/api/code/navigation");
+    expect(reads).not.toContain("/api/code/bootstrap");
   });
 
   it("uses the host Code default before offering an interactive model choice", async () => {

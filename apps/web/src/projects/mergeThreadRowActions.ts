@@ -111,6 +111,12 @@ export function mergeThreadRowActions(
             pick(id).onSetRestartContinuation?.(id, continueAfterRestart),
         }
       : {}),
+    ...(either("onSetAutoSettle")
+      ? {
+          onSetAutoSettle: (id: string, autoSettle: "default" | "never") =>
+            pick(id).onSetAutoSettle?.(id, autoSettle),
+        }
+      : {}),
     // Work has the message wake and Chat does not, so a Chat row hides the
     // switch the same way it hides Move to Project.
     ...(either("onSetMessageWake")

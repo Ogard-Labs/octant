@@ -1,4 +1,5 @@
 import type { MobileInboxRow, MobileRowPullRequests } from "@octant/client-runtime";
+import { settledCauseText } from "@octant/domain/thread-completion-policy";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
@@ -59,10 +60,32 @@ function working(age: string): ThreadRowState {
   };
 }
 
+/**
+ * The line a settled thread's screen carries: when it settled and why. The
+ * row itself stays slim, so the cause is read here, as in the desktop notice.
+ */
+export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string | undefined {
+  if (row.completedAt === undefined) return undefined;
+  const settled = compactAge(row.completedAt, now);
+  return [
+    // Under a minute reads "just now", as the desktop's notice does.
+    settled === "" || /^\d+s$/.test(settled) ? "Settled just now" : `Settled ${settled} ago`,
+    settledCauseText(row.settledBy),
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+}
+
 export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.completedAt !== undefined) {
     const settled = compactAge(row.completedAt, now);
-    return { kind: "settled", word: settled, spoken: `Settled ${settled} ago`, age: settled };
+    const cause = settledCauseText(row.settledBy);
+    return {
+      kind: "settled",
+      word: settled,
+      spoken: cause === undefined ? `Settled ${settled} ago` : `Settled ${settled} ago, ${cause}`,
+      age: settled,
+    };
   }
   const age = compactAge(row.freshness, now);
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({

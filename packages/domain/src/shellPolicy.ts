@@ -89,6 +89,7 @@ import type { ChatThreadId, CodeEnvironmentObservation } from "@octant/contracts
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
+import { DEFAULT_SETTLE_AFTER_INACTIVE_DAYS } from "./threadCompletionPolicy";
 
 export const MAX_LAYOUT_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 8;
@@ -237,6 +238,7 @@ export function defaultShellSettings(): ShellSettings {
     marketplaceFetchesEnabled: true,
     completedThreadArchiveAfterDays: DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS,
     putAwayThreadsWhenDone: true,
+    threadSettleRules: { afterInactiveDays: DEFAULT_SETTLE_AFTER_INACTIVE_DAYS },
     autoCompactOctantWindowPercent: DEFAULT_AUTO_COMPACT_OCTANT_WINDOW_PERCENT,
     autoCompactRuntimeWindowPercent: null,
     autoCompactIdleMinutes: null,
@@ -809,6 +811,12 @@ export function replaceShellSettings(
     // silently reset pins the person made on a newer client.
     // The same holds for the Home board. Only an absent board keeps the
     // stored one: Reset writes null, and a Reset read as absent would do nothing.
+    // A stale renderer bundle decodes without the settle rules and posts the
+    // whole document back; dropping them would silently re-enable a merge
+    // settle the person turned off.
+    ...(replacement.threadSettleRules === undefined && current.threadSettleRules !== undefined
+      ? { threadSettleRules: current.threadSettleRules }
+      : {}),
     homeCards: {
       ...replacement.homeCards,
       ...(replacement.homeCards.activity !== undefined || current.homeCards.activity === undefined

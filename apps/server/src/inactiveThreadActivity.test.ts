@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { openNodeSqlite } from "./persistence/sqlitePort.node";
+import {
+  readChatThreadActivityTime,
+  readChatThreadActivityTimes,
+  readCodeThreadActivityTime,
+  readCodeThreadActivityTimes,
+} from "./inactiveThreadActivity";
+
+function database() {
+  const connection = openNodeSqlite(":memory:");
+  connection.exec(`
+    CREATE TABLE event_journal (global_sequence INTEGER PRIMARY KEY, occurred_at TEXT NOT NULL);
+    CREATE TABLE code_thread_activity_projection (thread_id TEXT PRIMARY KEY, last_sequence INTEGER NOT NULL);
+    CREATE TABLE chat_attempt_projection (attempt_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, last_sequence INTEGER NOT NULL);
+    INSERT INTO event_journal VALUES (1, '2026-09-01T10:00:00.000Z'), (2, '2026-09-05T10:00:00.000Z'), (3, '2026-09-09T10:00:00.000Z');
+    INSERT INTO code_thread_activity_projection VALUES ('code-a', 2), ('code-b', 3);
+    INSERT INTO chat_attempt_projection VALUES ('one', 'chat-a', 1), ('two', 'chat-a', 3), ('three', 'chat-b', 2);
+  `);
+  return connection;
+}
+
+describe("quiet-thread activity reads", () => {
+  it("reads the latest turn time of every Code thread in one statement", () => {
+    const connection = database();
+    const prepared: string[] = [];
+    const counting = {
+      prepare: (sql: string) => {
+        prepared.push(sql);
+        return connection.prepare(sql);
+      },
+    };
+    expect(readCodeThreadActivityTimes(counting)).toEqual(
+      new Map([
+        ["code-a", "2026-09-05T10:00:00.000Z"],
+        ["code-b", "2026-09-09T10:00:00.000Z"],
+      ]),
+    );
+    expect(prepared).toHaveLength(1);
+  });
+
+  it("reads the latest attempt time of every Chat thread, grouped, in one statement", () => {
+    const connection = database();
+    const prepared: string[] = [];
+    const counting = {
+      prepare: (sql: string) => {
+        prepared.push(sql);
+        return connection.prepare(sql);
+      },
+    };
+    expect(readChatThreadActivityTimes(counting)).toEqual(
+      new Map([
+        ["chat-a", "2026-09-09T10:00:00.000Z"],
+        ["chat-b", "2026-09-05T10:00:00.000Z"],
+      ]),
+    );
+    expect(prepared).toHaveLength(1);
+  });
+
+  it("reads one thread's latest activity, and none for a thread that never ran", () => {
+    const connection = database();
+    expect(readCodeThreadActivityTime(connection, "code-b")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readCodeThreadActivityTime(connection, "code-none")).toBeUndefined();
+    expect(readChatThreadActivityTime(connection, "chat-a")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readChatThreadActivityTime(connection, "chat-none")).toBeUndefined();
+  });
+});

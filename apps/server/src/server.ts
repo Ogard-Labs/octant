@@ -97,6 +97,7 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
+import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
@@ -1473,6 +1474,8 @@ export function startOctantServer(
       outlivingCodeSessions,
       pullRequestReviewRoutes,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
       codeOperationRuntime,
       isCodeThreadFollowUpOpen,
       codeService,
@@ -2624,6 +2627,7 @@ export function startOctantServer(
       automationCommandService,
       automationScheduler,
       completedThreadArchiveSweep,
+      inactiveThreadSettleSweep,
       directPushSender,
       hasPushStanding,
       heldSecretValues,
@@ -2656,6 +2660,9 @@ export function startOctantServer(
       capacityScheduler,
       chatService,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
+      threadWakeups,
       codeService,
       contributeChatTools,
       contributeCodeTools,
@@ -2685,6 +2692,11 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
+    shellService.recordUnsavedStoreSettleRules(
+      persistence.readChatThreads().length > 0 ||
+        persistence.readCodeThreads().length > 0 ||
+        workThreadProjection.list().length > 0,
+    );
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
       canAccessCodeProject,
@@ -4005,6 +4017,7 @@ export function startOctantServer(
     let warmingProviders: Promise<void> = Promise.resolve();
     let stopArtifactSync: () => void = () => undefined;
     let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
+    let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
@@ -4135,11 +4148,16 @@ export function startOctantServer(
           // so a host that fails to bind never archives anything on its own,
           // and the stop below is registered before the first pass runs.
           completedThreadArchiveSweep.start();
+          inactiveThreadSettleSweep.start();
           mergedThreadPutAway?.start();
           linkedIssueWriteBack?.start();
           worktreeReclaimSweep.start();
           scratchFolderCleanup.start();
           idleCompactions.start();
+          stopPlannerStatistics = startPlannerStatisticsRefresh({
+            connection: persistence.connection,
+            busy: () => liveTurns.count() > 0,
+          });
           stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
           // The memory guard reads the last run's state before it overwrites
@@ -4261,11 +4279,13 @@ export function startOctantServer(
           }
           stopRemoteBackgroundTimers();
           completedThreadArchiveSweep.stop();
+          inactiveThreadSettleSweep.stop();
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();
           worktreeReclaimSweep.stop();
           scratchFolderCleanup.stop();
           idleCompactions.stop();
+          stopPlannerStatistics?.();
           personMemorySweep.stop();
           personMemory.close();
           serverAttachmentCleanup.close();

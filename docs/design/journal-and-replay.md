@@ -67,7 +67,15 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. A burst is also
+  its largest size. The host also keeps the query planner's statistics current
+  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
+  both adapters bundle 3.54), every six hours while no turn streams, and once
+  after a bulk import, instead of only when a connection closes. Chat
+  navigation over 6,000 threads took a median 4.6 s on statistics gathered at
+  100 threads and 30 ms on fresh ones, and the read runs on the host's event
+  loop. Each pass is bounded by the limit and its duration reaches the
+  slow-statement log. A burst is also
   bounded in size (256 Ki characters of Code text, merged into one event; 64
   Chat deltas, each its own event), so no single commit, including the one
   that settles a Stop, grows with how fast the provider streams: an unbounded Chat burst under a flood held nearly 600 deltas and
@@ -849,9 +857,10 @@ ls-remote` against the thread's remote and the GitHub reads they already
   whole, and its window read starts from the newest turns without scanning the
   thread; a fork's earlier pages continue into its source at the fork point.
   The forward Code conversation read is unchanged for export, forks, hand-off,
-  mentions, and the CLI's live feed. The phone and the CLI open a Code thread
-  on its newest window without Load earlier, and read the tail of the forward
-  read from a host without the window route.
+  mentions, and the CLI's live feed. The phone opens a Chat, Work or Code
+  thread on its newest window with Load earlier, the CLI opens a Code thread
+  on its newest window without it, and both read the tail of the forward read
+  from a host without the window route.
   The older whole-transcript route answers with the newest 64 turns of a longer
   thread, oldest first; export and `#thread` mentions read the whole thread on
   the host. One post-commit Machine change feed invalidates mode

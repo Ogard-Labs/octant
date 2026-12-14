@@ -975,10 +975,53 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
  * `executing` mirrors the Chat service's in-flight check: a queued or streaming
  * attempt means a turn is running. Waiting attempts are not executing — they
  * are awaiting input, which the board treats separately.
+ *
+ * `threadIds` limits the read to those threads' rows, so a caller that needs
+ * one row does not compute the subselects of every thread. `limit`, `before`
+ * and `excludeIds` cut in SQL for the same reason: rows past the page, and
+ * hidden sidecars, are never decoded. `executingOnly` finds the running turns
+ * of any age without reading the idle threads' rows.
  */
 export function readChatNavigation(
   connection: SqliteConnection,
+  options: {
+    readonly threadIds?: ReadonlyArray<string>;
+    readonly excludeIds?: ReadonlyArray<string>;
+    readonly executingOnly?: boolean;
+    /** Only rows older than this one, in the listing's order. */
+    readonly before?: { readonly updatedAt: string; readonly id: string };
+    readonly limit?: number;
+  } = {},
 ): ReadonlyArray<ChatNavigationThread> {
+  const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
+  if (options.threadIds !== undefined) {
+    where.push({
+      sql: "thread.thread_id IN (SELECT value FROM json_each(?))",
+      values: [JSON.stringify(options.threadIds)],
+    });
+  }
+  if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
+    where.push({
+      sql: "thread.thread_id NOT IN (SELECT value FROM json_each(?))",
+      values: [JSON.stringify(options.excludeIds)],
+    });
+  }
+  if (options.executingOnly === true) {
+    where.push({
+      sql: `EXISTS (
+        SELECT 1 FROM chat_attempt_projection
+        WHERE thread_id = thread.thread_id
+          AND json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
+      )`,
+      values: [],
+    });
+  }
+  if (options.before !== undefined) {
+    where.push({
+      sql: "(thread.updated_at < ? OR (thread.updated_at = ? AND thread.thread_id > ?))",
+      values: [options.before.updatedAt, options.before.updatedAt, options.before.id],
+    });
+  }
   const rows = connection
     .prepare(`
       SELECT thread.schema_version, thread.thread_json,
@@ -1079,9 +1122,14 @@ export function readChatNavigation(
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
       WHERE thread.lifecycle = 'active'
+        ${where.map((condition) => `AND ${condition.sql}`).join("\n        ")}
       ORDER BY thread.updated_at DESC, thread.thread_id ASC
+      ${options.limit === undefined ? "" : "LIMIT ?"}
     `)
-    .all() as ReadonlyArray<{
+    .all(
+      ...where.flatMap((condition) => condition.values),
+      ...(options.limit === undefined ? [] : [options.limit]),
+    ) as ReadonlyArray<{
     readonly schema_version: number;
     readonly thread_json: string;
     readonly last_sequence: number;

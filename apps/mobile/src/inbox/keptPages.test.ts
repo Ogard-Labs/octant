@@ -24,7 +24,12 @@ const turn = (id: string, text: string): MobileCodeConversationTurn => ({
 });
 const page = (text: string): KeptThreadPage => ({
   mode: "code",
-  conversation: { turns: [turn("t1", text)], hasEarlier: false, hasLater: false },
+  conversation: {
+    turns: [turn("t1", text)],
+    hasEarlier: false,
+    hasLater: false,
+    text: new Map(),
+  },
 });
 
 /** The phone's files and keys, as the store sees them: what is removed is recorded. */

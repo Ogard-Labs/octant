@@ -10,10 +10,13 @@ import {
   latestActiveChatAttempt,
   latestRetryableChatAttempt,
   latestUsageLimitedChatAttempt,
-  loadMobileChatThread,
+  loadMobileChatTail,
+  loadMobileEarlierChatTurns,
   MobileInboxFailure,
+  prependChatPage,
   retryMobileChatTurn,
   sendMobileChatTurn,
+  type MobileChatTail,
   type MobileModelOption,
 } from "@octant/client-runtime";
 import type {
@@ -29,10 +32,19 @@ import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
 
+/**
+ * The selected Chat thread. `focusTurnId` is a message search hit's turn: when
+ * it is older than the newest window, earlier pages are read until it is held,
+ * so the screen lands on it as it did when the phone read the whole thread.
+ */
 export function useChatThread(
-  input: ThreadHookInput & { readonly modelOptions: ReadonlyArray<MobileModelOption> },
+  input: ThreadHookInput & {
+    readonly modelOptions: ReadonlyArray<MobileModelOption>;
+    readonly focusTurnId?: string;
+  },
 ) {
   const { transport, target, guard, ui, gate, prompt, setPrompt, modelOptions, typedScope } = input;
+  const focusTurnId = input.focusTurnId;
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "chat";
@@ -42,6 +54,45 @@ export function useChatThread(
   const view = loaded !== undefined && String(loaded.thread.id) === threadId ? loaded : undefined;
   const viewRef = useRef(view);
   viewRef.current = view;
+  // Whether the thread holds turns before the oldest one on the phone, and how
+  // a Load earlier is going. A host without the window read answers the whole
+  // thread, which has none.
+  const [hasEarlier, setHasEarlierState] = useState(false);
+  const hasEarlierRef = useRef(hasEarlier);
+  hasEarlierRef.current = hasEarlier;
+  // Set at once, like the view, so a read that lands before the next render
+  // joins against what the phone holds now.
+  const setHasEarlier = useCallback((next: boolean) => {
+    hasEarlierRef.current = next;
+    setHasEarlierState(next);
+  }, []);
+  const [earlier, setEarlier] = useState<"idle" | "loading" | "failed">("idle");
+  // The loop reads the view back through the ref, so a change sets it at once
+  // instead of waiting for the next render.
+  const showView = useCallback((next: ChatThreadView) => {
+    viewRef.current = next;
+    setLoaded(next);
+  }, []);
+  const applyTail = useCallback(
+    (tail: MobileChatTail) => {
+      showView(tail.view);
+      setHasEarlier(tail.hasEarlier);
+    },
+    [setHasEarlier, showView],
+  );
+  // What the phone holds when a newest window arrives: a Load earlier or a
+  // frame may have changed it since the window was asked for.
+  const heldNow = useCallback(() => {
+    const current = viewRef.current;
+    return current === undefined ? undefined : { view: current, hasEarlier: hasEarlierRef.current };
+  }, []);
+  // The newest window, joined onto the earlier pages already loaded.
+  const readTail = useCallback(() => {
+    if (transport === undefined || threadId === undefined) {
+      return Promise.reject(new Error("No thread selected."));
+    }
+    return loadMobileChatTail(transport, threadId, heldNow);
+  }, [heldNow, threadId, transport]);
   const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
   const [pendingFailure, setPendingFailure] = useState<string | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
@@ -59,6 +110,8 @@ export function useChatThread(
 
   useEffect(() => {
     setLoaded(undefined);
+    setHasEarlier(false);
+    setEarlier("idle");
     setPendingPrompt(undefined);
     setPendingFailure(undefined);
     setToolsChanged(false);
@@ -112,12 +165,12 @@ export function useChatThread(
         quiet: options?.quiet === true,
         ui,
         failure: "Could not load the thread.",
-        load: () => loadMobileChatThread(transport, threadId),
-        onLoaded: setLoaded,
+        load: readTail,
+        onLoaded: applyTail,
         onFailed: () => undefined,
       });
     },
-    [enabled, guard, identity, threadId, transport, ui],
+    [applyTail, enabled, guard, identity, readTail, threadId, transport, ui],
   );
 
   // The loop starts once the view exists, so it needs no polling timer to wait for it.
@@ -129,17 +182,22 @@ export function useChatThread(
     void runChatEventLoop({
       transport,
       threadId,
-      startSequence: start.lastSequence,
+      view: () => viewRef.current ?? start,
+      reread: async () => {
+        const tail = await loadMobileChatTail(transport, threadId, heldNow);
+        if (guard.isSelected(identity)) setHasEarlier(tail.hasEarlier);
+        return tail.view;
+      },
       signal: controller.signal,
       onView: (next) => {
-        if (guard.isSelected(identity)) setLoaded(next);
+        if (guard.isSelected(identity)) showView(next);
       },
       onReconnecting: (value) => {
         if (guard.isSelected(identity)) setReconnecting(value);
       },
     });
     return () => controller.abort();
-  }, [enabled, guard, hasView, identity, threadId, transport]);
+  }, [enabled, guard, hasView, heldNow, identity, setHasEarlier, showView, threadId, transport]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (!enabled || transport === undefined || view === undefined || identity === undefined) {
@@ -153,9 +211,9 @@ export function useChatThread(
       failure,
       run: async () => {
         await run();
-        return loadMobileChatThread(transport, view.thread.id);
+        return readTail();
       },
-      onDone: setLoaded,
+      onDone: applyTail,
     });
   };
 
@@ -229,7 +287,7 @@ export function useChatThread(
               // The host has the choice now; from here its values are the thread's.
               setChosenValues(undefined);
             },
-            reload: () => loadMobileChatThread(transport, view.thread.id),
+            reload: readTail,
           });
         } catch (cause) {
           if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
@@ -241,7 +299,7 @@ export function useChatThread(
       },
       onDone: (next) => {
         // The sent turn stays on screen until the reload shows it.
-        if (next !== undefined) setLoaded(next);
+        if (next !== undefined) applyTail(next);
         setPendingPrompt(undefined);
       },
       onFailed: (message) => {
@@ -301,6 +359,53 @@ export function useChatThread(
     );
   };
 
+  /** Put the page before the oldest turn on the phone above the turns it holds. */
+  const loadEarlier = async () => {
+    const oldest = view?.turns[0];
+    if (!enabled || transport === undefined || identity === undefined || oldest === undefined)
+      return;
+    if (threadId === undefined || earlier === "loading") return;
+    setEarlier("loading");
+    try {
+      const loadedPage = await loadMobileEarlierChatTurns(transport, threadId, String(oldest.id));
+      if (!guard.isSelected(identity)) return;
+      const current = viewRef.current;
+      // A newest read that replaced this run while the page loaded makes the page foreign.
+      if (current === undefined || String(current.turns[0]?.id ?? "") !== String(oldest.id)) {
+        setEarlier("idle");
+        return;
+      }
+      showView(prependChatPage(current, loadedPage.page));
+      setHasEarlier(loadedPage.hasEarlier);
+      setEarlier("idle");
+    } catch {
+      if (guard.isSelected(identity)) setEarlier("failed");
+    }
+  };
+
+  // Each page that lands changes the view, which asks for the next page until
+  // the hit's turn is held, the thread has no earlier turns, a read fails, or
+  // a page brings no turns. Without that last stop, a host that answered an
+  // empty page while still reporting earlier turns would be asked forever.
+  const loadEarlierRef = useRef(loadEarlier);
+  loadEarlierRef.current = loadEarlier;
+  const focusPagedAtRef = useRef<{ readonly key: string; readonly held: number } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (focusTurnId === undefined || view === undefined || !hasEarlier) return;
+    if (earlier !== "idle") return;
+    if (view.turns.some((turn) => String(turn.id) === focusTurnId)) {
+      focusPagedAtRef.current = undefined;
+      return;
+    }
+    const key = `${String(threadId)}:${focusTurnId}`;
+    const pagedAt = focusPagedAtRef.current;
+    if (pagedAt !== undefined && pagedAt.key === key && view.turns.length <= pagedAt.held) return;
+    focusPagedAtRef.current = { key, held: view.turns.length };
+    void loadEarlierRef.current();
+  }, [earlier, focusTurnId, hasEarlier, threadId, view]);
+
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;
     void mutateView("Could not complete the follow-up.", () =>
@@ -328,6 +433,9 @@ export function useChatThread(
     setModelOptionValue,
     choiceWaits,
     reconnecting,
+    hasEarlier,
+    earlier,
+    loadEarlier,
     refresh,
     attach: attachments.attach,
     pasteImage: attachments.pasteImage,

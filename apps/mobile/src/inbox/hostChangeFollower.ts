@@ -7,7 +7,7 @@ import {
   type MobileInboxMode,
 } from "@octant/client-runtime";
 import type { MachineChangeFrame, MachineChangeTopic } from "@octant/contracts/machine-changes";
-import { waitForForeground } from "./thread/chatEventLoop";
+import { waitForForeground } from "./thread/foregroundWaits";
 
 /**
  * What a computer's change notices say to re-read: some modes' thread lists,

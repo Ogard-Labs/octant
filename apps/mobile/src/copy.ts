@@ -365,7 +365,9 @@ export const MOBILE_COPY = {
     "Read changes and checks, start tasks, and follow up here. Approvals and edits happen on your computer.",
   codeBrowseThreads: "Browse Code threads",
   transcriptEmpty: "No turns yet.",
-  codeEarlierTurns: "Showing the newest turns. Open the thread on the desktop for earlier ones.",
+  loadEarlierTurns: "Load earlier messages",
+  loadingEarlierTurns: "Loading earlier messages…",
+  loadEarlierTurnsFailed: "Could not load earlier messages. Tap to try again.",
   turnRunning: "Working on your computer…",
   queueWhileTurnRuns: "The turn is running. What you send now waits for the next turn.",
   queueKeepsAttachments:

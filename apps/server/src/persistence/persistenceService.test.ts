@@ -83,6 +83,31 @@ describe("PersistenceLive", () => {
     expect(existsSync(join(directory, "octant.sqlite3.backup-manual"))).toBe(true);
   });
 
+  it("gathers planner statistics for the store's indexes when it opens", async () => {
+    const directory = temporaryDirectory();
+    const seeded = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(seeded, MIGRATIONS, () => now);
+    insertFixtureEvent(seeded);
+    seeded.close();
+
+    const gathered = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          return persistence.connection
+            .prepare(
+              "SELECT count(*) > 0 AS gathered FROM sqlite_stat1 WHERE tbl = 'event_journal'",
+            )
+            .get();
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+
+    expect(gathered).toEqual({ gathered: 1 });
+  });
+
   it("refuses online backup labels that are not confined identifiers", async () => {
     const directory = temporaryDirectory();
     const result = await Effect.runPromise(

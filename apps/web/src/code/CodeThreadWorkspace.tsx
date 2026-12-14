@@ -4326,6 +4326,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               ...[
                 settledThreadNotice({
                   settledAt: view?.thread.completedAt,
+                  settledBy: view?.thread.settledBy,
                   onUnsettle: readOnly
                     ? undefined
                     : () => void props.controller.reopenThread(props.threadId),

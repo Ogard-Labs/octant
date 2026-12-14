@@ -788,13 +788,33 @@ describe("octantSettingsRegistry", () => {
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");
   });
+
+  it("finds the settle rules by the words of their own labels", () => {
+    const available = listAvailableSections(octantSettingsRegistry, capabilities);
+    const found = (query: string) =>
+      searchSettings(available, capabilities, query).map((result) =>
+        result.kind === "setting" ? result.settingId : result.sectionId,
+      );
+    for (const query of [
+      "pull request merges",
+      "closes without merging",
+      "no activity",
+      "mark it done",
+      "reports it finished",
+      "keep threads with open pull request",
+    ]) {
+      expect(found(query), query).toContain("put-away-when-done");
+    }
+  });
 });
 
 /**
  * Rows a person only passes through (onboarding steps, progress while a sync
  * joins or restores, placeholders shown while nothing is installed) or that
  * repeat a listed row (OpenCode's Update button sits on the listed OpenCode
- * update row). They carry a setting id so a deep link can land on them, but
+ * update row), or sit under a listed row as its choices (the settle rules and
+ * the quiet-days window under Settle threads automatically, which Settings
+ * search finds through that row's keywords). They carry a setting id so a deep link can land on them, but
  * they are not things a person looks up. Project instructions live on a
  * Project's overview, not in Settings, so Settings search does not list them.
  */
@@ -809,6 +829,12 @@ const UNLISTED_SETTING_ROWS = new Set([
   "opencode-managed-available",
   "opencode-managed-update-action",
   "paired-computers-claim",
+  "put-away-on-done",
+  "put-away-on-report",
+  "put-away-on-merge",
+  "put-away-on-pr-closed",
+  "keep-with-open-pr",
+  "put-away-when-inactive",
   "project-instructions",
   "sync-ask-again",
   "sync-join-read",

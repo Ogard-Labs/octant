@@ -93,7 +93,7 @@ import {
   WorkRequestClientFailure,
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -2367,9 +2367,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         const thread =
           String(initialThread.current?.id) === String(props.threadId)
             ? initialThread.current
-            : (await props.threadClient.bootstrap(streamAbort.signal)).threads.find(
-                (candidate) => String(candidate.id) === String(props.threadId),
-              );
+            : await findWorkThread(props.threadClient, String(props.threadId), streamAbort.signal);
         if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
@@ -4945,6 +4943,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : [
                     settledThreadNotice({
                       settledAt: thread?.completedAt,
+                      settledBy: thread?.settledBy,
                       busy: completing,
                       onUnsettle: readOnly ? undefined : () => void reopenCompleted(),
                     }),

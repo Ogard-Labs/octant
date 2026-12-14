@@ -12,6 +12,8 @@ import {
   listMobileInbox,
   readMobileHostInbox,
   loadMobileChatThread,
+  loadMobileChatTail,
+  loadMobileEarlierChatTurns,
   normalizeMobileInbox,
   changeMobileChatProvider,
   createMobileChatThread,
@@ -502,6 +504,92 @@ describe("mobileInboxClient", () => {
     );
   });
 
+  describe("opening a Chat thread on its newest window", () => {
+    const emptyView = () =>
+      decodeChatThreadView({
+        thread: chatThread,
+        turns: [],
+        lastSequence: 7,
+        contents: [],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        workListVersion: 1,
+        followUpVersion: 1,
+      });
+
+    function transportAnswering(answer: (path: string, query: string | undefined) => Response): {
+      readonly transport: MobileRemoteTransport;
+      readonly paths: string[];
+    } {
+      const paths: string[] = [];
+      const fetch = vi.fn(async (request: { path: string; query?: string }) => {
+        paths.push(`${request.path}${request.query ?? ""}`);
+        return answer(request.path, request.query);
+      });
+      return {
+        paths,
+        transport: {
+          hostId,
+          authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
+        },
+      };
+    }
+
+    it("reads the newest window and never the whole thread", async () => {
+      const { transport, paths } = transportAnswering(() =>
+        Response.json({
+          version: 1,
+          view: emptyView(),
+          hasEarlier: true,
+          hasLater: false,
+          supersededTurnCount: 0,
+        }),
+      );
+
+      const tail = await loadMobileChatTail(transport, chatThread.id);
+
+      expect(tail).toMatchObject({ hasEarlier: true, windowed: true });
+      expect(paths).toEqual([`/api/chat/threads/${chatThread.id}/window?limit=30`]);
+    });
+
+    it("falls back to the whole thread on a host without the window read", async () => {
+      const { transport, paths } = transportAnswering((path) =>
+        path.endsWith("/window")
+          ? new Response("missing", { status: 404 })
+          : Response.json(emptyView()),
+      );
+
+      const tail = await loadMobileChatTail(transport, chatThread.id);
+
+      expect(tail).toMatchObject({ hasEarlier: false, windowed: false });
+      expect(paths.at(-1)).toBe(`/api/chat/threads/${chatThread.id}`);
+    });
+
+    it("loads the turns before the oldest one it holds", async () => {
+      const { transport, paths } = transportAnswering(() =>
+        Response.json({
+          version: 1,
+          view: emptyView(),
+          hasEarlier: false,
+          hasLater: true,
+          supersededTurnCount: 0,
+        }),
+      );
+
+      const page = await loadMobileEarlierChatTurns(
+        transport,
+        chatThread.id,
+        "22222222-2222-4222-8222-222222222222",
+      );
+
+      expect(page.hasEarlier).toBe(false);
+      expect(paths).toEqual([
+        `/api/chat/threads/${chatThread.id}/window?limit=30&before=22222222-2222-4222-8222-222222222222`,
+      ]);
+    });
+  });
+
   function chatViewAnswer(attemptExtras: Record<string, unknown>, viewExtras = {}) {
     const turnId = "22222222-2222-4222-8222-222222222222";
     return {
@@ -696,7 +784,7 @@ describe("mobileInboxClient", () => {
       expect.objectContaining({
         method: "GET",
         path: `/api/chat/threads/${threadId}/events`,
-        query: "?afterSequence=0",
+        query: "?afterSequence=0&appended=1&contents=1&toolSteps=1",
         signal: controller.signal,
       }),
     );

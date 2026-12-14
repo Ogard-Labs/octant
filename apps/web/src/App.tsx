@@ -88,7 +88,7 @@ import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
@@ -578,6 +578,8 @@ import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContex
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
 import { useArchivedChatThreadSearch } from "./chat/useArchivedChatThreadSearch";
+import { archiveReaderOf } from "./app/archiveReader";
+import { useArchivedModeThreads } from "./app/useArchivedModeThreads";
 import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
 import {
   searchThreadsInScope,
@@ -2688,6 +2690,18 @@ function LaunchedShell(
     query: searchQuery,
     enabled: searchOpen && activeMode === "chat",
   });
+  // Code and Work lists leave archived threads out too, so the overlay's
+  // Archived group reads the host's archive pages for the mode it searches.
+  const archivedCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
+  const archivedWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const archivedCodeSearch = useArchivedModeThreads(
+    archivedCodeReader,
+    searchOpen && activeMode === "code",
+  );
+  const archivedWorkSearch = useArchivedModeThreads(
+    archivedWorkReader,
+    searchOpen && activeMode === "work",
+  );
   // Search reads every mode at once (or the one the overlay's filter names)
   // through the host's search, which searches only the threads each mode
   // lists for this window.
@@ -3730,6 +3744,14 @@ function LaunchedShell(
         : openLocalCodeThreadIds(controller.workspace.layouts.code),
     [controller.workspace],
   );
+  // Navigation leaves archived threads out, so a tab restored on one has no row
+  // to name it until its own thread is read.
+  const readUnlistedCodeThread = codeController.readUnlistedThread;
+  const codeListedThreads = codeController.bootstrap?.threads;
+  useEffect(() => {
+    if (codeListedThreads === undefined) return;
+    for (const threadId of openCodeThreadIds) void readUnlistedCodeThread(threadId);
+  }, [codeListedThreads, openCodeThreadIds, readUnlistedCodeThread]);
   const activeCodeThreadFacts = useCodeThreadShellFacts(codeThreadControllers, activeCodeThreadId);
   const codeProviderRequestsByThreadId = useOpenCodeThreadProviderRequests(
     codeThreadControllers,
@@ -7372,6 +7394,7 @@ function LaunchedShell(
             ...(thread.messageWake === true ? { messageWake: true } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+            ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             ...threadRest(thread, {
               now: snoozeClockNow,
               awaitingInput:
@@ -8088,6 +8111,8 @@ function LaunchedShell(
       editCodeThreadCoordinatorBounds: setCoordinatorBoundsThreadId,
       setCodeThreadCoordinatorWake: codeController.setThreadCoordinatorWake,
       setCodeThreadMessageWake: codeController.setThreadMessageWake,
+      setCodeThreadAutoSettle: codeController.setThreadAutoSettle,
+      setChatThreadAutoSettle: chatController.setThreadAutoSettle,
       setCodeThreadRestartContinuation: codeController.setThreadRestartContinuation,
       setChatThreadRestartContinuation: chatController.setThreadRestartContinuation,
       snoozeChatThread: chatController.snoozeThread,
@@ -9016,7 +9041,13 @@ function LaunchedShell(
           ).values(),
         ]
       : activeMode === "work"
-        ? (workNavigation.bootstrap?.threads ?? []).map((thread) => ({
+        ? [
+            ...new Map(
+              [...(workNavigation.bootstrap?.threads ?? []), ...archivedWorkSearch.threads].map(
+                (thread) => [String(thread.id), thread],
+              ),
+            ).values(),
+          ].map((thread) => ({
             mode: "work" as const,
             threadId: String(thread.id),
             title: thread.title,
@@ -9024,7 +9055,13 @@ function LaunchedShell(
             lifecycle: thread.lifecycle,
             updatedAt: thread.updatedAt,
           }))
-        : (codeController.bootstrap?.threads ?? []).map((thread) => ({
+        : [
+            ...new Map(
+              [...(codeController.bootstrap?.threads ?? []), ...archivedCodeSearch.threads].map(
+                (thread) => [String(thread.id), thread],
+              ),
+            ).values(),
+          ].map((thread) => ({
             mode: "code" as const,
             threadId: String(thread.id),
             title: thread.title,
@@ -9053,7 +9090,11 @@ function LaunchedShell(
   const threadSearchListing = threadSearchListingForStatus(threadSearchStatus);
   // `idle` means nothing was asked for yet, which is not an incomplete answer.
   const threadSearchArchivedListing = threadSearchArchivedListingForStatus(
-    archivedChatSearch.status,
+    activeMode === "chat"
+      ? archivedChatSearch.status
+      : activeMode === "work"
+        ? archivedWorkSearch.status
+        : archivedCodeSearch.status,
   );
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
   const threadSearchProjects = listedProjects([
@@ -9106,9 +9147,10 @@ function LaunchedShell(
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,
   ): Promise<ReviewActionOutcome> {
-    const thread = workNavigation.bootstrap?.threads.find(
-      (candidate) => String(candidate.id) === threadId,
-    );
+    // An archived thread is not in the list; the host still has it.
+    const thread =
+      workNavigation.bootstrap?.threads.find((candidate) => String(candidate.id) === threadId) ??
+      (await findWorkThread(workThreadClient, threadId).catch(() => undefined));
     if (thread === undefined) {
       return { status: "refused", message: "This thread is no longer in the list." };
     }

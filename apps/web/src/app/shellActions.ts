@@ -453,6 +453,8 @@ export type ShellActions = {
   ) => void;
   readonly setCodeThreadCoordinatorWake: CodeController["setThreadCoordinatorWake"];
   readonly setCodeThreadMessageWake: CodeController["setThreadMessageWake"];
+  readonly setCodeThreadAutoSettle: CodeController["setThreadAutoSettle"];
+  readonly setChatThreadAutoSettle: ChatController["setThreadAutoSettle"];
   readonly setCodeThreadRestartContinuation: CodeController["setThreadRestartContinuation"];
   readonly setChatThreadRestartContinuation: ChatController["setThreadRestartContinuation"];
   readonly snoozeChatThread: ChatController["snoozeThread"];

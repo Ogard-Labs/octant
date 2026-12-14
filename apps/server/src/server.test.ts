@@ -1078,9 +1078,11 @@ describe("startOctantServer", () => {
             ).then(assertResponse),
           );
           expect(bootstrap.status).toBe(200);
+          // A store with no saved settings journals its thread settle rules once
+          // at start-up, so a new store's settings open at version 1.
           expect(yield* Effect.promise(() => bootstrap.json())).toMatchObject({
             connectionStatus: "connected",
-            settingsVersion: 0,
+            settingsVersion: 1,
             workspaceVersion: 0,
           });
 
@@ -1111,7 +1113,7 @@ describe("startOctantServer", () => {
                   body: JSON.stringify({
                     kind: "replace-settings",
                     windowId,
-                    expectedVersion: 0,
+                    expectedVersion: 1,
                     settings: {
                       chatEnabled: false,
                       workEnabled: false,
@@ -1129,7 +1131,7 @@ describe("startOctantServer", () => {
           expect(command.status).toBe(200);
           expect(yield* Effect.promise(() => command.json())).toMatchObject({
             kind: "settings-replaced",
-            version: 1,
+            version: 2,
           });
 
           const committedBootstrap = yield* Effect.promise(() =>
@@ -1153,7 +1155,7 @@ describe("startOctantServer", () => {
               lastContextSurface: "project-memory",
               modeSwitcherPresentation: "dropdown",
             },
-            settingsVersion: 1,
+            settingsVersion: 2,
             workspaceVersion: 1,
           });
 
@@ -1524,6 +1526,7 @@ describe("startOctantServer", () => {
             codeService: {
               bootstrap,
               navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+              settings: vi.fn(),
               read: vi.fn(),
               execute: vi.fn(),
               subscribe: vi.fn(async function* () {}),
@@ -3917,6 +3920,7 @@ describe("startOctantServer", () => {
               codeService: {
                 bootstrap: codeBootstrap,
                 navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+                settings: vi.fn(),
                 read: vi.fn(),
                 execute: vi.fn(),
                 subscribe: vi.fn(async function* () {}),

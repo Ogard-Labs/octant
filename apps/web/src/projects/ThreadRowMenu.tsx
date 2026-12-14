@@ -1,7 +1,14 @@
 import type { CoordinatorWorkerLevel, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { COORDINATOR_WORKER_LEVELS } from "./coordinatorChoices";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import { BellRing, Gauge, Network, RotateCw, type IconComponent } from "../ui/icons";
+import {
+  BellRing,
+  ClipboardCheck,
+  Gauge,
+  Network,
+  RotateCw,
+  type IconComponent,
+} from "../ui/icons";
 import type { ReactNode } from "react";
 import {
   OctantContextMenuCheckboxItem,
@@ -145,6 +152,8 @@ export interface ThreadRowActions {
   readonly onSetCoordinatorWake?: (threadId: string, wake: boolean) => void;
   /** The thread's Continue after restart switch, in every mode. */
   readonly onSetRestartContinuation?: (threadId: string, continueAfterRestart: boolean) => void;
+  /** Whether the host may settle this thread on its own, in every mode. */
+  readonly onSetAutoSettle?: (threadId: string, autoSettle: "default" | "never") => void;
   /**
    * Keyboard-accessible folder assignment choices. Present only when the
    * opt-in Thread folders setting is turned on.
@@ -187,6 +196,7 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onSetMessageWake === undefined &&
     actions.onSetCoordinatorWake === undefined &&
     actions.onSetRestartContinuation === undefined &&
+    actions.onSetAutoSettle === undefined &&
     actions.folderMove === undefined
   );
 }
@@ -198,6 +208,7 @@ export type ThreadCoordinatorActions = Pick<
   | "onSetMessageWake"
   | "onSetCoordinatorWake"
   | "onSetRestartContinuation"
+  | "onSetAutoSettle"
 >;
 
 /**
@@ -227,6 +238,7 @@ export function coordinatorMenuChoices(
         : actions.onSetMessageWake,
     coordinatorWake: worker ? actions.onSetCoordinatorWake : undefined,
     restartContinuation: actions.onSetRestartContinuation,
+    autoSettle: actions.onSetAutoSettle,
   };
 }
 
@@ -240,7 +252,8 @@ export function threadCoordinatorMenuOffers(
     choices.bounds !== undefined ||
     choices.messageWake !== undefined ||
     choices.coordinatorWake !== undefined ||
-    choices.restartContinuation !== undefined
+    choices.restartContinuation !== undefined ||
+    choices.autoSettle !== undefined
   );
 }
 
@@ -249,7 +262,7 @@ export function ThreadCoordinatorMenuItems(props: {
   readonly actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
-  const { role, bounds, messageWake, coordinatorWake, restartContinuation } =
+  const { role, bounds, messageWake, coordinatorWake, restartContinuation, autoSettle } =
     coordinatorMenuChoices(props.thread, props.actions);
   const coordinator = props.thread.coordinator === true;
   return (
@@ -329,6 +342,16 @@ export function ThreadCoordinatorMenuItems(props: {
           onCheckedChange={(checked) => restartContinuation(threadId, checked)}
         >
           <MenuContent icon={RotateCw}>Continue after restart</MenuContent>
+        </OctantContextMenuCheckboxItem>
+      )}
+      {autoSettle === undefined ? null : (
+        <OctantContextMenuCheckboxItem
+          checked={props.thread.autoSettle === "never"}
+          className="thread-row-context-menu__item"
+          label="Never settle automatically"
+          onCheckedChange={(checked) => autoSettle(threadId, checked ? "never" : "default")}
+        >
+          <MenuContent icon={ClipboardCheck}>Never settle automatically</MenuContent>
         </OctantContextMenuCheckboxItem>
       )}
     </OctantContextMenuGroup>

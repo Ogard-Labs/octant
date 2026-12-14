@@ -48,7 +48,6 @@ import type { TodosPageProps } from "../todos/TodosView";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
-import type { ArchivedThreadEntry } from "../shell/ArchiveView";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
@@ -60,6 +59,7 @@ import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContainer";
 import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
+import { archiveReaderOf } from "./archiveReader";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
@@ -677,29 +677,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     return counts;
   }, [codeNavigationRows, codeThreads, workThreads]);
 
-  const archiveEntries = useMemo<ReadonlyArray<ArchivedThreadEntry>>(
-    () => [
-      ...(workThreads ?? [])
-        .filter((thread) => thread.lifecycle === "archived")
-        .map((thread) => ({
-          mode: "work" as const,
-          threadId: String(thread.id),
-          title: thread.title,
-          ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-          updatedAt: thread.updatedAt,
-        })),
-      ...(codeThreads ?? [])
-        .filter((thread) => thread.lifecycle === "archived")
-        .map((thread) => ({
-          mode: "code" as const,
-          threadId: String(thread.id),
-          title: thread.title,
-          projectId: String(thread.projectId),
-          updatedAt: thread.updatedAt,
-        })),
-    ],
-    [codeThreads, workThreads],
-  );
+  const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
+  const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
   const archiveProjects = useMemo(
     () =>
       listedProjects(allProjects).map((project) => ({
@@ -1103,7 +1082,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         archiveOpen={archiveOpen}
         archiveChatClient={chatClient}
-        archiveEntries={archiveEntries}
+        {...(archiveCodeReader === undefined ? {} : { archiveCodeClient: archiveCodeReader })}
+        {...(archiveWorkReader === undefined ? {} : { archiveWorkClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
         onCloseArchive={() => actions.setArchiveOpen(false)}
         onOpenArchivedThread={actions.openArchivedThread}

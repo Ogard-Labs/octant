@@ -732,6 +732,12 @@ export const CompleteChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("complete-chat-thread"),
   ...ChatThreadCommandFields,
 });
+/** Choose whether the host may settle this thread on its own. `default` lifts Never. */
+export const SetChatThreadAutoSettleCommand = Schema.Struct({
+  kind: Schema.Literal("set-chat-thread-auto-settle"),
+  ...ChatThreadCommandFields,
+  autoSettle: Schema.Literals(["default", "never"]),
+});
 export const ReopenChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-chat-thread"),
   ...ChatThreadCommandFields,
@@ -1172,6 +1178,7 @@ export const ChatCommand = Schema.Union([
   MoveChatThreadCommand,
   ChangeChatThreadLifecycleCommand,
   CompleteChatThreadCommand,
+  SetChatThreadAutoSettleCommand,
   ReopenChatThreadCommand,
   SnoozeChatThreadCommand,
   SnoozeChatThreadAtUsageResetCommand,
@@ -1455,6 +1462,9 @@ export const ChatNavigation = Schema.Struct({
   threads: Schema.Array(ChatNavigationThread).check(
     Schema.isMaxLength(MAX_CHAT_NAVIGATION_THREADS),
   ),
+  /** Sent only to a reader that asks for pages, when older Chats were left out. */
+  truncated: Schema.optional(Schema.Literal(true)),
+  nextCursor: Schema.optional(Schema.String),
 });
 export type ChatNavigation = typeof ChatNavigation.Type;
 

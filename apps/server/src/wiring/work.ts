@@ -194,6 +194,7 @@ import {
   browserTransferLimits,
   chosenAutoReviewer,
   defaultShellSettings,
+  effectiveThreadSettleRules,
   enabledModes,
   isAgentRunActiveStatus,
   projectExtraFolderRoots,
@@ -774,8 +775,9 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).markedDone,
       unfinishedWork: threadUnfinishedWork,
       openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
       ...(deps.threadsWaitingSince === undefined
@@ -929,8 +931,12 @@ export function wireWork(deps: WorkDependencies) {
           input.callerAccess?.() ??
           workTurnService.runningTurnAccess(String(thread.id)) ??
           thread.access,
-        executeThreadCommand: async (windowId, command) => {
-          await workThreadServiceWithWorkflows.execute(windowId, command);
+        executeThreadCommand: async (windowId, command, context) => {
+          await workThreadServiceWithWorkflows.execute(
+            windowId,
+            command,
+            context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+          );
         },
         createThread: async (windowId, thread) => {
           const project = persistence.readProject(thread.projectId);
@@ -2604,8 +2610,9 @@ export function wireWork(deps: WorkDependencies) {
         },
         resolveWorkRoot: async (windowId, threadId) => {
           try {
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return { kind: "not-found" };
             const project = persistence.readProject(thread.projectId);
             if (
@@ -2664,8 +2671,9 @@ export function wireWork(deps: WorkDependencies) {
           try {
             const id = decodeWorkThreadId(threadId);
             const turns = await workTurnService.turns(windowId, id);
-            const bootstrap = await workThreadService.bootstrap(windowId);
-            const thread = bootstrap.threads.find((candidate) => String(candidate.id) === threadId);
+            const thread = await workThreadService
+              .thread(windowId, threadId)
+              .catch(() => undefined);
             if (thread === undefined) return undefined;
             return { thread, turns };
           } catch {
@@ -4170,8 +4178,9 @@ export function wireWork(deps: WorkDependencies) {
         );
       },
       enabled: () =>
-        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-          .putAwayThreadsWhenDone,
+        effectiveThreadSettleRules(
+          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        ).finishedReport,
       settle: async (threadId) => {
         const id = decodeWorkThreadId(threadId);
         const thread = workThreadProjection.read(id);

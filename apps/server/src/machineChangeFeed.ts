@@ -43,9 +43,16 @@ interface InternalWaiter {
   readonly resolve: (outcome: MachineChangeWaitOutcome) => void;
 }
 
+const ALL_NAVIGATION = [
+  "chat-navigation",
+  "work-navigation",
+  "code-navigation",
+] as const satisfies ReadonlyArray<MachineChangeTopic>;
 const DEFAULT_MAX_FRAMES = 256;
 const MAX_SUBSCRIBERS = 32;
 const MAX_PENDING_FRAMES = 32;
+/** How many runs and sessions keep their mode for later events that only name them. */
+const MAX_REMEMBERED_MODES = 2_048;
 /** Bounded fallback when internal waits cannot claim one of the shared feed slots. */
 export const MACHINE_CHANGE_CAPACITY_FALLBACK_MS = 250;
 /**
@@ -62,6 +69,7 @@ export class MachineChangeFeed {
   readonly #waiters = new Set<InternalWaiter>();
   readonly #maxFrames: number;
   readonly #epoch: string;
+  readonly #modes = new Map<string, "chat" | "work" | "code">();
   #nextSequence = 1;
   #remoteFollowers = 0;
   #closed = false;
@@ -140,6 +148,7 @@ export class MachineChangeFeed {
   publishCommitted(input: {
     readonly events: ReadonlyArray<{
       readonly aggregateType: string;
+      readonly aggregateId?: unknown;
       readonly eventName?: string;
       readonly payload?: unknown;
     }>;
@@ -147,7 +156,10 @@ export class MachineChangeFeed {
     const topics = new Set<MachineChangeTopic>();
     let wakeChatWaiters = false;
     for (const event of input.events) {
-      for (const topic of topicsForEvent(event)) topics.add(topic);
+      const mode = this.#onlyModeChanged(event);
+      const changes = (topic: MachineChangeTopic) =>
+        mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
+      for (const topic of topicsForEvent(event)) if (changes(topic)) topics.add(topic);
       if (isChatStreamDeltaEvent(event)) {
         // Streaming text/tool/citation chunks wake held Chat thread streams
         // without broadcasting a sidebar navigation invalidation to every window.
@@ -159,9 +171,7 @@ export class MachineChangeFeed {
         topics.add("thread-message-queue");
       }
       if (this.#approvalChanged(event)) {
-        topics.add("chat-navigation");
-        topics.add("work-navigation");
-        topics.add("code-navigation");
+        for (const topic of ALL_NAVIGATION) if (changes(topic)) topics.add(topic);
       } else if (this.#questionChanged(event)) {
         topics.add("work-navigation");
         topics.add("code-navigation");
@@ -171,6 +181,81 @@ export class MachineChangeFeed {
     if (wakeChatWaiters && !topics.has("chat-navigation")) {
       this.#wakeWaiters(["chat-navigation"]);
     }
+  }
+
+  /**
+   * The one mode whose lists this event can change, when the event, or an
+   * earlier one this process saw, names it. Only Work and Code narrow: the
+   * window's Needs you read follows their notices and not Chat's, so anything
+   * of a Chat thread's keeps every list. A run, routine run or session this
+   * process did not see start also keeps every list.
+   */
+  #onlyModeChanged(event: {
+    readonly aggregateType: string;
+    readonly aggregateId?: unknown;
+    readonly eventName?: string;
+    readonly payload?: unknown;
+  }): "work" | "code" | undefined {
+    const mode = this.#modeOf(event);
+    return mode === "chat" ? undefined : mode;
+  }
+
+  #modeOf(event: {
+    readonly aggregateType: string;
+    readonly aggregateId?: unknown;
+    readonly eventName?: string;
+    readonly payload?: unknown;
+  }): "chat" | "work" | "code" | undefined {
+    const { aggregateType, eventName, payload } = event;
+    if (aggregateType === "agent-run") {
+      if (eventName === "agent.run-requested@1") {
+        return this.#remember(
+          field(payload, "run", "id"),
+          field(payload, "run", "routingReceipt", "mode"),
+        );
+      }
+      return eventName === "agent.run-status-changed@1"
+        ? this.#recall(field(payload, "runId"))
+        : undefined;
+    }
+    if (aggregateType === "automation-run") {
+      if (eventName === "automation-run-created@1") {
+        return this.#remember(
+          field(payload, "run", "id"),
+          field(payload, "run", "definitionSnapshot", "mode"),
+        );
+      }
+      return eventName === "automation-run-status-changed@1"
+        ? this.#recall(field(payload, "runId"))
+        : undefined;
+    }
+    if (aggregateType !== NATIVE_HARNESS_SESSION_AGGREGATE_TYPE) return undefined;
+    const names = NATIVE_HARNESS_SESSION_EVENT_NAMES;
+    if (eventName === names.started) {
+      return this.#remember(event.aggregateId, field(payload, "mode"));
+    }
+    return eventName === names.paused ||
+      eventName === names.resumed ||
+      eventName === names.approvalAsked ||
+      eventName === names.approvalSettled
+      ? this.#recall(event.aggregateId)
+      : undefined;
+  }
+
+  #remember(subject: unknown, mode: unknown): "chat" | "work" | "code" | undefined {
+    if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+    if (typeof subject === "string") {
+      this.#modes.set(subject, mode);
+      const oldest = this.#modes.keys().next().value;
+      if (this.#modes.size > MAX_REMEMBERED_MODES && oldest !== undefined) {
+        this.#modes.delete(oldest);
+      }
+    }
+    return mode;
+  }
+
+  #recall(subject: unknown): "chat" | "work" | "code" | undefined {
+    return typeof subject === "string" ? this.#modes.get(subject) : undefined;
   }
 
   /**
@@ -444,8 +529,10 @@ function topicsForEvent(event: {
       event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed)
   )
     return ["chat-navigation", "work-navigation", "code-navigation"];
-  if (aggregateType === "pending-question-deferral" || aggregateType === "decision-review")
-    return ["chat-navigation", "work-navigation", "code-navigation"];
+  // A deferral names its question by an opaque key, so any list may hold it.
+  if (aggregateType === "pending-question-deferral") return ALL_NAVIGATION;
+  // Only Work and Code threads close a turn with a decision.
+  if (aggregateType === "decision-review") return ["work-navigation", "code-navigation"];
   if (aggregateType.startsWith("chat-")) {
     return isChatStreamDeltaEvent(event) ? [] : ["chat-navigation"];
   }
@@ -475,6 +562,14 @@ function topicsForEvent(event: {
   )
     return ["change-notices"];
   return [];
+}
+
+function field(value: unknown, ...path: ReadonlyArray<string>): unknown {
+  return path.reduce<unknown>(
+    (current, key) =>
+      typeof current === "object" && current !== null ? Reflect.get(current, key) : undefined,
+    value,
+  );
 }
 
 function steeredMessageMode(payload: unknown): unknown {

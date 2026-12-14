@@ -4,12 +4,14 @@ import {
   type ChatThread,
   type ChatThreadId,
   ChatThreadView,
+  ChatThreadWindow,
   CodeBoardView,
   type CodeThread,
   type CodeThreadLinkedPullRequest,
   type CodeThreadReviewState,
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
+  type ThreadSettledBy,
   type ThreadBoardPullRequestSummary,
   type WorkThread,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
@@ -35,6 +37,7 @@ import {
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
 import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
+import { refreshChatTail } from "./chatWindowJoin";
 import { remoteRefusalCopy } from "./remoteConnection";
 
 export type MobileInboxMode = "chat" | "work" | "code";
@@ -137,6 +140,10 @@ export interface MobileInboxRow {
   readonly version?: number;
   /** Put away (completed) at this time; absent while the thread is on the active list. */
   readonly completedAt?: string;
+  /** What settled the thread, as the host recorded it; absent for an older settle. */
+  readonly settledBy?: ThreadSettledBy;
+  /** The person's choice that the host never settles this thread on its own. */
+  readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
   /** True when the host marks this Code or Work thread as a coordinator (or legacy planner). */
   readonly coordinator?: true;
@@ -147,13 +154,17 @@ export interface MobileInboxRow {
 function restFields(thread: {
   readonly version: number;
   readonly completedAt?: string | undefined;
+  readonly settledBy?: ThreadSettledBy | undefined;
+  readonly autoSettle?: "never" | undefined;
   readonly snooze?:
     | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
     | undefined;
-}): Pick<MobileInboxRow, "version" | "completedAt" | "snooze"> {
+}): Pick<MobileInboxRow, "version" | "completedAt" | "settledBy" | "autoSettle" | "snooze"> {
   return {
     version: thread.version,
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+    ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
+    ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.snooze === undefined
       ? {}
       : {
@@ -1157,6 +1168,73 @@ export async function loadMobileChatThread(
   return decodeJson(response, decodeHostAnswer(ChatThreadView), "Chat thread load failed.");
 }
 
+/** How many Chat turns the phone asks for per window; the host answers at most 50. */
+export const MOBILE_CHAT_WINDOW_TURNS = 30;
+
+/** What the phone holds of a Chat thread: a run of turns and whether earlier ones exist. */
+export interface MobileChatTail {
+  readonly view: ChatThreadView;
+  readonly hasEarlier: boolean;
+  /** False when the host has no window read and answered the whole thread. */
+  readonly windowed: boolean;
+}
+
+async function readChatWindow(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  before: string | undefined,
+): Promise<ChatThreadWindow | undefined> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
+    path: `/api/chat/threads/${encodeURIComponent(threadId)}/window`,
+    query: `?limit=${MOBILE_CHAT_WINDOW_TURNS}${before === undefined ? "" : `&before=${encodeURIComponent(before)}`}`,
+  });
+  // An older host has no window route and answers its plain 404 page.
+  if (response.status === 404) return undefined;
+  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Chat thread load failed.");
+}
+
+/**
+ * Read a Chat thread's newest window, so a long thread opens on its latest
+ * turns instead of downloading all of them. Given what the phone holds it
+ * joins the window onto the earlier pages it loaded, so a re-read does not
+ * drop them. `held` is asked once the window arrives, not when it is
+ * requested: a page loaded while the read was in flight would otherwise be
+ * dropped by a join against what the phone held before it.
+ */
+export async function loadMobileChatTail(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  held?: () => Pick<MobileChatTail, "view" | "hasEarlier"> | undefined,
+): Promise<MobileChatTail> {
+  const window = await readChatWindow(transport, threadId, undefined);
+  if (window === undefined) {
+    return {
+      view: await loadMobileChatThread(transport, threadId),
+      hasEarlier: false,
+      windowed: false,
+    };
+  }
+  const current = held?.();
+  if (current === undefined)
+    return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
+  return { ...refreshChatTail(current.view, current.hasEarlier, window), windowed: true };
+}
+
+/** Read the page of turns before the oldest one held and join it above them. */
+export async function loadMobileEarlierChatTurns(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  oldestTurnId: string,
+): Promise<{ readonly page: ChatThreadView; readonly hasEarlier: boolean }> {
+  const window = await readChatWindow(transport, threadId, oldestTurnId);
+  if (window === undefined) {
+    throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
+  }
+  return { page: window.view, hasEarlier: window.hasEarlier };
+}
+
 function titleFromPrompt(prompt: string): string {
   const line = prompt.replace(/\s+/g, " ").trim();
   if (line.length === 0) return "New chat";
@@ -1465,8 +1543,8 @@ export async function retryMobileChatTurn(input: {
 }
 
 /**
- * Subscribe to host Chat event NDJSON. Callers should refresh the thread view
- * after each frame (same pattern as web useChatController).
+ * Subscribe to host Chat event NDJSON. Callers grow their view from each frame
+ * with `applyChatAttemptFrame` and read the window again when it cannot.
  */
 export async function* subscribeMobileChatEvents(input: {
   readonly transport: MobileRemoteTransport;
@@ -1478,7 +1556,10 @@ export async function* subscribeMobileChatEvents(input: {
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(input.threadId)}/events`,
-    query: `?afterSequence=${encodeURIComponent(String(input.afterSequence))}`,
+    // Each streamed delta arrives as the text it appended, with its body and
+    // the one tool step it changed, so the held view grows in place instead of
+    // taking a full attempt (and a thread read) per frame.
+    query: `?afterSequence=${encodeURIComponent(String(input.afterSequence))}&appended=1&contents=1&toolSteps=1`,
     signal: input.signal,
   });
   if (!response.ok) {

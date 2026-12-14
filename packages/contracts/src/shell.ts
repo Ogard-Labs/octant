@@ -907,6 +907,28 @@ export type CompletedThreadArchiveAfterDays = typeof CompletedThreadArchiveAfter
 export const DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS: CompletedThreadArchiveAfterDays = 7;
 
 /**
+ * Which events settle a thread on their own, under the master switch
+ * `putAwayThreadsWhenDone`. Every field is optional: a store saved before the
+ * rules existed has none, and an absent rule takes the default in
+ * `effectiveThreadSettleRules`, so such a store settles exactly as it did.
+ */
+export const ThreadSettleRules = Schema.Struct({
+  whenMarkedDone: Schema.optional(Schema.Boolean),
+  whenFinishedReport: Schema.optional(Schema.Boolean),
+  whenPullRequestMerges: Schema.optional(Schema.Boolean),
+  whenPullRequestClosesUnmerged: Schema.optional(Schema.Boolean),
+  /** A hold on automatic settles while a delivering pull request is open. */
+  keepWithOpenPullRequest: Schema.optional(Schema.Boolean),
+  /**
+   * Settle a quiet Chat, Work or Code thread after this many days without a
+   * turn or message. Absent means off, so a store saved before the rule never
+   * settles a thread for being quiet.
+   */
+  afterInactiveDays: Schema.optional(Schema.Literals([1, 3, 7, 14, 30])),
+});
+export type ThreadSettleRules = typeof ThreadSettleRules.Type;
+
+/**
  * How long a turn may go without a provider event before the host cuts it
  * off. The floor keeps a slow first token or a long silent tool-call write
  * from ending a healthy turn; the ceiling is one working day.
@@ -1330,13 +1352,16 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS)),
   ),
   /**
-   * Whether a thread is put away once it is done: a Work or Code thread when
-   * a person marks it Done, and a Code thread when its pull request merges.
-   * Putting away only files the row in the Put away shelf; Reopen or a new
-   * message brings it back. On by default, including for a store persisted
-   * before the choice existed.
+   * The master switch for settling a thread on its own: when a person marks a
+   * Work or Code thread Done, when a finished report passes, and when a Code
+   * thread's pull request merges. Settling only files the row in the Put away
+   * shelf; Reopen or a new message brings it back. On by default, including
+   * for a store persisted before the choice existed. `threadSettleRules`
+   * chooses among the triggers while this is on.
    */
   putAwayThreadsWhenDone: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  /** Which triggers settle a thread while the switch above is on. */
+  threadSettleRules: Schema.optional(ThreadSettleRules),
   /**
    * Compact a thread once its window is this full, for threads Octant keeps
    * the conversation of: Octant Harness, and Chat and Work on a direct

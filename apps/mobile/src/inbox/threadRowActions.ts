@@ -74,9 +74,10 @@ const action = (offered: ThreadRowAction): ThreadRowActionOffer => ({
 
 /**
  * What a thread row offers on the phone, in the desktop row menu's order:
- * Snooze or Wake, Settle or Un-settle, (Code only) Pin and Mark done, Rename,
- * Mark as read or unread, and Archive last under More. A session that may only
- * watch is offered the read marks alone, which change nothing on the computer.
+ * Snooze or Wake, Settle or Un-settle, (Code only) Pin and Mark done, Never
+ * settle automatically (or back to the default), Rename, Mark as read or
+ * unread, and Archive last under More. A session that may only watch is offered
+ * the read marks alone, which change nothing on the computer.
  * Work has no Mark done here: its Done needs a delivery target a row does not carry.
  */
 export function threadRowActions(
@@ -128,6 +129,15 @@ export function threadRowActions(
           }),
         ]
       : []),
+    action({
+      id: "auto-settle",
+      label:
+        row.autoSettle === "never"
+          ? "Settle automatically by default"
+          : "Never settle automatically",
+      icon: "shield-outline",
+      run: { kind: "auto-settle", autoSettle: row.autoSettle === "never" ? "default" : "never" },
+    }),
     action({ id: "rename", label: "Rename", icon: "create-outline", run: { kind: "ask-title" } }),
     ...readMark,
     archived

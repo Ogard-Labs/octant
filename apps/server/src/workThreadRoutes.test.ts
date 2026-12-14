@@ -42,6 +42,84 @@ describe("Work thread routes", () => {
     expect(navigation).toHaveBeenCalledWith(windowId);
   });
 
+  it("answers Work settings to a window and a paired device without the thread list, and refuses a query", async () => {
+    const settings = {
+      defaultAccess: "ask-first",
+      version: 2,
+      updatedAt: "2026-07-19T12:00:00.000Z",
+    };
+    const bootstrap = vi.fn();
+    const readSettings = vi.fn(() => settings);
+    const route = routeFixture({ settings: readSettings, bootstrap });
+    const deviceId = "73000000-0000-4000-8000-000000000050";
+    const remote = request("/api/work/settings");
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000051" as never,
+      }),
+      scopeId: deviceId as never,
+      abortSignal: new AbortController().signal,
+    });
+
+    for (const asked of [request("/api/work/settings"), remote]) {
+      const response = await route(asked);
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toEqual(settings);
+    }
+    expect((await route(request("/api/work/settings?include=threads")))?.status).toBe(400);
+    expect((await route(new Request("http://127.0.0.1/api/work/settings")))?.status).toBe(401);
+    expect(readSettings).toHaveBeenCalledTimes(2);
+    expect(bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("pages archived Work threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+    const archivedThreads = vi.fn(async () => ({ threads: [thread()], nextCursor: "next" }));
+    const route = routeFixture({ archivedThreads });
+
+    const page = await route(request("/api/work/threads/archived?limit=100&before=cursor-1"));
+    const defaulted = await route(request("/api/work/threads/archived"));
+
+    expect(page?.status).toBe(200);
+    expect(await page?.json()).toMatchObject({ nextCursor: "next" });
+    expect(archivedThreads).toHaveBeenNthCalledWith(1, windowId, {
+      limit: 100,
+      before: "cursor-1",
+    });
+    expect(defaulted?.status).toBe(200);
+    expect(archivedThreads).toHaveBeenNthCalledWith(2, windowId, { limit: 50 });
+    for (const refused of [
+      "/api/work/threads/archived?limit=101",
+      "/api/work/threads/archived?limit=0",
+      "/api/work/threads/archived?extra=1",
+    ]) {
+      expect((await route(request(refused)))?.status).toBe(400);
+    }
+    expect(archivedThreads).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers one Work thread by id and refuses a query on it", async () => {
+    const read = vi.fn(async () => thread());
+    const route = routeFixture({ thread: read });
+    const id = String(thread().id);
+
+    const response = await route(request(`/api/work/threads/${id}`));
+    const refused = await route(request(`/api/work/threads/${id}?x=1`));
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ thread: thread() });
+    expect(read).toHaveBeenCalledWith(windowId, id);
+    expect(refused?.status).toBe(400);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("executes Work thread commands for an authenticated window", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });

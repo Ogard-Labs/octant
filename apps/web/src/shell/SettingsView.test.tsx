@@ -280,13 +280,44 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ completedThreadArchiveAfterDays: null });
   });
 
-  it("puts threads away when they're done by default and lets the person turn it off", async () => {
+  it("settles threads automatically by default and lets the person turn it off", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
-    const toggle = screen.getByRole("switch", { name: "Settle threads when they're done" });
+    const toggle = screen.getByRole("switch", { name: "Settle threads automatically" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
     expect(props.onSettingsChange).toHaveBeenCalledWith({ putAwayThreadsWhenDone: false });
+  });
+
+  it("starts the merge rule on and the closed and keep-open rules off, and turning one off saves only that rule", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings();
+    expect(screen.getByRole("switch", { name: "When its pull request merges" })).toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "When its pull request closes without merging" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Keep threads that have an open pull request" }),
+    ).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "When its pull request merges" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      threadSettleRules: { afterInactiveDays: 7, whenPullRequestMerges: false },
+    });
+  });
+
+  it("settles quiet threads after a week on a new store and lets the person pick another window or Off", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings();
+    const select = screen.getByRole("combobox", { name: "Settle after no activity" });
+    expect(select).toHaveTextContent("After 7 days");
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "After 14 days" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      threadSettleRules: { afterInactiveDays: 14 },
+    });
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "Off" }));
+    expect(props.onSettingsChange).toHaveBeenLastCalledWith({ threadSettleRules: {} });
   });
 
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {

@@ -35,10 +35,10 @@ vi.mock("@octant/client-runtime", async () => ({
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
     return { id: "e4000000-0000-4000-8000-000000000002", projectId: "project-1", version: 1 };
   },
-  loadMobileWorkTranscript: async (transport: MobileRemoteTransport) => {
+  loadMobileWorkTurns: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/transcript" });
     workReads.count += 1;
-    return { turns: workReads.turns };
+    return { turns: workReads.turns, hasEarlier: false };
   },
 }));
 vi.mock("expo-file-system", () => ({
