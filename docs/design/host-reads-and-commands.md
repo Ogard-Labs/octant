@@ -21,9 +21,10 @@ that sends `reads=pages` is told the list was cut with `truncated` and
 other query is refused, and a reader that does not ask gets the rows alone. The
 running-thread read lists a running Chat of any age. The desktop sidebar takes
 its Chat rows from the Chat bootstrap and their activity marks from the newest
-page alone, so a Chat past the first 1,000 stays listed without a mark. New
-activity moves a Chat to the top of that order, so an unread or waiting Chat
-falls past the cut only when 1,000 newer Chats changed after it.
+page alone, so a Chat past the first 1,000 stays listed without a mark. A new,
+retried or resumed turn moves a Chat to the top of that order as it starts. The
+reply arriving or finishing does not move it again, so an unread or waiting Chat
+falls past the cut only when 1,000 other Chats changed after it last moved.
 
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
