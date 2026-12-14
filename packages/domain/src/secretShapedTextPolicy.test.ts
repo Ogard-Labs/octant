@@ -68,3 +68,12 @@ describe("a credential written after a scheme word", () => {
     );
   });
 });
+
+describe("an Octant app sign-in token", () => {
+  it("oat_ values are redacted, a trailing - included", () => {
+    const token = `oat_${"0a".repeat(16)}_${"Q".repeat(42)}-`;
+    expect(redactSecretShaped(`the app holds ${token} now`)).toBe("the app holds [redacted] now");
+    const text = "Octant's app sign-ins start with oat_ and a connection id";
+    expect(redactSecretShaped(text)).toBe(text);
+  });
+});

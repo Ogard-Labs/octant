@@ -9,6 +9,10 @@ import {
   AGENT_ACCESS_EVENT_NAMES,
   AGENT_CONNECTION_CODE_PREFIX,
   AGENT_GRANT_IDLE_DAYS,
+  AGENT_OAUTH_TOKEN_DAYS,
+  AGENT_OAUTH_TOKEN_PATTERN,
+  AGENT_SIGN_IN_CODE_ALPHABET,
+  AGENT_SIGN_IN_CODE_TTL_MS,
   AGENT_TICKET_TTL_MS,
   MAX_AGENT_GRANT_KEYS,
   MAX_AGENT_GRANTS,
@@ -16,6 +20,7 @@ import {
   decodeAgentAccessResult,
   decodeAgentClaimRequest,
   decodeAgentGrantScope,
+  AgentOAuthConnectionId,
   AggregateId,
   AggregateVersion,
   CorrelationId,
@@ -28,6 +33,10 @@ import {
   type AgentGrantMode,
   type AgentGrantScope,
   type AgentGrantView,
+  type AgentOAuthApproval,
+  type AgentOAuthDisconnectReason,
+  type AgentOAuthOriginKind,
+  type AgentOAuthSignIn,
   type AgentThreadAttribution,
   type AgentTurnAttribution,
   type AgentPendingClaim,
@@ -55,11 +64,15 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeEventName = Schema.decodeUnknownSync(EventName);
+const decodeConnectionId = Schema.decodeUnknownSync(AgentOAuthConnectionId);
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const PROOF_SKEW_MS = 30_000;
 const NONCE_TTL_MS = 60_000;
 const MAX_TICKET_FAILURES = 5;
 const LAST_USE_WRITE_INTERVAL_MS = 60_000;
+const MAX_SIGN_IN_CODE_FAILURES = 5;
+/** Codes are made by the person one at a time; this only bounds memory. */
+const MAX_OPEN_SIGN_IN_CODES = 32;
 const BEARER_PATTERN = /^oak_([0-9a-f]{32})_([A-Za-z0-9_-]{43})$/;
 const LISTENER_OFF_MESSAGE =
   "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.";
@@ -94,7 +107,7 @@ export type AgentAuthentication =
   | {
       readonly kind: "authenticated";
       readonly grant: AgentGrant;
-      readonly credential: "bridge" | "direct";
+      readonly credential: "bridge" | "direct" | "oauth";
       /** Ends when the grant is revoked or changed. */
       readonly signal: AbortSignal;
     }
@@ -107,6 +120,45 @@ interface Ticket {
   readonly expiresAt: number;
   failures: number;
 }
+
+interface SignInCode {
+  readonly grantId: string;
+  readonly expiresAt: number;
+  /** Who made the code: the sign-in it finishes is journaled as theirs. */
+  readonly actor: EventActor;
+  failures: number;
+}
+
+/** One app's OAuth sign-in as the host store keeps it. */
+interface OAuthConnectionRow {
+  readonly connection_id: string;
+  readonly grant_id: string;
+  readonly generation: number;
+  readonly client_id: string;
+  readonly client_name: string;
+  readonly redirect_uris_json: string;
+  readonly return_address: string;
+  readonly origin: string;
+  readonly origin_kind: AgentOAuthOriginKind;
+  readonly salt: string;
+  readonly hash: string;
+  readonly signed_in_at: string;
+  readonly expires_at: string;
+  readonly last_used_at: string | null;
+  readonly last_source_class: AgentSourceClass | null;
+}
+
+export type AgentSignInCodeRedemption =
+  | { readonly kind: "redeemed"; readonly grantId: string; readonly actor: EventActor }
+  | { readonly kind: "wrong" };
+
+export type AgentOAuthConnectResult =
+  | {
+      readonly kind: "connected";
+      readonly token: string;
+      readonly expiresInSeconds: number;
+    }
+  | { readonly kind: "refused" };
 
 interface PendingKey {
   readonly label: string;
@@ -138,6 +190,11 @@ export class AgentAccessService {
   readonly #signals = new Map<string, AbortController>();
   readonly #lastUseWrite = new Map<string, number>();
   readonly #revokedListeners = new Set<(grant: AgentGrant) => void>();
+  /** Sign-in codes by the hex SHA-256 of the code; the code itself is never kept. */
+  readonly #signInCodes = new Map<string, SignInCode>();
+  /** Ends one app's open MCP sessions and event streams when its sign-in ends. */
+  readonly #connectionSignals = new Map<string, AbortController>();
+  readonly #connectionLastUseWrite = new Map<string, number>();
 
   constructor(options: AgentAccessServiceOptions) {
     this.#options = options;
@@ -169,6 +226,11 @@ export class AgentAccessService {
       : undefined;
   }
 
+  /** Whether the listener is on: with it off, every agent request is refused, loopback included. */
+  listenerOn(): boolean {
+    return this.#options.listener() !== undefined;
+  }
+
   projectIsActive(projectId: string): boolean {
     return this.#options.projectType(projectId) !== undefined;
   }
@@ -189,7 +251,143 @@ export class AgentAccessService {
         return this.#removeKey(command.grantId, command.fingerprint, actor);
       case "rotate-direct-key":
         return this.#rotateDirectKey(command.grantId, actor);
+      case "issue-sign-in-code":
+        return this.#issueSignInCode(command.grantId, actor);
+      case "sign-out-app":
+        return this.#signOutApp(command.grantId, command.connectionId, actor);
     }
+  }
+
+  /**
+   * Takes a sign-in code typed on a sign-in page. A right code works once,
+   * for its grant, within its five minutes. A wrong one counts against every
+   * open code, because a guess names no code: five wrong tries end them all,
+   * and the person makes a new one.
+   */
+  redeemSignInCode(entered: string): AgentSignInCodeRedemption {
+    const now = this.#now();
+    for (const [key, code] of this.#signInCodes) {
+      if (code.expiresAt <= now) this.#signInCodes.delete(key);
+    }
+    const normalized = entered.toUpperCase().replace(/[\s-]/g, "");
+    const digest = normalized.length === 12 ? sha256(Buffer.from(normalized)).toString("hex") : "";
+    const code = this.#signInCodes.get(digest);
+    if (code === undefined) {
+      for (const [key, open] of this.#signInCodes) {
+        open.failures += 1;
+        if (open.failures >= MAX_SIGN_IN_CODE_FAILURES) this.#signInCodes.delete(key);
+      }
+      return { kind: "wrong" };
+    }
+    this.#signInCodes.delete(digest);
+    if (!isActive(this.read(code.grantId))) return { kind: "wrong" };
+    return { kind: "redeemed", grantId: code.grantId, actor: code.actor };
+  }
+
+  /**
+   * Finishes an app's sign-in for a grant the person approved: stores the
+   * token's salted hash beside the direct keys' and journals the sign-in as
+   * the person who made the code or approved it. The token lasts 30 days and
+   * never past its grant.
+   */
+  connectOAuth(input: {
+    readonly grantId: string;
+    readonly clientId: string;
+    readonly clientName: string;
+    readonly redirectUris: ReadonlyArray<string>;
+    readonly returnAddress: string;
+    readonly origin: string;
+    readonly originKind: AgentOAuthOriginKind;
+    readonly approval: AgentOAuthApproval;
+    readonly actor: EventActor;
+  }): AgentOAuthConnectResult {
+    const now = this.#now();
+    const record = readAgentGrantRecord(this.#options.connection, input.grantId);
+    if (
+      record === undefined ||
+      !isActive(record.grant) ||
+      Date.parse(record.grant.expiresAt) <= now ||
+      this.#options.listener() === undefined
+    ) {
+      return { kind: "refused" };
+    }
+    const expiresAt = Math.min(
+      now + AGENT_OAUTH_TOKEN_DAYS * DAY_MS,
+      Date.parse(record.grant.expiresAt),
+    );
+    const connectionId = Buffer.from(this.#randomBytes(16)).toString("hex");
+    const secret = Buffer.from(this.#randomBytes(32)).toString("base64url");
+    const salt = Buffer.from(this.#randomBytes(16)).toString("hex");
+    this.#options.connection
+      .prepare(
+        `INSERT INTO agent_access_oauth_connection_store
+           (connection_id, grant_id, generation, client_id, client_name, redirect_uris_json,
+            return_address, origin, origin_kind, salt, hash, signed_in_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        connectionId,
+        input.grantId,
+        record.grant.generation,
+        input.clientId,
+        input.clientName,
+        JSON.stringify(input.redirectUris),
+        input.returnAddress,
+        input.origin,
+        input.originKind,
+        salt,
+        bearerHash(salt, secret),
+        iso(now),
+        iso(expiresAt),
+      );
+    this.#append(
+      input.grantId,
+      record.version,
+      AGENT_ACCESS_EVENT_NAMES.oauthConnected,
+      input.actor,
+      {
+        grantId: input.grantId,
+        connectionId,
+        clientName: input.clientName,
+        returnHost: new URL(input.returnAddress).host,
+        originKind: input.originKind,
+        approval: input.approval,
+        connectedAt: iso(now),
+      },
+    );
+    return {
+      kind: "connected",
+      token: `oat_${connectionId}_${secret}`,
+      expiresInSeconds: Math.max(1, Math.floor((expiresAt - now) / 1_000)),
+    };
+  }
+
+  /** An app signing itself out (RFC 7009). Anything but its own live token changes nothing. */
+  revokeOAuthToken(token: string): void {
+    const row = this.#oauthRow(token);
+    if (row !== undefined) this.#endSignIn(row, "revoked-by-app", systemActor());
+  }
+
+  /**
+   * A registration an app made, kept with a sign-in it finished, so the app
+   * can sign in again under the same client id while it stays signed in.
+   */
+  storedOAuthClient(
+    clientId: string,
+  ): { readonly clientName: string; readonly redirectUris: ReadonlyArray<string> } | undefined {
+    const row = this.#options.connection
+      .prepare(
+        `SELECT client_name, redirect_uris_json FROM agent_access_oauth_connection_store
+         WHERE client_id = ? ORDER BY signed_in_at DESC LIMIT 1`,
+      )
+      .get(clientId) as
+      | { readonly client_name: string; readonly redirect_uris_json: string }
+      | undefined;
+    if (row === undefined) return undefined;
+    const uris: unknown = JSON.parse(row.redirect_uris_json);
+    return Array.isArray(uris) && uris.every((uri) => typeof uri === "string")
+      ? { clientName: row.client_name, redirectUris: uris }
+      : undefined;
   }
 
   /**
@@ -247,12 +445,15 @@ export class AgentAccessService {
     readonly proof: string | null;
     readonly authorization: string | null;
     readonly sourceClass: AgentSourceClass;
+    /** The origin the request came in on; an `oat_` token works only on its own. */
+    readonly origin?: string;
   }): AgentAuthentication {
     const now = this.#now();
     const listener = this.#options.listener();
     if (listener === undefined) return { kind: "unauthorized" };
     let grant: AgentGrant | undefined;
-    let credential: "bridge" | "direct";
+    let credential: "bridge" | "direct" | "oauth";
+    let signIn: OAuthConnectionRow | undefined;
     if (input.proof !== null) {
       const match = PROOF_PATTERN.exec(input.proof);
       if (match === null) return { kind: "unauthorized" };
@@ -276,6 +477,26 @@ export class AgentAccessService {
       if (!verifyP256(key.publicKey, payload, signature)) return { kind: "unauthorized" };
       if (!this.#takeNonce(grantId, nonce, now)) return { kind: "unauthorized" };
       credential = "bridge";
+    } else if (
+      input.authorization !== null &&
+      input.authorization.startsWith("Bearer ") &&
+      AGENT_OAUTH_TOKEN_PATTERN.test(input.authorization.slice("Bearer ".length).trim())
+    ) {
+      signIn = this.#oauthRow(input.authorization.slice("Bearer ".length).trim());
+      if (signIn === undefined || input.origin === undefined || signIn.origin !== input.origin) {
+        return { kind: "unauthorized" };
+      }
+      grant = this.read(signIn.grant_id);
+      // Every step that voids a grant's credentials raises its generation; a
+      // sign-in made before it never works again, even if its row survived.
+      if (grant === undefined || grant.generation !== signIn.generation) {
+        return { kind: "unauthorized" };
+      }
+      if (Date.parse(signIn.expires_at) <= now) {
+        this.#endSignIn(signIn, "expired", systemActor());
+        return { kind: "unauthorized" };
+      }
+      credential = "oauth";
     } else if (input.authorization !== null && input.authorization.startsWith("Bearer ")) {
       const match = BEARER_PATTERN.exec(input.authorization.slice("Bearer ".length).trim());
       if (match === null) return { kind: "unauthorized" };
@@ -311,11 +532,16 @@ export class AgentAccessService {
     }
     window.push(now);
     this.#recordUse(String(grant.grantId), input.sourceClass, now);
+    if (signIn !== undefined) this.#recordSignInUse(signIn.connection_id, input.sourceClass, now);
+    const grantSignal = this.#signal(String(grant.grantId));
     return {
       kind: "authenticated",
       grant,
       credential,
-      signal: this.#signal(String(grant.grantId)),
+      signal:
+        signIn === undefined
+          ? grantSignal
+          : AbortSignal.any([grantSignal, this.#connectionSignal(signIn.connection_id)]),
     };
   }
 
@@ -453,6 +679,9 @@ export class AgentAccessService {
   /** Ends every grant past its absolute or idle limit; run at start and on a timer. */
   reconcileExpired(): void {
     const now = this.#now();
+    for (const row of this.#oauthRows()) {
+      if (Date.parse(row.expires_at) <= now) this.#endSignIn(row, "expired", systemActor());
+    }
     for (const grant of readAgentGrants(this.#options.connection)) {
       if (!isActive(grant)) continue;
       const lastUse = this.#credential(String(grant.grantId))?.last_used_at;
@@ -517,6 +746,7 @@ export class AgentAccessService {
     );
     if (!command.scope.direct) this.#clearBearer(String(command.grantId));
     this.#endSessions(String(command.grantId));
+    this.#endSignIns(String(command.grantId), actor);
     return this.#grantResult(String(command.grantId));
   }
 
@@ -606,6 +836,7 @@ export class AgentAccessService {
       removedAt: iso(this.#now()),
     });
     this.#endSessions(grantId);
+    this.#endSignIns(grantId, actor);
     return this.#grantResult(grantId);
   }
 
@@ -634,6 +865,7 @@ export class AgentAccessService {
       rotatedAt: iso(this.#now()),
     });
     this.#endSessions(grantId);
+    this.#endSignIns(grantId, actor);
     return {
       kind: "direct-key",
       key: `oak_${bearerGrantToken(grantId)}_${secret}`,
@@ -641,7 +873,123 @@ export class AgentAccessService {
     };
   }
 
+  #issueSignInCode(grantId: string, actor: EventActor): AgentAccessResult {
+    const grant = this.read(grantId);
+    if (grant === undefined) return refused("not-found", "No agent grant has that id.");
+    if (!isActive(grant)) return refused("revoked", "That agent grant is revoked.");
+    if (this.#options.listener() === undefined)
+      return refused("listener-off", LISTENER_OFF_MESSAGE);
+    const now = this.#now();
+    for (const [key, code] of this.#signInCodes) {
+      if (code.expiresAt <= now) this.#signInCodes.delete(key);
+    }
+    if (this.#signInCodes.size >= MAX_OPEN_SIGN_IN_CODES) {
+      return refused(
+        "too-many",
+        "Too many sign-in codes are open. Wait a few minutes and try again.",
+      );
+    }
+    // 256 is a multiple of the alphabet's 32 symbols, so each byte picks one evenly.
+    const symbols = [...this.#randomBytes(12)]
+      .map((byte) => AGENT_SIGN_IN_CODE_ALPHABET[byte % AGENT_SIGN_IN_CODE_ALPHABET.length] ?? "")
+      .join("");
+    const expiresAt = now + AGENT_SIGN_IN_CODE_TTL_MS;
+    this.#signInCodes.set(sha256(Buffer.from(symbols)).toString("hex"), {
+      grantId,
+      expiresAt,
+      actor,
+      failures: 0,
+    });
+    return decodeAgentAccessResult({
+      kind: "sign-in-code",
+      grantId,
+      code: `${symbols.slice(0, 4)}-${symbols.slice(4, 8)}-${symbols.slice(8)}`,
+      expiresAt: iso(expiresAt),
+    });
+  }
+
+  #signOutApp(grantId: string, connectionId: string, actor: EventActor): AgentAccessResult {
+    const row = this.#oauthRows(grantId).find((entry) => entry.connection_id === connectionId);
+    if (row === undefined) return refused("not-found", "That app is not signed in to this grant.");
+    this.#endSignIn(row, "signed-out", actor);
+    return this.#grantResult(grantId);
+  }
+
   // ── Internals ─────────────────────────────────────────────────────────────
+
+  /** A live `oat_` token's sign-in, its secret checked against the stored hash in constant time. */
+  #oauthRow(token: string): OAuthConnectionRow | undefined {
+    const match = AGENT_OAUTH_TOKEN_PATTERN.exec(token);
+    if (match === null) return undefined;
+    const row = this.#options.connection
+      .prepare(`SELECT * FROM agent_access_oauth_connection_store WHERE connection_id = ?`)
+      .get(match[1] ?? "") as OAuthConnectionRow | undefined;
+    if (row === undefined) return undefined;
+    const offered = Buffer.from(bearerHash(row.salt, match[2] ?? ""), "hex");
+    return timingSafeEqual(offered, Buffer.from(row.hash, "hex")) ? row : undefined;
+  }
+
+  #oauthRows(grantId?: string): ReadonlyArray<OAuthConnectionRow> {
+    return (
+      grantId === undefined
+        ? this.#options.connection
+            .prepare(`SELECT * FROM agent_access_oauth_connection_store ORDER BY signed_in_at`)
+            .all()
+        : this.#options.connection
+            .prepare(
+              `SELECT * FROM agent_access_oauth_connection_store WHERE grant_id = ?
+               ORDER BY signed_in_at`,
+            )
+            .all(grantId)
+    ) as ReadonlyArray<OAuthConnectionRow>;
+  }
+
+  /**
+   * Ends every app's sign-in to a grant. Called at each step that voids the
+   * grant's credentials (generation + 1), so a sign-in never outlives them.
+   */
+  #endSignIns(grantId: string, actor: EventActor): void {
+    for (const row of this.#oauthRows(grantId)) this.#endSignIn(row, "grant-ended", actor);
+  }
+
+  /** Deletes one sign-in, journals why, and ends its open sessions and event streams. */
+  #endSignIn(row: OAuthConnectionRow, reason: AgentOAuthDisconnectReason, actor: EventActor): void {
+    const deleted = this.#options.connection
+      .prepare(`DELETE FROM agent_access_oauth_connection_store WHERE connection_id = ?`)
+      .run(row.connection_id);
+    this.#connectionSignals.get(row.connection_id)?.abort();
+    this.#connectionSignals.delete(row.connection_id);
+    this.#connectionLastUseWrite.delete(row.connection_id);
+    if (deleted.changes === 0) return;
+    const record = readAgentGrantRecord(this.#options.connection, row.grant_id);
+    if (record === undefined) return;
+    this.#append(row.grant_id, record.version, AGENT_ACCESS_EVENT_NAMES.oauthDisconnected, actor, {
+      grantId: row.grant_id,
+      connectionId: row.connection_id,
+      reason,
+      disconnectedAt: iso(this.#now()),
+    });
+  }
+
+  #connectionSignal(connectionId: string): AbortSignal {
+    const existing = this.#connectionSignals.get(connectionId);
+    if (existing !== undefined && !existing.signal.aborted) return existing.signal;
+    const controller = new AbortController();
+    this.#connectionSignals.set(connectionId, controller);
+    return controller.signal;
+  }
+
+  #recordSignInUse(connectionId: string, sourceClass: AgentSourceClass, now: number): void {
+    const last = this.#connectionLastUseWrite.get(connectionId) ?? 0;
+    if (now - last < LAST_USE_WRITE_INTERVAL_MS) return;
+    this.#connectionLastUseWrite.set(connectionId, now);
+    this.#options.connection
+      .prepare(
+        `UPDATE agent_access_oauth_connection_store SET last_used_at = ?, last_source_class = ?
+         WHERE connection_id = ?`,
+      )
+      .run(iso(now), sourceClass, connectionId);
+  }
 
   #invalidScope(scope: AgentGrantScope): string | undefined {
     try {
@@ -682,7 +1030,11 @@ export class AgentAccessService {
     for (const [id, ticket] of this.#tickets) {
       if (ticket.grantId === String(grant.grantId)) this.#tickets.delete(id);
     }
+    for (const [key, code] of this.#signInCodes) {
+      if (code.grantId === String(grant.grantId)) this.#signInCodes.delete(key);
+    }
     this.#endSessions(String(grant.grantId));
+    this.#endSignIns(String(grant.grantId), actor);
     const revoked = this.read(String(grant.grantId));
     if (revoked !== undefined) for (const listener of this.#revokedListeners) listener(revoked);
   }
@@ -781,6 +1133,18 @@ export class AgentAccessService {
         : { lastSourceClass: stored.last_source_class }),
       threadsStarted: this.threadsOf(grantId).length,
       turnsToday: recent(this.#turns, grantId, this.#now(), DAY_MS).length,
+      signIns: this.#oauthRows(grantId).map(
+        (row): AgentOAuthSignIn => ({
+          connectionId: decodeConnectionId(row.connection_id),
+          clientName: row.client_name,
+          returnHost: new URL(row.return_address).host,
+          originKind: row.origin_kind,
+          signedInAt: decodeTimestamp(row.signed_in_at),
+          expiresAt: decodeTimestamp(row.expires_at),
+          ...(row.last_used_at === null ? {} : { lastUsedAt: decodeTimestamp(row.last_used_at) }),
+          ...(row.last_source_class === null ? {} : { lastSourceClass: row.last_source_class }),
+        }),
+      ),
     };
   }
 

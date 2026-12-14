@@ -680,6 +680,17 @@ export function findUnregisteredRouteModules(
  * served endpoint has a caller (or is a routing prefix).
  */
 export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
+  ...[
+    "/api/agent-grants/sign-in-requests/read",
+    "/api/agent-grants/sign-in-requests/deny",
+    "/api/agent-grants/sign-in-requests/approve",
+  ].map(
+    (path) =>
+      [
+        path,
+        "A paired browser's answer to an app's OAuth sign-in, served by the host since 2026-12-14 ahead of the web app's approval screen (docs/design/agent-access.md#oauth-sign-in). Remove once that screen calls it.",
+      ] as const,
+  ),
   [
     "/api/image/offers",
     "The image-only offer list, kept for clients built before /api/offers; this repository's clients read /api/offers. Remove once those clients are no longer served.",

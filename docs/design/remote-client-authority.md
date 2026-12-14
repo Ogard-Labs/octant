@@ -261,8 +261,9 @@
     request's body has arrived and the request is registered, so neither
     misses an upload still in flight, and the request that made the change is
     the only one of the asking device's left to finish its reply. Pausing means nothing remote reaches the host except the
-    person's own computers, so an outside agent's key claim and MCP calls
-    (`/api/agent-access/claim`, `/api/agent-access/mcp`) get the same refusal.
+    person's own computers, so an outside agent's key claim, MCP calls and
+    OAuth sign-in (`/api/agent-access/claim`, `/api/agent-access/mcp`, and the
+    sign-in routes below) get the same refusal.
     Pausing ends their in-flight calls and milestone streams, and keeps their
     grants for when access resumes. Only the hub's
     member-to-member routes between this person's own computers, which each
@@ -438,8 +439,21 @@
   alone (maintainer decision, 2026-11-13).
   It reaches only `POST /api/agent-access/claim` and `POST
 /api/agent-access/mcp` on the listener's pre-auth surface, LAN-private and
-  Tailscale sources only, authenticated by a signed bridge proof or a bearer
-  agent key; each tool runs in process as a paired-device principal whose
+  Tailscale sources only, authenticated by a signed bridge proof, a bearer
+  agent key, or an OAuth token (`oat_`) an app received by signing in. The
+  sign-in routes sit on the same pre-auth surface, each judged by its own
+  handler: `GET /.well-known/oauth-protected-resource/api/agent-access/mcp`
+  (and its root form) and `GET /.well-known/oauth-authorization-server`,
+  `POST /oauth/agent-access/register`, `GET` and `POST
+/oauth/agent-access/authorize` (the sign-in page, the only one that takes a
+  query, under a policy only the page itself writes), and `POST
+/oauth/agent-access/token` and `/oauth/agent-access/revoke`. They answer only
+  on the listener's Tailscale name with the Tailscale certificate and on the
+  loopback server; a LAN address with the listener's own certificate refuses
+  them. A sign-in finishes only with a sign-in code the person made for a
+  grant or an approval from a device the host's own person paired at Full
+  (`/api/agent-grants/sign-in-requests/approve`; any such device may read and
+  deny one) ([Agent access: OAuth sign-in](agent-access.md#oauth-sign-in)); each tool runs in process as a paired-device principal whose
   device id is the grant's own scope id, after a guard that admits only the
   routes the tools use inside the grant, so every device clamp applies too.
   An MCP client on the host's own computer may hold such a grant too, joined

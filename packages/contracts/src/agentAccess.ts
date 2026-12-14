@@ -85,6 +85,17 @@ export const AGENT_GRANT_MAX_DAYS = 90;
 export const AGENT_TICKET_TTL_MS = 5 * 60 * 1_000;
 export const AGENT_PROOF_HEADER = "x-octant-agent-proof";
 export const AGENT_CONNECTION_CODE_PREFIX = "octant-agent-1.";
+/**
+ * A sign-in code: twelve characters in groups of four from an alphabet with
+ * no look-alikes (no 0, 1, I or O), 32 symbols, so about 60 bits.
+ */
+export const AGENT_SIGN_IN_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const AGENT_SIGN_IN_CODE_PATTERN = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
+export const AGENT_SIGN_IN_CODE_TTL_MS = 5 * 60 * 1_000;
+/** An OAuth sign-in lasts this long, and never past its grant's expiry. */
+export const AGENT_OAUTH_TOKEN_DAYS = 30;
+export const AGENT_OAUTH_SCOPE = "agent";
+export const AGENT_OAUTH_TOKEN_PATTERN = /^oat_([0-9a-f]{32})_([A-Za-z0-9_-]{43})$/;
 
 export const AgentGrantLimits = Schema.Struct({
   runningTurns: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
@@ -170,6 +181,8 @@ export const AGENT_ACCESS_EVENT_NAMES = {
   grantRevoked: "agent-access.grant-revoked@1",
   threadStarted: "agent-access.thread-started@1",
   turnSent: "agent-access.turn-sent@1",
+  oauthConnected: "agent-access.oauth-connected@1",
+  oauthDisconnected: "agent-access.oauth-disconnected@1",
 } as const;
 
 export const AgentGrantCreatedV1 = Schema.Struct({
@@ -247,6 +260,64 @@ export const AgentTurnSentV1 = Schema.Struct({
   sentAt: UtcTimestamp,
 });
 export type AgentTurnSentV1 = typeof AgentTurnSentV1.Type;
+
+/**
+ * One app's OAuth sign-in under a grant: the connection id is the public
+ * half of its `oat_` token, and the secret half is never journaled.
+ */
+export const AgentOAuthConnectionId = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[0-9a-f]{32}$/)),
+  Schema.brand("AgentOAuthConnectionId"),
+);
+export type AgentOAuthConnectionId = typeof AgentOAuthConnectionId.Type;
+
+/** The name an app gives itself at registration, shown only as "calls itself …". */
+export const AgentOAuthClientName = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(80),
+  Schema.makeFilter((value) => !/\p{Cc}/u.test(value)),
+);
+
+/** This computer's loopback server, or the listener's Tailscale name. */
+export const AgentOAuthOriginKind = Schema.Literals(["this-computer", "tailscale"]);
+export type AgentOAuthOriginKind = typeof AgentOAuthOriginKind.Type;
+
+/** A one-time sign-in code made in Octant, or the person's paired browser at Full. */
+export const AgentOAuthApproval = Schema.Literals(["sign-in-code", "paired-browser"]);
+export type AgentOAuthApproval = typeof AgentOAuthApproval.Type;
+
+/**
+ * An app finished signing in. The event's actor is the person who made the
+ * sign-in code or approved from a paired browser.
+ */
+export const AgentOAuthConnectedV1 = Schema.Struct({
+  grantId: AgentGrantId,
+  connectionId: AgentOAuthConnectionId,
+  clientName: AgentOAuthClientName,
+  /** The return address's host alone: never its path, query, or code. */
+  returnHost: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255)),
+  originKind: AgentOAuthOriginKind,
+  approval: AgentOAuthApproval,
+  connectedAt: UtcTimestamp,
+});
+export type AgentOAuthConnectedV1 = typeof AgentOAuthConnectedV1.Type;
+
+export const AgentOAuthDisconnectReason = Schema.Literals([
+  "signed-out",
+  "revoked-by-app",
+  "expired",
+  "grant-ended",
+]);
+export type AgentOAuthDisconnectReason = typeof AgentOAuthDisconnectReason.Type;
+
+/** A sign-in ended. The actor is the person when they signed it out. */
+export const AgentOAuthDisconnectedV1 = Schema.Struct({
+  grantId: AgentGrantId,
+  connectionId: AgentOAuthConnectionId,
+  reason: AgentOAuthDisconnectReason,
+  disconnectedAt: UtcTimestamp,
+});
+export type AgentOAuthDisconnectedV1 = typeof AgentOAuthDisconnectedV1.Type;
 
 // ── Enrollment ───────────────────────────────────────────────────────────────
 
@@ -333,6 +404,13 @@ export const AgentAccessCommand = Schema.Union([
     fingerprint,
   }),
   Schema.Struct({ kind: Schema.Literal("rotate-direct-key"), grantId: AgentGrantId }),
+  /** A one-time code an app's sign-in page takes for this grant. */
+  Schema.Struct({ kind: Schema.Literal("issue-sign-in-code"), grantId: AgentGrantId }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out-app"),
+    grantId: AgentGrantId,
+    connectionId: AgentOAuthConnectionId,
+  }),
 ]);
 export type AgentAccessCommand = typeof AgentAccessCommand.Type;
 
@@ -345,6 +423,19 @@ export const AgentPendingClaim = Schema.Struct({
 });
 export type AgentPendingClaim = typeof AgentPendingClaim.Type;
 
+/** An app signed in to a grant with OAuth, as Agent access lists it. */
+export const AgentOAuthSignIn = Schema.Struct({
+  connectionId: AgentOAuthConnectionId,
+  clientName: AgentOAuthClientName,
+  returnHost: AgentOAuthConnectedV1.fields.returnHost,
+  originKind: AgentOAuthOriginKind,
+  signedInAt: UtcTimestamp,
+  expiresAt: UtcTimestamp,
+  lastUsedAt: Schema.optional(UtcTimestamp),
+  lastSourceClass: Schema.optional(Schema.Literals(["loopback", "lan-private", "tailscale"])),
+});
+export type AgentOAuthSignIn = typeof AgentOAuthSignIn.Type;
+
 export const AgentGrantView = Schema.Struct({
   grant: AgentGrant,
   pendingClaims: Schema.Array(AgentPendingClaim),
@@ -353,6 +444,8 @@ export const AgentGrantView = Schema.Struct({
   lastSourceClass: Schema.optional(Schema.Literals(["loopback", "lan-private", "tailscale"])),
   threadsStarted: NonNegativeInt,
   turnsToday: NonNegativeInt,
+  /** Absent from a host that predates OAuth sign-in. */
+  signIns: Schema.optional(Schema.Array(AgentOAuthSignIn)),
 });
 export type AgentGrantView = typeof AgentGrantView.Type;
 
@@ -369,6 +462,13 @@ export const AgentAccessResult = Schema.Union([
     /** Shown once; the host keeps only a salted hash. */
     key: Schema.String.check(Schema.isPattern(/^oak_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/)),
     endpoint: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-in-code"),
+    grantId: AgentGrantId,
+    /** Shown once; the host keeps only its hash until it is used or expires. */
+    code: Schema.String.check(Schema.isPattern(AGENT_SIGN_IN_CODE_PATTERN)),
+    expiresAt: UtcTimestamp,
   }),
   Schema.Struct({ kind: Schema.Literal("done") }),
   Schema.Struct({
@@ -402,7 +502,79 @@ export const AGENT_GRANT_ROUTES = {
    * the desktop bridge instead.
    */
   commands: "/api/agent-grants/commands",
+  /**
+   * A pending OAuth sign-in, answered from a paired browser: any device the
+   * host's own person paired reads it and may deny it; only one at Full
+   * approves it for a grant.
+   */
+  signInRead: "/api/agent-grants/sign-in-requests/read",
+  signInDeny: "/api/agent-grants/sign-in-requests/deny",
+  signInApprove: "/api/agent-grants/sign-in-requests/approve",
 } as const;
+
+/**
+ * OAuth 2.1 sign-in for the agent endpoint. Every path is relative to the
+ * address the request came in on; only the loopback server and the
+ * listener's Tailscale name answer them.
+ */
+export const AGENT_OAUTH_ROUTES = {
+  protectedResource: "/.well-known/oauth-protected-resource/api/agent-access/mcp",
+  protectedResourceRoot: "/.well-known/oauth-protected-resource",
+  authorizationServer: "/.well-known/oauth-authorization-server",
+  register: "/oauth/agent-access/register",
+  authorize: "/oauth/agent-access/authorize",
+  token: "/oauth/agent-access/token",
+  revoke: "/oauth/agent-access/revoke",
+} as const;
+
+/**
+ * Where the sign-in page sends a paired browser: the web app's approval
+ * screen, carrying only the request id, never the page's secret.
+ */
+export const AGENT_OAUTH_WEB_APPROVAL_PATH = "/agent-access/sign-in";
+
+export const AgentOAuthRequestId = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),
+  Schema.brand("AgentOAuthRequestId"),
+);
+export type AgentOAuthRequestId = typeof AgentOAuthRequestId.Type;
+
+export const AgentOAuthSignInRequestRef = Schema.Struct({ requestId: AgentOAuthRequestId });
+export type AgentOAuthSignInRequestRef = typeof AgentOAuthSignInRequestRef.Type;
+
+export const AgentOAuthSignInApproveRequest = Schema.Struct({
+  requestId: AgentOAuthRequestId,
+  grantId: AgentGrantId,
+});
+export type AgentOAuthSignInApproveRequest = typeof AgentOAuthSignInApproveRequest.Type;
+
+/** What a paired browser is shown before it approves or denies a sign-in. */
+export const AgentOAuthSignInRequestView = Schema.Struct({
+  requestId: AgentOAuthRequestId,
+  clientName: AgentOAuthClientName,
+  returnAddress: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048)),
+  /** False for an `https` return address, which the screen marks clearly. */
+  returnsToThisComputer: Schema.Boolean,
+  origin: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  originKind: AgentOAuthOriginKind,
+  expiresAt: UtcTimestamp,
+});
+export type AgentOAuthSignInRequestView = typeof AgentOAuthSignInRequestView.Type;
+
+export const AgentOAuthSignInAnswer = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("request"), request: AgentOAuthSignInRequestView }),
+  /** The browser follows this to finish (or end) the sign-in in the app. */
+  Schema.Struct({
+    kind: Schema.Literal("redirect"),
+    url: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("refused"),
+    reason: Schema.Literals(["not-found", "revoked", "listener-off", "invalid"]),
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type AgentOAuthSignInAnswer = typeof AgentOAuthSignInAnswer.Type;
 
 export const AgentGrantRevokeRequest = Schema.Struct({
   grantId: AgentGrantId,
@@ -470,6 +642,18 @@ export const decodeAgentConnectionFile = Schema.decodeUnknownSync(
 );
 export const decodeAgentGrantRevokeRequest = Schema.decodeUnknownSync(
   AgentGrantRevokeRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentOAuthSignInRequestRef = Schema.decodeUnknownSync(
+  AgentOAuthSignInRequestRef,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentOAuthSignInApproveRequest = Schema.decodeUnknownSync(
+  AgentOAuthSignInApproveRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentOAuthSignInAnswer = Schema.decodeUnknownSync(
+  AgentOAuthSignInAnswer,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeAgentThreadAttributions = Schema.decodeUnknownSync(

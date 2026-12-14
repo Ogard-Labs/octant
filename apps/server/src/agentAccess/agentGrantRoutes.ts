@@ -2,16 +2,24 @@ import {
   AGENT_GRANT_ROUTES,
   decodeAgentAccessCommand,
   decodeAgentGrantRevokeRequest,
+  decodeAgentOAuthSignInApproveRequest,
+  decodeAgentOAuthSignInRequestRef,
   type AgentAccessResult,
+  type AgentOAuthSignInAnswer,
   type AgentThreadAttributions,
 } from "@octant/contracts";
-import { principalAccessLevel, principalActsAsHostPerson } from "../clientPrincipal";
+import {
+  principalAccessLevel,
+  principalActsAsHostPerson,
+  principalIsDirectlyPaired,
+} from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import { AGENT_ACCESS_ORIGIN } from "./agentAccessSession";
 import type { AgentAccessService } from "./agentAccessService";
+import type { AgentOAuthService } from "./agentOAuthService";
 
 const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
@@ -37,8 +45,16 @@ export interface AgentGrantRouteOptions {
     readonly threadId: string;
     readonly agentName: string;
   }>;
+  /** Pending app sign-ins a paired browser answers; absent, those routes answer not found. */
+  readonly signIns?: Pick<AgentOAuthService, "describe" | "approveFromBrowser" | "denyFromBrowser">;
   readonly now?: () => number;
 }
+
+const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
+  AGENT_GRANT_ROUTES.signInRead,
+  AGENT_GRANT_ROUTES.signInDeny,
+  AGENT_GRANT_ROUTES.signInApprove,
+]);
 
 /**
  * The grant list, revoking a grant, and which threads each agent started.
@@ -61,7 +77,8 @@ export function createAgentGrantRouteHandler(options: AgentGrantRouteOptions): A
       path !== AGENT_GRANT_ROUTES.grants &&
       path !== AGENT_GRANT_ROUTES.revoke &&
       path !== AGENT_GRANT_ROUTES.threads &&
-      path !== AGENT_GRANT_ROUTES.commands
+      path !== AGENT_GRANT_ROUTES.commands &&
+      !(SIGN_IN_PATHS.has(path) && options.signIns !== undefined)
     ) {
       return undefined;
     }
@@ -107,6 +124,50 @@ export function createAgentGrantRouteHandler(options: AgentGrantRouteOptions): A
     }
 
     if (request.method !== "POST") return failure("Use POST.", 405, origin);
+    if (SIGN_IN_PATHS.has(path) && options.signIns !== undefined) {
+      // Only the person approves an app's sign-in: a device they paired, at
+      // Full. Any device they paired may read one and deny it, since denying
+      // only refuses authority. A local window, a device the hub's roster
+      // introduced and an outside agent are refused.
+      if (principal.kind !== "remote-device" || !principalIsDirectlyPaired(principal)) {
+        return failure("Only a browser this host's person paired answers a sign-in.", 403, origin);
+      }
+      if (
+        path === AGENT_GRANT_ROUTES.signInApprove &&
+        (!principalActsAsHostPerson(principal) || principalAccessLevel(principal) !== undefined)
+      ) {
+        return failure(
+          "Only a browser paired at Full can approve a sign-in; this one can deny it.",
+          403,
+          origin,
+        );
+      }
+      const text = await request.text().catch(() => undefined);
+      if (text === undefined || text.length > BODY_LIMIT) {
+        return failure("That request is too large.", 413, origin);
+      }
+      let answer: AgentOAuthSignInAnswer;
+      try {
+        const body: unknown = JSON.parse(text);
+        if (path === AGENT_GRANT_ROUTES.signInApprove) {
+          const approve = decodeAgentOAuthSignInApproveRequest(body);
+          answer = options.signIns.approveFromBrowser(
+            String(approve.requestId),
+            String(approve.grantId),
+            eventActorForPrincipal(principal),
+          );
+        } else {
+          const ref = decodeAgentOAuthSignInRequestRef(body);
+          answer =
+            path === AGENT_GRANT_ROUTES.signInRead
+              ? options.signIns.describe(String(ref.requestId))
+              : options.signIns.denyFromBrowser(String(ref.requestId));
+        }
+      } catch {
+        return failure("That sign-in request is not valid.", 400, origin);
+      }
+      return json(answer, answer.kind === "refused" ? 409 : 200, origin);
+    }
     if (path === AGENT_GRANT_ROUTES.commands) {
       if (principal.kind !== "remote-device" || !principalActsAsHostPerson(principal)) {
         return failure(
