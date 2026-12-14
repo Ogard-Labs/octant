@@ -23,6 +23,10 @@ afterward. The private listener sends receipts after durable commit.
    or revocation. A pending move must never be treated as safe to shut down.
 3. Activation commits the new thread, its outside-content mark, the receipt
    and either staging removal (Chat) or history binding (Work and Code) together.
+   When a Code move includes files, staging holds both versions until the
+   destination verifies the restored worktree and index. The activation
+   transaction binds a conversation-only history record and discards staging.
+   File data stays out of the journal and the provider history.
    A retry of the same id returns the existing receipt. Only a matching receipt completes the source record.
 
 For Work and Code the staged text becomes retained conversation history under the

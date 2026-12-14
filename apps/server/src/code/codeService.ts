@@ -697,6 +697,7 @@ export interface CodeWorktreeBranchSuggestionPort {
 }
 
 export interface ManagedCodeThreadCreationInput {
+  readonly inspectMovedCheckout?: (root: string) => Promise<"ready" | "clean" | "changed">;
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
   readonly bindingRevisionId: BindingRevisionId;
@@ -935,6 +936,7 @@ export interface CodeServiceExecutionContext {
    * this clone. Host-resolved only, like a fork's files; no command carries it.
    */
   readonly movedFiles?: CodeForkFiles;
+  readonly inspectMovedCheckout?: ManagedCodeThreadCreationInput["inspectMovedCheckout"];
   readonly commitPersonalMove?: (write: () => void) => void;
   /**
    * The coordinator a worker this command creates belongs to, set only by the
@@ -3369,6 +3371,9 @@ export class CodeService {
               ? {}
               : { sourceRevision: command.sourceRevision }),
           ...(sourceFiles === undefined ? {} : { sourceFiles }),
+          ...(executionContext?.inspectMovedCheckout
+            ? { inspectMovedCheckout: executionContext.inspectMovedCheckout }
+            : {}),
           executionPolicy: managedAuthority.executionPolicy,
         };
         const creationSignal = signal ?? new AbortController().signal;

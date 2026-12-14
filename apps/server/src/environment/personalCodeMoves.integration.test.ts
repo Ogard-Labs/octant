@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -26,6 +26,7 @@ import { expect, it, vi } from "vitest";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import { CodeContentStore } from "../code/codeContentStore";
 import { CodeService } from "../code/codeService";
+import { GitMutationPort } from "../code/gitMutationPort";
 import {
   createManagedCodeThreadCreationPort,
   managedThreadFolder,
@@ -214,15 +215,35 @@ async function host(
     clock,
     actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
   });
+  const allowed = new Set([projectId]);
+  let restoredRoot = "";
+  const managedThreadCreation = createManagedCodeThreadCreationPort({
+    readProject: persistence.readProject,
+    service: worktrees,
+    repository: ports.repository,
+    clock,
+    applySourceFiles: async ({ worktreeRoot, files }, signal) => {
+      const result = await new GitMutationPort().restoreWorkingTree(
+        {
+          checkoutRoot: worktreeRoot,
+          snapshot: files,
+          executionPolicy: "approval-gated",
+        },
+        signal,
+      );
+      restoredRoot = worktreeRoot;
+      return result.status === "applied" ? "applied" : "failed";
+    },
+  });
   const service = new CodeService({
     persistence,
     clock,
     uuid: randomUUID,
     moveHeld: (threadId) => threadMoveHeld(db.journal, threadId),
     access: {
-      canBrowseProject: (candidate) => candidate === projectId,
+      canBrowseProject: (candidate) => allowed.has(candidate),
       canAccessProject: (scope, candidate) =>
-        candidate === projectId && (scope === windowId || isRoutineHostScope(scope)),
+        allowed.has(candidate) && (scope === windowId || isRoutineHostScope(scope)),
     },
     isProviderModelAllowed: (candidate) =>
       candidate.providerInstanceId === provider.id && candidate.modelId === modelId,
@@ -246,12 +267,7 @@ async function host(
     }),
     workingDirectories: { resolve: async () => repository },
     onWorkingDirectoryChanged: async () => undefined,
-    managedThreadCreation: createManagedCodeThreadCreationPort({
-      readProject: persistence.readProject,
-      service: worktrees,
-      repository: ports.repository,
-      clock,
-    }),
+    managedThreadCreation,
     recordExternalContentIngestion: (input) => ingestions.record(input),
   });
   const options = {
@@ -273,6 +289,9 @@ async function host(
   };
   return {
     id,
+    allowed,
+    managedThreadCreation,
+    restoredRoot: () => restoredRoot,
     service,
     windowId,
     projectId,

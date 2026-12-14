@@ -10,6 +10,8 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
+import { MoveProjectPicker } from "./MoveProjectPicker";
+import { MoveContentReview } from "./MoveContentReview";
 import "./prepare-shutdown.css";
 
 interface PrepareShutdownProps {
@@ -104,8 +106,15 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
     else if (result?.status === "complete") moved++;
     else if (!options.some((option) => option.id === destination)) missingDestination ??= threadId;
     else if (result?.status === "preview" && result.destination === destination) {
-      confirm.push({ kind: "confirm", threadId, destination, review: result.review });
-    } else review.push({ kind: "preview", threadId, destination });
+      confirm.push({
+        kind: "confirm",
+        threadId,
+        destination,
+        review: result.review,
+        ...(result.projectChoice ? { projectChoice: result.projectChoice } : {}),
+      });
+    } else if (result?.status !== "projects" || result.destination !== destination)
+      review.push({ kind: "preview", threadId, destination });
   }
 
   async function run(commands: ReadonlyArray<PersonalMoveCommand>, selection = selected) {
@@ -143,7 +152,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           canCancel: result.canCancel,
         });
       } else if (
-        result?.status === "preview" &&
+        (result?.status === "preview" || result?.status === "projects") &&
         kind === "preview" &&
         result.destination === command.destination
       ) {
@@ -273,30 +282,22 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
               ) : null}
               {current?.threadId === threadId ? (
                 <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
+              ) : result?.status === "projects" ? (
+                <MoveProjectPicker
+                  result={result}
+                  disabled={busy}
+                  onChoose={(projectChoice) =>
+                    void run([
+                      { kind: "preview", threadId, destination: result.destination, projectChoice },
+                    ])
+                  }
+                />
               ) : result?.status === "preview" ? (
                 <>
                   <span>
                     {result.name} · {result.providerName} · {result.model}
                   </span>
-                  <span>
-                    {result.turns} {result.turns === 1 ? "turn" : "turns"} ·{" "}
-                    {result.bytes.toLocaleString()} bytes of text
-                  </span>
-                  {result.work ? (
-                    <span>
-                      {result.work.project.name} · Work · Strict on ·{" "}
-                      {result.work.source.plan ? "Plan" : "Ask first"}. Files stay here. The next
-                      message includes up to 12,000 characters of recent history.
-                    </span>
-                  ) : null}
-                  {result.code ? (
-                    <span>
-                      {result.code.project.name} · {result.code.checkout.branch} at{" "}
-                      {result.code.checkout.head.slice(0, 8)}. New worktree with Strict on and{" "}
-                      {result.code.checkout.plan ? "Plan" : "approval required"}. Files stay here.
-                      The next message includes up to 12,000 characters of recent history.
-                    </span>
-                  ) : null}
+                  <MoveContentReview result={result} />
                 </>
               ) : result?.status === "complete" ? (
                 <span>Confirmed by {result.name}</span>

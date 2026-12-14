@@ -150,15 +150,29 @@ const moveDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 const source = { threadId: GuidString };
 const destination = { destination: GuidString };
 const provider = { provider: GuidString, model: bounded(256) };
+const projectReference = {
+  projectId: GuidString,
+  bindingRevisionId: GuidString,
+};
+const MoveProjectChoice = Schema.Struct(projectReference);
+export type MoveProjectChoice = typeof MoveProjectChoice.Type;
+const choice = { projectChoice: Schema.optional(MoveProjectChoice) };
+const projectMatches = {
+  status: Schema.Literal("projects"),
+  projects: Schema.Array(Schema.Struct({ ...projectReference, name: bounded(256) })).check(
+    Schema.isMinLength(2),
+  ),
+};
 
 /** Only the owning window can confirm a review or release an outstanding move. */
 export const PersonalMoveCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
-  Schema.Struct({ kind: Schema.Literal("preview"), ...source, ...destination }),
+  Schema.Struct({ kind: Schema.Literal("preview"), ...source, ...destination, ...choice }),
   Schema.Struct({
     kind: Schema.Literal("confirm"),
     ...source,
     ...destination,
+    ...choice,
     review: moveDigest,
     continueChat: Schema.optional(Schema.Literal(true)),
     continueWork: Schema.optional(Schema.Literal(true)),
@@ -180,9 +194,14 @@ const MoveCheckout = Schema.Struct({
 });
 export type MoveCheckout = typeof MoveCheckout.Type;
 const MoveProject = Schema.Struct({
-  projectId: GuidString,
-  bindingRevisionId: GuidString,
+  ...projectReference,
   name: bounded(256),
+  versions: Schema.optional(
+    Schema.Struct({
+      project: Schema.Int.check(Schema.isGreaterThan(0)),
+      provider: Schema.Int.check(Schema.isGreaterThan(0)),
+    }),
+  ),
 });
 export type MoveProject = typeof MoveProject.Type;
 const MoveWorkSource = Schema.Struct({
@@ -192,8 +211,7 @@ const MoveWorkSource = Schema.Struct({
 });
 export type MoveWorkSource = typeof MoveWorkSource.Type;
 const MoveWorkProject = Schema.Struct({
-  projectId: GuidString,
-  bindingRevisionId: GuidString,
+  ...projectReference,
   name: bounded(256),
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -216,6 +234,7 @@ const firstMessage = Schema.Struct({
   submissionId: GuidString,
 });
 export const PersonalMoveResult = Schema.Union([
+  Schema.Struct({ ...projectMatches, ...destination, name: bounded(256) }),
   Schema.Struct({
     status: Schema.Literal("available"),
     computers: Schema.Array(computer),
@@ -224,6 +243,7 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("preview"),
+    ...choice,
     review: moveDigest,
     name: bounded(256),
     providerName: bounded(256),
@@ -232,6 +252,16 @@ export const PersonalMoveResult = Schema.Union([
     ...projectTarget,
     turns: Schema.Int,
     bytes: Schema.Int,
+    workingChanges: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          path: bounded(1024),
+          staged: Schema.Boolean,
+          unstaged: Schema.Boolean,
+          deleted: Schema.Boolean,
+        }),
+      ),
+    ),
   }),
   Schema.Struct({ status: Schema.Literal("refused"), message: bounded(512) }),
   Schema.Struct({
@@ -258,7 +288,14 @@ export const decodePersonalMoveResult = Schema.decodeUnknownSync(
 );
 
 const messageText = Schema.String.check(Schema.isMaxLength(1_000_000));
+// An absent layer inherits the previous one. Null removes the file at this layer.
+const fileLayer = Schema.optional(
+  Schema.NullOr(Schema.String.check(Schema.isMaxLength(4_000_000))),
+);
+const movedFile = Schema.Struct({ path: bounded(1024), staged: fileLayer, unstaged: fileLayer });
+export type MovedFile = typeof movedFile.Type;
 export const MovedConversation = Schema.Struct({
+  files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
   title: bounded(512),
   turns: Schema.Array(
     Schema.Struct({
@@ -318,6 +355,8 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
 export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withFiles: Schema.optional(Schema.Literal(true)),
+    ...choice,
     bytes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4_000_000 }))),
     checkout: Schema.optional(MoveCheckout),
     work: Schema.optional(MoveWorkSource),
@@ -356,6 +395,7 @@ const MovePreflightIssue = Schema.Literals([
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct(projectMatches),
   Schema.Struct({
     status: Schema.Literal("ready"),
     receiveVersion: permissionVersion,

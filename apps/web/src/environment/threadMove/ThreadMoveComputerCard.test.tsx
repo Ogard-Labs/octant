@@ -81,6 +81,92 @@ describe("Computer card in Environment", () => {
   });
 });
 
+it("offers only a fresh preview when the person picks one of two same-name Projects", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const projectChoice = {
+    projectId: "11111111-1111-4111-8111-111111111111",
+    bindingRevisionId: THREAD.threadId,
+  };
+  const review = "c".repeat(64);
+  const calls: unknown[] = [];
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const command = JSON.parse(String(init?.body));
+    calls.push(command);
+    if (command.kind === "inspect")
+      return Response.json({
+        status: "available",
+        computers: [{ memberId: destination, name: "Devbox" }],
+      });
+    if (command.kind === "preview" && !command.projectChoice)
+      return Response.json({
+        status: "projects",
+        destination,
+        name: "Devbox",
+        projects: [
+          { name: "Design", projectId: THREAD.threadId, bindingRevisionId: destination },
+          { name: "Design", ...projectChoice },
+        ],
+      });
+    if (command.kind === "preview")
+      return Response.json({
+        status: "preview",
+        destination,
+        name: "Devbox",
+        projectChoice,
+        review,
+        provider: destination,
+        providerName: "My provider",
+        model: "Example",
+        turns: 1,
+        bytes: 42,
+        work: {
+          source: { nameDigest: "a".repeat(64), bindingDigest: "b".repeat(64), plan: false },
+          project: { ...projectChoice, name: "Design", version: 1, providerVersion: 1 },
+        },
+      });
+    return Response.json({ status: "pending", destination, name: "Devbox", canCancel: false });
+  });
+  vi.stubGlobal("fetch", fetch);
+  function Computer() {
+    const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
+    return (
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={{ ...THREAD, mode: "work" }}
+        threadTitle="Design"
+        transfer={transfer}
+      />
+    );
+  }
+  try {
+    const user = userEvent.setup();
+    render(<Computer />);
+    await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+    const selection = await screen.findByRole("combobox", { name: "Project on Devbox" });
+    expect(screen.queryByRole("button", { name: "Move conversation" })).toBeNull();
+    await user.click(selection);
+    await user.click(await screen.findByRole("option", { name: /Design.*11111111/ }));
+    expect(await screen.findByText(/My provider/)).toBeVisible();
+    expect(calls.at(-1)).toEqual({
+      kind: "preview",
+      threadId: THREAD.threadId,
+      destination,
+      projectChoice,
+    });
+    await user.click(screen.getByRole("button", { name: "Move conversation" }));
+    expect(calls.at(-1)).toEqual({
+      kind: "confirm",
+      threadId: THREAD.threadId,
+      destination,
+      projectChoice,
+      review,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(["chat", "code", "work"] as const)(
   "reviews the %s destination before moving and offers only retry after release",
   async (mode) => {
@@ -126,6 +212,11 @@ it.each(["chat", "code", "work"] as const)(
             : {}),
           ...(mode === "code"
             ? {
+                workingChanges: [
+                  { path: "src/title.ts", staged: true, unstaged: true, deleted: false },
+                  { path: "old names.txt", staged: true, unstaged: false, deleted: true },
+                  { path: "notes/retired.md", staged: true, unstaged: true, deleted: true },
+                ],
                 code: {
                   checkout: {
                     repository: "a".repeat(64),
@@ -173,8 +264,15 @@ it.each(["chat", "code", "work"] as const)(
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
       if (mode === "work")
         expect(screen.getByText(/Design.*Work.*Strict on.*Ask first/)).toBeVisible();
-      if (mode === "code")
+      if (mode === "code") {
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
+        expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
+        const files = screen.getByRole("list", { name: "Tracked changes" });
+        expect(files).toHaveTextContent("src/title.ts · Staged edit · Unstaged edit");
+        expect(files).toHaveTextContent("old names.txt · Staged deletion");
+        expect(files).toHaveTextContent("notes/retired.md · Staged edit · Unstaged deletion");
+        expect(screen.getByText(/original checkout and ignored files stay here/i)).toBeVisible();
+      }
       expect(fetch).toHaveBeenCalledTimes(2);
       await userEvent.click(screen.getByRole("button", { name: "Move conversation" }));
       expect(await screen.findByText(/waiting for Devbox/i)).toBeVisible();

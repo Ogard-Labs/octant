@@ -8,16 +8,24 @@ import {
 import {
   decodeMovedConversation,
   type MoveCheckout,
+  type MoveProjectChoice,
   type MovePreflightIssue,
   type PersonalMove,
   type MovedConversation,
+  type MovedFile,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import type { CodeService } from "../code/codeService";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { expandWorktreeLocation, isInsidePath } from "../code/managedWorktreeService";
-import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
+import {
+  movePreflightMessage,
+  moveSpaceAvailable,
+  journalEstimate,
+  shareableProjectName,
+} from "./movePreflight";
 import { assessWorktreeLocation, cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
+import { moveFileModes, moveFileTrees, restoredMoveFiles } from "../code/moveWorkingChanges";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
@@ -66,17 +74,26 @@ export function personalCodeMoves(options: {
     return {
       provider: model.providerInstanceId,
       providerName: instance.displayName,
+      providerVersion: instance.version,
       model: model.modelId,
     };
   };
-  const target = async (checkout: MoveCheckout, bytes: number) => {
-    const configured = provider();
-    if (!configured) return;
+  const target = async (
+    checkout: MoveCheckout,
+    bytes: number,
+    choice?: MoveProjectChoice,
+    withFiles = false,
+  ) => {
+    const settings = provider();
+    if (!settings) return;
+    const { providerVersion, ...configured } = settings;
     const matches = [];
     let issue: MovePreflightIssue | undefined;
     for (const project of persistence.readProjects()) {
       if (
         project.type !== "code" ||
+        (choice && project.id !== choice.projectId) ||
+        !shareableProjectName(project.name) ||
         project.lifecycle !== "active" ||
         projectExtraFolderRoots(project).length
       )
@@ -84,6 +101,7 @@ export function personalCodeMoves(options: {
       const revision = project.bindingHistory.at(-1);
       if (
         !revision ||
+        (choice && choice.bindingRevisionId !== revision.revisionId) ||
         !(await service.admitsMoveProject(project.id, configured.provider, configured.model))
       )
         continue;
@@ -116,8 +134,19 @@ export function personalCodeMoves(options: {
         projectId: project.id,
         bindingRevisionId: revision.revisionId,
         name: project.name,
+        ...(choice || withFiles
+          ? { versions: { project: project.version, provider: providerVersion } }
+          : {}),
       });
     }
+    if (matches.length > 1)
+      return {
+        projects: matches.map(({ name, projectId, bindingRevisionId }) => ({
+          name,
+          projectId,
+          bindingRevisionId,
+        })),
+      };
     const project = matches[0];
     if (matches.length === 1 && project) return { ...configured, project };
     if (!matches.length && issue) return { reason: issue };
@@ -132,9 +161,14 @@ export function personalCodeMoves(options: {
     )
       return false;
     const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+    const versions = move.code.project.versions;
     return (
       project?.type === "code" &&
       project.lifecycle === "active" &&
+      (!versions ||
+        (project.name === move.code.project.name &&
+          project.version === versions.project &&
+          settings.providerVersion === versions.provider)) &&
       project.bindingHistory.at(-1)?.revisionId === move.code.project.bindingRevisionId
     );
   }
@@ -157,6 +191,14 @@ export function personalCodeMoves(options: {
     provider,
     current,
     history,
+    async canReceiveFiles(move: PersonalMove, files: readonly MovedFile[]) {
+      if (!move.code || !current(move)) return false;
+      const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+      return (
+        project?.type === "code" &&
+        !!(await moveFileModes(project.binding.canonicalRoot, move.code.checkout.head, files))
+      );
+    },
     owns: (id: string) => thread(id) !== undefined,
     async authorized(id: string, windowId: WindowId) {
       await service.read(windowId, decodeCodeThreadId(id));
@@ -228,7 +270,11 @@ export function personalCodeMoves(options: {
         revision: source.version,
         checkout,
         upstream: { ahead: local.ahead, behind: local.behind },
-        conversation: decodeMovedConversation({ title: source.title, turns }),
+        conversation: decodeMovedConversation({
+          title: source.title,
+          turns,
+          ...(local.files ? { files: local.files } : {}),
+        }),
       };
     },
     async activate(
@@ -239,11 +285,45 @@ export function personalCodeMoves(options: {
       commit: (write: () => void) => void,
     ) {
       if (!move.code || !current(move) || !authorized()) throw new Error("Code move changed.");
+      const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+      if (project?.type !== "code") throw new Error("Code move changed.");
+      const movedFiles = conversation.files
+        ? await moveFileTrees(
+            project.binding.canonicalRoot,
+            move.code.checkout.head,
+            conversation.files,
+          )
+        : undefined;
+      if (!current(move) || !authorized()) throw new Error("Code move changed.");
+      const expected = move.code.checkout;
       await service.execute(
         ROUTINE_HOST_SCOPE_ID,
         managedMoveCommand(move, destinationThreadId, conversation.title),
         undefined,
         {
+          ...(movedFiles ? { movedFiles } : {}),
+          async inspectMovedCheckout(root) {
+            const local = await cleanMoveCheckout(root);
+            if (
+              "reason" in local ||
+              !authorized() ||
+              !current(move) ||
+              local.checkout.repository !== expected.repository ||
+              local.checkout.head !== expected.head ||
+              local.checkout.branch !== "octant/move-" + destinationThreadId.slice(0, 12)
+            )
+              return "changed";
+            if (!local.files) return movedFiles ? "clean" : "ready";
+            if (
+              !conversation.files ||
+              !movedFiles ||
+              JSON.stringify(local.files) !== JSON.stringify(conversation.files)
+            )
+              return "changed";
+            return (await restoredMoveFiles(root, conversation.files, movedFiles.index))
+              ? "ready"
+              : "changed";
+          },
           inheritedMark: {
             sourceLabel: "moved-thread",
             contentReference: "moved-thread-" + move.moveId,

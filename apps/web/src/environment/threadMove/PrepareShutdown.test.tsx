@@ -21,6 +21,7 @@ function open(
     { memberId: destination, name: "Devbox" },
     { memberId: studio, name: "Studio" },
   ],
+  chooseProject = false,
 ) {
   const hold = { current: false };
   const onClose = vi.fn();
@@ -33,9 +34,19 @@ function open(
         status: "available",
         computers: available,
       });
+    if (command.kind === "preview" && chooseProject && !command.projectChoice)
+      return Response.json({
+        status: "projects",
+        ...target,
+        projects: [
+          { name: "Other", projectId: chat, bindingRevisionId: studio },
+          { name: "Toolbox", projectId: code, bindingRevisionId: chat },
+        ],
+      });
     if (command.kind === "preview")
       return Response.json({
         status: "preview",
+        projectChoice: command.projectChoice,
         ...(command.destination === studio ? { destination: studio, name: "Studio" } : target),
         review: review(command.threadId),
         providerName: "Example",
@@ -45,6 +56,10 @@ function open(
         bytes: 80,
         ...(command.threadId === code
           ? {
+              workingChanges: [
+                { path: "docs/intro.md", staged: false, unstaged: true, deleted: false },
+                { path: "old.md", staged: false, unstaged: true, deleted: true },
+              ],
               code: {
                 project: { projectId: code, bindingRevisionId: chat, name: "Toolbox" },
                 checkout: {
@@ -111,6 +126,11 @@ it("reviews each idle conversation and retries only the pending move before allo
   await user.click(screen.getByRole("checkbox", { name: "Select Fix" }));
   await user.click(screen.getByRole("button", { name: "Review moves" }));
   expect(await screen.findByText(/feature\/tool/)).toBeVisible();
+  const files = screen.getByRole("list", { name: "Tracked changes" });
+  expect(files).toHaveTextContent("docs/intro.md · Unstaged edit");
+  expect(files).toHaveTextContent("old.md · Unstaged deletion");
+  expect(screen.getByText(/80 bytes total/)).toBeVisible();
+  expect(screen.getByText(/original checkout and ignored files stay here/i)).toBeVisible();
   expect(calls.map(({ kind }) => kind)).toEqual(["inspect", "preview", "preview"]);
   await user.click(screen.getByRole("button", { name: "Move 2 threads" }));
   expect(hold.current).toBe(true);
@@ -129,6 +149,26 @@ it("reviews each idle conversation and retries only the pending move before allo
     { kind: "confirm", threadId: code, destination, review: review(code) },
     { kind: "retry", threadId: code },
   ]);
+});
+
+it("waits for a Project choice for an ambiguous shutdown move", async () => {
+  const { user, calls } = open(
+    () => Response.json({ status: "complete", ...target, destinationThreadId: code }),
+    undefined,
+    true,
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Select Fix" }));
+  await user.click(screen.getByRole("button", { name: "Review moves" }));
+  await user.click(await screen.findByRole("combobox", { name: "Project on Devbox" }));
+  await user.click(await screen.findByRole("option", { name: /Toolbox/ }));
+  await user.click(await screen.findByRole("button", { name: "Move 1 thread" }));
+  expect(calls.at(-1)).toEqual({
+    kind: "confirm",
+    threadId: code,
+    destination,
+    projectChoice: { projectId: code, bindingRevisionId: chat },
+    review: review(code),
+  });
 });
 
 it("reviews the new destination again and sends each thread to its own computer", async () => {

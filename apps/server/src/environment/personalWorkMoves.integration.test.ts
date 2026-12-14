@@ -55,16 +55,8 @@ function database<T>(dataDirectory: string, run: (db: PersistenceService) => Pro
 
 async function host(db: PersistenceService, root: string) {
   const windowId = decodeWindowId(randomUUID());
-  const projectId = decodeProjectId(randomUUID());
   const id = randomUUID();
-  await mkdir(root);
   const bindingReceiptStore = new BindingReceiptStore();
-  const { receiptId } = bindingReceiptStore.issue({
-    projectType: "work",
-    windowId,
-    canonicalBinding: { canonicalRoot: root },
-    now: Date.now(),
-  });
   const projects = new ProjectService({
     persistence: db,
     bindingReceiptStore,
@@ -72,17 +64,29 @@ async function host(db: PersistenceService, root: string) {
     clock,
     uuid: randomUUID,
   });
-  await projects.executeProject(windowId, {
-    kind: "create-work-project",
-    projectId,
-    expectedVersion: 0,
-    name: "Design",
-    receiptId,
-    hostId: "local",
-  });
-  const project = db.readProject(projectId);
-  const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
-  if (!revision) throw new Error("Expected a Work Project.");
+  async function addProject(folder: string) {
+    const projectId = decodeProjectId(randomUUID());
+    await mkdir(folder);
+    const { receiptId } = bindingReceiptStore.issue({
+      projectType: "work",
+      windowId,
+      canonicalBinding: { canonicalRoot: folder },
+      now: Date.now(),
+    });
+    await projects.executeProject(windowId, {
+      kind: "create-work-project",
+      projectId,
+      expectedVersion: 0,
+      name: "Design",
+      receiptId,
+      hostId: "local",
+    });
+    const project = db.readProject(projectId);
+    const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+    if (!revision) throw new Error("Expected a Work Project.");
+    return { projectId, bindingRevisionId: revision.revisionId };
+  }
+  const initial = await addProject(root);
   const provider = decodeProviderInstance({
     id: randomUUID(),
     displayName: "Personal",
@@ -185,11 +189,11 @@ async function host(db: PersistenceService, root: string) {
     projection,
     turns,
     windowId,
-    projectId,
+    ...initial,
+    addProject,
     id,
     provider,
     options,
-    bindingRevisionId: revision.revisionId,
     setIssuePending: (value: boolean) => {
       issuePending = value;
     },
@@ -200,7 +204,10 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
   moveWork(true));
 it("offers one first Work message only on the fresh activation receipt", () => moveWork(false));
 
-async function moveWork(loseReceipt: boolean) {
+it("requires a fresh review of the chosen non-Git Work Project and never switches to a sibling", () =>
+  moveWork(true, true));
+
+async function moveWork(loseReceipt: boolean, choose = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
   try {
     await database(join(root, "a"), (a) =>
@@ -290,7 +297,34 @@ async function moveWork(loseReceipt: boolean) {
         expect(await run(preview)).toMatchObject({ status: "refused" });
         expect(threadMoveHeld(a.journal, threadId)).toBe(false);
         await rm(git, { recursive: true });
-        const result = await run(preview);
+        const projectChoice = {
+          projectId: target.projectId,
+          bindingRevisionId: target.bindingRevisionId,
+        };
+        if (choose) {
+          const other = await target.addProject(join(root, "private-sibling"));
+          const projects = await run(preview);
+          expect(projects).toMatchObject({
+            status: "projects",
+            projects: expect.arrayContaining([
+              { ...projectChoice, name: "Design" },
+              {
+                projectId: other.projectId,
+                bindingRevisionId: other.bindingRevisionId,
+                name: "Design",
+              },
+            ]),
+          });
+          expect(JSON.stringify(projects)).not.toContain("private-sibling");
+          expect(
+            await run({
+              ...preview,
+              projectChoice: { ...projectChoice, bindingRevisionId: other.bindingRevisionId },
+            }),
+          ).toMatchObject({ status: "refused" });
+          expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+        }
+        const result = await run(choose ? { ...preview, projectChoice } : preview);
         expect(result).toMatchObject({
           status: "preview",
           turns: 1,
@@ -299,6 +333,7 @@ async function moveWork(loseReceipt: boolean) {
         if (result.status !== "preview") throw new Error("Expected Work preview");
         const command = {
           ...preview,
+          ...(choose ? { projectChoice } : {}),
           kind: "confirm",
           review: result.review,
           continueWork: true,

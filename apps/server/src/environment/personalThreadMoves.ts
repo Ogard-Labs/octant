@@ -97,6 +97,9 @@ const reviewOf = ({
       code?.checkout.plan,
       code?.project.projectId,
       code?.project.bindingRevisionId,
+      ...(code?.project.versions
+        ? [code.project.name, code.project.versions.project, code.project.versions.provider]
+        : []),
       ...(work
         ? [
             work.source.nameDigest,
@@ -122,6 +125,10 @@ function portable(value: MovedConversation) {
     redactSecretsAndPrivateKeys(text) === text;
   return (
     safe(value.title) &&
+    (!value.files ||
+      value.files.every(
+        (file) => safe(file.path) && safe(file.staged ?? "") && safe(file.unstaged ?? ""),
+      )) &&
     value.turns.every(
       (t) =>
         safe(t.userText) && t.attempts.every((a) => safe(a.modelId) && a.responses.every(safe)),
@@ -392,15 +399,19 @@ export class PersonalThreadMoves {
       }
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
-        const { destination } = command;
+        const { destination, projectChoice } = command;
+        const chosen = projectChoice ? { projectChoice } : {};
         if (!this.#canSend(destination)) return unavailable;
         const sendVersion = this.#options.permissionVersion(destination);
         const snapshot = await this.#snapshot(threadId, windowId);
         if ("error" in snapshot) return refuse(snapshot.error);
+        if (projectChoice && !snapshot.checkout && !snapshot.work) return unavailable;
         if (!current() || !this.#canSend(destination)) return unavailable;
         const peer = await send(destination, {
           kind: "check",
+          ...chosen,
           bytes: snapshot.bytes,
+          ...(snapshot.conversation.files ? { withFiles: true as const } : {}),
           ...(snapshot.checkout ? { checkout: snapshot.checkout } : {}),
           ...(snapshot.work ? { work: snapshot.work } : {}),
         });
@@ -411,23 +422,46 @@ export class PersonalThreadMoves {
         )
           return unavailable;
         if (
+          peer?.status === "projects" &&
+          command.kind === "preview" &&
+          !projectChoice &&
+          (snapshot.work || snapshot.checkout)
+        )
+          return {
+            status: "projects",
+            destination,
+            name: this.#name(destination),
+            projects: peer.projects,
+          };
+        if (
           peer?.status === "refused" &&
           peer.reason &&
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (projectChoice) {
+          const match = peer?.status === "ready" ? (peer.project ?? peer.workProject) : undefined;
+          if (
+            !match ||
+            match.projectId !== projectChoice.projectId ||
+            match.bindingRevisionId !== projectChoice.bindingRevisionId ||
+            (snapshot.checkout && !("versions" in match && match.versions))
+          )
+            return refuse("The chosen Project is unavailable or changed. Review the move again.");
+        }
         if (
           peer?.status !== "ready" ||
+          (snapshot.conversation.files && !peer.project?.versions) ||
           Boolean(peer.project) !== Boolean(snapshot.checkout) ||
           Boolean(peer.workProject) !== Boolean(snapshot.work)
         )
           return snapshot.work
             ? refuse(
-                "The destination needs one Work Project with the same name, a local folder outside Git and a ready provider.",
+                "The destination needs a Work Project with the same name, a local folder outside Git and a ready provider.",
               )
             : snapshot.checkout
               ? refuse(
-                  "The destination needs one matching clean Code Project at this commit and an enabled provider.",
+                  "The destination needs a matching clean Code Project at this commit and an enabled provider.",
                 )
               : unavailable;
         const target =
@@ -454,6 +488,7 @@ export class PersonalThreadMoves {
         if (command.kind === "preview")
           return {
             status: "preview",
+            ...chosen,
             ...target,
             destination,
             name: this.#name(destination),
@@ -462,6 +497,16 @@ export class PersonalThreadMoves {
             provider,
             model,
             turns: conversation.turns.length,
+            ...(conversation.files
+              ? {
+                  workingChanges: conversation.files.map((file) => ({
+                    path: file.path,
+                    staged: file.staged !== undefined,
+                    unstaged: file.unstaged !== undefined,
+                    deleted: file.staged === null || file.unstaged === null,
+                  })),
+                }
+              : {}),
             bytes,
           };
         if (command.continueChat && (snapshot.checkout || snapshot.work)) return unavailable;
@@ -597,6 +642,8 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.withFiles && !request.checkout) return denied;
+        if (request.projectChoice && !request.work && !request.checkout) return denied;
         const authorized = () =>
           permitted(sender, "receive") &&
           this.#options.permissionVersion(sender) === receiveVersion;
@@ -612,11 +659,13 @@ export class PersonalThreadMoves {
         if (!request.work && !request.checkout)
           return { status: "ready", receiveVersion, ...chat.providerForMove() };
         const target = request.work
-          ? await work?.target(request.work)
+          ? await work?.target(request.work, request.projectChoice)
           : request.checkout
-            ? await code?.target(request.checkout, bytes)
+            ? await code?.target(request.checkout, bytes, request.projectChoice, request.withFiles)
             : undefined;
         if (!target || !authorized()) return denied;
+        if ("projects" in target && target.projects)
+          return request.projectChoice ? denied : { status: "projects", projects: target.projects };
         if ("reason" in target && target.reason)
           return { status: "refused", reason: target.reason };
         return { status: "ready", receiveVersion, ...target };
@@ -656,9 +705,12 @@ export class PersonalThreadMoves {
         !(await moveSpaceAvailable(this.#options.persistence.dataDirectory, journalEstimate(bytes)))
       )
         return permitted(sender, "receive") ? { status: "refused", reason: "storage" } : denied;
-      if (move.work && !(await work?.target(move.work.source))) return denied;
+      if (move.work) {
+        const target = await work?.target(move.work.source, move.work.project);
+        if (!target || !("workProject" in target) || !target.workProject) return denied;
+      }
       if (move.code) {
-        const target = await code?.target(move.code.checkout, bytes);
+        const target = await code?.target(move.code.checkout, bytes, move.code.project);
         if (
           !target ||
           !("project" in target) ||
@@ -699,6 +751,13 @@ export class PersonalThreadMoves {
       if (request.kind === "prepare") {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
+        if (
+          request.conversation.files &&
+          (!move.code ||
+            !(await code?.canReceiveFiles(move, request.conversation.files)) ||
+            !ready())
+        )
+          return denied;
         if (move.code) managedMoveCommand(move, destinationThreadId, request.conversation.title);
         if (move.work) workMoveCommand(move, destinationThreadId, request.conversation.title);
         if (!prior) {
@@ -741,7 +800,23 @@ export class PersonalThreadMoves {
             throw new Error("Move admission changed.");
           write();
           const projectMode = move.code ? code : move.work ? work : undefined;
-          if (projectMode && prior.contentId)
+          if (projectMode && conversation.files) {
+            // Only the checkout owns file content after activation. Keep it
+            // out of the transcript and the next provider's context.
+            const body = JSON.stringify({ title: conversation.title, turns: conversation.turns });
+            const contentId = randomUUID();
+            const sum = digest(body);
+            writeChatContent(connection, {
+              contentId,
+              threadId: destinationThreadId,
+              role: "user",
+              body,
+              digest: sum,
+              byteLength: Buffer.byteLength(body),
+            });
+            projectMode.history.record(destinationThreadId, contentId, sum);
+            discard();
+          } else if (projectMode && prior.contentId)
             projectMode.history.record(destinationThreadId, prior.contentId, move.digest);
           else discard();
           this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);

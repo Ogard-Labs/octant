@@ -56,7 +56,8 @@ export function personalMoveTransport(options: {
           headers: { [HUB_PEER_KEY_HEADER]: signing.hostPublicKey },
           now: Date.now(),
           timeoutMs: 30_000,
-          maxResponseBytes: 4096,
+          // Only a readiness check can list multiple matching Projects.
+          maxResponseBytes: request.kind === "check" ? 64 * 1024 : 4096,
         });
         if (sent.status === "unreachable" || sent.response.status !== 200) return undefined;
         const reply = decodePersonalMoveReply(await sent.response.json());

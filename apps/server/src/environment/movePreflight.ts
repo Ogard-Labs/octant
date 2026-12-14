@@ -1,6 +1,18 @@
 import { statfs } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { MovePreflightIssue } from "@octant/contracts/thread-move-requests";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
+import { redactHostSecrets } from "../process/secretRedaction";
+
+export function shareableProjectName(name: string) {
+  return (
+    name.length <= 256 &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    redactHostSecrets(name) === name &&
+    redactSecretsAndPrivateKeys(name) === name
+  );
+}
 
 // Space may change after any check. Reserve room for journal metadata and
 // the transaction log, and still require the existing durable receipts.
@@ -49,7 +61,9 @@ export function movePreflightMessage(
     case "dirty":
       return (
         where +
-        "commit or set aside changes on a clean branch first. Working files cannot move, even when selected."
+        (destination
+          ? "choose a clean checkout. Existing working files won’t be overwritten."
+          : "only ordinary tracked text edits can move. Stage new files or set unsupported working files aside.")
       );
     case "nested":
       return (

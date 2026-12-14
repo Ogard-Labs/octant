@@ -5,6 +5,8 @@ import { openExternalUrl } from "../../shell/openExternalUrl";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { ArrowRight } from "../../ui/icons";
 import { EnvironmentTile } from "../EnvironmentGroup";
+import { MoveProjectPicker } from "./MoveProjectPicker";
+import { MoveContentReview } from "./MoveContentReview";
 import type { PersonalMoveControl } from "./usePersonalMove";
 
 export function PersonalMoveControls({
@@ -74,28 +76,22 @@ export function PersonalMoveControls({
           {back}
         </>
       ) : null}
+      {result.status === "projects" ? (
+        <>
+          <MoveProjectPicker
+            result={result}
+            disabled={busy}
+            onChoose={(projectChoice) =>
+              void run({ kind: "preview", destination: result.destination, projectChoice })
+            }
+          />
+          {back}
+        </>
+      ) : null}
       {result.status === "preview" ? (
         <>
           <strong>Move to {result.name}?</strong>
-          {result.work ? (
-            <span>
-              {result.work.project.name} · Work · Strict on ·{" "}
-              {result.work.source.plan ? "Plan" : "Ask first"}. Files stay here. The next message
-              includes up to 12,000 characters of recent history.
-            </span>
-          ) : null}
-          {result.code ? (
-            <span>
-              {result.code.project.name} · {result.code.checkout.branch} at{" "}
-              {result.code.checkout.head.slice(0, 8)}. A new worktree starts there with Strict on
-              and {result.code.checkout.plan ? "Plan" : "approval required"}. Files stay here. The
-              next message includes up to 12,000 characters of recent history.
-            </span>
-          ) : null}
-          <span>
-            {result.turns} {result.turns === 1 ? "turn" : "turns"} · {result.bytes.toLocaleString()}{" "}
-            bytes of text
-          </span>
+          <MoveContentReview result={result} />
           <span>
             {result.providerName} · {result.model}
           </span>
@@ -194,7 +190,12 @@ function ConfirmMove({
   const maxLength = preview.work ? 200_000 : 1_000_000;
   const ready = !preview.code && !!directTransport(stack, destination);
   function confirm() {
-    const action = { kind: "confirm" as const, destination, review };
+    const action = {
+      kind: "confirm" as const,
+      destination,
+      review,
+      ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
+    };
     if (!continuing) return void run(action);
     const instruction = prompt.trim();
     if (!ready || !instruction || instruction.length > maxLength) return;

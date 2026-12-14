@@ -6,15 +6,16 @@
 
 A [personal move](hub-and-spokes.md#moving-a-personal-conversation) keeps the
 source checkout intact. The computer running the thread checks the local
-window, reads a clean branch and exports the completed conversation. The
-destination must have exactly one eligible, active single-root Code Project
+window, inspects the branch and exports the completed conversation. The
+destination must have an eligible, active single-root Code Project
 with the same origin digest and HEAD, an allowed provider and a current
-binding. No checkout path, repository address, file content, provider
+binding. When several qualify, the person chooses one before reviewing
+the move. No checkout path, repository address, file content, provider
 session or standing approval travels in the checkout description.
 
 To avoid competing writers or lost context, refuse active work, waiting
 approvals, live terminals, pending saves, missing evidence, attachments,
-artifacts, dirty or untracked files, detached heads, ambiguous matches
+artifacts, unsupported edits, untracked files, detached heads, unresolved matches
 and stale reviews. A Project conversation, coordinator, worker, profile,
 fork, alternate folder or linked checkout also stays here because a new
 checkout cannot recreate those dependencies or restrictions. These checks
@@ -28,8 +29,23 @@ unresolved Git operations, locked or incomplete checkouts, hidden index
 changes, nested untracked repositories, submodules, repository-defined
 filters and Git LFS rules or pointers. These cases can omit work, execute
 a repository program or create an incomplete checkout even with Strict off.
-Ignored files stay on the original computer. Selecting working files does
-not transfer them.
+Ignored files stay on the original computer. To include a new text file,
+stage it explicitly. A clean destination is required.
+
+Review lists each changed relative path, whether edits or deletions are
+staged or unstaged, and total encoded bytes. Staged and unstaged versions
+of the same file travel separately. The signed readiness request carries
+only a file-support requirement and size alongside the checkout description.
+The complete content digest binds every version and deletion to the
+confirmation. An edit during preparation invalidates the review.
+
+To prevent disclosure or silent conversion even with Strict off, transfer
+only ordinary UTF-8 text without secret or private path matches. Reject
+unsafe or sensitive paths, links, collisions, mode changes, automatic
+line-ending conversion and unsupported Git attributes. Recheck paths and
+modes against the local base tree before accepting the data. The combined
+encoded conversation and edits must fit the current 4,000,000-byte move
+request budget. An unsupported change stops the whole move.
 
 Both copies must already have the same commit checked out. A different
 branch name or lack of a tracking branch alone does not block the move.
@@ -41,7 +57,11 @@ sent back. It rechecks before accepting the conversation and again before
 activation.
 
 Activation creates a new managed worktree from the exact local commit on a
-fresh branch. The move performs no fetch, push or file copy. The destination
+fresh branch without fetching, pushing, committing or running hooks. Build
+the reviewed trees with a temporary index. Restore and check the real index
+and raw working files before binding the thread. An interruption between
+checkout creation and activation can reuse only the matching managed receipt,
+branch and commit. Refuse an unexpected edit without overwriting it. The destination
 starts with Strict on to preserve protections across different host defaults.
 Plan stays Plan. Other conversations start with approvals required. The
 person can change permissions there. Earlier conversation text is available

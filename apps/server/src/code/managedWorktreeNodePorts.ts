@@ -5,6 +5,7 @@ import { availableParallelism, devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runBoundedGit, GIT_MUTATION_TIME_LIMIT_MS, GIT_READ_TIME_LIMIT_MS } from "./boundedGit";
 import { readFolderAgainstCommit } from "./folderAgainstCommit";
+import { readMoveChanges, moveEnvironment } from "./moveWorkingChanges";
 import { checkpointRefNamespace } from "./gitMutationPort";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import {
@@ -20,7 +21,6 @@ import type {
 } from "./managedWorktreeService";
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import {
-  hostGitReadEnvironment,
   repositoryFilterCommands,
   findInitializedSubmodules,
   readCleanupHazard,
@@ -221,10 +221,11 @@ async function run(
   args: readonly string[],
   signal: AbortSignal,
   timeoutMs: number = GIT_READ_TIME_LIMIT_MS,
+  env: NodeJS.ProcessEnv = gitEnvironment,
 ): Promise<GitCommandResult> {
   let result: Awaited<ReturnType<typeof runBoundedGit>>;
   try {
-    result = await runBoundedGit({ executable, args, env: gitEnvironment, signal, timeoutMs });
+    result = await runBoundedGit({ executable, args, env, signal, timeoutMs });
   } catch (error) {
     if (signal.aborted) throw error;
     return { exitCode: 1, stdout: "", stderr: error instanceof Error ? error.message : "" };
@@ -417,6 +418,7 @@ export function createManagedWorktreeNodePorts(): {
         [
           "-C",
           input.repositoryRoot,
+          ...(input.personalMove ? ["-c", "core.hooksPath=" + devNull] : []),
           ...(checkoutConfig?.exitCode === 1 && checkoutConfig.stderr === ""
             ? ["-c", `checkout.workers=${workers}`, "-c", "checkout.thresholdForParallelism=1000"]
             : []),
@@ -430,6 +432,7 @@ export function createManagedWorktreeNodePorts(): {
         ],
         signal,
         GIT_MUTATION_TIME_LIMIT_MS,
+        input.personalMove ? moveEnvironment() : gitEnvironment,
       );
       return { status: result.exitCode === 0 ? "created" : "rejected" };
     },
@@ -903,20 +906,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * A read-only check of a personal Code move. Do not run repository programs,
- * refresh the index, fetch missing objects, enter submodules or return paths.
+ * refresh the index, fetch missing objects, enter submodules or return absolute paths.
  * The destination ignores Projects whose origin doesn't match before inspecting
  * their content, and reads its own local copy to estimate worktree space.
  */
 export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
   const blocked = (reason: MovePreflightIssue) => ({ reason });
   const signal = AbortSignal.timeout(15_000);
-  const env = {
-    ...hostGitReadEnvironment(process.env),
-    GIT_ALLOW_PROTOCOL: "",
-    GIT_NO_LAZY_FETCH: "1",
-    GIT_NO_REPLACE_OBJECTS: "1",
-    LC_ALL: "C",
-  };
+  const env = moveEnvironment();
   const runGit = async (args: readonly string[]) => {
     const result = await runBoundedGit({
       executable: "git",
@@ -1067,6 +1064,7 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
       "status",
       "--porcelain=v2",
       "--branch",
+      "--no-renames",
       "--ahead-behind",
       "-z",
       "--untracked-files=normal",
@@ -1080,7 +1078,10 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
       const extra = await read("ls-files", "--others", "--exclude-standard", "-z");
       if (extra.exitCode === 0 && extra.stdout.includes("/\0")) return blocked("nested");
     }
-    if (lines.some((line) => !line.startsWith("# "))) return blocked("dirty");
+    const changes = lines.filter((line) => !line.startsWith("# "));
+    if (changes.length && expected) return blocked("dirty");
+    const files = changes.length ? await readMoveChanges(root, changes, read) : undefined;
+    if (changes.length && !files) return blocked("dirty");
     const name = branch.replace(/^refs\/heads\//, "");
     if (!lines.includes("# branch.oid " + head) || !lines.includes("# branch.head " + name))
       return blocked("checkout");
@@ -1090,6 +1091,7 @@ export async function cleanMoveCheckout(root: string, expected?: MoveCheckout) {
       ?.match(/^# branch\.ab \+(\d+) -(\d+)$/);
     return {
       checkout: { repository, head, branch: name },
+      ...(files ? { files } : {}),
       bytes,
       ahead: Number(tracking?.[1]) > 0,
       behind: Number(tracking?.[2]) > 0,

@@ -433,6 +433,7 @@ export function createManagedCodeThreadCreationPort(
       }
 
       const creationInput = {
+        ...(input.inspectMovedCheckout ? { personalMove: true as const } : {}),
         authenticatedWindowId: input.authenticatedWindowId,
         projectId: input.projectId,
         bindingRevisionId: input.bindingRevisionId,
@@ -448,28 +449,36 @@ export function createManagedCodeThreadCreationPort(
         ...(preparation.remoteName === undefined ? {} : { remoteName: preparation.remoteName }),
         ...(preparation.fetchedAt === undefined ? {} : { fetchedAt: preparation.fetchedAt }),
       };
-      const plan = await deps.service.planCreation(creationInput, signal);
-      if (plan.status !== "planned") {
-        return plan.status === "refused"
-          ? { status: "refused", reason: plan.reason }
-          : { status: plan.status === "unavailable" ? "waiting" : plan.status };
-      }
-      const created = await deps.service.create(
-        { ...creationInput, grantId: plan.grant.grantId },
-        signal,
-      );
-      if (created.status !== "ready") {
-        const partialReceipt = "receipt" in created ? created.receipt : undefined;
-        if (partialReceipt !== undefined) {
-          await deps.service
-            .rollbackCreation(partialReceipt.receiptId, new AbortController().signal)
-            .catch(() => undefined);
+      let created = input.inspectMovedCheckout
+        ? await deps.service.resumePersonalMove(creationInput, signal)
+        : undefined;
+      if (created && created.status !== "ready") return { status: "waiting" };
+      if (!created) {
+        const plan = await deps.service.planCreation(creationInput, signal);
+        if (plan.status !== "planned") {
+          return plan.status === "refused"
+            ? { status: "refused", reason: plan.reason }
+            : { status: plan.status === "unavailable" ? "waiting" : plan.status };
         }
-        return created.status === "refused"
-          ? { status: "refused", reason: created.reason }
-          : { status: created.status };
+        created = await deps.service.create(
+          { ...creationInput, grantId: plan.grant.grantId },
+          signal,
+        );
+        if (created.status !== "ready") {
+          const partialReceipt = "receipt" in created ? created.receipt : undefined;
+          if (partialReceipt !== undefined) {
+            await deps.service
+              .rollbackCreation(partialReceipt.receiptId, new AbortController().signal)
+              .catch(() => undefined);
+          }
+          return created.status === "refused"
+            ? { status: "refused", reason: created.reason }
+            : { status: created.status };
+        }
       }
-      if (input.sourceFiles !== undefined) {
+      const state = await input.inspectMovedCheckout?.(created.targetPath);
+      if (state === "changed") return { status: "waiting" };
+      if (input.sourceFiles !== undefined && state !== "ready") {
         const applied =
           deps.applySourceFiles === undefined
             ? "failed"
@@ -479,6 +488,12 @@ export function createManagedCodeThreadCreationPort(
                   signal,
                 )
                 .catch(() => "failed" as const);
+        if (
+          input.inspectMovedCheckout &&
+          (applied !== "applied" ||
+            (await input.inspectMovedCheckout(created.targetPath)) !== "ready")
+        )
+          return { status: "waiting" };
         if (applied !== "applied") {
           await deps.service
             .rollbackCreation(created.receipt.receiptId, new AbortController().signal)

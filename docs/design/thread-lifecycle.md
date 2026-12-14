@@ -181,8 +181,9 @@ that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-
 
 An idle Work thread with completed text exchanges can move between two
 existing, named local Work Projects. Each must have one root outside Git.
-The destination must have exactly one active Work Project with the same
-name. The readiness check sends a digest of the name and binding, without
+The destination must have an active Work Project with the same name. If
+several qualify, the person chooses one by name and Project ID before
+review. The readiness check sends a digest of the name and binding, without
 a source folder path. The person reviews the destination Project, provider,
 model and access before confirmation. A changed binding or Project requires
 a new review before transfer.

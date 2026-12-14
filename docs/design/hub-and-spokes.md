@@ -2588,7 +2588,7 @@ On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
 checks again. Earlier source copies stay read-only.
-A readiness check includes the conversation byte count. Every mode checks
+A readiness check includes the combined conversation and file byte count. Every mode checks
 available space for durable journal writes on both computers, including
 staged text on the receiver. Failure to verify that space stops the move
 before release to protect recovery, even with Strict off. An estimate
@@ -2603,10 +2603,22 @@ both computers, both permission versions, the thread id and revision,
 the conversation digest and the target provider and model. Replacing either
 grant invalidates a preview. After release, retry under current permission
 can only reconcile the original transfer.
+
+When several Code or Work Projects qualify on the chosen computer, the reply
+to the signed readiness check lists only eligible Project names, IDs and binding
+revisions. Folder paths stay on that computer. The person chooses a Project
+for that thread, including during shutdown preparation. Octant checks that
+exact binding again and shows a fresh preview before confirmation. The
+review binds the chosen Project and provider versions. Even with Strict
+off, a stale choice cannot redirect a conversation to another Project or
+expose it to a different folder.
+
 A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
 binds both Projects and shows the destination Project and access level.
 A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
-also binds the checkout, Project and binding revision. An edited conversation
+also binds the checkout, Project and binding revision. A move with tracked
+changes additionally binds both file versions and the Project and provider
+versions, even for a single match. An edited conversation
 or changed configuration requires a new review. The receiving host cannot start work as a side effect.
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 [durable ownership](journal-and-replay.md#personal-thread-ownership).

@@ -3,6 +3,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   THREAD_TERMINAL_SESSION_AGGREGATE,
+  decodeProjectId,
   decodeWorkThreadCommand,
   decodeWorkThreadId,
   type WindowId,
@@ -12,26 +13,21 @@ import {
 } from "@octant/contracts";
 import {
   decodeMovedConversation,
+  type MoveProjectChoice,
   type MoveWorkSource,
   type MovedConversation,
   type PersonalMove,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
-import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { redactHostSecrets } from "../process/secretRedaction";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { WorkThreadService } from "../work/workThreadService";
+import { shareableProjectName } from "./movePreflight";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const privateName = (name: string) =>
-  name.includes("/") ||
-  name.includes("\\") ||
-  redactHostSecrets(name) !== name ||
-  redactSecretsAndPrivateKeys(name) !== name;
 
 async function exists(path: string) {
   try {
@@ -61,8 +57,7 @@ function compatible(project: WorkProject) {
     project.lifecycle === "active" &&
     !project.origin &&
     !projectExtraFolderRoots(project).length &&
-    !privateName(project.name) &&
-    project.name.length <= 256
+    shareableProjectName(project.name)
   );
 }
 
@@ -121,35 +116,23 @@ export function personalWorkMoves(options: {
 }) {
   const { persistence, projection, turnProjection, service, busy } = options;
   const history = personalMoveHistory(persistence);
-  function match(source: MoveWorkSource) {
-    const candidates = persistence
-      .readProjects()
-      .filter(
-        (p): p is WorkProject =>
-          p.type === "work" && p.lifecycle === "active" && digest(p.name) === source.nameDigest,
-      );
-    const project = candidates[0];
-    const revision = project?.bindingHistory.at(-1);
+  function match(source: MoveWorkSource, project: WorkProject) {
+    if (!compatible(project) || digest(project.name) !== source.nameDigest) return;
+    const revision = project.bindingHistory.at(-1);
     const settings = projection.settings();
     const model = settings?.defaultModelId;
     const provider = settings?.defaultProviderInstanceId
       ? persistence.readProviderInstance(settings.defaultProviderInstanceId)
       : undefined;
-    if (
-      candidates.length !== 1 ||
-      !project ||
-      !revision ||
-      !compatible(project) ||
-      !model ||
-      !provider?.enabled
-    )
-      return;
+    if (!revision || !model || !provider?.enabled) return;
     return { project, revision, provider, model };
   }
   function current(move: PersonalMove) {
     if (!move.work) return false;
-    const target = match(move.work.source);
     const { project } = move.work;
+    const bound = persistence.readProject(decodeProjectId(project.projectId));
+    if (bound?.type !== "work") return false;
+    const target = match(move.work.source, bound);
     return Boolean(
       target &&
       target.project.id === project.projectId &&
@@ -186,11 +169,32 @@ export function personalWorkMoves(options: {
     owns: (id: string) => projection.read(decodeWorkThreadId(id)) !== undefined,
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeWorkThreadId(id)),
-    async target(source: MoveWorkSource) {
-      const found = match(source);
-      if (!found || !(await plainFolder(found.project.binding.canonicalRoot))) return;
+    async target(source: MoveWorkSource, choice?: MoveProjectChoice) {
+      const matches = [];
+      for (const project of persistence.readProjects()) {
+        if (project.type !== "work" || (choice && project.id !== choice.projectId)) continue;
+        const candidate = match(source, project);
+        if (!candidate || (choice && choice.bindingRevisionId !== candidate.revision.revisionId))
+          continue;
+        try {
+          await service.admitsMoveProject(project.id, candidate.provider.id, candidate.model);
+          if (await plainFolder(project.binding.canonicalRoot)) matches.push(candidate);
+        } catch {
+          // An unavailable folder or a refused Project is never offered.
+          continue;
+        }
+      }
+      if (matches.length > 1)
+        return {
+          projects: matches.map(({ project, revision }) => ({
+            name: project.name,
+            projectId: project.id,
+            bindingRevisionId: revision.revisionId,
+          })),
+        };
+      const found = matches[0];
+      if (!found) return;
       const { project, provider, model, revision } = found;
-      await service.admitsMoveProject(project.id, provider.id, model);
       return {
         provider: provider.id,
         providerName: provider.displayName,
