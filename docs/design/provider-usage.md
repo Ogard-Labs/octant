@@ -871,16 +871,32 @@ cancellation before provider completion, journal write failure, and restart
 interruption — abandons the reservation so capacity never leaks. The existing
 in-thread cost confirmation card remains independent.
 
-**Combined plan limits across paired computers and hub members.** When a host
-is paired with other computers or belongs to a hub (as hub or spoke), the
-Usage limits view and Home plan-usage widget aggregate readings across this
-computer, directly paired computers, and connected hub members. On the hub,
-loopback `GET /api/desktop/hub/usage` reads `GET /api/hub/usage` from each
-spoke that ticked `Usage` (never running on a standing-in standby, caching
-the last verified reading per member identity key for honest `stale` display
-while offline, and clearing cached entries immediately on refusal or removal).
-On any member window, directly paired computers and authorized hub members are
-read via `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`,
-deduplicating computers present in both sources by host identifier while
-keeping per-member filtering and honest stale, offline, or usage-sharing-off
-indicators without ever inventing zero for unread members.
+**Combined plan limits across computers.** The Usage limits view and Home
+widget combine this computer's readings with the window's own authorized
+pairings and the computer's separately approved plan-limit links. A personal
+pairing reads `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`
+under that device's existing access. One computer appears once even when
+both paths are available. Accounts remain keyed by computer and provider
+instance. A live authorized response wins. A refusal takes precedence over
+any stale fallback.
+
+The person can share plan limits in either direction between two independent
+computers. Each direction defaults off and requires both a local request and
+an offer from the reporting computer. Neither permission grants access to
+threads, Projects, moves or provider credentials. The requester signs
+`GET /api/computers/usage` and uses the approved private listener and pin.
+The receiver verifies the sender and checks its current offer. It returns
+only the limits snapshot and names and driver kinds of the provider instances
+in that snapshot. No costs, credentials or threads travel with it.
+
+The existing desktop and Full paired-device aggregate reads include these
+direct links without a hub. Existing memberships still use `GET /api/hub/usage`
+only on the acting hub for members that granted Usage. A direct decision
+supersedes the same computer's earlier membership permission even after
+expiry or revocation. A standby never exercises the former hub's grant.
+
+Keep only the last verified reading for each computer and authority. A changed
+key, changed approval, failed listener verification, removal or refusal discards it. Recheck access before
+displaying a result that arrived while access changed. Show a cached reading
+as stale while offline. Without one, show unavailable or sharing off. Never
+invent a zero reading.

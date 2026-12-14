@@ -111,11 +111,15 @@ function AccessFields({
   computer,
   peer,
   access,
+  usageRequested,
+  onUsageChange,
   onChange,
 }: {
   readonly computer: ReviewedComputer;
   readonly peer: ComputerEndpoint;
   readonly access: ComputerLinkAccess;
+  readonly usageRequested: boolean;
+  readonly onUsageChange: (share: boolean) => void;
   readonly onChange: (value: ComputerLinkAccess) => void;
 }) {
   const id = useId();
@@ -179,6 +183,18 @@ function AccessFields({
               </label>
             ))}
         </div>
+      )}
+      <label className="connections-map__node-select">
+        <OctantCheckbox
+          checked={access.offerUsage === true && usageRequested}
+          onChange={(event) => onUsageChange(event.target.checked)}
+        />
+        Share plan limits from {computer.endpoint.name} with {peer.name}
+      </label>
+      {Boolean(access.offerUsage) !== usageRequested && (
+        <span className="connections-map__node-meta">
+          Plan limits need approval on both computers.
+        </span>
       )}
       {projects === "all" && (
         <label className="connections-map__node-select">
@@ -323,6 +339,8 @@ export function SavedComputerLinks({
                   access.outgoing ? "Outgoing link" : undefined,
                   access.sendMoves ? "Send moves" : undefined,
                   access.receiveMoves ? "Accept moves" : undefined,
+                  access.offerUsage ? "Share plan limits" : undefined,
+                  access.useUsage ? "Read plan limits" : undefined,
                   access.offerPullRequests
                     ? "Offer PR " +
                       (access.offerPullRequests.level === "act" ? "read and act" : "read")
@@ -463,7 +481,12 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
   const first = left.links.find((link) => link.peer.id === right.endpoint.id);
   const second = right.links.find((link) => link.peer.id === left.endpoint.id);
   const canSave =
-    (a.incoming !== "off" || b.incoming !== "off" || a.receiveMoves || b.receiveMoves) &&
+    (a.incoming !== "off" ||
+      b.incoming !== "off" ||
+      a.receiveMoves ||
+      b.receiveMoves ||
+      (a.offerUsage && b.useUsage) ||
+      (b.offerUsage && a.useUsage)) &&
     [a, b].every(
       (item) => item.incoming === "off" || item.projects === "all" || item.projects.length > 0,
     );
@@ -527,6 +550,14 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         computer={right}
         peer={left.endpoint}
         access={b}
+        usageRequested={a.useUsage === true}
+        onUsageChange={(share) =>
+          setReview({
+            ...review,
+            a: { ...a, useUsage: share },
+            b: { ...b, offerUsage: share },
+          })
+        }
         onChange={(value) => {
           const [offering, using] = narrowSharing(value, a);
           setReview({ ...review, b: offering, a: using });
@@ -546,6 +577,14 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         computer={left}
         peer={right.endpoint}
         access={a}
+        usageRequested={b.useUsage === true}
+        onUsageChange={(share) =>
+          setReview({
+            ...review,
+            b: { ...b, useUsage: share },
+            a: { ...a, offerUsage: share },
+          })
+        }
         onChange={(value) => {
           const [offering, using] = narrowSharing(value, b);
           setReview({ ...review, a: offering, b: using });

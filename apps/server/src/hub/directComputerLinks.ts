@@ -35,7 +35,7 @@ import { publicKeyFingerprint, listenerPinFromDigest } from "./hubCrypto";
 import { HubLinkVerifier } from "./hubLink";
 import { helloIsProven } from "./hubPairing";
 import type { HubHostIdentity } from "./hubService";
-import type { HubMemberSenders } from "./memberSenders";
+import type { HubMemberSenders, MemberSignedRequest } from "./memberSenders";
 import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
 
@@ -165,8 +165,14 @@ function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerE
 
 function validAccess(access: ComputerLinkAccess, now: number) {
   return (
-    (access.outgoing || access.receiveMoves || access.incoming !== "off") &&
-    (access.projects === "all" || access.projects.length > 0) &&
+    (access.outgoing ||
+      access.receiveMoves ||
+      access.incoming !== "off" ||
+      access.offerUsage ||
+      access.useUsage) &&
+    (access.projects === "all" ||
+      access.projects.length > 0 ||
+      (access.incoming === "off" && (access.offerUsage || access.useUsage))) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
     (!access.usePullRequests || access.outgoing) &&
@@ -403,6 +409,42 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       ? access?.outgoing === true && access.sendMoves
       : access?.receiveMoves === true;
   }
+  function signedBy(id: string, record: ComputerLinkChanged, request: MemberSignedRequest) {
+    const key = request.publicKey;
+    if (!key || publicKeyFingerprint(key) !== record.peer.fingerprint) return false;
+    return (
+      verifier.verify({
+        ...request,
+        recipientMemberId: record.localId,
+        publicKeyFor: (sender) => (sender === id ? key : undefined),
+      }).status === "verified"
+    );
+  }
+  // Usage alone confers no thread access in either direction. Keep these
+  // computers out of the generic worker and thread target list.
+  function usageTargets() {
+    return Array.from(links).flatMap(([id, link]) => {
+      const record = active(id);
+      if (!record?.access?.useUsage) return [];
+      return [
+        {
+          member: memberFor(record.peer),
+          origin: record.peer.origin,
+          routes: record.peer.routes,
+          version: link.version,
+          current: () => active(id) === record,
+          used: () => used(id, record),
+        },
+      ];
+    });
+  }
+  function authorizeUsage(request: MemberSignedRequest) {
+    const id = request.header?.split(".", 2)[1];
+    if (!id) return undefined;
+    const record = active(id);
+    if (!record?.access?.offerUsage || !signedBy(id, record, request)) return undefined;
+    return () => used(id, record);
+  }
   const senders: HubMemberSenders & { readonly canMoveThreads: typeof canMoveThreads } = {
     canMoveThreads,
     authenticate(request) {
@@ -410,19 +452,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       if (!id || !links.has(id)) return legacy.authenticate(request);
       const record = active(id);
       const peer = incoming(id);
-      if (
-        !peer ||
-        !record ||
-        !request.publicKey ||
-        publicKeyFingerprint(request.publicKey) !== record.peer.fingerprint
-      )
-        return { status: "refused" };
-      const verified = verifier.verify({
-        ...request,
-        recipientMemberId: record.localId,
-        publicKeyFor: (sender) => (sender === id ? (request.publicKey ?? undefined) : undefined),
-      });
-      if (verified.status !== "verified") return { status: "refused" };
+      if (!peer || !record || !signedBy(id, record, request)) return { status: "refused" };
       return {
         status: "member",
         selfMemberId: record.localId,
@@ -483,6 +513,8 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
+    usageTargets,
+    authorizeUsage,
     endpoint,
     inventory,
     change,

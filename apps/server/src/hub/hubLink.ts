@@ -6,7 +6,11 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { verifySignature } from "./hubCrypto";
-import type { HubTransport, HubTransportTarget } from "./pinnedHubTransport";
+import {
+  HubTransportRefused,
+  type HubTransport,
+  type HubTransportTarget,
+} from "./pinnedHubTransport";
 
 export const HUB_LINK_HEADER = "x-octant-hub-link";
 
@@ -143,7 +147,7 @@ export type HubLinkAnswer =
    * not private, or the host is down. `timedOut` when the deadline passed
    * first: the request may have reached the host and run there.
    */
-  | { readonly status: "unreachable"; readonly timedOut?: true };
+  | { readonly status: "unreachable"; readonly timedOut?: true; readonly transportRefused?: true };
 
 /**
  * Sends one signed request to a member's listener over a connection held to
@@ -192,7 +196,9 @@ export async function sendHubLinkRequest(input: {
       ...(input.maxResponseBytes === undefined ? {} : { maxResponseBytes: input.maxResponseBytes }),
     });
     return { status: "answered", response };
-  } catch {
+  } catch (error) {
+    if (error instanceof HubTransportRefused)
+      return { status: "unreachable", transportRefused: true };
     return deadline.aborted && input.signal?.aborted !== true
       ? { status: "unreachable", timedOut: true }
       : { status: "unreachable" };

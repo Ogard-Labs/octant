@@ -10,6 +10,8 @@ import {
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HubMemberId,
   PairedDeviceAlert,
+  decodeComputerLinkCommand,
+  decodeEventActor,
   decodeHubStandInHandback,
   decodeHubWakeCopy,
   encodeSignedHubRoster,
@@ -162,6 +164,162 @@ describe("the hub principal on a spoke", () => {
         serverBuildVersion: "0.1.0",
         rosterSequence: 2,
       },
+    });
+  });
+
+  async function approveUsage(
+    host: HubTestHost,
+    peer: HubTestHost,
+    access: {
+      readonly useUsage?: boolean;
+      readonly offerUsage?: boolean;
+      readonly incoming?: "view";
+    },
+  ) {
+    const command = decodeComputerLinkCommand({
+      kind: "approve",
+      peer: peer.direct.endpoint(),
+      expectedVersion: host.direct.inventory().links[0]?.version ?? 0,
+      access: {
+        incoming: "off",
+        outgoing: false,
+        projects: access.incoming ? "all" : [],
+        sendMoves: false,
+        receiveMoves: false,
+        ...access,
+      },
+    });
+    if (command.kind !== "approve") throw new Error("Missing link approval.");
+    expect(
+      await host.direct.change(
+        command,
+        decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+  }
+
+  it("shares plan limits between independent computers only in the chosen direction and drops revoked readings", async () => {
+    const network = new HubTestNetwork();
+    const a = await startHubTestHost({
+      name: "Studio",
+      address: "100.101.102.103",
+      network,
+      cleanups,
+    });
+    const b = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.104",
+      network,
+      cleanups,
+    });
+    const read = () => a.hub.readMembersUsage();
+    await approveUsage(a, b, { useUsage: true });
+    await approveUsage(b, a, { incoming: "view" });
+    expect(await read()).toMatchObject({ status: "read", members: [{ freshness: "refused" }] });
+    expect(a.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
+    await approveUsage(b, a, { offerUsage: true });
+    expect(await read()).toMatchObject({
+      status: "read",
+      members: [
+        {
+          memberId: b.hostId,
+          name: "Laptop",
+          through: "direct",
+          freshness: "ready",
+          limits: { entries: [expect.any(Object)] },
+        },
+      ],
+    });
+    for (const host of [a, b]) {
+      expect(host.reopenLinks().inventory().links[0]).toHaveProperty("lastUsedAt");
+      expect(host.direct.senders.listFullMembers()).toEqual([]);
+    }
+    expect(await b.hub.readMembersUsage()).toMatchObject({ status: "refused" });
+    network.stop(b.address);
+    expect(await read()).toMatchObject({
+      members: [{ freshness: "stale", limits: { entries: [expect.any(Object)] } }],
+    });
+    network.start(b.address);
+    await approveUsage(b, a, { incoming: "view" });
+    expect(await read()).toMatchObject({ members: [{ freshness: "refused" }] });
+    network.stop(b.address);
+    expect(await read()).toEqual({
+      status: "read",
+      members: [
+        { memberId: b.hostId, name: "Laptop", through: "direct", freshness: "unavailable" },
+      ],
+    });
+  });
+
+  it("drops cached plan limits when a different computer answers at the saved address", async () => {
+    const network = new HubTestNetwork();
+    const a = await startHubTestHost({
+      name: "Studio",
+      address: "100.101.102.103",
+      network,
+      cleanups,
+    });
+    const b = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.104",
+      network,
+      cleanups,
+    });
+    await approveUsage(a, b, { useUsage: true });
+    await approveUsage(b, a, { offerUsage: true });
+    expect(await a.hub.readMembersUsage()).toMatchObject({ members: [{ freshness: "ready" }] });
+    await startHubTestHost({ name: "Replacement", address: b.address, network, cleanups });
+    const expected = {
+      status: "read",
+      members: [
+        { memberId: b.hostId, name: "Laptop", through: "direct", freshness: "unavailable" },
+      ],
+    };
+    expect(await a.hub.readMembersUsage()).toEqual(expected);
+    network.stop(b.address);
+    expect(await a.hub.readMembersUsage()).toEqual(expected);
+  });
+
+  it("keeps an earlier membership grant from restoring usage after a direct decision", async () => {
+    const { a, b } = await joinedPair();
+    b.spoke.setGrant({ items: ["roster", "usage"], actProjects: [] }, window);
+    expect(await a.hub.readMembersUsage()).toMatchObject({ members: [{ freshness: "ready" }] });
+    await approveUsage(b, a, { incoming: "view" });
+    expect(await a.hub.readMembersUsage()).toMatchObject({ members: [{ freshness: "refused" }] });
+    await approveUsage(a, b, { incoming: "view" });
+    expect(await a.hub.readMembersUsage()).toEqual({ status: "read", members: [] });
+  });
+
+  it("discards a verified reading when the local usage permission changes in flight", async () => {
+    const network = new HubTestNetwork();
+    let afterReply: (() => Promise<void>) | undefined;
+    const a = await startHubTestHost({
+      name: "Studio",
+      address: "100.101.102.103",
+      network,
+      cleanups,
+      hubTransport: (transport) => (target) => async (url, init) => {
+        const response = await transport(target)(url, init);
+        if (new URL(url).pathname === "/api/computers/usage") await afterReply?.();
+        return response;
+      },
+    });
+    const b = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.104",
+      network,
+      cleanups,
+    });
+    await approveUsage(a, b, { useUsage: true });
+    await approveUsage(b, a, { offerUsage: true });
+    afterReply = () => approveUsage(a, b, { incoming: "view" });
+    expect(await a.hub.readMembersUsage()).toEqual({ status: "read", members: [] });
+    expect(a.direct.inventory().links[0]).not.toHaveProperty("lastUsedAt");
+    await approveUsage(a, b, { useUsage: true });
+    network.stop(b.address);
+    expect(await a.hub.readMembersUsage()).toMatchObject({
+      members: [{ freshness: "unavailable" }],
     });
   });
 
@@ -456,6 +614,7 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.roster, "PUT", HUB_LINK_ROUTES.roster],
       [REMOTE_HUB_LINK_ROUTE_IDS.status, "GET", HUB_LINK_ROUTES.status],
       [REMOTE_HUB_LINK_ROUTE_IDS.usage, "GET", HUB_LINK_ROUTES.usage],
+      [REMOTE_HUB_LINK_ROUTE_IDS.computerUsage, "GET", HUB_LINK_ROUTES.computerUsage],
       [REMOTE_HUB_LINK_ROUTE_IDS.guestRoster, "GET", HUB_LINK_ROUTES.guestRoster],
       [REMOTE_HUB_LINK_ROUTE_IDS.guest, "POST", HUB_LINK_ROUTES.guest],
       [REMOTE_HUB_LINK_ROUTE_IDS.standby, "PUT", HUB_LINK_ROUTES.standby],

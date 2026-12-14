@@ -1017,6 +1017,7 @@ export function wireRemote(deps: RemoteDependencies) {
     };
   };
   const hubService = new HubService({
+    usageLinks: () => directLinks,
     state: hubStateStore,
     rosterKey: createRosterSigningKeyStore(providerDataDirectory, options.rosterSigningKeyFile),
     identity: resolveHubIdentity,
@@ -1856,6 +1857,7 @@ export function wireRemote(deps: RemoteDependencies) {
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
   const hubLinkRoutes = createHubLinkRouteHandler({
+    usageLinks: () => directLinks,
     hub: hubService,
     spoke: spokeLinkService,
     failover: failoverService,

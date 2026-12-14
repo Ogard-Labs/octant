@@ -573,6 +573,7 @@ export async function startHubTestHost(input: {
     now: Date.now,
   });
   const hub = new HubService({
+    usageLinks: () => direct,
     state,
     rosterKey: createRosterSigningKeyStore(directory),
     identity: () => identity,
@@ -974,6 +975,7 @@ export async function startHubTestHost(input: {
   input.cleanups.push(() => forwardRelay.closeAll());
   let attachedPublicEntrance: Pick<PublicEntrance, "dispatchForwarded"> | undefined;
   const hubLinkRoutes = createHubLinkRouteHandler({
+    usageLinks: () => direct,
     hub,
     spoke,
     failover,

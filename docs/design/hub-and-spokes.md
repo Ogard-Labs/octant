@@ -47,6 +47,10 @@ participates in a group. Existing introductions still check for revocation.
   no move access. Review that permission separately in the picker. Saving
   a link refreshes the picker and never moves a conversation by itself. The
   general worker grant provides no memory, credential or forge sharing.
+- [Plan-limit sharing](provider-usage.md) defaults off in each direction.
+  The reporting computer must offer it and the reader must request it.
+  This works with thread reads and actions off. A direct decision supersedes
+  the same computer's earlier membership-based usage permission.
 - Each computer checks the version the person reviewed and records its own
   decision. Show partial success by computer and refresh both before retry.
   Check the current grant at request time and before returning private data.

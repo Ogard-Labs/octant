@@ -279,6 +279,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsAct: "hub-link-peer-threads-act",
   peerThreadsGrant: "hub-link-peer-threads-grant",
   computerPullRequest: "computer-pull-request",
+  computerUsage: "computer-usage",
   personMemory: "hub-link-peer-person-memory",
 } as const;
 
@@ -838,6 +839,15 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     // A queue read answers up to 16,000 characters, which JSON escaping can
     // grow sixfold; a cut answer would read as unavailable.
     maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerUsage,
+    match: { kind: "exact", path: "/api/computers/usage" },
+    surface: "pre-auth",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    maxResponseBytes: 524_288,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.computerPullRequest,

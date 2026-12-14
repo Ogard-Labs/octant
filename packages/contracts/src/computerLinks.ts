@@ -84,6 +84,8 @@ export const ComputerLinkAccess = Schema.Struct({
   sendMoves: Schema.Boolean,
   receiveMoves: Schema.Boolean,
   /** Omission keeps access off independently at either end of the link. */
+  offerUsage: Schema.optional(Schema.Boolean),
+  useUsage: Schema.optional(Schema.Boolean),
   offerPullRequests: Schema.optional(pullRequestGrant),
   usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),
