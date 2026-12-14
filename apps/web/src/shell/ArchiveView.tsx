@@ -113,6 +113,22 @@ function useArchivePages<T>(
 const ALL_PROJECTS = "all";
 const UNFILED = "unfiled";
 
+/**
+ * The oldest time every paged mode has loaded back to. Code and Work page
+ * separately, newest first, so a mode with older pages left may still hold
+ * threads newer than another mode's loaded ones: a row older than this horizon
+ * is held back, or the next page would land above rows already shown.
+ */
+function loadedHorizon(sources: ReadonlyArray<ArchivePages>): string | undefined {
+  let horizon: string | undefined;
+  for (const source of sources) {
+    if (source.nextCursor === undefined) continue;
+    const oldest = source.entries.at(-1)?.updatedAt ?? "";
+    if (horizon === undefined || oldest > horizon) horizon = oldest;
+  }
+  return horizon;
+}
+
 export function ArchiveView(props: ArchiveViewProps) {
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [chatArchive, setChatArchive] = useState<ChatArchiveState>({ kind: "loading" });
@@ -165,6 +181,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     };
   }, [props.chatClient]);
 
+  const horizon = loadedHorizon([code.pages, work.pages]);
   const entries = useMemo(() => {
     const combined = [
       ...code.pages.entries,
@@ -173,12 +190,13 @@ export function ArchiveView(props: ArchiveViewProps) {
     ];
     return combined
       .filter((entry) => {
+        if (horizon !== undefined && (entry.updatedAt ?? "") < horizon) return false;
         if (projectFilter === ALL_PROJECTS) return true;
         if (projectFilter === UNFILED) return entry.projectId === undefined;
         return entry.projectId === projectFilter;
       })
       .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
-  }, [chatArchive, code.pages.entries, projectFilter, work.pages.entries]);
+  }, [chatArchive, code.pages.entries, horizon, projectFilter, work.pages.entries]);
 
   // A filter over nothing frames the one empty line in controls that cannot
   // change it. Once a filter is chosen it stays, as the way out of its result.
@@ -188,9 +206,17 @@ export function ArchiveView(props: ArchiveViewProps) {
     work.pages.status === "loading";
   const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
   const olderArchived = code.pages.nextCursor !== undefined || work.pages.nextCursor !== undefined;
+  // Only the mode whose loaded pages end at the horizon holds rows back; a
+  // page from another mode would add rows that stay hidden.
   const loadOlderArchived = () => {
-    code.loadMore();
-    work.loadMore();
+    for (const source of [code, work]) {
+      if (
+        source.pages.nextCursor !== undefined &&
+        (source.pages.entries.at(-1)?.updatedAt ?? "") === horizon
+      ) {
+        source.loadMore();
+      }
+    }
   };
 
   const projectNames = useMemo(
@@ -232,7 +258,9 @@ export function ArchiveView(props: ArchiveViewProps) {
           detail={
             projectFilter === ALL_PROJECTS
               ? "Archived threads will appear here."
-              : "No archived threads belong to this Project."
+              : olderArchived
+                ? "None of the archived threads shown so far belong to this Project."
+                : "No archived threads belong to this Project."
           }
           title="Nothing archived"
         />
