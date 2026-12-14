@@ -332,13 +332,23 @@ async function renderOverListedThreads() {
   };
 }
 
-/** What one change-feed notice commits, read after the list has been read and settled. */
+/**
+ * What one change-feed notice commits, read after the list has been read and
+ * settled. The notice, the wait for its read and the settle share one act, so
+ * React batches what the read sets. Waiting outside act let the count follow
+ * the machine's speed: one renamed row committed the open thread 4 times on a
+ * fast Mac, 5 times on its efficiency cores and 6 times on CI (2026-12-14).
+ */
 async function commitsAfterOneNotice(api: CodeClient) {
   const reads = vi.mocked(api.navigation).mock.calls.length;
   const before = snapshot();
-  act(() => machineFeed.notify("code-navigation"));
-  await waitFor(() => expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await act(async () => {
+    machineFeed.notify("code-navigation");
+    await vi.waitFor(() =>
+      expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
   const after = snapshot();
   return Object.fromEntries(
     (Object.keys(commits) as ReadonlyArray<Region>).map((region) => [
