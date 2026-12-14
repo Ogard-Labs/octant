@@ -351,6 +351,90 @@ describe("standalone computers", () => {
       "https://192.168.0.2:8443",
     ]);
     expect(laptop.direct.inventory(false).links[0]?.peer).not.toHaveProperty("routes");
+    const fallback = "https://" + lan + ":8443";
+    const routeChoice = {
+      kind: "order-routes",
+      id: b.id,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      order: [b.origin, fallback],
+    } as const;
+    const changeOrder = (
+      order: readonly string[] | null,
+      expectedOrderVersion = 0,
+      current = true,
+    ) =>
+      laptop.direct.change({ ...routeChoice, order, expectedOrderVersion }, actor, () => current);
+    const routes = () => laptop.direct.inventory(true, true).links[0]?.routing;
+    expect(laptop.direct.inventory().links[0]?.routing).toBeUndefined();
+    expect(routes()).toMatchObject({
+      manual: false,
+      version: 0,
+      paths: [
+        { origin: fallback, state: "untried" },
+        { origin: b.origin, state: "untried" },
+      ],
+    });
+    const prior = laptop.direct.inventory();
+    const dials = network.dialled.length;
+    for (const order of [
+      [b.origin, b.origin],
+      [b.origin, "https://" + unreachable + ":8443"],
+      [fallback],
+    ])
+      expect(await changeOrder(order)).toMatchObject({ status: "refused" });
+    expect(await changeOrder(routeChoice.order, 0, false)).toMatchObject({ status: "refused" });
+    expect(await changeOrder(routeChoice.order)).toMatchObject({ status: "saved", version: 1 });
+    expect(await changeOrder(null)).toMatchObject({ status: "refused" });
+    expect(network.dialled).toHaveLength(dials);
+    expect(laptop.direct.inventory()).toEqual(prior);
+    for (let i = 0; i < 2; i++)
+      expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+        manual: true,
+        version: 1,
+        paths: [{ origin: b.origin, state: "untried" }, { origin: fallback }],
+      });
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.stop(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(routes()?.paths).toEqual([
+      { origin: b.origin, state: "unreachable" },
+      { origin: fallback, state: "last-used" },
+    ]);
+    network.start(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    now += 31000;
+    expect(routes()?.paths[0]?.state).toBe("unreachable");
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    const grant = prior.links[0]?.access;
+    if (!grant) throw new Error("Missing grant");
+    expect(
+      await laptop.direct.change(
+        { kind: "approve", peer: b, access: { ...grant, useUsage: true }, expectedVersion: 1 },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved", version: 2 });
+    expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+      manual: true,
+    });
+    expect(await changeOrder(null, 1)).toMatchObject({ status: "refused" });
+    const currentOrder = routes()?.version;
+    if (currentOrder === undefined) throw new Error("Missing routes");
+    expect(
+      await laptop.direct.change(
+        { ...routeChoice, expectedVersion: 2, expectedOrderVersion: currentOrder, order: null },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved", version: currentOrder + 1 });
+    expect(laptop.reopenLinks().inventory(true, true).links[0]?.routing).toMatchObject({
+      manual: false,
+      version: currentOrder + 1,
+    });
     network.stop(lan);
     expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
     expect(network.dialled.at(-1)).toBe(studio.address);
@@ -384,7 +468,7 @@ describe("standalone computers", () => {
     if (!access) throw new Error("Missing permission");
     expect(
       await laptop.direct.change(
-        { kind: "approve", peer: b, expectedVersion: 1, access },
+        { kind: "approve", peer: b, expectedVersion: 2, access },
         actor,
         () => true,
       ),
@@ -394,7 +478,7 @@ describe("standalone computers", () => {
     network.stop(lan);
     beforeSend = async () => {
       await laptop.direct.change(
-        { kind: "revoke", id: b.id, expectedVersion: 1 },
+        { kind: "revoke", id: b.id, expectedVersion: 2 },
         actor,
         () => true,
       );

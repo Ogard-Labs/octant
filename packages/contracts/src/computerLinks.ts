@@ -9,6 +9,13 @@ const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const MAX_COMPUTER_LINK_ALTERNATES = 7;
+const routeOrigin = Schema.String.check(Schema.isMaxLength(320));
+const routeOrder = Schema.NullOr(
+  Schema.Array(routeOrigin).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(MAX_COMPUTER_LINK_ALTERNATES + 1),
+  ),
+);
 
 /** Public fields of a host, read over an existing owner connection. */
 export const ComputerEndpoint = Schema.Struct({
@@ -103,6 +110,14 @@ export const ComputerLinkCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("inspect"),
     includeRoutes: Schema.optional(Schema.Literal(true)),
+    includeRouteStatus: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("order-routes"),
+    id: HubMemberId,
+    expectedVersion: version,
+    expectedOrderVersion: version,
+    order: routeOrder,
   }),
   Schema.Struct({
     kind: Schema.Literal("list-threads"),
@@ -154,6 +169,15 @@ export const decodeComputerLinkChanged = Schema.decodeUnknownSync(
 );
 
 export const COMPUTER_LINK_USED = "remote.computer-link-used@1";
+export const COMPUTER_ROUTES_ORDERED = "remote.computer-routes-ordered@1";
+export const ComputerRoutesOrdered = Schema.Struct({
+  linkVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  order: routeOrder,
+});
+export const decodeComputerRoutesOrdered = Schema.decodeUnknownSync(
+  ComputerRoutesOrdered,
+  STRICT_DECODE_OPTIONS,
+);
 export const ComputerLinkUsed = Schema.Struct({
   linkVersion: Schema.Int.check(Schema.isGreaterThan(0)),
   lastUsedAt: UtcTimestamp,
@@ -172,6 +196,18 @@ export const ComputerLinkInventory = Schema.Struct({
       access: Schema.NullOr(ComputerLinkAccess),
       version,
       lastUsedAt: Schema.optional(UtcTimestamp),
+      routing: Schema.optional(
+        Schema.Struct({
+          version,
+          manual: Schema.Boolean,
+          paths: Schema.Array(
+            Schema.Struct({
+              origin: routeOrigin,
+              state: Schema.Literals(["last-used", "standby", "unreachable", "untried"]),
+            }),
+          ),
+        }),
+      ),
     }),
   ),
 });

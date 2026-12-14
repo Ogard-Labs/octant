@@ -280,6 +280,8 @@ import {
   COMPUTER_LINK_CHANGED,
   ComputerLinkChanged,
   COMPUTER_LINK_USED,
+  COMPUTER_ROUTES_ORDERED,
+  ComputerRoutesOrdered,
   ComputerLinkUsed,
   HUB_THREADS_READ,
   HUB_THREAD_ACTION,
@@ -1118,6 +1120,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
     .register(COMPUTER_LINK_CHANGED, 1, ComputerLinkChanged)
     .register(COMPUTER_LINK_USED, 1, ComputerLinkUsed)
+    .register(COMPUTER_ROUTES_ORDERED, 1, ComputerRoutesOrdered)
     .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
     .register(THREAD_MEMBER_ACTION_SENT, 1, ThreadMemberActionSentPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)

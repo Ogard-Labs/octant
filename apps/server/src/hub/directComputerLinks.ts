@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   COMPUTER_LINK_CHANGED,
   COMPUTER_LINK_USED,
+  COMPUTER_ROUTES_ORDERED,
+  decodeComputerRoutesOrdered,
   MAX_COMPUTER_LINK_ALTERNATES,
   HubMemberId,
   decodeComputerLinkChanged,
@@ -40,13 +42,16 @@ import type { HubHostIdentity } from "./hubService";
 import type { HubMemberSenders, MemberSignedRequest } from "./memberSenders";
 import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
+import { PrivateComputerRoutes } from "./privateComputerRoutes";
 
 const memberId = Schema.decodeUnknownSync(HubMemberId);
 const aggregateType = "direct-computer-link";
 const useAggregateType = "direct-computer-link-use";
+const routeAggregateType = "direct-computer-link-routes";
 const useWriteIntervalMs = 15 * 60_000;
 
 interface LinkState {
+  readonly routes: PrivateComputerRoutes | undefined;
   readonly version: number;
   readonly change: ComputerLinkChanged;
   useVersion: number;
@@ -197,6 +202,20 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   const { legacy, identity, now } = options;
   const verifier = new HubLinkVerifier({ now });
   const links = new Map<string, LinkState>();
+  function verifiedRoutes(change: ComputerLinkChanged, version: number) {
+    if (!change.access || !change.peer.routes?.length) return;
+    const latest = options.journal.latestAggregateEvent({
+      aggregateType: routeAggregateType,
+      aggregateId: change.peer.id,
+    });
+    const saved = latest && decodeComputerRoutesOrdered(latest.payload);
+    return new PrivateComputerRoutes(
+      change.peer,
+      now,
+      latest?.aggregateVersion ?? 0,
+      saved?.linkVersion === version ? saved.order : null,
+    );
+  }
   const rows = options.connection
     .prepare(
       `SELECT e.aggregate_id, e.aggregate_version, e.payload_json,
@@ -223,6 +242,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       row.use_json === null ? undefined : decodeComputerLinkUsed(JSON.parse(row.use_json));
     const lastUsedAt = use?.linkVersion === row.aggregate_version ? use.lastUsedAt : undefined;
     links.set(row.aggregate_id, {
+      routes: verifiedRoutes(change, row.aggregate_version),
       version: row.aggregate_version,
       change,
       useVersion: row.use_version ?? 0,
@@ -323,12 +343,15 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     const entry = active(id);
     return entry && incomingGrant(entry);
   }
-  function inventory(includeRoutes = true): ComputerLinkInventory {
+  function inventory(includeRoutes = true, includeRouteStatus = false): ComputerLinkInventory {
     return {
       endpoint: endpoint(includeRoutes),
       projects: options.projects?.() ?? [],
-      links: Array.from(links, ([id, { change, version, lastUsedAt }]) => ({
+      links: Array.from(links, ([id, { change, version, lastUsedAt, routes }]) => ({
         peer: includeRoutes ? change.peer : singleOrigin(change.peer),
+        ...(includeRoutes && includeRouteStatus && routes && active(id)
+          ? { routing: routes.describe() }
+          : {}),
         access: active(id)?.access ?? null,
         version,
         ...(lastUsedAt ? { lastUsedAt } : {}),
@@ -344,16 +367,54 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     for (const id of links.keys()) if (active(id)?.access?.usePush) return id;
   }
 
+  function saveOrder(
+    id: string,
+    linkVersion: number,
+    expectedVersion: number,
+    order: readonly string[] | null,
+    actor: EventActor,
+  ) {
+    options.journal.append({
+      aggregate: { aggregateType: routeAggregateType, aggregateId: id },
+      expectedVersion,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: COMPUTER_ROUTES_ORDERED,
+          eventVersion: 1,
+          actor,
+          correlationId: randomUUID(),
+          occurredAt: new Date(now()).toISOString(),
+          payload: { linkVersion, order },
+        },
+      ],
+    });
+  }
   async function change(
-    command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" }>,
+    command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" | "order-routes" }>,
     actor: EventActor,
     current: () => boolean,
   ) {
     const refuse = (message: string) => ({ status: "refused" as const, message });
-    const id = command.kind === "revoke" ? command.id : command.peer.id;
+    const id = command.kind === "approve" ? command.peer.id : command.id;
     const previous = links.get(id);
     if (!current() || command.expectedVersion !== (previous?.version ?? 0))
       return refuse("The link changed. Review the computers again.");
+    if (command.kind === "order-routes") {
+      const routes = previous?.routes;
+      if (
+        !routes ||
+        !active(id) ||
+        routes.version !== command.expectedOrderVersion ||
+        !routes.accepts(command.order)
+      )
+        return refuse("The verified routes changed. Review the link again.");
+      // Route preferences must not renew access, reset idle expiry, or
+      // invalidate a pending move that reviewed this grant.
+      saveOrder(id, command.expectedVersion, command.expectedOrderVersion, command.order, actor);
+      routes.ordered(command.order);
+      return { status: "saved" as const, version: command.expectedOrderVersion + 1 };
+    }
     const local = identity();
     let peer = command.kind === "approve" ? command.peer : previous?.change.peer;
     if (
@@ -408,22 +469,31 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       access: command.kind === "revoke" ? null : command.access,
       changedAt,
     });
-    options.journal.append({
-      aggregate: { aggregateType, aggregateId: id },
-      expectedVersion: command.expectedVersion,
-      events: [
-        {
-          eventId: randomUUID(),
-          eventName: COMPUTER_LINK_CHANGED,
-          eventVersion: 1,
-          actor,
-          correlationId: randomUUID(),
-          occurredAt: changedAt,
-          payload,
-        },
-      ],
+    const retained =
+      command.kind === "approve" && previous?.change.peer.pin === peer.pin && active(id)
+        ? previous.routes?.preferenceFor(peer)
+        : undefined;
+    options.journal.transaction(() => {
+      options.journal.append({
+        aggregate: { aggregateType, aggregateId: id },
+        expectedVersion: command.expectedVersion,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: COMPUTER_LINK_CHANGED,
+            eventVersion: 1,
+            actor,
+            correlationId: randomUUID(),
+            occurredAt: changedAt,
+            payload,
+          },
+        ],
+      });
+      if (retained)
+        saveOrder(id, command.expectedVersion + 1, retained.version, retained.order, actor);
     });
     links.set(id, {
+      routes: verifiedRoutes(payload, command.expectedVersion + 1),
       version: command.expectedVersion + 1,
       change: payload,
       useVersion: previous?.useVersion ?? 0,
@@ -435,7 +505,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       previous?.change.access?.useWake &&
       previous.change.localKey === local.signing.hostKeyFingerprint &&
       previous.change.localId === String(local.hostId)
-        ? withdrawReminders(options, previous.change.peer, previous.version)
+        ? withdrawReminders(options, previous.change.peer, previous.version, previous.routes)
         : undefined;
     await Promise.all([options.hold(id), withdrawal]);
     return { status: "saved" as const, version: command.expectedVersion + 1 };
@@ -480,7 +550,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         {
           member: memberFor(record.peer),
           origin: record.peer.origin,
-          routes: record.peer.routes,
+          routes: link.routes,
           version: link.version,
           current: () => active(id) === record,
           used: () => used(id, record),
@@ -495,6 +565,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     if (!record?.access?.syncMemory) return;
     return {
       peer: record.peer,
+      routes: links.get(id)?.routes,
       self: record.localId,
       memoryReset: record.memoryReset,
       current: () => active(id) === record,
@@ -537,12 +608,13 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     target(id) {
       if (!links.has(id)) return legacy.target(id);
       const record = active(id);
+      const routes = links.get(id)?.routes;
       return record?.access?.outgoing
         ? {
             status: "member",
             self: record.localId,
             member: memberFor(record.peer),
-            ...(record.peer.routes ? { routes: record.peer.routes } : {}),
+            ...(routes ? { routes } : {}),
             current: () => active(id) === record,
             used: () => used(id, record),
           }
@@ -584,6 +656,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       if (!record || !(record.access?.offerPush || record.access?.usePush)) return;
       return {
         peer: record.peer,
+        routes: links.get(id)?.routes,
         offer: record.access.offerPush,
         use: record.access.usePush,
         current: () => active(id) === record,
@@ -601,6 +674,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
       return {
         version: link.version,
         peer: record.peer,
+        routes: link.routes,
         use: record.access.useWake,
         offer: record.access.offerWake,
         expiresAt: Number.isFinite(end)

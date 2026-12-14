@@ -262,6 +262,12 @@ saved link can be revoked here without reconnecting to the other computer.
 Each computer can also end a link after a fixed interval or after a period
 without use. Show its last use and both limits in the saved link.
 
+On a link with several verified addresses, show **Routes** for each
+direction in both the saved link and the access review. Refresh the last
+observed results when opened. Moving an address up or down or restoring
+automatic LAN preference takes effect on the next connection, even if the
+other computer is offline. Keep unsaved access choices separate.
+
 **Routine reminders** default to Off in each direction. Identify the sender
 and the computer that owns the routines. Explain that the sender receives
 the next run times. Wake on LAN additionally shares the owner's active LAN

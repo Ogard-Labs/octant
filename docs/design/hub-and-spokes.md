@@ -30,7 +30,12 @@ participates in a group. Existing introductions still check for revocation.
   Skip unreachable addresses. A failed identity check stops approval.
   Only proven routes survive a restart. Review again to add a new address.
   Older reviews use just the primary address.
-- Prefer the local network for a signed request. Try another verified
+- Each sending computer prefers the local network by default. An owner at
+  Full can order the already verified addresses for this direction, or
+  return to automatic. All signed services on the link share this order
+  and the last observed result for each path. Observations come from real
+  connection attempts and clear on restart or reapproval. They do not
+  promise that a path is still online. Try another verified
   private path only if the TCP connection fails. For 30 seconds after a
   failed dial, try the other approved routes first so consecutive messages
   and transfer parts avoid repeated delays. If they fail too, the original

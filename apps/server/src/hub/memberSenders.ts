@@ -25,6 +25,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
+import type { PrivateComputerRoutes } from "./privateComputerRoutes";
 import type { HubService } from "./hubService";
 import type { MemberTarget, SpokeLinkService } from "./spokeLinkService";
 
@@ -66,7 +67,7 @@ export interface HubMemberSenders {
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly target: (memberId: string) => MemberTarget & {
-    readonly routes?: ReadonlyArray<string>;
+    readonly routes?: PrivateComputerRoutes;
     readonly current?: () => boolean;
     readonly used?: () => void;
   };

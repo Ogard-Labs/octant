@@ -130,7 +130,7 @@ describe("MachineConnectionsMap", () => {
     const hub: HubAdministrationBridge = {
       hubAdministrationRequest: async (operation, body) => {
         if (operation === "status") return { status: 200, body: {} };
-        if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
+        if (decodeComputerLinkCommand(body).kind === "inspect")
           return {
             status: 200,
             body: {
@@ -169,7 +169,87 @@ describe("MachineConnectionsMap", () => {
     );
     expect(writes).toEqual([{ kind: "revoke", id: peer.id, expectedVersion: 7 }]);
   });
-  it.each(["Settings", "Move", "phone notifications"] as const)(
+  it("reorders verified paths without reconnecting to the other computer or changing access", async () => {
+    const user = userEvent.setup();
+    const lan = "https://192.168.0.2:13774",
+      vpn = "https://100.64.0.2:13774";
+    let dialled = false;
+    const peer = {
+      name: "Workstation",
+      id: "22222222-2222-4222-8222-222222222222",
+      origin: vpn,
+      routes: [lan],
+      pin: "c".repeat(64),
+      fingerprint: "d".repeat(64),
+    };
+    const writes: unknown[] = [];
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: async (operation, body) => {
+        if (operation === "status") return { status: 200, body: {} };
+        const command = decodeComputerLinkCommand(body);
+        if (command.kind === "inspect") {
+          const manual = writes.length === 1;
+          const link = {
+            peer,
+            version: 7,
+            access: {
+              incoming: "off",
+              outgoing: true,
+              projects: "all",
+              sendMoves: false,
+              receiveMoves: false,
+            },
+            ...(command.includeRouteStatus && command.includeRoutes
+              ? {
+                  routing: {
+                    version: 3 + writes.length,
+                    manual,
+                    paths: (manual ? [vpn, lan] : [lan, vpn]).map((origin) => ({
+                      origin,
+                      state: !dialled ? "untried" : origin === lan ? "unreachable" : "last-used",
+                    })),
+                  },
+                }
+              : {}),
+          };
+          return { status: 200, body: { endpoint: null, projects: [], links: [link] } };
+        }
+        writes.push(body);
+        return { status: 200, body: { status: "saved", version: 3 + writes.length } };
+      },
+    };
+    render(<MachineConnectionsMap hub={hub} />);
+    const heading = await screen.findByText("Routes from this computer to Workstation");
+    dialled = true;
+    await user.click(heading);
+    const routes = screen.getByRole("list", { name: "Routes from this computer to Workstation" });
+    const rows = () => within(routes).getAllByRole("listitem");
+    await vi.waitFor(() => expect(rows()[0]).toHaveTextContent(/Last attempt failed.*192.168/));
+    expect(rows()[1]).toHaveTextContent(/Last used.*100.64/);
+    await user.click(within(routes).getByRole("button", { name: "Move " + vpn + " up" }));
+    const reset = await screen.findByRole("button", { name: "Use automatic order" });
+    expect(rows()[0]).toHaveTextContent(vpn);
+    await user.click(reset);
+    expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
+    expect(rows()[0]).toHaveTextContent(lan);
+    expect(writes).toEqual([
+      {
+        kind: "order-routes",
+        id: peer.id,
+        expectedVersion: 7,
+        expectedOrderVersion: 3,
+        order: [vpn, lan],
+      },
+      {
+        kind: "order-routes",
+        id: peer.id,
+        expectedVersion: 7,
+        expectedOrderVersion: 4,
+        order: null,
+      },
+    ]);
+  });
+  it.each(["Settings", "Move", "phone notifications", "routes"] as const)(
     "reviews both computers for %s and reports a partial refusal",
     async (entry) => {
       const user = userEvent.setup();
@@ -188,7 +268,7 @@ describe("MachineConnectionsMap", () => {
         name: "Laptop",
         id: "11111111-1111-4111-8111-111111111111",
         origin: "https://192.168.0.1:13774",
-        routes: [],
+        routes: entry === "routes" ? ["https://100.64.0.1:13774"] : [],
         pin: "a".repeat(64),
         fingerprint: "b".repeat(64),
       };
@@ -233,6 +313,30 @@ describe("MachineConnectionsMap", () => {
           expect(input.path).toBe("/api/remote/devices/computer-links");
           const body = JSON.parse(String(input.body));
           if (body.kind === "inspect") {
+            if (entry === "Settings" && body.includeRouteStatus)
+              return new Response(null, { status: 400 });
+            if (entry === "routes") {
+              const link = {
+                peer: laptop,
+                version: 4,
+                access: {
+                  incoming: "view",
+                  outgoing: true,
+                  projects: "all",
+                  sendMoves: false,
+                  receiveMoves: false,
+                },
+                routing: {
+                  version: 2,
+                  manual: false,
+                  paths: [
+                    { origin: laptop.origin, state: "untried" },
+                    { origin: "https://100.64.0.1:13774", state: "standby" },
+                  ],
+                },
+              };
+              return Response.json({ endpoint: studio, links: [link], projects: [] });
+            }
             if (entry === "Move") {
               if (body.includeRoutes) return new Response(null, { status: 400 });
               const { routes: _routes, ...legacy } = studio;
@@ -299,6 +403,24 @@ describe("MachineConnectionsMap", () => {
       await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
       const approve = await screen.findByRole("button", { name: "Approve link" });
       expect(screen.getByText(/100\.64\.0\.2:13774/)).toBeVisible();
+      if (entry === "routes") {
+        await user.click(screen.getByLabelText("Allow memory sync"));
+        await user.click(screen.getByText("Routes from Studio to Laptop"));
+        await user.click(screen.getByRole("button", { name: "Move " + laptop.origin + " down" }));
+        expect(await screen.findByText(/Access changed/)).toBeVisible();
+        expect(screen.getByLabelText("Allow memory sync")).toBeChecked();
+        expect(screen.queryByText("Manual order")).toBeNull();
+        expect(writes).toEqual([
+          {
+            kind: "order-routes",
+            id: laptop.id,
+            expectedVersion: 4,
+            expectedOrderVersion: 2,
+            order: ["https://100.64.0.1:13774", laptop.origin],
+          },
+        ]);
+        return;
+      }
       if (entry === "phone notifications") {
         const viaStudio = { name: "Phone notifications from Laptop via Studio" };
         const choice = screen.getByRole("combobox", viaStudio);

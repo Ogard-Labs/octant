@@ -6,6 +6,7 @@ import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubL
 import { readBody } from "./hubLinkRoutes";
 import type { HubHostIdentity } from "./hubService";
 import type { HubTransport } from "./pinnedHubTransport";
+import type { PrivateComputerRoutes } from "./privateComputerRoutes";
 
 export type DirectServiceLink = {
   readonly transport: HubTransport;
@@ -15,7 +16,11 @@ export type DirectServiceLink = {
 
 export async function sendDirectMessage(
   options: DirectServiceLink,
-  peer: { readonly peer: ComputerEndpoint; readonly current: () => boolean },
+  peer: {
+    readonly peer: ComputerEndpoint;
+    readonly current: () => boolean;
+    readonly routes: PrivateComputerRoutes | undefined;
+  },
   path: string,
   message: DirectWakeRequest | DirectPushRequest,
   maxResponseBytes: number,
@@ -28,7 +33,7 @@ export async function sendDirectMessage(
     target: {
       origin: peer.peer.origin,
       pin: listenerPinFromDigest(peer.peer.pin),
-      ...(peer.peer.routes ? { routes: peer.peer.routes } : {}),
+      ...(peer.routes ? { routes: peer.routes } : {}),
       current: peer.current,
     },
     senderMemberId: hostId,

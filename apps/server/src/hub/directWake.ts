@@ -60,7 +60,7 @@ export function servedWakeAddress(
 
 const deliver = (
   options: DirectServiceLink,
-  peer: Pick<Peer, "peer" | "current">,
+  peer: Pick<Peer, "peer" | "current" | "routes">,
   message: DirectWakeRequest,
 ) =>
   sendDirectMessage(
@@ -78,10 +78,13 @@ export async function withdrawReminders(
   options: DirectServiceLink,
   peer: ComputerEndpoint,
   ownerVersion: number,
+  routes: Peer["routes"],
 ) {
-  await deliver(options, { peer, current: () => true }, { kind: "withdraw", ownerVersion }).catch(
-    () => undefined,
-  );
+  await deliver(
+    options,
+    { peer, routes, current: () => true },
+    { kind: "withdraw", ownerVersion },
+  ).catch(() => undefined);
 }
 
 export function createDirectWake(

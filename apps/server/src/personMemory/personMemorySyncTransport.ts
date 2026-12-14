@@ -65,7 +65,7 @@ export function createPersonMemorySyncTransport(input: {
         pin: peer.pin,
         ...(memoryReset === undefined ? {} : { memoryReset }),
       };
-      return { self, computer, origin: peer.origin, routes: peer.routes, current, used };
+      return { self, computer, origin: peer.origin, routes: direct.routes, current, used };
     }
     const target = senders.target(id);
     if (target.status !== "member" || target.member.role === "guest" || String(target.self) === id)

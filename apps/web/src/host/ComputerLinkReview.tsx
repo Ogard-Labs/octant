@@ -7,13 +7,19 @@ import {
   type ComputerLinkCommand,
   type ComputerLinkInventory,
 } from "@octant/contracts";
-import type { MachineConnectionNode } from "@octant/domain";
+import {
+  classifyMachineConnectionPath,
+  machineConnectionPathLabel,
+  type MachineConnectionNode,
+} from "@octant/domain";
 import { useEffect, useId, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { ArrowDown, ArrowUp } from "../ui/icons";
 import { ComputerThreadPreview } from "./ComputerThreadPreview";
 import {
   ComputerPullRequestSharing,
@@ -32,6 +38,8 @@ interface ReviewProps {
 }
 
 type ReviewedComputer = ComputerLinkInventory & { readonly endpoint: ComputerEndpoint };
+type SavedLink = ComputerLinkInventory["links"][number];
+const inspectRoutes = { kind: "inspect", includeRoutes: true, includeRouteStatus: true } as const;
 
 async function request(
   stack: HostFederationStack | undefined,
@@ -61,12 +69,17 @@ async function request(
     };
   }
   if (reply.status === 400 && command.kind === "inspect" && command.includeRoutes) {
-    return request(stack, hub, node, { kind: "inspect" });
+    return request(
+      stack,
+      hub,
+      node,
+      command.includeRouteStatus ? { kind: "inspect", includeRoutes: true } : { kind: "inspect" },
+    );
   }
   const body = reply.body;
   if (
     reply.status !== 200 ||
-    ((command.kind === "approve" || command.kind === "revoke") &&
+    ((command.kind === "approve" || command.kind === "revoke" || command.kind === "order-routes") &&
       !(body && typeof body === "object" && "status" in body && body.status === "saved"))
   ) {
     const reason =
@@ -76,6 +89,141 @@ async function request(
     throw new Error(node.displayName + " · " + reason);
   }
   return body;
+}
+
+const routeStates = {
+  "last-used": "Last used",
+  unreachable: "Last attempt failed",
+  standby: "Standby",
+  untried: "Not tried yet",
+};
+
+function LinkRoutes({
+  node,
+  from,
+  link,
+  hub,
+  disabled,
+  onChanged,
+}: {
+  readonly node: LinkComputer;
+  readonly from: string;
+  readonly link: SavedLink;
+  readonly hub: HubAdministrationBridge | undefined;
+  readonly disabled: boolean;
+  readonly onChanged?: (() => void) | undefined;
+}) {
+  const stack = useHostFederationStack();
+  const [updated, setUpdated] = useState<SavedLink["routing"]>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  if (!link.access || !link.routing) return null;
+  const { paths, manual, version } =
+    updated && updated.version >= link.routing.version ? updated : link.routing;
+  if (paths.length < 2) return null;
+  const label = "Routes from " + from + " to " + link.peer.name;
+  async function refresh(order?: readonly string[] | null) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (order !== undefined)
+        await request(stack, hub, node, {
+          kind: "order-routes",
+          id: link.peer.id,
+          expectedVersion: link.version,
+          expectedOrderVersion: version,
+          order,
+        });
+    } catch (error) {
+      setMessage(failureMessage(error, "Couldn’t change the route order."));
+    }
+    // Read back this direction even on a conflict. Never replace a pending
+    // access review with whichever permissions are now on the other host.
+    try {
+      const inventory = decodeComputerLinkInventory(await request(stack, hub, node, inspectRoutes));
+      const current = inventory.links.find((item) => item.peer.id === link.peer.id);
+      if (
+        !current?.access ||
+        current.version !== link.version ||
+        !current.routing ||
+        (node.kind === "remote" && String(inventory.endpoint?.id) !== node.id)
+      )
+        throw new Error("The link changed. Review it again.");
+      setUpdated(current.routing);
+    } catch (error) {
+      setMessage(
+        (earlier) =>
+          earlier ||
+          failureMessage(error, "Couldn’t confirm the route order. Review the link again."),
+      );
+    } finally {
+      setBusy(false);
+      if (order !== undefined) onChanged?.();
+    }
+  }
+  function move(origin: string, index: number) {
+    const order = paths.map((path) => path.origin).filter((item) => item !== origin);
+    order.splice(index, 0, origin);
+    void refresh(order);
+  }
+  return (
+    <OctantCollapsible
+      summary={label}
+      summaryClassName="connections-map__node-meta"
+      onToggle={(event) => {
+        if (event.currentTarget.open && !busy) void refresh();
+      }}
+    >
+      <div className="host-settings__controls">
+        <strong>{manual ? "Manual order" : "Automatic · LAN first"}</strong>
+        {manual && (
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={disabled || busy}
+            onClick={() => void refresh(null)}
+          >
+            Use automatic order
+          </OctantButton>
+        )}
+      </div>
+      <span className="connections-map__node-meta">
+        Changes apply to the next connection. Access stays the same.
+      </span>
+      <ol className="host-settings__routes" aria-label={label} aria-busy={busy}>
+        {paths.map(({ origin, state }, index) => (
+          <li key={origin}>
+            <span>
+              {index + 1}. {machineConnectionPathLabel(classifyMachineConnectionPath(origin))} ·{" "}
+              {routeStates[state]}
+              <br />
+              {origin}
+            </span>
+            <div className="host-settings__controls">
+              <OctantIconButton
+                type="button"
+                label={"Move " + origin + " up"}
+                disabled={disabled || busy || index === 0}
+                onClick={() => move(origin, index - 1)}
+              >
+                <ArrowUp size={16} />
+              </OctantIconButton>
+              <OctantIconButton
+                type="button"
+                label={"Move " + origin + " down"}
+                disabled={disabled || busy || index === paths.length - 1}
+                onClick={() => move(origin, index + 1)}
+              >
+                <ArrowDown size={16} />
+              </OctantIconButton>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {message && <span role="status">{message}</span>}
+    </OctantCollapsible>
+  );
 }
 
 function editing(
@@ -373,7 +521,7 @@ export function SavedComputerLinks({
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let closed = false;
-    void request(undefined, hub, node, { kind: "inspect" })
+    void request(undefined, hub, node, inspectRoutes)
       .then((body) => {
         if (!closed)
           setLinks(decodeComputerLinkInventory(body).links.filter((link) => link.access));
@@ -471,6 +619,14 @@ export function SavedComputerLinks({
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              <LinkRoutes
+                key={"routes-" + link.version}
+                node={node}
+                from="this computer"
+                link={link}
+                hub={hub}
+                disabled={busy}
+              />
               {access.outgoing && node.kind === "this-computer" && (
                 <ComputerThreadPreview
                   key={"threads-" + link.version}
@@ -524,9 +680,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
   useEffect(() => {
     let closed = false;
     async function inspect(node: LinkComputer) {
-      const inventory = decodeComputerLinkInventory(
-        await request(stack, hub, node, { kind: "inspect", includeRoutes: true }),
-      );
+      const inventory = decodeComputerLinkInventory(await request(stack, hub, node, inspectRoutes));
       const endpoint = inventory.endpoint;
       if (!endpoint) throw new Error("Enable private access on " + node.displayName + " first.");
       if (node.kind === "remote" && String(endpoint.id) !== node.id)
@@ -683,6 +837,16 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         lookup={(projectId) => request(stack, hub, to, { kind: "pull-request-scope", projectId })}
         onChange={(offering, using) => setReview({ ...review, b: offering, a: using })}
       />
+      {first && (
+        <LinkRoutes
+          node={from}
+          from={left.endpoint.name}
+          link={first}
+          hub={hub}
+          disabled={saving}
+          onChanged={onChanged}
+        />
+      )}
       <AccessFields
         computer={left}
         partner={right}
@@ -704,6 +868,16 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         lookup={(projectId) => request(stack, hub, from, { kind: "pull-request-scope", projectId })}
         onChange={(offering, using) => setReview({ ...review, a: offering, b: using })}
       />
+      {second && (
+        <LinkRoutes
+          node={to}
+          from={right.endpoint.name}
+          link={second}
+          hub={hub}
+          disabled={saving}
+          onChanged={onChanged}
+        />
+      )}
       <label className="connections-map__node-select">
         <OctantCheckbox
           checked={a.syncMemory === true && b.syncMemory === true}

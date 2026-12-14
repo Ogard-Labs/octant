@@ -381,6 +381,20 @@ describe("device administration from a paired device", () => {
     };
     expect((await handle(fromDevice(path, forwarded, "host-person")))?.status).toBe(401);
     expect(computerLinks.change).not.toHaveBeenCalled();
+    const preference = {
+      kind: "order-routes",
+      id: ticketId,
+      expectedVersion: 1,
+      expectedOrderVersion: 0,
+      order: null,
+    };
+    expect((await handle(fromDevice(path, preference, "hub-roster")))?.status).toBe(401);
+    expect((await handle(fromDevice(path, preference, "host-person", "read-only")))?.status).toBe(
+      401,
+    );
+    expect(computerLinks.change).not.toHaveBeenCalled();
+    expect((await handle(fromDevice(path, preference, "host-person")))?.status).toBe(200);
+    expect(computerLinks.change).toHaveBeenCalledWith(preference, actor, expect.any(Function));
     const revoke = { kind: "revoke", id: ticketId, expectedVersion: 1 };
     expect((await handle(fromDevice(path, revoke, "host-person")))?.status).toBe(200);
     expect(computerLinks.change).toHaveBeenCalledWith(revoke, actor, expect.any(Function));

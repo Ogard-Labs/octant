@@ -12,6 +12,7 @@ import { connect as connectTls, type TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { classifyRemoteListenerAddress } from "@octant/domain";
 import { digestFromListenerPin } from "./hubCrypto";
+import type { PrivateComputerRoutes } from "./privateComputerRoutes";
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 // A host that drops packets silently never answers the dial; without its own
@@ -34,7 +35,7 @@ export interface HubTransportTarget {
   readonly origin: string;
   readonly pin: string;
   /** Every additional origin has already proven the same identity and pin. */
-  readonly routes?: ReadonlyArray<string>;
+  readonly routes?: PrivateComputerRoutes;
   readonly current?: () => boolean;
 }
 
@@ -198,21 +199,8 @@ export async function openPinnedSocket(
   return secure;
 }
 
-async function openRoute(
-  target: HubTransportTarget,
-  network: HubNetwork,
-  now: () => number,
-  retryAfter: Map<string, number> | undefined,
-  signal?: AbortSignal,
-) {
-  const start = now();
-  const delayed = (origin: string) => (retryAfter?.get(origin) ?? 0) > start;
-  const lan = (origin: string) =>
-    classifyRemoteListenerAddress(new URL(origin).hostname.replace(/^\[|\]$/g, "")) ===
-    "lan-private";
-  const origins = [target.origin, ...(target.routes ?? [])].sort(
-    (a, b) => Number(delayed(a)) - Number(delayed(b)) || Number(lan(b)) - Number(lan(a)),
-  );
+async function openRoute(target: HubTransportTarget, network: HubNetwork, signal?: AbortSignal) {
+  const origins = target.routes?.candidates(target.origin) ?? [target.origin];
   for (const [index, origin] of origins.entries()) {
     signal?.throwIfAborted();
     if (target.current?.() === false) throw new Error("The computer link changed.");
@@ -223,40 +211,26 @@ async function openRoute(
         signal,
         index + 1 < origins.length ? 1000 : undefined,
       );
-      retryAfter?.delete(origin);
+      target.routes?.connected(origin);
       return { secure, host: new URL(origin).host };
     } catch (error) {
       // Never try another route after a TLS refusal or an ambiguous write.
       if (!(error instanceof HubDialFailed)) throw error;
       // Avoid paying a full dial timeout for every part of the same move.
       // A failed route stays eligible if the working route also goes away.
-      retryAfter?.set(origin, now() + 30_000);
+      target.routes?.failedDial(origin);
       if (index + 1 === origins.length) throw error;
     }
   }
   throw new Error("No private listener.");
 }
 
-export function createPinnedHubTransport(
-  network: HubNetwork = SYSTEM_NETWORK,
-  now: () => number = () => performance.now(),
-): HubTransport {
-  // Each saved grant has its own immutable set of verified routes. Replacing
-  // the grant also leaves behind all observations about its old addresses.
-  const failures = new WeakMap<ReadonlyArray<string>, Map<string, number>>();
+export function createPinnedHubTransport(network: HubNetwork = SYSTEM_NETWORK): HubTransport {
   return (target) =>
     async (input, init = {}) => {
       const url = new URL(input);
       if (url.origin !== target.origin) throw new HubTransportRefused("wrong-origin");
-      let retryAfter: Map<string, number> | undefined;
-      if (target.routes?.length) {
-        retryAfter = failures.get(target.routes);
-        if (!retryAfter) {
-          retryAfter = new Map();
-          failures.set(target.routes, retryAfter);
-        }
-      }
-      const { secure, host } = await openRoute(target, network, now, retryAfter, init.signal);
+      const { secure, host } = await openRoute(target, network, init.signal);
       return await new Promise<Response>((resolve, reject) => {
         init.signal?.throwIfAborted();
         if (target.current?.() === false) throw new Error("The computer link changed.");

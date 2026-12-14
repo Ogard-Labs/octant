@@ -285,7 +285,9 @@ export function createLocalDeviceAdministrationRouteHandler(
         return failure("invalid", 400);
       }
       if (command.kind === "inspect")
-        return Response.json(links.inventory(command.includeRoutes === true));
+        return Response.json(
+          links.inventory(command.includeRoutes === true, command.includeRouteStatus === true),
+        );
       if (command.kind === "list-threads" || command.kind === "read-thread") {
         // A paired device must connect to the computer it wants to read directly.
         if (asking) return failure("unauthorized", 401);
@@ -338,7 +340,7 @@ export function createLocalDeviceAdministrationRouteHandler(
         );
         return Response.json(result);
       }
-      if (command.kind === "approve" && (!control || control.remoteAccessPaused()))
+      if (command.kind !== "revoke" && (!control || control.remoteAccessPaused()))
         return failure("unavailable", 503);
       const result = await links.change(command, changedBy, current);
       return Response.json(result, { status: result.status === "saved" ? 200 : 409 });
