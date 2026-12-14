@@ -1,12 +1,15 @@
 import { decodeThreadListFailure, THREAD_LIST_PATH } from "@octant/contracts/thread-list";
 import type { ThreadListPage } from "@octant/contracts/thread-list";
-import type { WindowId } from "@octant/contracts";
+import type { OctantMode, WindowId } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { createLocalWindowReadRoute } from "./localWindowReadRoute";
 import {
   decodeThreadListCursor,
   type ThreadListMode,
   type ThreadListQuery,
 } from "./threadList/threadListService";
+import { boundPrincipalSharesReadState } from "./principalRouteContext";
+import { withReadState } from "./threadReads/readStateRows";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
 const MODE_NAMES: ReadonlyArray<ThreadListMode> = ["chat", "work", "code"];
@@ -40,8 +43,37 @@ export interface ThreadListRouteDependencies {
   readonly service: {
     readonly read: (windowId: WindowId, query: ThreadListQuery) => Promise<ThreadListPage>;
   };
+  /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and the devices they paired.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
+}
+
+/**
+ * Adds the person's read position to each row, for a caller that shares the
+ * person's read state only, reading the positions of the modes the query asked
+ * for. Any other caller gets the rows byte for byte as before.
+ */
+function withThreadListReadState(
+  request: Request,
+  page: ThreadListPage,
+  query: ThreadListQuery,
+  readPositions: ThreadListRouteDependencies["readPositions"],
+): ThreadListPage {
+  if (readPositions === undefined || !boundPrincipalSharesReadState(request)) return page;
+  const byMode = new Map(query.modes.map((mode) => [mode, readPositions(mode)] as const));
+  const positions = new Map<string, ThreadReadState>();
+  for (const row of page.rows) {
+    const position = byMode.get(row.mode)?.get(row.threadId);
+    if (position !== undefined) positions.set(`${row.mode}:${row.threadId}`, position);
+  }
+  return {
+    ...page,
+    rows: withReadState(page.rows, (row) => `${row.mode}:${row.threadId}`, positions),
+  };
 }
 
 /**
@@ -58,7 +90,12 @@ export function createThreadListRouteHandler(dependencies: ThreadListRouteDepend
     read: async (windowId, _reader, request) => {
       const query = parseThreadListQuery(new URL(request.url).searchParams);
       if (query === undefined) throw new Error("The thread list query was already checked.");
-      return dependencies.service.read(windowId, query);
+      return withThreadListReadState(
+        request,
+        await dependencies.service.read(windowId, query),
+        query,
+        dependencies.readPositions,
+      );
     },
     decodeFailure: decodeThreadListFailure,
     windowAuthorityStore: dependencies.windowAuthorityStore,

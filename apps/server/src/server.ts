@@ -416,6 +416,7 @@ export function startOctantServer(
       isAuthenticatedPairedDeviceSessionCurrent,
       liveTurns,
       machineChangeFeed,
+      threadReadPositionService,
       onAgentRunExecutionAccepted,
       onThreadArchived,
       onWaitingAsk,
@@ -748,10 +749,12 @@ export function startOctantServer(
       themeRoutes,
       themeService,
       threadFolderRoutes,
+      threadReadPositionRoutes,
       threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      threadReadPositionService,
       agentRunPersistence,
       structuredOutputs,
       imageGenerationOffers,
@@ -1713,6 +1716,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      threadReadPositionService,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {
         const lesson = await repoLessons.propose(
@@ -1799,6 +1803,7 @@ export function startOctantServer(
       workspacePresetRoutes,
     } = yield* wireChat({
       threadRuntimeScratch,
+      threadReadPositionService,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -2766,6 +2771,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      threadReadPositionService,
       threadSecrets,
       hubActScopeSlot,
       agentRunInteractions,
@@ -3686,6 +3692,7 @@ export function startOctantServer(
       windowAuthorityStore,
       themeRoutes,
       threadFolderRoutes,
+      threadReadPositionRoutes,
       threadCheckpointRoutes,
       threadExportRoutes,
       threadHandOffRoutes,

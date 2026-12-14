@@ -1,10 +1,14 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { threadReadsUnread } from "@octant/domain/thread-read-policy";
 
 /**
  * How far this phone has read each thread, as the journal position its computer
  * reports, kept by computer and mode: a computer answers for its modes apart,
- * and one that answered first must not say how far another had come. Unread is each client's own, as on the desktop: opening a thread
- * here does not mark it read there.
+ * and one that answered first must not say how far another had come. A
+ * computer that keeps its person's read state also reports how far they have
+ * read each thread; a thread counts as read when the computer or this phone has
+ * read it (maintainer decision, 2026-12-13). From a computer that reports none,
+ * and where this phone is a hub guest, these cursors alone decide.
  */
 export type ReadCursors = Readonly<Record<string, ModeCursors>>;
 
@@ -47,12 +51,37 @@ export function seedRead(cursors: ReadCursors, rows: ReadonlyArray<MobileInboxRo
   };
 }
 
-export function isUnread(cursors: ReadCursors, row: MobileInboxRow): boolean {
+/**
+ * `readSinceHostMark` says this phone read the thread after its computer's rows
+ * last reported it marked unread, so that mark is already answered even though
+ * the read is still on its way to the computer.
+ */
+export function isUnread(
+  cursors: ReadCursors,
+  row: MobileInboxRow,
+  readSinceHostMark = false,
+): boolean {
   const mode = cursors[modeKey(row)];
   if (mode === undefined || row.lastSequence === undefined) return false;
+  // A mark made here keeps the thread unread on this phone, even where the
+  // computer shares read state: it is this phone's own, as on the desktop.
   const marked = mode.markedUnread?.[row.threadId];
-  if (marked !== undefined && row.lastSequence >= marked) return true;
-  return row.lastSequence > Math.max(mode.baseline, mode.read[row.threadId] ?? 0);
+  const markedHere = marked !== undefined && row.lastSequence >= marked;
+  return threadReadsUnread({
+    lastSequence: row.lastSequence,
+    local: {
+      readThrough: Math.max(mode.baseline, mode.read[row.threadId] ?? 0),
+      markedUnread: markedHere,
+    },
+    host:
+      row.hostReadThrough === undefined
+        ? undefined
+        : {
+            readThrough: row.hostReadThrough,
+            markedUnread: row.hostMarkedUnread === true && !readSinceHostMark,
+          },
+    pendingMarkedUnread: markedHere,
+  });
 }
 
 /** Puts an opened thread back to unread, on this phone only. */

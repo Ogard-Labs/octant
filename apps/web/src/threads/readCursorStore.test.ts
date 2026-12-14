@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  ThreadReadSendOutcome,
+  ThreadReadSendRequest,
+} from "@octant/client-runtime/thread-read-outbox";
 import { createReadCursorStore } from "./readCursorStore";
+import { createThreadReadSync } from "./threadReadSync";
 
 function memoryStorage(seed: Record<string, string> = {}): Pick<Storage, "getItem" | "setItem"> {
   const entries = new Map(Object.entries(seed));
@@ -506,6 +511,129 @@ describe("thread read cursors across windows", () => {
       restoreGlobalProperty("removeEventListener", originalRemove);
       restoreGlobalProperty("document", originalDocument);
     }
+  });
+});
+
+describe("thread read cursors shared with the host", () => {
+  function syncedStore(answer: () => ThreadReadSendOutcome = () => ({ kind: "recorded" })) {
+    const sent: Array<ThreadReadSendRequest> = [];
+    const sync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return answer();
+      },
+    });
+    sync.observe(true);
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage: memoryStorage(),
+      sync: sync.forMode("code"),
+    });
+    return { store, sync, sent };
+  }
+
+  it("keeps the read state it stores on the device when the host sends none", async () => {
+    const sent: Array<ThreadReadSendRequest> = [];
+    const sync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return { kind: "recorded" };
+      },
+    });
+    // The host's rows carried no read state, so the outbox never opened.
+    sync.observe(false);
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage: memoryStorage(),
+      sync: sync.forMode("code"),
+    });
+    store.mark("thread-1", 12);
+    store.unmark("thread-2");
+    await sync.flush();
+    expect(store.getSnapshot().get("thread-1")).toBe(12);
+    expect(store.getMarkedUnread().has("thread-2")).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it("stops sending to a host that answers 404 and still keeps the cursor on the device", async () => {
+    const { store, sync, sent } = syncedStore(() => ({ kind: "unsupported" }));
+    store.mark("thread-1", 5);
+    await sync.flush();
+    store.mark("thread-1", 9);
+    await sync.flush();
+    expect(sent).toHaveLength(1);
+    expect(store.getSnapshot().get("thread-1")).toBe(9);
+  });
+
+  it("sends a mark unread to the host at once", async () => {
+    const { store, sent } = syncedStore();
+    store.unmark("thread-1");
+    await Promise.resolve();
+    expect(sent).toEqual([{ kind: "mark-unread", mode: "code", threadId: "thread-1" }]);
+  });
+
+  it("posts a read when a thread is opened even if this window had already read it", async () => {
+    const { store, sync, sent } = syncedStore();
+    store.mark("thread-1", 12);
+    await sync.flush();
+    store.mark("thread-1", 12);
+    await sync.flush();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual({
+      kind: "read-through",
+      positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }],
+    });
+  });
+
+  it("posts the first streamed read of a thread this window already had read, so a host Mark unread clears", async () => {
+    const storage = memoryStorage();
+    createReadCursorStore<string>({ storageKey: "cursors", storage }).mark("thread-1", 12);
+    const sent: Array<ThreadReadSendRequest> = [];
+    const sync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return { kind: "recorded" };
+      },
+    });
+    sync.observe(true);
+    const store = createReadCursorStore<string>({
+      storageKey: "cursors",
+      storage,
+      sync: sync.forMode("code"),
+    });
+    store.markDeferred("thread-1", 12);
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    expect(sent).toEqual([
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+    ]);
+  });
+
+  it("posts a read when a thread is reopened after another device marked it unread on the host", async () => {
+    const { store, sync, sent } = syncedStore();
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    store.hostMarkedUnread("thread-1");
+    store.markDeferred("thread-1", 12);
+    store.markDeferred("thread-1", 12);
+    await sync.flush();
+    expect(sent).toEqual([
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+      { kind: "read-through", positions: [{ mode: "code", threadId: "thread-1", sequence: 12 }] },
+    ]);
+  });
+
+  it("sends a streamed read only when it moves this window's cursor, and never a project report cursor", async () => {
+    const { store, sync, sent } = syncedStore();
+    store.markDeferred("thread-1", 7);
+    store.markDeferred("thread-1", 7);
+    store.mark("project-reports:thread-1", 3);
+    await sync.flush();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toEqual({
+      kind: "read-through",
+      positions: [{ mode: "code", threadId: "thread-1", sequence: 7 }],
+    });
   });
 });
 

@@ -19,6 +19,7 @@ import {
   useChatController,
 } from "./useChatController";
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
+import type { ThreadReadSync } from "../threads/threadReadSync";
 
 const capability = "A".repeat(43);
 const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000802");
@@ -419,6 +420,65 @@ describe("useChatController", () => {
     await waitFor(() => expect(client.bootstrap).toHaveBeenCalledOnce());
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(navigation).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("reads the list once it is ready, before any change notice, and shows the host's read state", async () => {
+    // A host that has just started has no change to announce. A window opened
+    // then showed every thread as read, and kept this device's own stale Mark
+    // as unread over what its person had since read elsewhere.
+    const saved = new Map<string, string>();
+    const readCursorStore = createChatReadCursorStore({
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => void saved.set(key, value),
+    });
+    readCursorStore.seedBaseline(0);
+    readCursorStore.unmark(otherThreadId);
+    const readSync: ThreadReadSync = {
+      forMode: () => ({
+        moved: () => undefined,
+        markedUnread: () => undefined,
+        flush: () => undefined,
+      }),
+      observe: () => undefined,
+      pendingMarkedUnread: () => false,
+      readSinceHostMark: () => false,
+      flush: async () => undefined,
+    };
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: bootstrap().threads.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          providerInstanceId: thread.providerInstanceId,
+          updatedAt: thread.updatedAt,
+          lastSequence: 9,
+          followUpOpen: false,
+          readThrough: String(thread.id) === String(threadId) ? 0 : 9,
+        })),
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () => threadView(0)),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result, unmount } = renderHook(() =>
+      useChatController({
+        client,
+        changeRevision: 0,
+        navigationRefreshMs: 0,
+        readCursorStore,
+        readSync,
+      }),
+    );
+    const row = (id: ChatThreadId) =>
+      result.current.navigation.find((thread) => String(thread.threadId) === String(id));
+
+    await waitFor(() => expect(row(threadId)?.unread).toBe(true));
+    expect(row(otherThreadId)?.unread).toBe(false);
+    expect(navigation).toHaveBeenCalledOnce();
     unmount();
   });
 

@@ -1,3 +1,5 @@
+import type { ReadCursorSync } from "./threadReadSync";
+
 /**
  * Per-thread record of activity the user has seen. It is shared by Chat, Work
  * and Code: unread has the same product meaning in every surface.
@@ -18,6 +20,12 @@ export interface ReadCursorStore<ThreadId> {
   readonly mark: (threadId: ThreadId, sequence: number) => void;
   readonly markDeferred: (threadId: ThreadId, sequence: number) => void;
   readonly unmark: (threadId: ThreadId) => void;
+  /**
+   * The host's rows report the thread marked unread, by this person on any
+   * device. The next read of it here posts, so opening the thread clears that
+   * mark even when this window's cursor already covers it.
+   */
+  readonly hostMarkedUnread: (threadId: string) => void;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -237,6 +245,12 @@ export function createReadCursorStore<ThreadId>(options: {
   /** The host whose journal positions the cursors count. */
   readonly hostId?: string;
   readonly storage?: Storing | undefined;
+  /**
+   * Where this window's reads go so the host can keep them for its person. The
+   * local record is kept either way: it is the whole answer for a host that
+   * shares no read state.
+   */
+  readonly sync?: ReadCursorSync | undefined;
 }): ReadCursorStore<ThreadId> {
   const hostId = options.hostId ?? DEFAULT_HOST_ID;
   const usesDefaultStorage = !("storage" in options);
@@ -304,9 +318,16 @@ export function createReadCursorStore<ThreadId>(options: {
   const scheduleFlush = () => {
     if (timer === undefined) timer = setTimeout(settle, PERSIST_DELAY_MS);
   };
-  const record = (change: PendingChange, immediately: boolean) => {
+  // A Code coordinator's project-report cursor stays on this device.
+  const synced = (key: string): boolean => !key.startsWith("project-reports:");
+  // Threads this window has already told the host about. The first read of one
+  // posts even when the local cursor already covers it, because a Mark unread
+  // another window put on the host is cleared only by a post; later streamed
+  // frames post only when the cursor moves.
+  const announcedToHost = new Set<string>();
+  const record = (change: PendingChange, immediately: boolean): boolean => {
     const next = applyChange(state, change);
-    if (next === state) return;
+    if (next === state) return false;
     state = next;
     const existing = pending.findIndex((candidate) => candidate.key === change.key);
     if (existing !== -1) pending.splice(existing, 1);
@@ -321,6 +342,7 @@ export function createReadCursorStore<ThreadId>(options: {
       // write already does, while `getSnapshot` stays current between beats.
       scheduleFlush();
     }
+    return true;
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key !== options.storageKey || event.storageArea !== storage) return;
@@ -341,8 +363,14 @@ export function createReadCursorStore<ThreadId>(options: {
     state = next;
     if (changed) announce();
   };
+  // The window is about to stop being the one reading, so what it still holds
+  // for the host goes out with what it holds for itself.
+  const settleAll = () => {
+    flush();
+    options.sync?.flush();
+  };
   const onVisibility = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") flush();
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") settleAll();
   };
   /**
    * A read that never reached storage is a thread that comes back unread.
@@ -354,32 +382,32 @@ export function createReadCursorStore<ThreadId>(options: {
    * window stops being the one in front — the moment after which no further
    * reading can happen anyway.
    */
-  const onBlur = () => flush();
+  const onBlur = () => settleAll();
   let listening = false;
   const beginListening = () => {
     if (!usesDefaultStorage || storage === undefined || listening) return;
     listening = true;
     globalThis.addEventListener("storage", onStorage);
-    globalThis.addEventListener("pagehide", flush);
-    globalThis.addEventListener("beforeunload", flush);
+    globalThis.addEventListener("pagehide", settleAll);
+    globalThis.addEventListener("beforeunload", settleAll);
     globalThis.addEventListener("blur", onBlur);
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisibility);
       // The Page Lifecycle API dispatches `freeze` on the document; a window
       // listener never runs for it.
-      document.addEventListener("freeze", flush);
+      document.addEventListener("freeze", settleAll);
     }
   };
   const stopListening = () => {
     if (!listening) return;
     listening = false;
     globalThis.removeEventListener("storage", onStorage);
-    globalThis.removeEventListener("pagehide", flush);
-    globalThis.removeEventListener("beforeunload", flush);
+    globalThis.removeEventListener("pagehide", settleAll);
+    globalThis.removeEventListener("beforeunload", settleAll);
     globalThis.removeEventListener("blur", onBlur);
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibility);
-      document.removeEventListener("freeze", flush);
+      document.removeEventListener("freeze", settleAll);
     }
   };
   return {
@@ -390,12 +418,35 @@ export function createReadCursorStore<ThreadId>(options: {
     isUnread: (threadId, lastSequence) =>
       state.markedUnread.has(String(threadId)) ||
       lastSequence > readThrough(state.baseline, state.cursors, String(threadId)),
-    mark: (threadId, sequence) => record({ kind: "mark", key: String(threadId), sequence }, true),
-    markDeferred: (threadId, sequence) =>
-      record({ kind: "mark", key: String(threadId), sequence }, false),
+    mark: (threadId, sequence) => {
+      const key = String(threadId);
+      record({ kind: "mark", key, sequence }, true);
+      // Opening a thread posts its read even when this window already had it,
+      // so a Mark unread another window put on the host is cleared.
+      if (synced(key)) {
+        announcedToHost.add(key);
+        options.sync?.moved(key, sequence);
+      }
+    },
+    markDeferred: (threadId, sequence) => {
+      const key = String(threadId);
+      const moved = record({ kind: "mark", key, sequence }, false);
+      if ((moved || !announcedToHost.has(key)) && synced(key)) {
+        announcedToHost.add(key);
+        options.sync?.moved(key, sequence);
+      }
+    },
     // Unlike a stream update, explicitly marking unread promises restart
     // visibility immediately, so it deliberately flushes synchronously.
-    unmark: (threadId) => record({ kind: "unmark", key: String(threadId) }, true),
+    unmark: (threadId) => {
+      const key = String(threadId);
+      record({ kind: "unmark", key }, true);
+      announcedToHost.delete(key);
+      if (synced(key)) options.sync?.markedUnread(key);
+    },
+    hostMarkedUnread: (threadId) => {
+      announcedToHost.delete(threadId);
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       beginListening();

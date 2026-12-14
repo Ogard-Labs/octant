@@ -1278,8 +1278,9 @@ focus back so its keys keep working. The page holds no pull-request action
 and no destructive one. Code's **Review N changes** tile and the command
 palette open it.
 
-**Read state** is each client's own, kept on that device and not synced through
-the host. A client keeps it per host and per mode, because journal positions
+**Read state** is kept on each device as a cache and as the whole answer for a
+host that shares none ([Read state follows the person](#read-state-follows-the-person)).
+A client keeps it per host and per mode, because journal positions
 are each host's: a **baseline**, where the host's threads stood when this client
 first saw it (all of that is read, so a fresh client does not mark every old
 thread unread), and how far it has read each thread past the baseline. A thread
@@ -1293,6 +1294,28 @@ Chat's navigation read carries each thread's journal position, so a Chat
 client with no earlier record takes its baseline from the first such read. A
 first read that lists no activity sets the baseline at zero, so the first turn
 after it reads as unread instead of becoming the baseline.
+
+**Read state follows the person** (maintainer decision, 2026-12-13). Each host
+keeps how far its own person has read each thread, journaled forward-only as
+`thread.read-through@1`, and a Mark unread as `thread.marked-unread@1`. A later
+read from any of the person's windows or devices clears the mark. The host
+returns both on the list rows it already serves (`readThrough`, `markedUnread`):
+the mode navigation and bootstrap reads and the bounded thread list
+(`GET /api/thread-list`) the phone reads a computer through, and
+only to its local windows and the devices its person paired at any access level.
+A hub guest, a hub-introduced device and an agent grant get neither and keep
+their own state on the device. A thread reads unread when it is marked unread on
+the host, or when its lastSequence is past both the host's position and this
+device's own read cursor and baseline. A position is per host, because each
+host's journal numbers its own positions. A window posts a read when it opens a
+thread, from Mark as read and the Review page's mark-seen, and while a thread on
+screen moves. Opening a thread the host reports marked unread posts its read
+even when this window had already sent that position. It sends its moves to the
+host at most every 2 s, and the host journals at most one event per thread every
+5 s. A read that fails to reach the host is sent again, unless the person marked
+the thread unread meanwhile: sent after that mark, it would clear it. With a host that sends no
+`readThrough`, the device's own store decides, as before. A Code coordinator's
+project-report cursor stays per device.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives
@@ -3011,7 +3034,8 @@ archived, a few long transcripts and 28 live runs). For each read the phone or
 a window makes (the three navigation reads, the first archived Code and Work
 pages, a Code thread's record, window and operation events, a Work thread and
 its newest-turns window, a Chat thread and its window, and the Chat and Work
-inbox bootstraps the phone's list loads)
+inbox bootstraps the phone's list loads, and the bounded thread list a phone
+that acts as the person reads instead)
 the budget names response bytes, SQLite statements and the query plan of every
 statement. Wall time is reported only, by the scheduled `scale-evidence`
 workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
@@ -3023,9 +3047,22 @@ Budgets raised since then are set to exactly their measured value (maintainer
 decision, 2026-12-14: raised to the measured cost of Work read positions and
 read-state sync):
 
-| Read           | Measure | Old     | New     | Why                                                          |
-| -------------- | ------- | ------- | ------- | ------------------------------------------------------------ |
-| work-bootstrap | bytes   | 642,048 | 714,779 | each Work thread's latest turn position in its activity list |
+| Read            | Measure    | Old     | New       | Why                                                          |
+| --------------- | ---------- | ------- | --------- | ------------------------------------------------------------ |
+| work-bootstrap  | bytes      | 642,048 | 714,779   | each Work thread's latest turn position in its activity list |
+| work-bootstrap  | bytes      | 714,779 | 759,579   | the person's read state on each runtime and activity row     |
+| work-bootstrap  | statements | 4,216   | 4,217     | the read-position lookup                                     |
+| code-bootstrap  | statements | 11,234  | 11,235    | the read-position lookup                                     |
+| code-navigation | statements | 9,829   | 9,830     | the read-position lookup                                     |
+| work-navigation | statements | 4,224   | 4,225     | the read-position lookup                                     |
+| chat-navigation | statements | 10      | 11        | the read-position lookup                                     |
+| thread-list     | bytes      | none    | 1,445,309 | first budget, with the person's read state on each row       |
+| thread-list     | statements | none    | 41,272    | first budget, including the read-position lookup per mode    |
+
+Each of these reads also records the plan of the read-position lookup
+(`SELECT thread_id, read_through, marked_unread FROM
+thread_read_position_projection WHERE mode = ?`), a search of
+`thread_read_position_projection_mode_idx` with and without planner statistics.
 
 They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the

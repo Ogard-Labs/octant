@@ -35,6 +35,10 @@ import {
   CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
   CODE_LANGUAGE_SERVER_EVENT_NAMES,
 } from "@octant/contracts/code-language";
+import {
+  THREAD_READ_POSITION_AGGREGATE_TYPE,
+  THREAD_READ_POSITION_EVENT_NAMES,
+} from "@octant/contracts/thread-read-positions";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import {
   THREAD_SECRET_AGGREGATE_TYPE,
@@ -730,6 +734,41 @@ describe("thread purge sweep", () => {
       .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
       .all(THREAD_SECRET_AGGREGATE_TYPE) as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
+  });
+
+  it("erases a purged thread's read position and keeps another thread's", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    seedCodeProjection(harness, threads.code.id);
+    for (const threadId of [threads.code.id, controlThreadId]) {
+      insertEvent(
+        harness.connection,
+        THREAD_READ_POSITION_AGGREGATE_TYPE,
+        threadId,
+        { mode: "code", threadId, sequence: 12 },
+        THREAD_READ_POSITION_EVENT_NAMES.readThrough,
+      );
+      harness.connection
+        .prepare(
+          `INSERT INTO thread_read_position_projection
+             (thread_id, mode, read_through, marked_unread, aggregate_version)
+           VALUES (?, 'code', 12, 0, 1)`,
+        )
+        .run(threadId);
+    }
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    const journaled = harness.connection
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = ?`)
+      .all(THREAD_READ_POSITION_AGGREGATE_TYPE) as ReadonlyArray<{
+      readonly aggregate_id: string;
+    }>;
+    expect(journaled.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
+    const projected = harness.connection
+      .prepare(`SELECT thread_id FROM thread_read_position_projection`)
+      .all() as ReadonlyArray<{ readonly thread_id: string }>;
+    expect(projected.map((row) => row.thread_id)).toEqual([controlThreadId]);
   });
 
   it("keeps a Chat source's Claude resume identity when its branch is purged and erases it with the source", async () => {

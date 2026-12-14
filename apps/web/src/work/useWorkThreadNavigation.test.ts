@@ -2,6 +2,7 @@ import { decodeWorkThread, decodeWorkThreadBootstrap, decodeWorkThreadId } from 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { buildReviewEntries } from "../review/reviewModel";
+import { createThreadReadSync } from "../threads/threadReadSync";
 import { buildWorkThreadNavigation, useWorkThreadNavigation } from "./useWorkThreadNavigation";
 import { createWorkReadCursorStore } from "./workReadCursors";
 
@@ -506,6 +507,64 @@ describe("Work threads' read state", () => {
 
     position = 7;
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
+  it("posts a read again when a thread is reopened after another device marked it unread", async () => {
+    const sent: Array<unknown> = [];
+    const readSync = createThreadReadSync({
+      send: async (request) => {
+        sent.push(request);
+        return { kind: "recorded" };
+      },
+    });
+    const store = createWorkReadCursorStore(memoryStorage(), readSync);
+    store.seedBaseline(4);
+    let markedElsewhere = false;
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({
+        threads: [workThread()],
+        runtime: [
+          {
+            threadId,
+            executing: false,
+            lastSequence: 9,
+            readThrough: 9,
+            ...(markedElsewhere ? { markedUnread: true } : {}),
+          },
+        ],
+      }),
+    );
+    const { result, rerender, unmount } = renderHook(
+      (props: { readonly watched: string }) =>
+        useWorkThreadNavigation(
+          { bootstrap, navigation: bootstrap },
+          {
+            navigationRefreshMs: 10,
+            readCursorStore: store,
+            readSync,
+            watchedThreadId: props.watched,
+          },
+        ),
+      { initialProps: { watched: String(threadId) } },
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await readSync.flush();
+    const readsBefore = sent.length;
+    expect(readsBefore).toBe(1);
+
+    rerender({ watched: String(otherId) });
+    markedElsewhere = true;
+    const reads = bootstrap.mock.calls.length;
+    await waitFor(() => expect(bootstrap.mock.calls.length).toBeGreaterThan(reads + 1));
+
+    rerender({ watched: String(threadId) });
+    await act(async () => readSync.flush());
+    expect(sent).toHaveLength(readsBefore + 1);
+    expect(sent.at(-1)).toEqual({
+      kind: "read-through",
+      positions: [{ mode: "work", threadId: String(threadId), sequence: 9 }],
+    });
     unmount();
   });
 

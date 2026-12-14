@@ -83,6 +83,7 @@ import {
 } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { readThrough } from "../threads/readCursorStore";
+import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import type { ComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
@@ -505,6 +506,8 @@ export interface CodeControllerOptions {
   readonly client?: CodeClient;
   readonly draftStore?: ComposerThreadDraftStore;
   readonly readCursorStore?: CodeReadCursorStore;
+  /** Where the host's read state is observed; absent, this device's own cursors decide. */
+  readonly readSync?: ThreadReadSync;
   /**
    * How often the sidebar re-reads the thread list. Only the thread in view
    * streams its own events, so without this a thread finishing in the
@@ -2760,6 +2763,31 @@ export function useCodeController(options: CodeControllerOptions) {
       readCursorStore.markDeferred(`project-reports:${id}`, sequence),
     [readCursorStore],
   );
+  const readSync = options.readSync;
+  const hostReadByThread = useMemo(
+    () =>
+      hostReadStates(
+        (bootstrap?.activity ?? []).map((entry) => ({
+          threadId: String(entry.threadId),
+          readThrough: entry.readThrough,
+          markedUnread: entry.markedUnread,
+        })),
+      ),
+    [bootstrap?.activity],
+  );
+  useEffect(() => {
+    const activity = bootstrap?.activity;
+    if (readSync === undefined || activity === undefined || activity.length === 0) return;
+    readSync.observe(hostReadByThread.size > 0);
+  }, [bootstrap?.activity, hostReadByThread, readSync]);
+  // A Mark unread on the host, from this person's other windows or devices,
+  // is cleared by the next read of the thread here, even when this window had
+  // already sent that position: reopening the thread posts it again.
+  useEffect(() => {
+    for (const [threadId, state] of hostReadByThread) {
+      if (state.markedUnread) readCursorStore.hostMarkedUnread(threadId);
+    }
+  }, [hostReadByThread, readCursorStore]);
   const activityByThread = useMemo(() => {
     const byThread = new Map<string, number>();
     for (const entry of bootstrap?.activity ?? []) {
@@ -2881,10 +2909,21 @@ export function useCodeController(options: CodeControllerOptions) {
             threadId: thread.id,
             title: thread.title,
             followUp: followUps.get(String(thread.id))?.followUp?.state === "open",
-            unread:
-              markedUnreadThreads.has(String(thread.id)) ||
-              (activityByThread.get(String(thread.id)) ?? 0) >
-                readThrough(readBaseline, readCursors, String(thread.id)),
+            unread: (() => {
+              const state = readStateOf({
+                threadId: String(thread.id),
+                localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
+                localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
+                host: hostReadByThread,
+                pendingMarkedUnread:
+                  readSync?.pendingMarkedUnread("code", String(thread.id)) === true,
+                readSinceHostMark: readSync?.readSinceHostMark("code", String(thread.id)) === true,
+              });
+              return (
+                state.markedUnread ||
+                (activityByThread.get(String(thread.id)) ?? 0) > state.readSequence
+              );
+            })(),
             ...((reportSequences.get(thread.id) ?? 0) >
             readThrough(readBaseline, readCursors, `project-reports:${thread.id}`)
               ? { unreadProjectReports: true as const }
@@ -2948,10 +2987,12 @@ export function useCodeController(options: CodeControllerOptions) {
       activityByThread,
       bootstrap,
       followUps,
+      hostReadByThread,
       markedUnreadThreads,
       plannerThreadIds,
       readBaseline,
       readCursors,
+      readSync,
       runtimeByThread,
     ],
   );
