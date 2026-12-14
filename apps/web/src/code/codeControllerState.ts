@@ -775,7 +775,7 @@ export async function readAllCodeTurnSteps(
   base: TurnActivity,
   signal?: AbortSignal,
 ): Promise<TurnActivity> {
-  if (client.turnSteps === undefined) throw new Error("This host cannot list a turn's steps.");
+  if (client.turnSteps === undefined) throw new Error("This computer cannot list a turn's steps.");
   const kept: CodeConversationStep[] = [];
   let truncated = false;
   for (let after = 0; ;) {

@@ -3256,7 +3256,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               )}
                               {message.assistantTruncated === true ? (
                                 <p className="turn-activity__truncated">
-                                  This reply was cut short: the host keeps its first parts only.
+                                  This reply was cut short: only its first parts are kept.
                                 </p>
                               ) : null}
                               {turnTasks.length === 0 ? null : (

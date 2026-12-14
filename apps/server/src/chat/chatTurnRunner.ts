@@ -757,8 +757,13 @@ export class ChatTurnRunner {
             ...(after.skipped === undefined ? {} : { toolStepsSkipped: after.skipped }),
             updatedAt: updatedAt(),
           };
+          const changed = changedThreadToolStep(before, after);
+          // A call past the limit only raises the skipped count. Journaling each
+          // one would write a record per call of a 300-call turn; the count rides
+          // on the next whole attempt that is journaled, so it is still kept.
+          if (changed === undefined && after.truncated === (before?.truncated === true)) return;
           if (input.persistToolStep === undefined) yield* input.persistAttempt(currentAttempt);
-          else yield* input.persistToolStep(currentAttempt, changedThreadToolStep(before, after));
+          else yield* input.persistToolStep(currentAttempt, changed);
         });
       // The row of a call whose result brought outside content carries the
       // Watcher's tag, with what it found, on the attempt's own tool steps.
