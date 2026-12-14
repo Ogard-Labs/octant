@@ -24,6 +24,11 @@ interface WorkflowEntry {
 
 export class WorkflowProjection {
   readonly #workflows = new Map<WorkflowId, WorkflowEntry>();
+  // The same entries, grouped by the thread their newest version names. The
+  // service asks for one thread's workflows once or twice per thread
+  // lifecycle fact while it hydrates; scanning every workflow for each ask
+  // took 110–150 ms of a host start with 2,000 Work threads.
+  readonly #byThread = new Map<string, Map<WorkflowId, WorkflowEntry>>();
   #appliedCounter = 0;
 
   apply(frame: WorkflowFrame): void {
@@ -33,7 +38,15 @@ export class WorkflowProjection {
       return;
     }
     this.#appliedCounter += 1;
-    this.#workflows.set(workflow.workflowId, { workflow, appliedSequence: this.#appliedCounter });
+    const entry = { workflow, appliedSequence: this.#appliedCounter };
+    this.#workflows.set(workflow.workflowId, entry);
+    const threadKey = String(workflow.relatedThreadId);
+    if (existing !== undefined && String(existing.workflow.relatedThreadId) !== threadKey) {
+      this.#byThread.get(String(existing.workflow.relatedThreadId))?.delete(workflow.workflowId);
+    }
+    const forThread = this.#byThread.get(threadKey) ?? new Map<WorkflowId, WorkflowEntry>();
+    forThread.set(workflow.workflowId, entry);
+    this.#byThread.set(threadKey, forThread);
   }
 
   lookup(workflowId: WorkflowId): Workflow | undefined {
@@ -48,8 +61,7 @@ export class WorkflowProjection {
    */
   latestForThread(threadId: WorkThreadId): Workflow | undefined {
     let latest: WorkflowEntry | undefined;
-    for (const entry of this.#workflows.values()) {
-      if (String(entry.workflow.relatedThreadId) !== String(threadId)) continue;
+    for (const entry of this.#entriesForThread(threadId)) {
       if (latest === undefined || entry.appliedSequence > latest.appliedSequence) {
         latest = entry;
       }
@@ -58,8 +70,7 @@ export class WorkflowProjection {
   }
 
   listForThread(threadId: WorkThreadId): ReadonlyArray<Workflow> {
-    return [...this.#workflows.values()]
-      .filter((entry) => String(entry.workflow.relatedThreadId) === String(threadId))
+    return [...this.#entriesForThread(threadId)]
       .sort((left, right) => left.appliedSequence - right.appliedSequence)
       .map((entry) => entry.workflow);
   }
@@ -81,10 +92,9 @@ export class WorkflowProjection {
   }
 
   hasActiveForThread(projectId: ProjectId, threadId: WorkThreadId): boolean {
-    for (const entry of this.#workflows.values()) {
+    for (const entry of this.#entriesForThread(threadId)) {
       if (
         String(entry.workflow.projectId) === String(projectId) &&
-        String(entry.workflow.relatedThreadId) === String(threadId) &&
         entry.workflow.lifecycle === "active"
       ) {
         return true;
@@ -97,6 +107,10 @@ export class WorkflowProjection {
     const result = new Map<WorkflowId, Workflow>();
     for (const [id, entry] of this.#workflows) result.set(id, entry.workflow);
     return result;
+  }
+
+  #entriesForThread(threadId: WorkThreadId): Iterable<WorkflowEntry> {
+    return this.#byThread.get(String(threadId))?.values() ?? [];
   }
 }
 

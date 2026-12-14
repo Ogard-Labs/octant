@@ -183,6 +183,32 @@ describe("WorkflowProjection", () => {
     expect(projection.latestForThread(ids.thread)).toBeUndefined();
   });
 
+  it("lists a workflow only under the thread its newest version names", () => {
+    const projection = new WorkflowProjection();
+    projection.apply(started());
+    projection.apply(
+      decodeWorkflowFrame({
+        kind: "completed",
+        workflow: {
+          workflowId: ids.workflow,
+          projectId: ids.project,
+          relatedThreadId: ids.otherThread,
+          label: "Draft the launch brief",
+          lifecycle: "completed",
+          startedAt,
+          updatedAt,
+          version: 2,
+        },
+      }),
+    );
+
+    expect(projection.listForThread(ids.thread)).toEqual([]);
+    expect(projection.latestForThread(ids.thread)).toBeUndefined();
+    expect(projection.listForThread(ids.otherThread).map((workflow) => workflow.version)).toEqual([
+      2,
+    ]);
+  });
+
   it("snapshot returns an independent copy", () => {
     const projection = new WorkflowProjection();
     projection.apply(started());
