@@ -6,6 +6,7 @@ import type {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsSection } from "../settings/primitives";
+import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
@@ -46,6 +47,27 @@ export function hostConnectionGuidance(
     return "Session ended. Reconnect renews from this browser's device key without pairing again.";
   }
   return undefined;
+}
+
+export function DisconnectComputer({ host }: { readonly host: FederatedHostLifecycleSnapshot }) {
+  const stack = useHostFederationStack();
+  if (!stack || host.kind !== "remote" || host.state !== "ready") return null;
+  return (
+    <OctantButton
+      type="button"
+      size="sm"
+      variant="secondary"
+      aria-label={`Disconnect from ${host.displayName} in this window`}
+      title="Keep the pairing and leave work running on the other computer."
+      onClick={() => {
+        // Retain the registered transport. Dropping it would reconnect on the next registry refresh.
+        const slot = stack.transports.get(host.hostId);
+        if (slot?.state.kind === "ready") slot.bridge?.disconnect();
+      }}
+    >
+      Disconnect
+    </OctantButton>
+  );
 }
 
 function identityFacts(snapshot: FederatedHostLifecycleSnapshot): string {

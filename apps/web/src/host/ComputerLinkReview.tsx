@@ -668,7 +668,9 @@ export function SavedComputerLinks({
   return (
     <div className="connections-map__list-copy">
       {links.length > 0 && (
-        <h3 className="connections-map__subheading">Links saved on this computer</h3>
+        <h3 className="connections-map__subheading">
+          Links saved on this computer ({links.length})
+        </h3>
       )}
       {links.map((link) => {
         const { peer, access } = link;

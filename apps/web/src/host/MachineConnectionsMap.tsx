@@ -19,7 +19,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { Maximize, Minus, Plus } from "../ui/icons";
-import { hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
+import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
 import { ComputerLinkReview, SavedComputerLinks } from "./ComputerLinkReview";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import "../styles/machine-connections-map.css";
@@ -405,8 +405,13 @@ export function MachineConnectionsMap({
   }
 
   function recoveryFor(node: MachineConnectionNode) {
-    const host = node.status === "offline" ? lifecycleById.get(node.id) : undefined;
-    return host ? <ConnectionRecovery host={host} /> : null;
+    const host = lifecycleById.get(node.id);
+    if (host?.kind !== "remote") return null;
+    return node.status === "offline" ? (
+      <ConnectionRecovery host={host} />
+    ) : (
+      <DisconnectComputer host={host} />
+    );
   }
 
   function renderComputer(node: MachineConnectionNode) {

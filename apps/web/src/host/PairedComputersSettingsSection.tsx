@@ -22,7 +22,7 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
-import { hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
+import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
 
 function LocalEnvironmentChoice({
   change,
@@ -597,6 +597,7 @@ export function PairedComputersSettingsSection({
                     Open
                   </OctantButton>
                 )}
+                {onOpenComputer && snapshot && <DisconnectComputer host={snapshot} />}
                 {onOpenComputer &&
                   snapshot?.actions.canReconnect &&
                   snapshot.state !== "connecting" && (

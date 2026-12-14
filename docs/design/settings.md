@@ -262,7 +262,14 @@ pairing separately from any background access between computers. Review
 each direction, Project scope, expiry and thread moves before saving. A
 saved link can be revoked here without reconnecting to the other computer.
 Each computer can also end a link after a fixed interval or after a period
-without use. Show its last use and both limits in the saved link.
+without use. Show its last use and both limits in the saved link. Count
+saved links separately from the number of connected computers.
+
+**Disconnect** in Map, List and the client-only computer picker ends
+this window's session. Keep the saved pairing, cached work marked stale,
+other sessions and any running work or host permissions. A background
+refresh leaves that session disconnected. **Reconnect** uses the existing
+pairing, as does reopening the app.
 
 On a link with several verified addresses, show **Routes** for each
 direction in both the saved link and the access review. Refresh the last

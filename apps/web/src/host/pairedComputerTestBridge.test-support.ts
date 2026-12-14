@@ -87,6 +87,12 @@ export async function readyPairedBridge(
   server.registerDevice({ deviceId, publicKeyPem: pem, fingerprint: fingerprintFromPem(pem) });
   const hostId = decodeStableHostId(HOST_ID);
   const deviceKeyId = await store.set(keyPair, { origin: ORIGIN, hostId, deviceId });
+  await store.updateMetadata(deviceKeyId, {
+    deviceId,
+    credentialGeneration: 1,
+    hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+    listenerTrust: PLATFORM_LISTENER_TRUST,
+  });
   const fetch = options.wrapFetch?.(server.fetch) ?? server.fetch;
   const bridge = createRemoteSessionBridge({
     fetch: (input, init) => {

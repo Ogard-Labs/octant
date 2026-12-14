@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
@@ -14,6 +14,7 @@ import { decodeHostId } from "@octant/contracts/host";
 import type { MachineConnectionMapInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { HOST_ID, ORIGIN, readyPairedBridge } from "./pairedComputerTestBridge.test-support";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
 
@@ -151,6 +152,7 @@ describe("MachineConnectionsMap", () => {
     };
     render(<MachineConnectionsMap hub={hub} />);
     expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
+    expect(screen.getByRole("heading", { name: "Links saved on this computer (1)" })).toBeVisible();
     expect(screen.getByText(/Last used/)).toHaveTextContent("Send automation reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent(
@@ -610,6 +612,65 @@ describe("MachineConnectionsMap", () => {
       }
     },
   );
+
+  it("disconnects this window in Map and reconnects in List without forgetting the pairing", async () => {
+    const user = userEvent.setup();
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const deviceKeyStore = createInMemoryDeviceKeyStore();
+    const bridge = await readyPairedBridge([]);
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore,
+      factory: { createRemoteBridge: () => bridge },
+    });
+    const cache = createHostReadModelCache();
+    const lifecycle = createHostFederationLifecycle({
+      registry,
+      deviceKeyStore,
+      transports,
+      cache,
+    });
+    const hostId = decodeHostId(HOST_ID);
+    await registry.upsertRemote({
+      hostId,
+      kind: "remote",
+      displayName: "Studio",
+      origin: ORIGIN,
+      enabled: true,
+      credential: {
+        keyId: "key-1",
+        credentialGeneration: 1,
+        hostKeyFingerprint: "a".repeat(64),
+        deviceId: "device-1",
+      },
+    });
+    await lifecycle.sync();
+    const { unmount } = render(
+      <HostFederationStackContext.Provider
+        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+      >
+        <MachineConnectionsMap />
+      </HostFederationStackContext.Provider>,
+    );
+    try {
+      await waitFor(() => expect(transports.remoteTransportFor(hostId)).toBeDefined());
+      const disconnect = { name: "Disconnect from Studio in this window" };
+      await user.click(await screen.findByRole("button", disconnect));
+      await act(() => lifecycle.sync());
+      expect(transports.remoteTransportFor(hostId)).toBeUndefined();
+      expect(await registry.get(hostId)).toMatchObject({ enabled: true, origin: ORIGIN });
+      await user.click(screen.getByRole("button", { name: "List" }));
+      const reconnect = screen.getByRole("button", { name: "Reconnect to Studio" });
+      reconnect.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(transports.remoteTransportFor(hostId)).toBeDefined());
+      expect(screen.getByRole("button", disconnect)).toBeVisible();
+    } finally {
+      unmount();
+      lifecycle.dispose?.();
+      bridge.disconnect();
+    }
+  });
 
   it("retries only the chosen computer and explains when a new pairing is needed", async () => {
     const user = userEvent.setup();
