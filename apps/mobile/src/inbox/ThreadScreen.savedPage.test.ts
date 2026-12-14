@@ -105,6 +105,7 @@ vi.mock("./MobileThreadsContext", async () => {
   };
   return {
     useMobileThreads: () => ({
+      rows: [],
       drafts,
       keptPages,
       lastStanding: () => undefined,
