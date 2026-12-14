@@ -63,7 +63,8 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
   if (row.completedAt === undefined) return undefined;
   const settled = compactAge(row.completedAt, now);
   return [
-    settled === "" || settled === "0s" ? "Settled just now" : `Settled ${settled} ago`,
+    // Under a minute reads "just now", as the desktop's notice does.
+    settled === "" || /^\d+s$/.test(settled) ? "Settled just now" : `Settled ${settled} ago`,
     settledCauseText(row.settledBy),
   ]
     .filter((part) => part !== undefined)

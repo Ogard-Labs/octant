@@ -138,6 +138,9 @@ describe("a settled thread's notice", () => {
       "Settled 2d ago",
     );
     expect(settledThreadNoticeText(row(), now)).toBeUndefined();
+    expect(settledThreadNoticeText(row({ completedAt: "2026-11-25T11:59:58.000Z" }), now)).toBe(
+      "Settled just now",
+    );
   });
 });
 
