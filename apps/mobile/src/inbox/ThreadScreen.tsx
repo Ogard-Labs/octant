@@ -2451,7 +2451,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <View style={styles.composerColumn}>
             {/* Outside the transcript, which opens at its newest turn. */}
             {saved.shown !== undefined && saved.savedAt !== undefined ? (
-              <Text style={styles.connectionStatus} testID="mobile-thread-saved-page">
+              <Text
+                style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
+                testID="mobile-thread-saved-page"
+              >
                 {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
               </Text>
             ) : null}
