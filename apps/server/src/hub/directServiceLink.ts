@@ -6,7 +6,7 @@ import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubL
 import { readBody } from "./hubLinkRoutes";
 import type { HubHostIdentity } from "./hubService";
 import type { HubTransport } from "./pinnedHubTransport";
-import type { PrivateComputerRoutes } from "./privateComputerRoutes";
+import type { PrivateComputerRoutes } from "./privateRouteOrder";
 
 export type DirectServiceLink = {
   readonly transport: HubTransport;

@@ -12,7 +12,7 @@ import { connect as connectTls, type TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { classifyRemoteListenerAddress } from "@octant/domain";
 import { digestFromListenerPin } from "./hubCrypto";
-import type { PrivateComputerRoutes } from "./privateComputerRoutes";
+import type { PrivateComputerRoutes } from "./privateRouteOrder";
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 // A host that drops packets silently never answers the dial; without its own

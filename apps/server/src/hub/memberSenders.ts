@@ -25,7 +25,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
-import type { PrivateComputerRoutes } from "./privateComputerRoutes";
+import type { PrivateComputerRoutes } from "./privateRouteOrder";
 import type { HubService } from "./hubService";
 import type { MemberTarget, SpokeLinkService } from "./spokeLinkService";
 

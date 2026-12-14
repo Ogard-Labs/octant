@@ -42,7 +42,7 @@ import type { HubHostIdentity } from "./hubService";
 import type { HubMemberSenders, MemberSignedRequest } from "./memberSenders";
 import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
-import { PrivateComputerRoutes } from "./privateComputerRoutes";
+import { PrivateComputerRoutes } from "./privateRouteOrder";
 
 const memberId = Schema.decodeUnknownSync(HubMemberId);
 const aggregateType = "direct-computer-link";
