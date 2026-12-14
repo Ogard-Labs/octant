@@ -2946,7 +2946,8 @@ statement. Wall time is reported only, by the scheduled `scale-evidence`
 workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
 maintainer raises a budget; a change that exceeds one fails until the
 maintainer approves the new value (maintainer decision, 2026-12-13). The first
-values were recorded from a measured run and await the maintainer's approval.
+values were recorded from a measured run, and the maintainer approved them
+(maintainer decision, 2026-12-14).
 They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the
 budget in the same change.
@@ -2959,8 +2960,8 @@ callbacks. The test stops at 1,500 rows because the sidebar mounts every listed
 row and the jsdom renderer runs out of memory at 6,000. This is narrower than
 the target of zero commits for every surface over 6,000 rows: the thread pane,
 transcript, pane header and dock still commit once per unchanged refetch,
-until the callbacks the app hands the pane are stable. The maintainer has not
-yet accepted the narrower ceiling.
+until the callbacks the app hands the pane are stable. The maintainer accepted
+the narrower ceiling (maintainer decision, 2026-12-14).
 
 The window build marks every `Schema` call pure and treats every workspace
 package's `src` as free of import-time side effects, so the package barrels do
