@@ -3038,6 +3038,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     };
     owned.tabs.push(tab);
     owned.nextTabOrdinal += 1;
+    // A tab can close by itself: a link that opens its file in a new tab
+    // closes the tab once the navigation becomes a download. Left in front,
+    // the closed tab was what the click went on to read, so the click failed
+    // and its download was reported to no one (seen on a hosted Linux runner,
+    // 2026-12-14). The tab that remains last comes to the front, as after
+    // `close-tab`.
+    page.on?.("close", () => {
+      owned.tabs = owned.tabs.filter((candidate) => candidate !== tab);
+      if (owned.page === page) owned.page = owned.tabs.at(-1)?.page;
+    });
     // The attach runs with the adopting call's await points, which are before
     // every goto the tab drives; the handler below also closes a tab the
     // guard could not arm, so one is never left live and unguarded.
