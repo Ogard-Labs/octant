@@ -532,6 +532,11 @@ services (`scriptedWorkflowHost.ts`).
   - Any other failure is failed.
   - A turn waiting for the person without a usage limit has not ended.
 
+  Work records the cause on every turn a restart cuts off, a workflow's or
+  not. An older build cannot read it, so the store version advances with it,
+  and that build refuses the data folder instead of failing to read the
+  journal, as for any downgrade.
+
   The reply is the turn's response, redacted and cut to 16 KiB. A cut-off turn
   carries the restart hold's detail (`cutOffToolCallHold`, an uncertain tool
   call).
