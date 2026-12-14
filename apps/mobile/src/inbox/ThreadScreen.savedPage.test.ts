@@ -10,19 +10,36 @@ vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 
 // Everything between the screen's session and the cached file is real: the
 // host's health, the clip list, the byte ranges and the playback copy.
-const { context, cachedFiles, nothing, kept, transcriptCalls } = vi.hoisted(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
-  return {
-    context: { current: undefined as unknown },
-    cachedFiles: new Map<string, number>(),
-    nothing: () => null,
-    kept: {
-      pages: new Map<string, unknown>(),
-      noted: [] as Array<unknown>,
-    },
-    transcriptCalls: [] as Array<Record<string, unknown>>,
-  };
-});
+const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads } = vi.hoisted(
+  () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
+    return {
+      context: { current: undefined as unknown },
+      cachedFiles: new Map<string, number>(),
+      nothing: () => null,
+      kept: {
+        pages: new Map<string, unknown>(),
+        noted: [] as Array<unknown>,
+      },
+      transcriptCalls: [] as Array<Record<string, unknown>>,
+      header: { actions: [] as ReadonlyArray<{ readonly testID?: string }> },
+      workReads: { count: 0, turns: [] as Array<unknown> },
+    };
+  },
+);
+// The Work thread's two reads; the computer answers them only while it can be reached.
+vi.mock("@octant/client-runtime", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
+  loadMobileWorkThread: async (transport: MobileRemoteTransport) => {
+    await transport.authenticatedFetch({ method: "GET", path: "/thread" });
+    return { id: "e4000000-0000-4000-8000-000000000002", projectId: "project-1", version: 1 };
+  },
+  loadMobileWorkTranscript: async (transport: MobileRemoteTransport) => {
+    await transport.authenticatedFetch({ method: "GET", path: "/transcript" });
+    workReads.count += 1;
+    return { turns: workReads.turns };
+  },
+}));
 vi.mock("expo-file-system", () => ({
   Paths: { cache: "file:///cache" },
   Directory: class {},
@@ -158,10 +175,20 @@ vi.mock("@legendapp/list/react-native", async () => {
     LegendList: (props: {
       readonly ListHeaderComponent?: ReactNode;
       readonly ListFooterComponent?: ReactNode;
-    }) => element(Fragment, null, props.ListHeaderComponent, props.ListFooterComponent),
+    }) =>
+      element(
+        "div",
+        { "data-testid": "transcript-list" },
+        element(Fragment, null, props.ListHeaderComponent, props.ListFooterComponent),
+      ),
   };
 });
-vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: nothing }));
+vi.mock("../navigation/ScreenHeader", () => ({
+  ScreenHeader: (props: { readonly actions?: typeof header.actions }) => {
+    header.actions = props.actions ?? [];
+    return null;
+  },
+}));
 vi.mock("../ui/NativeChrome", () => ({
   ListNote: nothing,
   ListRow: nothing,
@@ -201,33 +228,68 @@ const row: MobileInboxRow = {
 } as MobileInboxRow;
 const savedTurns = [{ turnId: "turn-saved" }];
 
-function session(transport: MobileRemoteTransport | undefined) {
+function session(
+  transport: MobileRemoteTransport | undefined,
+  health = transport === undefined ? "unavailable" : "ready",
+) {
   return {
     environment: { kind: "live" },
     hosts: [
       { hostId, label: "Studio", origin: "https://mac.example.test", credentialGeneration: 1 },
     ],
-    health: [{ hostId, kind: transport === undefined ? "unavailable" : "ready" }],
+    health: [{ hostId, kind: health }],
     hub: { supervisorForOrigin: () => undefined },
     fullAccessWarnings: {},
     transportForHost: () => transport,
   };
 }
 
-async function openScreen(transport: MobileRemoteTransport | undefined) {
+const screen = (selected: MobileInboxRow) =>
+  createElement(ThemeProvider, {
+    preference: "light",
+    children: createElement(ThreadScreen, {
+      selected,
+      onOpenThread: () => undefined,
+      onOpenPullRequest: () => undefined,
+    }),
+  });
+
+async function openScreen(
+  transport: MobileRemoteTransport | undefined,
+  options: { readonly selected?: MobileInboxRow; readonly health?: string } = {},
+) {
   const node = document.createElement("div");
   const root = createRoot(node);
-  context.current = session(transport);
-  await act(async () =>
-    root.render(
-      createElement(ThemeProvider, {
-        preference: "light",
-        children: createElement(ThreadScreen, { selected: row, onOpenThread: () => undefined }),
-      }),
-    ),
-  );
+  const selected = options.selected ?? row;
+  const reach = async (health: string) => {
+    context.current = session(transport, health);
+    await act(async () => root.render(screen(selected)));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+  };
+  context.current = session(transport, options.health);
+  await act(async () => root.render(screen(selected)));
   await act(async () => vi.advanceTimersByTimeAsync(0));
-  return { node, root };
+  return { node, root, reach };
+}
+
+/** The computer's transport, which answers nothing while the computer is away. */
+function computer() {
+  const state = { away: true };
+  const transport = {
+    hostId,
+    authenticatedFetch: async () => {
+      if (state.away) throw new TypeError("Network request failed");
+      return new Response("{}", { status: 404 });
+    },
+  } as unknown as MobileRemoteTransport;
+  return { state, transport };
+}
+
+function keepWorkPage() {
+  kept.pages.set(`${hostId}:work:${threadId}`, {
+    page: { mode: "work", turns: savedTurns },
+    savedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+  });
 }
 
 beforeEach(() => {
@@ -236,6 +298,9 @@ beforeEach(() => {
   kept.pages.clear();
   kept.noted.length = 0;
   transcriptCalls.length = 0;
+  header.actions = [];
+  workReads.count = 0;
+  workReads.turns = [{ turnId: "turn-live", status: "completed" }];
 });
 afterEach(() => vi.useRealTimers());
 
@@ -248,6 +313,8 @@ it("shows the last read transcript page read-only when the computer cannot be re
   try {
     const notice = node.querySelector('[data-testid="mobile-thread-saved-page"]');
     expect(notice?.textContent).toMatch(/^Saved .*Read-only until this computer answers\.$/);
+    // Outside the scrolling transcript, which opens at its newest turn.
+    expect(notice?.closest('[data-testid="transcript-list"]')).toBeNull();
     const last = transcriptCalls.at(-1);
     expect(last?.workTurns).toEqual(savedTurns);
     expect(last?.allowProductMutations).toBe(false);
@@ -263,6 +330,62 @@ it("shows no saved page notice when nothing was saved for the thread", async () 
   const { node, root } = await openScreen(undefined);
   try {
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+const codeRow = {
+  ...row,
+  mode: "code",
+  pullRequests: {
+    number: 7,
+    state: "open",
+    projectId: "project-1",
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+  },
+} as MobileInboxRow;
+const offered = () => header.actions.map((action) => action.testID);
+
+it("offers only what works without the computer while a saved page is shown", async () => {
+  kept.pages.set(`${hostId}:code:${threadId}`, {
+    page: { mode: "code", conversation: { turns: [], hasLater: false } },
+    savedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+  });
+  const { transport } = computer();
+  const { node, root, reach } = await openScreen(transport, {
+    selected: codeRow,
+    health: "unavailable",
+  });
+  try {
+    expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).not.toBeNull();
+    expect(offered()).toEqual(["mobile-thread-pull-request-open"]);
+
+    await reach("ready");
+    expect(offered()).toContain("mobile-thread-changes-open");
+    expect(offered()).toContain("mobile-thread-details-open");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("reads the thread again once when its computer returns to a saved page", async () => {
+  keepWorkPage();
+  const { state, transport } = computer();
+  const { node, root, reach } = await openScreen(transport, { health: "unavailable" });
+  try {
+    expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).not.toBeNull();
+    expect(workReads.count).toBe(0);
+
+    state.away = false;
+    await reach("ready");
+
+    expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
+    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(node.textContent).not.toContain("Could not load");
+    await reach("ready");
+    expect(workReads.count).toBe(1);
   } finally {
     act(() => root.unmount());
   }

@@ -1305,11 +1305,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? undefined
       : ({ mode: "code", conversation: code.conversation } as const);
   }, [chat.view, code.conversation, selected, work.turns]);
+  const unreachable = transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health);
   const saved = useKeptThreadPage({
     selected,
     keptPages: offlineDemo ? undefined : keptPages,
     live: livePage,
-    unreachable: transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health),
+    unreachable,
   });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
@@ -1482,10 +1483,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
       void turnControl.stop();
     }
   };
+  // A thread with no page of its own is read again when its computer returns.
+  // Another thread or transport changes `refresh`, which reads above.
+  const lastReach = useRef({ refresh, unreachable });
+  useEffect(() => {
+    const before = lastReach.current;
+    lastReach.current = { refresh, unreachable };
+    if (before.refresh === refresh && before.unreachable && !unreachable && livePage === undefined)
+      void refresh();
+  }, [livePage, refresh, unreachable]);
   useThreadKeyboardShortcuts(
     {
       toggleInspector:
-        offlineDemo || transport === undefined ? undefined : () => setPanesOpen(!panesOpen),
+        offlineDemo || transport === undefined || saved.shown !== undefined
+          ? undefined
+          : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
       send: triggerSubmit,
     },
@@ -1801,7 +1813,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
-  const headerActions: ReadonlyArray<ScreenHeaderAction> =
+  const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     offlineDemo || transport === undefined
       ? []
       : [
@@ -1927,6 +1939,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
             testID: "mobile-thread-details-open",
           },
         ];
+  // A saved page offers no view that needs its computer. The linked pull
+  // request has a saved page of its own, where the link names it whole.
+  const headerActions = everyHeaderAction.filter(
+    (action) =>
+      saved.shown === undefined ||
+      (action.testID === "mobile-thread-pull-request-open" &&
+        props.onOpenPullRequest !== undefined &&
+        selected.pullRequests?.projectId !== undefined &&
+        selected.pullRequests.repositoryOwner !== undefined &&
+        selected.pullRequests.repositoryName !== undefined),
+  );
 
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
@@ -2289,11 +2312,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }
             ListHeaderComponent={
               <View style={styles.listEnds}>
-                {saved.shown !== undefined && saved.savedAt !== undefined ? (
-                  <Text style={styles.connectionStatus} testID="mobile-thread-saved-page">
-                    {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
-                  </Text>
-                ) : null}
                 {/* Above the full Browser view too: handing a page back there
                   answers no prompt, so its Continue has to be in reach. */}
                 {!offlineDemo &&
@@ -2431,6 +2449,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
           <View style={styles.composerColumn}>
+            {/* Outside the transcript, which opens at its newest turn. */}
+            {saved.shown !== undefined && saved.savedAt !== undefined ? (
+              <Text style={styles.connectionStatus} testID="mobile-thread-saved-page">
+                {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
+              </Text>
+            ) : null}
             {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
               <Text
                 accessibilityLiveRegion="polite"

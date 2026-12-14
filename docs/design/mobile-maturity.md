@@ -145,7 +145,9 @@ These rules hold for every phase and are not reopened by any slice:
   list (`GET /api/person-memory`) names, and a draft whose words hold
   secret-shaped text, stay in memory and are never written; a computer that
   cannot be asked keeps the answer it last gave. A kept draft is never sent and never enters the
-  outbox: only the person's Send does that. The demo keeps none.
+  outbox: only the person's Send does that. The demo keeps none. While the
+  New thread page holds words, opening New again keeps the mode they were
+  written in.
 - **Recently read pages can be read offline** (maintainer decision,
   2026-12-13). The phone keeps the transcript page it last loaded for each of
   the 30 threads read most recently, and the detail and diff it last loaded
@@ -164,7 +166,13 @@ These rules hold for every phase and are not reopened by any slice:
   older settled or archived thread lasts only until the next complete read.
   While the computer cannot be reached, a kept
   page is shown under "Saved <time>", read-only, and no action on it is
-  offered. What the computer says once it answers replaces the kept page: a pull request
+  offered. A thread's "Saved" line stands above the composer, where the
+  computer's connection state is shown, so it is in view wherever the
+  transcript is scrolled. A saved thread page offers no view that needs the
+  computer (Changes, Files, Terminal, playbooks, Views and panes and Thread
+  details); the linked pull request stays, with its own saved page. When the
+  computer returns, a thread with no page from this run is read again. What the
+  computer says once it answers replaces the kept page: a pull request
   detail it answers and refuses drops the saved page instead of standing in for
   it. A saved page is read back through its contract schema, and one that no
   longer decodes after an app update is dropped. After
