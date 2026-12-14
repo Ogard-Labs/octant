@@ -4117,6 +4117,35 @@ describe("ProjectSidebarSection selecting several threads", () => {
     expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
   });
 
+  it("lays out the selection's menu as a single row's: placement, then state, then Archive apart and marked destructive", async () => {
+    renderList({
+      onArchiveThread: vi.fn(),
+      onCompleteThread: vi.fn(),
+      onMarkThreadUnread: vi.fn(),
+      onPinThread: vi.fn(),
+      onSnoozeThread: vi.fn(),
+    });
+    const drawn = rows();
+    fireEvent.click(drawn[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    fireEvent.contextMenu(drawn[1] as HTMLElement);
+    const menu = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+    const order = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="separator"]')]
+      .map((element) =>
+        element.getAttribute("role") === "separator"
+          ? "|"
+          : (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
+      )
+      .filter((label) => label !== "");
+    expect(order).toEqual(["Pin", "|", "Mark as unread", "Settle", "Snooze", "|", "Archive"]);
+    expect(within(menu).getByRole("menuitem", { name: "Archive" })).toHaveAttribute(
+      "data-destructive",
+    );
+    expect(within(menu).getByRole("menuitem", { name: "Pin" })).not.toHaveAttribute(
+      "data-destructive",
+    );
+  });
+
   it("clears the selection on a plain click, which still opens that row, and on Escape", () => {
     const onSelectThread = vi.fn();
     render(

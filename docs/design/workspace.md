@@ -840,8 +840,8 @@ with a spinner, Permission or Input for Needs you (a shield, or a question
 mark; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Ready with a check mark for
 Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
-since the thread last moved, or until a limit resets, and for Ready the plain
-age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
+since the thread last moved, or until a limit resets, and for Ready and Failed
+the plain age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says Ready for review and, for a wait on the person, Permission or Input.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item

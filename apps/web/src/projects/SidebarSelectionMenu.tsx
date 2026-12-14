@@ -5,6 +5,7 @@ import {
   OctantContextMenuContent,
   OctantContextMenuGroup,
   OctantContextMenuItem,
+  OctantContextMenuSeparator,
   OctantContextMenuSub,
   OctantContextMenuSubContent,
   OctantContextMenuSubTrigger,
@@ -32,6 +33,7 @@ function Item(props: {
   readonly icon: IconComponent;
   readonly label: string;
   readonly onClick: () => void;
+  readonly destructive?: boolean;
   readonly children?: ReactNode;
 }) {
   const Icon = props.icon;
@@ -40,6 +42,7 @@ function Item(props: {
       className="thread-row-context-menu__item"
       label={props.label}
       onClick={props.onClick}
+      {...(props.destructive === true ? { destructive: true } : {})}
     >
       <span aria-hidden="true" className="thread-row-context-menu__icon">
         <Icon size={16} />
@@ -72,129 +75,152 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
     });
     props.store.clear();
   };
+  // Grouped and ordered as a single row's menu: placement, then state, then
+  // Archive on its own and marked destructive.
+  const hasPlacement = offers.pin || offers.unpin || offers.folders !== undefined;
+  const hasState =
+    offers.markRead ||
+    offers.markUnread ||
+    offers.settle ||
+    offers.reopen ||
+    offers.wake ||
+    offers.snooze;
   return (
     <OctantContextMenuContent
       aria-label={`Actions for ${String(entries.length)} selected threads`}
       className="thread-row-context-menu"
     >
-      <OctantContextMenuGroup>
-        {offers.markRead ? (
-          <Item
-            icon={MailOpen}
-            label="Mark as read"
-            onClick={each((e) => e.actions.onMarkThreadRead?.(commandId(e)))}
-          />
-        ) : null}
-        {offers.markUnread ? (
-          <Item
-            icon={Mail}
-            label="Mark as unread"
-            onClick={each((e) => e.actions.onMarkThreadUnread?.(commandId(e)))}
-          />
-        ) : null}
-        {offers.pin ? (
-          <Item
-            icon={Pin}
-            label="Pin"
-            onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), true))}
-          />
-        ) : null}
-        {offers.unpin ? (
-          <Item
-            icon={PinOff}
-            label="Unpin"
-            onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), false))}
-          />
-        ) : null}
-        {offers.folders === undefined ? null : (
-          <OctantContextMenuSub>
-            <OctantContextMenuSubTrigger
-              className="thread-row-context-menu__item"
-              label="Move to folder…"
-            >
-              <span aria-hidden="true" className="thread-row-context-menu__icon">
-                <FolderInput size={16} />
-              </span>
-              <span className="thread-row-context-menu__item-label">Move to folder…</span>
-            </OctantContextMenuSubTrigger>
-            <OctantContextMenuSubContent className="thread-row-context-menu">
-              <OctantContextMenuGroup>
-                {offers.folders.length === 0 ? (
-                  <OctantContextMenuItem
-                    className="thread-row-context-menu__item"
-                    disabled
-                    label="No folders yet"
+      {hasPlacement ? (
+        <OctantContextMenuGroup>
+          {offers.pin ? (
+            <Item
+              icon={Pin}
+              label="Pin"
+              onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), true))}
+            />
+          ) : null}
+          {offers.unpin ? (
+            <Item
+              icon={PinOff}
+              label="Unpin"
+              onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), false))}
+            />
+          ) : null}
+          {offers.folders === undefined ? null : (
+            <OctantContextMenuSub>
+              <OctantContextMenuSubTrigger
+                className="thread-row-context-menu__item"
+                label="Move to folder…"
+              >
+                <span aria-hidden="true" className="thread-row-context-menu__icon">
+                  <FolderInput size={16} />
+                </span>
+                <span className="thread-row-context-menu__item-label">Move to folder…</span>
+              </OctantContextMenuSubTrigger>
+              <OctantContextMenuSubContent className="thread-row-context-menu">
+                <OctantContextMenuGroup>
+                  {offers.folders.length === 0 ? (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      disabled
+                      label="No folders yet"
+                    >
+                      <span className="thread-row-context-menu__item-label">No folders yet</span>
+                    </OctantContextMenuItem>
+                  ) : (
+                    offers.folders.map((folder) => (
+                      <Item
+                        icon={FolderInput}
+                        key={folder.id}
+                        label={folder.name}
+                        onClick={each((e) =>
+                          e.actions.folderMove?.onAssignFolder(commandId(e), folder.id),
+                        )}
+                      />
+                    ))
+                  )}
+                </OctantContextMenuGroup>
+              </OctantContextMenuSubContent>
+            </OctantContextMenuSub>
+          )}
+        </OctantContextMenuGroup>
+      ) : null}
+      {hasPlacement && hasState ? <OctantContextMenuSeparator /> : null}
+      {hasState ? (
+        <OctantContextMenuGroup>
+          {offers.markRead ? (
+            <Item
+              icon={MailOpen}
+              label="Mark as read"
+              onClick={each((e) => e.actions.onMarkThreadRead?.(commandId(e)))}
+            />
+          ) : null}
+          {offers.markUnread ? (
+            <Item
+              icon={Mail}
+              label="Mark as unread"
+              onClick={each((e) => e.actions.onMarkThreadUnread?.(commandId(e)))}
+            />
+          ) : null}
+          {offers.settle ? (
+            <Item
+              icon={Check}
+              label="Settle"
+              onClick={eachRest((e) => e.actions.onCompleteThread?.(commandId(e)))}
+            />
+          ) : null}
+          {offers.reopen ? (
+            <Item
+              icon={RotateCcw}
+              label={offers.reopenLabel}
+              onClick={eachRest((e) => e.actions.onReopenThread?.(commandId(e)))}
+            />
+          ) : null}
+          {offers.wake ? (
+            <Item
+              icon={RotateCcw}
+              label="Wake"
+              onClick={eachRest((e) => e.actions.onWakeThread?.(commandId(e)))}
+            />
+          ) : null}
+          {offers.snooze ? (
+            <OctantContextMenuSub>
+              <OctantContextMenuSubTrigger className="thread-row-context-menu__item" label="Snooze">
+                <span aria-hidden="true" className="thread-row-context-menu__icon">
+                  <Clock size={16} />
+                </span>
+                <span className="thread-row-context-menu__item-label">Snooze</span>
+              </OctantContextMenuSubTrigger>
+              <OctantContextMenuSubContent className="thread-row-context-menu">
+                {resolveSnoozePresets(new Date()).map((preset) => (
+                  <Item
+                    icon={BellRing}
+                    key={preset.id}
+                    label={preset.label}
+                    onClick={eachRest((e) =>
+                      e.actions.onSnoozeThread?.(commandId(e), preset.until),
+                    )}
                   >
-                    <span className="thread-row-context-menu__item-label">No folders yet</span>
-                  </OctantContextMenuItem>
-                ) : (
-                  offers.folders.map((folder) => (
-                    <Item
-                      icon={FolderInput}
-                      key={folder.id}
-                      label={folder.name}
-                      onClick={each((e) =>
-                        e.actions.folderMove?.onAssignFolder(commandId(e), folder.id),
-                      )}
-                    />
-                  ))
-                )}
-              </OctantContextMenuGroup>
-            </OctantContextMenuSubContent>
-          </OctantContextMenuSub>
-        )}
-        {offers.settle ? (
+                    <span className="thread-row-context-menu__snooze-label">{preset.label}</span>
+                    <span className="thread-row-context-menu__snooze-when">{preset.whenLabel}</span>
+                  </Item>
+                ))}
+              </OctantContextMenuSubContent>
+            </OctantContextMenuSub>
+          ) : null}
+        </OctantContextMenuGroup>
+      ) : null}
+      {offers.archive ? (
+        <>
+          {hasPlacement || hasState ? <OctantContextMenuSeparator /> : null}
           <Item
-            icon={Check}
-            label="Settle"
-            onClick={eachRest((e) => e.actions.onCompleteThread?.(commandId(e)))}
-          />
-        ) : null}
-        {offers.reopen ? (
-          <Item
-            icon={RotateCcw}
-            label={offers.reopenLabel}
-            onClick={eachRest((e) => e.actions.onReopenThread?.(commandId(e)))}
-          />
-        ) : null}
-        {offers.wake ? (
-          <Item
-            icon={RotateCcw}
-            label="Wake"
-            onClick={eachRest((e) => e.actions.onWakeThread?.(commandId(e)))}
-          />
-        ) : null}
-        {offers.snooze ? (
-          <OctantContextMenuSub>
-            <OctantContextMenuSubTrigger className="thread-row-context-menu__item" label="Snooze">
-              <span aria-hidden="true" className="thread-row-context-menu__icon">
-                <Clock size={16} />
-              </span>
-              <span className="thread-row-context-menu__item-label">Snooze</span>
-            </OctantContextMenuSubTrigger>
-            <OctantContextMenuSubContent className="thread-row-context-menu">
-              {resolveSnoozePresets(new Date()).map((preset) => (
-                <Item
-                  icon={BellRing}
-                  key={preset.id}
-                  label={preset.label}
-                  onClick={eachRest((e) => e.actions.onSnoozeThread?.(commandId(e), preset.until))}
-                >
-                  <span className="thread-row-context-menu__snooze-label">{preset.label}</span>
-                  <span className="thread-row-context-menu__snooze-when">{preset.whenLabel}</span>
-                </Item>
-              ))}
-            </OctantContextMenuSubContent>
-          </OctantContextMenuSub>
-        ) : null}
-        {offers.archive ? (
-          <Item
+            destructive
             icon={Archive}
             label="Archive"
             onClick={each((e) => e.actions.onArchiveThread?.(commandId(e)))}
           />
-        ) : null}
-      </OctantContextMenuGroup>
+        </>
+      ) : null}
     </OctantContextMenuContent>
   );
 }

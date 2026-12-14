@@ -132,6 +132,37 @@ function atRuleBlock(atRule: string, source = styles): string {
 }
 
 describe("WindowChrome", () => {
+  it("draws a Failed row's word and mark in the danger ink, in the sidebar and in search results", () => {
+    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="failed"]')).toContain(
+      "var(--oct-danger-fg)",
+    );
+    expect(cssRule('.sidebar-navigation__thread-word[data-activity="failed"]')).toContain(
+      "var(--oct-danger-fg)",
+    );
+    const searchStyles = readFileSync(
+      resolve(process.cwd(), "src/styles/sidebar-search-results.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const failedSearchState = [...searchStyles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((match) =>
+      selectorList(match[1]).includes('.sidebar-search-result__state[data-status="failed"]'),
+    );
+    expect(failedSearchState?.[2]).toContain("var(--oct-danger-fg)");
+  });
+
+  it("keeps the open row's fill and a press visible on a row picked into a selection", () => {
+    // Equal specificity, so the later rule wins: the picked wash must come
+    // before the pressed step and the open row's fill, or a picked open row
+    // reads like any other picked row and a picked row gives no press.
+    const ruleAt = (selector: string) =>
+      [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].findIndex((match) =>
+        selectorList(match[1]).includes(selector),
+      );
+    const picked = ruleAt('.sidebar-navigation__thread[data-selected="true"]');
+    expect(picked).toBeGreaterThanOrEqual(0);
+    expect(picked).toBeLessThan(ruleAt(".sidebar-navigation__thread:active"));
+    expect(picked).toBeLessThan(ruleAt('.sidebar-navigation__thread[aria-current="page"]'));
+  });
+
   it("keeps development authentication out of the working chrome", () => {
     render(<WindowChrome activeSurface="Chat" material="opaque" />);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { threadRowState } from "./threadRowState";
+import { threadRowState, threadRowTime } from "./threadRowState";
 
 const now = Date.parse("2026-07-19T11:00:00.000Z");
 const row = { activity: "idle" as const, unread: false, woke: false, now };
@@ -130,6 +130,11 @@ describe("a sidebar row whose latest turn failed", () => {
       "working",
     );
     expect(threadRowState({ ...row, failed: true, limited: {} }).state?.status).toBe("limited");
+  });
+
+  it("keeps the row's plain age beside Failed, as Ready does, so the row still says when it moved", () => {
+    const { state } = threadRowState({ ...row, failed: true });
+    expect(threadRowTime(state, { label: "3h" }, true)).toEqual({ label: "3h" });
   });
 
   it("says nothing of the failure on a thread that rests", () => {

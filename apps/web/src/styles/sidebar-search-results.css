@@ -124,6 +124,10 @@
   color: var(--oct-success-fg);
 }
 
+.sidebar-search-result__state[data-status="failed"] {
+  color: var(--oct-danger-fg);
+}
+
 .sidebar-search-result__place {
   display: flex;
   min-width: 0;
