@@ -7,6 +7,7 @@ import {
   type RemotePushPreferencesV1,
   type RemotePushStatusV1,
   RemotePushStatusV1 as RemotePushStatusSchema,
+  RemotePushTestResultV1,
   RemotePushTokenReceiptV1,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -212,5 +213,42 @@ export async function clearMobileLiveStatusToken(
       "unavailable",
       "Live status token clear returned an invalid response.",
     );
+  }
+}
+
+export type MobilePushTestResult =
+  | { readonly status: "sent"; readonly result: RemotePushTestResultV1 }
+  | { readonly status: "update-host" }
+  | { readonly status: "rejected" }
+  | { readonly status: "unavailable" };
+
+/**
+ * Asks the host to send this phone a test notification. The host takes the
+ * device from the authenticated session, so a phone can test only its own
+ * registration; the body names nothing.
+ */
+export async function sendMobilePushTest(
+  transport: MobileRemoteTransport,
+): Promise<MobilePushTestResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/remote/auth/push-token/test",
+      body: "{}",
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (response.status === 404 || response.status === 405) return { status: "update-host" };
+  if (response.status === 401 || response.status === 403) return { status: "rejected" };
+  if (!response.ok) return { status: "unavailable" };
+  try {
+    return {
+      status: "sent",
+      result: decodeHostAnswer(RemotePushTestResultV1)(await response.json()),
+    };
+  } catch {
+    return { status: "unavailable" };
   }
 }

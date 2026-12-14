@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { ReplyDetailContext } from "./replyDetail";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { RoutineOpenContext } from "./RoutineReceiptCard";
+import { ToolStepSettingsContext } from "./toolStepSettings";
 
 const mixed: TurnActivity = {
   reasoning: "Check the failing suite first.",
@@ -1464,5 +1465,150 @@ describe("the quiet Reply detail levels", () => {
     // The rows are in the document for Find to match, folded as at Low.
     expect(screen.getByText("exit 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Bash/ })).toBeVisible();
+  });
+});
+
+describe("a turn that kept only its earliest steps", () => {
+  const toolRows = (count: number): TurnActivity["rows"] =>
+    Array.from({ length: count }, (_, index) => ({
+      kind: "tool" as const,
+      id: `call-${index}`,
+      toolName: "Read",
+      state: "completed" as const,
+      summary: `file ${index}`,
+    }));
+
+  it("says how many steps were kept out of how many the turn made, and links to the setting only where it can be changed", async () => {
+    const cut: TurnActivity = {
+      rows: toolRows(64),
+      reasoning: "",
+      truncated: true,
+      skippedSteps: 36,
+    };
+    const openSettings = vi.fn();
+    const { unmount } = render(
+      <ToolStepSettingsContext.Provider value={openSettings}>
+        <TurnActivityRows activity={cut} running={false} />
+      </ToolStepSettingsContext.Provider>,
+    );
+    expect(screen.getByText(/64 of 100 steps kept/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Keep more in Settings" }));
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    unmount();
+
+    render(<TurnActivityRows activity={cut} running={false} />);
+    expect(screen.getByText(/64 of 100 steps kept/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Keep more in Settings" })).toBeNull();
+  });
+
+  it("keeps the earlier wording when the host sent no count", () => {
+    render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        running={false}
+      />,
+    );
+    expect(screen.getByText(/Earliest steps kept/)).toBeVisible();
+    expect(screen.queryByText(/\d+ of \d+ steps kept/)).toBeNull();
+  });
+
+  it("lists every kept step of a reopened turn when the person asks to show all steps", async () => {
+    const loadAllSteps = vi.fn(async () => ({
+      rows: toolRows(300).map((row) => ({ ...row, toolName: "Bash" })),
+      reasoning: "",
+    }));
+    render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running={false}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(loadAllSteps).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getAllByText("Bash")).toHaveLength(300));
+    expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
+    expect(screen.queryByText(/Earliest steps kept/)).toBeNull();
+  });
+
+  it("offers Show all steps only once the turn has finished, so a running turn keeps its live steps", () => {
+    const loadAllSteps = vi.fn(async () => ({ rows: toolRows(300), reasoning: "" }));
+    const view = render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
+
+    view.rerender(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running={false}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Show all steps" })).toBeVisible();
+  });
+
+  it("keeps the keyboard on Show all steps while it reads and after a failure, then on the steps", async () => {
+    const reads: Array<{ resolve: (activity: TurnActivity) => void; reject: () => void }> = [];
+    const loadAllSteps = vi.fn(
+      () =>
+        new Promise<TurnActivity>((resolve, reject) => {
+          reads.push({ resolve, reject: () => reject(new Error("refused")) });
+        }),
+    );
+    render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running={false}
+      />,
+    );
+    const user = userEvent.setup();
+    const link = screen.getByRole("button", { name: "Show all steps" });
+    link.focus();
+    await user.keyboard("{Enter}");
+
+    expect(document.activeElement).toBe(link);
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading steps");
+    await user.keyboard("{Enter}");
+    expect(loadAllSteps).toHaveBeenCalledTimes(1);
+
+    await act(async () => reads[0]?.reject());
+    expect(document.activeElement).toBe(link);
+    expect(link).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("status")).toHaveTextContent("Could not load the steps");
+
+    await user.keyboard("{Enter}");
+    expect(loadAllSteps).toHaveBeenCalledTimes(2);
+    await act(async () => reads[1]?.resolve({ rows: toolRows(300), reasoning: "" }));
+    expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Steps" }));
+  });
+
+  it("leaves focus where the person moved it while the steps were being read", async () => {
+    let finish: ((activity: TurnActivity) => void) | undefined;
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <TurnActivityRows
+          activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+          loadAllSteps={() =>
+            new Promise<TurnActivity>((resolve) => {
+              finish = resolve;
+            })
+          }
+          running={false}
+        />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+    await act(async () => finish?.({ rows: toolRows(300), reasoning: "" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });

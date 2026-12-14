@@ -911,6 +911,11 @@ export function searchThreads(
   query: string,
   visible: ReadonlyArray<ThreadSearchVisibleThread>,
   limit: number,
+  /**
+   * `turn` lists the kept matches oldest turn first, which a read of one thread
+   * needs to step through it. Which matches are kept at the cap does not change.
+   */
+  order?: "turn",
 ): ThreadSearchRows {
   const terms = parseSearchTerms(query);
   if (terms.length === 0 || limit <= 0 || visible.length === 0) {
@@ -995,10 +1000,13 @@ export function searchThreads(
         top_matches.anchor_id, top_matches.field, document.body
       FROM top_matches
       INNER JOIN thread_search_document AS document ON document.doc_id = top_matches.doc_id
-      ORDER BY
-        CASE WHEN top_matches.field_rank = 0 THEN 0 WHEN top_matches.field_rank < 4 THEN 1 ELSE 2 END,
+      ORDER BY ${
+        order === "turn"
+          ? "top_matches.turn_sequence ASC"
+          : `CASE WHEN top_matches.field_rank = 0 THEN 0 WHEN top_matches.field_rank < 4 THEN 1 ELSE 2 END,
         top_matches.updated_at DESC, top_matches.mode ASC, top_matches.thread_id ASC,
-        top_matches.turn_sequence DESC
+        top_matches.turn_sequence DESC`
+      }
     `)
     .all(...parameters) as ReadonlyArray<{
     readonly mode: ThreadSearchMode;

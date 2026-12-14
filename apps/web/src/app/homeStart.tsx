@@ -9,7 +9,6 @@ import type { GithubCloneClient } from "@octant/client-runtime/github-clone-clie
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import {
-  decodeHostAnswer,
   type CodeBoardCard,
   type CodeBoardQuery,
   type CodeBoardView,
@@ -19,7 +18,7 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
-import { HostResourceSnapshot } from "@octant/contracts/host-resources";
+import { readComputerResources as readLoad } from "../host/computerResources";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
@@ -380,26 +379,8 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
             ...(snapshot.lastReadyAt === undefined ? {} : { lastSeenAt: snapshot.lastReadyAt }),
           };
         });
-  const readComputerResources = async (hostId: string, signal: AbortSignal) => {
-    if (hostId === computerLaunchHostId) return hostResourceClient.read(signal);
-    const transport = hostFederationTransports?.remoteTransportFor(hostId);
-    if (transport === undefined) return { status: "refused" as const };
-    try {
-      const response = await transport.authenticatedFetch({
-        method: "GET",
-        path: "/api/host/resources",
-        signal,
-      });
-      if (response.status === 401 || response.status === 403) return { status: "refused" as const };
-      if (!response.ok) return { status: "unavailable" as const };
-      return {
-        status: "ready" as const,
-        snapshot: decodeHostAnswer(HostResourceSnapshot)(await response.json()),
-      };
-    } catch {
-      return { status: "unavailable" as const };
-    }
-  };
+  const readComputerResources = (hostId: string, signal: AbortSignal) =>
+    readLoad(hostResourceClient, hostFederationTransports, computerLaunchHostId, hostId, signal);
   const openThread = (mode: OctantMode, threadId: string) => {
     actions.closeWorkspaceReaders();
     if (mode === "chat") actions.selectChatThread(threadId);

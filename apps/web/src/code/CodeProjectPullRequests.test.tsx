@@ -843,6 +843,99 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("No pull requests match these filters")).toBeNull();
   });
 
+  describe("saved views", () => {
+    function reviewRequestedView() {
+      const rows = threeRepositoryView().rows.map((row) => ({
+        ...row,
+        ...(row.number === 2 ? {} : { reviewRequestedFrom: ["octocat"] }),
+      }));
+      return view({ ...threeRepositoryView(), rows });
+    }
+
+    function renderViews(storage: Pick<Storage, "getItem" | "setItem">) {
+      const snapshot = reviewRequestedView();
+      return render(
+        <CodeProjectPullRequests
+          load={async () => snapshot}
+          refresh={async () => snapshot}
+          storage={storage}
+          viewerLogin="octocat"
+        />,
+      );
+    }
+
+    async function saveReviewRequestedInOctant(
+      user: ReturnType<typeof userEvent.setup>,
+      name: string,
+    ) {
+      await openMenu(user, "Filter pull requests");
+      await user.click(await screen.findByRole("menuitemradio", { name: "Review requested" }));
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
+      await user.click(await screen.findByRole("menuitemcheckbox", { name: /octant\/octant/ }));
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(await screen.findByRole("button", { name: "Save current view…" }));
+      await user.type(screen.getByRole("textbox", { name: "View name" }), name);
+      await user.click(screen.getByRole("button", { name: "Save view" }));
+      await user.keyboard("{Escape}");
+    }
+
+    it("reopens a view saved with Review requested and one repository with both filters applied after a reload", async () => {
+      const user = userEvent.setup();
+      const storage = memoryStorage();
+      const first = renderViews(storage);
+      await screen.findByText("Newest in octant");
+      await saveReviewRequestedInOctant(user, "Mine to review");
+      await openMenu(user, /^Filter pull requests/);
+      await user.click(await screen.findByRole("menuitem", { name: "Clear filters" }));
+      await user.keyboard("{Escape}");
+      expect(titlesInOrder()).toHaveLength(3);
+      first.unmount();
+
+      renderViews(storage);
+      await screen.findByText("Newest in octant");
+      expect(titlesInOrder()).toHaveLength(3);
+      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(await screen.findByRole("button", { name: "Open view Mine to review" }));
+
+      expect(titlesInOrder()).toEqual(["Oldest in octant"]);
+      expect(screen.getByRole("button", { name: "Filter pull requests, 2 active" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Repository: octant/octant" })).toBeVisible();
+    });
+
+    it("keeps the current filters when a saved view is deleted", async () => {
+      const user = userEvent.setup();
+      renderViews(memoryStorage());
+      await screen.findByText("Newest in octant");
+      await saveReviewRequestedInOctant(user, "Mine to review");
+      expect(titlesInOrder()).toEqual(["Oldest in octant"]);
+
+      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(await screen.findByRole("button", { name: "Delete view Mine to review" }));
+
+      expect(screen.queryByRole("button", { name: "Open view Mine to review" })).toBeNull();
+      expect(titlesInOrder()).toEqual(["Oldest in octant"]);
+      expect(screen.getByRole("button", { name: "Filter pull requests, 2 active" })).toBeVisible();
+    });
+
+    it("renames a saved view without changing what it restores", async () => {
+      const user = userEvent.setup();
+      renderViews(memoryStorage());
+      await screen.findByText("Newest in octant");
+      await saveReviewRequestedInOctant(user, "Mine to review");
+      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(await screen.findByRole("button", { name: "Rename view Mine to review" }));
+      const field = screen.getByRole("textbox", { name: "View name" });
+      await user.clear(field);
+      await user.type(field, "Octant reviews");
+      await user.click(screen.getByRole("button", { name: "Rename view" }));
+
+      expect(await screen.findByRole("button", { name: "Open view Octant reviews" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Open view Mine to review" })).toBeNull();
+    });
+  });
+
   it("counts each status chip under the other filters, so a chip never promises rows the list lacks", async () => {
     const user = userEvent.setup();
     const base = view().rows[0];

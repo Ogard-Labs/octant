@@ -63,11 +63,11 @@ click (continuing existing sessions is already built per provider; bringing them
 
 ## First run: bring in past sessions
 
-The readiness view, **Your first thread**, may carry one more optional step,
-**Bring in past sessions (optional)**, above **Memory and optional
-capabilities**. It is collapsed, adds no counted setup step and no readiness
-requirement, and appears only in a local window outside Strict when the first
-thread is a Code thread with a chosen Project. It brings in the sessions Claude
+On **Your first thread**, **Optional setup** can offer **Bring in past
+sessions** above **Memory and capabilities**. It starts closed and adds no
+counted step or readiness requirement. It appears only in a local window
+outside Strict when the first thread is a Code thread with a chosen Project.
+It brings in the sessions Claude
 Code, Codex, OpenCode and Pi (with Oh My Pi) already hold for that Project as
 Octant threads. Importing
 from another agent app is not offered (maintainer decision, 2026-12-13). An ACP
@@ -123,9 +123,9 @@ all** on a thread.
 
 ## Optional capability card in Your first task
 
-On **Your first thread**, **Computer use** has its own optional row directly
-below the optional first-task suggestions. It stays visible when **Memory and optional
-capabilities** is closed or the **Explore capabilities** card is dismissed.
+On **Your first thread**, **Computer use** comes first under **Optional setup**.
+It stays visible when **Memory and capabilities** is closed or the
+**Explore capabilities** card is dismissed.
 That disclosure starts closed and holds the memory explanation and the card.
 Where the card is unavailable or dismissed, **Memory** still opens the
 explanation. Neither option adds a step, progress count or readiness requirement.
@@ -1293,18 +1293,22 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view puts provider, Project and model first. When all three are
-ready, **Choose a first message** offers three editable starting points for the
-selected workspace. Code can suggest reviewing recent changes when a connected
-repository is known. Choosing a suggestion previews the text. Selecting it
+The readiness view puts provider, Project and model first in a compact list.
+Each ready answer has a check. Missing answers keep their **Needed** label
+and a link back to setup. On narrow screens details sit below each label.
+When all three are ready, **Choose a first message** offers three editable
+starting points for the selected workspace. Code can suggest reviewing recent
+changes when a connected repository is known. Choosing a suggestion previews
+the text. Selecting it
 again clears it. Going back clears the choice, and a different Project or
 folder binding never inherits it. **Start a thread** opens the chosen Project’s
 draft with the selected text, if any. Only sending the draft starts a run.
 
-**Computer use**
-has its own optional row with the current desktop status. **Show setup** opens
-the same guided permissions and working test as Settings. Merely opening it
-requests no access. Progress survives relaunch.
+**Optional setup** groups the remaining choices in a flat list. Each disclosure
+has a leading icon and a trailing chevron. Opening one keeps its siblings and
+their selections intact. **Computer use** shows the current desktop status.
+**Show setup** opens the same guided permissions and working test as Settings.
+Merely opening it requests no access. Progress survives relaunch.
 
 **Personalize Octant** offers theme mode, UI font and size, density and a live
 sample. Changes use the usual appearance settings and settle before setup
@@ -1320,13 +1324,18 @@ connected repository confirms a Git remote. A fallback host alone leaves it
 **Not reported**. Changing the Project, binding or model invalidates pending
 results. Both disclosures are optional and add no counted step.
 
-Update checks and the
-**Memory and optional capabilities** disclosure follow. **Explore capabilities**
+Where available, **Bring in past sessions** follows the checks.
+**Memory and capabilities** ends the group. **Explore capabilities**
 covers Browser, helper agents and person memory. Dismissing it leaves Computer
-use available. The last line scrolls clear of the footer. See
+use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
-The dialog holds one height across steps. A recessed rail pairs the Octant
+The dialog holds one height across steps. A step opens at the top. On the
+final view a soft fade at either edge signals more content in that direction.
+Opening a choice reveals its controls and leaves room for the next row when
+possible. Keyboard focus stays on the opener. Reduced motion makes the move
+immediate. Later results leave the
+scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
 descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on

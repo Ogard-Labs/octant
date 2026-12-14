@@ -113,6 +113,7 @@ export type HubSignInHubEntry = typeof HubSignInHubEntry.Type;
  * in a terminal on this spoke and nothing of it ever reaches the hub.
  */
 export const HubSignInRequestView = Schema.Struct({
+  from: Schema.optional(Schema.String),
   requestId: HubSignInRequestId,
   kind: HubSignInKind,
   state: Schema.Literals(["asked", "accepted"]),

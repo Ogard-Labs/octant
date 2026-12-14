@@ -4,8 +4,11 @@ import {
   forgetHosts,
   isUnread,
   markRead,
+  markUnread,
   NO_READ_CURSORS,
+  type ReadCursors,
   parseReadCursors,
+  pruneReadCursors,
   seedRead,
 } from "./readCursors";
 
@@ -69,11 +72,80 @@ describe("what this phone has read", () => {
     expect(parseReadCursors(null)).toEqual(NO_READ_CURSORS);
   });
 
-  it("forgets the threads read longest ago rather than growing without end", () => {
+  it("keeps a thread read however many others are opened after it, while it is listed", () => {
     let cursors = seedRead(NO_READ_CURSORS, [row("a", 1)]);
+    cursors = markRead(cursors, row("first", 5));
     for (let index = 0; index < 600; index += 1)
       cursors = markRead(cursors, row(`thread-${index}`, 10 + index));
-    expect(Object.keys(cursors["studio:code"]?.read ?? {})).toHaveLength(500);
+    expect(isUnread(cursors, row("first", 5))).toBe(false);
     expect(isUnread(cursors, row("thread-599", 609))).toBe(false);
+    expect(isUnread(cursors, row("thread-0", 10))).toBe(false);
+  });
+
+  it("forgets, past a cap of 5,000 per computer and mode, the threads read longest ago", () => {
+    const full: ReadCursors = {
+      "studio:code": {
+        baseline: 1,
+        read: Object.fromEntries(
+          Array.from({ length: 5_000 }, (_, index) => [`thread-${index}`, 10 + index]),
+        ),
+      },
+    };
+    const cursors = markRead(markRead(full, row("thread-5000", 5_010)), row("thread-5001", 5_011));
+    const read = cursors["studio:code"]?.read ?? {};
+    expect(Object.keys(read)).toHaveLength(5_000);
+    expect(read["thread-0"]).toBeUndefined();
+    expect(read["thread-5001"]).toBe(5_011);
+  });
+});
+
+describe("pruning what this phone has read", () => {
+  const opened = () => {
+    let cursors = seedRead(NO_READ_CURSORS, [row("a", 5)]);
+    cursors = markRead(cursors, row("listed", 20));
+    cursors = markRead(cursors, row("gone", 21));
+    return cursors;
+  };
+
+  it("drops the entry of a thread no longer listed and keeps a listed one", () => {
+    const pruned = pruneReadCursors(opened(), new Map([["studio:code", new Set(["listed", "a"])]]));
+    expect(Object.keys(pruned["studio:code"]?.read ?? {})).toEqual(["listed"]);
+    expect(isUnread(pruned, row("listed", 20))).toBe(false);
+  });
+
+  it("drops an entry at or below the baseline, which says read already", () => {
+    const lowered: ReadCursors = {
+      "studio:code": { baseline: 30, read: { behind: 25, ahead: 40 } },
+    };
+    const pruned = pruneReadCursors(
+      lowered,
+      new Map([["studio:code", new Set(["behind", "ahead"])]]),
+    );
+    expect(Object.keys(pruned["studio:code"]?.read ?? {})).toEqual(["ahead"]);
+  });
+
+  it("leaves a computer and mode it has no complete list for as it was", () => {
+    const cursors = opened();
+    expect(pruneReadCursors(cursors, new Map())).toBe(cursors);
+    expect(pruneReadCursors(cursors, new Map([["studio:code", new Set(["listed", "gone"])]]))).toBe(
+      cursors,
+    );
+  });
+
+  it("reads an opened thread as Finished again once it is marked unread, until it is opened", () => {
+    const seeded = seedRead(NO_READ_CURSORS, [row("a", 4)]);
+    // At the baseline there is nothing below it to step back to, yet it still counts.
+    const marked = markUnread(seeded, row("a", 4));
+    expect(isUnread(marked, row("a", 4))).toBe(true);
+    expect(isUnread(markRead(marked, row("a", 4)), row("a", 4))).toBe(false);
+    const opened = markRead(seeded, row("a", 12));
+    expect(isUnread(markUnread(opened, row("a", 12)), row("a", 12))).toBe(true);
+  });
+
+  it("keeps a thread marked unread through a save and load, and drops the mark with the thread", () => {
+    const marked = markUnread(seedRead(NO_READ_CURSORS, [row("a", 4)]), row("a", 4));
+    expect(isUnread(parseReadCursors(JSON.stringify(marked)), row("a", 4))).toBe(true);
+    const pruned = pruneReadCursors(marked, new Map([["studio:code", new Set<string>()]]));
+    expect(isUnread(pruned, row("a", 4))).toBe(false);
   });
 });

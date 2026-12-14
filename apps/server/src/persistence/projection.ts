@@ -15,6 +15,7 @@ import {
   type SqliteFailureKind,
 } from "./journalErrors";
 import type { Journal, JournalCompatibilityIssue } from "./journal";
+import { stallAttribution } from "../stallAttribution";
 import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 
@@ -182,6 +183,12 @@ interface ReplayInput {
   readonly projection: Projection;
   readonly clock: () => string;
   readonly batchSize?: number;
+  /**
+   * Called with the journal sequence reached after each committed batch (each
+   * event during a rebuild), so a start that replays a long journal can show
+   * the desktop it is still working.
+   */
+  readonly onProgress?: (sequence: number) => void;
 }
 
 const decodeCheckpoint = Schema.decodeUnknownSync(ProjectionCheckpointSchema);
@@ -308,6 +315,7 @@ export function rebuildProjections(
           activeProjection = projection;
           applyProjection(input.connection, projection, event);
         }
+        input.onProgress?.(event.globalSequence);
       };
 
       if (journalHead > 0) {
@@ -385,7 +393,7 @@ function applyBatch(
   events: ReadonlyArray<EventEnvelope>,
 ): ProjectionCheckpoint {
   try {
-    return input.connection.transaction(() => {
+    const result = input.connection.transaction(() => {
       const lastEvent = events.at(-1);
       if (lastEvent === undefined) {
         return checkpoint(input.projection.name, 0, input.clock());
@@ -399,6 +407,8 @@ function applyBatch(
       statements.upsert.run(input.projection.name, lastEvent.globalSequence, updatedAt);
       return checkpoint(input.projection.name, lastEvent.globalSequence, updatedAt);
     })();
+    input.onProgress?.(result.lastSequence);
+    return result;
   } catch (error) {
     if (error instanceof ProjectionApplyFailure) {
       quarantine(input, error.event, "projection-application-failed");
@@ -507,13 +517,31 @@ export function recordQuarantine(
     .run(projectionName, event.globalSequence, event.eventId, reason, observedAt);
 }
 
+/**
+ * Applies one projection and records the span, so a stall during an append can
+ * be traced to the projection that held the loop. Records on failure too: a
+ * projection that throws after a long synchronous run still held it.
+ */
+export function applyTimed(
+  projection: Projection,
+  connection: SqliteConnection,
+  event: EventEnvelope,
+): void {
+  const start = performance.now();
+  try {
+    projection.apply(connection, event);
+  } finally {
+    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
+  }
+}
+
 function applyProjection(
   connection: SqliteConnection,
   projection: Projection,
   event: EventEnvelope,
 ): void {
   try {
-    projection.apply(connection, event);
+    applyTimed(projection, connection, event);
   } catch (error) {
     if (isSqliteStorageFailure(error)) throw error;
     throw new ProjectionApplyFailure(event);

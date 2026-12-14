@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { Check, CircleDashed } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
+import { Brain, Check, CircleDashed, MessageSquare } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHandoffModel";
@@ -118,24 +118,15 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 
-      <section aria-label={heading} className="settings-card-section settings-card-section--open">
+      <section aria-label={heading} className="first-run__facts">
         <h2>{heading}</h2>
-        <ul className="setgroup first-run__providers" role="list">
+        <ul className="first-run__providers" role="list">
           {props.handoff.facts.map((fact) => {
             const Icon = fact.ready ? Check : CircleDashed;
             return (
-              <li
-                className="setrow first-run__provider first-run__provider--with-glyph"
-                data-state={fact.ready ? "ready" : "missing"}
-                key={fact.id}
-              >
-                <span
-                  aria-hidden="true"
-                  className="first-run__provider-glyph first-run__provider-glyph--status"
-                >
-                  <Icon size={16} />
-                </span>
-                <span className="setrow-label">
+              <li data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
+                <Icon aria-hidden="true" size={16} />
+                <span className="first-run__fact-label">
                   {fact.ready ? (
                     fact.label
                   ) : (
@@ -149,12 +140,12 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
                     </OctantButton>
                   )}
                 </span>
-                <p className="setrow-hint">{fact.detail}</p>
-                <div className="setrow-control">
-                  <span className="first-run__provider-state">
-                    {fact.ready ? "Ready" : "Needed"}
-                  </span>
-                </div>
+                <span className="first-run__fact-detail">{fact.detail}</span>
+                {fact.ready ? (
+                  <span className="sr-only">Ready</span>
+                ) : (
+                  <span className="first-run__provider-state">Needed</span>
+                )}
               </li>
             );
           })}
@@ -162,9 +153,9 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
       </section>
 
       {props.handoff.ready && props.handoff.project ? (
-        <OctantCollapsible
-          className="first-run__optional"
-          summary={props.prompt ? "First message selected" : "Choose a first message"}
+        <FirstRunOption
+          icon={props.prompt ? Check : MessageSquare}
+          label={props.prompt ? "First message selected" : "Choose a first message"}
         >
           <div
             className="first-run__choices"
@@ -191,11 +182,24 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
             </div>
             <p role="status">{props.prompt}</p>
           </div>
-        </OctantCollapsible>
+        </FirstRunOption>
       ) : null}
 
-      {props.computerUse}
-      {props.options}
+      <section aria-label="Optional setup" className="first-run__options">
+        <h2>Optional setup</h2>
+        {props.computerUse}
+        {props.options}
+        {props.sessionImport}
+        <FirstRunOption
+          icon={Brain}
+          label={props.children === null ? "Memory" : "Memory and capabilities"}
+        >
+          <p className="first-run__caveat" role="note">
+            {FIRST_RUN_MEMORY_NOTICE}
+          </p>
+          {props.children}
+        </FirstRunOption>
+      </section>
 
       {props.updateChecks === undefined ? null : (
         <section aria-label="Updates" className="settings-card-section settings-card-section--open">
@@ -218,18 +222,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
-
-      {props.sessionImport}
-
-      <OctantCollapsible
-        className="first-run__optional"
-        summary={props.children === null ? "Memory" : "Memory and optional capabilities"}
-      >
-        <p className="first-run__caveat" role="note">
-          {FIRST_RUN_MEMORY_NOTICE}
-        </p>
-        {props.children}
-      </OctantCollapsible>
     </div>
   );
 }

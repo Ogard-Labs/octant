@@ -28,9 +28,11 @@ import {
   WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
   WorkCoordinatorView as WorkCoordinatorViewSchema,
   WorkThreadTranscript,
+  WorkThreadTranscriptWindow,
   type WorkTurnState,
   type ProjectSummary,
   WorkThreadBootstrap,
+  WorkThreadView,
   WorkThreadCommandResult,
   WorkTurnLookupResult,
   ProjectBootstrap,
@@ -49,7 +51,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
-import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
+import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 
 export interface MobileWorkProjectOption {
   readonly projectId: string;
@@ -366,15 +368,20 @@ function projectFailureParts(body: unknown): {
   };
 }
 
+/**
+ * `serverProjects` is the computer's already-read server Projects, so a screen
+ * that builds both the Work and the Code list reads them once.
+ */
 export async function fetchMobileWorkProjects(
   transport: MobileRemoteTransport,
+  serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
 ): Promise<ReadonlyArray<MobileWorkProjectOption>> {
   const [response, serverProjects] = await Promise.all([
     transport.authenticatedFetch({
       method: "GET",
       path: "/api/projects/bootstrap",
     }),
-    fetchMobileServerProjects(transport),
+    serverProjectsRead ?? fetchMobileServerProjects(transport),
   ]);
   if (!response.ok) {
     throw new MobileInboxFailure(
@@ -432,11 +439,32 @@ async function decodeJson<T>(
   }
 }
 
-/** The host-owned Work thread as its inventory reports it, or unavailable. */
+/**
+ * The host-owned Work thread, archived or not, or unavailable. The list read
+ * leaves archived threads out, so a thread opened from search or the Archive
+ * page needs its own read; a host that predates it answers 404 and still lists
+ * every thread in bootstrap.
+ */
 export async function loadMobileWorkThread(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<WorkThread> {
+  const single = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/work/threads/${encodeURIComponent(threadId)}`,
+  });
+  if (single.status !== 404) {
+    if (single.status === 400) {
+      throw new MobileInboxFailure("unavailable", "Work thread is not available on this host.");
+    }
+    return (
+      await decodeJson(
+        single,
+        decodeHostAnswer(WorkThreadView),
+        "Could not load the Work thread from the host.",
+      )
+    ).thread;
+  }
   const bootstrap = await decodeJson(
     await transport.authenticatedFetch({ method: "GET", path: "/api/work/threads/bootstrap" }),
     decodeHostAnswer(WorkThreadBootstrap),
@@ -466,6 +494,51 @@ export async function loadMobileWorkTranscript(
     throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
   }
   return transcript;
+}
+
+/** How many Work turns the phone reads per window; the host answers at most 64. */
+export const MOBILE_WORK_WINDOW_TURNS = 30;
+
+/** One run of a Work thread's turns and whether the thread holds earlier ones. */
+export interface MobileWorkTurns {
+  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly hasEarlier: boolean;
+}
+
+/**
+ * A Work thread's newest window of turns, or the page before `before` (the
+ * request id of the oldest turn the phone holds). The transcript route lists
+ * every turn on the host and has no byte bound, so only a host without the
+ * window read, which answers 404, is read that way.
+ */
+export async function loadMobileWorkTurns(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  options: { readonly before?: string } = {},
+): Promise<MobileWorkTurns> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/work/turns/window/${encodeURIComponent(threadId)}`,
+    query: `?limit=${MOBILE_WORK_WINDOW_TURNS}${
+      options.before === undefined ? "" : `&before=${encodeURIComponent(options.before)}`
+    }`,
+  });
+  if (response.status === 404) {
+    if (options.before !== undefined) {
+      throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
+    }
+    const transcript = await loadMobileWorkTranscript(transport, threadId);
+    return { turns: transcript.turns, hasEarlier: false };
+  }
+  const window = await decodeJson(
+    response,
+    decodeHostAnswer(WorkThreadTranscriptWindow),
+    "Could not load the Work transcript from the host.",
+  );
+  if (String(window.threadId) !== threadId) {
+    throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
+  }
+  return { turns: window.turns, hasEarlier: window.hasEarlier };
 }
 
 /**

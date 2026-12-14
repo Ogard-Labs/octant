@@ -1,9 +1,17 @@
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
 
+/**
+ * What a notification action asks the opened thread to look at. Opening only
+ * moves attention: the card is not answered and nothing is sent, so the
+ * ordinary session and biometric gate still decide every action.
+ */
+export type MobileThreadFocus = "card" | "composer";
+
 export interface MobileDeepLinkTarget {
   readonly hostId: string;
   readonly threadId: string;
   readonly mode?: "chat" | "work" | "code";
+  readonly focus?: MobileThreadFocus;
 }
 
 /**
@@ -63,8 +71,12 @@ function octantLinkSegments(
  * `octant://hosts/{hostId}/threads/{mode}/{threadId}`.
  */
 export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | undefined {
-  const pathSegments = octantLinkSegments(url)?.segments;
-  if (pathSegments === undefined) return undefined;
+  const link = octantLinkSegments(url);
+  const pathSegments = link?.segments;
+  if (link === undefined || pathSegments === undefined) return undefined;
+  const requested = link.parsed.searchParams.get("focus");
+  const focus: { readonly focus?: MobileThreadFocus } =
+    requested === "card" || requested === "composer" ? { focus: requested } : {};
   // hosts/<hostId>/threads/<threadId>
   // hosts/<hostId>/threads/<mode>/<threadId>
   if (pathSegments[0] !== "hosts" || pathSegments[2] !== "threads") return undefined;
@@ -73,14 +85,14 @@ export function parseMobileThreadDeepLink(url: string): MobileDeepLinkTarget | u
   if (pathSegments.length === 4) {
     const threadId = pathSegments[3];
     if (threadId === undefined || threadId.length === 0) return undefined;
-    return { hostId, threadId };
+    return { hostId, threadId, ...focus };
   }
   if (pathSegments.length === 5) {
     const mode = pathSegments[3];
     const threadId = pathSegments[4];
     if (threadId === undefined || threadId.length === 0) return undefined;
     if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
-    return { hostId, threadId, mode };
+    return { hostId, threadId, mode, ...focus };
   }
   return undefined;
 }
@@ -102,10 +114,11 @@ export function parseMobileNewDevicesDeepLink(
 }
 
 export function buildMobileThreadDeepLink(target: MobileDeepLinkTarget): string {
+  const query = target.focus === undefined ? "" : `?focus=${target.focus}`;
   if (target.mode === undefined) {
-    return `octant://hosts/${target.hostId}/threads/${target.threadId}`;
+    return `octant://hosts/${target.hostId}/threads/${target.threadId}${query}`;
   }
-  return `octant://hosts/${target.hostId}/threads/${target.mode}/${target.threadId}`;
+  return `octant://hosts/${target.hostId}/threads/${target.mode}/${target.threadId}${query}`;
 }
 
 const MAX_PROMPT_DEEP_LINK_LENGTH = 16_384;

@@ -24,6 +24,7 @@ import { useTranscriptFindIndex } from "./useTranscriptFindIndex";
 import { TranscriptFindBar } from "./TranscriptFindBar";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
+import { ThreadFindContext, useHostTurnMatches, type ThreadFindMode } from "./threadFind";
 import { TranscriptOutline, type TranscriptOutlinePreview } from "./TranscriptOutline";
 import { ArrowDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -78,6 +79,18 @@ export interface TranscriptWindowProps<T> {
   /** Bring a quoted delivery back into the loaded history. False means the source is unavailable. */
   readonly loadResultRow?: ((key: string) => boolean | Promise<boolean>) | undefined;
   readonly revealKey?: string;
+  /**
+   * The thread this list shows and the turns it holds, so Find can also count
+   * the matches the host's index reports in turns that are not loaded and
+   * bring one into view. Absent, or against a host that cannot answer, Find
+   * counts only the rows this list holds.
+   */
+  readonly hostFind?: {
+    readonly mode: ThreadFindMode;
+    readonly threadId: string;
+    /** The turn ids, as a search hit names them, of the turns whose rows are loaded. */
+    readonly loadedTurns: ReadonlySet<string>;
+  };
   /**
    * Called once the `revealKey` row has been brought into view, so the owner
    * can drop a one-time jump target instead of passing it on to a list that
@@ -176,7 +189,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const [trailSize, setTrailSize] = useState(0);
   const [findActive, setFindActive] = useState(false);
   const [findQuery, setFindQuery] = useState("");
-  const [findIndex, setFindIndex] = useState(0);
+  // Undefined until the person steps or a seeded Find places it.
+  const [findIndex, setFindIndex] = useState<number>();
   const [findRevealRequest, setFindRevealRequest] = useState(0);
   const measuredRowsRef = useRef(new WeakSet<HTMLElement>());
   const initiallyOpenDisclosuresRef = useRef(new WeakSet<HTMLDetailsElement>());
@@ -230,10 +244,43 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     findQuery,
     scrollElementRef,
   );
-  const findCount = find.matches.total;
-  const currentFindIndex = Math.min(findIndex, Math.max(0, findCount - 1));
+  // Matches the host's index reports in turns this list does not hold, oldest
+  // turn first. Those before the loaded run's first match are older and come
+  // first; those after its last match are newer and come last; stepping to one
+  // brings its turn in. With no loaded match to place them by, they are older.
+  const threadFindHost = useContext(ThreadFindContext);
+  const hostFind = props.hostFind;
+  const hostTurns = useHostTurnMatches(
+    threadFindHost,
+    hostFind,
+    findQuery,
+    findActive && findQuery !== "" && hostFind !== undefined,
+  );
+  const { olderHostTurns, newerHostTurns } = useMemo(() => {
+    const loaded = (turn: string) => hostFind?.loadedTurns.has(turn) === true;
+    const lastLoaded = hostTurns.turns.findLastIndex(loaded);
+    return {
+      olderHostTurns: hostTurns.turns.filter(
+        (turn, index) => !loaded(turn) && (lastLoaded < 0 || index < lastLoaded),
+      ),
+      newerHostTurns: hostTurns.turns.filter(
+        (turn, index) => !loaded(turn) && lastLoaded >= 0 && index > lastLoaded,
+      ),
+    };
+  }, [hostFind?.loadedTurns, hostTurns.turns]);
+  const hostMatchCount = olderHostTurns.length;
+  const findPending = find.pending || hostTurns.pending;
+  const findCount = hostMatchCount + find.matches.total + newerHostTurns.length;
+  // Untouched, the current match is the first in the loaded run, which is the
+  // one on screen; with none there, the first match in the thread.
+  const currentFindIndex = Math.min(
+    findIndex ?? (find.matches.total > 0 ? hostMatchCount : 0),
+    Math.max(0, findCount - 1),
+  );
+  // The current match among the loaded rows; outside the loaded rows while it is a host one.
+  const loadedFindIndex = currentFindIndex - hostMatchCount;
   const findRow = find.matches.rows.find(
-    (row) => currentFindIndex >= row.first && currentFindIndex < row.first + row.count,
+    (row) => loadedFindIndex >= row.first && loadedFindIndex < row.first + row.count,
   );
 
   const restoreKey = props.restoreKey;
@@ -714,7 +761,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
                 ?.getAttribute("data-index") === String(findRow.row),
           );
     const active =
-      findRow === undefined ? undefined : currentRanges[currentFindIndex - findRow.first];
+      findRow === undefined ? undefined : currentRanges[loadedFindIndex - findRow.first];
     paintTranscriptMatches(ranges, active === undefined ? -1 : ranges.indexOf(active));
     highlightsPaintedRef.current = true;
     if (revealAfterQueryRef.current && findRow !== undefined) {
@@ -731,7 +778,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     findActive,
     find.pending,
     findQuery,
-    currentFindIndex,
+    loadedFindIndex,
     findRevealRequest,
     findRow,
     items,
@@ -742,6 +789,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const returnTo = findReturnFocusRef.current;
     findReturnFocusRef.current = null;
     flushSync(() => setFindActive(false));
+    setFindIndex(undefined);
     // Back to what the person was on; the transcript itself when that is gone.
     if (returnTo !== null && returnTo.isConnected && returnTo !== document.body) {
       returnTo.focus();
@@ -794,14 +842,27 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   }
 
   function stepFind(direction: 1 | -1): void {
-    if (find.pending || findCount === 0) return;
+    if (findPending || findCount === 0) return;
+    const next = (currentFindIndex + direction + findCount) % findCount;
+    const hostTurn =
+      next < hostMatchCount
+        ? olderHostTurns[next]
+        : newerHostTurns[next - hostMatchCount - find.matches.total];
+    if (hostTurn !== undefined && hostFind !== undefined) {
+      // The turn is not loaded: the shell shows the run that ends with it and
+      // opens Find on these words there, which counts its matches as rows.
+      setFindIndex(next);
+      threadFindHost?.reveal(hostFind.mode, hostFind.threadId, hostTurn, findQuery);
+      return;
+    }
     revealAfterQueryRef.current = true;
-    setFindIndex((currentFindIndex + direction + findCount) % findCount);
+    setFindIndex(next);
     setFindRevealRequest((request) => request + 1);
   }
 
   useLayoutEffect(() => {
     setFindActive(false);
+    setFindIndex(undefined);
   }, [restoreKey]);
 
   // A search hit that opens this thread at a turn also asks Find for the words
@@ -823,16 +884,16 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     appliedFindSeedRef.current = request;
     seedFromRowRef.current = seedRowIndex;
     setFindQuery(findSeed);
-    setFindIndex(0);
+    setFindIndex(undefined);
     setFindActive(true);
   }, [findSeed, props.revealKey, seedRowIndex]);
   useLayoutEffect(() => {
     const from = seedFromRowRef.current;
-    if (from === undefined || !findActive || find.pending) return;
+    if (from === undefined || !findActive || findPending) return;
     seedFromRowRef.current = undefined;
     const first = find.matches.rows.find((entry) => entry.row >= from);
-    if (first !== undefined) setFindIndex(first.first);
-  }, [find.matches, find.pending, findActive]);
+    if (first !== undefined) setFindIndex(hostMatchCount + first.first);
+  }, [find.matches, findPending, findActive, hostMatchCount]);
 
   useLayoutEffect(() => {
     const scroll = scrollElementRef.current;
@@ -1095,12 +1156,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             <TranscriptFindBar
               count={findCount}
               current={currentFindIndex}
-              pending={find.pending}
+              pending={findPending}
               onClose={closeFind}
               onQueryChange={(query) => {
                 revealAfterQueryRef.current = true;
                 setFindQuery(query);
-                setFindIndex(0);
+                setFindIndex(undefined);
               }}
               onStep={stepFind}
               ref={findInputRef}

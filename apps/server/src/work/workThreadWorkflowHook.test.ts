@@ -27,6 +27,9 @@ function createThreads(
     executeCalls,
     bootstrap: async () => ({ threads: [], runtime: [] }) as WorkThreadBootstrap,
     navigation: async () => ({ threads: [], runtime: [] }) as WorkThreadNavigation,
+    settings: () => {
+      throw new Error("unused");
+    },
     execute: async (_windowId, input) => {
       executeCalls.push(input);
       return result;
@@ -130,6 +133,9 @@ describe("withWorkflowLifecycle", () => {
     const threads: WorkThreadRouteService = {
       bootstrap: async () => ({ threads: [], runtime: [] }) as WorkThreadBootstrap,
       navigation: async () => ({ threads: [], runtime: [] }) as WorkThreadNavigation,
+      settings: () => {
+        throw new Error("unused");
+      },
       execute: async () => {
         throw new Error("thread service unavailable");
       },
@@ -194,6 +200,10 @@ describe("withWorkflowLifecycle", () => {
 
       async navigation(): Promise<WorkThreadNavigation> {
         return { threads: [], runtime: [] } as WorkThreadNavigation;
+      }
+
+      settings(): never {
+        throw new Error("unused");
       }
 
       listActiveThreads(id: WindowId) {

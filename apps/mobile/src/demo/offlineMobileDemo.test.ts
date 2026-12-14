@@ -67,12 +67,18 @@ it("keeps an offline sample thread connected when native responses cannot expose
   if (transport === undefined) throw new Error("Expected a sample transport");
   const controller = new AbortController();
   const reconnecting = vi.fn();
+  const screen = {
+    view: await loadMobileChatThread(transport, "40000000-0000-4000-8000-000000000001"),
+  };
   const loop = runChatEventLoop({
     transport,
     threadId: "40000000-0000-4000-8000-000000000001",
-    startSequence: 0,
+    view: () => screen.view,
+    reread: () => Promise.resolve(screen.view),
     signal: controller.signal,
-    onView: () => undefined,
+    onView: (view) => {
+      screen.view = view;
+    },
     onReconnecting: reconnecting,
   });
   try {

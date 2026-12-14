@@ -22,6 +22,7 @@ import {
 } from "@octant/contracts/browser-automation";
 import {
   DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
   DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
   DEFAULT_SHIELD_DENIALS_IN_A_ROW,
   DEFAULT_SHIELD_DENIALS_PER_THREAD,
@@ -34,6 +35,7 @@ import {
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
   DEFAULT_THREAD_MESSAGES_PER_TURN,
   MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
+  MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
   MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
@@ -66,6 +68,7 @@ type LimitKey =
   | "pickComponentPropertyReads"
   | "pickComponentDepth"
   | "childRunWaitLimitSeconds"
+  | "siblingThreadWaitLimitSeconds"
   | "shieldDenialsInARow"
   | "shieldDenialsPerThread"
   | "followUpLatenessLimitHours"
@@ -274,6 +277,17 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           suffix: "s",
           defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
           max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
+        },
+        {
+          key: "siblingThreadWaitLimitSeconds",
+          id: "sibling-thread-wait-limit",
+          label: "Longest wait for another thread, in seconds",
+          description:
+            "How long a thread may wait for another thread in one call before it hears that thread is still working.",
+          more: "The agent's own provider may end a tool call sooner; Claude Code, for one, ends a call after about eleven minutes whatever this says.",
+          suffix: "s",
+          defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
+          max: MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
         },
       ],
     },

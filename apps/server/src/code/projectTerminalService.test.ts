@@ -211,6 +211,9 @@ function harness(
     readonly access?: (window: string, project: string) => boolean;
     readonly root?: string | undefined;
     readonly resolveRoot?: () => Promise<string | undefined>;
+    readonly suggestRepository?: ConstructorParameters<
+      typeof ProjectTerminalService
+    >[0]["suggestRepository"];
     readonly resolveActionWorkThread?: ConstructorParameters<
       typeof ProjectTerminalService
     >[0]["resolveActionWorkThread"];
@@ -273,6 +276,9 @@ function harness(
     suggestActions: async () => [
       { name: "Dev", command: "bun run dev", directory: ".", source: "package.json" as const },
     ],
+    ...(options.suggestRepository === undefined
+      ? {}
+      : { suggestRepository: options.suggestRepository }),
     readRunning: () => readRunningProjectTerminals(connection),
     journal,
     actor,
@@ -969,6 +975,35 @@ describe("Project terminals", () => {
         { name: "code.project-terminal-started@1", actor: deviceActor },
         { name: "code.project-terminal-ended@1", actor: deviceActor },
       ]);
+    });
+
+    it("offers a repository's hooks to this computer's window but never to a paired device", async () => {
+      const found = {
+        status: "found" as const,
+        digest: "a".repeat(64),
+        actions: [{ name: "Check", command: "bun run check", directory: "." }],
+        hooks: [
+          {
+            name: "Say hello",
+            event: "after-turn" as const,
+            action: { kind: "prompt" as const, text: "Say hello." },
+            onFailure: "report" as const,
+          },
+        ],
+      };
+      const { service } = harness({
+        access: () => true,
+        personPairedDevice: (scope) => scope === deviceId,
+        suggestRepository: async () => found,
+      });
+      const ask = { kind: "suggest-actions", projectId } as const;
+
+      const atWindow = await service.execute(windowId, "local-window", ask);
+      const atDevice = await service.execute(deviceScope, "local-window", ask, deviceActor);
+
+      expect(atWindow).toMatchObject({ repository: { hooks: found.hooks } });
+      expect(atDevice).toMatchObject({ repository: { status: "found", actions: found.actions } });
+      expect(atDevice).not.toHaveProperty("repository.hooks");
     });
 
     it("keeps local worktree setup at a window while admitting saved actions and server shells", async () => {

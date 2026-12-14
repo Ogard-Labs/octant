@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
@@ -151,16 +151,51 @@ function fakeRemoteHost(mutable: MutableRemoteThreadState): PeerThreadsHostPort 
   };
 }
 
-async function joinSpoke(hub: HubTestHost, spoke: HubTestHost): Promise<void> {
-  const minted = hub.hub.mintJoinCode({ owner: false });
-  if (minted.status !== "minted") throw new Error(minted.status);
-  const started = await spoke.spoke.startJoin({ code: minted.code });
-  if (started.status !== "awaiting-approval") throw new Error(started.status);
-  const [pending] = hub.administration.listPendingPairings();
-  if (pending === undefined) throw new Error("expected pending pairing");
-  hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
-  if (finished.status !== "joined") throw new Error(finished.status);
+const owner = Schema.decodeUnknownSync(EventActor)({ kind: "local-user", actorId: randomUUID() });
+
+async function approveWatch(
+  host: HubTestHost,
+  other: HubTestHost,
+  direction: "send" | "receive" | "both",
+  expectedVersion = 0,
+) {
+  const peer = other.direct.endpoint();
+  if (!peer) throw new Error("Missing private endpoint.");
+  expect(
+    await host.direct.change(
+      {
+        kind: "approve",
+        peer,
+        expectedVersion,
+        access: {
+          incoming: direction === "send" ? "off" : "view",
+          outgoing: direction !== "receive",
+          projects: [REMOTE_PROJECT],
+          sendMoves: false,
+          receiveMoves: false,
+        },
+      },
+      owner,
+      () => true,
+    ),
+  ).toMatchObject({ status: "saved" });
+}
+
+async function watchFrom(watcher: HubTestHost, target: HubTestHost) {
+  await approveWatch(target, watcher, "receive");
+  await approveWatch(watcher, target, "send");
+}
+
+async function revokeWatch(host: HubTestHost, other: HubTestHost) {
+  const peer = other.direct.endpoint();
+  if (!peer) throw new Error("Missing private endpoint.");
+  expect(
+    await host.direct.change(
+      { kind: "revoke", id: peer.id, expectedVersion: 1 },
+      owner,
+      () => true,
+    ),
+  ).toMatchObject({ status: "saved" });
 }
 
 /**
@@ -471,8 +506,8 @@ function attachAutomationSide(
   };
 }
 
-describe("cross-host thread finish waits over a hub", () => {
-  it("supports spoke-waiting-on-hub and hub-waiting-on-spoke across all three actions, fires once with reference-only prompt, and backs off polling 30s to 15m", async () => {
+describe("thread finish waits between directly linked computers", () => {
+  it("supports waits in either direction across all three actions, fires once with reference-only prompt, and backs off polling 30s to 15m", async () => {
     const network = new HubTestNetwork();
     const hubThread: MutableRemoteThreadState = {
       deleted: false,
@@ -492,13 +527,12 @@ describe("cross-host thread finish waits over a hub", () => {
     };
 
     const hub = await startHubTestHost({
-      name: "Hub",
+      name: "Studio",
       address: "100.64.10.1",
       network,
       cleanups,
       peerThreadsHost: fakeRemoteHost(hubThread),
     });
-    hub.hub.enable({ kind: "local-window" });
 
     const spoke = await startHubTestHost({
       name: "Workstation",
@@ -515,27 +549,10 @@ describe("cross-host thread finish waits over a hub", () => {
       peerThreadsDisabled: true,
     });
 
-    await joinSpoke(hub, spoke);
-    await joinSpoke(hub, olderSpoke);
-    await vi.waitFor(() => {
-      const held = spoke.spoke.status();
-      if (held.membership !== "member") throw new Error("wait");
-      expect(held.acceptedMemberIds).toContain(olderSpoke.hostId);
-    });
-
-    // Hub grants status-only readThreads to full members; Spoke grants status-only readThreads to Hub.
-    expect(
-      hub.hub.setReadThreads(
-        { projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    expect(
-      spoke.spoke.setPeerReadThreads(
-        { memberId: hub.hostId, projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await approveWatch(hub, spoke, "both");
+    await approveWatch(spoke, hub, "both");
+    await watchFrom(spoke, olderSpoke);
+    const previousRequests = spoke.requests.length;
 
     const spokeAuto = attachAutomationSide(spoke);
     const hubAuto = attachAutomationSide(hub);
@@ -552,14 +569,14 @@ describe("cross-host thread finish waits over a hub", () => {
           threadId: String(REMOTE_THREAD),
           projectId: String(REMOTE_PROJECT),
           memberId: hub.hostId,
-          memberName: "Hub",
+          memberName: "Studio",
           status: "working",
         }),
       ]),
     );
     expect(listed.body.remoteMembers).toEqual(
       expect.arrayContaining([
-        { memberId: hub.hostId, name: "Hub", status: "available" },
+        { memberId: hub.hostId, name: "Studio", status: "available" },
         { memberId: olderSpoke.hostId, name: "LegacyMac", status: "unsupported" },
       ]),
     );
@@ -588,7 +605,7 @@ describe("cross-host thread finish waits over a hub", () => {
       message: REMOTE_FINISH_WAIT_UNSUPPORTED_MESSAGE,
     });
 
-    // 3. Spoke waits on Hub (Action 1: same-thread; Action 2: new-thread; Action 3: one-shot existing routine).
+    // The workstation watches Studio for a same-thread, new-thread and routine follow-up.
     const sameThreadArm = (await spokeAuto.requestJson("/api/automations/follow-ups", {
       method: "POST",
       body: {
@@ -597,7 +614,7 @@ describe("cross-host thread finish waits over a hub", () => {
         threadId: FOLLOW_UP_THREAD,
         mode: "work",
         projectId: FOLLOW_UP_PROJECT,
-        taskPrompt: "Continue after hub finishes.",
+        taskPrompt: "Continue after Studio finishes.",
         targetThreadId: String(REMOTE_THREAD),
         targetMode: "code",
         targetProjectId: String(REMOTE_PROJECT),
@@ -611,7 +628,7 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(spokeAuto.projection.getFinishWait(sameThreadAutoId)?.baselineTurnId).toBe(
       BASELINE_TURN_ID,
     );
-    expect(spokeAuto.projection.getFinishWait(sameThreadAutoId)?.targetMemberName).toBe("Hub");
+    expect(spokeAuto.projection.getFinishWait(sameThreadAutoId)?.targetMemberName).toBe("Studio");
 
     const newThreadArm = (await spokeAuto.requestJson("/api/automations/follow-ups", {
       method: "POST",
@@ -621,7 +638,7 @@ describe("cross-host thread finish waits over a hub", () => {
         threadId: FOLLOW_UP_THREAD,
         mode: "work",
         projectId: FOLLOW_UP_PROJECT,
-        displayName: "Deploy after hub",
+        displayName: "Deploy after Studio",
         taskPrompt: "Start a fresh verification thread.",
         targetThreadId: String(REMOTE_THREAD),
         targetMode: "code",
@@ -665,7 +682,7 @@ describe("cross-host thread finish waits over a hub", () => {
     })) as { readonly body: AutomationCommandResult };
     expect(attachedArm.body.kind).toBe("automation-updated");
 
-    // 4. Hub waits on Spoke (reverse direction!) for `same-thread`.
+    // Studio watches the workstation for a same-thread follow-up.
     const hubWaitsOnSpoke = (await hubAuto.requestJson("/api/automations/follow-ups", {
       method: "POST",
       body: {
@@ -732,7 +749,7 @@ describe("cross-host thread finish waits over a hub", () => {
     await spokeAuto.watcher.reconcileRemote();
     expect(spokeAuto.dispatched).toHaveLength(0);
 
-    // 6. Hub finishes turn -> Spoke fires all three armed waits ONCE with reference-only opening sentence!
+    // Studio finishes its turn. The workstation fires all three waits with only a reference.
     const finishedAt = new Date(currentMs + 30_000).toISOString();
     hubThread.state = {
       state: "idle",
@@ -773,7 +790,7 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(afterRestart.firedRunIds).toHaveLength(0);
     expect(spokeAuto.dispatched).toHaveLength(3);
 
-    // 7. Reverse direction: Spoke finishes turn -> Hub fires ONCE with Spoke's canonical reference!
+    // The reverse direction also fires just once with the workstation's reference.
     spokeThread.state = {
       state: "idle",
       lastCompletedTurnId: FINISHING_TURN_ID,
@@ -787,8 +804,10 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(hubAuto.dispatched[0]?.prompt).toBe(
       `Follow-up started after thread ${String(REMOTE_THREAD)}@${String(REMOTE_PROJECT)}@${spoke.hostId} finished:\n\nReview workstation output.`,
     );
-    // Confirm the hub never called any automation-start route on spoke (only peer thread routes).
-    expect(spoke.requests.every((req) => req.includes("/api/hub/"))).toBe(true);
+    // A follow-up can only read thread state from the other computer.
+    expect(new Set(spoke.requests.slice(previousRequests))).toEqual(
+      new Set(["POST /api/computers/threads/state"]),
+    );
   });
 
   it("keeps waits armed while remote computer is offline, fires when it returns, and applies lateness when waiting computer returns late", async () => {
@@ -801,13 +820,6 @@ describe("cross-host thread finish waits over a hub", () => {
         lastCompletedTurnAt: "2026-11-29T11:55:00.000Z",
       },
     };
-    const hub = await startHubTestHost({
-      name: "Hub",
-      address: "100.64.11.1",
-      network,
-      cleanups,
-    });
-    hub.hub.enable({ kind: "local-window" });
     const spokeA = await startHubTestHost({
       name: "Laptop",
       address: "100.64.11.2",
@@ -821,28 +833,14 @@ describe("cross-host thread finish waits over a hub", () => {
       cleanups,
       peerThreadsHost: fakeRemoteHost(remoteThread),
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      const heldB = spokeB.spoke.status();
-      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
-      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await watchFrom(spokeA, spokeB);
 
     const autoA = attachAutomationSide(spokeA, {
       remotePollInitialDelayMs: 1_000,
       remotePollMaxDelayMs: 4_000,
     });
 
-    // Arm two waits on Spoke A watching Spoke B.
+    // Arm two waits on the laptop watching the workstation.
     const arm1 = (await autoA.requestJson("/api/automations/follow-ups", {
       method: "POST",
       body: {
@@ -952,7 +950,7 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(runMissed.kind).toBe("automation-run-accepted");
   });
 
-  it("marks waits unavailable without firing on revoked grant, removed member, or deleted/moved thread", async () => {
+  it("marks waits unavailable without firing on revoked grant, removed link, or deleted/moved thread", async () => {
     const network = new HubTestNetwork();
     const remoteThread: MutableRemoteThreadState = {
       deleted: false,
@@ -962,13 +960,6 @@ describe("cross-host thread finish waits over a hub", () => {
         lastCompletedTurnAt: "2026-11-29T11:55:00.000Z",
       },
     };
-    const hub = await startHubTestHost({
-      name: "Hub",
-      address: "100.64.12.1",
-      network,
-      cleanups,
-    });
-    hub.hub.enable({ kind: "local-window" });
     const spokeA = await startHubTestHost({
       name: "Laptop",
       address: "100.64.12.2",
@@ -982,21 +973,7 @@ describe("cross-host thread finish waits over a hub", () => {
       cleanups,
       peerThreadsHost: fakeRemoteHost(remoteThread),
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      const heldB = spokeB.spoke.status();
-      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
-      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await watchFrom(spokeA, spokeB);
 
     const autoA = attachAutomationSide(spokeA);
     const armWait = async (prompt: string) => {
@@ -1043,12 +1020,7 @@ describe("cross-host thread finish waits over a hub", () => {
     // Restore thread, arm Case 2: Revoked readThreads grant -> unavailable after grace polls, never fires.
     remoteThread.deleted = false;
     const waitRevoked = await armWait("After revoked grant");
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await revokeWatch(spokeB, spokeA);
     expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
       [],
     );
@@ -1059,22 +1031,10 @@ describe("cross-host thread finish waits over a hub", () => {
     expect(revokedSummary.unavailableAutomationIds).toEqual([waitRevoked]);
     expect(autoA.projection.getFinishWait(waitRevoked)?.state).toBe("unavailable");
 
-    // Restore grant, arm Case 3: Removed hub member -> unavailable after grace polls, never fires.
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    const waitRemoved = await armWait("After removed member");
-    expect(
-      (await hub.hub.removeMember({ memberId: spokeB.hostId }, { kind: "local-window" })).status,
-    ).toBe("removed");
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      if (heldA.membership !== "member") throw new Error("wait");
-      expect(heldA.acceptedMemberIds).not.toContain(spokeB.hostId);
-    });
+    // A revoked outgoing link must also stop a pending wait.
+    await approveWatch(spokeB, spokeA, "receive", 2);
+    const waitRemoved = await armWait("After removing the outgoing link");
+    await revokeWatch(spokeA, spokeB);
     expect((await autoA.watcher.reconcileRemote({ force: true })).unavailableAutomationIds).toEqual(
       [],
     );
@@ -1100,26 +1060,19 @@ describe("cross-host thread finish waits over a hub", () => {
       },
     };
     const hub = await startHubTestHost({
-      name: "Hub",
+      name: "Studio",
       address: "100.64.13.1",
       network,
       cleanups,
       peerThreadsHost: fakeRemoteHost(lyingThread),
     });
-    hub.hub.enable({ kind: "local-window" });
     const spoke = await startHubTestHost({
       name: "Laptop",
       address: "100.64.13.2",
       network,
       cleanups,
     });
-    await joinSpoke(hub, spoke);
-    expect(
-      hub.hub.setReadThreads(
-        { projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await watchFrom(spoke, hub);
 
     let deviceAuthorized = true;
     const spokeAuto = attachAutomationSide(spoke, {
@@ -1225,7 +1178,7 @@ describe("cross-host thread finish waits over a hub", () => {
       reason: "unauthorized",
     });
 
-    // No peer route on the hub-link listener accepts automation mutation paths.
+    // The private listener never accepts a peer's automation commands.
     const peerAutomationAttempt = await spoke.hubLink(
       new Request("https://100.64.13.2:8443/api/automations/follow-ups", {
         method: "POST",
@@ -1409,32 +1362,25 @@ describe("cross-host thread finish waits over a hub", () => {
 
   it("excludes in-flight polls from wake deadlines, expires before backoff polls, uses remote doneAt, and handles no-baseline clock skew", async () => {
     const network = new HubTestNetwork();
-    // Brand-new thread on Hub: NO baseline completed turn yet!
+    // Studio has no completed turn at the time the wait starts.
     const hubThread: MutableRemoteThreadState = {
       deleted: false,
       state: { state: "working" },
     };
     const hub = await startHubTestHost({
-      name: "Hub",
+      name: "Studio",
       address: "100.64.14.1",
       network,
       peerThreadsHost: fakeRemoteHost(hubThread),
       cleanups,
     });
-    hub.hub.enable({ kind: "local-window" });
     const spoke = await startHubTestHost({
       name: "Laptop",
       address: "100.64.14.2",
       network,
       cleanups,
     });
-    await joinSpoke(hub, spoke);
-    expect(
-      hub.hub.setReadThreads(
-        { projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await watchFrom(spoke, hub);
 
     const spokeAuto = attachAutomationSide(spoke);
 
@@ -1528,7 +1474,7 @@ describe("cross-host thread finish waits over a hub", () => {
     const skewAutoId = skewWaitRes.body.automation.id;
     expect(spokeAuto.projection.getFinishWait(skewAutoId)?.baselineTurnId).toBeUndefined();
 
-    // First turn completes 2s after arming on Hub, whose clock is 5s behind (12:05:02Z < local armedAt 12:05:05Z).
+    // First turn completes 2s after arming on Studio, whose clock is 5s behind (12:05:02Z < local armedAt 12:05:05Z).
     hubThread.state = {
       state: "idle",
       lastCompletedTurnId: FINISHING_TURN_ID,
@@ -1561,7 +1507,7 @@ describe("cross-host thread finish waits over a hub", () => {
     if (doneArmRes.body.kind !== "automation-created") throw new Error("expected created");
     const doneAutoId = doneArmRes.body.automation.id;
 
-    // Hub completes another turn right away, then 2 days later the person marks the thread done.
+    // Studio completes another turn right away, then 2 days later the person marks the thread done.
     hubThread.state = {
       state: "done",
       lastCompletedTurnId: SECOND_FAKE_TURN_ID,
@@ -1587,26 +1533,19 @@ describe("cross-host thread finish waits over a hub", () => {
       },
     };
     const hub = await startHubTestHost({
-      name: "Hub",
+      name: "Studio",
       address: "100.64.15.1",
       network,
       peerThreadsHost: fakeRemoteHost(hubThread),
       cleanups,
     });
-    hub.hub.enable({ kind: "local-window" });
     const spoke = await startHubTestHost({
       name: "Laptop",
       address: "100.64.15.2",
       network,
       cleanups,
     });
-    await joinSpoke(hub, spoke);
-    expect(
-      hub.hub.setReadThreads(
-        { projects: [REMOTE_PROJECT], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await watchFrom(spoke, hub);
 
     const spokeAuto = attachAutomationSide(spoke);
     const armRes = (await spokeAuto.requestJson("/api/automations/follow-ups", {

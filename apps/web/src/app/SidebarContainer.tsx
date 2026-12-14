@@ -154,6 +154,8 @@ export interface SidebarContainerProps {
     | "selectMode"
     | "selectProjectPullRequestIdentity"
     | "selectWorkThread"
+    | "setChatThreadAutoSettle"
+    | "setCodeThreadAutoSettle"
     | "setChatThreadRestartContinuation"
     | "setCodeThreadCoordinator"
     | "setCodeThreadCoordinatorWake"
@@ -523,6 +525,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...(exportChatThread === undefined ? {} : { onExportThread: exportChatThread }),
       ...(handOffChatThread === undefined ? {} : { onHandOffThread: handOffChatThread }),
       ...rest.chat,
+      onSetAutoSettle: (threadId, autoSettle) =>
+        void actions
+          .setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
+          .then(noteChatThreadRest),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions
           .setChatThreadRestartContinuation(decodeChatThreadId(threadId), continueAfterRestart)
@@ -542,6 +548,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...(exportWorkThread === undefined ? {} : { onExportThread: exportWorkThread }),
       ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),
       ...rest.work,
+      onSetAutoSettle: (threadId, autoSettle) =>
+        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+          kind: "set-work-thread-auto-settle",
+          threadId: decodeWorkThreadId(threadId),
+          expectedVersion,
+          autoSettle,
+        })),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "set-work-thread-restart-continuation",

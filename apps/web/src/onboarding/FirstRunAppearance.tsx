@@ -4,7 +4,8 @@ import { FontFamilyPicker } from "../theme/FontFamilyPicker";
 import type { ThemeController } from "../theme/useThemeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { Palette } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import "./first-run-appearance.css";
@@ -27,9 +28,10 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
   }
 
   return (
-    <OctantCollapsible
-      className="first-run__optional first-run-appearance settings-card-section--open"
-      summary="Personalize Octant"
+    <FirstRunOption
+      className="first-run-appearance settings-card-section--open"
+      icon={Palette}
+      label="Personalize Octant"
     >
       {error === undefined ? null : (
         <OctantAlert layout="row" tone="warning">
@@ -116,6 +118,6 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
           </div>
         </SettingsPageScope.Provider>
       )}
-    </OctantCollapsible>
+    </FirstRunOption>
   );
 }

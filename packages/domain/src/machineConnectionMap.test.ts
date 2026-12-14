@@ -190,7 +190,7 @@ describe("buildMachineConnectionMap", () => {
 });
 
 describe("planMachinePairLink and planSelectedMachinesLinks", () => {
-  it("starts direct pairing or hub join only when one end is this computer, never remote join between two other computers", () => {
+  it("offers pairing for introductions and leaves direct pairings independent", () => {
     const map = buildMachineConnectionMap({
       local: {
         hostId: "local",
@@ -251,9 +251,8 @@ describe("planMachinePairLink and planSelectedMachinesLinks", () => {
       targetNodeId: "member-studio",
     });
     expect(planMachinePairLink(local, lan)).toMatchObject({
-      kind: "join-hub",
-      action: "join-hub",
-      targetNodeId: "member-lan",
+      kind: "already-paired",
+      action: "none",
     });
     expect(planMachinePairLink(studio, laptop)).toMatchObject({
       kind: "both-in-hub",

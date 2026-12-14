@@ -247,11 +247,27 @@ function harness(
       return options.threads?.some((entry) => String(entry.id) === id) === true ? ["code"] : [];
     },
     readCodeThreads: () => options.threads ?? [],
+    readListedCodeThreads: () =>
+      (options.threads ?? []).filter((thread) => thread.lifecycle !== "archived"),
+    readArchivedCodeThreads: () => [],
     readCodeThreadActivity: () => [],
     readCodeRuntimeWorks: (id) =>
       options.runningThreads?.includes(String(id)) === true ? [runningTurn(id)] : [],
+    readCodeRuntimeWorksForThreads: (ids) =>
+      new Map(
+        ids.map((id) => [
+          String(id),
+          options.runningThreads?.includes(String(id)) === true ? [runningTurn(id)] : [],
+        ]),
+      ),
     readCodeCheckout: (id) =>
       options.checkouts?.find((checkout) => String(checkout.id) === String(id)),
+    readCodeCheckoutsById: (ids) =>
+      new Map(
+        options.checkouts
+          ?.filter((checkout) => ids.some((id) => String(id) === String(checkout.id)))
+          .map((checkout) => [String(checkout.id), checkout]),
+      ),
     readCodeCheckoutAggregateVersion: (id) =>
       options.journal === undefined
         ? 0

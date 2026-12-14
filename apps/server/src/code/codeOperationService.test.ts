@@ -3261,6 +3261,28 @@ describe("CodeOperationService", () => {
     ).resolves.toBe(false);
   });
 
+  it("hands a local thread's runtime scratch to its turn and none to a server Project's thread", async () => {
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+    const forLaunch = vi.fn(async () => scratch);
+    const local = providerTurnFixture({ runtimeScratch: { forLaunch } });
+    await local.service.execute(ids.window, startProviderTurn);
+    expect(forLaunch).toHaveBeenCalledWith({ mode: "code", threadId: String(ids.thread) });
+    expect(local.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({ runtimeScratch: scratch }),
+    );
+
+    forLaunch.mockClear();
+    const server = providerTurnFixture({
+      runtimeScratch: { forLaunch },
+      remoteRoot: true,
+      holdsServerThread: () => true,
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+    });
+    await server.service.execute(ids.window, startProviderTurn);
+    expect(forLaunch).not.toHaveBeenCalled();
+    expect(server.turns.start.mock.calls.at(-1)?.[0]).not.toHaveProperty("runtimeScratch");
+  });
+
   it("runs a server Project's turns with no checkpoint, and refuses its other operations and connectors", async () => {
     const checkpoint = vi.fn(async () => ({ status: "unavailable" as const }));
     const fixture = providerTurnFixture({
@@ -4974,6 +4996,7 @@ function providerTurnFixture(
       | "resolveSelectedExtensions"
       | "attachments"
       | "supportsAttachments"
+      | "runtimeScratch"
       | "describeImages"
       | "git"
       | "isProviderModelAllowed"

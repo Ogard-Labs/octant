@@ -588,6 +588,11 @@ export interface RemoteCredentialOperationReceipt {
 export interface PairedComputer {
   readonly origin: string;
   readonly displayName: string;
+  /** Private routes learned from this computer, in this desktop's dial order. */
+  readonly routeOrder?: ReadonlyArray<string>;
+  readonly manualRouteOrder?: boolean;
+  /** Direct paths that failed on the last connection attempt. */
+  readonly offlineRoutes?: ReadonlyArray<string>;
   /**
    * This app's own choice to reach that computer through its hub when away,
    * off until the person turns it on, and whether the computer has told this

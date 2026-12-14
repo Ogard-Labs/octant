@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
+import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
+import { classifyMachineConnectionPath, machineConnectionPathLabel } from "@octant/domain";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { PairedComputer, PairedComputersBridge } from "../shell/hostBridge";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ArrowDown, ArrowUp } from "../ui/icons";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -11,6 +22,149 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PairedComputerClaim, type PairedComputerPairing } from "./PairedComputerClaim";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
+import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
+
+function LocalEnvironmentChoice({
+  change,
+}: {
+  readonly change: (enabled?: boolean) => Promise<boolean>;
+}) {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let closed = false;
+    void change().then(
+      (value) => {
+        if (!closed) setEnabled(value);
+      },
+      () => {
+        if (!closed) setFailed(true);
+      },
+    );
+    return () => {
+      closed = true;
+    };
+  }, [change]);
+  async function save(next: boolean) {
+    setBusy(true);
+    try {
+      setEnabled(await change(next));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <SettingRow
+      settingId="desktop-local-environment"
+      scope="app"
+      label="Local environment"
+      description="Turn off to use only paired computers next time you open Octant, leaving any running services alone."
+    >
+      {enabled !== undefined && (
+        <OctantSwitch
+          checked={enabled}
+          disabled={busy}
+          label="Local environment"
+          onCheckedChange={(value) => void save(value)}
+        />
+      )}
+      {failed && (
+        <SettingsState kind="error">
+          Couldn’t read or save the local environment choice.
+        </SettingsState>
+      )}
+    </SettingRow>
+  );
+}
+
+function ComputerRoutes({
+  computer,
+  order,
+  active,
+  save,
+}: {
+  readonly computer: PairedComputer;
+  readonly order: ReadonlyArray<string>;
+  readonly active: string | undefined;
+  readonly save: (order: ReadonlyArray<string> | "automatic") => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function choose(next: ReadonlyArray<string> | "automatic") {
+    setBusy(true);
+    try {
+      await save(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function move(origin: string, index: number) {
+    const next = order.filter((item) => item !== origin);
+    next.splice(index, 0, origin);
+    void choose(next);
+  }
+  return (
+    <div className="settings-panel__stack">
+      <div className="host-settings__controls">
+        <strong>{computer.manualRouteOrder ? "Manual order" : "Automatic · LAN first"}</strong>
+        {computer.manualRouteOrder && (
+          <OctantButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={"Use automatic order for " + computer.displayName}
+            disabled={busy}
+            onClick={() => void choose("automatic")}
+          >
+            Use automatic order
+          </OctantButton>
+        )}
+      </div>
+      <p className="host-settings__note">
+        Changes apply on the next connection. Offline routes failed the last check.
+      </p>
+      <ol className="host-settings__routes">
+        {order.map((origin, index) => {
+          const status =
+            active === origin
+              ? "In use"
+              : computer.offlineRoutes?.includes(origin)
+                ? "Offline"
+                : "Standby";
+          return (
+            <li key={origin}>
+              <span>
+                {index + 1}. {machineConnectionPathLabel(classifyMachineConnectionPath(origin))} ·{" "}
+                <span>{status}</span>
+                <br />
+                {origin}
+              </span>
+              <div className="host-settings__controls">
+                <OctantIconButton
+                  label={"Move " + origin + " up"}
+                  disabled={busy || index === 0}
+                  onClick={() => move(origin, index - 1)}
+                >
+                  <ArrowUp size={16} />
+                </OctantIconButton>
+                <OctantIconButton
+                  label={"Move " + origin + " down"}
+                  disabled={busy || index === order.length - 1}
+                  onClick={() => move(origin, index + 1)}
+                >
+                  <ArrowDown size={16} />
+                </OctantIconButton>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 /**
  * Pairing this desktop app with another computer from the app pairing code
@@ -24,12 +178,17 @@ export function PairedComputersSettingsSection({
   bridge,
   pairingClient,
   pairingTargetName,
+  onOpenComputer,
+  onPaired,
 }: {
   readonly bridge: PairedComputersBridge;
   /** Replaces the transport-backed pairing client; only tests do. */
   readonly pairingClient?: RemotePairingClient;
   /** Computer chosen from the connections map to pair directly with. */
   readonly pairingTargetName?: string;
+  readonly onOpenComputer?: (hostId: string) => void;
+  /** In a destination picker show just the pairing flow, then return to its computer list. */
+  readonly onPaired?: (name: string) => void;
 }) {
   const federation = useHostFederationStack();
   const codeId = useId();
@@ -46,6 +205,20 @@ export function PairedComputersSettingsSection({
   }>();
   const [rotatingOrigin, setRotatingOrigin] = useState<string>();
   const [claiming, setClaiming] = useState<PairedComputerPairing>();
+  // Main can finish checking a code after the picker closes. Until the claim
+  // mounts and owns cleanup, the form is responsible for that staged pin.
+  const pending = useRef<{ origin?: string } | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      const origin = pending.current?.origin;
+      pending.current = undefined;
+      if (origin) void bridge.settlePairedComputer(origin, "abandoned").catch(() => undefined);
+    },
+    [bridge],
+  );
+  useLayoutEffect(() => {
+    if (claiming && federation) pending.current = undefined;
+  }, [claiming, federation]);
   // The lifecycle changes in place; reading it through the store keeps each
   // row's connection note current without a poll.
   const connected = useSyncExternalStore(
@@ -58,6 +231,7 @@ export function PairedComputersSettingsSection({
   const [computers, setComputers] = useState<ReadonlyArray<PairedComputer>>([]);
 
   const refresh = useCallback(async () => {
+    if (onPaired) return;
     try {
       setComputers(await bridge.listPairedComputers());
     } catch (error) {
@@ -66,10 +240,10 @@ export function PairedComputersSettingsSection({
         text: failureMessage(error, "Octant couldn't list paired computers."),
       });
     }
-  }, [bridge]);
+  }, [bridge, onPaired]);
 
   // Off by default and kept by this app alone: the computer's own person
-  // still decides whether this device may come through its hub at all.
+  // still decides whether this device may use the relay.
   const chooseRelay = useCallback(
     async (computer: PairedComputer, enabled: boolean) => {
       const changed = await bridge.setPairedComputerRelay?.(computer.origin, enabled);
@@ -81,19 +255,31 @@ export function PairedComputersSettingsSection({
     [bridge, refresh],
   );
 
+  const connectionStates = connected?.map((host) => host.hostId + ":" + host.state).join(",");
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, connectionStates]);
 
   const pair = async () => {
+    const attempt: { origin?: string } = {};
+    pending.current = attempt;
     setBusy(true);
     setMessage(undefined);
     try {
       const outcome = await bridge.pairWithPairingCode(code);
+      if (pending.current !== attempt) {
+        if (outcome.status === "verified") {
+          await bridge
+            .settlePairedComputer(outcome.computer.origin, "abandoned")
+            .catch(() => undefined);
+        }
+        return;
+      }
       if (outcome.status === "refused") {
         setMessage({ kind: "error", text: outcome.message });
         return;
       }
+      attempt.origin = outcome.computer.origin;
       setCode("");
       setClaiming({ computer: outcome.computer, ticket: outcome.ticket, pin: outcome.pin });
       await refresh();
@@ -113,6 +299,10 @@ export function PairedComputersSettingsSection({
       setClaiming(undefined);
       if (finished === undefined) return;
       if (outcome === "paired") {
+        if (onPaired) {
+          onPaired(finished.computer.displayName);
+          return;
+        }
         setMessage({ kind: "success", text: `Paired ${finished.computer.displayName}.` });
         void refresh();
         return;
@@ -121,9 +311,10 @@ export function PairedComputersSettingsSection({
       // staged for this code and leaves any earlier pairing of that computer alone.
       void bridge
         .settlePairedComputer(finished.computer.origin, "abandoned")
+        .catch(() => undefined)
         .finally(() => void refresh());
     },
-    [bridge, claiming, refresh],
+    [bridge, claiming, refresh, onPaired],
   );
 
   const forget = async (computer: PairedComputer) => {
@@ -212,24 +403,101 @@ export function PairedComputersSettingsSection({
 
   const connectionNote = (computer: PairedComputer): string => {
     const host = connected?.find((entry) => entry.origin === computer.origin);
+    if (connected === undefined) return "Checking connection…";
     if (host === undefined) return "Not connected in this window. Forget it and pair again.";
+    if (onOpenComputer)
+      return (
+        hostConnectionGuidance(host) ??
+        (host.state === "ready"
+          ? "Connected"
+          : host.state === "connecting"
+            ? "Connecting…"
+            : "Offline")
+      );
     return host.state === "ready" ? "Connected" : "Not connected right now";
   };
 
-  // The row says what its switch does in either position, as the hub's own
-  // device list does; an app that cannot relay shows no switch and says nothing.
+  async function reconnect(hostId: string) {
+    if (!federation) return;
+    setMessage(undefined);
+    try {
+      const result = await federation.lifecycle.reconnect(hostId);
+      if (!result.ok) setMessage({ kind: "error", text: result.reason ?? "Couldn’t reconnect." });
+    } catch (error) {
+      setMessage({ kind: "error", text: failureMessage(error, "Couldn’t reconnect.") });
+    }
+  }
+
+  // An app that cannot relay should offer no switch or setup instructions.
   const relayNote = (computer: PairedComputer): string => {
     if (bridge.setPairedComputerRelay === undefined) return "";
     const relay = computer.relayThroughHub;
     if (relay?.enabled !== true) return " · Away: private network only.";
     return relay.addressKnown
-      ? " · Away, Octant reaches it through its hub."
-      : " · It hasn't told Octant where its hub is yet. Connect once at home.";
+      ? " · When the computer is out of reach, Octant tries the saved relay."
+      : " · Connect directly once to get the relay address.";
   };
+
+  const entry = (
+    <div className="settings-panel__stack">
+      <OctantField>
+        <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
+        <OctantTextarea
+          autoComplete="off"
+          id={codeId}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="octant-pair-1.…"
+          rows={3}
+          spellCheck={false}
+          value={code}
+        />
+      </OctantField>
+      <div className="host-settings__controls">
+        <OctantButton
+          disabled={
+            busy || claiming !== undefined || federation === undefined || code.trim().length === 0
+          }
+          onClick={() => void pair()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Pair
+        </OctantButton>
+      </div>
+    </div>
+  );
+  const claim =
+    claiming === undefined || federation === undefined ? null : (
+      <PairedComputerClaim
+        bridge={bridge}
+        federation={federation}
+        {...(pairingClient === undefined ? {} : { client: pairingClient })}
+        onFinished={finishClaim}
+        pairing={claiming}
+      />
+    );
+  if (onPaired) {
+    return (
+      <div className="settings-panel__stack">
+        {claim ?? (
+          <>
+            <p>
+              Paste the pairing code from Settings → Remote access or <code>octant pair</code> on
+              your other computer. You’ll review move access separately.
+            </p>
+            {entry}
+          </>
+        )}
+        {message && <SettingsState kind={message.kind}>{message.text}</SettingsState>}
+      </div>
+    );
+  }
 
   return (
     <SettingsSection title="Other computers">
       <div className="setgroup">
+        {bridge.localEnvironment && <LocalEnvironmentChoice change={bridge.localEnvironment} />}
         <SettingRow
           description={
             pairingTargetName === undefined
@@ -245,36 +513,7 @@ export function PairedComputersSettingsSection({
           scope="app"
           settingId="paired-computers-code"
         >
-          <div className="settings-panel__stack">
-            <OctantField>
-              <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
-              <OctantTextarea
-                autoComplete="off"
-                id={codeId}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="octant-pair-1.…"
-                rows={3}
-                spellCheck={false}
-                value={code}
-              />
-            </OctantField>
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={
-                  busy ||
-                  claiming !== undefined ||
-                  federation === undefined ||
-                  code.trim().length === 0
-                }
-                onClick={() => void pair()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Pair
-              </OctantButton>
-            </div>
-          </div>
+          {entry}
         </SettingRow>
         {claiming === undefined || federation === undefined ? null : (
           <SettingRow
@@ -283,34 +522,99 @@ export function PairedComputersSettingsSection({
             scope="app"
             settingId="paired-computers-claim"
           >
-            <PairedComputerClaim
-              bridge={bridge}
-              federation={federation}
-              {...(pairingClient === undefined ? {} : { client: pairingClient })}
-              onFinished={finishClaim}
-              pairing={claiming}
-            />
+            {claim}
           </SettingRow>
         )}
         {computers.map((computer) => {
           const snapshot = connected?.find((entry) => entry.origin === computer.origin);
+          const session =
+            snapshot?.state === "ready"
+              ? federation?.transports.get(snapshot.hostId)?.connection?.session()
+              : undefined;
+          const relayed = carriedByRelay(session);
+          const active = relayed ? undefined : session?.origin;
+          const paths = computer.routeOrder;
+          const changeOrder = bridge.setPairedComputerRouteOrder;
+          const routeLabel =
+            paths && changeOrder
+              ? " · " +
+                paths.length +
+                " routes" +
+                (relayed
+                  ? " · Relay in use"
+                  : active
+                    ? " · " +
+                      machineConnectionPathLabel(classifyMachineConnectionPath(active)) +
+                      " in use"
+                    : "")
+              : "";
           const canRotate =
             snapshot !== undefined &&
             snapshot.state === "ready" &&
             federation?.lifecycle.rotateKey !== undefined;
           return (
             <SettingRow
-              description={`${computer.origin} · ${connectionNote(computer)}${relayNote(computer)}`}
+              description={`${computer.origin} · ${connectionNote(computer)}${routeLabel}${relayNote(computer)}`}
+              more={
+                paths && changeOrder ? (
+                  <ComputerRoutes
+                    computer={computer}
+                    order={paths}
+                    active={active}
+                    save={async (order) => {
+                      try {
+                        const saved = await changeOrder(computer.origin, order);
+                        setMessage(
+                          saved
+                            ? undefined
+                            : { kind: "error", text: "The routes changed. Review them again." },
+                        );
+                      } catch (error) {
+                        setMessage({
+                          kind: "error",
+                          text: failureMessage(error, "Couldn't change the route order."),
+                        });
+                      }
+                      await refresh();
+                    }}
+                  />
+                ) : undefined
+              }
               key={computer.origin}
               label={computer.displayName}
               scope="app"
               settingId={`paired-computer-${computer.origin}`}
             >
               <div className="host-settings__controls">
+                {onOpenComputer && snapshot?.state === "ready" && (
+                  <OctantButton
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    aria-label={"Open " + computer.displayName}
+                    onClick={() => onOpenComputer(snapshot.hostId)}
+                  >
+                    Open
+                  </OctantButton>
+                )}
+                {onOpenComputer && snapshot && <DisconnectComputer host={snapshot} />}
+                {onOpenComputer &&
+                  snapshot?.actions.canReconnect &&
+                  snapshot.state !== "connecting" && (
+                    <OctantButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      aria-label={"Reconnect to " + computer.displayName}
+                      onClick={() => void reconnect(snapshot.hostId)}
+                    >
+                      Reconnect
+                    </OctantButton>
+                  )}
                 {bridge.setPairedComputerRelay === undefined ? null : (
                   <OctantSwitch
                     checked={computer.relayThroughHub?.enabled === true}
-                    label={`Reach ${computer.displayName} through the hub when away`}
+                    label={`Use a relay for ${computer.displayName} when away`}
                     onCheckedChange={(enabled) => void chooseRelay(computer, enabled)}
                   />
                 )}

@@ -86,7 +86,7 @@ export const PendingComputerLinkRequest = Schema.Struct({
   /** A listed computer the agent named. */
   memberName: Schema.optional(bounded(256)),
   level: Schema.optional(WorkAccess),
-  /** Computers listed now that were not when the agent asked: the ones the person may have just linked. */
+  /** New direct links, or a fresh approval of the named computer. */
   joined: Schema.Array(Schema.Struct({ memberId: HubMemberId, name: bounded(256) })).check(
     Schema.isMaxLength(16),
   ),

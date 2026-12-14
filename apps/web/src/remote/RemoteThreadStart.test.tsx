@@ -69,6 +69,7 @@ async function startIn(
     readonly startThreadTurn?: (input: { readonly checkoutId: unknown }) => Promise<boolean>;
     readonly checkout?: Record<string, unknown>;
     readonly branchNames?: ReadonlyArray<string>;
+    readonly unavailableProject?: string;
   } = {},
 ): Promise<ReadonlyArray<CodeCommand>> {
   const sent: Array<CodeCommand> = [];
@@ -127,15 +128,32 @@ async function startIn(
       onCreated={() => undefined}
       projectClient={projectClient}
       providerGroups={groups}
+      {...(host.unavailableProject === undefined
+        ? {}
+        : {
+            selectProjectRequest: { projectId: host.unavailableProject, sequence: 1 },
+          })}
     />,
   );
   await user.type(await screen.findByRole("textbox", { name: "First message" }), "Fix the bug");
+  if (host.unavailableProject !== undefined) {
+    expect(screen.getByRole("button", { name: "Start thread" })).toBeDisabled();
+    expect(execute).not.toHaveBeenCalled();
+    return sent;
+  }
   await user.click(screen.getByRole("button", { name: "Start thread" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   return sent;
 }
 
 describe("starting a Code thread from a browser the host's own person paired", () => {
+  it("keeps the draft unsent when a requested Project disappears and only a different one is available", async () => {
+    expect(
+      await startIn(project, providerGroups, {
+        unavailableProject: "80000000-0000-4000-8000-000000000019",
+      }),
+    ).toEqual([]);
+  });
   it("starts at the host's current default, not the one this view read earlier", async () => {
     const created: Array<CodeCommand> = [];
     const execute = vi.fn(async (command: CodeCommand) => {

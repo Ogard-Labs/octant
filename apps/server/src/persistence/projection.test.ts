@@ -591,4 +591,42 @@ describe("projection replay", () => {
     expect(rows(connection)).toHaveLength(50);
     connection.close();
   });
+
+  it("reports the journal sequence it has reached while it catches up and while it rebuilds", () => {
+    const connection = openConnection();
+    const journal = createJournal(connection);
+    append(
+      journal,
+      Array.from({ length: 6 }, (_, index) =>
+        pendingEvent(
+          `00000000-0000-4000-8000-${String(2000 + index).padStart(12, "0")}`,
+          `value-${index}`,
+        ),
+      ),
+    );
+    const reached: Array<number> = [];
+
+    catchUpProjection({
+      connection,
+      journal,
+      projection: fixtureProjection(),
+      clock: () => now,
+      batchSize: 2,
+      onProgress: (sequence) => reached.push(sequence),
+    });
+    expect(reached).toEqual([2, 4, 6]);
+
+    reached.length = 0;
+    rebuildProjection({
+      connection,
+      journal,
+      projection: fixtureProjection(),
+      clock: () => now,
+      batchSize: 2,
+      onProgress: (sequence) => reached.push(sequence),
+    });
+    expect(reached.at(-1)).toBe(6);
+    expect(reached.length).toBeGreaterThan(1);
+    connection.close();
+  });
 });

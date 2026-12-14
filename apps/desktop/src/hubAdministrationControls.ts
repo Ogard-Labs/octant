@@ -12,6 +12,7 @@
 
 import {
   decodeConfirmNewMembersRequest,
+  decodeComputerLinkCommand,
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
@@ -23,6 +24,7 @@ import {
   decodeHubDirectPushCredentialRemoveRequest,
   decodeHubDirectPushCredentialRequest,
   decodeHubDirectPushEnvironmentRequest,
+  decodeHostPushDeviceRequestV1,
   decodeHubDirectPushSwitchRequest,
   decodeHubLeaveRequest,
   decodeHubOfferRequest,
@@ -85,6 +87,11 @@ const CertificateBody = Schema.Struct({
 });
 
 export const HUB_ADMINISTRATION_OPERATIONS = {
+  "computer-links": {
+    method: "POST",
+    path: "/api/desktop/remote/devices/computer-links",
+    decodeBody: decodeComputerLinkCommand,
+  },
   status: { method: "GET", path: "/api/desktop/hub/status" },
   usage: { method: "GET", path: "/api/desktop/hub/usage" },
   enable: { method: "POST", path: "/api/desktop/hub/enable" },
@@ -312,6 +319,18 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
   },
   // This host's own direct push sender: available on any host, not only a hub.
   "push-sender-status": { method: "GET", path: "/api/desktop/push-sender" },
+  // The phones that receive this computer's notifications, how the last one ended, and a test.
+  "push-sender-deliveries": { method: "GET", path: "/api/desktop/push-sender/deliveries" },
+  "push-sender-device-stop": {
+    method: "POST",
+    path: "/api/desktop/push-sender/devices/stop",
+    decodeBody: decodeHostPushDeviceRequestV1,
+  },
+  "push-sender-test": {
+    method: "POST",
+    path: "/api/desktop/push-sender/test",
+    decodeBody: decodeHostPushDeviceRequestV1,
+  },
   "direct-push": {
     method: "POST",
     path: "/api/desktop/push-sender",

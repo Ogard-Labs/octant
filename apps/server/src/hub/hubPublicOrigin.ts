@@ -2,6 +2,7 @@
 // relay's address and a visitor link's whole URL are both built from it, and
 // both reach a spoke only in an answer over the signed hub link.
 
+import { localPublicHost } from "./publicStandIn";
 import type { HubState } from "./hubStateStore";
 
 /**
@@ -17,10 +18,14 @@ export function hubPublicOrigin(
   funnelName?: string,
 ): string | undefined {
   const entrance = state.publicEntrance;
-  if (state.hub?.enabled !== true || entrance?.enabled !== true) return undefined;
+  if (
+    (state.hub?.enabled !== true && localPublicHost(state) !== hubMemberId) ||
+    entrance?.enabled !== true
+  )
+    return undefined;
   if (entrance.ownFrontOrigin !== undefined) return entrance.ownFrontOrigin;
   if (entrance.funnel === undefined) return undefined;
-  const self = state.hub.roster?.roster.members.find(
+  const self = state.hub?.roster?.roster.members.find(
     (member) => String(member.memberId) === hubMemberId,
   );
   const name = [funnelName, ...(self?.privateNames ?? [])].find((candidate) =>

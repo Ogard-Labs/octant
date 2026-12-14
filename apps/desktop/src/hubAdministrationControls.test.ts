@@ -327,6 +327,25 @@ describe("hub administration controls", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("sends the receiving-device operations only for one device named by id", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ devices: [] }));
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    await sendHubAdministrationOperation(controls, "push-sender-deliveries", undefined);
+    await sendHubAdministrationOperation(controls, "push-sender-device-stop", { deviceId });
+    await sendHubAdministrationOperation(controls, "push-sender-test", { deviceId });
+    expect(calls.map((call) => call.url)).toEqual([
+      "http://127.0.0.1:4317/api/desktop/push-sender/deliveries",
+      "http://127.0.0.1:4317/api/desktop/push-sender/devices/stop",
+      "http://127.0.0.1:4317/api/desktop/push-sender/test",
+    ]);
+    for (const body of [{ deviceId: "not-an-id" }, { deviceId, all: true }, {}]) {
+      expect(
+        await sendHubAdministrationOperation(controls, "push-sender-test", body),
+      ).toMatchObject({ status: 400 });
+    }
+    expect(calls).toHaveLength(3);
+  });
+
   it("sends the direct sending operations only with their decoded bodies", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "changed" }));
 

@@ -102,10 +102,10 @@ absolute paths, raw body text, credentials, or provider payloads.
 The read operations of `octant_threads`, the tool whose `send` carries
 messaging, are its read-only companion: on person-started and coordinator
 turns, a Work or Code turn may list and wait on open Work and Code threads
-across Projects its window can reach on the same host (and across connected hub
-members with an explicit `readThreads` grant), and may read transcripts from
+across Projects its window can reach on the same host (and across directly
+linked computers with an explicit `readThreads` grant), and may read transcripts from
 another Project on the same host when the person enabled **"Agents in other
-Projects may read threads here"** (off by default) or from another hub member
+Projects may read threads here"** (off by default) or from another linked computer
 when granted `status-and-text`. Routines, message wakes, delegated work, and
 outside agents stay restricted to same-Project, same-mode threads. The
 effective rule is in [`../architecture.md`](../architecture.md) and
@@ -160,7 +160,7 @@ records how its read path meets the threats above.
 A person on host A may arm a one-shot `thread-finished` follow-up or routine
 wait watching a thread on another connected hub member B (`targetMemberId`).
 Cross-host finish waits reuse `PeerGrant.readThreads` and the signed, pinned
-`POST /api/hub/peer/threads/state` route without adding a peer grant or any peer
+`POST /api/computers/threads/state` route without adding a peer grant or any peer
 route that starts work.
 
 - **No peer start route and strict arming authority (T1, T9).** Only a local

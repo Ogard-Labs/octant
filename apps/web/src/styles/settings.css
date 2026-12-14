@@ -38,6 +38,26 @@
   border-right: 1px solid var(--octant-border);
 }
 
+.settings-view.settings-view--paired {
+  display: block;
+  overflow: auto;
+}
+
+.paired-desktop {
+  height: 100dvh;
+  overflow: auto;
+  background: var(--octant-app-background);
+  color: var(--oct-fg);
+}
+
+.paired-desktop__switch {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-8);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
 .settings-view__sidebar
   :is(input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]) {
   user-select: text;
@@ -784,6 +804,12 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   color: var(--octant-success-text);
 }
 
+/* A live line kept in the page before it has anything to say, so its first
+   answer is announced; empty, it takes no room. */
+.settings-state--live:empty {
+  padding: 0;
+}
+
 @media (max-width: 720px) {
   .settings-fact-list__row {
     grid-template-columns: minmax(0, 1fr);
@@ -863,7 +889,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="transcription"],
 .setrow[data-setting-id="synthesis"],
 .setrow[data-setting-id="custom-image-sources"],
-.setrow[data-setting-id="browser-hub-code"],
+.setrow[data-setting-id="browser-computer-address"],
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="sandbox-policy-add-folder"],
@@ -886,7 +912,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="execution-context"] > .setrow-control,
 .setrow[data-setting-id="transcription"] > .setrow-control,
 .setrow[data-setting-id="synthesis"] > .setrow-control,
-.setrow[data-setting-id="browser-hub-code"] > .setrow-control,
+.setrow[data-setting-id="browser-computer-address"] > .setrow-control,
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
 .setrow[data-setting-id="skill-folders-added"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
@@ -2625,6 +2651,22 @@ html[data-octant-increased-contrast="true"]
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.host-settings__routes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.host-settings__routes > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
 }
 
 /* Large enough for a phone camera at arm's length; the module count grows with

@@ -335,6 +335,7 @@ describe("RemoteRequestProofService", () => {
             service: {
               bootstrap: vi.fn(),
               navigation: vi.fn(),
+              settings: vi.fn(),
               read: vi.fn(),
               execute: vi.fn(),
               executeOperation: vi.fn(),

@@ -63,8 +63,8 @@ export function readVisitors(value: unknown): VisitorsView | undefined {
 }
 
 export const VISITOR_REFUSALS: Readonly<Record<string, string>> = {
-  "public-not-granted": "Tick Public in this computer's hub grant first.",
-  "not-a-member": "Join a hub first.",
+  "public-not-granted": "Check Public entrance and Visitor links in Settings on this computer.",
+  "not-a-member": "Check Public entrance in Settings.",
   "unknown-thread": "That thread is archived or gone, so it cannot be shared.",
   full: "This computer already shares as many links as it can. Stop one first.",
   "unknown-link": "That link already ended.",

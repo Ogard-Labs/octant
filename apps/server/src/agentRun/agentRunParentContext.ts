@@ -713,6 +713,7 @@ export function admittedChatConversationContext(
         ),
         read: () => bodies.get(String(reference.contentId)),
       });
+      addSteeredMessages(selected, { turnId: String(turn.id), role: "user" }, turn.steeredMessages);
       attachments += turn.attachmentIds.length;
       if (answered === undefined) {
         if (turn.attempts.some((attempt) => attempt.responseRefs.length > 0)) unfinishedReplies++;

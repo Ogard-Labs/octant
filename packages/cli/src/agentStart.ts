@@ -1,5 +1,5 @@
 import {
-  CodeBootstrap,
+  CodeNavigation,
   NativeHarnessSessionView,
   ProjectBootstrap,
   type OctantMode,
@@ -414,9 +414,9 @@ export async function listRecentAgentThreads(
   };
   const rows: AgentThreadRow[] = [];
   if (input.project === undefined || input.project.type === "code") {
-    const response = await session.send({ path: "/api/code/bootstrap", method: "GET" });
+    const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
-      for (const thread of decodeHostAnswer(CodeBootstrap)(response.body).threads) {
+      for (const thread of decodeHostAnswer(CodeNavigation)(response.body).threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
           rows.push(row("code", thread));
       }

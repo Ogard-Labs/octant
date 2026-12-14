@@ -30,6 +30,7 @@ export const NAVIGATOR_MANAGED_SETTINGS = [
   "quitShortcutNeedsSecondPress",
   "completedThreadArchiveAfterDays",
   "putAwayThreadsWhenDone",
+  "threadSettleRules",
   "autoCompactOctantWindowPercent",
   "autoCompactRuntimeWindowPercent",
   "autoCompactIdleMinutes",

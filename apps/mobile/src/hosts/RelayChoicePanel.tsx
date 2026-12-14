@@ -14,10 +14,10 @@ export interface RelayChoicePanelProps {
 }
 
 /**
- * This phone's own choice to reach one computer through its hub when away.
+ * This phone's own choice to reach one computer through its approved relay when away.
  * Off until the person turns it on; the phone then relays only when it
  * cannot reach the computer directly, and only once the computer told it
- * where the hub's relay is while the phone was at home.
+ * the address over a direct connection.
  */
 export function RelayChoicePanel(props: RelayChoicePanelProps) {
   const { colors } = useTheme();
@@ -63,9 +63,9 @@ export function RelayChoicePanel(props: RelayChoicePanelProps) {
   return (
     <View style={styles.panel} testID={`mobile-host-relay-${props.testIdSuffix}`}>
       <View style={styles.row}>
-        <Text style={styles.label}>Reach this computer through the hub when away</Text>
+        <Text style={styles.label}>Use a relay when away</Text>
         <Switch
-          accessibilityLabel={`Reach ${props.hostLabel} through the hub when away`}
+          accessibilityLabel={`Use a relay for ${props.hostLabel} when away`}
           onValueChange={change}
           testID={`mobile-host-relay-switch-${props.testIdSuffix}`}
           value={enabled}
@@ -74,10 +74,11 @@ export function RelayChoicePanel(props: RelayChoicePanelProps) {
       {enabled ? (
         <Text style={styles.help}>
           {choice?.address === undefined
-            ? "It hasn't told this phone where its hub is yet. Open it once on the same network."
-            : (choice.fallbacks?.length ?? 0) > 0
-              ? `Away from its network, this phone reaches it through its hub (${String(choice.fallbacks?.length ?? 0)} standby ${choice.fallbacks?.length === 1 ? "relay" : "relays"} kept). The hub sees only encrypted traffic.`
-              : "Away from its network, this phone reaches it through its hub. The hub sees only encrypted traffic."}
+            ? "Connect directly once to get the relay address. Check that this computer allows your phone."
+            : "When the computer is out of reach, this phone tries the saved relay. Traffic stays encrypted."}
+          {choice?.address && choice.fallbacks?.length
+            ? ` ${choice.fallbacks.length} other ${choice.fallbacks.length === 1 ? "address" : "addresses"} saved.`
+            : null}
         </Text>
       ) : null}
     </View>

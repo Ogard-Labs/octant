@@ -195,6 +195,63 @@ describe("WorkThreadService", () => {
     expect(fixture.projects.bootstrap).toHaveBeenCalledWith(ids.window);
   });
 
+  it("leaves archived threads out of bootstrap and pages them newest first through the archive read", async () => {
+    const live = thread();
+    const archived = Array.from({ length: 3 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-00000000002${index}` as never,
+        lifecycle: "archived",
+        title: `Archived ${index}`,
+        updatedAt: `2026-07-26T21:0${index}:00.000Z` as UtcTimestamp,
+      }),
+    );
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000029" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+      title: "Hidden",
+    });
+    const fixture = serviceFixture({ threads: [live, ...archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
+    const second = await fixture.service.archivedThreads(ids.window, {
+      limit: 2,
+      ...(first.nextCursor === undefined ? {} : { before: first.nextCursor }),
+    });
+
+    expect(bootstrap.threads.map((row) => row.title)).toEqual(["Draft brief"]);
+    expect(first.threads.map((row) => row.title)).toEqual(["Archived 2", "Archived 1"]);
+    expect(first.nextCursor).toBeDefined();
+    expect(second.threads.map((row) => row.title)).toEqual(["Archived 0"]);
+    expect(second.nextCursor).toBeUndefined();
+    await expect(fixture.service.archivedThreads(ids.window, { limit: 101 })).rejects.toThrow();
+  });
+
+  it("reads one archived thread by id that bootstrap leaves out, and refuses one in a Project the window cannot use", async () => {
+    const archived = thread({
+      id: "72000000-0000-4000-8000-000000000031" as never,
+      lifecycle: "archived",
+      title: "Put away",
+    });
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000032" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      lifecycle: "archived",
+    });
+    const fixture = serviceFixture({ threads: [archived, hidden] });
+
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    const read = await fixture.service.thread(ids.window, String(archived.id));
+
+    expect(bootstrap.threads).toEqual([]);
+    expect(read.title).toBe("Put away");
+    await expect(fixture.service.thread(ids.window, String(hidden.id))).rejects.toThrow();
+    await expect(
+      fixture.service.thread(ids.window, "72000000-0000-4000-8000-0000000000ff"),
+    ).rejects.toThrow();
+  });
+
   it("reads navigation from projections without bootstrapping Projects", async () => {
     const allowed = thread();
     const archived = thread({
@@ -212,6 +269,21 @@ describe("WorkThreadService", () => {
       runtime: [{ threadId: allowed.id, executing: false }],
     });
     expect(fixture.projects.bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("lists many threads of one Project with one read of that Project", async () => {
+    const threads = Array.from({ length: 50 }, (_, index) =>
+      thread({
+        id: `72000000-0000-4000-8000-${String(1_000 + index).padStart(12, "0")}` as never,
+      }),
+    );
+    const fixture = serviceFixture({ threads });
+    fixture.persistence.readProject.mockClear();
+
+    const navigation = await fixture.service.navigation(ids.window);
+
+    expect(navigation.threads).toHaveLength(50);
+    expect(fixture.persistence.readProject).toHaveBeenCalledTimes(1);
   });
 
   it("carries a running turn's start time and latest step onto its navigation row and bootstrap", async () => {
@@ -2288,6 +2360,37 @@ describe("WorkThreadService", () => {
     if (!("thread" in markedWhileRunning)) throw new Error("Expected the marked thread.");
     expect(markedWhileRunning.thread).toMatchObject({ completionConfirmed: true });
     expect(markedWhileRunning.thread).not.toHaveProperty("completedAt");
+  });
+
+  it("records Done but leaves a Work thread set to Never in the list, while a person's Settle still works", async () => {
+    const fixture = serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+      putAwayWhenDone: () => true,
+    });
+    const marked = await fixture.service.execute(ids.window, {
+      kind: "confirm-work-thread-completion",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      deliveryTarget: "Draft brief",
+    });
+    if (!("thread" in marked)) throw new Error("Expected the marked thread.");
+    expect(marked.thread).toMatchObject({ completionConfirmed: true });
+    expect(marked.thread).not.toHaveProperty("completedAt");
+    await expect(fixture.service.settleFinishedThread(ids.thread)).resolves.toEqual({
+      status: "skipped",
+      reason: "never",
+    });
+
+    const settled = await serviceFixture({
+      threads: [thread({ autoSettle: "never" })],
+    }).service.execute(ids.window, {
+      kind: "complete-work-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    expect(settled).toMatchObject({
+      thread: { settledBy: "person", autoSettle: "never" },
+    });
   });
 
   it("settles a finished thread for the host, but not while its turn still runs", async () => {
@@ -4511,6 +4614,86 @@ describe("moving a Work thread to another account", () => {
         events: [expect.objectContaining({ actor: expect.objectContaining({ kind: "system" }) })],
       }),
     );
+  });
+
+  it("tells the host to continue only when the person turned on and continue there, and records the outcome once", async () => {
+    const stopId = "72000000-0000-4000-8000-0000000000e2";
+    const plain = withAccounts(
+      serviceFixture({
+        threads: [thread({ usageLimitHandoff: { providerInstanceId: personal as never } })],
+        turns: [limitedTurn()],
+      }),
+    );
+    await expect(plain.service.handOffAfterUsageLimit(ids.thread)).resolves.toBeUndefined();
+    expect(plain.projection.read(ids.thread)?.usageLimitHandoff?.last).not.toHaveProperty(
+      "continuation",
+    );
+
+    const fixture = withAccounts(
+      serviceFixture({
+        threads: [
+          thread({
+            usageLimitHandoff: { providerInstanceId: personal as never, continuesTurn: true },
+          }),
+        ],
+        turns: [limitedTurn()],
+      }),
+    );
+    await expect(fixture.service.handOffAfterUsageLimit(ids.thread)).resolves.toEqual({
+      stopId,
+      toProviderInstanceId: personal,
+    });
+    const continuation = { kind: "continued", at: now } as const;
+    fixture.service.recordUsageLimitContinuation(ids.thread, stopId, continuation);
+    expect(fixture.projection.read(ids.thread)?.usageLimitHandoff?.last).toMatchObject({
+      kind: "handed-off",
+      continuation,
+    });
+    // A continuation for some other stop leaves the thread as it is.
+    const appends = fixture.persistence.journal.append.mock.calls.length;
+    fixture.service.recordUsageLimitContinuation(ids.thread, "another-stop", continuation);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(appends);
+  });
+
+  it("lets only the person turn continue-there on, keeps it for the same account and clears it when turned off", async () => {
+    const fixture = withAccounts(serviceFixture({ threads: [thread()] }));
+    const set = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      providerInstanceId: personal,
+      continuesTurn: true,
+    });
+    expect(set).toMatchObject({
+      thread: { usageLimitHandoff: { providerInstanceId: personal, continuesTurn: true } },
+    });
+    const kept = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 2,
+      providerInstanceId: personal,
+    });
+    expect(kept).toMatchObject({ thread: { usageLimitHandoff: { continuesTurn: true } } });
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        kind: "set-work-thread-usage-limit-handoff",
+        threadId: ids.thread,
+        expectedVersion: 3,
+        providerInstanceId: personal,
+        continuesTurn: false,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    const off = await fixture.service.execute(ids.window, {
+      kind: "set-work-thread-usage-limit-handoff",
+      threadId: ids.thread,
+      expectedVersion: 3,
+      providerInstanceId: personal,
+      continuesTurn: false,
+    });
+    expect(fixture.projection.read(ids.thread)?.usageLimitHandoff).not.toHaveProperty(
+      "continuesTurn",
+    );
+    expect(off).toMatchObject({ kind: "thread-updated" });
   });
 
   it("leaves a stop to the account handoff instead of arming the person's defaults on it", async () => {

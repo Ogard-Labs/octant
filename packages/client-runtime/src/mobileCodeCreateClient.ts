@@ -14,7 +14,6 @@ import {
   type ProjectSummary,
   type ProviderModelOptionValues,
   type TerminalSessionImportRequest,
-  CodeBootstrap,
   CodeCommandResult,
   CodeEvidenceReference,
   CodeThreadView,
@@ -29,12 +28,13 @@ import {
   suggestCodeDeliveryOutcome,
 } from "@octant/domain";
 import { takenBranchNames } from "./takenBranchNames";
-import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
+import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { fetchMobileCodeSettings } from "./mobileHostSettings";
 
 export interface MobileCodeProjectOption {
   readonly projectId: string;
@@ -165,8 +165,10 @@ export function listMobileCodeProjects(
     }));
 }
 
+/** `serverProjectsRead` is as for `fetchMobileWorkProjects`. */
 export async function fetchMobileCodeProjects(
   transport: MobileRemoteTransport,
+  serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
 ): Promise<ReadonlyArray<MobileCodeProjectOption>> {
   const [bootstrap, serverProjects] = await Promise.all([
     requireJson(
@@ -174,7 +176,7 @@ export async function fetchMobileCodeProjects(
       decodeHostAnswer(ProjectBootstrap),
       "Could not load Code projects from the host.",
     ),
-    fetchMobileServerProjects(transport),
+    serverProjectsRead ?? fetchMobileServerProjects(transport),
   ]);
   const unavailable = new Set(
     bootstrap.availability
@@ -398,9 +400,10 @@ export async function createMobileCodeFromPrompt(input: {
   const threadId = input.retry?.threadId ?? input.threadId ?? uuid();
   const operationId = input.retry?.operationId ?? uuid();
   const sessionId = input.retry?.sessionId ?? uuid();
-  const bootstrap = await requireJson(
-    await input.transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
-    decodeHostAnswer(CodeBootstrap),
+  const settingsRead = await fetchMobileCodeSettings(input.transport);
+  const settings = await requireJson(
+    settingsRead.response,
+    settingsRead.decode,
     "Could not load Code settings from the host.",
   );
   let thread: CodeThread | undefined;
@@ -453,7 +456,7 @@ export async function createMobileCodeFromPrompt(input: {
           "The host did not provide a repository remote.",
         );
       }
-      const prefix = bootstrap.settings.worktrees?.branchPrefix;
+      const prefix = settings.worktrees?.branchPrefix;
       const existingBranches =
         workspace === "managed-worktree"
           ? await takenBranchNames(

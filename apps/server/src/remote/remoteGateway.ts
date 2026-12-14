@@ -234,6 +234,10 @@ export interface RemoteGatewayServices {
   readonly pushTokenStore?: PushNotificationTokenStore;
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
   readonly pushStatus?: () => Promise<import("@octant/contracts").RemotePushStatusV1>;
+  readonly sendPushTest?: (input: {
+    readonly hostId: import("@octant/contracts").StableHostId;
+    readonly deviceId: string;
+  }) => Promise<import("@octant/contracts").RemotePushTestResultV1>;
   /** Called before a device's push & live-status tokens are cleared on revoke or sign-out. */
   readonly onBeforeClearLiveStatus?: (input: {
     readonly hostId: StableHostId;
@@ -1085,6 +1089,7 @@ function assembleServices(
     credentialSelfService,
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
+    ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
     readRecentPushDeliveries: ({ hostId, deviceId }) =>
       readRecentPushDeliveries(options.connection, {
         hostId: String(hostId),

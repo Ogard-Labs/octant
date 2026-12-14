@@ -49,6 +49,7 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
+import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
 import { glassOffNote } from "./useShellPresentation";
@@ -2438,6 +2439,76 @@ interface SectionProps {
   readonly props: SettingsViewProps;
 }
 
+/** One switch for each rule that settles a thread on its own. */
+const SETTLE_RULE_ROWS = [
+  {
+    settingId: "put-away-on-done",
+    key: "whenMarkedDone",
+    field: "markedDone",
+    label: "When you mark it Done",
+    description: "Marking a Work or Code thread Done also settles it.",
+  },
+  {
+    settingId: "put-away-on-report",
+    key: "whenFinishedReport",
+    field: "finishedReport",
+    label: "When its agent reports it finished",
+    description: "Settles a thread when its agent files a finished report and that turn completes.",
+  },
+  {
+    settingId: "put-away-on-merge",
+    key: "whenPullRequestMerges",
+    field: "merge",
+    label: "When its pull request merges",
+    description: "Settles a Code thread once a pull request it delivers merges.",
+  },
+  {
+    settingId: "put-away-on-pr-closed",
+    key: "whenPullRequestClosesUnmerged",
+    field: "closed",
+    label: "When its pull request closes without merging",
+    description: "Settles a Code thread whose only pull request was closed.",
+    more: "An agent that closes a pull request to open a replacement can be settled in the gap before the new one opens.",
+  },
+  {
+    settingId: "keep-with-open-pr",
+    key: "keepWithOpenPullRequest",
+    field: "keepOpen",
+    label: "Keep threads that have an open pull request",
+    description: "Holds a finished report's settle while its pull request is open.",
+    more: "Marking the thread Done or settling it yourself still works.",
+  },
+] as const;
+
+const INACTIVE_SETTLE_CHOICES: ReadonlyArray<1 | 3 | 7 | 14 | 30> = [1, 3, 7, 14, 30];
+
+/** Quiet days before a thread settles by itself, plus Off. */
+function InactiveSettleSelect(props: {
+  readonly afterDays: 1 | 3 | 7 | 14 | 30 | undefined;
+  readonly disabled: boolean;
+  readonly onChange: (afterDays: 1 | 3 | 7 | 14 | 30 | undefined) => void;
+}) {
+  return (
+    <OctantSelectField
+      aria-label="Settle after no activity"
+      disabled={props.disabled}
+      id="put-away-when-inactive"
+      onValueChange={(value) => {
+        const days = INACTIVE_SETTLE_CHOICES.find((count) => String(count) === value);
+        props.onChange(days);
+      }}
+      options={[
+        { id: "off", label: "Off" },
+        ...INACTIVE_SETTLE_CHOICES.map((count) => ({
+          id: String(count),
+          label: count === 1 ? "After 1 day" : `After ${String(count)} days`,
+        })),
+      ]}
+      value={props.afterDays === undefined ? "off" : String(props.afterDays)}
+    />
+  );
+}
+
 const COMPLETED_THREAD_ARCHIVE_CHOICES: ReadonlyArray<number> = [1, 3, 7, 14, 30, 90];
 
 /**
@@ -2637,6 +2708,14 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
   const runtimeDefaults = useRuntimeCompactionDefaults(props.extensionClient);
   // The profile is kept on the host, so the host's platform names its computer.
   const hostPlatform = useHostPlatform();
+  // The rules as the host reads them while the main switch is on, so each
+  // switch shows its own choice even while the main switch is off.
+  const settleRules = effectiveThreadSettleRules({
+    putAwayThreadsWhenDone: true,
+    ...(props.settings.threadSettleRules === undefined
+      ? {}
+      : { threadSettleRules: props.settings.threadSettleRules }),
+  });
   return (
     <section aria-label="General" className="settings-section-stack" id="settings-general">
       <SettingsSection
@@ -2800,19 +2879,65 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       <SettingsSection title="Threads">
         <div className="setgroup">
           <SettingRow
-            description="Settles a thread once it is done."
-            more="A thread settles when its agent files a finished report and that turn completes, when you mark a Work or Code thread Done, and when a Code thread's pull request merges. Un-settle brings it back."
+            description="Moves a thread to Settled by the rules below."
+            more="Turning this off settles nothing on its own, whatever the rules say. You can still settle a thread yourself, and set a single thread to Never from its menu. Un-settle brings a thread back."
             focused={focusedSetting === settingId("put-away-when-done")}
-            label="Settle threads when they're done"
+            label="Settle threads automatically"
             scope="host"
             settingId="put-away-when-done"
           >
             <OctantSwitch
               checked={props.settings.putAwayThreadsWhenDone}
-              label="Settle threads when they're done"
+              label="Settle threads automatically"
               onCheckedChange={(checked) =>
                 props.onSettingsChange({ putAwayThreadsWhenDone: checked })
               }
+            />
+          </SettingRow>
+          {SETTLE_RULE_ROWS.map((rule) => (
+            <SettingRow
+              description={rule.description}
+              {...("more" in rule ? { more: rule.more } : {})}
+              focused={focusedSetting === settingId(rule.settingId)}
+              key={rule.settingId}
+              label={rule.label}
+              scope="host"
+              settingId={rule.settingId}
+            >
+              <OctantSwitch
+                checked={settleRules[rule.field]}
+                disabled={!props.settings.putAwayThreadsWhenDone}
+                label={rule.label}
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({
+                    threadSettleRules: {
+                      ...props.settings.threadSettleRules,
+                      [rule.key]: checked,
+                    },
+                  })
+                }
+              />
+            </SettingRow>
+          ))}
+          <SettingRow
+            description="Settles a thread that has had no activity for this long."
+            more="A queued follow-up, a wake-up or an automation that waits on the thread keeps it open. Settled threads are archived by the setting below."
+            focused={focusedSetting === settingId("put-away-when-inactive")}
+            label="Settle after no activity"
+            scope="host"
+            settingId="put-away-when-inactive"
+          >
+            <InactiveSettleSelect
+              afterDays={props.settings.threadSettleRules?.afterInactiveDays}
+              disabled={!props.settings.putAwayThreadsWhenDone}
+              onChange={(afterInactiveDays) => {
+                const { afterInactiveDays: _previous, ...others } =
+                  props.settings.threadSettleRules ?? {};
+                props.onSettingsChange({
+                  threadSettleRules:
+                    afterInactiveDays === undefined ? others : { ...others, afterInactiveDays },
+                });
+              }}
             />
           </SettingRow>
           <SettingRow

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ThreadUsageLimitHandoff } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadAccountControl } from "./ThreadAccountControl";
@@ -33,6 +34,48 @@ describe("choosing a thread's account from its info panel", () => {
     await user.click(screen.getByRole("button", { name: "This thread's account" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Hand off to Personal" }));
     expect(onUsageLimitHandoffChange).toHaveBeenCalledWith(personal);
+  });
+
+  it("offers And continue there once an account is named and sends it with the choice", async () => {
+    const user = userEvent.setup();
+    const onUsageLimitHandoffChange = vi.fn(async () => undefined);
+    const control = (usageLimitHandoff: ThreadUsageLimitHandoff | undefined) => (
+      <ThreadAccountControl
+        groups={groups}
+        modelId={"model-a" as never}
+        onUsageLimitHandoffChange={onUsageLimitHandoffChange}
+        providerInstanceId={work}
+        usageLimitHandoff={usageLimitHandoff}
+      />
+    );
+    const unnamed = render(control(undefined));
+    expect(screen.queryByRole("switch", { name: "And continue there" })).toBeNull();
+    unnamed.unmount();
+
+    const named = render(control({ providerInstanceId: personal }));
+    expect(screen.getByText("Sends the stopped message once on Personal")).toBeVisible();
+    await user.click(screen.getByRole("switch", { name: "And continue there" }));
+    expect(onUsageLimitHandoffChange).toHaveBeenCalledWith(personal, true);
+    named.unmount();
+
+    render(
+      control({
+        providerInstanceId: personal,
+        continuesTurn: true,
+        last: {
+          kind: "handed-off",
+          stopId: "stop",
+          fromProviderInstanceId: work,
+          toProviderInstanceId: personal,
+          at: "2026-12-13T12:00:00.000Z",
+          continuation: { kind: "continued", at: "2026-12-13T12:00:01.000Z" },
+        },
+      } as never),
+    );
+    expect(screen.getByRole("switch", { name: "And continue there" })).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Work hit its usage limit; handed off to Personal. Continued there.",
+    );
   });
 
   it("promises a copied session only when another account of the thread's provider holds one the host could copy", async () => {

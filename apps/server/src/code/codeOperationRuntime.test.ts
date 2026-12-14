@@ -114,6 +114,8 @@ import type {
   ProviderSessionForkRequest,
   ProviderSessionStart,
   ProviderInPlaceLevelChange,
+  ProviderAcquireInput,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
@@ -4125,6 +4127,54 @@ describe("CodeOperationRuntime", () => {
     } finally {
       fixture.close();
     }
+  });
+
+  it("starts a new kept session when the thread's runtime scratch changes", async () => {
+    const turn = async (scratch: ProviderRuntimeScratch) => {
+      const provider = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+        [],
+      );
+      const acquired: Array<ProviderAcquireInput> = [];
+      const keys: Array<string> = [];
+      const fixture = runtimeFixture({
+        provider: {
+          acquire: (input: ProviderAcquireInput) => {
+            acquired.push(input);
+            return Effect.succeed(provider);
+          },
+        } as unknown as ProviderDriver,
+        runtimeScratch: { forLaunch: async () => scratch },
+        outlivingSessions: {
+          acquire: (_key, acquiredFor, open) => {
+            keys.push(acquiredFor);
+            return open as never;
+          },
+          stopThread: async () => false,
+        },
+      });
+      try {
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(77),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
+        expect(acquired[0]?.runtimeScratch).toEqual(scratch);
+        return keys[0];
+      } finally {
+        fixture.close();
+      }
+    };
+
+    const kept = await turn({ kind: "thread", folder: "/octant-data/runtime-scratch/thread" });
+    const marked = await turn({ kind: "launch" });
+
+    expect(kept).toBeDefined();
+    expect(marked).not.toEqual(kept);
   });
 
   it("tells the model to deliver kept work as a Canvas only when Code offers the Canvas tool", async () => {
@@ -14013,6 +14063,7 @@ describe("CodeOperationRuntime", () => {
         service: {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: unused,
@@ -17537,6 +17588,8 @@ function runtimeFixture(options: {
     input: Parameters<GitObservationPort["readDiff"]>[0],
   ) => Promise<GitScopedDiffResult>;
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
+  /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
+  gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
   /**
    * What differs between a turn's starting capture and the checkout when it
@@ -17579,6 +17632,7 @@ function runtimeFixture(options: {
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
+  runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
@@ -17860,6 +17914,7 @@ function runtimeFixture(options: {
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.verifyModelToolsOnFirstUse === undefined
       ? {}
       : { verifyModelToolsOnFirstUse: options.verifyModelToolsOnFirstUse }),
@@ -18209,6 +18264,7 @@ function runtimeFixture(options: {
         : { branchWorktree: options.gitBranchWorktree }),
       ...(options.gitReadDiff === undefined ? {} : { readDiff: options.gitReadDiff }),
       ...(options.gitTreeDiff === undefined ? {} : { readTreeDiff: options.gitTreeDiff }),
+      ...(options.gitIncoming === undefined ? {} : { readIncoming: options.gitIncoming }),
       ...(options.gitTreeChanges === undefined
         ? {}
         : {
@@ -18233,7 +18289,11 @@ function runtimeFixture(options: {
           ? { status: "failed" as const }
           : {
               status: "captured" as const,
-              snapshot: { worktree: "d".repeat(40), index: "e".repeat(40) },
+              snapshot: {
+                worktree: "d".repeat(40),
+                index: "e".repeat(40),
+                ...(options.gitIncoming === undefined ? {} : { head: "a".repeat(40) }),
+              },
               anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
             };
       },
@@ -23419,6 +23479,57 @@ it.each([
   },
 );
 
+it.each([
+  { excluded: true, label: "Leaves out 2 commits pulled in during this turn." },
+  { excluded: false, label: "Includes 2 commits pulled in during this turn." },
+])("labels a turn review that $label", async ({ excluded, label }) => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const readIncoming = vi.fn(async () => ({
+    status: "found" as const,
+    head: "9".repeat(40),
+    commits: 2,
+    exclude: new Set(excluded ? ["incoming.txt"] : []),
+  }));
+  const f = runtimeFixture({
+    provider: providerDriver(connection),
+    gitObservation: readyGitObservation([]),
+    gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+    gitTreeDiff: async () => ({
+      status: "ready" as const,
+      paths: ["src/app.ts"],
+      diff: { text: "diff --git a/src/app.ts b/src/app.ts\n", byteLength: 36, truncated: false },
+    }),
+    gitIncoming: readIncoming,
+  });
+  try {
+    await f.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(1600),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: f.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed", sequence: 1 })));
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 3_000 },
+    );
+    const preview = f.conversation().turns[0]?.reviewPreview;
+    expect(readIncoming).toHaveBeenCalledWith(
+      expect.objectContaining({ startHead: "a".repeat(40) }),
+      expect.anything(),
+    );
+    expect(preview?.capture?.incoming).toEqual({ head: "9".repeat(40), commits: 2, excluded });
+    expect(preview?.explanation).toContain(label);
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
+
 it("captures typed edit bursts during a running turn, never on text or metadata polls, then retains the final version", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
@@ -24306,6 +24417,7 @@ it.each(
         {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: async function* () {},

@@ -364,6 +364,25 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("opens a Work thread that the list leaves out, such as an archived one, by reading it by id", async () => {
+    const { threadClient, turnClient } = queuedWorkClients("completed");
+    vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
+    threadClient.thread = vi.fn(async () => workThread({ lifecycle: "archived" }));
+    render(
+      <WorkThreadWorkspace
+        threadClient={threadClient}
+        turnClient={turnClient}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+
+    expect(await screen.findByRole("log", { name: "Work transcript" })).toBeInTheDocument();
+    expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
+    expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
+    expect(threadClient.bootstrap).not.toHaveBeenCalled();
+  });
+
   it("shows a sent message's files as chips: its picture opens in the viewer, and a text file opens as text", async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:work-picture");

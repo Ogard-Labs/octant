@@ -1,11 +1,9 @@
-import { createMachineChangeClient, createRemoteProductFetch } from "@octant/client-runtime";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { OctantMode } from "@octant/contracts/modes";
 import { useMemo } from "react";
 import { ActiveWorkView } from "../activeWork/ActiveWorkView";
 import type { ActiveWorkHost } from "../activeWork/useActiveWork";
 import { pairedActiveWorkClient } from "../activeWork/useActiveWorkHosts";
-import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 
 export interface RemoteActiveWorkProps {
   readonly bridge: RemoteSessionBridge;
@@ -16,6 +14,11 @@ export interface RemoteActiveWorkProps {
   readonly reach: ActiveWorkHost["reach"];
   /** When the session was last ready, for a host that stopped answering. */
   readonly lastReadyAt?: string;
+  /**
+   * Bumps when the list should be read again: the shell's feed notices for a
+   * person-paired browser, or its five-second tick while the panel is open.
+   */
+  readonly revision: number;
   readonly onOpen: (thread: { readonly mode: OctantMode; readonly threadId: string }) => void;
 }
 
@@ -24,18 +27,7 @@ export interface RemoteActiveWorkProps {
  * The browser holds one session to one host, so it lists that host alone.
  */
 export function RemoteActiveWork(props: RemoteActiveWorkProps) {
-  const { bridge, connected, hostId, hostName, lastReadyAt, reach } = props;
-  const changesClient = useMemo(
-    () =>
-      createMachineChangeClient({
-        baseUrl: "http://127.0.0.1",
-        fetch: createRemoteProductFetch({ bridge }),
-        windowCapability: "",
-      }),
-    [bridge],
-  );
-  const changes = useMachineChangeFeed(changesClient);
-  const revision = changes.chatNavigation + changes.workNavigation + changes.codeNavigation;
+  const { bridge, connected, hostId, hostName, lastReadyAt, reach, revision } = props;
   const hosts = useMemo(
     () => [
       {

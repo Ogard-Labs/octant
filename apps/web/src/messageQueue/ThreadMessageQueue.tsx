@@ -39,14 +39,14 @@ function isEditable(item: QueueItem): boolean {
 
 /**
  * The first queued message its Send now button could send, for the chord that
- * sends it from the composer. Chat never sends a queued message early.
+ * sends it from the composer.
  */
 export function queuedMessageToSendNow(
   queue: QueueState,
   connectionLost = false,
 ): string | undefined {
   const snapshot = queue.snapshot;
-  if (snapshot === undefined || snapshot.scope.mode === "chat") return undefined;
+  if (snapshot === undefined) return undefined;
   if (snapshot.paused || snapshot.holdReason !== undefined) return undefined;
   if (queueControlsDisabled(queue, connectionLost)) return undefined;
   return snapshot.items.find(isEditable)?.messageId;
@@ -175,9 +175,7 @@ export function ThreadMessageQueue({
             {reason !== undefined && (
               <>
                 . {reason}
-                {snapshot.scope.mode !== "chat" && queued.length > 0
-                  ? " Send now is unavailable while held."
-                  : null}
+                {queued.length > 0 ? " Send now is unavailable while held." : null}
                 {dispatching && holdReason !== "delivery-unknown"
                   ? " Waiting for delivery confirmation."
                   : null}
@@ -364,9 +362,10 @@ export function ThreadMessageQueue({
                         <span>Waits for the next turn</span>
                       )}
                     </p>
-                    {snapshot.scope.mode === "chat" || held ? null : (
-                      // Chat never steers; in Work and Code the message goes first
-                      // and may steer the running turn where its runtime steers.
+                    {held ? null : (
+                      // The message goes first and may steer the running turn
+                      // where its runtime steers (maintainer decision,
+                      // 2026-12-13, for Chat).
                       <OctantButton
                         type="button"
                         size="sm"

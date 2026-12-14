@@ -68,6 +68,30 @@ describe("settling a thread whose agent filed a finished report", () => {
     expect(settle).not.toHaveBeenCalled();
   });
 
+  it("keeps a thread in the list while its pull request is open when the person keeps such threads", async () => {
+    const kept = settler({
+      keepWithOpenPullRequest: () => true,
+      deliversOpenPullRequest: () => true,
+    });
+    kept.settler.onCommittedEvents([turnEvent("thread-a", "turn-2", "completed")]);
+    await flush();
+    expect(kept.settle).not.toHaveBeenCalled();
+
+    const noPullRequest = settler({
+      keepWithOpenPullRequest: () => true,
+      deliversOpenPullRequest: () => false,
+    });
+    noPullRequest.settler.onCommittedEvents([turnEvent("thread-a", "turn-2", "completed")]);
+    const rule = settler({
+      keepWithOpenPullRequest: () => false,
+      deliversOpenPullRequest: () => true,
+    });
+    rule.settler.onCommittedEvents([turnEvent("thread-a", "turn-2", "completed")]);
+    await flush();
+    expect(noPullRequest.settle).toHaveBeenCalledOnce();
+    expect(rule.settle).toHaveBeenCalledOnce();
+  });
+
   it("tries again while the turn is still winding down, and stops at any other reason", async () => {
     const busy = { status: "skipped", reason: "busy" } as const;
     const { settle, settler: subject } = settler({ outcomes: [busy, busy, { status: "settled" }] });

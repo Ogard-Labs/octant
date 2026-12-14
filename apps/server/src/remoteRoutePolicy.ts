@@ -11,6 +11,7 @@ import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
+  HUB_PUSH_BODY_MAX_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
   MAX_BROWSER_RECORDING_BYTES,
@@ -48,14 +49,25 @@ import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCre
 import { PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS } from "./providers/oauth/providerDeviceSignInRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
+import { THREAD_LIST_PATH } from "@octant/contracts/thread-list";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
 import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
-/** The largest answer the gateway passes to a paired device unless a route sets less. */
-export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024;
+/**
+ * The largest ordinary answer the gateway passes to a paired device unless a
+ * route sets its own (maintainer decision, 2026-12-13: raised from 8 MiB).
+ * The listener forwards an answer in chunks and keeps no copy, but a route
+ * builds its answer whole, and that body stays in memory until a slow device
+ * has read it. The listener admits `DEFAULT_CONCURRENT_REQUESTS` (32)
+ * requests at once, so 32 MiB bounds ordinary answers in flight at 1 GiB.
+ * 64 MiB was rejected: 2 GiB is more than a small always-on host (an 8 GiB Mac
+ * mini, a small Linux server) should give to answers. The bounded thread list
+ * keeps everyday answers far below it; this is a ceiling, not a target.
+ */
+export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 32 * 1_024 * 1_024;
 const DEFAULT_RESPONSE_BYTES = REMOTE_DEFAULT_RESPONSE_MAX_BYTES;
 /** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
 const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
@@ -289,6 +301,12 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsState: "hub-link-peer-threads-state",
   peerThreadsAct: "hub-link-peer-threads-act",
   peerThreadsGrant: "hub-link-peer-threads-grant",
+  computerPullRequest: "computer-pull-request",
+  computerUsage: "computer-usage",
+  computerWake: "computer-wake",
+  computerSetup: "computer-setup",
+  computerSignIn: "computer-sign-in",
+  computerPush: "computer-push",
   personMemory: "hub-link-peer-person-memory",
 } as const;
 
@@ -870,12 +888,12 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 16_384,
     maxResponseBytes: 4_096,
   },
-  // Cross-computer thread status, transcript, and state reads from another hub
-  // member, signed with the asking member's identity key and gated by the
+  // Cross-computer thread status, transcript, and state reads from another linked
+  // computer, signed with the asking computer's identity key and gated by the
   // receiving host's `readThreads` grant.
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsList,
-    match: { kind: "exact", path: "/api/hub/peer/threads" },
+    match: { kind: "exact", path: "/api/computers/threads" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -886,7 +904,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsRead,
-    match: { kind: "exact", path: "/api/hub/peer/threads/read" },
+    match: { kind: "exact", path: "/api/computers/threads/read" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -897,7 +915,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsState,
-    match: { kind: "exact", path: "/api/hub/peer/threads/state" },
+    match: { kind: "exact", path: "/api/computers/threads/state" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -908,7 +926,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsAct,
-    match: { kind: "exact", path: "/api/hub/peer/threads/act" },
+    match: { kind: "exact", path: "/api/computers/threads/act" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -920,8 +938,72 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
   },
   {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerSignIn,
+    match: { kind: "exact", path: "/api/computers/sign-in" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 1024,
+    maxResponseBytes: 1024,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerSetup,
+    match: { kind: "exact", path: "/api/computers/setup" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 65_536,
+    maxResponseBytes: 16_384,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerPush,
+    match: { kind: "exact", path: "/api/computers/push" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 1024,
+    maxResponseBytes: HUB_PUSH_BODY_MAX_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerWake,
+    match: { kind: "exact", path: "/api/computers/wake" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 32768,
+    maxResponseBytes: 1024,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerUsage,
+    match: { kind: "exact", path: "/api/computers/usage" },
+    surface: "pre-auth",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    maxResponseBytes: 524_288,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.computerPullRequest,
+    match: { kind: "exact", path: "/api/computers/pull-request" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 32_768,
+    maxResponseBytes: 8192,
+  },
+  {
     id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsGrant,
-    match: { kind: "exact", path: "/api/hub/peer/threads/grant" },
+    match: { kind: "exact", path: "/api/computers/threads/grant" },
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
@@ -1118,6 +1200,19 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 8_192,
     maxResponseBytes: 4_096,
+  },
+  // A test notification to the asking device's own registration. The device
+  // comes only from the authenticated principal; no body or query names one.
+  {
+    id: "remote-auth-push-token-test",
+    match: { kind: "exact", path: "/api/remote/auth/push-token/test" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 1_024,
+    maxResponseBytes: 1_024,
   },
   // Recent push delivery receipts for the asking device (newest first, last 7
   // days, at most 100 entries). Host and device ids come only from the
@@ -1570,6 +1665,16 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     }),
   ),
+  // The bounded thread list: the route parses its own query (`shelf`,
+  // `before`, `modes`) and answers a device the person paired at Full only;
+  // the restricted catalogue has no action for it.
+  {
+    kind: "exact" as const,
+    path: THREAD_LIST_PATH,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowQuery: true,
+  },
   // The route reads and bounds its own query: `?threadId=` narrows the list
   // to one thread, `reads=approval-answers` asks for what each approval can be
   // answered with, and any other query is refused there.

@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, typography, useTheme } from "../../design-system";
-import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
+import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -14,7 +14,9 @@ import { FilterChips } from "../ui/FilterChips";
 import { GroupHeading } from "../ui/GroupHeading";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
+import { threadMatchesQuery } from "./agentsListPresentation";
+import { useFollowThreadList } from "./useFollowThreadList";
 import {
   buildRecentNotificationsSnapshot,
   fetchAllHostsRecentNotifications,
@@ -23,7 +25,9 @@ import {
 } from "./recentNotifications";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
-import { ThreadGroup } from "./ThreadGroup";
+import { ThreadList } from "./ThreadList";
+import { ThreadUndo } from "./ThreadUndo";
+import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -38,10 +42,11 @@ export function InboxScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
-  const { rows, loading, refresh } = useMobileThreads();
+  const { rows, loading, refreshIfStale } = useMobileThreads();
+  const { hostLabel, projectName } = useMobileThreadActions();
+  useFollowThreadList();
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, filter }, keep] = usePlaceList(livePlaceListState.inbox);
-  const keptScroll = useKeptScroll(livePlaceListState.inbox);
   const [recentHostInputs, setRecentHostInputs] = useState<
     ReadonlyArray<RecentNotificationHostInput>
   >([]);
@@ -60,18 +65,37 @@ export function InboxScreen(props: {
 
   useFocusEffect(
     useCallback(() => {
-      void refresh();
+      void refreshIfStale();
       void refreshRecent();
-    }, [refresh, refreshRecent]),
+    }, [refreshIfStale, refreshRecent]),
   );
 
   const counts = useMemo(() => inboxFilterCounts(rows), [rows]);
   const shown = useMemo(() => {
-    const wanted = query.trim().toLowerCase();
-    return rowsForInboxFilter(rows, filter).filter(
-      (row) => wanted.length === 0 || row.title.toLowerCase().includes(wanted),
+    return rowsForInboxFilter(rows, filter).filter((row) =>
+      threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
     );
-  }, [filter, query, rows]);
+  }, [filter, hostLabel, projectName, query, rows]);
+
+  const listItems = useMemo(
+    () =>
+      flattenThreadGroups(
+        // A heading over nothing would follow the empty message.
+        shown.length === 0
+          ? []
+          : [
+              {
+                id: "needs-attention",
+                label: MOBILE_COPY.needsAttention,
+                rows: shown,
+                folded: false,
+                foldable: false,
+              },
+            ],
+        props.selectedKey,
+      ),
+    [props.selectedKey, shown],
+  );
 
   const recent = useMemo(() => {
     const snapshot = buildRecentNotificationsSnapshot({
@@ -161,115 +185,117 @@ export function InboxScreen(props: {
           title={MOBILE_SCREEN_TITLES.inbox}
         />
       )}
-      <ScrollView
-        {...keptScroll}
+      <ThreadList
         contentContainerStyle={styles.content}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardDismissMode="on-drag"
-      >
-        <ThreadListNotices />
-        <FilterChips
-          onSelect={(chosen) => keep({ filter: chosen })}
-          options={MOBILE_INBOX_FILTERS.map((option) => ({
-            id: option.id,
-            label: option.label,
-            count: counts[option.id],
-          }))}
-          selected={filter}
-          testID="mobile-inbox-filter"
-        />
-        {/* The sidebar's own search field already shows its words. */}
-        {embedded ? null : (
-          <View style={styles.searchPill}>
-            <SearchPill
-              onClear={() => keep({ search: "" })}
-              search={query}
-              testID="mobile-inbox-active-query"
-            />
-          </View>
-        )}
-        {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
-        {shown.length > 0 ? (
-          <ThreadGroup
-            inset={embedded}
-            label={MOBILE_COPY.needsAttention}
-            onOpen={props.onOpenThread}
-            rows={shown}
-            selectedKey={props.selectedKey}
-          />
-        ) : loading && rows.length === 0 ? null : (
-          <EmptyPlace
-            icon="file-tray-outline"
-            text={query.trim().length > 0 ? MOBILE_COPY.searchNone : empty}
-          />
-        )}
-        {showRecentSection ? (
-          <View testID="mobile-inbox-recent-notifications">
-            <GroupHeading label="Recent notifications" />
-            {recent.notices.map((notice) => (
-              <Text
-                key={`${notice.hostId}:${notice.kind}`}
-                style={styles.recentNotice}
-                testID={`mobile-recent-notice-${notice.hostId}`}
-              >
-                {notice.message}
-              </Text>
-            ))}
-            {recent.rows.map((entry, index) => {
-              const last = index === recent.rows.length - 1;
-              const metaLabel = multipleHosts
-                ? `${entry.kindLabel} · ${entry.hostLabel}`
-                : entry.kindLabel;
-              const age = formatNotificationAge(entry.recordedAt);
-              const content = (
-                <>
-                  <View style={styles.recentRowMeta}>
-                    <Text numberOfLines={1} style={styles.recentKind}>
-                      {metaLabel}
-                    </Text>
-                    <Text style={styles.recentTime}>{age}</Text>
-                  </View>
+        footer={
+          <>
+            {showRecentSection ? (
+              <View testID="mobile-inbox-recent-notifications">
+                <GroupHeading label="Recent notifications" />
+                {recent.notices.map((notice) => (
                   <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.recentTitle,
-                      entry.available ? null : styles.recentTitleUnavailable,
-                    ]}
+                    key={`${notice.hostId}:${notice.kind}`}
+                    style={styles.recentNotice}
+                    testID={`mobile-recent-notice-${notice.hostId}`}
                   >
-                    {entry.title}
+                    {notice.message}
                   </Text>
-                </>
-              );
-              if (!entry.available || entry.row === undefined) {
-                return (
-                  <View
-                    accessible
-                    accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
-                    key={entry.id}
-                    style={[styles.recentRow, last ? styles.recentRowLast : null]}
-                    testID={`mobile-recent-notification-unavailable-${entry.threadId}`}
-                  >
-                    {content}
-                  </View>
-                );
-              }
-              const targetRow = entry.row;
-              return (
-                <Pressable
-                  accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
-                  accessibilityRole="button"
-                  key={entry.id}
-                  onPress={() => props.onOpenThread(targetRow)}
-                  style={[styles.recentRow, last ? styles.recentRowLast : null]}
-                  testID={`mobile-recent-notification-${entry.threadId}`}
-                >
-                  {content}
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-      </ScrollView>
+                ))}
+                {recent.rows.map((entry, index) => {
+                  const last = index === recent.rows.length - 1;
+                  const metaLabel = multipleHosts
+                    ? `${entry.kindLabel} · ${entry.hostLabel}`
+                    : entry.kindLabel;
+                  const age = formatNotificationAge(entry.recordedAt);
+                  const content = (
+                    <>
+                      <View style={styles.recentRowMeta}>
+                        <Text numberOfLines={1} style={styles.recentKind}>
+                          {metaLabel}
+                        </Text>
+                        <Text style={styles.recentTime}>{age}</Text>
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.recentTitle,
+                          entry.available ? null : styles.recentTitleUnavailable,
+                        ]}
+                      >
+                        {entry.title}
+                      </Text>
+                    </>
+                  );
+                  if (!entry.available || entry.row === undefined) {
+                    return (
+                      <View
+                        accessible
+                        accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
+                        key={entry.id}
+                        style={[styles.recentRow, last ? styles.recentRowLast : null]}
+                        testID={`mobile-recent-notification-unavailable-${entry.threadId}`}
+                      >
+                        {content}
+                      </View>
+                    );
+                  }
+                  const targetRow = entry.row;
+                  return (
+                    <Pressable
+                      accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
+                      accessibilityRole="button"
+                      key={entry.id}
+                      onPress={() => props.onOpenThread(targetRow)}
+                      style={[styles.recentRow, last ? styles.recentRowLast : null]}
+                      testID={`mobile-recent-notification-${entry.threadId}`}
+                    >
+                      {content}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </>
+        }
+        header={
+          <>
+            <ThreadListNotices />
+            <FilterChips
+              onSelect={(chosen) => keep({ filter: chosen })}
+              options={MOBILE_INBOX_FILTERS.map((option) => ({
+                id: option.id,
+                label: option.label,
+                count: counts[option.id],
+              }))}
+              selected={filter}
+              testID="mobile-inbox-filter"
+            />
+            {/* The sidebar's own search field already shows its words. */}
+            {embedded ? null : (
+              <View style={styles.searchPill}>
+                <SearchPill
+                  onClear={() => keep({ search: "" })}
+                  search={query}
+                  testID="mobile-inbox-active-query"
+                />
+              </View>
+            )}
+            {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
+            {shown.length === 0 && !(loading && rows.length === 0) ? (
+              <EmptyPlace
+                icon="file-tray-outline"
+                text={query.trim().length > 0 ? MOBILE_COPY.searchNone : empty}
+              />
+            ) : null}
+          </>
+        }
+        inset={embedded}
+        items={listItems}
+        onOpen={props.onOpenThread}
+        kept={livePlaceListState.inbox}
+        selectedKey={props.selectedKey}
+      />
+      <ThreadUndo />
     </ScreenBody>
   );
 }

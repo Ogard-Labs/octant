@@ -39,7 +39,7 @@ fun main(args: Array<String>) {
     out.println("{\"status\":\"placeholder\"}")
   } else {
     out.println(
-      "{\"body\":${quote(parsed.body)},\"deepLink\":${quote(parsed.deepLink)},\"hostId\":${quote(parsed.hostId)},\"kind\":${quote(parsed.kind)},\"status\":\"parsed\",\"title\":${quote(parsed.title)}}"
+      "{\"body\":${quote(parsed.body)},\"category\":${quote(parsed.category ?: "")},\"deepLink\":${quote(parsed.deepLink)},\"hostId\":${quote(parsed.hostId)},\"kind\":${quote(parsed.kind)},\"status\":\"parsed\",\"title\":${quote(parsed.title)}}"
     )
   }
 }

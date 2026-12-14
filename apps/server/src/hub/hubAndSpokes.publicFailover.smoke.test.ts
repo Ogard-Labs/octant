@@ -153,6 +153,57 @@ async function share(spoke: HubTestHost) {
 }
 
 describe("the public entrance during failover", () => {
+  it("serves only its own signed deliveries and read-only links without joining a group", async () => {
+    const network = new HubTestNetwork();
+    const host = await start(network, "Laptop", 82);
+    expect(
+      await host.spokeWebhooks.create({ scheme: "standard-webhooks", label: "CI" }),
+    ).toMatchObject({ status: "refused" });
+    host.state.save({
+      ...host.state.load(),
+      publicEntrance: {
+        enabled: true,
+        localHostId: decodeMemberId(host.hostId),
+        ownFrontOrigin: "https://work.example.test",
+      },
+    });
+    const entrance = await startEntrance(host);
+    const created = await host.spokeWebhooks.create({ scheme: "standard-webhooks", label: "CI" });
+    if (created.status !== "created") throw Error(JSON.stringify(created.status));
+    expect(created.published).toBe(true);
+    vi.spyOn(host.spokeWebhooks, "receive").mockReturnValueOnce({
+      status: "refused",
+      kind: "busy",
+    });
+    expect(
+      (await postDelivery(entrance, created.endpointId, created.secret, "local-1")).status,
+    ).toBe(202);
+    const entranceSettings = host.state.load().publicEntrance;
+    if (!entranceSettings) throw Error("Missing entrance");
+    host.state.save({
+      ...host.state.load(),
+      publicEntrance: { ...entranceSettings, localHostId: "74000000-0000-4000-8000-000000000002" },
+    });
+    expect(await host.spokeWebhooks.publish()).toBe(false);
+    await host.webhooks.tick();
+    expect(host.webhooks.status()).toMatchObject({ queued: 1, forwarded: 0, endpoints: 1 });
+    host.state.save({ ...host.state.load(), publicEntrance: entranceSettings });
+    await host.webhooks.tick();
+    expect(host.webhooks.status()).toMatchObject({ queued: 0, forwarded: 1 });
+    expect(
+      await host.spokeVisitors.share({ mode: "code", threadId: "t-1", scope: "read" }),
+    ).toMatchObject({ status: "refused" });
+    await host.visitors.setEnabled(true, window);
+    const link = await host.spokeVisitors.share({ mode: "code", threadId: "t-1", scope: "read" });
+    if (link.status !== "shared") throw Error(link.kind);
+    expect(link.url.startsWith("https://work.example.test/v/")).toBe(true);
+    const key = link.url.split("#k=")[1] ?? "";
+    expect((await openLink(entrance, link.linkId, key, browser())).status).toBe(200);
+    await host.spokeVisitors.stop(link.linkId);
+    expect((await openLink(entrance, link.linkId, key, browser())).status).not.toBe(200);
+    expect(host.state.load().link).toBeUndefined();
+    expect(host.state.load().hub).toBeUndefined();
+  }, 60000);
   it("a standing-in standby serves webhooks and visitor links through its public entrance, and hand-back loses and repeats no delivery", async () => {
     const network = new HubTestNetwork();
     const hub = await start(network, "Mac mini", 10);

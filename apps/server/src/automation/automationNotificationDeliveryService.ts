@@ -22,9 +22,9 @@ import {
   nextAutomationNotificationOutcome,
 } from "@octant/domain/automation-notification-policy";
 import {
-  admitRemotePushByRate,
   automationNotificationKindForLifecycle,
   buildPushAlert,
+  isAutomationNotificationKindEnabled,
   remotePushPreferenceAllows,
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
@@ -39,6 +39,7 @@ import {
 } from "../remote/threadNotificationDeliveryService";
 import type { AutomationNotificationDeliveryStore } from "./automationNotificationDeliveryStore";
 import type { AutomationNotificationPreferencesStore } from "./automationNotificationPreferencesStore";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliveryTransport } from "./pushDeliveryTransport";
 import { deterministicAutomationUuid } from "./automationRunIdentity";
 
@@ -84,6 +85,12 @@ export interface AutomationNotificationDeliveryServiceOptions {
    * cross-Project facts.
    */
   readonly resolveAutomationProjectId?: (automationId: AutomationId) => string | undefined;
+  /**
+   * Each device's send windows, shared with ordinary thread alerts so one
+   * device has one budget (maintainer decision, 2026-12-13). A host that sends
+   * nothing else gets its own.
+   */
+  readonly rateWindows?: RemotePushRateWindows;
 }
 
 const TERMINAL_OUTCOMES = new Set(["delivered", "failed", "cancelled", "exhausted"]);
@@ -131,12 +138,13 @@ export class AutomationNotificationDeliveryService {
     | undefined;
   readonly #cancelledDedupeKeys = new Set<string>();
   readonly #inflight = new Set<string>();
-  readonly #recentSends = new Map<string, ReadonlyArray<number>>();
+  readonly #rateWindows: RemotePushRateWindows;
   #sequence = 0;
 
   constructor(options: AutomationNotificationDeliveryServiceOptions) {
     this.#preferences = options.preferences;
     this.#deliveries = options.deliveries;
+    this.#rateWindows = options.rateWindows ?? new RemotePushRateWindows();
     this.#tokens = options.tokens;
     this.#hasStanding = options.hasStanding;
     this.#computerLabel = options.computerLabel;
@@ -362,6 +370,7 @@ export class AutomationNotificationDeliveryService {
       let lastFailure:
         | { readonly kind: "failed"; readonly retryable: boolean; readonly category: string }
         | undefined;
+      let unconfirmed: typeof lastFailure;
       for (const destination of input.destinations) {
         if (this.#cancelledDedupeKeys.has(input.dedupeKey)) {
           this.#recordReceipt({
@@ -393,12 +402,7 @@ export class AutomationNotificationDeliveryService {
         }
         const now = this.#clock();
         const deviceKey = `${current.hostId}\0${current.deviceId}`;
-        const rate = admitRemotePushByRate({
-          recent: this.#recentSends.get(deviceKey) ?? [],
-          now: Date.parse(now),
-        });
-        this.#recentSends.set(deviceKey, rate.recent);
-        if (rate.kind === "rate-limited") {
+        if (this.#rateWindows.admit(deviceKey, input.kind, Date.parse(now)) === "rate-limited") {
           this.#recordDeviceDeliveryReceipt({
             destination: current,
             run: input.run,
@@ -417,18 +421,17 @@ export class AutomationNotificationDeliveryService {
         } catch {
           heldSecrets = { status: "unavailable" };
         }
-        const stillCurrent = this.#tokens.get({
-          hostId: current.hostId,
-          deviceId: current.deviceId,
-        });
-        if (
-          stillCurrent === undefined ||
-          !this.#hasStanding(stillCurrent.hostId, stillCurrent.deviceId)
-        ) {
+        const stillCurrent = () =>
+          !this.#cancelledDedupeKeys.has(input.dedupeKey) &&
+          this.#tokens.get(current) === current &&
+          this.#hasStanding(current.hostId, current.deviceId) &&
+          remotePushPreferenceAllows(current.preferences, input.kind) &&
+          isAutomationNotificationKindEnabled(this.#preferences.current(), input.kind);
+        if (!stillCurrent()) {
           lastFailure = {
             kind: "failed",
             retryable: false,
-            category: "destination-without-standing",
+            category: "delivery-withdrawn",
           };
           continue;
         }
@@ -438,23 +441,24 @@ export class AutomationNotificationDeliveryService {
           run: input.run,
           ...(input.definition === undefined ? {} : { definition: input.definition }),
           kind: input.kind,
-          destination: stillCurrent,
+          destination: current,
           sequence: this.#sequence,
           occurredAt: now,
           heldSecrets,
         });
         const result = await this.#transport.send({
           destination: {
-            deviceId: stillCurrent.deviceId,
-            platform: stillCurrent.platform,
-            token: stillCurrent.token,
+            deviceId: current.deviceId,
+            platform: current.platform,
+            token: current.token,
           },
           message,
+          current: stillCurrent,
         });
         if (result.kind === "destination-gone") {
-          this.#clearGone(stillCurrent);
+          if (this.#tokens.get(current) === current) this.#clearGone(current);
           this.#recordDeviceDeliveryReceipt({
-            destination: stillCurrent,
+            destination: current,
             run: input.run,
             kind: input.kind,
             dedupeKey: input.dedupeKey,
@@ -467,7 +471,7 @@ export class AutomationNotificationDeliveryService {
         if (result.kind === "delivered") {
           deliveredAny = true;
           this.#recordDeviceDeliveryReceipt({
-            destination: stillCurrent,
+            destination: current,
             run: input.run,
             kind: input.kind,
             dedupeKey: input.dedupeKey,
@@ -477,7 +481,7 @@ export class AutomationNotificationDeliveryService {
           continue;
         }
         this.#recordDeviceDeliveryReceipt({
-          destination: stillCurrent,
+          destination: current,
           run: input.run,
           kind: input.kind,
           dedupeKey: input.dedupeKey,
@@ -488,6 +492,7 @@ export class AutomationNotificationDeliveryService {
           recordedAt: this.#clock(),
         });
         lastFailure = result;
+        if (!result.retryable && result.category === "delivery-unconfirmed") unconfirmed = result;
       }
 
       if (deliveredAny) {
@@ -506,6 +511,9 @@ export class AutomationNotificationDeliveryService {
         return;
       }
 
+      // A retry sends to the entire set of phones. A later failure cannot
+      // justify repeating an earlier send whose receipt was lost.
+      if (unconfirmed) lastFailure = unconfirmed;
       const decision = nextAutomationNotificationOutcome({
         cancelled: this.#cancelledDedupeKeys.has(input.dedupeKey),
         attemptCount: nextAttempt,
@@ -530,6 +538,8 @@ export class AutomationNotificationDeliveryService {
       if (decision.outcome === "queued" && decision.retryAtOffsetMs !== undefined) {
         const delay = decision.retryAtOffsetMs;
         setTimeout(() => {
+          const latest = this.#deliveries.getByDedupeKey(input.dedupeKey);
+          if (latest?.outcome !== "queued" || latest.attemptCount !== nextAttempt) return;
           void this.#deliver({
             ...input,
             attemptCount: nextAttempt,

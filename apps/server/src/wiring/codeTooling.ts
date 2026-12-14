@@ -112,7 +112,7 @@ import {
   createCodeOperationApprovalRouteHandler,
   createDeviceCodeOperationApprovalRouteHandler,
 } from "../codeOperationApprovalRoutes";
-import { suggestProjectActions } from "../code/projectActionSuggestions";
+import { suggestProjectActions, suggestRepositoryConfig } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { resolvePrintedPathTarget } from "../code/printedPathTarget";
 import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
@@ -698,6 +698,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               };
             },
             suggestActions: suggestProjectActions,
+            suggestRepository: suggestRepositoryConfig,
             serverProject: (projectId) => {
               const project = serverProjectStore.project(String(projectId));
               if (project === undefined) return undefined;

@@ -17,7 +17,13 @@ import {
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveHubCliCommand, runHubCliCommand, type HubCliCommand } from "./hubCommand";
+import {
+  resolveHubCliCommand,
+  resolveSetupCliCommand,
+  resolvePublicCliCommand,
+  runHubCliCommand,
+  type HubCliCommand,
+} from "./hubCommand";
 import {
   createHubBootService,
   createUserServiceManager,
@@ -202,6 +208,16 @@ export async function runCli(
   }
   if (args.command === "--version" || args.command === "version") {
     process.stdout.write(`${identity.commandName} ${cliVersion(process.env)}\n`);
+    return 0;
+  }
+  if (
+    ((args.command === "hub" || args.command === "public" || args.command === "setup") &&
+      args.positional.length === 0 &&
+      args.flags.help === true &&
+      Object.keys(args.flags).length === 1) ||
+    (args.command === "help" && args.positional[0] === "hub")
+  ) {
+    printUsage(identity, args.command === "hub" || args.command === "help");
     return 0;
   }
   if (args.command === "--help" || args.command === "help") {
@@ -664,10 +680,32 @@ export async function runCli(
       }),
     );
   }
-  if (args.command === "hub") {
-    const command = resolveHubCliCommand(args.positional, args.flags);
+  if (args.command === "hub" || args.command === "public" || args.command === "setup") {
+    const command =
+      args.command === "setup"
+        ? resolveSetupCliCommand(args.positional, args.flags)
+        : args.command === "public"
+          ? resolvePublicCliCommand(args.positional, args.flags)
+          : resolveHubCliCommand(args.positional, args.flags);
     if (command === undefined) {
-      printUsage(context.identity);
+      printUsage(context.identity, args.command === "hub");
+      return 1;
+    }
+    if (
+      command.action === "enable" ||
+      command.action === "join-code" ||
+      command.action === "read-threads" ||
+      command.action === "join" ||
+      command.action === "promote" ||
+      command.action === "accept-hub" ||
+      (command.action === "standby" && !command.clear) ||
+      (command.action === "stand-in" && command.step === "join-code")
+    ) {
+      process.stderr.write(
+        "Pair each computer directly with `" +
+          context.identity.commandName +
+          " pair`, then review the link in Settings → Remote access → Connections. Existing pairings stay in place.\n",
+      );
       return 1;
     }
     return await runHubFlow(context, command);
@@ -1063,26 +1101,43 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "listener disable" },
   { octant: "listener prepare-key|cancel-key" },
   { octant: "listener activate-key --pin <prepared-new-pin>" },
+  { octant: "pair [--source loopback|lan-private|tailscale]" },
+  { octant: "pair requests" },
+  { octant: "pair approve|deny <ticket-id>" },
+  { octant: "auth list" },
+  { octant: "auth revoke <device-id> | --all" },
+  { octant: "auth status | pause | resume" },
+  { octant: "status [--hostname <host>] [--port <port>]" },
+  { octant: "mcp" },
+  { octant: "setup on|off|status" },
+  {
+    octant:
+      "setup offer <computer-id> update-channel stable|preview|candidate [--mirror <signed-feed.json>]",
+  },
+  { octant: "setup offer <computer-id> plugin <catalog-id> <entry-id> <sha256:digest>" },
+  { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
+  { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
+  { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
+  { octant: "public fronts <tailscale-address>... | fronts --clear" },
+  {
+    octant:
+      "public webhook create [--scheme standard-webhooks|github|stripe|hmac-sha256] [--label <name>] [--signature-header <name> [--signature-encoding hex|base64] [--signature-prefix <text>]] | list",
+  },
+  { octant: "public webhook rotate|remove|secret <endpoint-id>" },
+  { octant: "public visitor on|off|list | stop <link-id>" },
+  { octant: "public visitor share code|chat|work <thread-id> [--hours <1-168>]" },
+  { octant: "public relay on|off|list | allow|forget <device-id>" },
+  { octant: "hub --help  (manage an existing group)" },
+];
+
+const HUB_USAGE: typeof USAGE = [
   { octant: "hub status" },
-  { octant: "hub enable [--install-service]", nightly: "hub enable" },
   { octant: "hub disable [--remove-service]", nightly: "hub disable" },
   { octant: "hub certificate [--enable --acknowledge-transparency | --disable | --status]" },
-  { octant: "hub join-code [--owner]" },
-  {
-    octant:
-      "hub join <code|-> [--items <roster,status,introduce,wake,owners,standby,push,provision,act|none>]",
-  },
   { octant: "hub grant [--items <list>|none]" },
-  {
-    octant:
-      "hub read-threads [--member <member-id-or-name>] [--depth status|status-and-text] [<project-id>... | --clear]",
-  },
   { octant: "hub leave" },
   { octant: "hub remove <member-id-or-name>" },
-  { octant: "hub standby [<member-id-or-name>... | --clear]" },
-  { octant: "hub promote [--confirm]" },
-  { octant: "hub accept-hub <member-id-or-name>" },
-  { octant: "hub stand-in join-code" },
+  { octant: "hub standby --clear" },
   { octant: "hub stand-in remove <member-id-or-name>" },
   { octant: "hub wake on|off" },
   { octant: "hub push on|off" },
@@ -1108,18 +1163,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "hub apply <offer-id> [--project <project-id>]" },
   { octant: "hub dismiss <offer-id>" },
   { octant: "hub auto-apply update-channel|plugin|agent-profile on|off" },
-  { octant: "pair [--source loopback|lan-private|tailscale]" },
-  { octant: "pair requests" },
-  { octant: "pair approve|deny <ticket-id>" },
-  { octant: "auth list" },
-  { octant: "auth revoke <device-id> | --all" },
-  { octant: "auth status | pause | resume" },
-  { octant: "status [--hostname <host>] [--port <port>]" },
-  { octant: "mcp" },
 ];
 
-function printUsage(identity: DesktopIdentity): void {
-  const lines = USAGE.flatMap((entry) => {
+function printUsage(identity: DesktopIdentity, existingGroup = false): void {
+  const lines = (existingGroup ? HUB_USAGE : USAGE).flatMap((entry) => {
     const line =
       identity.mayStartHost || entry.nightly === undefined ? entry.octant : entry.nightly;
     return line === null ? [] : [`  ${identity.commandName} ${line}`];
@@ -1128,8 +1175,14 @@ function printUsage(identity: DesktopIdentity): void {
     [
       `${identity.productName} CLI`,
       "",
-      "Usage:",
-      `  ${identity.commandName} [<prompt>] [agent flags]  (at a terminal: the agent in this folder)`,
+      `Run \`${identity.commandName} pair\` on each computer you want to connect to directly.`,
+      "",
+      ...(existingGroup
+        ? ["Existing group commands"]
+        : [
+            "Usage:",
+            `  ${identity.commandName} [<prompt>] [agent flags]  (at a terminal: the agent in this folder)`,
+          ]),
       ...lines,
       `  ${identity.commandName} --version`,
       "",

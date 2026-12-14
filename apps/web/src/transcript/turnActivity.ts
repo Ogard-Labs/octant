@@ -86,6 +86,11 @@ export interface TurnActivity {
    */
   readonly truncated?: boolean;
   /**
+   * How many calls past the tool-step limit got no row, when the host counted
+   * them. Absent on a host that does not count, which is not the same as zero.
+   */
+  readonly skippedSteps?: number;
+  /**
    * Paths the turn created or rewrote, in first-write order, from the host's
    * file-change events. Only a live turn reports them; replayed history keeps
    * tool and reasoning steps, so a reopened thread offers nothing here.
@@ -112,6 +117,7 @@ export function toolStepsActivity(
   steps: ReadonlyArray<ThreadToolStep> | undefined,
   truncated: boolean | undefined,
   reasoningMs?: number | undefined,
+  skipped?: number | undefined,
 ): TurnActivity | undefined {
   if (steps === undefined || steps.length === 0) {
     return reasoningMs === undefined ? undefined : { rows: [], reasoning: "", reasoningMs };
@@ -142,6 +148,7 @@ export function toolStepsActivity(
     reasoning: "",
     ...(reasoningMs === undefined ? {} : { reasoningMs }),
     ...(truncated === true ? { truncated: true } : {}),
+    ...(truncated === true && skipped !== undefined ? { skippedSteps: skipped } : {}),
   };
 }
 

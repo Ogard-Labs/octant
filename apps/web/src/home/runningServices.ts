@@ -33,6 +33,7 @@ export const NOT_OWNED_LABEL = "Not owned by Octant";
 
 /** How the person asks to see a server live from another computer. */
 export type RemoteOpenMode = "octant-browser" | "default-browser";
+export type RemoteServerTarget = RemoteOpenMode | { readonly previewId: string };
 
 /** What the live opener answers; a refusal carries words fit for the row. */
 export type RemoteOpenOutcome =

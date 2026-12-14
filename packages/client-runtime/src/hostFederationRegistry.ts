@@ -72,13 +72,19 @@ const REGISTRY_KEY = "octant.client.host-registry.v1";
 export interface ClientHostRegistry {
   readonly list: () => Promise<ReadonlyArray<ClientHostRegistration>>;
   readonly get: (hostId: HostId | string) => Promise<ClientHostRegistration | undefined>;
-  readonly upsertRemote: (registration: ClientHostRegistration) => Promise<void>;
+  readonly upsertRemote: (
+    registration: ClientHostRegistration,
+    introducedKeyId?: string | null,
+  ) => Promise<void | "superseded">;
   /**
    * Removes a remote host registration. Never removes the local host.
    * Returns the removed registration so callers can forget that host's
    * device key independently.
    */
-  readonly removeRemote: (hostId: HostId | string) => Promise<ClientHostRegistration | undefined>;
+  readonly removeRemote: (
+    hostId: HostId | string,
+    introducedKeyId?: string,
+  ) => Promise<ClientHostRegistration | undefined>;
   /** Update display name / enabled / cache metadata for local or remote. */
   readonly update: (
     hostId: HostId | string,
@@ -303,11 +309,22 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
       return (await readAll()).find((host) => host.hostId === id);
     },
 
-    upsertRemote(registration) {
+    upsertRemote(registration, introducedKeyId) {
       return serialize(async () => {
         const { origin, credential } = assertRemoteRegistration(registration);
         const hostId = decodeHostId(registration.hostId);
         const hosts = await readAll();
+        const index = hosts.findIndex((host) => host.hostId === hostId);
+        const current = hosts[index];
+        // Admission can outlast a fresh pairing, dismissal or another refresh.
+        // Compare inside the same serialized mutation that saves the answer.
+        if (
+          registration.through === "hub" &&
+          ((current && current.through !== "hub") ||
+            (introducedKeyId !== undefined &&
+              (current?.credential?.keyId ?? null) !== introducedKeyId))
+        )
+          return "superseded" as const;
         const conflicting = hosts.find(
           (host) =>
             host.hostId !== hostId &&
@@ -326,7 +343,6 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
           origin,
           credential,
         };
-        const index = hosts.findIndex((host) => host.hostId === hostId);
         if (index >= 0) {
           const existing = hosts[index];
           if (existing?.kind === "local") {
@@ -340,7 +356,7 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
       });
     },
 
-    removeRemote(hostId) {
+    removeRemote(hostId, introducedKeyId) {
       return serialize(async () => {
         const id = decodeHostId(hostId);
         if (id === LOCAL_HOST_ID) {
@@ -348,7 +364,12 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
         }
         const hosts = await readAll();
         const removed = hosts.find((host) => host.hostId === id && host.kind === "remote");
-        if (removed === undefined) return undefined;
+        if (
+          removed === undefined ||
+          (introducedKeyId !== undefined &&
+            (removed.through !== "hub" || removed.credential?.keyId !== introducedKeyId))
+        )
+          return undefined;
         await writeAll(hosts.filter((host) => host.hostId !== id));
         return removed;
       });

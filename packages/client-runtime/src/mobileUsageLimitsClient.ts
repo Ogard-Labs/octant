@@ -100,6 +100,7 @@ function decodeHubMemberUsageReading(raw: unknown): HubMemberUsageSnapshotReadin
   }
   return {
     memberId: record.memberId,
+    ...(record.through === "direct" ? { through: "direct" as const } : {}),
     name: record.name,
     freshness,
     ...(limits === undefined ? {} : { limits }),
@@ -108,8 +109,8 @@ function decodeHubMemberUsageReading(raw: unknown): HubMemberUsageSnapshotReadin
 }
 
 /**
- * Reads connected spokes' provider plan limits when a paired computer is the
- * acting hub (`GET /api/usage/hub-members`). Returns `not-hub` on 409,
+ * Reads direct plan-limit links and existing membership grants from the
+ * paired computer (`GET /api/usage/hub-members`). Returns `not-hub` on 409,
  * `refused` on 401/403, and `unavailable` when older hosts return 404/error.
  */
 export async function readMobileHubMembersUsage(

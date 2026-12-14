@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
+import { readHostStartProgressToken } from "@octant/host-runtime";
 import { randomUUID } from "node:crypto";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +82,31 @@ describe("PersistenceLive", () => {
     });
     expect(receipt.byteLength).toBeGreaterThan(0);
     expect(existsSync(join(directory, "octant.sqlite3.backup-manual"))).toBe(true);
+  });
+
+  it("gathers planner statistics for the store's indexes when it opens", async () => {
+    const directory = temporaryDirectory();
+    const seeded = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(seeded, MIGRATIONS, () => now);
+    insertFixtureEvent(seeded);
+    seeded.close();
+
+    const gathered = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          return persistence.connection
+            .prepare(
+              "SELECT count(*) > 0 AS gathered FROM sqlite_stat1 WHERE tbl = 'event_journal'",
+            )
+            .get();
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+
+    expect(gathered).toEqual({ gathered: 1 });
   });
 
   it("refuses online backup labels that are not confined identifiers", async () => {
@@ -850,6 +876,65 @@ describe("PersistenceLive", () => {
       migrations.push(later);
       try {
         expect(await startupDecodeCount(directory)).toBeGreaterThan(0);
+      } finally {
+        migrations.splice(migrations.indexOf(later), 1);
+      }
+    });
+
+    it("reports start progress while it scans and leaves no record once it is ready", async () => {
+      const directory = temporaryDirectory();
+      seedVerifiedJournal(directory).close();
+      const original = EventRegistry.prototype.decodePersisted;
+      const seen: Array<string | undefined> = [];
+      const decode = vi
+        .spyOn(EventRegistry.prototype, "decodePersisted")
+        .mockImplementation(function (this: EventRegistry, ...args) {
+          seen.push(readHostStartProgressToken(directory));
+          return original.apply(this, args);
+        });
+      try {
+        const result = await startupResult(directory, () => "build-progress");
+        expect(Result.isSuccess(result)).toBe(true);
+      } finally {
+        decode.mockRestore();
+      }
+
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((token) => token !== undefined)).toBe(true);
+      expect(readHostStartProgressToken(directory)).toBeUndefined();
+    });
+
+    it("leaves no progress record behind when the start is refused during migration", async () => {
+      const directory = temporaryDirectory();
+      const seeded = seedVerifiedJournal(directory);
+      seeded
+        .prepare(
+          "INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
+        )
+        .run(999_999, "from_a_newer_build", "0", now);
+      seeded.close();
+
+      const result = await startupResult(directory);
+
+      expect(Result.isFailure(result)).toBe(true);
+      expect(readHostStartProgressToken(directory)).toBeUndefined();
+    });
+
+    it("skips the full scan on the start after a migrating start", async () => {
+      const directory = temporaryDirectory();
+      seedVerifiedJournal(directory).close();
+      await startupDecodeCount(directory);
+      const later: Migration = {
+        version: 9998,
+        name: "fixture_watermark_after_migration",
+        sql: "CREATE TABLE fixture_watermark_after_migration (id INTEGER PRIMARY KEY) STRICT;",
+      };
+      const migrations = MIGRATIONS as Array<Migration>;
+      migrations.push(later);
+      try {
+        expect(await startupDecodeCount(directory)).toBeGreaterThan(0);
+        expect(watermarkRow(directory)).toMatchObject({ verified_through: 3 });
+        expect(await startupDecodeCount(directory)).toBe(0);
       } finally {
         migrations.splice(migrations.indexOf(later), 1);
       }

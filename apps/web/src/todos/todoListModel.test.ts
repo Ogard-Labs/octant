@@ -8,6 +8,7 @@ import {
   parseQuickAdd,
   projectKey,
   todoListIsReadOnly,
+  isPersonalListComputer,
   todoStateSentence,
   withoutQuickAddWord,
 } from "./todoListModel";
@@ -139,8 +140,18 @@ describe("the list's filters", () => {
 });
 
 describe("when the list takes no change", () => {
+  it("keeps an offline pairing eligible but excludes introductions and lost access", () => {
+    expect(isPersonalListComputer({ kind: "remote", state: "ready" })).toBe(true);
+    expect(isPersonalListComputer({ kind: "remote", state: "stale" })).toBe(true);
+    expect(isPersonalListComputer({ kind: "remote", state: "unavailable" })).toBe(true);
+    expect(isPersonalListComputer({ kind: "remote", state: "ready", through: "hub" })).toBe(false);
+    expect(isPersonalListComputer({ kind: "remote", state: "unauthorized" })).toBe(false);
+    expect(isPersonalListComputer({ kind: "local", state: "ready" })).toBe(false);
+  });
+
   it("locks a list whose computer is unreachable, or whose remote read failed, until a read succeeds", () => {
     expect(todoListIsReadOnly({ remote: true, unreachable: "Gone" }, "ready")).toBe(true);
+    expect(todoListIsReadOnly({ remote: true }, "loading")).toBe(true);
     expect(todoListIsReadOnly({ remote: true }, "failed")).toBe(true);
     expect(todoListIsReadOnly({ remote: true }, "ready")).toBe(false);
     expect(todoListIsReadOnly({ remote: false }, "failed")).toBe(false);

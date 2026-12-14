@@ -105,8 +105,11 @@ thread has one: each with its time left, its source and **Revoke**),
 **Provider cloud sessions** (Code, local
 host), **Continue elsewhere**, **On usage limit** (where the thread's provider
 has another account: **Wait for the reset** or **Hand off to** one named
-account, with **Move to account…** in the same menu in Work and Code, and a
-line saying what the last usage limit did;
+account, with an **And continue there** switch under the menu once an account
+is named, which sends the stopped message once on that account (maintainer
+decision, 2026-12-13), **Move to account…** in the same menu in Work and Code,
+and a line saying what the last usage limit did and whether the thread
+continued;
 [Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
 **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
 thread has started any, its **Subagents**: a heading with how many run ("1
@@ -210,7 +213,8 @@ controls are not commands, and a disabled control is absent there as it is
 on the bar. For the thread in front it also lists that thread's sidebar row
 choices under the row menu's own words and conditions: **Pin** or **Unpin**
 (Code only), **Settle**, or **Un-settle** or **Reopen** once the thread is
-closed, and **Wake** on a snoozed thread or else one **Snooze · <time>**
+closed, **Never settle automatically** or **Settle automatically by default**,
+and **Wake** on a snoozed thread or else one **Snooze · <time>**
 command for each wake time the row menu offers, since the palette has no
 submenu. They run the row menu's own actions, so a refusal reads where the
 row's does, and a wake time is worked out when its command runs. An open
@@ -470,6 +474,16 @@ Headings in the thread list brings back its counted headings: **Pinned**,
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it.
 
+The Archive page pages archived Code and Work threads from the host's archive
+reads (50 at a time, with **Show older**), because navigation no longer lists
+them ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the
+thread search lists the newest 500 of them while it is open. Code and Work page
+separately, so a row older than the oldest time every mode with older pages
+has loaded back to waits for that mode's next page: a later page never lands
+above rows already shown, and **Show older** asks only the mode that holds rows
+back. A tab restored on
+an archived Code thread reads that thread by id to name it.
+
 In Status and the Activity feed, **Working** (threads whose turn is running),
 **Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at
@@ -674,7 +688,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -933,6 +947,12 @@ thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
 
+A heading-wide settle (the phone's **Settle all N** on Ready for review and
+Idle) sends one settle command per thread, one after another, so each thread's
+own refusals and version apply and a running or asking thread is refused in the
+host's words; it has one Undo that re-opens exactly the threads that settled.
+It adds no host command, and the settle rules above are unchanged.
+
 **A thread is not settled before its side tasks and child work are done**
 (maintainer decision, 2026-11-25). The host decides this for every way of
 settling, in Chat, Work and Code: a person's Settle is refused with a sentence
@@ -973,10 +993,97 @@ completed threads of every mode once their completion is older than the
 for never), re-deciding against each mode's authoritative record and
 journaling the ordinary thread update as the `system` actor. It archives only.
 
-**Settle when done** (Settings › General › Threads, **Settle threads when
-they're done**, `putAwayThreadsWhenDone`, on by default; maintainer request,
-2026-11-24) settles a thread once it is done, so finished work leaves the list
-without a second click. The agent settles its own thread: when a Work or Code
+A second host sweep settles quiet threads when the `afterInactiveDays` rule
+(Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
+the master switch is on. A new store starts at 7 days
+(`DEFAULT_SETTLE_AFTER_INACTIVE_DAYS`); a store saved before the rule has no
+such field and stays off until the person picks a window. The host decides once,
+not per pass: at start-up it journals `threadSettleRules: {}` into a store that
+holds threads but never saved settings, so the first write of any kind cannot
+store the new default there, and journals the default settings into a store with
+no threads and no saved settings, so threads it makes before any setting is saved
+do not turn the rule off at the next start; the pass reads only the stored field
+(maintainer decision, 2026-12-13). Pinned threads are exempt, and running work, an open
+question and a pending approval hold the thread. It runs once at start and hourly
+while the host runs, so it survives a restart and needs no open window. A pass
+reads activity once per mode in a single grouped query and never reads a
+thread's `updatedAt`, which a sort or a rename moves. Activity is the latest
+journaled event of a Chat or Code thread and the latest turn of a Work thread.
+A message sent from a queued follow-up counts as activity once it is sent, and a
+queued follow-up not yet sent holds the thread. Also held are a thread whose
+finished turn closed with an ask the person has not answered, a thread with a
+pending wake-up, a thread a routine targets or waits on, a pinned thread, a Never thread, a
+thread already done, snoozed or settled, and, when the keep-open rule is on, a
+Code thread with an open pull request. Reopen and Wake record `unsettledAt`,
+which restarts the window, so a thread the person brought back is not settled
+again at once. Each candidate is re-decided against the mode's record and
+runtime before it settles, as the `system` actor with the cause `inactivity`;
+that check reads the thread's own activity again, with no wait before the write,
+because a pass yields between batches and a turn can run after it read the mode's
+activity.
+A settle starts the archive window above, and the worktree cleanup rule that
+counts days since settling.
+
+**Settle when done** (Settings › General › Threads, **Settle threads
+automatically**, `putAwayThreadsWhenDone`, on by default; maintainer request,
+2026-11-24, made configurable by maintainer request, 2026-12-13) settles a
+thread once it is done, so finished work leaves the list without a second click.
+The switch keeps its setting id `put-away-when-done`, so a search or deep link
+written against its earlier label (**Settle threads when they're done**) still
+finds it. It is the master switch: with it off nothing settles on its own, and
+the host reads nothing for any rule below. With it on, the shell setting
+`threadSettleRules` chooses which events settle a thread, each its own switch
+under the master. An absent rule takes its default, so a store saved before the
+rules existed keeps exactly the three that always settled:
+
+| Rule (Settings label)                              | Field                           | Default |
+| -------------------------------------------------- | ------------------------------- | ------- |
+| When you mark it Done                              | `whenMarkedDone`                | on      |
+| When its agent reports it finished                 | `whenFinishedReport`            | on      |
+| When its pull request merges                       | `whenPullRequestMerges`         | on      |
+| When its pull request closes without merging       | `whenPullRequestClosesUnmerged` | off     |
+| Keep threads that have an open pull request (hold) | `keepWithOpenPullRequest`       | off     |
+
+A rule that is off reads nothing: with both pull-request rules off the merge
+pass looks at no thread. The rules are changed on the desktop only; the phone
+shows why a thread settled and sets a single thread to Never, and a replacement
+of the shell settings that omits `threadSettleRules` (a stale client) keeps the
+stored rules. Defaults are one constant each in
+[`threadCompletionPolicy`](../../packages/domain/src/threadCompletionPolicy.ts).
+**When its pull request closes without merging** settles a Code thread whose
+delivering pull request was closed unmerged, when it delivers no other open pull
+request and the closed one is not already on `putAwayForPullRequests` (an entry
+with `outcome` `closed`; absent means merged), so Un-settle sticks for that pull
+request as it does for a merge. It is off by default because an agent that closes
+a pull request to replace it can be settled in the gap before the new one opens,
+and a settle starts the archive timer and the worktree `settledDays` cleanup
+described below. **Keep threads that have an open pull request** is a hold on the
+host's finished-report settle while the cache shows an open pull request the
+thread delivers; it is a hold on an automatic settle, never a refusal, and a
+person's Mark done and Settle ignore it. No hard line applies to it: the person
+sets it and lifts it.
+
+**Never settle automatically** (row menu, command palette and the phone's row
+menu; maintainer request, 2026-12-13) is a per-thread choice, stored on the
+thread as `autoSettle` `never`, that every automatic settle skips (Mark done
+records Done and leaves the row, the finished-report and pull-request settles
+skip it). It is a standing choice rather than a resting state, so Settle,
+Un-settle and wake leave it; **Settle automatically by default** lifts it. A
+person's own Settle still works, and so does an agent's `octant_threads`
+`organize` `settle`, which goes through with an advisory note naming the
+choice: Never guards against the host's own rules, and refusing a deliberate
+organize action would be a new refusal with Strict off that protects no hard
+line. Project conversations refuse the command with every other lifecycle
+command.
+
+Every settle records why, on the thread, as `settledBy` (`person`, `agent`,
+`marked-done`, `finished-report`, `pull-request-merged`, `pull-request-closed`,
+`inactivity`),
+cleared with `completedAt` by Un-settle. The settled notice above the composer
+and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
+own Settle and a settle from before the cause was recorded add nothing. A settle
+by any rule starts the archive timer above and, in Code, the worktree
+`settledDays` cleanup. The agent settles its own thread: when a Work or Code
 lead's `octant_report_finished` passes, the host settles the thread, as the
 `system` actor, once the turn that filed the report completes, since a thread
 cannot settle while its turn runs. An agent may also settle a thread with
@@ -1022,8 +1129,8 @@ counts, and a merge one cache drops while another still shows (a GitHub
 sign-out empties the refresh cache) never reads as new. A thread whose turn runs or waits on the person, including an agent's
 approval that outlived a restart, keeps its row: Mark done still marks it, and
 the host tries again on its next pass. Settling never marks a thread Done;
-with the setting off nothing settles on its own and the host reads nothing
-for it.
+with the master switch off, or the rule for the event off, nothing settles on
+its own for it and the host reads nothing.
 
 **The host does not settle a thread that holds an open follow-up suggestion**
 (maintainer request, 2026-11-29), because a thread left the list as soon as its
@@ -1346,6 +1453,22 @@ button dismisses it. The shortcut does nothing while focus is in the code editor
 a terminal or the Browser pane, which have their own find
 ([Browser toolbar](workspace-presentation.md#browser-toolbar)), and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
+
+A long thread opens on its newest page, so Find also asks the host's index
+(`GET /api/search?q=&thread=`, see
+[Message search](host-reads-and-commands.md#search-across-modes)) which turns
+hold the words. Each turn the host reports that this window has not loaded
+adds one to the count, in turn order: those before the loaded run's matches
+come first and those after them last, so a word only an older page holds reads
+"1 of 1"; when the loaded run holds a match, Find
+starts on the first one there. Stepping to one shows the run of turns that
+ends with it, the same jump a search hit makes, and Find then opens on the
+words there and highlights them in the rendered text; the count is by turn
+until the page loads and by occurrence after. Where the host's index and the
+rendered text differ in formatting, the turn is shown and Find counts what the
+rows hold. Code reply text past the first 256 parts is not indexed. A host that
+predates the parameter refuses it, and Find counts the loaded rows only, as it
+did.
 
 A thread opened from a sidebar search result opens with Find already holding
 the words the host marked in that result, and its current match is the first
@@ -1935,7 +2058,7 @@ tools and side tasks read the same projections. Turning the plugin on again
 brings the boards back with no migration. A person marks a Work thread Done with **Mark done** in the
 add menu under attach, with no confirmation, and the card moves to Done and
 stays there until **Reopen** undoes it in one click (with **Settle threads
-when they're done** on, the default, the thread also settles and leaves the
+automatically** and its **When you mark it Done** rule on, the default, the thread also settles and leaves the
 board, as [Thread visibility and completion](#thread-visibility-and-completion)
 describes); a Code thread reaches Done by its objectively satisfied
 delivery target, or when a person marks it Done whatever that target says,
@@ -2034,6 +2157,18 @@ and Checks last for the visit only, because kept across visits they hid every ro
 behind chips that counted the unfiltered list. A filter that is narrowing the
 list marks its button, and an empty list names the choices that are narrowing it
 beside Clear filters.
+
+A **Views** menu beside Filter saves the current choices (Status, Involvement,
+Review, Checks, Repository, grouping and sort) under a name in this window's
+local storage (`octant.pullRequests.views.v1`): per person and per client, with
+no host state and no sync. It offers **Save current view…**, and for each saved
+view Open, Rename and Delete. Saving under a name a view already has replaces
+it; renaming to a taken name is refused. Opening a view applies all of its
+choices, including the Involvement, Review and Checks the visit rule above does
+not keep, because the person chose that view by name. The restored choices mark
+the Filter button and offer Clear filters as any narrowing does. Deleting a view
+leaves the current choices as they are. The desktop's view carries the desktop's
+own dimensions (several repositories, Involvement and Checks), not the phone's.
 
 The **Repository** control is a menu in the list header, at one fixed width, on
 the count's row. It lists every repository the list spans, each with how many
@@ -2779,7 +2914,7 @@ The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B (1,515 KiB), the initial CSS at most 664,204 B
-(649 KiB), and the initial JavaScript and CSS at most 1,149,626 B after gzip
+(649 KiB), and the initial JavaScript and CSS at most 1,178,000 B after gzip
 level 6. A change that grows any measure past its budget fails. The budgets
 are a fixed ceiling: a change that shrinks a measure leaves the recorded budget
 as it is, and the bytes it frees stay as headroom any later change may use
@@ -2795,8 +2930,38 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. On 2026-12-09 drawing every icon from Fluent System Icons raised the gzip budget to 1,185,650 B, 7,274 B above the 1,178,376 B that change measured. The shell redesign (the icon rail, one flat thread list and panes that share one header) measures 1,159,688 B gzipped and sets the gzip budget to 1,166,962 B, keeping the 7,274 B of headroom its icon layer had; the main entry and CSS budgets are unchanged (2026-12-09). The maintainer raised it to 1,178,000 B (maintainer decision, 2026-12-14). Twenty pull requests were then open for thread reads at scale, triage, settling, read state, push, thread history and the phone. Merged together on main 689ac8033, which measured 1,162,176 B, they measured 1,174,510 B. The rest, about 3.5 KB, leaves room for main's own growth while they land. The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
+
+Host list and thread reads have their own budgets, recorded in
+`scripts/scale-budget.json` and checked in CI by the `threadLists.scale` smoke
+on a seeded store of 6,000 threads (2,000 each of Chat, Work and Code, 30%
+archived, a few long transcripts and 28 live runs). For each read the phone or
+a window makes (the three navigation reads, the first archived Code and Work
+pages, a Code thread's record, window and operation events, a Work thread and
+its newest-turns window, a Chat thread and its window, and the Chat and Work
+inbox bootstraps the phone's list loads)
+the budget names response bytes, SQLite statements and the query plan of every
+statement. Wall time is reported only, by the scheduled `scale-evidence`
+workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
+maintainer raises a budget; a change that exceeds one fails until the
+maintainer approves the new value (maintainer decision, 2026-12-13). The first
+values were recorded from a measured run, and the maintainer approved them
+(maintainer decision, 2026-12-14).
+They record the current cost, including the per-thread statements the Code and
+Work navigation reads still run; a change that lowers a measure may lower the
+budget in the same change.
+
+The shell's commit fan-out has ceilings measured over 1,500 listed threads
+(2026-12-14): an unchanged list commits the sidebar, chrome, readers and dock
+tool no more than zero times, and one changed row commits the sidebar once. The
+thread pane re-renders on any revision bump because the app passes it inline
+callbacks. The test stops at 1,500 rows because the sidebar mounts every listed
+row and the jsdom renderer runs out of memory at 6,000. This is narrower than
+the target of zero commits for every surface over 6,000 rows: the thread pane,
+transcript, pane header and dock still commit once per unchanged refetch,
+until the callbacks the app hands the pane are stable. The maintainer accepted
+the narrower ceiling (maintainer decision, 2026-12-14).
 
 The window build marks every `Schema` call pure and treats every workspace
 package's `src` as free of import-time side effects, so the package barrels do
@@ -3481,6 +3646,20 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   there carries its folder; choosing it opens the file in the editor by the
   folder's path joined to the match's.
 
+  In a Git checkout the host takes the candidates from Git's own view, the
+  files Git tracks plus the untracked files it does not ignore (`git ls-files
+--cached --others --exclude-standard`), so ignored build output and nested
+  managed worktrees never spend the `@file` listing or the search budgets.
+  Content search is run there by `git grep` in a child process, literal and
+  case-insensitive, stopped at the match cap and labelled incomplete when it
+  stops; a match whose file is a link or a protected file is dropped. The Code
+  picker shows the host's ranked checkout hits, not only the loaded Files
+  listing. The `@file` picker lists an extra folder the same way when it is a Git
+  checkout; Code search walks each extra folder. A folder that is not a Git
+  checkout keeps the bounded directory walk. The `@file` listing keeps only
+  files that resolve inside the folder, so a submodule or an escaping link is
+  not offered. The Files tree still lists ignored folders, drawn muted.
+
 ## Zen assistant tool
 
 Zen's assistant arranges the Zen space in front of its window through one
@@ -3849,8 +4028,14 @@ only, with no telemetry and no copy kept by the shell.
   runs it. This holds back nothing the terminal Octant follows allows (it
   offers editors and the file manager), so it needs no hard line. The launch
   passes the absolute path as one argument with no shell, so a path never
-  reads as an option (it always starts with `/`), and the program is the
+  reads as an option (it starts with `/` on macOS and Linux, and with a drive
+  letter or `\\` on Windows), and the program is the
   person's chosen editor, never one the printed text names.
+
+  On Windows the file manager is File Explorer and the terminal is Windows
+  Terminal, and editors are found by their executables
+  ([Open in on Windows](windows-platform.md#open-in-on-windows)); the argument
+  is still one path and no shell.
 
   An OSC 8 hyperlink opens by the same rule: an `http` or `https` target as an address, a `file:` target on this
   computer as a path, and any other target is not a link. It shows its target

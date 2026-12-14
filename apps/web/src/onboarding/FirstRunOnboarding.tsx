@@ -9,7 +9,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { ArrowLeft, ArrowRight, Check } from "../ui/icons";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -260,8 +260,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
   // The dialog is one scroller shared by every step, so a step opened after a
   // long one started scrolled past its own header.
-  useEffect(() => {
-    body.current?.scrollTo?.({ top: 0 });
+  useLayoutEffect(() => {
+    body.current?.scrollTo?.({ top: 0, behavior: "instant" });
   }, [step, handoffOpen]);
 
   const selectedModel =
@@ -446,7 +446,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       onClose={skip}
       open={controller.visible}
     >
-      <div className="first-run__body" ref={body}>
+      <div className="first-run__body" data-handoff={handoffOpen || undefined} ref={body}>
         <nav aria-label="Setup steps" className="first-run__rail">
           <h2 className="first-run__title" id={titleId} aria-label="Welcome to Octant">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" width={34} height={34}>

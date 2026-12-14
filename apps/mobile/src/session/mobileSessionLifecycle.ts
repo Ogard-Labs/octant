@@ -64,6 +64,7 @@ export interface RemoveMobileHostResult {
  */
 export async function removeMobileHost(input: {
   readonly hostId: string;
+  readonly expectedKeyId?: string | undefined;
   readonly registry: Pick<MobileHostRegistry, "get" | "list" | "remove">;
   readonly hub: Pick<MobileHostSessionHub, "syncRegistrations">;
   readonly deviceKeyStore: Pick<RemoteDeviceKeyStore, "remove">;
@@ -71,8 +72,11 @@ export async function removeMobileHost(input: {
   readonly onLastHostRemoved?: (() => Promise<void> | void) | undefined;
 }): Promise<RemoveMobileHostResult> {
   const registration = await input.registry.get(input.hostId);
+  if (input.expectedKeyId !== undefined && registration?.keyId !== input.expectedKeyId) {
+    return { localCredentialRemoved: true };
+  }
   if (registration !== undefined) await input.relayChoices.forget(registration.origin);
-  await input.registry.remove(input.hostId);
+  await input.registry.remove(input.hostId, input.expectedKeyId);
   const remaining = await input.registry.list();
   if (remaining.kind === "ok") {
     input.hub.syncRegistrations(remaining.hosts);
@@ -98,11 +102,11 @@ export async function removeMobileHost(input: {
  * overlap can each write from the old list and bring the other host back.
  */
 export function createMobileHostRemover(
-  input: Omit<Parameters<typeof removeMobileHost>[0], "hostId">,
-): (hostId: string) => Promise<RemoveMobileHostResult> {
+  input: Omit<Parameters<typeof removeMobileHost>[0], "hostId" | "expectedKeyId">,
+): (hostId: string, expectedKeyId?: string) => Promise<RemoveMobileHostResult> {
   let last: Promise<unknown> = Promise.resolve();
-  return (hostId) => {
-    const run = last.then(() => removeMobileHost({ ...input, hostId }));
+  return (hostId, expectedKeyId) => {
+    const run = last.then(() => removeMobileHost({ ...input, hostId, expectedKeyId }));
     last = run.catch(() => undefined);
     return run;
   };

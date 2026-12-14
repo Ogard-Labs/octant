@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMachineChangeClient } from "./machineChangeClient";
+import {
+  createMachineChangeClient,
+  MachineChangeBusy,
+  MachineChangeRefused,
+} from "./machineChangeClient";
 
 describe("MachineChangeClient", () => {
   it("reads cursor-ordered invalidations from one shared stream", async () => {
@@ -104,5 +108,44 @@ describe("MachineChangeClient", () => {
     }
     expect(received).toHaveLength(300);
     expect(received.at(-1)).toBe(300);
+  });
+
+  it("says a refused feed was refused, and a busy one how long to wait", async () => {
+    const answer = (status: number, headers: Record<string, string> = {}) =>
+      createMachineChangeClient({
+        baseUrl: "https://octant.example",
+        fetch: (async () => new Response("{}", { status, headers })) as typeof globalThis.fetch,
+        windowCapability: "",
+      }).subscribe(0, new AbortController().signal);
+
+    await expect(answer(403).next()).rejects.toBeInstanceOf(MachineChangeRefused);
+    await expect(answer(401).next()).rejects.toBeInstanceOf(MachineChangeRefused);
+    await expect(answer(503, { "retry-after": "12" }).next()).rejects.toMatchObject({
+      name: "MachineChangeBusy",
+      retryAfterMs: 12_000,
+    });
+    const defaulted = answer(503).next();
+    await expect(defaulted).rejects.toBeInstanceOf(MachineChangeBusy);
+    await expect(defaulted).rejects.toMatchObject({ retryAfterMs: 30_000 });
+    await expect(answer(500).next()).rejects.toThrow("Machine change stream is unavailable.");
+  });
+
+  it("tells the caller when the stream is open", async () => {
+    const opened = vi.fn();
+    const client = createMachineChangeClient({
+      baseUrl: "https://octant.example",
+      fetch: (async () =>
+        new Response(
+          `${JSON.stringify({ kind: "changed", sequence: 1, topics: ["projects"] })}\n`,
+          {
+            headers: { "content-type": "application/x-ndjson" },
+          },
+        )) as typeof globalThis.fetch,
+      windowCapability: "",
+    });
+    const stream = client.subscribe(0, new AbortController().signal, undefined, opened);
+    expect(opened).not.toHaveBeenCalled();
+    await stream.next();
+    expect(opened).toHaveBeenCalledOnce();
   });
 });
