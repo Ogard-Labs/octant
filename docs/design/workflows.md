@@ -11,10 +11,10 @@ coordinator's agent drives, so an agent turn sits between its steps. A Workflow
 needs no agent turn between steps, because the host reads the journal and decides
 the next one. Playbooks do not change.
 
-Status: the engine's state machine is built and tested against fakes. The worker
-that runs scripts, the wiring to the real Work receiver, the commands, definitions
-and Enable, the page and its Settings switch are not built yet, so no one can
-start a run. This document owns the engine and grows as those parts land. A rule
+Status: the engine's state machine and the worker that runs scripts are built and
+tested, with the Work receiver faked. The wiring to the real Work receiver, the
+commands, definitions and Enable, the page and its Settings switch are not built
+yet, so no one can start a run. This document owns the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
 ## Principles
@@ -83,7 +83,8 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   `ask`, `wait` and `start` steps are not built yet.
 - **The journal holds the full request.** The host canonicalizes a new call's
   arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
-  journals `step-requested` with the whole redacted request. Every launch uses
+  journals `step-requested` with the whole redacted request (redaction is not
+  built yet; the request is journaled as sent). Every launch uses
   that journaled request, never live arguments, so recovery needs no worker.
 - **Event identity comes from aggregate and version.** An event's id is derived
   from its aggregate type, aggregate id and the version it lands at. Every legal
@@ -494,7 +495,7 @@ the state lifts.
 | `turn-refused`            | Any other refusal, with the service's message                                | Continue, Retry, Cancel                                        |
 | `checkout-pending`        | A crashed Code creation could not be rolled back                             | Continue, Cancel (Code steps are not built yet)                |
 | `continuation-superseded` | The predecessor rule failed                                                  | Retry, Cancel                                                  |
-| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time | Continue, Cancel (the worker is not built yet)                 |
+| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time | Continue, Cancel                                               |
 
 - **Journaled effects.** Retry is `attempt-authorized { retry }`: a new attempt
   with new ids and, for a new-thread step, a new thread. Run again is
@@ -578,12 +579,126 @@ are not built yet.
   runs is gone. The purge itself (removing runs, links, receipts and released
   turns) is not built yet.
 
+## The worker
+
+The worker (`worker/scriptedWorkflowWorkerMain.ts`, built as the standalone
+`scriptedWorkflowWorker.mjs`) runs a script for the host. The host launches it
+through `scriptedWorkflowWorkerLauncher.ts` and drives it from
+`scriptedWorkflowActivations.ts`. A worker either describes a file or runs one
+activation of one run, then exits.
+
+- **Runtime.** Only Electron's Node runs the worker: the Octant Runtime that a
+  packaged server already runs on, or the pinned Electron binary for a
+  development server on Bun. One Node everywhere gives one `stripTypeScriptTypes`
+  and one `vm`. Windows refuses as `unsupported-platform` before any launch, and
+  a host with no Electron refuses as `runtime-unavailable`.
+- **Launch.** The process port's `scripted-workflow-worker` sandbox kind accepts
+  exactly `--max-old-space-size=256` and the worker file as arguments, and
+  refuses any other list before it spawns. It runs a read-only copy
+  (`scripted-workflow-bootstrap.mjs`, mode 0400) staged in the scratch folder.
+  The host passes the source and input in `load`, never as files or arguments.
+- **Folders.** Each activation gets a fresh folder under the real temporary root
+  holding `scratch/` (0700, the only writable place, also `HOME` and `TMPDIR`)
+  and `root/` (0500 and empty, the working folder). The launch refuses a folder
+  that overlaps a protected root (the Project, the home folder, Octant's data),
+  compared as real paths, in either direction, or that is or contains a shared temporary folder (`/tmp`,
+  `/var/tmp` and their `/private` forms). The host removes the folder after the
+  process exits.
+- **What it can read.** On macOS (Seatbelt, deny by default): the `root` and
+  scratch folders, the runtime's app bundle, `/usr/lib`, `/usr/share`,
+  `/private/var/db/timezone`, `/private/etc/localtime`, the device files `null`,
+  `zero`, `random` and `urandom`, and the metadata of parent folders.
+  `/private/etc/hosts` and `/private/etc/ssl` are denied for this kind. On Linux
+  (Bubblewrap): read-only system folders (`/bin`, `/sbin`, `/usr`, `/lib`,
+  `/lib64`, `/etc`, `/opt`, `/sys`), the `root` folder and the runtime's folder,
+  with `/etc/hosts` and `/etc/ssl` masked and private, read-only `/tmp` and
+  `/var/tmp`. A script cannot read the Project, the home folder, Octant's data,
+  other temporary files or `/etc/hosts`; it cannot write outside scratch,
+  connect, or start a process. The process test measures this on both systems.
+- **Environment.** Exactly `PATH=/usr/bin:/bin`, `LANG=en_US.UTF-8`, `HOME` and
+  `TMPDIR` (both the scratch folder) and `ELECTRON_RUN_AS_NODE=1`.
+- **The script's world.** The source is TypeScript that erases to JavaScript
+  (`stripTypeScriptTypes`). A file using syntax that cannot be erased, such as
+  `enum`, describes as Invalid. The script runs in a fresh `vm` context holding
+  only `workflow`, `console`, a host-made `crypto` (`randomUUID`,
+  `getRandomValues`), `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`,
+  `structuredClone`, `atob` and `btoa`, with WebAssembly and `Atomics.waitAsync`
+  off. `Date.now()`, `new Date()` without arguments, `Math.random()`, `crypto`,
+  `Temporal.Now` and `Intl.DateTimeFormat`'s `format` and `formatToParts`
+  without a date throw outside a `w.step` callback, so replay sees the same
+  values. A rejection the script leaves unhandled ends the worker, and the run
+  pauses as `worker-failed`. The `vm` context keeps a
+  script replayable; it is not the security boundary, the confinement above is.
+- **Memory.** `--max-old-space-size=256` bounds each worker's heap. The active
+  run setting counts runs, not memory. Each live activation and each describe is
+  one process, and a run with an open host step has none. The replay benchmark
+  records the worker's peak resident memory: on macOS (arm64), a worker that
+  replayed 1,000 steps of 64 KiB values peaked at about 94 MiB.
+- **Framing.** Messages are JSON, cut into lines of at most 64 KiB (marker and
+  newline included). Each line starts with `+` when more of the message follows
+  or `=` on its last line, and no line splits a surrogate pair. A message is at
+  most 1 MiB. A longer line, a line without a marker, or text that is not JSON
+  breaks protocol. A worker message that would exceed 1 MiB becomes a script
+  error (`value-too-large`).
+- **Describe.** `load { mode: "describe" }` evaluates the file and answers
+  `described { declaration }`: the `workflow({ … })` fields except `run`,
+  canonicalized. Describe never calls `run`, and the worker exits after
+  answering. A script error, or a file still running after `workflowScriptSeconds`
+  (default 30, 1–600), makes it Invalid with its message.
+- **Static call-site counts** are not part of the declaration. The definition
+  service counts the `agent`, `ask`, `wait` and `start` call sites with a lexical
+  scan of the stripped source; the source digest already pins them, so replay
+  compares only the described declaration. The definition service is not built
+  yet.
+- **One canonicalizer.** Review, load, the declaration comparison and replay all
+  use `@octant/domain/scripted-workflow-canonical-json`. A call digests its
+  serializable arguments only: a `w.step` digests `null`, never its callback.
+
+### Activations
+
+An activation's state is starting, loading, live or stopping. The host accepts
+from the worker only the messages its state allows: `ready` while starting;
+`described`, `log` and `script-error` while loading; and `call`, `args`,
+`callback-result`, `idle`, `label`, `log`, `finished` and `script-error` while
+live. Anything else, a protocol break or an exit pauses the run as
+`worker-failed`. The worker counts every host message after `load` as an answer,
+and so does the host, so an idle report names how many answers the worker read.
+
+- **Execute.** After `ready`, the host sends `load { mode: "execute" }` with the
+  revision's source, the run's input and its origin. A `described` declaration
+  whose digest differs from the revision's pauses the run as `diverged`
+  (`declaration-changed`); otherwise the host answers `begin` and the script's
+  `run` starts. Calls then follow Replay, below.
+- **Time.** The worker must be ready within 10 seconds. Each stretch in which
+  the script holds the turn (from a host answer until the worker's next `call`,
+  `args`, `callback-result`, `finished` or `script-error`) may run
+  `workflowScriptSeconds`. An idle report does not end a stretch. The host
+  answers every call synchronously, so it keeps no keep-alive timer: a step
+  callback may run as long as that setting allows.
+- **Precedence.** A `finished` waits one microtask, so a `script-error` read
+  with it decides instead. An exit while a `finished` waits is ignored. A worker
+  message from an activation that has stopped journals nothing.
+- **Stopping.** A park, a pause, an end or a failure stops the activation. The
+  next one for the run starts only after the previous process has exited.
+- **Labels.** `w.title`, `w.subject` and `w.tags` send `label`. A title is at
+  most 512 bytes, a subject an `http` or `https` URL of at most 2 KiB, and tags
+  at most 8 of 64 bytes. An invalid label fails the run as `invalid-arguments`.
+  A label read while journaled steps are still ahead of the script is replay
+  and journals nothing; past the journal, a valid label appends `labelled` with
+  the fields that changed.
+- **Log.** `console` lines go to the host as `log`, each cut to 1 KiB. The host
+  keeps the last 200 lines per run, for the 128 runs that logged last, in memory
+  and not in the journal, so a restart loses them. Redacting labels and log lines is not built yet.
+- **Orphans.** The process port records each worker's owned-process receipt
+  when it has a receipt folder, like other owned processes. Stopping, at host
+  start, the workers a crashed host left is not built yet. Until then, a worker
+  waiting for the host exits when its stdin closes, and one stuck in a loop runs
+  until it is stopped.
+
 ## Replay
 
 An activation is one worker process for one run, with an activation id. The host
-accepts messages only from the current activation's process. The worker is not
-built yet; the engine's replay answers are built and tested through a scripted
-stand-in for it.
+accepts messages only from the current activation's process (The worker, above).
 
 The worker sends `call { seq, kind, form, name, argsDigest }`. `seq` must be the
 next expected number. The host compares the call with the journaled step at that

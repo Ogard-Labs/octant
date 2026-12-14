@@ -35,6 +35,17 @@ export interface ScriptedWorkflowDefinitionState {
   readonly version: number;
 }
 
+/**
+ * One enabled revision's source, kept for the runs that started on it: a run
+ * replays its own revision after a newer one is enabled.
+ */
+export interface ScriptedWorkflowRevisionState {
+  readonly definitionId: string;
+  readonly projectId: string;
+  readonly source: string;
+  readonly declarationDigest: string;
+}
+
 export interface ScriptedWorkflowReceiptState {
   readonly payload: ScriptedWorkflowReceiptRecorded;
   readonly version: number;
@@ -66,6 +77,7 @@ export class ScriptedWorkflowProjection implements Projection {
   readonly aggregateTypes: ReadonlyArray<string> = SCRIPTED_WORKFLOW_AGGREGATE_TYPES;
   readonly #runs = new Map<string, RunEntry>();
   readonly #definitions = new Map<string, ScriptedWorkflowDefinitionState>();
+  readonly #revisions = new Map<string, ScriptedWorkflowRevisionState>();
   readonly #links = new Map<string, ScriptedWorkflowThreadLinkRecorded>();
   readonly #receipts = new Map<string, ScriptedWorkflowReceiptState>();
   readonly #released = new Map<string, ReadonlyArray<ScriptedWorkflowReleasedTurn>>();
@@ -74,6 +86,7 @@ export class ScriptedWorkflowProjection implements Projection {
   reset(_connection: SqliteConnection): void {
     this.#runs.clear();
     this.#definitions.clear();
+    this.#revisions.clear();
     this.#links.clear();
     this.#receipts.clear();
     this.#released.clear();
@@ -182,6 +195,12 @@ export class ScriptedWorkflowProjection implements Projection {
     const prior = this.#definitions.get(definitionId);
     if (event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled) {
       const enabled = decodeScriptedWorkflowDefinitionEnabled(event.payload);
+      this.#revisions.set(enabled.revisionId, {
+        definitionId,
+        projectId: enabled.projectId,
+        source: enabled.source,
+        declarationDigest: enabled.declarationDigest,
+      });
       this.#definitions.set(definitionId, {
         definitionId,
         enabled,
@@ -221,6 +240,10 @@ export class ScriptedWorkflowProjection implements Projection {
 
   definition(definitionId: string): ScriptedWorkflowDefinitionState | undefined {
     return this.#definitions.get(definitionId);
+  }
+
+  revision(revisionId: string): ScriptedWorkflowRevisionState | undefined {
+    return this.#revisions.get(revisionId);
   }
 
   link(linkId: string): ScriptedWorkflowThreadLinkRecorded | undefined {

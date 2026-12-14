@@ -1,8 +1,15 @@
 import { resolveDesktopNodeRuntime } from "../apps/desktop/src/runtimePaths";
+import { createNodeExtensionProcessPort } from "../apps/server/src/extensions/nodeExtensionProcessPort";
+import { describeScriptedWorkflow } from "../apps/server/src/scriptedWorkflows/scriptedWorkflowActivations";
+import {
+  ScriptedWorkflowWorkerLauncher,
+  resolveScriptedWorkflowRuntime,
+  sharedTemporaryRoots,
+} from "../apps/server/src/scriptedWorkflows/scriptedWorkflowWorkerLauncher";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -96,6 +103,7 @@ async function main(): Promise<void> {
   try {
     await probePackagedKeychainHelper(env);
     await probePackagedSqlite(env);
+    await probePackagedWorkflowWorker(dataDirectory);
     await smokePackagedNodeServer(env);
     // The app smoke below then starts on this same data folder, so the desktop
     // host also has to come up with an existing Code Project and thread.
@@ -145,6 +153,50 @@ async function probePackagedSqlite(env: NodeJS.ProcessEnv): Promise<void> {
     ELECTRON_RUN_AS_NODE: "1",
   });
   console.log("Packaged SQLite Electron ABI probe passed.");
+}
+
+/**
+ * Describes one workflow file through the packaged worker bundle on the
+ * Octant Runtime, under the worker's own confinement, as a packaged host
+ * would: the packaged server runs on that runtime, so the worker does too.
+ */
+async function probePackagedWorkflowWorker(dataDirectory: string): Promise<void> {
+  const launcher = new ScriptedWorkflowWorkerLauncher({
+    processPort: createNodeExtensionProcessPort({ shutdownTimeoutMs: 2_000 }),
+    platform: process.platform,
+    runtime: resolveScriptedWorkflowRuntime({
+      platform: process.platform,
+      host: { versions: { electron: "packaged", node: "packaged" }, execPath: nodeExecutable },
+    }),
+    workerEntryPoint: resolve(packagedRoot, "apps/server/dist/scriptedWorkflowWorker.mjs"),
+    temporaryRoot: tmpdir(),
+    protectedRoots: () => [homedir(), dataDirectory],
+    sharedTemporaryRoots: sharedTemporaryRoots(tmpdir()),
+  });
+  const source = [
+    "type Input = { readonly report: string };",
+    "workflow({",
+    '  description: "Packaged worker smoke",',
+    "  async run(input: Input, w) {",
+    '    return await w.step("echo", () => input.report);',
+    "  },",
+    "});",
+  ].join("\n");
+  const described = await describeScriptedWorkflow(
+    { launcher, scriptSeconds: () => 30 },
+    source,
+    randomUUID(),
+  );
+  if (
+    described.status !== "described" ||
+    JSON.stringify(described.declaration) !==
+      JSON.stringify({ description: "Packaged worker smoke" })
+  ) {
+    throw new Error(
+      `The packaged workflow worker did not describe its file: ${JSON.stringify(described)}`,
+    );
+  }
+  console.log("Packaged workflow worker describe smoke passed.");
 }
 
 async function smokePackagedNodeServer(env: NodeJS.ProcessEnv): Promise<void> {

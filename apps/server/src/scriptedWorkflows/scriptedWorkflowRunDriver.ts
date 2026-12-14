@@ -8,6 +8,10 @@ import {
   MAX_SCRIPTED_WORKFLOW_OUTPUT_ERRORS_BYTES,
   MAX_SCRIPTED_WORKFLOW_REPLY_BYTES,
   MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TAGS,
+  MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_URL_BYTES,
   MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
   SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
@@ -154,7 +158,7 @@ export interface ScriptedWorkflowAgentLaunchPort {
   readonly threadIdle: (threadId: string) => boolean;
 }
 
-/** Starts and stops a run's worker process. Layer A runs no worker; the test script stands in. */
+/** Starts and stops a run's worker process (`ScriptedWorkflowActivations`, or a test's stand-in). */
 export interface ScriptedWorkflowActivationPort {
   readonly start: (runId: string, activationId: string) => void;
   readonly stop: (runId: string, activationId: string) => void;
@@ -2118,6 +2122,81 @@ export class ScriptedWorkflowRunDriver {
     return message;
   }
 
+  /**
+   * The worker's `described` on an execute load: the declaration as the
+   * script evaluated it, compared by digest with the run's own revision
+   * before `run` is called.
+   */
+  described(
+    runId: string,
+    activationId: string,
+    declaration: unknown,
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const revision = this.#store.projection.revision(run.started.revisionId);
+    if (revision === undefined) {
+      return this.#workerBroke(runId, state, "The run's revision is not in the journal.");
+    }
+    const canonical = canonicalizeScriptedWorkflowJson(declaration);
+    if (
+      canonical.status !== "canonical" ||
+      scriptedWorkflowDigest(canonical.text) !== revision.declarationDigest
+    ) {
+      this.#pause(
+        runId,
+        "diverged",
+        "Replay differs from the journal: the declaration changed (declaration-changed).",
+      );
+      return this.#answer(state, { type: "diverged" });
+    }
+    return this.#answer(state, { type: "begin" });
+  }
+
+  /**
+   * `w.title`, `w.subject` and `w.tags`: display only, never a step. A label
+   * read while journaled steps are still ahead of the script is replay and
+   * journals nothing; compared with the run's latest label instead, an early
+   * title would be journaled again on every activation and the shown title
+   * would flip back and forth. Past the journal, a field is journaled only
+   * when its value changes. It is not a request, so the worker waits for no
+   * answer; a refused label fails the run and stops the worker.
+   */
+  label(
+    runId: string,
+    activationId: string,
+    label: {
+      readonly title?: unknown;
+      readonly subject?: unknown;
+      readonly tags?: unknown;
+    },
+  ): ScriptedWorkflowActivationAnswer {
+    const state = this.#current(runId, activationId);
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
+    const read = readScriptedWorkflowLabel(label);
+    if (read.status === "refused") {
+      this.#failRun(runId, { kind: "invalid-arguments", message: read.message });
+      return this.#answer(state, { type: "stop" });
+    }
+    if (state.nextSeq <= run.steps.length) return { type: "ignored" };
+    const changed = Object.fromEntries(
+      Object.entries(read.label).filter(
+        ([field, value]) =>
+          JSON.stringify(value) !==
+          JSON.stringify((run.label as Readonly<Record<string, unknown>>)[field]),
+      ),
+    );
+    if (Object.keys(changed).length === 0) return { type: "ignored" };
+    this.#appendFresh(runId, (fresh) =>
+      this.#workerMayAct(fresh) ? [{ name: "labelled", payload: changed }] : undefined,
+    );
+    return { type: "ignored" };
+  }
+
   /** The worker's `call`: the next step, compared with the journal before anything launches. */
   call(
     runId: string,
@@ -2397,7 +2476,12 @@ export class ScriptedWorkflowRunDriver {
     const judgement = judgeScriptedWorkflowFinish({
       journaledSteps: run.steps.length,
       replayedThrough: state.nextSeq - 1,
-      openHostCall: state.openHostCall !== undefined || state.pendingCallback !== undefined,
+      // A call the host answered `new` is open too: the script returned
+      // before sending its arguments, so the step never reached the journal.
+      openHostCall:
+        state.openHostCall !== undefined ||
+        state.pendingCallback !== undefined ||
+        state.pendingNew !== undefined,
     });
     if (judgement.status === "unsettled-step") {
       this.#failRun(runId, {
@@ -2545,6 +2629,59 @@ type SettleFields = Omit<ScriptedWorkflowStepSettled, "runId" | "seq" | "attempt
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Ids count their own UTF-8 bytes, as the contract's key schema does. */
+type ScriptedWorkflowLabelRead =
+  | {
+      readonly status: "read";
+      readonly label: {
+        readonly title?: string;
+        readonly subject?: string;
+        readonly tags?: ReadonlyArray<string>;
+      };
+    }
+  | { readonly status: "refused"; readonly message: string };
+
+/** A label's fields within their bounds: a title, an http(s) link and up to 8 tags. */
+function readScriptedWorkflowLabel(label: {
+  readonly title?: unknown;
+  readonly subject?: unknown;
+  readonly tags?: unknown;
+}): ScriptedWorkflowLabelRead {
+  const read: { title?: string; subject?: string; tags?: ReadonlyArray<string> } = {};
+  if (label.title !== undefined) {
+    if (
+      typeof label.title !== "string" ||
+      scriptedWorkflowJsonBytes(label.title) > MAX_SCRIPTED_WORKFLOW_TITLE_BYTES
+    )
+      return { status: "refused", message: "w.title takes text of at most 512 bytes." };
+    read.title = label.title;
+  }
+  if (label.subject !== undefined) {
+    if (
+      typeof label.subject !== "string" ||
+      scriptedWorkflowJsonBytes(label.subject) > MAX_SCRIPTED_WORKFLOW_URL_BYTES ||
+      !/^https?:\/\//i.test(label.subject) ||
+      !URL.canParse(label.subject)
+    )
+      return { status: "refused", message: "w.subject takes an http(s) link of at most 2 KiB." };
+    read.subject = label.subject;
+  }
+  if (label.tags !== undefined) {
+    const tags = label.tags;
+    if (
+      !Array.isArray(tags) ||
+      tags.length > MAX_SCRIPTED_WORKFLOW_TAGS ||
+      !tags.every(
+        (tag): tag is string =>
+          typeof tag === "string" &&
+          scriptedWorkflowJsonBytes(tag) <= MAX_SCRIPTED_WORKFLOW_TAG_BYTES,
+      )
+    )
+      return { status: "refused", message: "w.tags takes up to 8 tags of at most 64 bytes." };
+    read.tags = tags;
+  }
+  return { status: "read", label: read };
+}
+
 function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
