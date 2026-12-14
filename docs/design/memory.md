@@ -295,7 +295,8 @@ default and can be shared among the person's own computers.
   were.
 - **What the distiller reads.** Only what the person wrote in the thread and
   its title: never the agent's answers, tool output, attachments, or files. A
-  message steered into a running Work or Code turn is read with the prompts, in
+  message steered into a running Chat, Work or Code turn (Chat since maintainer
+  decision, 2026-12-13) is read with the prompts, in
   the order it was said, on its own mark as a prompt is, and it counts as the
   newest thing the person wrote when the sweep decides whether a thread has
   anything new. A thread's newest steered messages are read (as many as the
@@ -400,6 +401,10 @@ default and can be shared among the person's own computers.
   Per thread, Leave no trace (from the thread's menu, listed in Settings
   where it can be undone): the thread is not distilled, gets no block and no
   tool, and what was already remembered from it is erased when it is marked.
+  Its Claude [runtime scratch](runtime-claude.md#runtime-scratch) lasts only as
+  long as each launch, and the scratch the thread kept is erased when it is
+  marked, and again as each runtime that still held it exits (maintainer
+  request, 2026-12-13).
 - **Sync across my computers (Settings › Memory).** It starts Off on each
   computer. At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each

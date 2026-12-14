@@ -1547,6 +1547,45 @@ describe("ComposerModelPicker", () => {
     );
   });
 
+  it("keeps every level available in one menu when the buttons would wrap", async () => {
+    const user = userEvent.setup();
+    const choose = vi.fn();
+    const width = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains("composer-model-picker__effort-segments") ? 375 : 0;
+      });
+    try {
+      render(
+        <ComposerModelPicker
+          groups={groups()}
+          modelOptions={[
+            {
+              id: "effort",
+              displayName: "Reasoning",
+              values: ["low", "medium", "high", "xhigh", "max", "ultra"],
+              value: "high",
+            },
+          ]}
+          onModelOptionChange={choose}
+          onSelect={vi.fn()}
+          selectedModelId={modelOne}
+          selectedProviderInstanceId={providerA}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Provider and model" }));
+      const trigger = await screen.findByRole("button", { name: "Reasoning: High" });
+      expect(screen.queryByRole("group", { name: "Reasoning" })).toBeNull();
+      await user.click(trigger);
+      expect(await screen.findAllByRole("menuitemradio")).toHaveLength(7);
+      await user.click(screen.getByRole("menuitemradio", { name: "Extra high" }));
+      expect(choose).toHaveBeenCalledWith("effort", "xhigh");
+      expect(trigger).toHaveAccessibleName("Reasoning: Extra high");
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it("reads the chosen level from the thread's stored effort", async () => {
     const user = userEvent.setup();
     const renderView = (effortValue: string) =>
@@ -1737,11 +1776,13 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     const hints = Array.from(list.querySelectorAll("kbd")).map((hint) => hint.textContent);
     expect(hints).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5"]);
 
-    await user.click(within(list).getByRole("button", { name: "Show more" }));
+    await user.click(within(list).getByRole("button", { name: "Show 7 more models" }));
     expect(within(list).getAllByRole("option")).toHaveLength(12);
     // Only nine rows carry a digit.
     expect(list.querySelectorAll("kbd")).toHaveLength(9);
-    expect(within(list).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(
+      within(list).queryByRole("button", { name: /Show .* more models?/ }),
+    ).not.toBeInTheDocument();
     await waitFor(() =>
       expect(within(list).getByRole("option", { name: "Model 6" })).toHaveFocus(),
     );
@@ -1801,8 +1842,8 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
   });
 
   it("keeps the chosen model visible on opening and when the selection changes", async () => {
-    // The list shows five 28px rows; the chosen model is the last of twelve.
-    const rowHeight = 28;
+    // The list shows five rows. The chosen model is the last of twelve.
+    const rowHeight = 32;
     const listHeight = rowHeight * 5;
     const box = (top: number, height: number) =>
       DOMRect.fromRect({ x: 0, y: top, width: 300, height });
@@ -1858,7 +1899,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     // One height, shorter only where the window leaves less room.
     const frame = rule(".composer-model-picker__menu");
     expect(frame).toContain(
-      "\n  height: min(320px, calc(100dvh - 24px), var(--available-height, 320px));",
+      "\n  height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));",
     );
     expect(frame).not.toMatch(/min-height|max-height/);
     expect(rule(".composer-model-picker__rail")).toContain("overflow-y: auto;");
@@ -1961,7 +2002,9 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     expect(search).toHaveFocus();
     expect(search).toHaveValue("l1");
     // A search lists every match without a fold.
-    expect(within(list).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(
+      within(list).queryByRole("button", { name: /Show .* more models?/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("walks the rows with the arrows and returns to the search field from the first", async () => {
@@ -2007,7 +2050,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       expect(within(before).getByRole("group", { name: "Effort" })).toBeVisible();
       expect(within(before).getByRole("group", { name: "Service tier" })).toBeVisible();
     }
-    await user.click(within(menu).getByRole("button", { name: "Show more" }));
+    await user.click(within(menu).getByRole("button", { name: "Show 7 more models" }));
     expect(settings()).toBe(before);
   });
 });

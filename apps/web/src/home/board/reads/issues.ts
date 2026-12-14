@@ -63,7 +63,7 @@ export function useOpenIssuesReading(
   return useMemo(() => {
     if (source === undefined) return ISSUES_OFF;
     if (loaded.status === "loading") return LOADING;
-    if (loaded.status === "failed") {
+    if (loaded.status === "failed" || loaded.value === undefined) {
       return { status: "failed", sentence: "Octant could not read open issues." };
     }
     return readyReading([
@@ -122,7 +122,7 @@ export function useNewIssuesReading(
   return useMemo(() => {
     if (source === undefined) return ISSUES_OFF;
     if (loaded.status === "loading") return LOADING;
-    if (loaded.status === "failed") {
+    if (loaded.status === "failed" || loaded.value === undefined) {
       return { status: "failed", sentence: "Octant could not read new issues." };
     }
     return readyReading(

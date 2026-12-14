@@ -1,3 +1,4 @@
+import { PairedThreadBrowser, type ThreadServerPreview } from "../host/PairedThreadBrowser";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { prepareThreadLink } from "../thread/threadExport";
 import { VideoClientContext } from "../video/ThreadVideoClips";
@@ -21,6 +22,7 @@ import { useChatController } from "../chat/useChatController";
 import { ThreadAsksContext } from "../transcript/threadAsks";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
 import { useCodeController } from "../code/useCodeController";
+import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
@@ -136,7 +138,16 @@ export interface RemoteWorkspaceProps {
   /** Port-forward controls for a paired Full-access browser thread. */
   readonly portForwards?: RemoteThreadPortForwards;
   readonly hostName?: string;
+  /**
+   * The host's change notices, for a browser it says acts as its person. Lists
+   * are then read on a notice, with a slow recovery read; absent, each list
+   * is read every five seconds while the tab is visible.
+   */
+  readonly machineChanges?: MachineChangeRevisions;
 }
+
+/** How often a browser that follows the feed reads a list on its own, in case a notice was missed. */
+const REMOTE_RECOVERY_READ_MS = 30_000;
 
 /**
  * The paired browser's product surface. Each mode mounts the same thread
@@ -350,6 +361,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       surface = (
         <RemoteChatSurface
           clients={props.clients}
+          machineChanges={props.machineChanges}
           initialThread={props.initialThread}
           {...(props.initialThreadRequest === undefined
             ? {}
@@ -371,6 +383,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       surface = (
         <RemoteWorkSurface
           clients={props.clients}
+          machineChanges={props.machineChanges}
           confirmsOwnActions={props.confirmsOwnActions ?? props.actsAsHostPerson === true}
           {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
           initialThread={props.initialThread}
@@ -391,6 +404,7 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
       surface = (
         <RemoteCodeSurface
           clients={props.clients}
+          machineChanges={props.machineChanges}
           {...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort })}
           {...(props.portForwards === undefined ? {} : { portForwards: props.portForwards })}
           {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
@@ -485,6 +499,7 @@ interface RemoteSurfaceProps {
   readonly providerGroups: ReadonlyArray<PickerGroup>;
   readonly onNavigate: () => void;
   readonly onOpenCanvas: (card: CanvasThreadReferenceCard) => void;
+  readonly machineChanges?: MachineChangeRevisions | undefined;
 }
 
 function RemoteChatSurface(
@@ -515,7 +530,8 @@ function RemoteChatSurface(
   const controller = useChatController({
     client: props.clients.chat,
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
-    navigationRefreshMs: 5_000,
+    navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
+    ...(props.machineChanges ? { changeRevision: props.machineChanges.chatNavigation } : {}),
   });
   useEffect(() => {
     let cancelled = false;
@@ -655,7 +671,8 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
     if (requestedWork !== undefined) setActiveThreadId(decodeWorkThreadId(requestedWork));
   }, [requestedWork, props.initialThreadRequest]);
   const workNavigation = useWorkThreadNavigation(props.clients.workThread, {
-    navigationRefreshMs: 5_000,
+    navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
+    ...(props.machineChanges ? { changeRevision: props.machineChanges.workNavigation } : {}),
   });
   const threads = (workNavigation.bootstrap?.threads ?? []).filter(
     (thread) => thread.lifecycle === "active",
@@ -941,6 +958,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   readonly renderThreadExtras?: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity | undefined,
+    preview: (page: ThreadServerPreview) => void,
   ) => ReactNode;
   readonly onCloneFromThisComputer?: () => void;
   readonly hostName?: string;
@@ -1041,7 +1059,13 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   const controller = useCodeController({
     client: props.clients.code,
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
-    navigationRefreshMs: 5_000,
+    navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
+    ...(props.machineChanges
+      ? {
+          changeRevision: props.machineChanges.codeNavigation,
+          messageQueueRevision: props.machineChanges.threadMessageQueue,
+        }
+      : {}),
   });
   const threads = (controller.bootstrap?.threads ?? []).filter(
     (thread) => thread.lifecycle === "active",
@@ -1068,7 +1092,20 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   );
   // The Browser's page is the person's to drive, as at a window; its
   // captures, downloads, and prompts are the person's on the host.
-  const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
+  const browserClient =
+    props.connected && props.actsAsHostPerson && !threadReadOnly
+      ? props.clients.browserAutomation
+      : undefined;
+  const [localPage, setLocalPage] = useState<{
+    threadId: CodeThreadId;
+    page: ThreadServerPreview;
+    key: string;
+  }>();
+  const preview =
+    props.connected && localPage?.threadId === activeThread?.id ? localPage : undefined;
+  useEffect(() => {
+    setLocalPage(undefined);
+  }, [activeThreadId, props.connected, props.actsAsHostPerson]);
   const serverProjects = useServerCodeProjects();
   const activeServerProject =
     activeThread === undefined
@@ -1085,7 +1122,25 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     : undefined;
   const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
-  const activeTool = tool === "vitals" && serverResources === undefined ? undefined : tool;
+  const activeTool =
+    (tool === "vitals" && serverResources === undefined) ||
+    (tool === "browser" && browserClient === undefined && preview === undefined)
+      ? undefined
+      : tool;
+  useEffect(() => {
+    if (tool !== "browser") setLocalPage(undefined);
+  }, [tool]);
+  const agentBrowser =
+    browserClient === undefined || activeThread === undefined ? undefined : (
+      <RemoteThreadBrowser
+        client={browserClient}
+        key={activeThread.id}
+        mode="code"
+        projectId={activeThread.projectId}
+        {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
+        threadId={String(activeThread.id)}
+      />
+    );
   const [attributionTurn, setAttributionTurn] = useState<{
     readonly threadId: CodeThreadId;
     readonly operationId: CodeOperationId;
@@ -1241,6 +1296,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 controller.bootstrap?.checkouts.find(
                   (checkout) => String(checkout.id) === String(activeThread.checkoutId),
                 ),
+                (page) =>
+                  chooseTool("browser", () =>
+                    setLocalPage({ threadId: activeThread.id, page, key: crypto.randomUUID() }),
+                  ),
               )}
           <OutsideContentRow />
           {activeThread === undefined ? null : (
@@ -1271,7 +1330,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                     "Simulator",
                     appleProject !== undefined && appleClient !== undefined,
                   ],
-                  ["browser", "Browser", browserClient !== undefined],
+                  ["browser", "Browser", browserClient !== undefined || preview !== undefined],
                   ["vitals", "Vitals", serverResources !== undefined],
                   ["terminal", "Terminal", canOpenTerminal],
                   [
@@ -1310,9 +1369,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 : {})}
               actsAsHostPerson={props.actsAsHostPerson}
               {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
-              {...(props.clients.browserAutomation === undefined
-                ? {}
-                : { browserAutomationClient: props.clients.browserAutomation })}
+              {...(browserClient === undefined ? {} : { browserAutomationClient: browserClient })}
               {...(props.clients.desktop === undefined ||
               !props.connected ||
               threadReadOnly ||
@@ -1416,18 +1473,28 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 />
               </RemoteThreadToolPanel>
             ) : null}
-            {activeTool === "browser" &&
-            browserClient !== undefined &&
-            activeThread !== undefined ? (
-              <RemoteThreadToolPanel onClose={() => setTool(undefined)} title="Browser">
-                <RemoteThreadBrowser
-                  client={browserClient}
-                  key={activeThread.id}
-                  mode="code"
-                  projectId={activeThread.projectId}
-                  {...(shellSettingsPort === undefined ? {} : { shellSettingsPort })}
-                  threadId={String(activeThread.id)}
-                />
+            {activeTool === "browser" && activeThread !== undefined ? (
+              <RemoteThreadToolPanel
+                onClose={() => setTool(undefined)}
+                title={
+                  preview === undefined &&
+                  props.hostName !== undefined &&
+                  props.followsContinuationLink === false
+                    ? "Agent · " + props.hostName
+                    : "Browser"
+                }
+              >
+                {preview === undefined ? (
+                  agentBrowser
+                ) : (
+                  <PairedThreadBrowser
+                    key={preview.key}
+                    preview={preview.page}
+                    hostName={props.hostName ?? "Other computer"}
+                  >
+                    {agentBrowser}
+                  </PairedThreadBrowser>
+                )}
               </RemoteThreadToolPanel>
             ) : null}
             {activeTool === "vitals" &&

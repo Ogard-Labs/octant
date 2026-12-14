@@ -126,6 +126,17 @@ describe("a turn's tool steps", () => {
     expect(unlimited?.truncated).toBe(false);
   });
 
+  it("counts each call past the limit once, however many events it sends", () => {
+    const events = starts(5).flatMap((start, index) => [
+      start,
+      event({ kind: "tool-success", toolCallId: `call-${String(index)}`, summary: "ok" }),
+    ]);
+    const cut = fold(events, 3);
+    expect(cut?.steps).toHaveLength(3);
+    expect(cut?.skipped).toBe(2);
+    expect(fold(starts(3), 3)?.skipped).toBeUndefined();
+  });
+
   it("names the one step an event changed, so a change can be sent without the whole list", () => {
     const before = fold(starts(3));
     const after = recordThreadToolStep(

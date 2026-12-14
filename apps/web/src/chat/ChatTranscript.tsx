@@ -79,6 +79,7 @@ import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCard
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
+import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -567,6 +568,11 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       outlineMarks={everyTurn}
       outlinePreview={outlinePreview}
       loadResultRow={props.transcriptWindow?.loadResultRow}
+      hostFind={{
+        mode: "chat",
+        threadId: String(props.view.thread.id),
+        loadedTurns: loadedTurnIds,
+      }}
       {...(props.afterTurn === undefined ? {} : { afterItem: props.afterTurn })}
       itemTag="li"
       // Showing a different run (a jump, or Jump to latest) starts the list
@@ -880,6 +886,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
               steered={turn.steeredResults}
             />
             <SteeredHelperQuestions steered={turn.steeredQuestions} />
+            <SteeredMessages steered={turn.steeredMessages} />
             <SideTaskInline
               last={detached === undefined && String(turn.id) === String(turns.at(-1)?.id)}
               loadedTurnIds={loadedTurnIds}
@@ -1245,6 +1252,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     props.attempt.toolSteps,
     props.attempt.toolStepsTruncated,
     props.attempt.reasoningMs,
+    props.attempt.toolStepsSkipped,
   );
   const workedFor = turnWorkedFor(
     props.attempt.outcome,

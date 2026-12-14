@@ -2814,7 +2814,10 @@ export const ProviderFailure = Schema.Struct({
   ),
   /**
    * Present only when the provider's own protocol signal says this stop is a
-   * usage limit. Message-text matching never produces it.
+   * usage limit, or when a stop the protocol leaves ambiguous (Google
+   * Antigravity's ACP `refusal`) is confirmed by the provider's own structured
+   * quota reading taken right after it (maintainer decision, 2026-12-13).
+   * Message-text matching never produces it.
    */
   usageLimit: Schema.optional(ProviderUsageLimit),
 });

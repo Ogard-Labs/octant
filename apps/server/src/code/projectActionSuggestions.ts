@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProjectActionSuggestion } from "@octant/contracts";
+import {
+  MAX_PROJECT_REPOSITORY_CONFIG_BYTES,
+  decodeProjectRepositoryConfigV1,
+  type ProjectActionSuggestion,
+  type ProjectRepositorySuggestion,
+} from "@octant/contracts";
 
 /** A manifest larger than this was not written by hand; reading it costs memory for nothing. */
 export const MAX_ACTION_SOURCE_BYTES = 1_048_576;
@@ -125,10 +131,13 @@ async function packageManager(root: string): Promise<string> {
   return "npm";
 }
 
-async function readSource(path: string): Promise<string | undefined> {
+async function readSource(
+  path: string,
+  limit: number = MAX_ACTION_SOURCE_BYTES,
+): Promise<string | undefined> {
   try {
     const details = await lstat(path);
-    if (!details.isFile() || details.size > MAX_ACTION_SOURCE_BYTES) return undefined;
+    if (!details.isFile() || details.size > limit) return undefined;
     const handle = await open(path, "r");
     try {
       return await handle.readFile("utf8");
@@ -138,4 +147,88 @@ async function readSource(path: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+const REPOSITORY_CONFIG_PATH = join(".octant", "project.json");
+
+/**
+ * What the repository's own `.octant/project.json` suggests. Nothing is saved
+ * or run here: a pushed commit can change these commands, so the person
+ * reviews each one before it becomes an action or hook. A missing, symlinked or
+ * unreadable file is `undefined`; a file that is there but cannot be used is
+ * refused with the reason, so the person is told why nothing is offered.
+ */
+export async function suggestRepositoryConfig(
+  root: string,
+): Promise<ProjectRepositorySuggestion | undefined> {
+  const path = join(root, REPOSITORY_CONFIG_PATH);
+  let size: number;
+  try {
+    const folder = await lstat(join(root, ".octant"));
+    const details = await lstat(path);
+    if (!folder.isDirectory() || !details.isFile()) return undefined;
+    size = details.size;
+  } catch {
+    return undefined;
+  }
+  if (size > MAX_PROJECT_REPOSITORY_CONFIG_BYTES) {
+    return {
+      status: "refused",
+      reason: "too-large",
+      message:
+        "The repository's .octant/project.json is larger than 64 KiB, so nothing is offered.",
+    };
+  }
+  const text = await readSource(path, MAX_PROJECT_REPOSITORY_CONFIG_BYTES);
+  return text === undefined ? undefined : repositoryConfigSuggestion(text);
+}
+
+/** The bounded decoding of the file text read on this host. */
+function repositoryConfigSuggestion(text: string): ProjectRepositorySuggestion {
+  if (new TextEncoder().encode(text).length > MAX_PROJECT_REPOSITORY_CONFIG_BYTES) {
+    return {
+      status: "refused",
+      reason: "too-large",
+      message:
+        "The repository's .octant/project.json is larger than 64 KiB, so nothing is offered.",
+    };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return invalidConfig("is not valid JSON");
+  }
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "version" in parsed &&
+    parsed.version !== 1
+  ) {
+    return {
+      status: "refused",
+      reason: "unsupported-version",
+      message: "The repository's .octant/project.json is a newer version than this host reads.",
+    };
+  }
+  try {
+    const config = decodeProjectRepositoryConfigV1(parsed);
+    return {
+      status: "found",
+      digest: createHash("sha256").update(text).digest("hex"),
+      actions: config.actions,
+      ...(config.hooks === undefined || config.hooks.length === 0 ? {} : { hooks: config.hooks }),
+      ...(config.setupAction === undefined ? {} : { setupAction: config.setupAction }),
+    };
+  } catch {
+    return invalidConfig("does not match the version 1 format");
+  }
+}
+
+function invalidConfig(problem: string): ProjectRepositorySuggestion {
+  return {
+    status: "refused",
+    reason: "invalid",
+    message: `The repository's .octant/project.json ${problem}, so nothing is offered.`,
+  };
 }

@@ -82,6 +82,8 @@ type SaveInput = {
   readonly ask: (facts: BrowserDownloadFacts) => Promise<BrowserDownloadSaveDecision>;
   /** Synchronous final source/authority/quota admission; called once, immediately before dispatch. */
   readonly finalAdmission?: (facts: BrowserDownloadFacts) => BrowserDownloadSaveDecision;
+  /** This host's, so only a file in its own hold folders counts as held. */
+  readonly dataDirectory?: string;
   readonly isHeldPath?: (path: string) => Promise<boolean>;
   /**
    * Set for a turn at Full access, whose shell could already fetch and run any
@@ -154,7 +156,12 @@ export async function saveBrowserDownload(input: SaveInput): Promise<BrowserDown
   const heldPath = await input.claim();
   if (!current(input)) return decisionRefusal("cancelled");
   if (heldPath === undefined) return refused("download-not-found", undefined);
-  const held = await (input.isHeldPath ?? isInsideBrowserDownloadHold)(heldPath);
+  const isHeldPath =
+    input.isHeldPath ??
+    (async (path: string) =>
+      input.dataDirectory !== undefined &&
+      (await isInsideBrowserDownloadHold(path, input.dataDirectory)));
+  const held = await isHeldPath(heldPath);
   if (!current(input)) return decisionRefusal("cancelled");
   if (!held) return refused("download-unavailable", "unavailable");
   let handle;

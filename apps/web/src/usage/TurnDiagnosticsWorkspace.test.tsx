@@ -111,7 +111,11 @@ describe("the Diagnostics page", () => {
     expect(screen.getByRole("region", { name: "How turns ended" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Model comparison" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "What fails most" })).toBeInTheDocument();
-    expect(within(headline).getByText("Tool failure rate")).toBeInTheDocument();
+    expect(within(headline).getByText("Speed, typical")).toBeVisible();
+    expect(within(headline).getByText("First token, typical")).toBeVisible();
+    expect(screen.getByText("Tool failure rate")).not.toBeVisible();
+    await userEvent.click(screen.getByText("More turn metrics"));
+    expect(screen.getByText("Tool failure rate")).toBeVisible();
 
     const causes = screen.getByRole("table", { name: "Failures by cause" });
     expect(within(causes).getByText("Rate limited")).toBeInTheDocument();
@@ -127,6 +131,27 @@ describe("the Diagnostics page", () => {
     expect(within(row).getByText("1.2 s / 1.2 s")).toBeInTheDocument();
     expect(within(row).getByText("50 tok/s / 50 tok/s")).toBeInTheDocument();
     expect(within(row).getByText("80%")).toBeInTheDocument();
+  });
+
+  it("preserves a partial input cache hit and omits an inconsistent reading", async () => {
+    mount(async () =>
+      report([
+        turn({ usage: { inputTokens: 1000, outputTokens: 200, cacheReadInputTokens: 995 } }),
+        turn({
+          modelId: "other",
+          usage: { inputTokens: 10, outputTokens: 200, cacheReadInputTokens: 25 },
+        }),
+      ]),
+    );
+    const models = await screen.findByRole("table", { name: "Benchmarks by model" });
+    const headers = within(models).getAllByRole("columnheader");
+    const hit = headers.findIndex((header) => header.textContent === "Input cache hit");
+    const rows = within(models).getAllByRole("row");
+    expect(rows.map((row) => row.children[hit]?.textContent)).toEqual([
+      "Input cache hit",
+      "99.5%",
+      "Not reported",
+    ]);
   });
 
   it("opens the thread of a turn to investigate", async () => {
@@ -350,7 +375,7 @@ describe("the Usage destination", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Turn health" }));
 
-    expect(await screen.findByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Turn health" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Headline figures" })).toBeInTheDocument();
   });
 });

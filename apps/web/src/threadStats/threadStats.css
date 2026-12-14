@@ -1,49 +1,63 @@
-/* The turn figures at the top of the Thread info panel. Meta ink, the same
-   step as the panel's other rows, no hue on any figure: the numbers are read,
-   not scanned for a colour. They wrap rather than scroll so every figure stays
-   readable at phone width. */
 .thread-stats {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  color: var(--oct-meta);
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-2) var(--oct-space-1);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Match the text inset of the panel actions, including their clear edge. */
+.thread-stats__summary,
+.thread-stats__readings,
+.thread-stats__tokens {
+  margin: 0 calc(var(--oct-space-2) + 1px);
+  color: var(--oct-meta);
+}
+
+.thread-stats__summary,
+.thread-stats__tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+.thread-stats__summary .thread-stats__item:first-child {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.thread-stats__readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
+  gap: var(--oct-space-2);
+  padding-bottom: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.thread-stats__readings dd {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
 }
 
 .thread-stats .thread-stats__details {
-  justify-self: start;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-regular);
 }
 
-.thread-stats__figures {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* Shifted left by one dot so the dot of whichever figure starts a line falls
-   outside the clipping box above. */
-.thread-stats__figures-row {
-  --thread-stats-dot: calc(var(--oct-space-2) * 2 + 0.4em);
-
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-width: 0;
-  margin-inline-start: calc(-1 * var(--thread-stats-dot));
-}
-
-.thread-stats__item {
-  white-space: nowrap;
-}
-
-.thread-stats__item::before {
-  content: "·" / "";
-  display: inline-block;
-  width: var(--thread-stats-dot);
-  text-align: center;
+.thread-stats__details > svg {
+  color: var(--oct-muted);
 }
 
 .thread-stats__item[data-hinted="true"] {

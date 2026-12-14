@@ -23,6 +23,8 @@ import {
   decodeWorkspaceLayoutReplaced,
   decodeWorkspaceSurfaceCatalog,
   decodeWorkspaceTab,
+  isOpenInApplicationOrder,
+  knownOpenInApplications,
   MAX_THREAD_REPLY_DETAILS,
   SidebarDestinationCustomization,
 } from "./shell";
@@ -132,6 +134,7 @@ const settings = {
   pickComponentPropertyReads: 32,
   pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
+  siblingThreadWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
@@ -266,6 +269,41 @@ describe("shell bootstrap contracts", () => {
       expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
   });
 
+  it("keeps a 120 second thread wait limit for a store saved before the setting, and lets a person choose up to an hour", () => {
+    const { siblingThreadWaitLimitSeconds: _omitted, ...saved } = settings;
+    expect(decodeShellSettings(saved).siblingThreadWaitLimitSeconds).toBe(120);
+    expect(
+      decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: 3_600 })
+        .siblingThreadWaitLimitSeconds,
+    ).toBe(3_600);
+    for (const value of [0, 3_601, 1.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: value }),
+      ).toThrow();
+  });
+
+  it("decodes the host's settings when they name an Open in application this client does not know", () => {
+    const saved = { ...settings, openInApplications: ["future-editor", "zed", "vscode"] };
+    expect(decodeShellSettings(saved).openInApplications).toEqual([
+      "future-editor",
+      "zed",
+      "vscode",
+    ]);
+    expect(knownOpenInApplications(decodeShellSettings(saved).openInApplications)).toEqual([
+      "zed",
+      "vscode",
+    ]);
+  });
+  it("keeps an Open in application this client does not know when settings are read, changed and written back", () => {
+    const read = decodeShellSettings({ ...settings, openInApplications: ["future-editor", "zed"] });
+    const written = decodeShellSettingsReplacement({
+      expectedVersion: 1,
+      settings: { ...read, transcriptTextSize: "large" },
+    });
+    expect(written.settings.openInApplications).toEqual(["future-editor", "zed"]);
+    expect(isOpenInApplicationOrder(written.settings.openInApplications)).toBe(false);
+    expect(isOpenInApplicationOrder(["zed", "vscode"])).toBe(true);
+  });
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);
@@ -275,6 +313,14 @@ describe("shell bootstrap contracts", () => {
     for (const value of [0, 501, 1.5]) {
       expect(() => decodeShellSettings({ ...settings, browserCapturesPerThread: value })).toThrow();
     }
+  });
+
+  it("reads a store saved before the settle rules as having none, so each takes its default", () => {
+    expect(decodeShellSettings(settings).threadSettleRules).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, threadSettleRules: { whenPullRequestMerges: false } })
+        .threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: false });
   });
 
   it("keeps tool-call records for a store saved before the setting, until a person turns them off", () => {

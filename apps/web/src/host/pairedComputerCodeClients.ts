@@ -3,6 +3,10 @@ import {
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
 import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
+import {
+  createBrowserAutomationClient,
+  type BrowserAutomationClient,
+} from "@octant/client-runtime/browser-automation-client";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   createFolderBrowseClient,
@@ -22,6 +26,7 @@ import {
 } from "@octant/client-runtime/command-credentials-client";
 
 export interface PairedComputerCodeClients {
+  readonly browserAutomation: BrowserAutomationClient;
   readonly desktop: DesktopPaneClient;
   readonly code: CodeClient;
   readonly project: ProjectClient;
@@ -48,8 +53,8 @@ const NO_WINDOW_CAPABILITY = "";
  * The clients a desktop window uses to start and follow Code threads on a
  * computer it paired, carried over that computer's session. In the desktop
  * window that session reaches the computer through Electron main's bounded
- * request channel, which cannot hold a read open, so thread events are read
- * without waiting.
+ * request channel. Only the Browser's watch and control streams hold a read
+ * open. Thread events are still read without waiting.
  */
 export function createPairedComputerCodeClients(
   bridge: RemoteSessionBridge,
@@ -60,6 +65,7 @@ export function createPairedComputerCodeClients(
     windowCapability: NO_WINDOW_CAPABILITY,
   };
   return {
+    browserAutomation: createBrowserAutomationClient(port),
     code: createCodeClient({ ...port, threadEvents: "poll" }),
     desktop: createDesktopPaneClient(port),
     project: createProjectClient(port),

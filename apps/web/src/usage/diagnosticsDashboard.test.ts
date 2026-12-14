@@ -44,12 +44,12 @@ describe("the Diagnostics dashboard", () => {
 
     const dashboard = diagnosticsDashboard(now, before, "vs the 7 days before");
 
-    const failed = dashboard.kpis.find((block) => block.label === "Failed turns");
+    const failed = dashboard.headline.find((block) => block.label === "Failed turns");
     expect(failed).toMatchObject({ value: 1, delta: 1, goodDirection: "down" });
     expect(failed?.caption).toBe("vs the 7 days before");
-    const cost = dashboard.kpis.find((block) => block.label === "Provider-reported cost");
+    const cost = dashboard.more.find((block) => block.label === "Provider-reported cost");
     expect(cost).toMatchObject({ value: 1.5, delta: 1, unit: "USD" });
-    expect(dashboard.kpis.find((block) => block.label === "Turns")?.sparkline).toEqual([2, 1]);
+    expect(dashboard.more.find((block) => block.label === "Turns")?.sparkline).toEqual([2, 1]);
     expect(dashboard.turnsOverTime?.series.map((series) => series.seriesId)).toEqual([
       "finished",
       "stopped",
@@ -77,12 +77,13 @@ describe("the Diagnostics dashboard", () => {
     );
 
     const dashboard = diagnosticsDashboard(report, undefined, undefined);
-    const labels = dashboard.kpis.map((block) => block.label);
+    const figures = [...dashboard.headline, ...dashboard.more];
+    const labels = figures.map((block) => block.label);
 
     expect(labels).not.toContain("Speed, typical");
     expect(labels).not.toContain("Tool failure rate");
     expect(labels).not.toContain("Provider-reported cost");
-    expect(dashboard.kpis.every((block) => block.delta === undefined)).toBe(true);
+    expect(figures.every((block) => block.delta === undefined)).toBe(true);
     expect(dashboard.speedOverTime).toBeUndefined();
     expect(dashboard.speedByModel).toBeUndefined();
     expect(dashboard.toolFailures).toBeUndefined();
@@ -108,7 +109,8 @@ describe("the Diagnostics dashboard", () => {
     );
 
     const dashboard = diagnosticsDashboard(report, undefined, undefined);
-    const value = (label: string) => dashboard.kpis.find((block) => block.label === label)?.value;
+    const value = (label: string) =>
+      [...dashboard.headline, ...dashboard.more].find((block) => block.label === label)?.value;
 
     expect(value("Provider-reported cost")).toBe(0.04);
     expect(value("First token, typical")).toBe(0.04);
@@ -130,7 +132,10 @@ describe("the Diagnostics dashboard", () => {
 
     expect(total("finished")).toBe(2);
     expect(total("other")).toBe(1);
-    expect(dashboard.kpis.find((block) => block.label === "Finished")?.value).toBeCloseTo(0.667, 2);
+    expect(dashboard.headline.find((block) => block.label === "Finished")?.value).toBeCloseTo(
+      0.667,
+      2,
+    );
   });
 
   it("keeps the year on day labels when the trend crosses a year, so the chart is not refused", () => {

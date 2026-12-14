@@ -16,10 +16,12 @@ import {
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
 } from "../agentRun/agentResultSteeredRecord";
 import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
+import { refreshPlannerStatistics } from "./plannerStatistics";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { searchThreads } from "./threadSearchProjection";
 import {
@@ -135,6 +137,90 @@ function settings(overrides: Partial<ChatSettings> = {}): ChatSettings {
 function digest(body: string): string {
   return createHash("sha256").update(body).digest("hex");
 }
+
+describe("ChatProjection at scale", () => {
+  const seedThreads = (connection: SqliteConnection, from: number, to: number) => {
+    const template = JSON.stringify(thread());
+    connection
+      .prepare(`
+      WITH RECURSIVE rows(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM rows WHERE n < ?),
+        keyed(n, id, stamp) AS (
+          SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
+            strftime('%Y-%m-%dT%H:%M:%fZ', 1784000000 + n, 'unixepoch') FROM rows)
+      INSERT INTO chat_thread_projection
+        (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+      SELECT id, NULL, 'active', 1,
+        json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
+    `)
+      .run(from, to, template);
+    connection
+      .prepare(`
+      WITH RECURSIVE rows(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM rows WHERE n < ?)
+      INSERT INTO chat_turn_projection
+        (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
+      SELECT 'turn-' || n, '82100000-0000-4000-8000-' || printf('%012d', n), 1, 1, '{}', 1, ?, n FROM rows
+    `)
+      .run(from, to, now);
+    connection
+      .prepare(`
+      WITH RECURSIVE rows(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM rows WHERE n < ?)
+      INSERT INTO chat_attempt_projection
+        (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
+      SELECT 'attempt-' || n, 'turn-' || n, '82100000-0000-4000-8000-' || printf('%012d', n), 1,
+        '{"outcome":"completed"}', 1, n FROM rows
+    `)
+      .run(from, to);
+  };
+
+  const gatheredRows = (connection: SqliteConnection, table: string) =>
+    Number(
+      String(
+        (
+          connection.prepare("SELECT stat FROM sqlite_stat1 WHERE tbl = ? LIMIT 1").get(table) as
+            | { readonly stat: string }
+            | undefined
+        )?.stat,
+      ).split(" ")[0],
+    );
+
+  it("reads one thread's row past the 1,000 the listing keeps, the same row the full read gives", () => {
+    const connection = openConnection();
+    seedThreads(connection, 1, 1_200);
+    const oldest = "82100000-0000-4000-8000-000000000001";
+    const full = readChatNavigation(connection);
+
+    const single = readChatNavigation(connection, { threadIds: [oldest] });
+
+    expect(full.findIndex((row) => String(row.id) === oldest)).toBeGreaterThanOrEqual(1_000);
+    expect(single).toEqual(full.filter((row) => String(row.id) === oldest));
+    expect(single).toHaveLength(1);
+  });
+
+  it("replaces statistics gathered at 100 threads with the grown store's once the host refreshes, and still lists every thread quickly", () => {
+    const connection = openConnection();
+    seedThreads(connection, 1, 100);
+    refreshPlannerStatistics(connection, { initial: true });
+    expect(gatheredRows(connection, "chat_thread_projection")).toBe(100);
+    seedThreads(connection, 101, 6_000);
+    // A running host has served reads on this connection; optimize looks at
+    // the tables those reads used.
+    readChatNavigation(connection);
+
+    refreshPlannerStatistics(connection, { initial: false });
+    const startedAt = performance.now();
+    const rows = readChatNavigation(connection);
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(gatheredRows(connection, "chat_thread_projection")).toBe(6_000);
+    expect(rows).toHaveLength(6_000);
+    // A smoke, not a benchmark: stale statistics took seconds on a real store,
+    // and this full read of 6,000 rows took about 125 ms here. Wall time varies
+    // by machine, so the proof of fresh statistics is the gathered row count
+    // above; the 100 ms answer for a capped page waits for Chat navigation to
+    // apply its limit in SQL.
+    expect(elapsedMs).toBeLessThan(1_000);
+  }, 60_000);
+});
 
 describe("ChatProjection", () => {
   it("reads active navigation without scanning archived activity", () => {
@@ -741,6 +827,114 @@ describe("ChatProjection", () => {
       readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
     connection.close();
+  });
+
+  describe("a message the person steered into a running turn", () => {
+    function seedRunningTurn(store: Journal) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      });
+      store.append(
+        {
+          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          expectedVersion: 1,
+          events: [
+            pending("chat.turn-created@1", {
+              kind: "turn-created",
+              turn: {
+                id: ids.turn,
+                threadId: ids.thread,
+                sequence: 1,
+                userMessageRef: {
+                  contentId: ids.content,
+                  digest: digest("build it"),
+                  byteLength: "build it".length,
+                },
+                attachmentIds: [],
+                attempts: [
+                  {
+                    id: ids.attempt,
+                    turnId: ids.turn,
+                    threadId: ids.thread,
+                    providerInstanceId: ids.provider,
+                    providerSessionId: ids.session,
+                    modelId: "model-a",
+                    contextManifestId: ids.manifest,
+                    outcome: "streaming",
+                    responseRefs: [],
+                    citationIds: [],
+                    createdAt: now,
+                    updatedAt: now,
+                  },
+                ],
+                createdAt: now,
+              },
+            }),
+          ],
+        },
+        {
+          beforeEvents(inner) {
+            writeChatContent(inner, {
+              contentId: ids.content,
+              threadId: ids.thread,
+              role: "user",
+              body: "build it",
+              digest: digest("build it"),
+              byteLength: "build it".length,
+            });
+          },
+        },
+      );
+    }
+    let next = 0;
+    const steer = (store: Journal, mode: "chat" | "work" | "code", messageId: string) =>
+      journalThreadMessageSteered(store, {
+        mode,
+        threadId: ids.thread,
+        turnKey: ids.turn,
+        messageId,
+        body: "Use staging.",
+        steeredAt: now,
+        uuid: () => `83000000-0000-4000-8000-0000000002${String(next++).padStart(2, "0")}`,
+        actor: { kind: "local-user", actorId: ids.actor as never },
+      });
+    const messageId = "83000000-0000-4000-8000-000000000001";
+
+    it("shows a message steered into a running Chat turn on that turn, once, across replay and rebuild", () => {
+      const connection = openConnection();
+      const store = journal(connection);
+      const { projection } = chatRuntime();
+      seedRunningTurn(store);
+      steer(store, "chat", messageId);
+      steer(store, "chat", messageId);
+
+      const expected = [{ messageId, body: "Use staging.", steeredAt: now }];
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toEqual(expected);
+
+      rebuildProjection({ connection, journal: store, projection, clock: () => now });
+
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toEqual(expected);
+      connection.close();
+    });
+
+    it("leaves Chat turns alone for a Work or Code steered message", () => {
+      const connection = openConnection();
+      const store = journal(connection);
+      seedRunningTurn(store);
+      steer(store, "work", messageId);
+      steer(store, "code", "83000000-0000-4000-8000-000000000002");
+
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toBeUndefined();
+      connection.close();
+    });
   });
 
   it("adds a retry attempt to the projected turn and thread view", () => {

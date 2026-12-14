@@ -6,7 +6,9 @@ import { HubMemberId } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import {
   DEFAULT_SIBLING_THREAD_READS_PER_TURN,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
+  MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
 } from "./octantLimits";
 import { ThreadBoardDerivation } from "./threadBoard";
 import {
@@ -140,8 +142,14 @@ export const MAX_SIBLING_THREAD_READS_PER_TURN = DEFAULT_SIBLING_THREAD_READS_PE
 export const MAX_SIBLING_THREAD_WAITS_PER_TURN = DEFAULT_SIBLING_THREAD_WAITS_PER_TURN;
 /** How long `wait` blocks when the caller names no timeout; the child-run `wait` default. */
 export const DEFAULT_SIBLING_THREAD_WAIT_MS = 30_000;
-/** The longest one `wait` blocks: the same bound a child-run `wait` has. */
-export const MAX_SIBLING_THREAD_WAIT_MS = 120_000;
+/** What the person's wait limit is until they change it; the same default a child-run `wait` has. */
+export const DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS =
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS * 1_000;
+/**
+ * The most the wait limit setting allows. The input schema accepts up to here
+ * so the person's current limit, not the schema, decides what a call gets.
+ */
+export const MAX_SIBLING_THREAD_WAIT_MS = MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING * 1_000;
 
 const SiblingThreadTitle = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400));
 

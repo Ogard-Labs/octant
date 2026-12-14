@@ -98,6 +98,7 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
+import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
@@ -136,6 +137,11 @@ import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
+import {
+  keepsThreadRuntimeScratch,
+  ThreadRuntimeScratch,
+  watchThreadRuntimeScratch,
+} from "./providers/providerRuntimeScratch";
 import {
   agentShellCommandRunning,
   routineTargetsScratchProject,
@@ -259,7 +265,7 @@ export {
   deriveExistingWorktreeCheckoutId,
   plainFolderCheckoutIdentity,
 } from "./wiring/code";
-import { resolveWebAssetsPath } from "./wiring/computerUse";
+import { resolveWebAssetsPath } from "./webAssetsPath";
 export { resolveWebAssetsPath };
 export { stableAppleRootId } from "./wiring/devices";
 export { makeConfiguredProviderDriver, pathIsProjectConfined } from "./wiring/providers";
@@ -371,6 +377,7 @@ export function startOctantServer(
       workTurnProjection,
       workTurnsCutOffByRestart,
       threadWakeups,
+      usageLimitHandoffContinuation,
       hostDrain,
       resolveThreadStrict,
       resolveProjectStrict,
@@ -448,6 +455,20 @@ export function startOctantServer(
       options,
       persistence,
     });
+    // Each thread's durable folder for its runtime's own scratch, removed with
+    // the thread.
+    const threadRuntimeScratch = new ThreadRuntimeScratch({
+      dataDirectory: persistence.dataDirectory,
+      platform: process.platform,
+      uid: process.getuid?.(),
+      home: homedir(),
+      leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+      onDiagnostic: (message) => Effect.runSync(Effect.logWarning(message)),
+    });
+    const unsubscribeRuntimeScratch = watchThreadRuntimeScratch(
+      persistence.journal,
+      threadRuntimeScratch,
+    );
     const {
       agentRunInteractions,
       cloudMachineServers,
@@ -521,6 +542,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      threadRuntimeScratch,
       hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -836,6 +858,7 @@ export function startOctantServer(
       providerAvailabilityMarks,
     } = yield* wireProviders({
       answeredElsewhere: turnsAnsweredElsewhere.mark,
+      runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
       personDevices,
       hubActScopeSlot,
@@ -1453,6 +1476,8 @@ export function startOctantServer(
       outlivingCodeSessions,
       pullRequestReviewRoutes,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
       codeOperationRuntime,
       isCodeThreadFollowUpOpen,
       codeService,
@@ -1476,6 +1501,7 @@ export function startOctantServer(
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      threadRuntimeScratch,
       planService,
       playbookService,
       projectHooks,
@@ -1490,6 +1516,7 @@ export function startOctantServer(
       contributedMediaTools,
       hostSiblingThreadsSlot,
       imageDescriber,
+      resolveHostStrict,
       resolveThreadStrict,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -1508,6 +1535,7 @@ export function startOctantServer(
         threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
       threadWakeups,
+      usageLimitHandoffContinuation,
       workThreadProjection,
       turnMetrics,
       hostResourceBudget,
@@ -1771,6 +1799,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      threadRuntimeScratch,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -1779,6 +1808,7 @@ export function startOctantServer(
       trackerMentionTrackers,
       githubAdmittedHosts,
       threadUnfinishedWork,
+      usageLimitHandoffContinuation,
       imageDescriber,
       resolveThreadStrict,
       onWindowRevoked,
@@ -2049,6 +2079,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      threadRuntimeScratch,
       workThreadActionsSlot,
       codeThreadActionsFor,
       structuredOutputs,
@@ -2090,6 +2121,7 @@ export function startOctantServer(
       resolveThreadStrict,
       machineChangeFeed,
       threadWakeups,
+      usageLimitHandoffContinuation,
       codeProjectAccess,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -2410,6 +2442,7 @@ export function startOctantServer(
       workThreadService,
       hostDrain,
       threadWakeups,
+      usageLimitHandoffContinuation,
       workThreadWakeupPort,
       codeThreadWakeupPort,
       pullRequestMergeObserver,
@@ -2439,6 +2472,20 @@ export function startOctantServer(
       workTurnsCutOffByRestart,
       workTurnService,
     });
+    // Threads archived, deleted or marked while the host was down, and any
+    // removal that failed, are caught here.
+    void threadRuntimeScratch
+      .sweep(
+        keepsThreadRuntimeScratch({
+          readThread: {
+            chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
+            work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+          },
+          leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+        }),
+      )
+      .catch(() => undefined);
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
@@ -2582,6 +2629,7 @@ export function startOctantServer(
       automationCommandService,
       automationScheduler,
       completedThreadArchiveSweep,
+      inactiveThreadSettleSweep,
       directPushSender,
       hasPushStanding,
       heldSecretValues,
@@ -2591,6 +2639,8 @@ export function startOctantServer(
       pushComputerLabel,
       pushDeliveryTransport,
       pushNotificationTokenStore,
+      pushRateWindows,
+      pushReceivingDevicesSlot,
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
@@ -2612,6 +2662,9 @@ export function startOctantServer(
       capacityScheduler,
       chatService,
       codeCompletedThreadSource,
+      codeInactiveThreadSource,
+      codeThreadKeptForOpenPullRequest,
+      threadWakeups,
       codeService,
       contributeChatTools,
       contributeCodeTools,
@@ -2641,6 +2694,11 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
+    shellService.recordUnsavedStoreSettleRules(
+      persistence.readChatThreads().length > 0 ||
+        persistence.readCodeThreads().length > 0 ||
+        workThreadProjection.list().length > 0,
+    );
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
       canAccessCodeProject,
@@ -2689,6 +2747,8 @@ export function startOctantServer(
         pushComputerLabel,
         pushDeliveryTransport,
         pushNotificationTokenStore,
+        pushRateWindows,
+        pushReceivingDevicesSlot,
         workThreadProjection,
       });
     waitingAskAnnouncement.notify = notifyWaitingAsk;
@@ -2703,6 +2763,7 @@ export function startOctantServer(
       workOverviewRoutes,
       workPromotionRoutes,
       workRequestRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
@@ -3644,6 +3705,7 @@ export function startOctantServer(
       workRequestRoutes,
       workResearchRoutes,
       workspacePresetRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
       workTurnRoutes,
@@ -3960,6 +4022,7 @@ export function startOctantServer(
     let warmingProviders: Promise<void> = Promise.resolve();
     let stopArtifactSync: () => void = () => undefined;
     let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
+    let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
@@ -4090,11 +4153,16 @@ export function startOctantServer(
           // so a host that fails to bind never archives anything on its own,
           // and the stop below is registered before the first pass runs.
           completedThreadArchiveSweep.start();
+          inactiveThreadSettleSweep.start();
           mergedThreadPutAway?.start();
           linkedIssueWriteBack?.start();
           worktreeReclaimSweep.start();
           scratchFolderCleanup.start();
           idleCompactions.start();
+          stopPlannerStatistics = startPlannerStatisticsRefresh({
+            connection: persistence.connection,
+            busy: () => liveTurns.count() > 0,
+          });
           stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
           // The memory guard reads the last run's state before it overwrites
@@ -4216,11 +4284,13 @@ export function startOctantServer(
           }
           stopRemoteBackgroundTimers();
           completedThreadArchiveSweep.stop();
+          inactiveThreadSettleSweep.stop();
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();
           worktreeReclaimSweep.stop();
           scratchFolderCleanup.stop();
           idleCompactions.stop();
+          stopPlannerStatistics?.();
           personMemorySweep.stop();
           personMemory.close();
           serverAttachmentCleanup.close();
@@ -4276,6 +4346,7 @@ export function startOctantServer(
           try {
             unsubscribeMachineChanges();
             unsubscribeThreadArchivals();
+            unsubscribeRuntimeScratch();
             machineChangeFeed.close();
             workTurnService.closeLiveUpdates();
           } catch (error) {

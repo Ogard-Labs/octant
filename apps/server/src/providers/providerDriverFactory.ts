@@ -49,6 +49,7 @@ import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
   type AntigravityStatusLineBridge,
   makeAntigravityStatusLineUsageFacts,
+  readAntigravityRefusalUsageLimit,
 } from "./antigravityStatusLineUsage";
 import { makeDevinPlanUsageFacts } from "./devinPlanUsage";
 import { makeMistralVibeUsageFacts } from "./mistralVibeUsage";
@@ -181,6 +182,26 @@ export function makeProviderDriver(
       ...(options.sessionOwnership === undefined
         ? {}
         : { sessionOwnership: options.sessionOwnership }),
+      // Only the personal sign-in: the CLI's usage command follows the
+      // computer's own account, so it cannot speak for any other instance.
+      ...(instance.driverKind === "antigravity" &&
+      (configuration.authentication === undefined ||
+        configuration.authentication === "provider-owned")
+        ? {
+            usageLimitAfterRefusal: ({
+              modelId,
+              signal,
+            }: {
+              readonly modelId: string;
+              readonly signal: AbortSignal;
+            }) =>
+              readAntigravityRefusalUsageLimit({
+                binaryPath: configuration.binaryPath,
+                modelId,
+                signal,
+              }),
+          }
+        : {}),
     });
     const credential = profile.process.hostAuthentication;
     if (instance.driverKind === "devin" && credential?.kind === "credential-file") {

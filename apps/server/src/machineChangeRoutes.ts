@@ -4,7 +4,8 @@ import {
   type MachineChangeFrame,
 } from "@octant/contracts/machine-changes";
 import { Schema } from "effect";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import { principalActsAsHostPerson } from "./clientPrincipal";
+import { authenticateRoutePrincipal, type PrincipalRouteContext } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -15,6 +16,8 @@ export interface MachineChangeRouteDependencies {
       readonly epoch?: string;
       readonly signal: AbortSignal;
     }) => AsyncIterable<MachineChangeFrame>;
+    /** Claims a slot for a paired device; absent when the feed holds no such budget. */
+    readonly reserveRemoteFollower?: () => (() => void) | undefined;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
@@ -38,8 +41,13 @@ export function createMachineChangeRouteHandler(dependencies: MachineChangeRoute
     if (request.method !== "GET") {
       return failure("HTTP method is not supported.", 400, origin);
     }
+    let context: PrincipalRouteContext;
     try {
-      authenticateRouteWindowId({ request, store: dependencies.windowAuthorityStore, now: now() });
+      context = authenticateRoutePrincipal({
+        request,
+        store: dependencies.windowAuthorityStore,
+        now: now(),
+      });
     } catch (error) {
       return failure(
         error instanceof WindowAuthorityError
@@ -48,6 +56,13 @@ export function createMachineChangeRouteHandler(dependencies: MachineChangeRoute
         error instanceof WindowAuthorityError ? 401 : 400,
         origin,
       );
+    }
+    // Feed topics are host-wide and cannot be narrowed to the Projects a
+    // narrower device may browse, so only the host's own person follows it
+    // (maintainer decision, 2026-12-13). Every other session keeps polling.
+    const remote = context.principal.kind !== "local-window";
+    if (remote && !principalActsAsHostPerson(context.principal)) {
+      return failure("Machine changes are followed by the host's own person.", 403, origin);
     }
     const afterSequence = Number(url.searchParams.get("afterSequence"));
     const epoch = url.searchParams.get("epoch");
@@ -59,14 +74,31 @@ export function createMachineChangeRouteHandler(dependencies: MachineChangeRoute
     ) {
       return failure("Machine change cursor is invalid.", 400, origin);
     }
+    let release: (() => void) | undefined;
+    if (remote) {
+      release = dependencies.feed.reserveRemoteFollower?.();
+      if (release === undefined && dependencies.feed.reserveRemoteFollower !== undefined) {
+        return failure("Machine change feed is busy.", 503, origin, { "retry-after": "30" });
+      }
+    }
+    // A revoke, expiry or lock aborts the session's lifetime, and the stream
+    // ends with it.
+    const stop = new AbortController();
+    const signal = AbortSignal.any([
+      request.signal,
+      stop.signal,
+      ...(context.abortSignal === undefined ? [] : [context.abortSignal]),
+    ]);
     return streamResponse(
       dependencies.feed.subscribe({
         afterSequence,
         ...(epoch === null ? {} : { epoch }),
-        signal: request.signal,
+        signal,
       }),
-      request.signal,
+      signal,
       origin,
+      release,
+      stop,
     );
   };
 }
@@ -75,21 +107,28 @@ function streamResponse(
   frames: AsyncIterable<MachineChangeFrame>,
   signal: AbortSignal,
   origin: string | null,
+  onEnd: (() => void) | undefined,
+  stop: AbortController,
 ): Response {
   const iterator = frames[Symbol.asyncIterator]();
   const encoder = new TextEncoder();
-  const abort = () => void iterator.return?.(undefined);
+  const abort = () => {
+    void iterator.return?.(undefined);
+    onEnd?.();
+  };
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         if (signal.aborted) {
+          onEnd?.();
           controller.close();
           return;
         }
         const next = await iterator.next();
         if (next.done) {
+          onEnd?.();
           controller.close();
           return;
         }
@@ -97,11 +136,16 @@ function streamResponse(
           encoder.encode(`${JSON.stringify(decodeMachineChangeFrame(next.value))}\n`),
         );
       } catch {
+        onEnd?.();
         controller.close();
       }
     },
     async cancel() {
       signal.removeEventListener("abort", abort);
+      onEnd?.();
+      // A reader that leaves while the feed waits for a frame would otherwise
+      // leave the subscription held: the generator only returns once woken.
+      stop.abort();
       await iterator.return?.(undefined);
     },
   });
@@ -115,10 +159,23 @@ function streamResponse(
   });
 }
 
-function failure(message: string, status: number, origin: string | null): Response {
+function failure(
+  message: string,
+  status: number,
+  origin: string | null,
+  headers: Record<string, string> = {},
+): Response {
   return Response.json(
-    { category: status === 401 ? "unauthorized" : "invalid", message },
-    { status, headers: corsHeaders(origin) },
+    {
+      category:
+        status === 401 || status === 403
+          ? "unauthorized"
+          : status === 503
+            ? "unavailable"
+            : "invalid",
+      message,
+    },
+    { status, headers: { ...corsHeaders(origin), ...headers } },
   );
 }
 

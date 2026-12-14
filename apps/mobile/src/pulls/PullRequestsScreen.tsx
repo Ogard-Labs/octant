@@ -95,7 +95,22 @@ export function PullRequestsScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { transports, hosts, health } = useMobileSession();
-  const { rows: threadRows } = useMobileThreads();
+  const { rows: threadRows, keptPages } = useMobileThreads();
+  // The saved list is read after the app starts; the lists are reconciled again once it is.
+  const [savedListRead, setSavedListRead] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    void keptPages?.whenLoaded().then(() => {
+      if (!gone) setSavedListRead((count) => count + 1);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [keptPages]);
+  const savedRows = useCallback(
+    (hostId: string) => keptPages?.pullRequestRows(hostId) ?? [],
+    [keptPages, savedListRead],
+  );
   const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostPullRequestSnapshot>>(
     () => new Map(),
   );
@@ -168,6 +183,7 @@ export function PullRequestsScreen(props: {
                 ],
           hostIds,
           health: healthRef.current,
+          savedRows,
         }),
       );
       setViewerLogins((previous) => {
@@ -180,7 +196,7 @@ export function PullRequestsScreen(props: {
       setLoading(false);
       setRefreshing(false);
     },
-    [hostIds, transports],
+    [hostIds, savedRows, transports],
   );
 
   // Re-apply host health staleness whenever health changes without discarding rows.
@@ -209,9 +225,10 @@ export function PullRequestsScreen(props: {
           })),
         hostIds,
         health,
+        savedRows,
       });
     });
-  }, [health, hostIds]);
+  }, [health, hostIds, savedRows]);
 
   useFocusEffect(
     useCallback(() => {

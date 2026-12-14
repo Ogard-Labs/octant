@@ -10,7 +10,10 @@ import {
   decodeHubDirectPushCredentialRequest,
   decodeHubDirectPushEnvironmentRequest,
   decodeHubDirectPushSwitchRequest,
+  decodeHostPushDeviceRequestV1,
   type AuditActingPrincipal,
+  type HostPushReceivingDevicesV1,
+  type RemotePushTestResultV1,
 } from "@octant/contracts";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -24,12 +27,26 @@ export const PUSH_SENDER_ROUTES = {
   environment: "/api/desktop/push-sender/environment",
   credential: "/api/desktop/push-sender/credential",
   credentialRemove: "/api/desktop/push-sender/credential/remove",
+  /** Receiving devices with their last result; a window reads it, a paired device never does. */
+  deliveries: "/api/desktop/push-sender/deliveries",
+  stopDevice: "/api/desktop/push-sender/devices/stop",
+  test: "/api/desktop/push-sender/test",
 } as const;
+
+/** The devices that receive this computer's notifications, as a local window may see and change them. */
+export interface PushReceivingDevicesPort {
+  readonly list: () => HostPushReceivingDevicesV1;
+  /** Clears that device's registration through the path its own turn-off uses. */
+  readonly stop: (deviceId: string) => { readonly result: string };
+  readonly test: (deviceId: string) => Promise<RemotePushTestResultV1>;
+}
 
 export interface PushSenderRouteOptions {
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly pushSender: PushSenderService;
+  /** Bound once the notification services exist; until then these routes answer unavailable. */
+  readonly receivingDevices?: () => PushReceivingDevicesPort | undefined;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
 }
@@ -100,6 +117,11 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
     if (url.pathname === PUSH_SENDER_ROUTES.status && request.method === "GET") {
       return json({ pushSender: await options.pushSender.status() });
     }
+    if (url.pathname === PUSH_SENDER_ROUTES.deliveries && request.method === "GET") {
+      const port = options.receivingDevices?.();
+      if (port === undefined) return failure("Notification delivery is not ready.", 503);
+      return json(port.list());
+    }
     if (request.method !== "POST") {
       return failure("Method not allowed.", 405);
     }
@@ -136,11 +158,42 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
             await options.pushSender.removeCredential(value.platform, WINDOW_PRINCIPAL),
           );
         }
+        case PUSH_SENDER_ROUTES.stopDevice: {
+          const value = decodeHostPushDeviceRequestV1(parsed);
+          const port = options.receivingDevices?.();
+          if (port === undefined) return failure("Notification delivery is not ready.", 503);
+          return json(port.stop(value.deviceId));
+        }
+        case PUSH_SENDER_ROUTES.test: {
+          const value = decodeHostPushDeviceRequestV1(parsed);
+          const port = options.receivingDevices?.();
+          if (port === undefined) return failure("Notification delivery is not ready.", 503);
+          return json(await port.test(value.deviceId));
+        }
         default:
           return undefined;
       }
     } catch {
       return failure("Request body is invalid.", 400);
     }
+  };
+}
+
+/**
+ * The routes are made with the automation wiring, before the notification
+ * services exist; the notification wiring binds the port once they do.
+ */
+export interface PushReceivingDevicesSlot {
+  readonly current: () => PushReceivingDevicesPort | undefined;
+  readonly bind: (port: PushReceivingDevicesPort) => void;
+}
+
+export function createPushReceivingDevicesSlot(): PushReceivingDevicesSlot {
+  let bound: PushReceivingDevicesPort | undefined;
+  return {
+    current: () => bound,
+    bind: (port) => {
+      bound = port;
+    },
   };
 }

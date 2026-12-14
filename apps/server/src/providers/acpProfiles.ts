@@ -340,6 +340,8 @@ export interface AcpProviderProfile {
   readonly steersMidTurn?: true;
   /** What a turn the agent ends with `refusal` says. */
   readonly refusalMessage?: string;
+  /** What a `refusal` says once the provider's own quota reading confirms a spent quota. */
+  readonly usageLimitMessage?: string;
   /**
    * A prompt that opens with `/` is the agent's own command, which it runs
    * only from the start of the prompt: the command goes first and Octant's
@@ -2009,6 +2011,8 @@ const antigravityProfile: AcpProviderProfile = {
   // The CLI ends a turn with `refusal` when the account's quota is used up.
   refusalMessage:
     "Google Antigravity stopped: your account's usage limit may be reached. Check your plan, then retry.",
+  usageLimitMessage:
+    "Google Antigravity stopped: this account's quota for this model family is used up.",
   // `session/load` replays the whole history into the turn; `session/resume`
   // reattaches without it, and `initialize` advertises `resume`.
   resumeMethod: "session/resume",

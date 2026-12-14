@@ -165,41 +165,67 @@ export function HomePage(props: HomePageProps) {
   return (
     <Surface
       ariaLabel="Home"
-      className={overview ? "home-page home-page--overview" : "home-page"}
+      className={
+        arranging
+          ? "home-page home-page--arranging"
+          : overview
+            ? "home-page home-page--overview"
+            : "home-page"
+      }
       header={
         arranging ? (
-          <SurfaceHeader
-            actions={
-              <>
-                {layout.overview ? null : (
+          <>
+            <SurfaceHeader
+              actions={
+                <>
+                  {layout.overview ? null : (
+                    <OctantButton
+                      onClick={() => {
+                        const reset = resetHomeBoard(choices);
+                        setLayout(homeBoardLayout(reset));
+                        change(reset);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Reset
+                    </OctantButton>
+                  )}
                   <OctantButton
-                    onClick={() => {
-                      const reset = resetHomeBoard(choices);
-                      setLayout(homeBoardLayout(reset));
-                      change(reset);
-                    }}
+                    onClick={() => switchArranging(false)}
+                    ref={doneRef}
                     size="sm"
                     type="button"
-                    variant="ghost"
                   >
-                    Reset
+                    Done
                   </OctantButton>
-                )}
-                <OctantButton
-                  onClick={() => switchArranging(false)}
-                  ref={doneRef}
-                  size="sm"
-                  type="button"
-                >
-                  Done
-                </OctantButton>
-              </>
-            }
-            detail="Drag a widget to move it, pick its size, or add one from the gallery."
-            onBack={props.onClose}
-            title="Customize Home"
-            titleRef={titleRef}
-          />
+                </>
+              }
+              detail="Drag a widget to move it, pick its size, or add one from the gallery."
+              onBack={props.onClose}
+              title="Customize Home"
+              titleRef={titleRef}
+            />
+            {galleryOpen ? (
+              <HomeWidgetGallery
+                customWidgets={customWidgets}
+                nameOf={(widget) => homeWidgetName(widget, props.sources)}
+                onAdd={(widget) => {
+                  const added = addHomeWidget(placements, {
+                    id: widget.id,
+                    defaultSize: widget.declaration.defaultSize,
+                  });
+                  if (added.status === "added") arrange(added.board);
+                }}
+                onAddCustomWidget={addCustomWidget}
+                onClose={closeGallery}
+                onCreateCustomWidget={createCustomWidget}
+                onDeleteCustomWidget={deleteCustomWidget}
+                placed={new Set(placements.map((placement) => placement.id))}
+              />
+            ) : null}
+          </>
         ) : (
           <SurfaceHeader
             actions={
@@ -259,24 +285,6 @@ export function HomePage(props: HomePageProps) {
         pullRequestsPart={props.pullRequestsPart}
         sources={props.sources}
       />
-      {arranging && galleryOpen ? (
-        <HomeWidgetGallery
-          customWidgets={customWidgets}
-          nameOf={(widget) => homeWidgetName(widget, props.sources)}
-          onAdd={(widget) => {
-            const added = addHomeWidget(placements, {
-              id: widget.id,
-              defaultSize: widget.declaration.defaultSize,
-            });
-            if (added.status === "added") arrange(added.board);
-          }}
-          onAddCustomWidget={addCustomWidget}
-          onClose={closeGallery}
-          onCreateCustomWidget={createCustomWidget}
-          onDeleteCustomWidget={deleteCustomWidget}
-          placed={new Set(placements.map((placement) => placement.id))}
-        />
-      ) : null}
     </Surface>
   );
 }

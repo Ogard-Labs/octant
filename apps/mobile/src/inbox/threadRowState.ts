@@ -1,7 +1,8 @@
 import type { MobileInboxRow, MobileRowPullRequests } from "@octant/client-runtime";
+import { settledCauseText } from "@octant/domain/thread-completion-policy";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
-import { inboxWorkStatus } from "./inboxWorkPresentation";
+import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
 
 /**
  * What a row says about its thread. A wait on the person (`input`, `asking`)
@@ -13,10 +14,12 @@ export const THREAD_ROW_KINDS = [
   "asking",
   "changes-requested",
   "failed",
+  "limited",
   "finished",
   "in-review",
   "approved",
   "working",
+  "waiting",
   "sending",
   "idle",
   "settled",
@@ -37,7 +40,10 @@ export interface ThreadRowState {
 export function compactAge(at: string, now: Date): string {
   const time = Date.parse(at);
   if (Number.isNaN(time)) return "";
-  const seconds = Math.max(0, Math.round((now.getTime() - time) / 1_000));
+  return compactSeconds(Math.max(0, Math.round((now.getTime() - time) / 1_000)));
+}
+
+function compactSeconds(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3_600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h`;
@@ -54,10 +60,32 @@ function working(age: string): ThreadRowState {
   };
 }
 
+/**
+ * The line a settled thread's screen carries: when it settled and why. The
+ * row itself stays slim, so the cause is read here, as in the desktop notice.
+ */
+export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string | undefined {
+  if (row.completedAt === undefined) return undefined;
+  const settled = compactAge(row.completedAt, now);
+  return [
+    // Under a minute reads "just now", as the desktop's notice does.
+    settled === "" || /^\d+s$/.test(settled) ? "Settled just now" : `Settled ${settled} ago`,
+    settledCauseText(row.settledBy),
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+}
+
 export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.completedAt !== undefined) {
     const settled = compactAge(row.completedAt, now);
-    return { kind: "settled", word: settled, spoken: `Settled ${settled} ago`, age: settled };
+    const cause = settledCauseText(row.settledBy);
+    return {
+      kind: "settled",
+      word: settled,
+      spoken: cause === undefined ? `Settled ${settled} ago` : `Settled ${settled} ago, ${cause}`,
+      age: settled,
+    };
   }
   const age = compactAge(row.freshness, now);
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({
@@ -81,18 +109,56 @@ export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.reviewState === "changes-requested")
     return said("changes-requested", "Changes requested");
   if (row.live === "working") return working(age);
-  // A finished turn nobody has looked at since says so before its review does.
-  if (row.unread === true && !/fail|error|interrupt/i.test(row.status))
-    return said("finished", "Finished");
+  // Ranked as the desktop's sidebar ranks them: Limited below Working, Ready
+  // (here Finished) below Limited, and Waiting last, since a watch or wake-up
+  // stays on after it wakes the thread.
+  const limited = limitedState(row, now, age);
+  if (limited !== undefined) return limited;
+  // Only the host's own fact: it stays until a later turn replaces it.
+  if (row.latestTurnFailed === true)
+    return {
+      kind: "failed",
+      word: MOBILE_COPY.rowFailed,
+      spoken: MOBILE_COPY.rowFailedSpoken,
+      age,
+    };
+  if (row.unread === true) return said("finished", "Finished");
   if (row.reviewState === "pending") return said("in-review", "In review");
   if (row.reviewState === "approved") return said("approved", "Approved");
-  const status = inboxWorkStatus(row.status, row.reviewState, row.live);
-  if (status === "Needs attention") {
-    const failed = /fail|error|interrupt/i.test(row.status);
-    return failed ? said("failed", "Failed") : said("asking", "Needs you");
+  if (lifecycleNeedsPerson(row.status)) return said("asking", "Needs you");
+  if (row.waitingSince !== undefined) {
+    const waited = compactAge(row.waitingSince, now);
+    return {
+      kind: "waiting",
+      word: MOBILE_COPY.rowWaiting,
+      spoken: waited === "" ? MOBILE_COPY.rowWaiting : `${MOBILE_COPY.rowWaiting}, ${waited}`,
+      age: waited === "" ? age : waited,
+    };
   }
-  if (status === "Working") return working(age);
   return { kind: "idle", word: age, spoken: age === "" ? "" : `${age} ago`, age };
+}
+
+/**
+ * A provider usage limit holds the latest turn. It names the time until the
+ * reset while the provider's declared reset is still ahead, and drops the
+ * word once that reset has passed on this clock; a stop with no reset, a
+ * billing one, stays until the host says otherwise.
+ */
+function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowState | undefined {
+  if (row.limited === undefined) return undefined;
+  const { resetsAt } = row.limited;
+  if (resetsAt === undefined) {
+    return { kind: "limited", word: MOBILE_COPY.rowLimited, spoken: MOBILE_COPY.rowLimited, age };
+  }
+  const resets = Date.parse(resetsAt);
+  if (Number.isNaN(resets) || resets <= now.getTime()) return undefined;
+  const until = compactSeconds(Math.round((resets - now.getTime()) / 1_000));
+  return {
+    kind: "limited",
+    word: MOBILE_COPY.rowLimited,
+    spoken: `${MOBILE_COPY.rowLimited}, resets in ${until}`,
+    age: until,
+  };
 }
 
 /** Two letters that stand for a Project beside its threads. */

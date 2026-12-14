@@ -159,7 +159,7 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               unfiledLabel="No Project"
               listing={props.searchListing}
               onQueryChange={props.onSearchQueryChange}
-              {...(props.mode === "chat" ? { archivedListing: props.searchArchivedListing } : {})}
+              archivedListing={props.searchArchivedListing}
               {...(props.searchContentHits === undefined
                 ? {}
                 : { contentHits: props.searchContentHits })}

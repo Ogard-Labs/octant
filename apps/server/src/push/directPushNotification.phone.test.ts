@@ -62,7 +62,7 @@ describe("phone native direct v2 push parsers", () => {
             input: JSON.stringify(input),
             encoding: "utf8",
           }).trim(),
-        ) as Record<string, string>;
+        ) as Record<string, unknown>;
 
       const message = buildPushAlert({
         source: "thread",
@@ -100,6 +100,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Approval needed: Ship release",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}/threads/code/${threadId}`,
+        category: "review",
       });
 
       // Forgotten host is hidden behind generic placeholder.
@@ -165,6 +166,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Automation failed: Nightly check",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}`,
+        category: "",
       });
 
       // Device-joined and move-waiting deep links.
@@ -182,6 +184,98 @@ describe("phone native direct v2 push parsers", () => {
           body: "To Studio Mac",
         }),
       ).toMatchObject({ status: "parsed", deepLink: `octant://hosts/${hostId}/moves` });
+
+      // A test notification opens the computer's page and names no thread.
+      const testMessage = buildPushAlert({
+        source: "test",
+        hostId,
+        computerLabel: "Studio Mac",
+        collapseId,
+        sequence: 3,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (testMessage.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId },
+          title: testMessage.alert.title,
+          body: testMessage.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "test",
+        title: "Test notification",
+        body: "On Studio Mac",
+        deepLink: `octant://hosts/${hostId}`,
+        category: "",
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "test", hostId, threadId },
+          title: "Test notification",
+          body: "On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
+
+      // The held-completions summary opens the Inbox and names no thread.
+      const summary = buildPushAlert({
+        source: "held-summary",
+        hostId,
+        computerLabel: "Studio Mac",
+        count: 7,
+        collapseId,
+        sequence: 5,
+        occurredAt,
+        heldSecrets: { status: "ready", values: [] },
+      });
+      if (summary.type !== "alert") throw new Error("expected alert");
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId },
+          title: summary.alert.title,
+          body: summary.alert.body,
+        }),
+      ).toEqual({
+        status: "parsed",
+        hostId,
+        kind: "held-summary",
+        title: "More threads finished",
+        body: "7 more · On Studio Mac",
+        deepLink: "octant://inbox",
+        category: "",
+      });
+      expect(
+        run({
+          octant: { v: 2, kind: "held-summary", hostId, threadId },
+          title: "More threads finished",
+          body: "7 more · On Studio Mac",
+        }),
+      ).toEqual({ status: "placeholder" });
+
+      // Waiting and completed alerts offer Reply, a failure offers nothing, and
+      // the phone knows an alert is about the thread already on screen.
+      const categoryOf = (kind: string) =>
+        run({
+          octant: { v: 2, kind, hostId, threadId, mode: "work" },
+          title: "Thread",
+          body: "On Studio Mac",
+        })["category"];
+      expect(categoryOf("waiting")).toBe("reply");
+      expect(categoryOf("completion")).toBe("reply");
+      expect(categoryOf("failure")).toBe("");
+      const about = (deepLink: string, thread: string) =>
+        run({
+          octant: {},
+          title: "x",
+          body: "x",
+          isAbout: { deepLink, hostId, threadId: thread },
+        })["about"];
+      expect(about(`octant://hosts/${hostId}/threads/work/${threadId}`, threadId)).toBe(true);
+      expect(about(`octant://hosts/${hostId}/threads/${threadId}`, threadId)).toBe(true);
+      expect(about(`octant://hosts/${hostId}/threads/work/${threadId}`, "other")).toBe(false);
+      expect(about(`octant://hosts/other/threads/work/${threadId}`, threadId)).toBe(false);
     },
   );
 
@@ -232,6 +326,7 @@ describe("phone native direct v2 push parsers", () => {
         title: "Waiting for you",
         body: "On Studio Mac",
         deepLink: `octant://hosts/${hostId}/threads/work/${threadId}`,
+        category: "reply",
       });
 
       expect(

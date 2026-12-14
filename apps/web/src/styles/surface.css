@@ -1816,6 +1816,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   flex-basis: 0;
 }
 
+/* Keep the instructions readable beside Done, including when Reset appears. */
+.home-page--arranging .surface-header__copy {
+  flex-wrap: wrap;
+}
+
+.home-page--arranging .surface-header__detail {
+  white-space: normal;
+  text-wrap: pretty;
+}
+
 /* The title keeps its word; at 390px it read "H…" beside the timeframe. */
 .home-page .oct-page-title {
   flex-shrink: 0;

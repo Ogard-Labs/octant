@@ -1,5 +1,5 @@
 /* Arranging Home: each tile's grip, sizes and Remove, the Add tile at the
-   board's end, and the gallery that floats where Environment does. It loads
+   board's end, and the gallery below the page header. It loads
    with the page and never sets a tile's box: a tile keeps its size's span
    and height while it is arranged. */
 
@@ -14,6 +14,52 @@
    less than the grip's width when arranging starts. */
 .home-tile__grip {
   margin-inline-start: calc(var(--oct-space-2) * -1);
+}
+
+.home-tile[draggable="true"] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.home-tile[draggable="true"] > .home-tile__head {
+  min-height: 36px;
+}
+
+/* In a narrow preview the sizes take a line of their own. The Remove
+   button stays at the title's end, clear of the size choices. */
+@container home-tile (width < 23rem) {
+  .home-tile__head:has(.home-tile__sizes) {
+    display: grid;
+    grid-template-columns: 16px 16px minmax(0, 1fr) 24px;
+    row-gap: var(--oct-space-1);
+    padding-block: var(--oct-space-1) var(--oct-space-2);
+  }
+
+  .home-board__grid .home-tile__name {
+    display: -webkit-box;
+    line-height: var(--oct-line-chrome-sm);
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .home-tile__sizes {
+    grid-column: 3 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .home-tile__head:has(.home-tile__sizes) .home-tile__remove {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  /* The extra header line takes one slot from the inert preview. */
+  .home-tile__head:has(.home-tile__sizes) + .home-tile__body .home-tile__slot:last-child,
+  .home-tile__body[inert] .home-meter__note,
+  .home-tile__body[inert] .home-figure__note {
+    display: none;
+  }
 }
 
 /* A word tray of the sizes the widget offers, as a pane bar's view switch. */
@@ -97,7 +143,26 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   background: var(--oct-wash-pressed);
 }
 
-/* The gallery shares Environment's host but sizes to its own controls. */
+/* Anchor to the actual header bottom, including a wrapped Reset and Done.
+   The gallery scrolls on its own within the remaining height of Home. */
+.home-page:has(.home-gallery) {
+  container-type: size;
+}
+
+.home-page > .surface__head:has(.home-gallery) {
+  position: relative;
+  z-index: var(--oct-z-sticky);
+  overflow: visible;
+}
+
+.home-page .home-gallery {
+  position: absolute;
+  inset-block-start: calc(100% + var(--oct-space-2));
+  inset-inline-end: var(--oct-space-3);
+  max-width: calc(100% - var(--oct-space-6));
+  max-height: calc(100cqh - 100% - var(--oct-space-5));
+}
+
 .home-gallery {
   display: flex;
   width: min(308px, 100vw - 20px);
@@ -106,10 +171,6 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   flex-direction: column;
   overflow: hidden;
   pointer-events: auto;
-}
-
-.shell-frame__environment > .home-gallery {
-  border-radius: var(--oct-radius-md);
 }
 
 .home-gallery__head {

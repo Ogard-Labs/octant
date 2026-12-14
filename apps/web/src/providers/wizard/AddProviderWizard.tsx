@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { OpenCodeServerUrl } from "@octant/contracts/providers";
 import {
+  ACP_AGENT_KINDS,
   acpAgentConfigurationKind,
   isAcpAgentKind,
   type ClaudeAccountAccent,
@@ -21,6 +22,7 @@ import {
 } from "../configuration/ClaudeAccountFields";
 import { claudeConfigurationFromFields } from "../configuration/claudeAccountValues";
 import type { ProviderCreateProviderType } from "../configuration/ProviderCreateForm";
+import { AccountSignIn, signsInWithOwnCli } from "../AccountSignIn";
 import { ProviderGlyph } from "../ProviderGlyph";
 import { emptyTransientCredential, transientCredential } from "../ProviderSettingsCredentials";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
@@ -38,6 +40,20 @@ import {
 } from "./addProviderWizardModel";
 import "./add-provider-wizard.css";
 
+/**
+ * Agent runtimes Octant drives: ACP agents, CLIs, the Agent SDK, and RPC
+ * runtimes. Model endpoints Octant calls over HTTP itself are added under
+ * Octant Harness › Model endpoints, and image profiles under Image generation.
+ */
+export const GENERAL_PROVIDER_TYPES: ReadonlyArray<ProviderCreateProviderType> = [
+  "opencode",
+  "codex",
+  "claude",
+  "pi",
+  "oh-my-pi",
+  ...ACP_AGENT_KINDS,
+];
+
 export type AddProviderWizardProps = Pick<
   ProviderSettingsViewProps,
   | "busy"
@@ -50,6 +66,10 @@ export type AddProviderWizardProps = Pick<
   | "onCreateAcpAgent"
   | "onProbe"
 > & {
+  readonly authentication?: Pick<
+    ProviderSettingsViewProps,
+    "onBeginProviderAuthentication" | "onCompleteProviderAuthentication" | "onOpenExternalUrl"
+  >;
   readonly providerTypes: ReadonlyArray<ProviderCreateProviderType>;
   readonly discoverySnapshot: ProviderSettingsViewProps["discoverySnapshot"];
   /** The page's last provider message, said when the host refuses the add. */
@@ -72,6 +92,7 @@ export type AddProviderWizardProps = Pick<
 export function AddProviderWizard(props: AddProviderWizardProps) {
   const hostPlatform = useHostPlatform();
   const store = hostCredentialStore(hostPlatform);
+  const [waiting, setWaiting] = useState(false);
   const [step, setStep] = useState<WizardStep>("provider");
   const [type, setType] = useState<ProviderCreateProviderType>(
     props.preset?.providerType ?? props.providerTypes[0] ?? "opencode",
@@ -616,6 +637,24 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         </section>
         {step === "connect" ? (
           <WizardConnectStep
+            signIn={
+              created?.enabled &&
+              signsInWithOwnCli(created) &&
+              props.authentication !== undefined ? (
+                <AccountSignIn
+                  onWaitingChange={setWaiting}
+                  disabled={props.busy || probing}
+                  displayName={created.displayName}
+                  instanceId={created.id}
+                  onBegin={props.authentication.onBeginProviderAuthentication}
+                  onComplete={props.authentication.onCompleteProviderAuthentication}
+                  onSignedIn={() => void props.onProbe(created.id, { quiet: true })}
+                  {...(props.authentication.onOpenExternalUrl === undefined
+                    ? {}
+                    : { onOpenExternalUrl: props.authentication.onOpenExternalUrl })}
+                />
+              ) : null
+            }
             instance={created}
             observed={observed}
             probing={probing}
@@ -628,6 +667,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       </div>
       <div aria-live="polite" className="add-provider-wizard__problem">
         {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+        {step === "connect" && props.message !== undefined && props.authentication !== undefined ? (
+          <p role="status">{props.message}</p>
+        ) : null}
       </div>
       <footer className="add-provider-wizard__foot">
         {step === "done" ? null : (
@@ -654,14 +696,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           <>
             <OctantButton
               onClick={next}
-              disabled={probing || !created}
+              disabled={waiting || probing || !created}
               type="button"
               variant="ghost"
             >
               Skip for now
             </OctantButton>
             <OctantButton
-              disabled={probing || !created}
+              disabled={waiting || probing || !created}
               onClick={() => {
                 if (created) void props.onProbe(created.id);
               }}

@@ -180,8 +180,9 @@ authorize a Strict launch.
   with optional choices and a free answer. Questions about secrets stay out
   of this ordinary message path. An answer confers no tool permissions.
   The person submits all answers together through the authenticated message
-  queue. A running Work or Code turn can take them as steering when eligible.
-  Otherwise they wait for a turn of their own, including in Chat. Dismiss
+  queue. A running turn can take them as steering when eligible, in Chat as
+  in Work and Code (maintainer decision, 2026-12-13). Otherwise they wait for
+  a turn of their own. Dismiss
   sends nothing and leaves the turn running. A stale card cannot send a
   second answer or dismiss a newer ask. The shortcut belongs to the thread,
   mode and account and lasts until answered, dismissed, interrupted, the next
@@ -347,7 +348,10 @@ Codex sessions in its folder, under the same rules as a Claude Code session
 the person adopts, the host journals it and marks the thread as carrying
 outside content, and a claim the thread cannot record is given back.
 Octant's Codex runs on the account's own Codex home, so the person's sessions
-and Octant's share Codex's thread store. The driver's `nativeSessions`
+and Octant's share Codex's thread store. First run's optional
+[Bring in past sessions](start-screen.md#first-run-bring-in-past-sessions) step
+lists and imports Codex sessions per Codex account the same way, each on the
+account whose home holds it. The driver's `nativeSessions`
 (`codexNativeSessions.ts`) lists them with `thread/list` on a catalog
 app-server, filtered to the thread's folder (`cwd`), newest first by
 `updated_at`, at most 50, from the `cli`, `vscode`, `exec` and `appServer`

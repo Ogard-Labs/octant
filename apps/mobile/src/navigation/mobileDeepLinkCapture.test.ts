@@ -5,10 +5,12 @@ import {
   parseMobilePromptDeepLink,
 } from "../notifications/deepLinks";
 import { DEEP_LINK_HOST_NOT_PAIRED, computersLinkOpening } from "./deepLinkNavigation";
+import { createThreadEntryFocus } from "../notifications/threadEntryFocus";
 import {
   captureMobileDeepLink,
   consumeMobileDeepLink,
   consumeMobileShareSignal,
+  noteThreadFocusFromLink,
 } from "./mobileDeepLinkCaptureState";
 
 describe("mobile deep-link capture", () => {
@@ -103,5 +105,28 @@ describe("mobile deep-link capture", () => {
       removedHiddenChars: 0,
       projectId,
     });
+  });
+});
+
+describe("a notification action's focus on the thread it opens", () => {
+  const key = {
+    hostId: "11111111-1111-4111-8111-111111111111",
+    threadId: "00000000-0000-4000-8000-000000000001",
+  };
+
+  it("hands the thread its card or composer request, and nothing for a plain tap", () => {
+    const entry = createThreadEntryFocus(() => 0);
+    noteThreadFocusFromLink(
+      buildMobileThreadDeepLink({ ...key, mode: "work", focus: "card" }),
+      entry,
+    );
+    const seen: string[] = [];
+    entry.subscribe(key, (focus) => seen.push(focus));
+    expect(seen).toEqual(["card"]);
+
+    const plain = createThreadEntryFocus(() => 0);
+    noteThreadFocusFromLink(buildMobileThreadDeepLink({ ...key, mode: "work" }), plain);
+    plain.subscribe(key, (focus) => seen.push(focus));
+    expect(seen).toEqual(["card"]);
   });
 });

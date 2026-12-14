@@ -73,6 +73,8 @@ import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
+import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
 import {
@@ -516,6 +518,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const turnSendPreference = useTurnSendPreference();
+  const queueKeys = useQueueComposerKeys(messageQueue);
   const checkpoints = useThreadCheckpoints({
     threadId: String(activeThreadId ?? ""),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
@@ -787,6 +791,24 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       stop?.();
     };
   }, [offeredThreadId]);
+  // A message that leaves the queue while a turn runs may have gone into that
+  // turn, which the reply's own stream never says; the journaled turn does,
+  // so the open thread is read again and the streamed reply is kept.
+  const replyRunning = view !== undefined && turnTakesMessages(view);
+  const queuedIdsRef = useRef<
+    { readonly threadId: string; readonly ids: ReadonlySet<string> } | undefined
+  >(undefined);
+  const queueSnapshot = messageQueue.snapshot;
+  const refreshOpenThread = props.controller.refreshOpenThread;
+  useEffect(() => {
+    if (queueSnapshot === undefined) return;
+    const threadId = String(queueSnapshot.scope.threadId);
+    const ids = new Set(queueSnapshot.items.map((item) => String(item.messageId)));
+    const previous = queuedIdsRef.current;
+    queuedIdsRef.current = { threadId, ids };
+    if (previous === undefined || previous.threadId !== threadId || !replyRunning) return;
+    if ([...previous.ids].some((id) => !ids.has(id))) void refreshOpenThread?.();
+  }, [queueSnapshot, replyRunning, refreshOpenThread]);
   if (view === undefined) {
     return (
       <section aria-label="Chat workspace" className="chat-workspace">
@@ -1069,6 +1091,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const tailAttempt = view.turns.at(-1)?.attempts.at(-1);
   const tailWaiting =
     tailAttempt?.outcome === "waiting" && !parkedStopReleased(view.thread, String(tailAttempt.id));
+  const turnRunning = turnTakesMessages(view);
   const threadBusy = isSending || tailWaiting || (messageQueue.snapshot?.items.length ?? 0) > 0;
   const queueFollowUp =
     isSending ||
@@ -2365,6 +2388,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 : undefined,
               settledThreadNotice({
                 settledAt: thread.completedAt,
+                settledBy: thread.settledBy,
                 onUnsettle: readOnly
                   ? undefined
                   : () => void props.controller.reopenThread(thread.id),
@@ -2416,12 +2440,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         unavailableReason:
                           "Turn off the model pool first. Its models stay on this account.",
                       })}
-                  onUsageLimitHandoffChange={async (providerInstanceId) => {
+                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
                       kind: "set-chat-thread-usage-limit-handoff",
                       threadId: view.thread.id,
                       expectedVersion: view.thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
                     });
                     return result?.kind === "thread-updated"
                       ? undefined
@@ -2456,6 +2481,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               ? {}
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
+            {...(turnRunning ? { whileTurnRuns: turnSendPreference } : {})}
+            onQueueKey={(event) =>
+              queueKeys.takeKey(event, {
+                connectionLost,
+                sendNow: (messageId) => messageQueue.change({ kind: "send-now", messageId }),
+              })
+            }
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
@@ -2463,6 +2495,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 interrupted={stoppedAttempt?.outcome === "interrupted"}
                 connectionLost={connectionLost}
                 queue={messageQueue}
+                onRegisterEditLast={queueKeys.registerEditLast}
                 showUnavailable={queueFollowUp}
               />
             }
@@ -2552,7 +2585,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             onResearchRoutingChange={(routing) =>
               void changeResearch({ enabled: view.thread.researchEnabled, routing })
             }
-            onSend={async (draft) => {
+            onSend={async (draft, opposite) => {
               if (!queueFollowUp) return await submitTurn(draft);
               if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain)
                 return false;
@@ -2630,6 +2663,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                   },
                   restoreClaim,
                   { text: draft, revision },
+                  // The choice is for messages sent while a turn runs; one
+                  // queued behind a paused or held queue, or behind a turn
+                  // parked on a usage limit, keeps its default.
+                  turnRunning ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
                 return result === "accepted";
               } catch {
@@ -2873,6 +2910,19 @@ function branchTitle(sourceTitle: string): string {
 
 /** How long a Stop may take before the person is offered Force stop. */
 const FORCE_STOP_AFTER_MS = 10_000;
+
+/**
+ * Whether a message sent now meets a running turn: a reply streaming, or one
+ * waiting on the person's answer, which the host counts as running too. So
+ * the While a turn runs choice applies, and a message that leaves the queue
+ * may have gone into that turn. A turn parked on a usage limit runs nothing a
+ * message could go into.
+ */
+function turnTakesMessages(view: ChatThreadView): boolean {
+  if (latestActiveAttempt(view) !== undefined) return true;
+  const tail = view.turns.at(-1)?.attempts.at(-1);
+  return tail?.outcome === "waiting" && tail.usageLimit === undefined;
+}
 
 function latestActiveAttempt(view: ChatThreadView): ChatAttempt | undefined {
   for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {

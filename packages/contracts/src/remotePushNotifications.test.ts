@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   decodeHostPushSenderChangedV1,
@@ -6,6 +7,11 @@ import {
   decodePushMessageV2,
   decodeRemotePushDeliveryRecordedV1,
   decodeRemotePushDeviceJoinedDeliveryRecordedV1,
+  decodeRemotePushSummaryDeliveryRecordedV1,
+  decodeRemotePushTestDeliveryRecordedV1,
+  RemotePushAlertKind,
+  RemotePushNotificationKind,
+  RemotePushFailureReason,
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   decodeRemotePushStatusV1,
@@ -179,6 +185,26 @@ describe("remotePushNotifications", () => {
       }).outcome,
     ).toBe("delivered");
 
+    // A test notification has no thread, so its receipt is its own event.
+    expect(
+      decodeRemotePushTestDeliveryRecordedV1({
+        hostId,
+        deviceId,
+        outcome: "failed",
+        failureCategory: "apns-wrong-environment",
+        recordedAt: "2026-12-13T08:00:00.000Z",
+      }).failureCategory,
+    ).toBe("apns-wrong-environment");
+    expect(() =>
+      decodeRemotePushTestDeliveryRecordedV1({
+        hostId,
+        deviceId,
+        threadId: "t",
+        outcome: "delivered",
+        recordedAt: "2026-12-13T08:00:00.000Z",
+      }),
+    ).toThrow();
+
     const senderChanged = {
       change: "credential-changed",
       platform: "ios",
@@ -191,5 +217,29 @@ describe("remotePushNotifications", () => {
         privateKey: "-----BEGIN PRIVATE KEY-----",
       }),
     ).toThrow();
+  });
+});
+
+describe("an older phone's reads stay decodable", () => {
+  it("adds the test alert word without widening what the Inbox deliveries read decodes", () => {
+    const decodesAlert = Schema.is(RemotePushAlertKind);
+    const decodesInboxKind = Schema.is(RemotePushNotificationKind);
+    expect(decodesAlert("test")).toBe(true);
+    expect(decodesInboxKind("test")).toBe(false);
+    // The held-completions summary is an alert and its receipt its own event,
+    // so the Inbox kinds an older phone decodes do not grow.
+    expect(decodesAlert("held-summary")).toBe(true);
+    expect(decodesInboxKind("held-summary")).toBe(false);
+    expect(
+      decodeRemotePushSummaryDeliveryRecordedV1({
+        hostId,
+        deviceId: "22222222-2222-4222-8222-222222222222",
+        heldCount: 3,
+        outcome: "delivered",
+        recordedAt: "2026-11-28T12:00:00.000Z",
+      }),
+    ).toMatchObject({ heldCount: 3 });
+    expect(Schema.is(RemotePushFailureReason)("apns-wrong-environment")).toBe(true);
+    expect(Schema.is(RemotePushFailureReason)("Apple said BadDeviceToken")).toBe(false);
   });
 });

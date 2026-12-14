@@ -235,15 +235,44 @@ export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | u
 function pullRequestAvailability(input: {
   readonly pluginEffective: boolean;
   readonly capability: PullRequestCardCapability | undefined;
+  readonly openSettings: HomeStartInput["actions"]["openSettings"];
 }): HomeReadAvailability {
   if (!input.pluginEffective) return { status: "unavailable", sentence: "GitHub is off." };
   if (input.capability === undefined) return { status: "loading" };
-  return pullRequestCardAvailable({
-    pluginEffective: input.pluginEffective,
-    capability: input.capability,
-  })
-    ? { status: "available" }
-    : { status: "unavailable", sentence: "Sign in to GitHub to see pull requests." };
+  if (
+    pullRequestCardAvailable({
+      pluginEffective: input.pluginEffective,
+      capability: input.capability,
+    })
+  ) {
+    return { status: "available" };
+  }
+  const action = {
+    label: "GitHub settings",
+    onSelect: () => void input.openSettings({ section: "github", setting: "github-connection" }),
+  };
+  switch (input.capability.reason) {
+    case "insecure-storage":
+      return { status: "unavailable", sentence: "GitHub sign-in needs secure storage.", action };
+    case "unauthorized":
+      return { status: "unavailable", sentence: "GitHub is not connected.", action };
+    case "scope-limited":
+      return {
+        status: "unavailable",
+        sentence: "GitHub has not granted access to pull requests.",
+        action,
+      };
+    case "external-token":
+      return {
+        status: "unavailable",
+        sentence: "An external token is blocking GitHub access.",
+        action,
+      };
+    case "rate-limited":
+      return { status: "unavailable", sentence: "GitHub reached its rate limit. Try again later." };
+    default:
+      return { status: "unavailable", sentence: "Octant could not check GitHub access." };
+  }
 }
 
 /** Whether GitHub repositories can be listed here; not known yet is loading. */
@@ -403,6 +432,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
   const pullRequests = pullRequestAvailability({
     pluginEffective: githubPluginEffective,
     capability: githubPullRequestCapability,
+    openSettings: actions.openSettings,
   });
   const repositoriesAvailability = repositoryAvailability({
     pluginEffective: githubPluginEffective,

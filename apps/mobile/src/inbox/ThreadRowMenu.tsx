@@ -22,6 +22,7 @@ export interface ThreadRowMenuProps {
 /** A thread row with its actions behind a long press. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const offer = () => setOpen(true);
   return (
     <>
@@ -29,8 +30,12 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       {open ? (
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            setRenaming(false);
+          }}
           onPromoteScratch={props.onPromoteScratch}
+          renaming={renaming}
           row={props.row}
           transport={props.transport}
         />

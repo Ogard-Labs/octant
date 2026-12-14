@@ -201,6 +201,12 @@ public final class OctantKeyboardView: ExpoView {
         makeCommand(input: "4", modifiers: .command, title: "Inbox", id: "tab-inbox"),
         makeCommand(input: ".", modifiers: .command, title: "Stop turn", id: "stop-turn"),
         makeCommand(input: "i", modifiers: .command, title: "Toggle inspector", id: "toggle-inspector"),
+        makeCommand(
+          input: "j",
+          modifiers: [.command, .shift],
+          title: "Next thread that needs you",
+          id: "next-waiting-thread"
+        ),
         makeCommand(input: "\r", modifiers: .command, title: "Send message", id: "send"),
       ])
     }

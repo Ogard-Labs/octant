@@ -43,7 +43,7 @@ describe("the thread list kept on the phone", () => {
     expect(kept.standings.has("laptop")).toBe(false);
   });
 
-  it("does not claim a turn still runs, an ask still waits, or a thread is unread", () => {
+  it("does not claim a turn still runs, an ask still waits, a limit still holds, or a thread is unread", () => {
     const text = keptThreadsText(
       {
         rows: [
@@ -51,6 +51,9 @@ describe("the thread list kept on the phone", () => {
             unread: true,
             live: "working",
             waitingAsk: { label: "Approve a command" },
+            limited: {},
+            waitingSince: "2026-11-25T07:00:00.000Z",
+            latestTurnFailed: true,
           }),
         ],
         projects: [],
@@ -63,6 +66,9 @@ describe("the thread list kept on the phone", () => {
     expect(kept?.unread).toBeUndefined();
     expect(kept?.live).toBeUndefined();
     expect(kept?.waitingAsk).toBeUndefined();
+    expect(kept?.limited).toBeUndefined();
+    expect(kept?.waitingSince).toBeUndefined();
+    expect(kept?.latestTurnFailed).toBe(true);
   });
 
   it("gives nothing back to a computer paired again under another key, or no longer paired", () => {

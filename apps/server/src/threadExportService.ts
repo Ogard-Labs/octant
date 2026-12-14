@@ -422,6 +422,7 @@ export class ThreadExportService {
           status: transcriptStatus(attempt.outcome, missing),
         });
       }
+      entries.push(...steeredEntries(turn.steeredMessages));
     }
     const attachments: ThreadExportAttachment[] = [
       ...view.attachments.map((attachment) => ({

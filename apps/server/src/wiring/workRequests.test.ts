@@ -549,3 +549,126 @@ describe("wireWorkRequests active work", () => {
     );
   });
 });
+
+describe("wireWorkRequests archived threads", () => {
+  it("answers the archived Work threads page through the wired service instead of reporting it unavailable", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-archived-work-"));
+    tempDirs.push(dataDirectory);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const windowId = decodeWindowId(randomUUID());
+          const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+          const windowAuthorityStore = new WindowAuthorityStore();
+          windowAuthorityStore.register({ windowId, capability, now: Date.now() });
+          const requests: Array<unknown> = [];
+          const emptyList = () => [];
+          const wired = wireWorkRequests({
+            hubActScopeSlot: createHubActScopeSlot(),
+            persistence,
+            windowAuthorityStore,
+            providerDataDirectory: dataDirectory,
+            agentRunPersistence: { listCenterCandidates: emptyList },
+            agentRunOrchestration: { waitsOnItsOwn: () => () => false },
+            decisionReviewModelPort: {},
+            workRequestService: { listForThread: emptyList },
+            goalService: {},
+            projectService: { onWorkProjectArchived: () => () => undefined },
+            workProjectStatusReader: {},
+            codeActiveWorkForWindow: async () => [],
+            activeWorkProjects: {},
+            codeTurnDecisions: {},
+            baseRouteCodeService: {},
+            routeCodeService: {},
+            chatService: {},
+            observeWorkThreadRuntime: () => undefined,
+            workflowService: {},
+            workThreadService: {},
+            workThreadServiceWithWorkflows: {
+              archivedThreads: async (_windowId: unknown, request: unknown) => {
+                requests.push(request);
+                return { threads: [] };
+              },
+            },
+            workResearchProjection: {},
+            finishedReceipts: {},
+            workArtifactProjection: {},
+            workThreadProjection: { read: () => undefined, list: emptyList },
+            workTurnProjection: {},
+          } as unknown as WorkRequestsDependencies);
+          const response = yield* Effect.promise(async () =>
+            wired.workThreadRoutes(
+              new Request("http://127.0.0.1/api/work/threads/archived?limit=10", {
+                headers: { "x-octant-window-capability": capability },
+              }),
+            ),
+          );
+          expect(response?.status).toBe(200);
+          expect(requests).toEqual([{ limit: 10 }]);
+        }).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
+      ),
+    );
+  });
+});
+
+describe("wireWorkRequests Work settings", () => {
+  it("answers Work settings through the wired service", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-archived-work-"));
+    tempDirs.push(dataDirectory);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const windowId = decodeWindowId(randomUUID());
+          const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+          const windowAuthorityStore = new WindowAuthorityStore();
+          windowAuthorityStore.register({ windowId, capability, now: Date.now() });
+          const emptyList = () => [];
+          const wired = wireWorkRequests({
+            hubActScopeSlot: createHubActScopeSlot(),
+            persistence,
+            windowAuthorityStore,
+            providerDataDirectory: dataDirectory,
+            agentRunPersistence: { listCenterCandidates: emptyList },
+            agentRunOrchestration: { waitsOnItsOwn: () => () => false },
+            decisionReviewModelPort: {},
+            workRequestService: { listForThread: emptyList },
+            goalService: {},
+            projectService: { onWorkProjectArchived: () => () => undefined },
+            workProjectStatusReader: {},
+            codeActiveWorkForWindow: async () => [],
+            activeWorkProjects: {},
+            codeTurnDecisions: {},
+            baseRouteCodeService: {},
+            routeCodeService: {},
+            chatService: {},
+            observeWorkThreadRuntime: () => undefined,
+            workflowService: {},
+            workThreadService: {},
+            workThreadServiceWithWorkflows: {
+              settings: () => ({
+                defaultAccess: "ask-first",
+                version: 1,
+                updatedAt: "2026-07-19T12:00:00.000Z",
+              }),
+            },
+            workResearchProjection: {},
+            finishedReceipts: {},
+            workArtifactProjection: {},
+            workThreadProjection: { read: () => undefined, list: emptyList },
+            workTurnProjection: {},
+          } as unknown as WorkRequestsDependencies);
+          const response = yield* Effect.promise(async () =>
+            wired.workThreadRoutes(
+              new Request("http://127.0.0.1/api/work/settings", {
+                headers: { "x-octant-window-capability": capability },
+              }),
+            ),
+          );
+          expect(response?.status).toBe(200);
+        }).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
+      ),
+    );
+  });
+});

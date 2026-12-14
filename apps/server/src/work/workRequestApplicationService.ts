@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import type { EventActor } from "@octant/contracts";
 import type { WorkRequestService, WorkRequestServiceResult } from "./workRequestService";
+import { WorkThreadServiceError } from "./workThreadService";
 
 const MAX_WORK_REQUEST_LIST_LIMIT = 128;
 
@@ -30,6 +31,15 @@ export interface WorkRequestApplicationThreadsPort {
       readonly title: string;
     }>;
   }>;
+  /**
+   * One thread this window may open, archived or not. Bootstrap leaves
+   * archived threads out, so a thread-scoped read authorized against it
+   * refused every archived thread the Archive page opens.
+   */
+  thread(
+    windowId: WindowId,
+    threadId: string,
+  ): Promise<{ readonly id: WorkThreadId; readonly projectId: ProjectId }>;
 }
 
 export class WorkRequestApplicationError extends Error {
@@ -79,10 +89,14 @@ export class WorkRequestApplicationService {
     if (threadId === undefined) {
       requests = this.#requests.listPending(projectId);
     } else {
-      const threadBootstrap = await this.#threads.bootstrap(windowId);
-      const thread = threadBootstrap.threads.find(
-        (candidate) => String(candidate.id) === String(threadId),
-      );
+      const thread = await this.#threads
+        .thread(windowId, String(threadId))
+        .catch((error: unknown) => {
+          if (error instanceof WorkThreadServiceError && error.failure.category === "invalid") {
+            return undefined;
+          }
+          throw error;
+        });
       if (thread === undefined || String(thread.projectId) !== String(projectId)) {
         throw new WorkRequestApplicationError(
           "unauthorized",
