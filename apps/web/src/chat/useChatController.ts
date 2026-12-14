@@ -1104,8 +1104,13 @@ export function useChatController(options: ChatControllerOptions) {
   ]);
 
   useEffect(() => {
-    if (options.changeRevision === undefined || options.changeRevision <= 0 || !navigationReady)
-      return;
+    if (options.changeRevision === undefined || !navigationReady) return;
+    // A controller that follows the change feed also reads the list once it is
+    // ready. A host that has just started has no change to announce, and a
+    // window opened then showed every thread as read, with its own stale Mark
+    // as unread winning over what its person had read elsewhere. An interval
+    // makes its own first read.
+    if (options.changeRevision <= 0 && navigationRefreshMs > 0) return;
     requestNavigation.current?.();
   }, [client, navigationReady, navigationRefreshMs, options.changeRevision]);
 
