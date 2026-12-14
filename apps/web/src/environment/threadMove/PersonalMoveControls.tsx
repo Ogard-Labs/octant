@@ -73,6 +73,11 @@ export function PersonalMoveControls({
       {result.status === "refused" ? (
         <>
           {result.message}
+          {mode === "code" &&
+            result.setup &&
+            directTransport(federation, result.setup.destination) && (
+              <SetupProject setup={result.setup} transfer={transfer} />
+            )}
           {back}
         </>
       ) : null}
@@ -178,6 +183,43 @@ export function PersonalMoveControls({
         </>
       ) : null}
     </div>
+  );
+}
+
+function SetupProject({
+  setup,
+  transfer,
+}: {
+  readonly setup: NonNullable<Extract<PersonalMoveResult, { status: "refused" }>["setup"]>;
+  readonly transfer: PersonalMoveControl;
+}) {
+  const open = useContext(AddRepositoryToComputerContext);
+  const { run, busy } = transfer;
+  const current = useRef<typeof setup | undefined>(undefined);
+  useEffect(() => {
+    current.current = setup;
+    return () => {
+      current.current = undefined;
+    };
+  }, [setup]);
+  if (!open) return null;
+  const { projectId, destination, name } = setup;
+  return (
+    <OctantButton
+      size="sm"
+      disabled={busy}
+      onClick={() =>
+        open({
+          projectId: decodeProjectId(projectId),
+          destinationHostId: decodeHostId(destination),
+          onAdded: () => {
+            if (current.current === setup) void run({ kind: "preview", destination });
+          },
+        })
+      }
+    >
+      Add Project to {name}…
+    </OctantButton>
   );
 }
 

@@ -4,6 +4,7 @@ import {
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
   readReceivedMoves,
+  requestPersonalMove,
   submitMovedCodeMessage,
 } from "./threadMoveRequestClient";
 
@@ -29,6 +30,32 @@ it("keeps received thread lookups local to the window and rejects extra content"
     expect(await readReceivedMoves(options, signal)).toBeUndefined();
   } finally {
     fetch.mockRestore();
+  }
+});
+
+it("shows repository setup only on a fresh preview for the selected computer", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const reply = {
+    status: "refused",
+    message: "Check the repository.",
+    setup: { destination, name: "Devbox", projectId: "11111111-1111-4111-8111-111111111111" },
+  };
+  const options = {
+    baseUrl: "http://127.0.0.1:4100",
+    fetch: async () => Response.json(reply),
+    windowCapability: "cap",
+  };
+  const signal = new AbortController().signal;
+  const preview = { kind: "preview", threadId: thread.threadId, destination } as const;
+  expect(await requestPersonalMove(options, preview, signal)).toEqual(reply);
+  for (const action of [
+    { ...preview, destination: "99999999-9999-4999-8999-999999999999" },
+    { ...preview, selectedUntracked: [] },
+    { ...preview, kind: "confirm", review: "a".repeat(64) },
+  ] as const) {
+    const result = await requestPersonalMove(options, action, signal);
+    expect(result?.status).toBe("refused");
+    expect(result).not.toHaveProperty("setup");
   }
 });
 

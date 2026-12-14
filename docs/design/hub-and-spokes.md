@@ -750,6 +750,9 @@ otherwise.
   and `/select` scoped to that device, refusing hub-introduced devices and
   agent grants, and the Code start form offers **New Project from a folder…**
   on that computer); image attachments there are not built yet.
+  A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
+  can open the same setup with both endpoints fixed. The direct pairing
+  must independently allow setup. A move grant alone confers no clone rights.
   A desktop window can also bootstrap an existing local Code Project onto
   another paired computer where the window acts as that computer's own person
   ([decision H28](#decisions)): one modal inspects the local repository's

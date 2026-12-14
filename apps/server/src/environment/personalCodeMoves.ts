@@ -297,7 +297,8 @@ export function personalCodeMoves(options: {
         !destination.actions?.some((action) => action.preparesWorktrees);
       return { ...configured, project, ...(canContinue ? { canContinueCode: true as const } : {}) };
     }
-    if (!matches.length && issue) return { reason: issue };
+    if (issue) return { reason: issue };
+    if (!choice && !findBase) return { reason: "origin" as const };
   };
   const current = (move: PersonalMove) => currentCodeTarget(persistence, move);
   function idle(id: string, revision: number) {
@@ -416,6 +417,7 @@ export function personalCodeMoves(options: {
       };
       return {
         revision: source.version,
+        sourceCodeProject: source.projectId,
         checkout,
         checkoutBytes: local.bytes,
         ...(local.newFiles ? { newFiles: local.newFiles } : {}),

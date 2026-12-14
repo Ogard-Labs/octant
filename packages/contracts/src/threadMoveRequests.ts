@@ -308,7 +308,13 @@ export const PersonalMoveResult = Schema.Union([
       ),
     ),
   }),
-  Schema.Struct({ status: Schema.Literal("refused"), message: bounded(512) }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    message: bounded(512),
+    setup: Schema.optional(
+      Schema.Struct({ ...destination, projectId: GuidString, name: bounded(256) }),
+    ),
+  }),
   Schema.Struct({
     ...priorConversation,
     status: Schema.Literal("pending"),

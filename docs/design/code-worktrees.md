@@ -13,6 +13,16 @@ binding. When several qualify, the person chooses one before reviewing
 the move. No checkout path, repository address, file content, provider
 session or standing approval travels in the checkout description.
 
+When the destination has no eligible matching repository, a fresh preview
+can offer **Add Project** from the desktop window's direct owner pairing.
+Open the existing clone dialog with this local Project and that computer
+fixed. If either disappears, never substitute a different one. Cloning
+requires a separate explicit action and a new or empty folder. Closing
+the dialog cannot start a move. On success, recheck the destination and
+show a fresh review if the original review is still open. Keep the cloned
+Project even if the person decides to stay here. The source remains
+writable throughout setup.
+
 To avoid competing writers or lost context, refuse active work, waiting
 approvals, live thread terminals, debug sessions, provider tasks, pending
 saves, missing evidence, attachments,

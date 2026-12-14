@@ -330,6 +330,7 @@ export class PersonalThreadMoves {
           readonly conversation: MovedConversation;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
+          readonly sourceCodeProject?: string;
           readonly checkoutBytes?: number;
           readonly newFiles?: NonNullable<Awaited<ReturnType<typeof selectNewFiles>>>;
           readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
@@ -363,6 +364,7 @@ export class PersonalThreadMoves {
       bytes,
       estimatedDestinationBytes: journalEstimate(bytes) + (input.checkoutBytes ?? 0),
       newFiles: input.newFiles,
+      sourceCodeProject: input.sourceCodeProject,
       revision,
       digest: digest(body),
       checkout,
@@ -660,6 +662,23 @@ export class PersonalThreadMoves {
             name: this.#name(destination),
             projects: peer.projects,
           };
+        if (
+          command.kind === "preview" &&
+          !projectChoice &&
+          !command.selectedUntracked &&
+          snapshot.sourceCodeProject &&
+          peer?.status === "refused" &&
+          peer.reason === "origin"
+        ) {
+          const name = this.#name(destination);
+          return {
+            status: "refused",
+            message:
+              name +
+              " needs an eligible Code Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
+            setup: { destination, projectId: snapshot.sourceCodeProject, name },
+          };
+        }
         if (
           peer?.status === "refused" &&
           peer.reason &&

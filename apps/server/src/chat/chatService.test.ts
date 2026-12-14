@@ -1,5 +1,9 @@
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
-import { PERSONAL_MOVE_PART_BYTES } from "@octant/contracts/thread-move-requests";
+import {
+  decodePersonalMoveRequest,
+  decodePersonalMoveReply,
+  PERSONAL_MOVE_PART_BYTES,
+} from "@octant/contracts/thread-move-requests";
 import { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
 import { receivedMoves } from "../environment/receivedMoves";
@@ -17202,7 +17206,12 @@ describe("moving a personal conversation", () => {
             ]);
             return replies.find((r) => r.status === "active");
           }
-          const result = await receiver().receive(source, request);
+          const result = decodePersonalMoveReply(
+            await receiver().receive(
+              source,
+              decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
+            ),
+          );
           if (request.kind === "check" && access.startWorkOnCheck) access.busy = true;
           return access.lost === request.kind ? undefined : result;
         },

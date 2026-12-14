@@ -165,6 +165,15 @@ export async function requestPersonalMove(
     });
     if (!response.ok) return unavailable;
     const reply = decodePersonalMoveResult(await response.json());
+    if (
+      reply.status === "refused" &&
+      reply.setup &&
+      (command.kind !== "preview" ||
+        command.destination !== reply.setup.destination ||
+        command.projectChoice ||
+        command.selectedUntracked)
+    )
+      return { status: "refused", message: "Check the destination and review the move again." };
     if (command.kind === "preview" && reply.status === "preview") {
       const requested = command.selectedUntracked ?? [];
       const selected = reply.selectedUntracked ?? [];

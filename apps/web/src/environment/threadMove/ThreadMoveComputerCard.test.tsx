@@ -1,3 +1,7 @@
+import {
+  AddRepositoryToComputerContext,
+  type OpenRepositoryBootstrap,
+} from "../../projects/addRepositoryToComputerContext";
 import { usePersonalMove } from "./usePersonalMove";
 import type { MovedThreadReference } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
@@ -362,7 +366,53 @@ it("reviews every commit and its files before moving even when the working tree 
   expect(run).not.toHaveBeenCalled();
 });
 
-it.each(["reviewed", "offline", "changed"] as const)(
+it("offers setup only on a direct pairing and asks for a fresh preview after adding the Project", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const projectId = "11111111-1111-4111-8111-111111111111";
+  const open = vi.fn<OpenRepositoryBootstrap>();
+  const run = vi.fn();
+  const card = () => (
+    <AddRepositoryToComputerContext.Provider value={open}>
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={THREAD}
+        threadTitle="Notes"
+        transfer={{
+          busy: false,
+          uncertain: false,
+          notice: undefined,
+          run,
+          result: {
+            status: "refused",
+            message: "No matching Project.",
+            setup: { destination, projectId, name: "Devbox" },
+          },
+        }}
+      />
+    </AddRepositoryToComputerContext.Provider>
+  );
+  const user = userEvent.setup();
+  const { rerender } = render(card());
+  expect(screen.queryByRole("button", { name: /Add Project/ })).toBeNull();
+  try {
+    remote.ready = true;
+    rerender(card());
+    await user.click(screen.getByRole("button", { name: "Add Project to Devbox…" }));
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId, destinationHostId: destination }),
+    );
+    expect(run).not.toHaveBeenCalled();
+    const target = open.mock.calls[0]?.[0];
+    if (typeof target !== "object" || !target.onAdded) throw Error("Missing setup");
+    target.onAdded();
+    expect(run.mock.calls).toEqual([[{ kind: "preview", destination }]]);
+  } finally {
+    remote.ready = false;
+  }
+});
+
+it.each(["reviewed", "terminal", "offline", "changed"] as const)(
   "only confirms a new file after reviewing that exact selection (%s)",
   async (outcome) => {
     const destination = "88888888-8888-4888-8888-888888888888";
@@ -404,7 +454,7 @@ it.each(["reviewed", "offline", "changed"] as const)(
         destination,
         name: "Devbox",
         canCancel: true,
-        schedulesChanged: true,
+        ...(outcome === "terminal" ? { projectTerminalChanged: true } : { schedulesChanged: true }),
       });
     });
     function Computer() {
@@ -451,7 +501,7 @@ it.each(["reviewed", "offline", "changed"] as const)(
               bytes: 460,
             }),
       );
-      if (outcome !== "reviewed") {
+      if (outcome !== "reviewed" && outcome !== "terminal") {
         expect(await screen.findByText(/review the move again/i)).toBeVisible();
         expect(screen.queryByRole("button", { name: "Move conversation" })).toBeNull();
         expect(requests).toHaveLength(3);
@@ -463,7 +513,11 @@ it.each(["reviewed", "offline", "changed"] as const)(
       expect(screen.queryByText(/Files stay here\. The next message/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "Move conversation" }));
       expect(requests.at(-1)).toEqual({ kind: "confirm", ...selection, review });
-      expect(await screen.findByText(/schedules changed/i)).toBeVisible();
+      expect(
+        await screen.findByText(
+          outcome === "terminal" ? /terminal activity changed/i : /schedules changed/i,
+        ),
+      ).toBeVisible();
       expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Cancel move" })).toBeEnabled();
     } finally {
