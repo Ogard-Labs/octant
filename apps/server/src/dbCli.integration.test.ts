@@ -267,6 +267,7 @@ describe("database CLI runtime composition", () => {
         { name: "extensions", lastSequence: 1, lag: 0 },
         { name: "extension-tool-grants", lastSequence: 1, lag: 0 },
         { name: "extension-project-pins", lastSequence: 1, lag: 0 },
+        { name: "extension-new-thread-offers", lastSequence: 1, lag: 0 },
         { name: "bundled-plugin-switches", lastSequence: 1, lag: 0 },
         { name: "thread-native-setup", lastSequence: 1, lag: 0 },
         { name: "remote-access", lastSequence: 1, lag: 0 },
