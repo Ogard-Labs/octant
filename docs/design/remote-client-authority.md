@@ -1024,10 +1024,11 @@
       only to a member of this host's hub (below), `POST /api/hub/guest`. An
       `:id` segment matches only a lowercase UUID.
       A paired desktop Code thread also carries the Browser client's named
-      `POST` operations for scope, contexts, actions, task profiles, credential
-      use, permissions, session grants, profiles, extensions, approvals, flows,
-      steps, downloads, captures and remote control. The desktop lists each
-      exact path in `PAIRED_COMPUTER_ALLOWED_REQUESTS`. The receiving host
+      `POST` operations for scope, contexts, page reopening offers, actions,
+      task profiles, credential use, permissions, session grants, profiles,
+      extensions, approvals, flows, steps, downloads, captures and remote
+      control. The desktop lists each exact path in
+      `PAIRED_COMPUTER_ALLOWED_REQUESTS`. The receiving host
       applies the same device and page checks as for a paired web client.
       Only a chooser upload to `/api/browser/remote-control/file` accepts the
       Browser lease, chooser and file name headers and up to 10 MiB.

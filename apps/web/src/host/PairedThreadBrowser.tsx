@@ -53,7 +53,7 @@ export function PairedThreadBrowser({
         }
       })
       .catch(() => {
-        if (!disposed) setMessage("Couldn’t open this server. Try Preview again.");
+        if (!disposed) setMessage("Couldn’t open the page. Try Preview again.");
       });
     return () => {
       disposed = true;
@@ -101,7 +101,7 @@ export function PairedThreadBrowser({
       if (key === last) return;
       last = key;
       void update(id, bounds).then((ok) => {
-        if (!ok && !disposed) setMessage("Preview closed. Open the server again to reconnect.");
+        if (!ok && !disposed) setMessage("Preview closed. Choose Preview again to reconnect.");
       });
     };
     const schedule = () => {
@@ -175,7 +175,7 @@ export function PairedThreadBrowser({
               {message}
             </div>
           )}
-          <div ref={mount} aria-label="Local server preview" role="region">
+          <div ref={mount} aria-label="Preview on this computer" role="region">
             {id === undefined && message === undefined ? "Opening preview…" : null}
           </div>
         </>
