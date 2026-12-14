@@ -1149,6 +1149,11 @@ export type ChatExtensionSelectionContextResolver = (input: {
   readonly thread: ChatThread;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly windowId?: WindowId;
+  /**
+   * Leave out the connectors the thread was created with: the turn's model
+   * cannot carry Octant's tools, so they are skipped rather than failing it.
+   */
+  readonly skipOffered?: true;
 }) => Promise<{
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -3642,18 +3647,18 @@ export class ChatService {
       // Resolve them before route gathering because a provider probe can touch
       // a CLI, credentials, or network.  Preparation reuses these approved
       // facts after route resolution rather than resolving them twice.
-      // With no selections there is nothing to check.
-      // A thread created with marked connectors resolves them on every send,
-      // even when the person names none with @.
+      // With no selections there is nothing to check. The connectors a
+      // thread was created with are left to preparation, which knows whether
+      // the turn's model can carry their tools.
       const resolvedExtensions =
-        (command.extensionSelections === undefined || command.extensionSelections.length === 0) &&
-        (thread.offeredExtensionIds?.length ?? 0) === 0
+        command.extensionSelections === undefined || command.extensionSelections.length === 0
           ? undefined
           : await this.#resolveExtensionContext(
               thread,
               command.extensionSelections,
               "send",
               executionContext?.windowId,
+              "skipped",
             );
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
@@ -5473,6 +5478,7 @@ export class ChatService {
           turn.extensionSelections,
           "resume",
           executionContext?.windowId,
+          "skipped",
         );
       }
       const timestamp = decodeTimestamp(this.#clock());
@@ -6250,14 +6256,21 @@ export class ChatService {
       computerTools === undefined && searchTools === undefined
         ? hostAppTools
         : combineAppManagedToolSets(searchTools, hostAppTools, computerTools);
+    // A model that cannot carry Octant's tools skips the connectors the
+    // thread was created with, as Work and Code do, so a mark never makes a
+    // Chat turn fail; a connector named with @ is still checked and refused.
+    const offers =
+      toolsSupported && (thread.offeredExtensionIds?.length ?? 0) > 0 ? "included" : "skipped";
     const resolvedExtensions =
-      preResolvedExtensions ??
-      (await this.#resolveExtensionContext(
-        thread,
-        extensionSelections,
-        extensionPhase,
-        executionContext?.windowId,
-      ));
+      preResolvedExtensions !== undefined && offers === "skipped"
+        ? preResolvedExtensions
+        : await this.#resolveExtensionContext(
+            thread,
+            extensionSelections,
+            extensionPhase,
+            executionContext?.windowId,
+            offers,
+          );
     let tools = this.#mergeToolSets(
       appManagedTools,
       resolvedExtensions.toolSet,
@@ -7228,6 +7241,7 @@ export class ChatService {
     selections: ReadonlyArray<ExtensionSelection> | undefined,
     phase: "send" | "replay" | "resume" | "provider-handoff",
     windowId?: WindowId,
+    offers: "included" | "skipped" = "included",
   ): Promise<{
     readonly selections: ReadonlyArray<ExtensionSelection>;
     readonly entries: ReadonlyArray<ResolvedChatExtensionContextEntry>;
@@ -7247,7 +7261,8 @@ export class ChatService {
     }
     // The connectors the thread was created with are resolved from the thread
     // itself on every phase, so a retry or resume offers what the send did.
-    const offered = (thread.offeredExtensionIds?.length ?? 0) > 0;
+    const hasOffers = (thread.offeredExtensionIds?.length ?? 0) > 0;
+    const offered = offers === "included" && hasOffers;
     const resolved =
       (other.length === 0 && !offered) || this.#resolveExtensionSelectionContext === undefined
         ? { selections: other, entries: [] }
@@ -7256,6 +7271,7 @@ export class ChatService {
             thread,
             selections: other,
             ...(windowId === undefined ? {} : { windowId }),
+            ...(hasOffers && !offered ? { skipOffered: true as const } : {}),
           });
     const externalTools = "toolSet" in resolved ? resolved.toolSet : undefined;
     return {
@@ -8675,11 +8691,13 @@ export class ChatService {
 
     try {
       if (input.prepared.extensionSelections.length > 0) {
+        // Revalidates the turn's own selections; a mark is skipped, never refused.
         await this.#resolveExtensionContext(
           input.thread,
           input.prepared.extensionSelections,
           input.mode === "resume" ? "resume" : "provider-handoff",
           input.windowId,
+          "skipped",
         );
       }
       const providerInstanceId = decodeProviderInstanceId(input.thread.providerInstanceId);

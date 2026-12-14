@@ -1660,8 +1660,8 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? undefined
           : Schema.decodeUnknownSync(ExtensionProviderFamily)(instance.driverKind);
       },
-      reconcileEffectiveState: async (effective) => {
-        await agentPluginMcpSessionManager.reconcile(effective);
+      reconcileEffectiveState: async (effective, placed) => {
+        await agentPluginMcpSessionManager.reconcile(effective, placed);
         return agentPluginMcpSessionManager.projectEffectiveState(effective);
       },
       materialLoader: createStoredExtensionMaterialLoader(extensionPackageStore, {

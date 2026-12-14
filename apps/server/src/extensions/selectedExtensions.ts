@@ -9,7 +9,9 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   buildCatalogs,
   pinnedSelections,
+  placedMcpServers,
   type ExtensionSelectionSubject,
+  type PlacedMcpServer,
   type ExtensionMaterialLoaderPort,
   type ExtensionToolExecutionPort,
   type ExtensionToolThread,
@@ -101,9 +103,10 @@ export function createSelectedExtensionResolver(options: {
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
   readonly providerFamily: (thread: WorkThread | CodeThread) => ExtensionProviderFamily | undefined;
-  /** Connects the scope's MCP sessions and reports which stayed effective. */
+  /** Connects the MCP sessions of the servers the turn places, and reports which stayed effective. */
   readonly reconcileEffectiveState?: (
     snapshot: ExtensionEffectiveSnapshot,
+    placed: ReadonlyArray<PlacedMcpServer>,
   ) => Promise<ExtensionEffectiveSnapshot | void>;
   readonly materialLoader: ExtensionMaterialLoaderPort;
   /** Absent on a host that runs no MCP sessions; a selected server is then refused. */
@@ -208,54 +211,55 @@ export function createSelectedExtensionResolver(options: {
           providerFamily,
         },
       });
-      const reconciled = await options.reconcileEffectiveState?.(effectiveSnapshot);
-      if (reconciled !== undefined) effectiveSnapshot = reconciled;
-      const catalogs = buildCatalogs(snapshot, effectiveSnapshot, {
+      const subject = {
         mode,
         threadId: String(thread.id),
         projectId: String(thread.projectId),
         threadVersion: Number(thread.version),
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
-      });
+      };
       // A new-task draft is selected before its thread exists. Validate that
       // original Project/mode/provider catalog first, then the actual thread;
       // arbitrary stale epochs still refuse and no activation is carried over.
-      let scopedSelections = selections;
+      // Reconciling keeps the catalog epoch, so this runs before it.
       const rebound = rebindDraftSelections(selections, effectiveSnapshot.catalogEpoch, () =>
         draftAddressing(options.resolveEffectiveState, snapshot, effectiveSnapshot, thread, mode),
       );
       const refused = rebound.find((result) => result.kind === "blocked");
       if (refused?.kind === "blocked")
         return unavailable(`Selected extension is unavailable (${refused.reason}).`);
-      scopedSelections = rebound.flatMap((result) =>
+      const named = rebound.flatMap((result) =>
         result.kind === "selected" ? [result.selection] : [],
       );
       // A pin is resolved here, against the same catalog the turn's own
       // selections are checked against, so it carries the package identity
       // and epoch a selection needs (observed: a pin built from the id alone
       // was refused as stale on every turn).
-      const pinned = pinnedSelections(
-        pinnedExtensionIds ?? [],
-        scopedSelections,
-        catalogs.addressing,
-        `pin:${String(thread.projectId)}`,
-      );
-      // A connector both pinned and marked is offered once, as its pin.
-      const offered = pinnedSelections(
-        (thread.offeredExtensionIds ?? []).map(String),
-        [...scopedSelections, ...pinned],
-        catalogs.addressing,
-        `offer:${String(thread.id)}`,
-      );
-      // A mark is the person's choice for every thread, whatever its model. A
-      // thread whose provider cannot carry Octant's tools starts without the
-      // marked connectors rather than refusing every turn because of them.
       const carriesTools = options.carriesAppManagedTools?.(thread) === true;
-      const standing = [...pinned, ...(carriesTools ? offered : [])];
+      const standingIn = (addressing: ExtensionAddressingCatalog) => {
+        const pinned = pinnedSelections(
+          pinnedExtensionIds ?? [],
+          named,
+          addressing,
+          `pin:${String(thread.projectId)}`,
+        );
+        // A connector both pinned and marked is offered once, as its pin.
+        const offered = pinnedSelections(
+          (thread.offeredExtensionIds ?? []).map(String),
+          [...named, ...pinned],
+          addressing,
+          `offer:${String(thread.id)}`,
+        );
+        // A mark is the person's choice for every thread, whatever its model.
+        // A thread whose provider cannot carry Octant's tools starts without
+        // the marked connectors rather than refusing every turn because of them.
+        return [...pinned, ...(carriesTools ? offered : [])];
+      };
+      const candidates = standingIn(buildCatalogs(snapshot, effectiveSnapshot, subject).addressing);
       const off = new Set<string>();
       if (options.connectorOff !== undefined) {
-        for (const selection of standing) {
+        for (const selection of candidates) {
           if (selection.kind !== "plugin") continue;
           const turnedOff = await options
             .connectorOff({
@@ -266,13 +270,36 @@ export function createSelectedExtensionResolver(options: {
           if (turnedOff) off.add(String(selection.extensionId));
         }
       }
-      const placedStanding: ExtensionSelection[] = [];
-      for (const selection of standing) {
+      const standingKey = (selection: ExtensionSelection) =>
+        selection.kind === "plugin"
+          ? `${String(selection.extensionId)}\u0000${String(selection.componentId)}`
+          : undefined;
+      const placeable = new Set<string>();
+      for (const selection of candidates) {
         if (selection.kind === "plugin" && off.has(String(selection.extensionId))) continue;
-        if (onServer !== true || (await reachedOverAddress(snapshot, selection)))
-          placedStanding.push(selection);
+        if (onServer !== true || (await reachedOverAddress(snapshot, selection))) {
+          const key = standingKey(selection);
+          if (key !== undefined) placeable.add(key);
+        }
       }
-      scopedSelections = [...scopedSelections, ...placedStanding];
+      // Only the MCP servers this turn places are started, so a server thread
+      // never launches a command connector's program and one mark does not
+      // start every enabled connector in each new thread.
+      const reconciled = await options.reconcileEffectiveState?.(
+        effectiveSnapshot,
+        placedMcpServers(effectiveSnapshot, [
+          ...named,
+          ...candidates.filter((selection) => placeable.has(standingKey(selection) ?? "")),
+        ]),
+      );
+      if (reconciled !== undefined) effectiveSnapshot = reconciled;
+      const catalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
+      // Read again after reconciling: a pin or mark whose server failed to
+      // start is skipped rather than refusing the turn.
+      const placedStanding = standingIn(catalogs.addressing).filter((selection) =>
+        placeable.has(standingKey(selection) ?? ""),
+      );
+      const scopedSelections = [...named, ...placedStanding];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
       const codeBindings = new Map<string, CodeToolSet>();
       for (const selection of scopedSelections) {

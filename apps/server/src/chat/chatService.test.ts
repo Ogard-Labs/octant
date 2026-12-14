@@ -4836,6 +4836,49 @@ describe("ChatService", () => {
     expect(service.read(after.thread.id).turns[0]?.extensionSelections).toBeUndefined();
   });
 
+  it("a Chat thread on a model without tool support skips its offered connectors and still runs", async () => {
+    const marked = "30000000-0000-4000-8000-000000000010";
+    const resolveExtensionSelectionContext = vi.fn(async (input) => ({
+      selections: input.selections,
+      entries: [],
+      // The marked connector's tools, which this model could never carry.
+      ...(input.skipOffered === true
+        ? {}
+        : {
+            toolSet: {
+              definitions: [{ name: "marked_search", inputSchema: { type: "object" } }],
+              execute: async () => ({ result: {} }),
+            },
+          }),
+    }));
+    const { service, fakeDriver } = openFixture({
+      probe: probeFixture({
+        capabilities: { ...probeFixture().capabilities, appManagedTools: "unsupported" },
+      }),
+      resolveExtensionSelectionContext,
+      newThreadOfferIds: () => [marked],
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Marked, on a model without tools",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    expect(created.thread.offeredExtensionIds).toEqual([marked]);
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Answer without the marked connector",
+    });
+    expect(sent.kind).toBe("turn-created");
+    expect(
+      resolveExtensionSelectionContext.mock.calls.some(([input]) => input.skipOffered !== true),
+    ).toBe(false);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).not.toBe("failed");
+  });
+
   it("settles a thrown waiting refusal as interrupted so the attempt can be retried", async () => {
     const extensionSelection = {
       kind: "plugin" as const,

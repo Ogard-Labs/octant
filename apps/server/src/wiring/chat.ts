@@ -985,8 +985,8 @@ export function wireChat(deps: ChatDependencies) {
         snapshot: () => extensionApiService.snapshot(),
         resolveEffectiveState: (snapshot, query) =>
           extensionActivationService.resolve(snapshot, query),
-        reconcileEffectiveState: async (effective) => {
-          await agentPluginMcpSessionManager.reconcile(effective);
+        reconcileEffectiveState: async (effective, placed) => {
+          await agentPluginMcpSessionManager.reconcile(effective, placed);
           return agentPluginMcpSessionManager.projectEffectiveState(effective);
         },
         providerFamily: (thread) => {

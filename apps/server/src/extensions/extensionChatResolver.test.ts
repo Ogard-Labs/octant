@@ -203,7 +203,7 @@ describe("authoritative extension Chat resolver", () => {
     await resolver({ phase: "send", thread: thread(), selections: [selection()] });
 
     expect(reconcileEffectiveState).toHaveBeenCalledOnce();
-    expect(reconcileEffectiveState).toHaveBeenCalledWith(state.effective);
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(state.effective, expect.any(Array));
   });
 
   it("uses the post-reconcile projection before loading selected MCP material", async () => {
@@ -288,6 +288,56 @@ describe("authoritative extension Chat resolver", () => {
     expect(both.toolSet?.definitions.map((definition) => definition.name)).toEqual([
       "selected_tool",
     ]);
+  });
+
+  it("a Chat turn starts only the connector it uses, not every enabled one, and none when its offers are skipped", async () => {
+    const state = snapshots({ kind: "effective" }, "mcp-tool");
+    const [base] = state.effective.packages;
+    const [tool] = base?.components ?? [];
+    if (base === undefined || tool === undefined) throw new Error("Expected a component.");
+    const server = (id: string) => ({
+      ...tool,
+      component: { ...tool.component, id: id as never, kind: "mcp-server" as const },
+    });
+    // Two enabled servers; the marked plugin's tool belongs to the first.
+    const effective: ExtensionEffectiveSnapshot = {
+      ...state.effective,
+      packages: [
+        {
+          ...base,
+          components: [
+            {
+              ...tool,
+              component: { ...tool.component, parentComponentId: "review-server" as never },
+            },
+            server("review-server"),
+          ],
+        },
+        {
+          ...base,
+          extensionId: "94000000-0000-4000-8000-000000000011" as never,
+          packageId: "94000000-0000-4000-8000-000000000012" as never,
+          components: [server("other-server")],
+        },
+      ],
+    };
+    const reconcileEffectiveState = vi.fn(async () => undefined);
+    const resolver = createExtensionChatResolver({
+      snapshot: () => state.snapshot,
+      resolveEffectiveState: () => effective,
+      reconcileEffectiveState,
+      providerFamily: () => "openai-compatible" as never,
+      materialLoader: { load: async () => ({ tools: [] }) },
+      toolExecution: { availability: () => "available", execute: vi.fn() },
+    });
+    const offered = { ...thread(), offeredExtensionIds: [extensionId] } as never;
+    await resolver({ phase: "send", thread: offered, selections: [] });
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(effective, [
+      { packageId, componentId: "review-server" },
+    ]);
+    reconcileEffectiveState.mockClear();
+    await resolver({ phase: "send", thread: offered, selections: [], skipOffered: true });
+    expect(reconcileEffectiveState).toHaveBeenCalledWith(effective, []);
   });
 
   it("does not offer a marked connector whose Agent access is Off, or that is not effective, and the turn still runs", async () => {

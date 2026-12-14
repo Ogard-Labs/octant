@@ -21,7 +21,13 @@
   the provider's app-managed tool transport. The host resolves the selection
   against the thread's own mode scope, connects the supervised session for
   that scope, offers only the selected tools, and refuses the turn when the
-  provider or model cannot carry Octant's tools. Below Full access the first
+  provider or model cannot carry Octant's tools. A turn starts only the
+  sessions of the servers it places (named with `@`, pinned or marked, after
+  the effectiveness, Agent access Off and server-thread filters); a session
+  the scope already holds is kept, not stopped, so one used last turn is not
+  restarted. _Rationale:_ starting every enabled server in the scope made each
+  new thread launch every command connector's program once one was marked,
+  and a server thread's turn launch programs it could never use. Below Full access the first
   call to any tool of a server waits for an approval, shown in the open
   thread; that one answer covers all of that server's tools, bound to the
   server's signing key, and a Plan turn is still asked for every call
@@ -846,7 +852,8 @@ so a disabled, removed or signed-out connector is skipped rather than failing
 the turn; a connector pinned and marked is offered once, and one named with
 `@` keeps exactly the components chosen. A Work or Code thread whose model
 cannot carry Octant's tools starts without its marked connectors rather than
-refusing every turn because of them. A moved Chat thread starts with none.
+refusing every turn because of them, and so does a Chat turn on such a model.
+A moved Chat thread starts with none.
 The mark grants nothing: Agent access and approvals decide every call as they
 do for `@`, and a connector whose Agent access is Off is not offered at all
 (nor is a pin of it). Only a local window or a device the host's own person
