@@ -787,6 +787,24 @@ describe("octantSettingsRegistry", () => {
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");
   });
+
+  it("finds the settle rules by the words of their own labels", () => {
+    const available = listAvailableSections(octantSettingsRegistry, capabilities);
+    const found = (query: string) =>
+      searchSettings(available, capabilities, query).map((result) =>
+        result.kind === "setting" ? result.settingId : result.sectionId,
+      );
+    for (const query of [
+      "pull request merges",
+      "closes without merging",
+      "no activity",
+      "mark it done",
+      "reports it finished",
+      "keep threads with open pull request",
+    ]) {
+      expect(found(query), query).toContain("put-away-when-done");
+    }
+  });
 });
 
 /**
