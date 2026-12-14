@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { arch, cpus, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,14 +9,36 @@ import { setTimeout as delay } from "node:timers/promises";
 // with Node's compile cache cold (a new data folder each run) and cached (one
 // shared folder primed twice). Every run stops with SIGTERM and waits for the
 // exit, so no run starts beside a stale owner left by the one before.
-const count = Number(process.argv[2] ?? "15");
-const dist = resolve(process.argv[3] ?? "apps/server/dist");
+//
+// With `--data-folder <folder>` every run starts on its own copy of that store
+// instead (a start migrates and rewrites the store, so a shared copy would
+// measure the second start of everything), so a boot cost that grows with the
+// database shows. Cold and cached then both mean "first start of this copy".
+const flagIndex = process.argv.indexOf("--data-folder");
+const seededFolder = flagIndex === -1 ? undefined : process.argv[flagIndex + 1];
+const positional = process.argv
+  .slice(2)
+  .filter(
+    (_, index) => flagIndex === -1 || (index + 2 !== flagIndex && index + 2 !== flagIndex + 1),
+  );
+const count = Number(positional[0] ?? "15");
+const dist = resolve(positional[1] ?? "apps/server/dist");
 // Resolved once here: the host's own environment below carries no PATH to it.
-const node = execFileSync(process.argv[4] ?? "node", ["-p", "process.execPath"], {
+const node = execFileSync(positional[2] ?? "node", ["-p", "process.execPath"], {
   encoding: "utf8",
 }).trim();
-if (!Number.isInteger(count) || count < 1 || count > 30) {
-  throw new Error("Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node]");
+if (!Number.isInteger(count) || count < 1 || count > 30 || (flagIndex !== -1 && !seededFolder)) {
+  throw new Error(
+    "Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node] [--data-folder folder]",
+  );
+}
+if (seededFolder !== undefined) {
+  // A copy of the store is written and started once per run, so the folder
+  // must be a store this script is allowed to read, not any directory.
+  const stored = await stat(join(seededFolder, "octant.sqlite3")).catch(() => undefined);
+  if (stored === undefined || !stored.isFile()) {
+    throw new Error(`--data-folder must hold an octant.sqlite3 store: ${seededFolder}`);
+  }
 }
 const controller = new AbortController();
 const stop = () => controller.abort();
@@ -38,18 +60,29 @@ try {
       dist,
     }),
   );
-  const cachedDirectory = join(root, "cached");
-  await start(cachedDirectory);
-  await start(cachedDirectory);
-  const cold: Sample[] = [];
-  const cached: Sample[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const coldDirectory = join(root, `cold-${index}`);
-    cold.push(await start(coldDirectory));
-    await rm(coldDirectory, { recursive: true, force: true });
-    cached.push(await start(cachedDirectory));
+  if (seededFolder !== undefined) {
+    const seeded: Sample[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const copy = join(root, `seeded-${index}`);
+      await cp(seededFolder, copy, { recursive: true });
+      seeded.push(await start(copy));
+      await rm(copy, { recursive: true, force: true });
+    }
+    console.log(JSON.stringify({ summary: { seededFirstStart: summarize(seeded) } }));
+  } else {
+    const cachedDirectory = join(root, "cached");
+    await start(cachedDirectory);
+    await start(cachedDirectory);
+    const cold: Sample[] = [];
+    const cached: Sample[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const coldDirectory = join(root, `cold-${index}`);
+      cold.push(await start(coldDirectory));
+      await rm(coldDirectory, { recursive: true, force: true });
+      cached.push(await start(cachedDirectory));
+    }
+    console.log(JSON.stringify({ summary: { cold: summarize(cold), cached: summarize(cached) } }));
   }
-  console.log(JSON.stringify({ summary: { cold: summarize(cold), cached: summarize(cached) } }));
 } finally {
   try {
     await rm(root, { recursive: true, force: true });

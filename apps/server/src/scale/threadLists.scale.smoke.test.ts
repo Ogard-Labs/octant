@@ -1,0 +1,217 @@
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { refreshPlannerStatistics } from "../persistence/plannerStatistics";
+import { openSqlite } from "../persistence/sqlitePort";
+import { scaleReads, withScaleHost } from "./scaleHarness";
+import { createStatementCounter } from "./statementCounter";
+
+// Host list reads are held to bytes, SQL statements and query plans on a
+// seeded store of 6,000 threads (see scaleFixture.ts). Wall time is never
+// asserted: it differs between runners, while all three of these are exact.
+// The limits live in scripts/scale-budget.json; only the maintainer raises one.
+// OCTANT_SCALE_BUDGET_RECORD=1 rewrites the file from a measured run, for the
+// maintainer to review, and OCTANT_SCALE_BUDGET_REPORT=1 prints the statements
+// each read repeats most.
+const BUDGET_PATH = join(import.meta.dirname, "../../../../scripts/scale-budget.json");
+const RECORD = process.env.OCTANT_SCALE_BUDGET_RECORD === "1";
+const BYTE_HEADROOM = 1.1;
+
+interface PlanRecord {
+  readonly sql: string;
+  readonly without: ReadonlyArray<string>;
+  readonly with: ReadonlyArray<string>;
+}
+interface ReadBudget {
+  readonly bytes: number;
+  readonly statements: number;
+  readonly plans: Readonly<Record<string, PlanRecord>>;
+}
+interface ScaleBudget {
+  readonly reads: Readonly<Record<string, ReadBudget>>;
+}
+
+interface Measured {
+  readonly bytes: number;
+  readonly statements: number;
+  readonly plans: Readonly<Record<string, PlanRecord>>;
+}
+
+const measurements = new Map<string, Measured>();
+const directory = mkdtempSync(join(tmpdir(), "octant-scale-budget-"));
+
+function normalized(sql: string): string {
+  return sql.replace(/\s+/g, " ").trim();
+}
+function planKey(sql: string): string {
+  return createHash("sha256").update(normalized(sql)).digest("hex").slice(0, 12);
+}
+
+function explain(
+  path: string,
+  statements: ReadonlySet<string>,
+): Record<string, ReadonlyArray<string>> {
+  const connection = openSqlite(path);
+  try {
+    const plans: Record<string, ReadonlyArray<string>> = {};
+    for (const sql of statements) {
+      // Statements of the schema itself and pragmas have no plan worth keeping.
+      if (!/^\s*(SELECT|WITH)/i.test(sql)) continue;
+      // The paired device's own session checks run before every read. They are
+      // the transport's, not a list's, and their plan flips with a one-row table.
+      if (/\bremote_[a-z_]+/.test(sql)) continue;
+      // The plan depends on the statement, not the values, so every parameter is NULL.
+      const parameters = Array.from({ length: (sql.match(/\?/g) ?? []).length }, () => null);
+      plans[planKey(sql)] = (
+        connection.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...parameters) as ReadonlyArray<{
+          readonly detail: string;
+        }>
+      ).map((row) => row.detail);
+    }
+    return plans;
+  } finally {
+    connection.close();
+  }
+}
+
+const counter = createStatementCounter();
+
+async function run(): Promise<void> {
+  await withScaleHost({
+    directory,
+    counter,
+    body: async ({ persistence, summary, databasePath, get }) => {
+      const reads = scaleReads(summary);
+      // Plans without planner statistics first, then as a long-lived host holds them.
+      const sqlByRead = new Map<string, ReadonlySet<string>>();
+      const sized = new Map<string, { bytes: number; statements: number }>();
+      for (const read of reads) {
+        // The first read warms caches the host keeps between refreshes.
+        await (await get(read.path)).arrayBuffer();
+        const { result, statements, sql, runs } = await counter.measure(async () => {
+          const response = await get(read.path);
+          if (response.status !== 200) {
+            throw new Error(`${read.name} answered ${response.status}`);
+          }
+          return Buffer.byteLength(await response.text());
+        });
+        if (process.env.OCTANT_SCALE_BUDGET_REPORT === "1") {
+          const top = [...runs].sort((a, b) => b[1] - a[1]).slice(0, 4);
+          console.log(
+            read.name,
+            statements,
+            top.map(([text, count]) => `${count}x ${normalized(text).slice(0, 110)}`),
+          );
+        }
+        sized.set(read.name, { bytes: result, statements });
+        sqlByRead.set(read.name, sql);
+      }
+      persistence.connection.exec("DELETE FROM sqlite_stat1");
+      const without = new Map(
+        [...sqlByRead].map(([name, sql]) => [name, explain(databasePath, sql)] as const),
+      );
+      refreshPlannerStatistics(persistence.connection, { initial: true });
+      for (const read of reads) {
+        const sql = sqlByRead.get(read.name) ?? new Set<string>();
+        const withStatistics = explain(databasePath, sql);
+        const plans: Record<string, PlanRecord> = {};
+        for (const [key, plan] of Object.entries(without.get(read.name) ?? {})) {
+          const text = [...sql].find((candidate) => planKey(candidate) === key) ?? "";
+          plans[key] = {
+            sql: normalized(text).slice(0, 96),
+            without: plan,
+            with: withStatistics[key] ?? [],
+          };
+        }
+        const size = sized.get(read.name);
+        if (size === undefined) throw new Error(`Missing measurement for ${read.name}`);
+        measurements.set(read.name, { ...size, plans });
+      }
+    },
+  });
+}
+
+const LABELS: Readonly<Record<string, string>> = {
+  "code-bootstrap": "A Code bootstrap read",
+  "code-navigation": "A Code navigation read",
+  "work-navigation": "A Work navigation read",
+  "chat-navigation": "A Chat navigation read",
+  "code-archived-page": "The first page of archived Code threads",
+  "work-archived-page": "The first page of archived Work threads",
+  "code-thread": "The phone's read of one Code thread",
+  "code-conversation-window": "The phone's newest-turns read of a long Code thread",
+  "code-operation-events": "The phone's read of a running Code turn's frames",
+  "work-thread": "The phone's read of one Work thread",
+};
+
+function recordBudget(): void {
+  const reads: Record<string, ReadBudget> = {};
+  for (const name of [...measurements.keys()].sort()) {
+    const measured = measurements.get(name);
+    if (measured === undefined) continue;
+    reads[name] = {
+      bytes: Math.ceil((measured.bytes * BYTE_HEADROOM) / 1024) * 1024,
+      statements: measured.statements,
+      plans: Object.fromEntries(
+        Object.entries(measured.plans).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    };
+  }
+  writeFileSync(BUDGET_PATH, `${JSON.stringify({ reads }, null, 2)}\n`);
+}
+
+function recordedBudget(name: string): ReadBudget {
+  const budget = (JSON.parse(readFileSync(BUDGET_PATH, "utf8")) as ScaleBudget).reads[name];
+  if (budget === undefined) {
+    throw new Error(
+      `scripts/scale-budget.json has no budget for ${name}. A maintainer records one with OCTANT_SCALE_BUDGET_RECORD=1.`,
+    );
+  }
+  return budget;
+}
+
+function measuredRead(name: string): Measured {
+  const measured = measurements.get(name);
+  if (measured === undefined) throw new Error(`${name} was not measured`);
+  return measured;
+}
+
+describe("host reads over the seeded 6,000-thread store", () => {
+  beforeAll(async () => {
+    await run();
+    if (RECORD) recordBudget();
+  }, 900_000);
+  afterAll(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const names = Object.keys(LABELS);
+
+  it.each(names)("%s stays within its recorded payload byte budget", (name) => {
+    expect(measuredRead(name).bytes).toBeLessThanOrEqual(recordedBudget(name).bytes);
+  });
+
+  it.each(names)("%s executes no more SQL statements than recorded", (name) => {
+    expect(measuredRead(name).statements).toBeLessThanOrEqual(recordedBudget(name).statements);
+  });
+
+  it.each(names)(
+    "%s runs only statements whose query plans are recorded, with and without planner statistics",
+    (name) => {
+      const recorded = recordedBudget(name).plans;
+      const measured = measuredRead(name).plans;
+      for (const [key, plan] of Object.entries(measured)) {
+        expect(
+          recorded[key],
+          `${name} runs a statement with no recorded plan: ${plan.sql}`,
+        ).toBeDefined();
+        expect(plan.without, `${name} without statistics: ${plan.sql}`).toEqual(
+          recorded[key]?.without,
+        );
+        expect(plan.with, `${name} with statistics: ${plan.sql}`).toEqual(recorded[key]?.with);
+      }
+    },
+  );
+});
