@@ -46,7 +46,7 @@ import type { PersonMemorySyncNetwork } from "../personMemory/personMemorySynchr
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import { openSqlite } from "../persistence/sqlitePort";
 import { nodeServe } from "../nodeServe";
-import type { RequestTransportFacts, Serve } from "../server";
+import type { RequestTransportFacts, Serve, ServeOptions } from "../server";
 import type { LocalDeviceAdministrationPort } from "../remote/localDeviceAdministrationRoutes";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import {
@@ -351,6 +351,7 @@ function isThreadActionsGrantChange(
 }
 
 export async function startHubTestHost(input: {
+  readonly hostId?: string;
   readonly ownerApprovals?: OwnerApprovalHost;
   readonly name: string;
   readonly address: string;
@@ -423,7 +424,7 @@ export async function startHubTestHost(input: {
 }): Promise<HubTestHost> {
   const directory = mkdtempSync(join(tmpdir(), "octant-hub-"));
   input.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  const hostId = decodeStableHostId(randomUUID());
+  const hostId = decodeStableHostId(input.hostId ?? randomUUID());
   let origin = `https://${input.address}:8443`;
   const connection = openSqlite(join(directory, "store.sqlite3"));
   const isoNow = () => new Date().toISOString();
@@ -468,9 +469,7 @@ export async function startHubTestHost(input: {
   const certificate = certificates.ensure(input.address);
   if (certificate.status !== "ready") throw new Error(certificate.code);
   const requests: string[] = [];
-  let gatewayFetch:
-    | ((request: Request, facts?: RequestTransportFacts) => Promise<Response>)
-    | undefined;
+  let gatewayFetch: ServeOptions["fetch"] | undefined;
   let listenerPort = 8443;
   let networkPort = 8443;
   if (input.useNodeServe === true) {
@@ -1241,11 +1240,11 @@ export async function startHubTestHost(input: {
     (await peerCredentialRoutes(request)) ??
     hubOwnerRoutes(request);
 
-  const lan = new Map<string, typeof gatewayFetch>();
+  const lan = new Map<string, { readonly origin: string; readonly fetch: ServeOptions["fetch"] }>();
   const serve: Serve = (serveOptions) => {
     if (input.lanAddresses?.includes(serveOptions.hostname)) {
       const url = new URL(`https://${serveOptions.hostname}:${serveOptions.port}`);
-      lan.set(url.host, serveOptions.fetch as typeof gatewayFetch);
+      lan.set(url.host, { origin: url.origin, fetch: serveOptions.fetch });
       return {
         url,
         stop: vi.fn(async () => {
@@ -1253,7 +1252,7 @@ export async function startHubTestHost(input: {
         }),
       };
     }
-    gatewayFetch = serveOptions.fetch as typeof gatewayFetch;
+    gatewayFetch = serveOptions.fetch;
     return { url: new URL(origin), stop: vi.fn(async () => {}) };
   };
   const startGateway = async (
@@ -1321,7 +1320,7 @@ export async function startHubTestHost(input: {
         }
         const body = chunks.length === 0 ? undefined : Buffer.concat(chunks);
         const alternate = incoming.headers.host ? lan.get(incoming.headers.host) : undefined;
-        const target = alternate ? "https://" + incoming.headers.host : origin;
+        const target = alternate?.origin ?? origin;
         const request = new Request(`${target}${incoming.url}`, {
           method: incoming.method ?? "GET",
           headers,
@@ -1329,7 +1328,9 @@ export async function startHubTestHost(input: {
         });
         void (async () => {
           if (gatewayFetch === undefined) throw new Error("The gateway is not serving.");
-          const response = await (alternate ?? gatewayFetch)(request, tailscaleFacts);
+          const response = alternate
+            ? await alternate.fetch(request, tailscaleFacts)
+            : await gatewayFetch(request, tailscaleFacts);
           outgoing.writeHead(response.status, Object.fromEntries(response.headers));
           outgoing.end(Buffer.from(await response.arrayBuffer()));
         })();

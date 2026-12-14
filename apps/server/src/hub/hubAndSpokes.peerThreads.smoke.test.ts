@@ -298,6 +298,68 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("requires revocation and a new verified approval to replace a computer's signing key", async () => {
+    const network = new HubTestNetwork();
+    const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+    });
+    const desk = await startHubTestHost({ name: "Desk", address: "100.64.0.2", network, cleanups });
+    const original = desk.direct.endpoint();
+    if (!original) throw new Error("Missing listener");
+    const replacement = await startHubTestHost({
+      name: "Desk",
+      hostId: original.id,
+      address: "100.64.0.3",
+      network,
+      cleanups,
+    });
+    const fresh = replacement.direct.endpoint();
+    if (!fresh) throw new Error("Missing replacement");
+    expect(fresh.fingerprint).not.toBe(original.fingerprint);
+    const approve = (peer: typeof original, expectedVersion: number) =>
+      laptop.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion,
+          access: {
+            incoming: "off",
+            outgoing: true,
+            projects: [grantedProjectId],
+            sendMoves: false,
+            receiveMoves: false,
+          },
+        },
+        owner,
+        () => true,
+      );
+    expect(await approve(original, 0)).toMatchObject({ status: "saved" });
+    expect(await approve(fresh, 1)).toMatchObject({ status: "refused" });
+    expect(
+      await laptop.direct.change(
+        { kind: "revoke", id: original.id, expectedVersion: 1 },
+        owner,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+    expect(await approve(fresh, 1)).toMatchObject({ status: "refused" });
+    expect(await approve({ ...fresh, fingerprint: "1".repeat(64) }, 2)).toMatchObject({
+      status: "refused",
+    });
+    expect(laptop.direct.outgoing(original.id, 1)).toBe(false);
+    expect(await approve(fresh, 2)).toMatchObject({ status: "saved", version: 3 });
+    const reopened = laptop.reopenLinks();
+    expect(reopened.inventory().links).toMatchObject([
+      { version: 3, peer: { fingerprint: fresh.fingerprint } },
+    ]);
+    expect(reopened.outgoing(original.id, 1)).toBe(false);
+    expect(await approve(original, 3)).toMatchObject({ status: "refused" });
+  });
+
   it("keeps an earlier wait pending until both former group members approve their direct link", async () => {
     const network = new HubTestNetwork();
     const old = await startHubTestHost({

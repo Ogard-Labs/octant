@@ -46,6 +46,12 @@ describe("BrowserHubSection", () => {
     const open = screen.getByRole("link", { name: "Open pairing page" });
     expect(open).toHaveAttribute("href", "https://studio.test.ts.net");
     expect(open).toHaveAttribute("rel", "noopener noreferrer");
+    await user.clear(input);
+    await user.type(input, "https://192.168.0.10:8443/");
+    expect(screen.getByRole("link", { name: "Open pairing page" })).toHaveAttribute(
+      "href",
+      "https://192.168.0.10:8443",
+    );
   });
 
   it("shows nothing in a desktop window, which administers its hub directly", () => {

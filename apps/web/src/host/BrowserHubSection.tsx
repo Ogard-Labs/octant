@@ -107,6 +107,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   if (props.hubAdministration !== undefined) return null;
 
   const origin = address.trim().replace(/\/$/, "");
+  const pairingHost = isPrivateListenerOrigin(origin) ? new URL(origin).host : undefined;
   const pairing = (
     <SettingsSection title="Pair another computer">
       <SettingRow
@@ -127,8 +128,8 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
             value={address}
             onChange={(event) => setAddress(event.target.value)}
           />
-          {isPrivateListenerOrigin(origin) ? (
-            <a href={origin} target="_blank" rel="noopener noreferrer">
+          {pairingHost ? (
+            <a href={`https://${pairingHost}`} target="_blank" rel="noopener noreferrer">
               Open pairing page
             </a>
           ) : address.trim() ? (

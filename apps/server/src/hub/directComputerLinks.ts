@@ -497,8 +497,8 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     if (command.kind === "approve") {
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Check the private listener and the selected access.");
-      if (previous && previous.change.peer.fingerprint !== peer.fingerprint)
-        return refuse("The computer identity changed. Pair it again.");
+      if (previous?.change.access && previous.change.peer.fingerprint !== peer.fingerprint)
+        return refuse("The computer identity changed. Revoke the old link and pair it again.");
       const proof = await proveRoutes(peer, options, () => current() && links.get(id) === previous);
       if (!proof) return refuse("Could not verify the computer at its private address.");
       peer = proof.peer;

@@ -30,8 +30,10 @@ remove its key, pages and pin.
   window can review its own computer. Each remote host checks its own direct
   owner session at Full. Verify each endpoint by stable host identity, public
   key fingerprint, private HTTPS origin, pinned certificate and signed
-  challenge before saving. A changed key requires a fresh pairing. No device
-  key travels to the other host.
+  challenge before saving. A changed key requires revoking the old link,
+  pairing again and explicitly approving the replacement. Check the revoked
+  revision and prove the new endpoint before saving any permissions. No
+  device key travels to the other host.
 - The review shows served private addresses for the same listener. Limit
   one decision to the primary and seven alternatives to bound the outbound
   connections a single request can cause. Each address must separately answer
