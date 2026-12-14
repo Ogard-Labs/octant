@@ -1,4 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,7 +117,7 @@ describe("Preview routes", () => {
   let route: ReturnType<typeof createRoute>;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "preview-routes-"));
+    root = realpathSync(mkdtempSync(join(tmpdir(), "preview-routes-")));
     records = new Map([["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }]]);
     writeFileSync(join(root, "notes.md"), "# Title\nbody line\n");
     service = makeService(root, records);
@@ -353,7 +360,7 @@ describe("Preview routes", () => {
   });
 
   it("authorizes a thread-bound Code target only for the active Code thread", async () => {
-    const codeRoot = mkdtempSync(join(tmpdir(), "preview-code-routes-"));
+    const codeRoot = realpathSync(mkdtempSync(join(tmpdir(), "preview-code-routes-")));
     writeFileSync(join(codeRoot, "notes.md"), "# Code\n");
     const codeRecords = new Map([
       ["opaque-token-1", { relativePath: "notes.md", displayName: "notes.md" }],

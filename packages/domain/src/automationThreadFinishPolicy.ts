@@ -110,7 +110,7 @@ export interface RemoteFinishWaitPollState {
 }
 
 /**
- * Advances the cross-host poll schedule after one `/api/hub/peer/threads/state`
+ * Advances the cross-host poll schedule after one `/api/computers/threads/state`
  * check. Starts at 30 seconds and doubles on each unchanged observation up to
  * 15 minutes; resets to 30 seconds whenever the remote thread's observed state
  * changes (for example coming back online or moving between `working` and

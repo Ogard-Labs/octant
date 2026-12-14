@@ -270,7 +270,10 @@ The person can direct an existing coordinator from any of their clients
 authorized to send the turn. The coordinator host owns placement, the record
 of the assignment and wake decisions. The destination owns the worker, its
 files, transcript, questions and approvals. Personal device pairing alone
-gives no host permission to start work elsewhere.
+gives no host permission to start work elsewhere. Each direction requires
+a [direct link](hub-and-spokes.md#direct-computer-links). An assignment
+from an earlier group waits for approval of that same computer and keeps
+its original ID. A missing reply never moves the assignment elsewhere.
 
 - **Discovery.** `octant_threads list` reports eligible Projects in
   `members[].mayDo.workerProjects` under the destination's
@@ -289,7 +292,11 @@ gives no host permission to start work elsewhere.
   worker and hourly limits apply before dispatch. A proposed or Strict start
   asks on the caller thread with the selected computer, Project, ceiling and
   complete assignment. A Work coordinator below Full access always asks.
-  The host rechecks the caller before sending. The destination rechecks
+  The host rechecks the caller before sending. Replacing or ending the
+  outgoing link invalidates a pending approval, even for the same computer.
+  A destination that loses its incoming grant during a launch records the
+  start, withholds the result and leaves the assignment unconfirmed at the
+  caller. The destination rechecks
   authorization and applies its own launch and access rules. It uses its
   default model and its Project's folders or, for Code, a fresh managed
   worktree. Local model routing, folder choices and uncommitted edits never

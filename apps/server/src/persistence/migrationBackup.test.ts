@@ -69,6 +69,26 @@ describe("migrateStoreWithBackup", () => {
     result.connection.close();
   });
 
+  it("reports that it is backing up and then each migration it applies", () => {
+    const { directory, databasePath } = temporaryStore();
+    const seeded = openSqlite(databasePath);
+    applyMigrations(seeded, MIGRATIONS.slice(0, MIGRATIONS.length - 2), () => now);
+    seedEvent(seeded, "1");
+    seeded.close();
+    const reports: Array<string> = [];
+
+    const result = migrateStoreWithBackup({
+      databasePath,
+      dataDirectory: directory,
+      migrations: MIGRATIONS,
+      clock: () => now,
+      onProgress: (phase, done, total) => reports.push(`${phase}:${done}/${total}`),
+    });
+    result.connection.close();
+
+    expect(reports).toEqual(["backing-up:0/0", "migrating:1/2", "migrating:2/2"]);
+  });
+
   it("performs no backup and no write for an already-current store", () => {
     const { directory, databasePath } = temporaryStore();
     const seeded = openSqlite(databasePath);

@@ -28,6 +28,7 @@ export default function HubVisitorLinksSection(props: {
   readonly request: HubRequest;
   /** The status body's `visitors` part, read here so the parsing loads with this chunk. */
   readonly body: unknown;
+  readonly local?: boolean;
   readonly hubOn: boolean;
   readonly member: boolean;
   readonly onChanged: () => Promise<void>;
@@ -50,7 +51,9 @@ export default function HubVisitorLinksSection(props: {
       action.say({
         kind: "success",
         text: on
-          ? "Visitor links are on. A member's link opens only once that member shares a thread."
+          ? props.local
+            ? "Visitor links are on. Only threads you share can be opened."
+            : "Visitor links are on. A member's link opens only once that member shares a thread."
           : "Visitor links are off. Every visitor route answers nothing.",
       });
     }
@@ -59,7 +62,7 @@ export default function HubVisitorLinksSection(props: {
 
   return (
     <SettingsSection
-      description="Show a visitor one thread, read only, through the hub's public entrance."
+      description="Give a visitor read-only access to one thread through the public entrance."
       title="Visitor links"
     >
       {!props.hubOn || view.hub === undefined ? null : (
@@ -67,9 +70,11 @@ export default function HubVisitorLinksSection(props: {
           <div className="setrow">
             <span className="setrow-label">Visitor links</span>
             <p className="setrow-hint">
-              {view.hub.enabled
-                ? `Serve the links members share. Holding ${view.hub.grants} link${view.hub.grants === 1 ? "" : "s"}; ${view.hub.streams} open now.`
-                : "Serve the links members share. Off by default."}
+              {props.local
+                ? "Only the links you create here are served. Open now · " + view.hub.streams
+                : view.hub.enabled
+                  ? `Serve the links members share. Holding ${view.hub.grants} link${view.hub.grants === 1 ? "" : "s"}; ${view.hub.streams} open now.`
+                  : "Serve the links members share. Off by default."}
             </p>
             <div className="setrow-control">
               <OctantSwitch

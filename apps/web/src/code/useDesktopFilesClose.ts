@@ -13,7 +13,9 @@ import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
  * nor freeze anything. A check that arrives while another is active is
  * answered Cancel rather than sharing the first one's consent.
  */
-export function useDesktopFilesClose(hostBridge: OctantHostBridge | undefined): void {
+export function useDesktopFilesClose(
+  hostBridge: Pick<OctantHostBridge, "replyFilesClose" | "subscribeFilesCloseRequest"> | undefined,
+): void {
   const subscribe = hostBridge?.subscribeFilesCloseRequest;
   const reply = hostBridge?.replyFilesClose;
   useEffect(() => {

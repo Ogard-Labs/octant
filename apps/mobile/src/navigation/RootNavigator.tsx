@@ -61,6 +61,8 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
 import { TodosScreen } from "../todos/TodosScreen";
 import { UsageScreen } from "../usage/UsageScreen";
+import { mobileUsageWidget } from "../usage/mobileUsageWidget";
+import { useUsageWidgetSync } from "../usage/useUsageWidgetSync";
 import { PullRequestDetailScreen } from "../pulls/PullRequestDetailScreen";
 import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
 import { hasLiquidGlass } from "../ui/systemVersion";
@@ -668,6 +670,19 @@ function LiveStatusSyncBridge() {
   return null;
 }
 
+function UsageWidgetSyncBridge() {
+  const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
+  useUsageWidgetSync({
+    enabled: environment.kind === "live",
+    hosts,
+    hostsLoaded,
+    health,
+    transportForHost,
+    publisher: mobileUsageWidget(),
+  });
+  return null;
+}
+
 const PAD_STAGE_EDGES: ReadonlyArray<Edge> =
   Platform.OS === "android" ? ["right"] : ["right", "bottom"];
 
@@ -1201,7 +1216,7 @@ export function RootNavigator(props: RootNavigatorProps) {
   );
   const openPadSubpage = useCallback(
     (
-      name: "settings" | "todos" | "archived" | "pair" | "newThread",
+      name: "settings" | "todos" | "archived" | "pair" | "newThread" | "usage",
       params?: Record<string, unknown>,
     ) => {
       if (!navigation.isReady()) return;
@@ -1447,9 +1462,21 @@ export function RootNavigator(props: RootNavigatorProps) {
       else navigation.navigate("inbox");
     } else if (pendingQuickAction === "new-chat") {
       setQuickActionNewChatKey((count) => count + 1);
+    } else if (pendingQuickAction === "usage") {
+      // The usage widget's tap: Settings' Usage page, as Settings opens it.
+      if (wide) openPadSubpage("usage");
+      else navigation.navigate("settings", { screen: "usage", initial: false });
     }
     onDeepLinkConsumed?.();
-  }, [navigation, onDeepLinkConsumed, pendingQuickAction, ready, selectPadPlace, wide]);
+  }, [
+    navigation,
+    onDeepLinkConsumed,
+    openPadSubpage,
+    pendingQuickAction,
+    ready,
+    selectPadPlace,
+    wide,
+  ]);
 
   useEffect(() => {
     if (pendingPromptLink === undefined || !ready) return;
@@ -1505,6 +1532,7 @@ export function RootNavigator(props: RootNavigatorProps) {
       <ShellContext.Provider value={shell}>
         <MobileThreadsProvider>
           <LiveStatusSyncBridge />
+          <UsageWidgetSyncBridge />
           <OutboxProvider>
             <ShareProvider
               onOpenThread={(row) => {

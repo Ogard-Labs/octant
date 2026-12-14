@@ -29,6 +29,7 @@ function parseHubMembersUsage(body: unknown): ReadonlyArray<HubMemberUsageSnapsh
     if (typeof item !== "object" || item === null) continue;
     const record = item as {
       readonly memberId?: unknown;
+      readonly through?: unknown;
       readonly name?: unknown;
       readonly freshness?: unknown;
       readonly limits?: unknown;
@@ -74,6 +75,7 @@ function parseHubMembersUsage(body: unknown): ReadonlyArray<HubMemberUsageSnapsh
     }
     parsed.push({
       memberId: record.memberId,
+      ...(record.through === "direct" ? { through: "direct" as const } : {}),
       name: record.name,
       freshness: record.freshness,
       ...(limits === undefined ? {} : { limits }),

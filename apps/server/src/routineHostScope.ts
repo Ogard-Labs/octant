@@ -23,6 +23,9 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * Project's switch, no level above the run's without the person's card,
  * Plan refuses, Strict asks), and Code lets the host's launch start a thread under this scope
  * (`CodeService.startProjectThread`), which it refuses to anything else here.
+ * Of a Code or Chat turn's platform tools it is offered only structured output
+ * and inline HTML (`turnScope.ts`): the rest reach the host's Projects,
+ * settings and theme, past what this scope may touch.
  * A thread action another member's agent sends here runs under this scope as
  * well, after the peer grant, its level and its fence are checked, with no
  * card: nobody on this computer can be asked for that member.

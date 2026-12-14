@@ -25,6 +25,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
+import type { PrivateComputerRoutes } from "./privateRouteOrder";
 import type { HubService } from "./hubService";
 import type { MemberTarget, SpokeLinkService } from "./spokeLinkService";
 
@@ -45,6 +46,10 @@ export type AuthenticatedMemberSender =
       readonly member: RosterMember;
       readonly actingPrincipal: AuditActingPrincipal;
       readonly readThreads: EffectiveReadThreadsScope | undefined;
+      /** False when the direct grant changed during an asynchronous read. */
+      readonly current?: () => boolean;
+      /** Called only for a successful operation, never discovery or authentication alone. */
+      readonly used?: () => void;
       /** What this member's agents may do here, as this computer tells them. */
       readonly mayDo: PeerAgentsMayDo;
       /** Whether this member's agent may take a thread action here, and at most at what level. */
@@ -57,8 +62,17 @@ export type AuthenticatedMemberSender =
   | { readonly status: "refused" };
 
 export interface HubMemberSenders {
+  /** Absence from an unavailable roster is not evidence of revocation. */
+  readonly hasRoster?: () => boolean;
+  /** A historical reference can predate the first direct decision on this host. */
+  readonly awaitingLink?: (memberId: string) => boolean;
+  readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
-  readonly target: (memberId: string) => MemberTarget;
+  readonly target: (memberId: string) => MemberTarget & {
+    readonly routes?: PrivateComputerRoutes;
+    readonly current?: () => boolean;
+    readonly used?: () => void;
+  };
   /** Other full members (spoke, standby-hub, hub; never guest or self) in the current roster. */
   readonly listFullMembers: () => ReadonlyArray<{
     readonly memberId: HubMemberId;
@@ -105,6 +119,8 @@ export function createHubMemberSenders(options: {
   };
 
   return {
+    hasRoster: () =>
+      hubRoleOn() ? hubRoster() !== undefined : options.spoke.status().membership === "member",
     authenticate: (request) => {
       if (!hubRoleOn()) {
         const verified = options.spoke.authenticateMember(request);

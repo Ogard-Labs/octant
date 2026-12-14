@@ -7,10 +7,12 @@
 // and a routine authored by the spoke's own principal. The mirrored update feed
 // is signed with a key the spoke trusts, so the signature check is the real one.
 
-import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
 import { createReleaseFeedVerifier } from "@octant/host-runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  decodeEventActor,
+  HubMemberId,
   decodeHubOfferBody,
   decodeHubOfferRequest,
   decodeHubProposalDecisionRequest,
@@ -727,4 +729,99 @@ describe("how long and how many proposals a spoke holds", () => {
     const gone = await make(hub, profileOffer);
     expect(gone).toMatchObject({ status: "offered", delivered: 0 });
   });
+});
+
+it("offers setup only to the chosen independent computer and forgets pending proposals on revocation", async () => {
+  const network = new HubTestNetwork();
+  const clock = makeClock();
+  const signer = feedSigner();
+  const laptop = await start(network, clock, "Laptop", 110);
+  const box = await start(network, clock, "Devbox", 111, {
+    updateFeedVerifier: signer.trusts(signer.keys.publicKey),
+  });
+  const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+  const link = async (
+    host: HubTestHost,
+    other: HubTestHost,
+    grant: "offerSetup" | "receiveSetup",
+    auto = false,
+  ) => {
+    const peer = other.direct.endpoint();
+    if (!peer) throw Error("Missing listener");
+    expect(
+      await host.direct.change(
+        {
+          kind: "approve",
+          peer,
+          expectedVersion: auto ? 1 : 0,
+          access: {
+            incoming: "off",
+            outgoing: false,
+            sendMoves: false,
+            receiveMoves: false,
+            projects: [],
+            [grant]: true,
+            ...(auto ? { autoApplySetup: ["plugin"] as const } : {}),
+          },
+        },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "saved" });
+  };
+
+  const target = { computerId: box.hostId };
+  await link(laptop, box, "offerSetup");
+  expect(await make(laptop, pluginOffer, target)).toMatchObject({ status: "refused" });
+  expect(laptop.provision.setEnabled(true, window, true)).toMatchObject({ status: "changed" });
+  expect(await make(laptop, pluginOffer)).toMatchObject({ status: "refused" });
+  expect(await make(laptop, pluginOffer, target)).toMatchObject({ delivered: 0 });
+  expect(box.spokeProvision.view().proposals).toEqual([]);
+  await link(box, laptop, "receiveSetup");
+  const offered = await offerAndGetId(laptop, pluginOffer, target);
+  expect(offered.delivered).toBe(1);
+  expect(proposals(box)).toMatchObject([{ from: "Laptop", offerId: offered.offerId }]);
+  expect(box.provisioned.plugins).toHaveLength(0);
+  expect(await box.spokeProvision.apply(offered.offerId, window)).toEqual({ status: "applied" });
+  expect(box.provisioned.plugins).toHaveLength(1);
+  const mirrorFeed = signer.signFeed(signer.release, signer.keys.privateKey);
+  const mirrored = await offerAndGetId(laptop, channelOffer("preview", true), {
+    ...target,
+    mirrorFeed,
+  });
+  expect(await box.spokeProvision.apply(mirrored.offerId, window)).toEqual({ status: "applied" });
+  expect(box.state.load().directProvisionReceived?.verifiedFeed).toEqual(mirrorFeed);
+  expect(box.provisioned.channel).toBe("preview");
+  const withdrawn = await offerAndGetId(laptop, channelOffer("preview", true), {
+    ...target,
+    mirrorFeed,
+  });
+  expect(laptop.provision.withdraw(withdrawn.offerId, window)).toEqual({ status: "withdrawn" });
+  expect(await box.spokeProvision.apply(withdrawn.offerId, window)).toMatchObject({
+    status: "refused",
+  });
+  await link(box, laptop, "receiveSetup", true);
+  expect(proposals(box)).toEqual([]);
+  await offerAndGetId(laptop, pluginOffer, target);
+  expect(box.provisioned.plugins).toHaveLength(2);
+  const manual = await offerAndGetId(laptop, endpointOffer, target);
+  expect(proposals(box)).toHaveLength(1);
+  expect(
+    await box.direct.change(
+      {
+        kind: "revoke",
+        id: Schema.decodeUnknownSync(HubMemberId)(laptop.hostId),
+        expectedVersion: 2,
+      },
+      actor,
+      () => true,
+    ),
+  ).toMatchObject({ status: "saved" });
+  expect(await box.spokeProvision.apply(manual.offerId, window)).toMatchObject({
+    status: "refused",
+  });
+  expect(proposals(box)).toEqual([]);
+  expect(box.provisioned.endpoints).toEqual([]);
+  expect(laptop.provision.setEnabled(false, window, true)).toMatchObject({ status: "changed" });
+  expect(laptop.provision.status(true).offers).toEqual([]);
 });

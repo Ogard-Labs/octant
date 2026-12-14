@@ -24,6 +24,7 @@ afterEach(async () => {
 function setup(
   options: {
     readonly role?: "hub" | "member" | "none";
+    readonly hostId?: string;
     readonly privateListenerPort?: number;
     readonly failFunnel?: boolean;
     readonly failFunnelOff?: () => boolean;
@@ -62,6 +63,7 @@ function setup(
   const recorded: HubMembershipChangedPayload[] = [];
   let paused = options.paused ?? false;
   let role = options.role ?? "hub";
+  const hostId = options.hostId;
   const service = new PublicEntranceService({
     state,
     exec,
@@ -70,6 +72,7 @@ function setup(
     remoteAccessPaused: () => paused,
     privateListenerPort: () => options.privateListenerPort,
     role: () => role,
+    ...(hostId ? { hostId: () => hostId } : {}),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.tailnet === undefined
       ? {}
@@ -137,7 +140,29 @@ describe("the public entrance switch", () => {
     expect(service.status().port).toBe(port);
   });
 
-  it("is refused on a host that is neither hub nor member", async () => {
+  it("binds a standalone entrance only after consent and never inherits another computer's choice", async () => {
+    const hostId = "68000000-0000-4000-8000-000000000001";
+    const { service, state } = setup({ role: "none", hostId });
+    state.save({ relays: { deviceIds: [], unpublished: true } });
+    expect(service.status()).toMatchObject({ role: "local", enabled: false, listening: false });
+    expect(await service.setEnabled(true, WINDOW)).toMatchObject({ status: "changed" });
+    expect(await health(service)).toBe(200);
+    expect(state.load().publicEntrance?.localHostId).toBe(hostId);
+    await service.close();
+    const foreign = setup({ role: "none", hostId: "68000000-0000-4000-8000-000000000002", state });
+    expect(await foreign.service.reconcile()).toBe(false);
+    const restarted = setup({ role: "none", hostId, state });
+    expect(await restarted.service.reconcile()).toBe(true);
+    expect(await health(restarted.service)).toBe(200);
+    await restarted.pause(true);
+    expect(await health(restarted.service)).toBe("refused");
+    await restarted.service.close();
+    state.save({ publicEntrance: { enabled: true } });
+    const previous = setup({ role: "none", hostId, state });
+    expect(await previous.service.reconcile()).toBe(false);
+  });
+
+  it("refuses a standalone entrance without a verified host identity", async () => {
     const { service } = setup({ role: "none" });
     expect(await service.setEnabled(true, WINDOW)).toEqual({
       status: "refused",

@@ -379,7 +379,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             </dd>
             <dt>Rolls back when</dt>
             <dd>
-              After the swap this hub reads {state.plan.alias}'s signed hello. If it does not
+              After the swap this computer checks {state.plan.alias}'s signed hello. If it does not
               answer, is not signed by {state.plan.alias}'s own key, names a version other than{" "}
               {state.plan.toVersion}, or speaks no protocol this computer does, Octant puts{" "}
               {state.plan.fromVersion} back and says why.
@@ -434,6 +434,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
 function removalStepLabels(deleteData: boolean): Readonly<Record<MemberRemovalStep, string>> {
   return {
     leave: "Leave the hub",
+    identify: "Verify computer identity",
     stop: "Stop and remove the service",
     delete: deleteData ? "Delete the install and the data folder" : "Delete the install",
   };
@@ -514,10 +515,23 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             <dd>
               {state.plan.user}@{state.plan.alias}. The server stays registered here.
             </dd>
-            <dt>Hub</dt>
-            <dd>
-              {state.plan.alias} leaves your hub. If it cannot, this hub removes it from its roster.
-            </dd>
+            {state.plan.direct ? (
+              <>
+                <dt>Identity</dt>
+                <dd>
+                  Verify the installed computer before stopping its service. Device pairings remain
+                  separate.
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>Hub</dt>
+                <dd>
+                  {state.plan.alias} leaves your hub. If it cannot, this hub removes it from its
+                  roster.
+                </dd>
+              </>
+            )}
             <dt>Service</dt>
             <dd>
               {state.plan.user}'s Octant{" "}
@@ -559,7 +573,9 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
           </label>
           <StepList
             labels={removalStepLabels(deleteData)}
-            steps={MEMBER_REMOVAL_STEPS.map((step) => ({ step }))}
+            steps={MEMBER_REMOVAL_STEPS.map((step) => ({
+              step: state.plan.direct && step === "leave" ? ("identify" as const) : step,
+            }))}
           />
           <div className="member-install__actions">
             <OctantButton onClick={props.onClose} type="button" variant="outline">

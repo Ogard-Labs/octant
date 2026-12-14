@@ -40,6 +40,11 @@ function hasTool(name: string): boolean {
 const canRunSwift = process.platform === "darwin" && hasTool("swiftc");
 const canRunKotlin = hasTool("kotlinc") && hasTool("java");
 const requireKotlin = process.env.OCTANT_REQUIRE_KOTLINC === "1";
+/**
+ * Each Kotlin case compiles its sources with `kotlinc` first. A cold compiler on
+ * a CI runner took longer than the default 30 seconds on 2026-12-14.
+ */
+const KOTLIN_COMPILE_TIMEOUT_MS = 120_000;
 
 describe("phone native direct v2 push parsers", () => {
   it.skipIf(!canRunSwift)(
@@ -344,6 +349,7 @@ describe("phone native direct v2 push parsers", () => {
 
       expect(run(["v=1", "ek=abc", "ct=def"])).toEqual({ status: "placeholder" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 
   it.skipIf(!canRunSwift)(
@@ -376,6 +382,44 @@ describe("phone native direct v2 push parsers", () => {
         removed: true,
         excludedAfterRemove: true,
         remainingHosts: 0,
+      });
+    },
+  );
+
+  it.skipIf(!canRunSwift)(
+    "stores the iOS usage widget snapshot in Library/Caches with isExcludedFromBackup on every write, never writes an email-like account label, and deletes it when turned off",
+    () => {
+      const binary = join(scratch, "usage-widget-snapshot-swift");
+      execFileSync(
+        "swiftc",
+        [
+          join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "UsageWidgetSnapshot.swift"),
+          join(pushModuleRoot, "test", "ios", "usage_widget_main.swift"),
+          "-o",
+          binary,
+        ],
+        { stdio: "pipe" },
+      );
+      const output = JSON.parse(execFileSync(binary, [], { encoding: "utf8" }).trim()) as Record<
+        string,
+        unknown
+      >;
+      expect(output).toEqual({
+        relativePath: "/Library/Caches/octant-usage-widget-snapshot.json",
+        savedFirst: true,
+        excludedAfterFirst: true,
+        savedSecond: true,
+        excludedAfterSecond: true,
+        emailOnDisk: false,
+        labels: ["Work", "(none)", "(none)", "@handle"],
+        otherVersionSaved: false,
+        garbageSaved: false,
+        currentWindows: ["5-hour"],
+        removed: true,
+        existsAfterRemove: false,
+        removedAgain: true,
+        loadedAfterRemove: false,
       });
     },
   );
@@ -479,5 +523,6 @@ describe("phone native direct v2 push parsers", () => {
       ) as Record<string, unknown>;
       expect(forgotten).toEqual({ status: "dropped" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 });

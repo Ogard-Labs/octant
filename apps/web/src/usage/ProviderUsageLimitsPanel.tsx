@@ -370,7 +370,7 @@ export function ProviderUsageLimitsPanel(props: {
                   : host.freshness === "connecting"
                     ? "Connecting"
                     : host.freshness === "unauthorized"
-                      ? host.through === "hub"
+                      ? host.through !== undefined
                         ? "Usage sharing off"
                         : "Access refused"
                       : "Unavailable"}

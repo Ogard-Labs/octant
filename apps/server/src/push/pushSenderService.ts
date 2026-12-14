@@ -172,6 +172,7 @@ export class PushSenderService {
       return { status: "unavailable", reason: "off" };
     }
     await this.refreshCredentialPresence();
+    if (!this.#setting.enabled) return { status: "unavailable", reason: "off" };
     if (!this.#storedPlatforms.ios && !this.#storedPlatforms.android) {
       return { status: "unavailable", reason: "no-credentials" };
     }

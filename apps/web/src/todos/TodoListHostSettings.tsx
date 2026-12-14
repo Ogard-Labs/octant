@@ -7,7 +7,7 @@ import { TodoListHostSettingsContext } from "./todoListHostSettingsContext";
 const THIS_HOST = "this-host";
 
 const FACT =
-  "One computer keeps your to-do list. Every window and phone you connect shows it. A computer you choose is reached through this window's pairing with it.";
+  "One computer keeps your to-do list. Pair each window or phone directly with that computer to use the list.";
 
 /** Settings › Data & storage › To-dos: which computer keeps the person's list. */
 export function TodoListHostSettings(props: { readonly focusedSetting?: string | undefined }) {
@@ -28,11 +28,13 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
   const computers = [...value.computers];
   // A computer chosen from another window may not be paired from this one; it
   // still shows, so the setting never reads as something it is not.
-  if (
+  const unpaired =
     view.choice.kind === "other-host" &&
     !computers.some((computer) => String(computer.hostId) === current)
-  ) {
-    computers.push({ hostId: view.choice.hostId, name: view.choice.name });
+      ? view.choice
+      : undefined;
+  if (unpaired !== undefined) {
+    computers.push({ hostId: unpaired.hostId, name: unpaired.name });
   }
   const options = [
     { id: THIS_HOST, label: "This computer" },
@@ -46,9 +48,11 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
           description={
             locked
               ? "This computer already keeps to-dos, so the list stays here. Moving it is not possible yet."
-              : computers.length === 0
-                ? "To keep the list on another computer, pair it in Other computers."
-                : "The list can move only while this computer has no to-dos."
+              : unpaired !== undefined
+                ? `Pair directly with ${unpaired.name} in Other computers to use the saved list.`
+                : computers.length === 0
+                  ? "To keep the list on another computer, pair it in Other computers."
+                  : "The list can move only while this computer has no to-dos."
           }
           focused={props.focusedSetting === "todo-list-host"}
           label="Keep the list on"
@@ -59,9 +63,10 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
             aria-label="Keep the list on"
             disabled={busy || locked}
             onValueChange={async (id) => {
-              const computer = computers.find((entry) => String(entry.hostId) === id);
+              const computer = value.computers.find((entry) => String(entry.hostId) === id);
+              if (id !== THIS_HOST && computer === undefined) return;
               const choice: TodoListHostChoice =
-                id === THIS_HOST || computer === undefined
+                computer === undefined
                   ? { kind: "this-host" }
                   : { kind: "other-host", hostId: computer.hostId, name: computer.name };
               setBusy(true);

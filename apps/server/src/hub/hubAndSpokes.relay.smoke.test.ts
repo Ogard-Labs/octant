@@ -168,24 +168,27 @@ async function recordingFront(targetPort: number) {
   };
 }
 
-async function setUp(options: { readonly grant?: HubGrant } = {}) {
+async function setUp(options: { readonly grant?: HubGrant; readonly local?: boolean } = {}) {
   const network = new HubTestNetwork();
   // What the hub names as its relay: its entrance through the recording front,
   // known once both are listening.
   let relayAddress: RelayAddress | undefined;
   const productMarker = randomBytes(24).toString("base64url");
   const productDispatches: Array<{ readonly path: string; readonly deviceId: string }> = [];
-  const hub = await startHubTestHost({
-    name: "Mac mini",
-    address: "100.101.104.1",
-    network,
-    cleanups,
-    relayAddress: () => relayAddress,
-    useNodeServe: true,
-  });
+  const separate = options.local
+    ? undefined
+    : await startHubTestHost({
+        name: "Mac mini",
+        address: "100.101.104.1",
+        network,
+        cleanups,
+        relayAddress: () => relayAddress,
+        useNodeServe: true,
+      });
   const spoke = await startHubTestHost({
     name: "Laptop",
     address: "100.101.104.2",
+    relayAddress: () => relayAddress,
     network,
     cleanups,
     useNodeServe: true,
@@ -202,9 +205,17 @@ async function setUp(options: { readonly grant?: HubGrant } = {}) {
       return undefined;
     },
   });
-  hub.hub.enable(window);
-  await join(hub, spoke);
-  spoke.spoke.setGrant(options.grant ?? relayGrant, window);
+  const hub = separate ?? spoke;
+  if (separate) {
+    hub.hub.enable(window);
+    await join(hub, spoke);
+    spoke.spoke.setGrant(options.grant ?? relayGrant, window);
+  } else {
+    spoke.state.save({
+      ...spoke.state.load(),
+      publicEntrance: { enabled: true, localHostId: spoke.hostId },
+    });
+  }
   hub.relayHub.setEnabled(true, window);
 
   const device = deviceKey();
@@ -299,6 +310,20 @@ function upgradeStatus(port: number): Promise<number> {
 }
 
 describe("your own devices through the hub", () => {
+  it("relays a listed device to its own standalone host and stops when withdrawn", async () => {
+    const { spoke, deviceId, relayedFetch, relayAddress } = await setUp({ local: true });
+    expect(spoke.hub.status().enabled).toBe(false);
+    expect(spoke.spokeRelay.relayAddressFor(deviceId)).toMatchObject({
+      status: "available",
+      relayUrl: relayAddress.relayUrl,
+    });
+    const url = new URL("/api/remote/hello", spoke.origin);
+    url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, randomBytes(32).toString("base64url"));
+    expect((await relayedFetch()(url)).status).toBe(200);
+    await spoke.spokeRelay.allow(deviceId, false, window);
+    expect(spoke.spokeRelay.relayAddressFor(deviceId)).toEqual({ status: "unavailable" });
+    await expect(relayedFetch()(url)).rejects.toThrow();
+  }, 60000);
   it("carries a paired device's pinned TLS to its host over the shipped Node listener adapter, signs in, and runs a signed product request while the hub sees only ciphertext", async () => {
     const {
       relayedFetch,
@@ -724,7 +749,12 @@ function harnessStreams(
           (chunk === undefined ? event : { ...event, chunk }) as unknown as PinnedTlsStreamEvent,
         );
       });
-      child.on("exit", () => deliver({ status: "end" }));
+      // A refused pin can close the reader before the relay writes its end
+      // marker. Drain the child's final verdict before reporting end of stream.
+      child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EPIPE") deliver({ status: "failed", reason: error.message });
+      });
+      child.on("close", () => deliver({ status: "end" }));
       const write = (line: object) => {
         if (child.stdin.writable) child.stdin.write(`${JSON.stringify(line)}\n`);
       };

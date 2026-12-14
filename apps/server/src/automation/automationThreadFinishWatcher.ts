@@ -46,7 +46,7 @@ export interface AutomationThreadFinishWatcherOptions {
     readonly projectId: string;
   }) => ThreadFinishTargetFacts;
   /**
-   * Polls another connected hub computer via `POST /api/hub/peer/threads/state`
+   * Polls another directly linked computer via `POST /api/computers/threads/state`
    * for one cross-host watched thread. Returns `not-ready` while hub transport
    * is still starting so armed remote waits are never marked unavailable on boot.
    */
@@ -105,7 +105,7 @@ type EvaluationStepOutcome =
 
 /**
  * Watches local committed journal facts (reusing `threadNotificationFactOf`)
- * and polls cross-host `POST /api/hub/peer/threads/state` on the done-when
+ * and polls cross-host `POST /api/computers/threads/state` on the done-when
  * backoff schedule (30 seconds backing off to 15 minutes). Evaluates armed
  * `thread-finished` waits against host-verified target records, firing each
  * wait at most once under a deterministic run-first occurrence claim, holding
@@ -245,7 +245,7 @@ export class AutomationThreadFinishWatcher {
   }
 
   /**
-   * Polls due cross-host finish waits via `POST /api/hub/peer/threads/state`
+   * Polls due cross-host finish waits via `POST /api/computers/threads/state`
    * on the 30-second-to-15-minute backoff schedule. On startup/restart (no
    * prior in-memory poll entry) or when `force` is true, due remote waits poll
    * immediately so finishes that landed while offline are noticed right away.

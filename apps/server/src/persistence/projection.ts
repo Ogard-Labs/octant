@@ -183,6 +183,12 @@ interface ReplayInput {
   readonly projection: Projection;
   readonly clock: () => string;
   readonly batchSize?: number;
+  /**
+   * Called with the journal sequence reached after each committed batch (each
+   * event during a rebuild), so a start that replays a long journal can show
+   * the desktop it is still working.
+   */
+  readonly onProgress?: (sequence: number) => void;
 }
 
 const decodeCheckpoint = Schema.decodeUnknownSync(ProjectionCheckpointSchema);
@@ -309,6 +315,7 @@ export function rebuildProjections(
           activeProjection = projection;
           applyProjection(input.connection, projection, event);
         }
+        input.onProgress?.(event.globalSequence);
       };
 
       if (journalHead > 0) {
@@ -386,7 +393,7 @@ function applyBatch(
   events: ReadonlyArray<EventEnvelope>,
 ): ProjectionCheckpoint {
   try {
-    return input.connection.transaction(() => {
+    const result = input.connection.transaction(() => {
       const lastEvent = events.at(-1);
       if (lastEvent === undefined) {
         return checkpoint(input.projection.name, 0, input.clock());
@@ -400,6 +407,8 @@ function applyBatch(
       statements.upsert.run(input.projection.name, lastEvent.globalSequence, updatedAt);
       return checkpoint(input.projection.name, lastEvent.globalSequence, updatedAt);
     })();
+    input.onProgress?.(result.lastSequence);
+    return result;
   } catch (error) {
     if (error instanceof ProjectionApplyFailure) {
       quarantine(input, error.event, "projection-application-failed");

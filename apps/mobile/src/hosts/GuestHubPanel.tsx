@@ -59,7 +59,7 @@ export interface GuestHubPanelProps {
   readonly registry: MobileHostRegistry;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly guestHubStore: GuestHubStore;
-  readonly removeHost: (hostId: string) => Promise<unknown>;
+  readonly removeHost: (hostId: string, expectedKeyId: string) => Promise<unknown>;
   readonly deviceLabel?: string;
   /** Present on a build that can hold an unlock key; without it the phone joins as a plain guest. */
   readonly unlockKey?: PhoneUnlockKey;

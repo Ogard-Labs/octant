@@ -21,9 +21,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
   NewMemberAlertsList,
   NewMemberChecks,
@@ -36,7 +34,6 @@ import {
   type OwnerKeyMismatchRow,
   type OwnerRow,
 } from "./HubOwnerPanels";
-import { PairingCodeQr } from "./PairingCodeQr";
 
 /**
  * The hub role and hub membership of this host. Every action goes through the
@@ -57,14 +54,13 @@ export interface HubSettingsSectionProps {
    * code was an owner code. Absent when the desktop has none to offer.
    */
   readonly ownerUnlock?: Pick<OwnerUnlockBridge, "ownerUnlockMakeKey" | "ownerUnlockForgetKey">;
-  /** Reads the clock so a test can freeze a code's time left. */
-  readonly now?: () => number;
   /**
    * This computer's Code and Work Projects by id, for the Projects the Act
    * item names. A saved id missing here stays listed so it can be unticked.
    */
   readonly projectNames?: ReadonlyMap<string, string>;
   /** Called after a hub administration action refreshes status, so sibling views reload. */
+  readonly linkRevision?: number;
   readonly onHubStatusChanged?: () => void;
 }
 
@@ -166,7 +162,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "cannot-own-itself": "A computer cannot list itself as an owner.",
   "unlock-key-invalid": "That is not a valid unlock key, so nothing was added.",
   "no-unlock-key-listed":
-    "The roster lists no unlock key for that device. Join the hub again with an owner code.",
+    "The roster lists no unlock key for that device. Pair the device directly.",
   "unlock-key-mismatch":
     "The roster lists a different unlock key for that device, so nothing was added.",
   "already-owner": "That device is already an owner here.",
@@ -281,44 +277,6 @@ interface Grant {
   readonly actProjects: ReadonlyArray<string>;
 }
 
-/** Every Project here, including ones added later, or the ones named. */
-type ProjectScope = "all" | ReadonlyArray<string>;
-
-interface ReadThreadsScope {
-  readonly projects: ProjectScope;
-  readonly depth: "status" | "status-and-text";
-}
-
-/** The level a member's agents act at here; Full access holds for the Projects it names. */
-type PeerLevel = "plan" | "approval-gated" | "auto-accept-edits" | "auto" | "full-access";
-
-interface ThreadActionsScope {
-  readonly projects: ProjectScope;
-  readonly level: PeerLevel;
-  /** The Projects Full access covers, while the level is Full access. */
-  readonly fullAccess: ProjectScope;
-}
-
-interface PeerThreadActionsEntry extends ThreadActionsScope {
-  readonly memberId: string;
-}
-
-const PEER_LEVEL_OPTIONS: ReadonlyArray<{ readonly id: PeerLevel; readonly label: string }> = [
-  { id: "plan", label: "Plan" },
-  { id: "approval-gated", label: "Ask first" },
-  { id: "auto-accept-edits", label: "Accept edits" },
-  { id: "auto", label: "Auto" },
-  { id: "full-access", label: "Full access" },
-];
-
-function scopeIsEmpty(scope: ProjectScope): boolean {
-  return scope !== "all" && scope.length === 0;
-}
-
-interface PeerReadThreadsEntry extends ReadThreadsScope {
-  readonly memberId: string;
-}
-
 interface HubStatus {
   readonly enabled: boolean;
   /** Whether a paired phone or web client's merge needs a fresh unlock on an owner device here. */
@@ -332,12 +290,8 @@ interface HubStatus {
   readonly ownerCandidates: ReadonlyArray<OwnerCandidateRow>;
   /** The standby hubs this hub's roster names, in the order members try them. */
   readonly standbyOrder: ReadonlyArray<string>;
-  /** Whether agents on this hub's members may start and steer threads here. */
-  readonly acceptThreadActions: boolean;
   /** The hub's own Act list: the Projects here a member's window may work in. */
   readonly actProjects: ReadonlyArray<string>;
-  /** The hub's own thread-read list: Projects here that full members may read. */
-  readonly readThreads?: ReadThreadsScope;
   readonly wake?: WakeView;
   readonly push?: PushView;
   readonly provision?: ProvisionView;
@@ -347,10 +301,6 @@ interface HubStatus {
     readonly hubMemberId?: string;
     readonly hubName: string;
     readonly grant: Grant;
-    readonly peerReadThreads: ReadonlyArray<PeerReadThreadsEntry>;
-    readonly peerThreadActions: ReadonlyArray<PeerThreadActionsEntry>;
-    /** This computer is a named standby: its own window may make it the hub for good. */
-    readonly namedStandby: boolean;
     /** The roster this computer holds was signed by a standby because the hub is unreachable. */
     readonly followsStandby: boolean;
     /** Set while this computer stands in for a hub it cannot reach. */
@@ -384,6 +334,8 @@ interface ProposalOffer {
 
 /** Offers as this window sees them: the hub's offers and how each spoke took them, and this computer's proposals. */
 interface ProvisionView {
+  readonly targets: ReadonlyArray<Pick<Member, "memberId" | "name">>;
+  readonly direct: ProvisionView["hub"];
   readonly hub: {
     readonly enabled: boolean;
     readonly offers: ReadonlyArray<{
@@ -397,10 +349,12 @@ interface ProvisionView {
     }>;
   };
   readonly spoke: {
+    readonly direct: boolean;
     readonly offering: boolean;
     readonly autoApply: ReadonlyArray<string>;
     readonly proposals: ReadonlyArray<{
       readonly offerId: string;
+      readonly from?: string;
       readonly offer: ProposalOffer;
       readonly expiresAt: string;
     }>;
@@ -413,6 +367,7 @@ interface ProvisionView {
  * yet to answer. The command to run is shown only here, after Accept.
  */
 interface SignInView {
+  readonly targets: ReadonlyArray<Pick<Member, "memberId" | "name">>;
   readonly hub: ReadonlyArray<{
     readonly memberId: string;
     readonly kind: string;
@@ -421,9 +376,11 @@ interface SignInView {
   }>;
   readonly spoke: {
     readonly accepting: boolean;
+    readonly direct: boolean;
     readonly requests: ReadonlyArray<{
       readonly requestId: string;
       readonly kind: string;
+      readonly from?: string;
       readonly state: "asked" | "accepted";
       readonly expiresAt: string;
       readonly guidance?: string;
@@ -478,25 +435,6 @@ type StatusState =
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly status: HubStatus };
 
-type JoinState =
-  | { readonly phase: "idle" }
-  | {
-      readonly phase: "comparing";
-      readonly hubName: string;
-      readonly fingerprint: string;
-      readonly comparisonCode: string;
-    }
-  | { readonly phase: "grant"; readonly hubName: string; readonly grant: Grant };
-
-interface MintedJoinCode {
-  readonly code: string;
-  /** Epoch milliseconds. */
-  readonly expiresAt: number;
-  readonly owner: boolean;
-}
-
-/** How often a joining computer asks the hub whether it approved. */
-const JOIN_POLL_MS = 2_000;
 /** How often the hub re-reads its pairing requests while a code is live. */
 const PENDING_POLL_MS = 3_000;
 
@@ -504,58 +442,31 @@ export function HubSettingsSection({
   hub,
   pairing,
   ownerUnlock,
-  now,
   projectNames = NO_PROJECTS,
   onHubStatusChanged,
+  linkRevision,
 }: HubSettingsSectionProps) {
-  const clock = now ?? (() => Date.now());
-  /** The public half of the unlock key made for the join in progress; the private half never leaves the Secure Enclave. */
-  const unlockPublicKey = useRef<string | undefined>(undefined);
   const forgetUnlockKey = useCallback(async () => {
-    unlockPublicKey.current = undefined;
     await ownerUnlock?.ownerUnlockForgetKey().catch(() => undefined);
   }, [ownerUnlock]);
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
   const [state, setState] = useState<StatusState>({ kind: "loading" });
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [owner, setOwner] = useState(false);
-  const [minted, setMinted] = useState<MintedJoinCode>();
-  const [codeExpired, setCodeExpired] = useState(false);
-  const [, setTick] = useState(0);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [removing, setRemoving] = useState<Member>();
   const [askingMemberId, setAskingMemberId] = useState<string>();
   const [leaving, setLeaving] = useState(false);
-  const [promoting, setPromoting] = useState(false);
-  /** The standby order being edited; absent while the window shows the order the hub holds. */
-  const [standbyDraft, setStandbyDraft] = useState<ReadonlyArray<string>>();
   /** The hardware address being typed; absent while the field shows the one this computer holds. */
   const [addressDraft, setAddressDraft] = useState<string>();
   const addressId = useId();
-  const promoteOpener = useRef<HTMLButtonElement>(null);
   const [certificate, setCertificate] = useState<CertificateStatus>();
   const [transparencyRead, setTransparencyRead] = useState(false);
   const transparencyId = useId();
-  const [joinCode, setJoinCode] = useState("");
-  const [join, setJoin] = useState<JoinState>({ phase: "idle" });
   const [draft, setDraft] = useState<ReadonlyArray<HubGrantItem>>([]);
   /** The Projects the Act item names, as edited; absent while the list shows the saved one. */
   const [actDraft, setActDraft] = useState<ReadonlyArray<string>>();
   /** The hub's own Act list, as edited; absent while the list shows the saved one. */
   const [hubActDraft, setHubActDraft] = useState<ReadonlyArray<string>>();
-  /** The hub's own read-threads draft, and per-member drafts on a spoke. */
-  const [hubReadDraft, setHubReadDraft] = useState<ReadThreadsScope>();
-  const [peerReadDrafts, setPeerReadDrafts] = useState<Readonly<Record<string, ReadThreadsScope>>>(
-    {},
-  );
-  /** Per-member Start and steer threads drafts on a spoke. */
-  const [peerActionDrafts, setPeerActionDrafts] = useState<
-    Readonly<Record<string, ThreadActionsScope>>
-  >({});
-  const ownerId = useId();
-  const codeId = useId();
   const removeOpener = useRef<HTMLButtonElement>(null);
   const leaveOpener = useRef<HTMLButtonElement>(null);
 
@@ -587,7 +498,7 @@ export function HubSettingsSection({
 
   useEffect(() => {
     void refresh(false);
-  }, [refresh]);
+  }, [refresh, linkRevision]);
 
   const refreshCertificate = useCallback(async () => {
     try {
@@ -634,6 +545,13 @@ export function HubSettingsSection({
 
   const status = state.kind === "ready" ? state.status : undefined;
   const hubOn = status?.enabled === true;
+  const followRequests =
+    !!status?.provision?.spoke.direct ||
+    !!status?.signIn?.spoke.direct ||
+    !!status?.signIn?.targets.length;
+  useEffect(() => {
+    if (!busy && followRequests) return scheduleVisibleInterval(() => void refresh(false), 15000);
+  }, [busy, followRequests, refresh]);
 
   // Run an act and say plainly why the server refused it.
   const act = async (
@@ -662,28 +580,17 @@ export function HubSettingsSection({
     return undefined;
   };
 
-  const setHubRole = async (on: boolean) => {
+  const stopHub = async () => {
     const reply = await act(
-      on ? "enable" : "disable",
+      "disable",
       undefined,
-      on ? "enabled" : "disabled",
-      on ? "Octant could not turn on the hub role." : "Octant could not turn off the hub role.",
+      "disabled",
+      "Octant could not turn off the hub role.",
     );
-    if (reply !== undefined && !on) {
-      setMinted(undefined);
+    if (reply !== undefined) {
       setPending([]);
     }
     await refresh();
-  };
-
-  const mintCode = async () => {
-    setCodeExpired(false);
-    const reply = await act("join-code", { owner }, "minted", "Octant could not make a join code.");
-    const code = field(reply?.body, "code");
-    const expiresAt = field(reply?.body, "expiresAt");
-    if (typeof code === "string" && typeof expiresAt === "number") {
-      setMinted({ code, expiresAt, owner });
-    }
   };
 
   const removeMember = async (member: Member) => {
@@ -698,43 +605,11 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const startJoin = async () => {
-    const reply = await act(
-      "join",
-      { code: joinCode.trim() },
-      "awaiting-approval",
-      "Octant could not start joining that hub.",
-    );
-    const hubName = field(reply?.body, "hubName");
-    const fingerprint = field(reply?.body, "hubKeyFingerprint");
-    const comparisonCode = field(reply?.body, "comparisonCode");
-    if (
-      typeof hubName === "string" &&
-      typeof fingerprint === "string" &&
-      typeof comparisonCode === "string"
-    ) {
-      unlockPublicKey.current = undefined;
-      if (ownerUnlock !== undefined) {
-        const made = await ownerUnlock.ownerUnlockMakeKey().catch(() => undefined);
-        if (made?.status === "done" && made.publicKey !== undefined) {
-          unlockPublicKey.current = made.publicKey;
-        } else {
-          setMessage(
-            "This Mac could not make an unlock key (it needs Touch ID or an account password), so it joins without one and cannot act as an owner.",
-          );
-        }
-      }
-      setJoin({ phase: "comparing", hubName, fingerprint, comparisonCode });
-    }
-  };
-
   const leave = async () => {
     setLeaving(false);
     const reply = await act("leave", undefined, "left", "Octant could not leave the hub.");
     if (reply !== undefined) {
       await forgetUnlockKey();
-      setJoin({ phase: "idle" });
-      setJoinCode("");
       setMessage(
         field(reply.body, "hubNotified") === true
           ? "Left the hub. The hub was told and drops this computer from its roster."
@@ -745,29 +620,18 @@ export function HubSettingsSection({
   };
 
   const heldStandbyOrder = status?.standbyOrder ?? [];
-  const standbyOrder = standbyDraft ?? heldStandbyOrder;
-  const standbyChanged =
-    standbyDraft !== undefined && standbyDraft.join() !== heldStandbyOrder.join();
   const nameOf = (memberId: string) =>
     status?.members.find((member) => member.memberId === memberId)?.name ?? memberId;
-
-  const moveStandby = (index: number, by: -1 | 1) => {
-    const next = [...standbyOrder];
-    const [moved] = next.splice(index, 1);
-    if (moved !== undefined) next.splice(index + by, 0, moved);
-    setStandbyDraft(next);
-  };
 
   const saveStandbyOrder = async () => {
     const reply = await act(
       "standby-order",
-      { memberIds: standbyOrder },
+      { memberIds: [] },
       "ordered",
       "Octant could not set the standby order.",
     );
     if (reply !== undefined) {
-      setStandbyDraft(undefined);
-      setMessage("Standby order saved.");
+      setMessage("Standby order cleared.");
     }
     await refresh();
   };
@@ -785,106 +649,6 @@ export function HubSettingsSection({
         actProjects.length === 0
           ? "A member's window can see this hub but start nothing here."
           : "Saved. A member's window may work only in the Projects you ticked.",
-      );
-    }
-    await refresh();
-  };
-
-  const saveHubReadThreads = async (scope: ReadThreadsScope) => {
-    const reply = await act(
-      "read-threads",
-      { projects: scope.projects, depth: scope.depth },
-      "changed",
-      "Octant could not save thread-read sharing for this hub.",
-    );
-    if (reply !== undefined) {
-      setHubReadDraft(undefined);
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? "Other computers can no longer read threads on this hub."
-          : "Saved. Full members may read only the Projects you ticked.",
-      );
-    }
-    await refresh();
-  };
-
-  const savePeerReadThreads = async (memberId: string, name: string, scope: ReadThreadsScope) => {
-    const reply = await act(
-      "peer-read-threads",
-      { memberId, projects: scope.projects, depth: scope.depth },
-      "changed",
-      `Octant could not save thread-read sharing for ${name}.`,
-    );
-    if (reply !== undefined) {
-      setPeerReadDrafts((current) => {
-        const next = { ...current };
-        delete next[memberId];
-        return next;
-      });
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? `${name} can no longer read threads on this computer.`
-          : `Saved thread-read sharing for ${name}.`,
-      );
-    }
-    await refresh();
-  };
-
-  const savePeerThreadActions = async (
-    memberId: string,
-    name: string,
-    saved: ThreadActionsScope | undefined,
-    scope: ThreadActionsScope,
-  ) => {
-    const failed = `Octant could not save what ${name}'s agents may do here.`;
-    const projectsChanged =
-      saved === undefined || JSON.stringify(saved.projects) !== JSON.stringify(scope.projects);
-    const levelChanged =
-      saved === undefined ||
-      saved.level !== scope.level ||
-      (scope.level === "full-access" &&
-        JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess));
-    const projectsSaved = projectsChanged
-      ? await act("peer-thread-actions", { memberId, projects: scope.projects }, "changed", failed)
-      : true;
-    const levelSaved =
-      projectsSaved !== undefined && levelChanged
-        ? await act(
-            "peer-grant-level",
-            scope.level === "full-access"
-              ? { memberId, level: "full-access", projects: scope.fullAccess }
-              : { memberId, level: scope.level },
-            "changed",
-            failed,
-          )
-        : projectsSaved;
-    if (levelSaved !== undefined) {
-      setPeerActionDrafts((current) => {
-        const next = { ...current };
-        delete next[memberId];
-        return next;
-      });
-      setMessage(
-        scopeIsEmpty(scope.projects)
-          ? `${name}'s agents can no longer start or steer threads here.`
-          : `Saved what ${name}'s agents may do here.`,
-      );
-    }
-    await refresh();
-  };
-
-  const setAcceptThreadActions = async (on: boolean) => {
-    const reply = await act(
-      "accept-thread-actions",
-      { enabled: on },
-      "changed",
-      "Octant could not change whether agents on your other computers act here.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        on
-          ? "Agents on your other computers may start and steer threads here, at Ask first."
-          : "Agents on your other computers can no longer start or steer threads here.",
       );
     }
     await refresh();
@@ -928,32 +692,42 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const setOffers = async (on: boolean) => {
+  const setOffers = async (on: boolean, direct = false) => {
     const reply = await act(
       "provision",
-      { enabled: on },
+      { enabled: on, ...(direct ? { direct: true } : {}) },
       "changed",
       on ? "Octant could not turn on offers." : "Octant could not turn off offers.",
     );
     if (reply !== undefined) {
       setMessage(
-        on
-          ? "Offers are on. A computer holds an offer only if its person ticked Provision."
-          : "Offers are off. The hub forgot the offers it held.",
+        direct
+          ? on
+            ? "Setup offers are on."
+            : "Setup offers are off. Sent offers and their mirrors have been removed."
+          : on
+            ? "Offers are on. A computer holds an offer only if its person ticked Provision."
+            : "Offers are off. The hub forgot the offers it held.",
       );
     }
     await refresh();
   };
 
-  const offerChannel = async (channel: "stable" | "preview") => {
+  const offerChannel = async (channel: "stable" | "preview", computerId?: string) => {
     const reply = await act(
       "provision-offer",
-      { offer: { kind: "update-channel", channel } },
+      { offer: { kind: "update-channel", channel }, ...(computerId ? { computerId } : {}) },
       "offered",
       "Octant could not make that offer.",
     );
     if (reply !== undefined) {
-      setMessage(`Offered the ${channel} update channel. Each computer's person applies it.`);
+      setMessage(
+        computerId
+          ? field(reply.body, "delivered") === 1
+            ? "Offer received."
+            : "Offer could not be delivered. Check the connection and setup permissions."
+          : `Offered the ${channel} update channel. Each computer's person applies it.`,
+      );
     }
     await refresh();
   };
@@ -970,7 +744,7 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const askToSignIn = async (member: Member, kind: string) => {
+  const askToSignIn = async (member: Pick<Member, "memberId" | "name">, kind: string) => {
     setAskingMemberId(undefined);
     const reply = await act(
       "sign-in-ask",
@@ -1064,22 +838,6 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const promote = async () => {
-    setPromoting(false);
-    const reply = await act(
-      "promote",
-      { confirmed: true },
-      "promoted",
-      "Octant could not make this computer the hub.",
-    );
-    if (reply !== undefined) {
-      setMessage(
-        "This computer is now the hub. Each other computer accepts it from its own window.",
-      );
-    }
-    await refresh();
-  };
-
   const saveGrant = async (items: ReadonlyArray<HubGrantItem>, current: Grant) => {
     const reply = await act(
       "grant",
@@ -1089,7 +847,6 @@ export function HubSettingsSection({
       "Octant could not change the hub grant.",
     );
     if (reply !== undefined) {
-      setJoin({ phase: "idle" });
       setActDraft(undefined);
       setMessage("The hub grant is saved.");
     }
@@ -1239,46 +996,6 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  // A joining computer asks the hub whether it approved until the hub answers.
-  useEffect(() => {
-    if (join.phase !== "comparing") return;
-    let cancelled = false;
-    const ask = async () => {
-      try {
-        const reply =
-          unlockPublicKey.current === undefined
-            ? await request("join-finish")
-            : await request("join-finish", { unlockPublicKey: unlockPublicKey.current });
-        if (cancelled) return;
-        const answer = field(reply.body, "status");
-        if (reply.status === 200 && answer === "joined") {
-          const grant = readGrant(field(reply.body, "grant"));
-          if (grant !== undefined) {
-            setDraft(grant.items);
-            setJoin({ phase: "grant", hubName: join.hubName, grant });
-            return;
-          }
-          setMessage("Octant returned an unusable hub grant.");
-        } else if (reply.status === 200 && answer === "awaiting-approval") {
-          timer = setTimeout(() => void ask(), JOIN_POLL_MS);
-          return;
-        } else {
-          setMessage(refusalText(reply, "Joining the hub failed."));
-        }
-      } catch (error) {
-        if (!cancelled) setMessage(failureMessage(error, "Joining the hub failed."));
-      }
-      // The join ended without this computer joining, so the key made for it has no hub.
-      void forgetUnlockKey();
-      setJoin({ phase: "idle" });
-    };
-    let timer = setTimeout(() => void ask(), 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [join, request, forgetUnlockKey]);
-
   // A joined computer keeps editing the grant it already has.
   const linked = status?.link;
   // Keyed by the saved grant, not the status object: any refresh (turning
@@ -1287,13 +1004,13 @@ export function HubSettingsSection({
   const savedGrant = linked === undefined ? undefined : JSON.stringify(linked.grant.items);
   const savedGrantItems = linked?.grant.items;
   useEffect(() => {
-    if (savedGrantItems !== undefined && join.phase === "idle") setDraft(savedGrantItems);
+    if (savedGrantItems !== undefined) setDraft(savedGrantItems);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedGrant, join.phase]);
+  }, [savedGrant]);
 
-  // The hub shows the devices that ask to join while a code is live.
+  // A pending pairing can predate the upgrade. Keep the decision available.
   useEffect(() => {
-    if (!hubOn || minted === undefined) return;
+    if (!hubOn) return;
     let cancelled = false;
     const read = async () => {
       try {
@@ -1309,27 +1026,7 @@ export function HubSettingsSection({
       cancelled = true;
       stopRefresh();
     };
-  }, [hubOn, minted, pairing]);
-
-  // An expired code is dropped from state, not merely hidden.
-  useEffect(() => {
-    if (minted === undefined) return;
-    const remaining = minted.expiresAt - clockRef.current();
-    if (remaining <= 0) {
-      setMinted(undefined);
-      setCodeExpired(true);
-      return;
-    }
-    const countdown = setInterval(() => setTick((tick) => tick + 1), 1_000);
-    const timer = setTimeout(() => {
-      setMinted(undefined);
-      setCodeExpired(true);
-    }, remaining);
-    return () => {
-      clearInterval(countdown);
-      clearTimeout(timer);
-    };
-  }, [minted]);
+  }, [hubOn, pairing]);
 
   const toggle = (item: HubGrantItem, on: boolean) =>
     setDraft((items) =>
@@ -1377,24 +1074,6 @@ export function HubSettingsSection({
     );
   };
 
-  const scopeEditor = (
-    scope: ProjectScope,
-    legend: string,
-    change: (next: ProjectScope) => void,
-  ) => (
-    <>
-      <label className="check">
-        <OctantCheckbox
-          checked={scope === "all"}
-          disabled={busy}
-          onChange={(event) => change(event.target.checked ? "all" : [])}
-        />
-        <span>All Projects, including ones added later</span>
-      </label>
-      {scope === "all" ? null : actProjectsEditor(scope, legend, change)}
-    </>
-  );
-
   const grantEditor = (current: Grant, actionLabel: string) => (
     <fieldset className="settings-panel__stack">
       <legend>What the hub may do here</legend>
@@ -1434,98 +1113,315 @@ export function HubSettingsSection({
     </fieldset>
   );
 
-  const timeLeft = minted === undefined ? undefined : Math.max(0, minted.expiresAt - clock());
+  const signInButtons = (member: Pick<Member, "name" | "memberId">) =>
+    askingMemberId === member.memberId ? (
+      SIGN_IN_KINDS.map((entry) => (
+        <OctantButton
+          aria-label={`Ask ${member.name} to sign in to its ${entry.label}`}
+          disabled={busy}
+          key={entry.kind}
+          onClick={() => void askToSignIn(member, entry.kind)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {entry.label}
+        </OctantButton>
+      ))
+    ) : (
+      <OctantButton
+        aria-label={`Ask ${member.name} to sign in`}
+        disabled={busy}
+        onClick={() => setAskingMemberId(member.memberId)}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Ask to sign in
+      </OctantButton>
+    );
+  const signInResults = (memberId: string) =>
+    (status?.signIn?.hub ?? [])
+      .filter((entry) => entry.memberId === memberId)
+      .map((entry) => (
+        <span key={entry.kind}>
+          {` · ${signInKindLabel(entry.kind)}: ${signInResultText(entry.result)}`}
+        </span>
+      ));
+  const targets =
+    status?.signIn?.targets.filter(
+      (computer) =>
+        !hubOn || !status.members.some((member) => member.memberId === computer.memberId),
+    ) ?? [];
+  const setup = status?.provision;
+  const sentOffers = (offers: ProvisionView["hub"]["offers"], direct: boolean) =>
+    offers.length === 0 ? (
+      <SettingsState kind="empty">
+        {direct ? "No setup offers sent." : "The hub holds no offers."}
+      </SettingsState>
+    ) : (
+      <ul aria-label={direct ? "Sent setup offers" : "Offers the hub holds"} className="setgroup">
+        {offers.map((offer) => (
+          <li className="setrow" key={offer.offerId}>
+            <span className="setrow-label">
+              {offer.kind === "update-channel" ? "Update channel" : offer.kind}
+            </span>
+            <p className="setrow-hint">
+              {offer.deliveries.length === 0
+                ? "Not handed to any computer."
+                : offer.deliveries
+                    .map(
+                      (delivery) =>
+                        `${(direct ? setup?.targets.find((item) => item.memberId === delivery.memberId)?.name : undefined) ?? nameOf(delivery.memberId)} ${OFFER_RESULT_COPY[delivery.result] ?? delivery.result}`,
+                    )
+                    .join(" · ")}
+            </p>
+            <OctantButton
+              disabled={busy}
+              onClick={() => void withdrawOffer(offer.offerId)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Withdraw
+            </OctantButton>
+          </li>
+        ))}
+      </ul>
+    );
+  const proposals = (direct: boolean) => {
+    const pending = setup?.spoke.proposals.filter((item) => !!item.from === direct) ?? [];
+    return pending.length === 0 ? (
+      <SettingsState kind="empty">
+        {direct ? "No incoming setup offers." : "The hub has offered nothing."}
+      </SettingsState>
+    ) : (
+      <ul
+        aria-label={direct ? "Incoming setup offers" : "Proposals from the hub"}
+        className="setgroup"
+      >
+        {pending.map((proposal) => (
+          <li className="setrow" key={proposal.offerId}>
+            <span className="setrow-label">
+              {proposal.from ? `${proposal.from} · ` : null}
+              {proposalSummary(proposal.offer)}
+            </span>
+            <p className="setrow-hint">{`Lapses ${proposal.expiresAt}`}</p>
+            {proposal.offer.kind === "routine" ? (
+              <p className="setrow-hint">
+                Apply it with `octant {direct ? "setup" : "hub"} apply {proposal.offerId} --project
+                &lt;project-id&gt;`.
+              </p>
+            ) : null}
+            <div className="setrow-control">
+              <div className="row">
+                {proposal.offer.kind !== "routine" && (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void decideProposal(proposal.offerId, true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Apply
+                  </OctantButton>
+                )}
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => void decideProposal(proposal.offerId, false)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Dismiss
+                </OctantButton>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  };
+  const inboxTitle =
+    status?.signIn?.spoke.direct || status?.signIn?.spoke.requests.some((entry) => entry.from)
+      ? "Incoming sign-in requests"
+      : "Sign-in requests from the hub";
 
   return (
     <>
-      <SettingsSection title="Hub">
-        {state.kind === "loading" ? (
-          <SettingsState kind="loading">Reading the hub status…</SettingsState>
-        ) : state.kind === "error" ? (
-          <SettingsState kind="error">{state.message}</SettingsState>
-        ) : null}
-        <div className="setgroup">
-          <SettingRow
-            description="Make this computer the hub for your devices."
-            more="It needs the remote listener on a Tailscale or private network address. Off by default."
-            label="Act as hub"
-            scope="host"
-            settingId="hub-role"
-          >
-            <OctantSwitch
-              checked={hubOn}
-              disabled={busy || status === undefined || linked !== undefined}
-              {...(linked === undefined
-                ? {}
-                : { disabledReason: "Leave the hub this computer joined first." })}
-              label="Act as hub"
-              onCheckedChange={(on) => void setHubRole(on)}
-            />
-          </SettingRow>
-        </div>
-        {message === undefined ? null : (
-          <SettingsState
-            kind={
-              /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order saved|This computer is now the hub|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
-                message,
-              )
-                ? "success"
-                : "error"
-            }
-          >
-            {message}
-          </SettingsState>
-        )}
-      </SettingsSection>
+      {setup && (setup.targets.length > 0 || setup.direct.enabled) ? (
+        <SettingsSection title="Setup offers">
+          <div className="setgroup">
+            <SettingRow
+              label="Send setup offers"
+              scope="host"
+              settingId="direct-setup-offers"
+              description="Let a linked computer choose which settings to apply."
+              more="Turning this off removes your sent offers and stops serving their update feeds. Offers already received stay on the other computer."
+            >
+              <OctantSwitch
+                checked={setup.direct.enabled}
+                disabled={busy}
+                label="Send setup offers"
+                onCheckedChange={(on) => void setOffers(on, true)}
+              />
+            </SettingRow>
+          </div>
+          {setup.direct.enabled ? (
+            <>
+              {setup.targets.map((target) => (
+                <div className="setgroup" key={target.memberId}>
+                  <div className="setrow">
+                    <span className="setrow-label">{target.name}</span>
+                    <p className="setrow-hint">Offer an update channel</p>
+                    <div className="setrow-control">
+                      <div className="row">
+                        {(["stable", "preview"] as const).map((channel) => (
+                          <OctantButton
+                            key={channel}
+                            size="sm"
+                            type="button"
+                            variant="secondary"
+                            disabled={busy}
+                            aria-label={`Offer ${channel} to ${target.name}`}
+                            onClick={() => void offerChannel(channel, target.memberId)}
+                          >
+                            {channel === "stable" ? "Stable" : "Preview"}
+                          </OctantButton>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {sentOffers(setup.direct.offers, true)}
+            </>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+      {setup?.spoke.direct ? (
+        <SettingsSection title="Incoming setup offers">{proposals(true)}</SettingsSection>
+      ) : null}
+      {targets.length ? (
+        <SettingsSection title="Provider sign-in">
+          <ul aria-label="Ask another computer to sign in" className="setgroup">
+            {targets.map((target) => (
+              <li className="setrow" key={target.memberId}>
+                <span className="setrow-label">{target.name}</span>
+                <p className="setrow-hint">
+                  Finish signing in on {target.name}
+                  {signInResults(target.memberId)}
+                </p>
+                <div className="setrow-control">
+                  <div className="row">{signInButtons(target)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
+      ) : null}
+      {status?.signIn?.spoke.accepting !== true ? null : (
+        <SettingsSection title={inboxTitle}>
+          {status.signIn.spoke.requests.length === 0 ? (
+            <SettingsState kind="empty">
+              {status.signIn.spoke.direct
+                ? "No sign-in requests."
+                : "The hub has asked for nothing."}
+            </SettingsState>
+          ) : (
+            <ul aria-label={inboxTitle} className="setgroup">
+              {status.signIn.spoke.requests.map((request) => (
+                <li className="setrow" key={request.requestId}>
+                  <span className="setrow-label">
+                    {`${request.from ?? "The hub"} asks you to sign in to your ${signInKindLabel(request.kind)} on this computer`}
+                  </span>
+                  <p className="setrow-hint">
+                    {request.state === "asked"
+                      ? `Nothing starts until you accept. Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
+                      : `${request.guidance ?? ""} Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`}
+                  </p>
+                  <div className="setrow-control">
+                    <div className="row">
+                      {request.state === "asked" ? (
+                        <OctantButton
+                          disabled={busy}
+                          onClick={() => void answerSignIn("sign-in-accept", request.requestId)}
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Accept
+                        </OctantButton>
+                      ) : (
+                        <OctantButton
+                          disabled={busy}
+                          onClick={() => void answerSignIn("sign-in-check", request.requestId)}
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Check sign-in
+                        </OctantButton>
+                      )}
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Decline
+                      </OctantButton>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsSection>
+      )}
+      {hubOn || message ? (
+        <SettingsSection title={hubOn ? "Hub" : "Connections"}>
+          {hubOn ? (
+            <div className="setgroup">
+              <SettingRow
+                description="Direct pairings keep working if you turn off this computer’s existing hub."
+                label="Act as hub"
+                scope="host"
+                settingId="hub-role"
+              >
+                <OctantSwitch
+                  checked
+                  disabled={busy}
+                  label="Act as hub"
+                  onCheckedChange={() => void stopHub()}
+                />
+              </SettingRow>
+            </div>
+          ) : null}
+          {message === undefined ? null : (
+            <SettingsState
+              kind={
+                /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order cleared|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
+                  message,
+                )
+                  ? "success"
+                  : "error"
+              }
+            >
+              {message}
+            </SettingsState>
+          )}
+        </SettingsSection>
+      ) : null}
 
       {!hubOn ? null : (
-        <SettingsSection title="Add a device">
+        <SettingsSection title="Existing group">
           <div className="settings-panel__stack">
-            <label className="check">
-              <OctantCheckbox
-                checked={owner}
-                id={ownerId}
-                onChange={(event) => setOwner(event.target.checked)}
-              />
-              <span>The device that joins is an owner of this hub</span>
-            </label>
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={busy}
-                onClick={() => void mintCode()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Make a join code
-              </OctantButton>
-            </div>
-            {minted === undefined || timeLeft === undefined ? null : (
-              <>
-                <PairingCodeQr code={minted.code} />
-                <SettingsFactList
-                  facts={[
-                    {
-                      label: "Code",
-                      value: (
-                        <code aria-label="Join code" className="oct-meta--mono remote-pairing-code">
-                          {minted.code}
-                        </code>
-                      ),
-                    },
-                    { label: "Time left", value: formatTimeLeft(timeLeft) },
-                    { label: "Owner", value: minted.owner ? "Yes" : "No" },
-                  ]}
-                />
-                <p className="settings-section-line">
-                  On the other computer, open Settings, Remote access, Join a hub, and paste this
-                  code. On a phone, scan the QR code. Then compare the short code and approve here.
-                </p>
-              </>
-            )}
-            {codeExpired && minted === undefined ? (
-              <SettingsState kind="empty">That join code expired. Make a new one.</SettingsState>
-            ) : null}
+            <p className="settings-section-line">
+              Review each pair in Connections to allow thread access or moves. Devices added through
+              a group need a direct pairing.
+            </p>
             {pending.length === 0 ? null : (
               <ul aria-label="Join requests" className="settings-panel__stack">
                 {pending.map((item) => (
@@ -1593,43 +1489,13 @@ export function HubSettingsSection({
                   <p className="setrow-hint">
                     {member.role}
                     {member.owner ? " · owner" : ""}
-                    {(status.signIn?.hub ?? [])
-                      .filter((entry) => entry.memberId === member.memberId)
-                      .map((entry) => (
-                        <span key={entry.kind}>
-                          {` · ${signInKindLabel(entry.kind)}: ${signInResultText(entry.result)}`}
-                        </span>
-                      ))}
+                    {signInResults(member.memberId)}
                   </p>
                   {member.role === "hub" ? null : (
                     <div className="setrow-control">
-                      {member.role !== "spoke" &&
-                      member.role !== "standby-hub" ? null : askingMemberId === member.memberId ? (
-                        SIGN_IN_KINDS.map((entry) => (
-                          <OctantButton
-                            aria-label={`Ask ${member.name} to sign in to its ${entry.label}`}
-                            disabled={busy}
-                            key={entry.kind}
-                            onClick={() => void askToSignIn(member, entry.kind)}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
-                          >
-                            {entry.label}
-                          </OctantButton>
-                        ))
-                      ) : (
-                        <OctantButton
-                          aria-label={`Ask ${member.name} to sign in`}
-                          disabled={busy}
-                          onClick={() => setAskingMemberId(member.memberId)}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
-                        >
-                          Ask to sign in
-                        </OctantButton>
-                      )}
+                      {member.role !== "spoke" && member.role !== "standby-hub"
+                        ? null
+                        : signInButtons(member)}
                       <OctantButton
                         aria-label={`Remove ${member.name}`}
                         onClick={() => setRemoving(member)}
@@ -1665,111 +1531,22 @@ export function HubSettingsSection({
         </SettingsSection>
       )}
 
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Standby hubs">
+      {hubOn && heldStandbyOrder.length > 0 ? (
+        <SettingsSection title="Former standbys">
           <p className="settings-section-line">
-            A standby hub takes over the roster while this hub is unreachable, and hands its changes
-            back when this hub returns. Members try the standbys in this order. A computer can be a
-            standby only if its own person ticked Standby in its hub grant. Only this window changes
-            the order.
+            Earlier standby order · {heldStandbyOrder.map(nameOf).join(", ")}
           </p>
-          {standbyOrder.length === 0 ? (
-            <SettingsState kind="empty">No standby hub is named.</SettingsState>
-          ) : (
-            <ol aria-label="Standby order" className="setgroup">
-              {standbyOrder.map((memberId, index) => (
-                <li className="setrow" key={memberId}>
-                  <span className="setrow-label">{`${index + 1}. ${nameOf(memberId)}`}</span>
-                  <div className="setrow-control">
-                    <OctantButton
-                      aria-label={`Move ${nameOf(memberId)} up`}
-                      disabled={busy || index === 0}
-                      onClick={() => moveStandby(index, -1)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Up
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Move ${nameOf(memberId)} down`}
-                      disabled={busy || index === standbyOrder.length - 1}
-                      onClick={() => moveStandby(index, 1)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Down
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Stop ${nameOf(memberId)} being a standby`}
-                      disabled={busy}
-                      onClick={() => setStandbyDraft(standbyOrder.filter((id) => id !== memberId))}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Remove
-                    </OctantButton>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="host-settings__controls">
-            {status.members
-              .filter(
-                (member) =>
-                  (member.role === "spoke" || member.role === "standby-hub") &&
-                  !standbyOrder.includes(member.memberId),
-              )
-              .map((member) => (
-                <OctantButton
-                  aria-label={`Name ${member.name} a standby`}
-                  disabled={busy}
-                  key={member.memberId}
-                  onClick={() => setStandbyDraft([...standbyOrder, member.memberId])}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {`Add ${member.name}`}
-                </OctantButton>
-              ))}
-            <OctantButton
-              disabled={busy || !standbyChanged}
-              onClick={() => void saveStandbyOrder()}
-              size="sm"
-              type="button"
-              variant="default"
-            >
-              Save the standby order
-            </OctantButton>
-          </div>
+          <OctantButton
+            disabled={busy}
+            onClick={() => void saveStandbyOrder()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Clear standby order
+          </OctantButton>
         </SettingsSection>
-      )}
-
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Agents from other computers">
-          <div className="setgroup">
-            <SettingRow
-              description="Agents on your other computers may start and steer threads here."
-              more="They act at Ask first, at most, and only on threads they started here. On by default."
-              label="Agents from other computers"
-              scope="host"
-              settingId="hub-accept-thread-actions"
-            >
-              <OctantSwitch
-                checked={status.acceptThreadActions}
-                disabled={busy}
-                label="Agents from other computers"
-                onCheckedChange={(on) => void setAcceptThreadActions(on)}
-              />
-            </SettingRow>
-          </div>
-        </SettingsSection>
-      )}
-
+      ) : null}
       {!hubOn || status === undefined ? null : (
         <SettingsSection title="Member windows">
           <p className="settings-section-line">
@@ -1793,53 +1570,6 @@ export function HubSettingsSection({
               Save the Projects
             </OctantButton>
           </div>
-        </SettingsSection>
-      )}
-
-      {!hubOn || status === undefined ? null : (
-        <SettingsSection title="Thread reads from other computers">
-          <p className="settings-section-line">
-            Let threads on your other hub computers check status or read recent messages from open
-            Work and Code threads in the Projects you tick. Projects with a provider access rule
-            never answer cross-computer reads. Off by default.
-          </p>
-          {(() => {
-            const current: ReadThreadsScope = hubReadDraft ??
-              status.readThreads ?? { projects: [], depth: "status" };
-            return (
-              <>
-                <label className="check">
-                  <OctantCheckbox
-                    checked={current.depth === "status-and-text"}
-                    disabled={busy}
-                    onChange={(event) =>
-                      setHubReadDraft({
-                        projects: current.projects,
-                        depth: event.target.checked ? "status-and-text" : "status",
-                      })
-                    }
-                  />
-                  <span>Include recent transcript text (leave unticked for status only)</span>
-                </label>
-                {scopeEditor(
-                  current.projects,
-                  "Projects other hub computers may read",
-                  (projects) => setHubReadDraft({ projects, depth: current.depth }),
-                )}
-                <div className="host-settings__controls">
-                  <OctantButton
-                    disabled={busy || hubReadDraft === undefined}
-                    onClick={() => void saveHubReadThreads(current)}
-                    size="sm"
-                    type="button"
-                    variant="default"
-                  >
-                    Save thread reads
-                  </OctantButton>
-                </div>
-              </>
-            );
-          })()}
         </SettingsSection>
       )}
 
@@ -1962,36 +1692,7 @@ export function HubSettingsSection({
               <p className="settings-section-line">
                 Plugins, profiles, endpoints, and automations are offered with `octant hub offer`.
               </p>
-              {status.provision.hub.offers.length === 0 ? (
-                <SettingsState kind="empty">The hub holds no offers.</SettingsState>
-              ) : (
-                <ul aria-label="Offers the hub holds" className="setgroup">
-                  {status.provision.hub.offers.map((offer) => (
-                    <li className="setrow" key={offer.offerId}>
-                      <span className="setrow-label">{offer.kind}</span>
-                      <p className="setrow-hint">
-                        {offer.deliveries.length === 0
-                          ? "Not handed to any computer."
-                          : offer.deliveries
-                              .map(
-                                (delivery) =>
-                                  `${nameOf(delivery.memberId)} ${OFFER_RESULT_COPY[delivery.result] ?? delivery.result}`,
-                              )
-                              .join(" · ")}
-                      </p>
-                      <OctantButton
-                        disabled={busy}
-                        onClick={() => void withdrawOffer(offer.offerId)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Withdraw
-                      </OctantButton>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {sentOffers(status.provision.hub.offers, false)}
             </>
           )}
         </SettingsSection>
@@ -2078,462 +1779,139 @@ export function HubSettingsSection({
               onSetConfirmNewMembers={(enabled) => void setConfirmNewMembers(enabled)}
             />
           </SettingsSection>
-          {linked.membership !== "member" ? null : (
-            <SettingsSection title="Thread reads from other computers">
-              <p className="settings-section-line">
-                Choose, per hub member, which Projects here its threads may inspect for status or
-                recent messages. Projects with a provider access rule never answer cross-computer
-                reads. Off by default.
-              </p>
-              {linked.roster
-                .filter(
-                  (member) =>
-                    member.role !== "guest" &&
-                    (member.accepted ||
-                      member.role === "hub" ||
-                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
-                )
-                .map((member) => {
-                  const saved = linked.peerReadThreads.find(
-                    (entry) => entry.memberId === member.memberId,
-                  );
-                  const draftEntry = peerReadDrafts[member.memberId];
-                  const current: ReadThreadsScope = draftEntry ??
-                    saved ?? { projects: [], depth: "status" };
-                  return (
-                    <div className="settings-panel__stack" key={member.memberId}>
-                      <strong>{member.name}</strong>
-                      <label className="check">
-                        <OctantCheckbox
-                          checked={current.depth === "status-and-text"}
-                          disabled={busy}
-                          onChange={(event) =>
-                            setPeerReadDrafts((prev) => ({
-                              ...prev,
-                              [member.memberId]: {
-                                projects: current.projects,
-                                depth: event.target.checked ? "status-and-text" : "status",
-                              },
-                            }))
-                          }
-                        />
-                        <span>
-                          Include recent transcript text for {member.name} (leave unticked for
-                          status only)
-                        </span>
-                      </label>
-                      {scopeEditor(
-                        current.projects,
-                        `Projects ${member.name} may read`,
-                        (projects) =>
-                          setPeerReadDrafts((prev) => ({
-                            ...prev,
-                            [member.memberId]: { projects, depth: current.depth },
-                          })),
-                      )}
-                      <div className="host-settings__controls">
-                        <OctantButton
-                          disabled={busy || draftEntry === undefined}
-                          onClick={() =>
-                            void savePeerReadThreads(member.memberId, member.name, current)
-                          }
-                          size="sm"
-                          type="button"
-                          variant="default"
-                        >
-                          Save for {member.name}
-                        </OctantButton>
-                      </div>
-                    </div>
-                  );
-                })}
-            </SettingsSection>
-          )}
-          {linked.membership !== "member" ? null : (
-            <SettingsSection title="Agents from other computers">
-              {/* A row of its own, so Settings search and deep links reach the per-member editors below. */}
-              <SettingRow
-                description="Choose, per hub member, the Projects here its agents may start and steer threads in, and the level they act at."
-                label="Agents from other computers"
-                labelledBySection
-                more="Below Full access they reach only threads they started here. Projects with a provider access rule never take them."
-                scope="host"
-                settingId="hub-peer-thread-actions"
-              >
-                {null}
-              </SettingRow>
-              {linked.roster
-                .filter(
-                  (member) =>
-                    member.role !== "guest" &&
-                    (member.accepted ||
-                      member.role === "hub" ||
-                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
-                )
-                .map((member) => {
-                  const saved = linked.peerThreadActions.find(
-                    (entry) => entry.memberId === member.memberId,
-                  );
-                  const draftEntry = peerActionDrafts[member.memberId];
-                  const current: ThreadActionsScope = draftEntry ??
-                    saved ?? { projects: [], level: "approval-gated", fullAccess: [] };
-                  const change = (next: Partial<ThreadActionsScope>) =>
-                    setPeerActionDrafts((prev) => ({
-                      ...prev,
-                      [member.memberId]: { ...current, ...next },
-                    }));
-                  return (
-                    <div className="settings-panel__stack" key={member.memberId}>
-                      <strong>{member.name}</strong>
-                      {scopeEditor(
-                        current.projects,
-                        `Projects ${member.name}'s agents may start and steer threads in`,
-                        (projects) => change({ projects }),
-                      )}
-                      <OctantSelectField
-                        aria-label={`Level for ${member.name}'s agents`}
-                        disabled={busy}
-                        onValueChange={(level) => {
-                          const found = PEER_LEVEL_OPTIONS.find((option) => option.id === level);
-                          if (found !== undefined) change({ level: found.id });
-                        }}
-                        options={PEER_LEVEL_OPTIONS}
-                        value={current.level}
-                      />
-                      {current.level !== "full-access"
-                        ? null
-                        : scopeEditor(
-                            current.fullAccess,
-                            `Projects where ${member.name}'s agents act at Full access`,
-                            (fullAccess) => change({ fullAccess }),
-                          )}
-                      <div className="host-settings__controls">
-                        <OctantButton
-                          aria-label={`Save what ${member.name}'s agents may do`}
-                          disabled={
-                            busy ||
-                            draftEntry === undefined ||
-                            (current.level === "full-access" && scopeIsEmpty(current.fullAccess))
-                          }
-                          onClick={() =>
-                            void savePeerThreadActions(member.memberId, member.name, saved, current)
-                          }
-                          size="sm"
-                          type="button"
-                          variant="default"
-                        >
-                          Save for {member.name}
-                        </OctantButton>
-                      </div>
-                    </div>
-                  );
-                })}
-            </SettingsSection>
-          )}
         </>
       )}
 
-      {hubOn ? null : (
-        <SettingsSection title="Join a hub">
-          {linked !== undefined ? (
-            <div className="settings-panel__stack">
-              <SettingsFactList
-                facts={[
-                  { label: "Hub", value: linked.hubName },
-                  {
-                    label: "State",
-                    value:
-                      linked.membership === "removed"
-                        ? "The hub removed this computer"
-                        : linked.standIn !== undefined
-                          ? "Standing in for the hub"
-                          : linked.followsStandby
-                            ? "The hub is unreachable: following the standby"
-                            : "Joined",
-                  },
-                ]}
-              />
-              {linked.standIn === undefined ? null : (
-                <p className="settings-section-line">
-                  {`This computer saw no hub for the failover time and now serves the roster. Since then it added ${linked.standIn.added} and removed ${linked.standIn.removed}. It hands those changes back when the hub answers.`}
-                </p>
-              )}
-              {!linked.namedStandby || linked.membership !== "member" ? null : (
-                <div className="host-settings__controls">
-                  <OctantButton
-                    aria-expanded={promoting}
-                    aria-haspopup="dialog"
-                    disabled={busy}
-                    onClick={() => setPromoting(true)}
-                    ref={promoteOpener}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Make this computer the hub…
-                  </OctantButton>
-                </div>
-              )}
-              <OctantDialogPresence>
-                {!promoting ? null : (
-                  <OctantConfirmDialog
-                    cancelLabel="Not now"
-                    confirmLabel="Make this the hub"
-                    onCancel={() => setPromoting(false)}
-                    onConfirm={() => void promote()}
-                    restoreFocus={promoteOpener}
-                    title="Make this computer the hub for good?"
-                  >
-                    {`${linked.hubName} leaves the roster and this computer becomes the hub. Nothing follows by itself: each other computer's person accepts this one from their own window.`}
-                  </OctantConfirmDialog>
-                )}
-              </OctantDialogPresence>
-              {linked.roster.length === 0 ? null : (
-                <ul aria-label="Members of this hub" className="setgroup">
-                  {linked.roster.map((member) => (
-                    <li className="setrow" key={member.memberId}>
-                      <span className="setrow-label">{member.name}</span>
-                      <p className="setrow-hint">
-                        {member.role}
-                        {member.owner ? " · owner" : ""} ·{" "}
-                        {member.role === "hub" || member.accepted
-                          ? "accepted here"
-                          : "not accepted here"}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {grantEditor(linked.grant, "Save the grant")}
-              {status?.signIn?.spoke.accepting !== true ? null : (
-                <div className="settings-panel__stack">
-                  <h4 className="settings-section-line">Sign-in requests from the hub</h4>
-                  {status.signIn.spoke.requests.length === 0 ? (
-                    <SettingsState kind="empty">The hub has asked for nothing.</SettingsState>
-                  ) : (
-                    <ul aria-label="Sign-in requests from the hub" className="setgroup">
-                      {status.signIn.spoke.requests.map((request) => (
-                        <li className="setrow" key={request.requestId}>
-                          <span className="setrow-label">
-                            {`The hub asks you to sign in to your ${signInKindLabel(request.kind)} on this computer`}
-                          </span>
-                          <p className="setrow-hint">
-                            {request.state === "asked"
-                              ? `Nothing starts until you accept. Lapses ${request.expiresAt}.`
-                              : `${request.guidance ?? ""} Lapses ${request.expiresAt}.`}
-                          </p>
-                          {request.state === "asked" ? (
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() => void answerSignIn("sign-in-accept", request.requestId)}
-                              size="sm"
-                              type="button"
-                              variant="default"
-                            >
-                              Accept
-                            </OctantButton>
-                          ) : (
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() => void answerSignIn("sign-in-check", request.requestId)}
-                              size="sm"
-                              type="button"
-                              variant="default"
-                            >
-                              Check sign-in
-                            </OctantButton>
-                          )}
-                          <OctantButton
-                            disabled={busy}
-                            onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
-                          >
-                            Decline
-                          </OctantButton>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-              {status?.provision?.spoke.offering !== true ? null : (
-                <div className="settings-panel__stack">
-                  <h4 className="settings-section-line">Offers from the hub</h4>
-                  {status.provision.spoke.proposals.length === 0 ? (
-                    <SettingsState kind="empty">The hub has offered nothing.</SettingsState>
-                  ) : (
-                    <ul aria-label="Proposals from the hub" className="setgroup">
-                      {status.provision.spoke.proposals.map((proposal) => (
-                        <li className="setrow" key={proposal.offerId}>
-                          <span className="setrow-label">{proposalSummary(proposal.offer)}</span>
-                          <p className="setrow-hint">{`Lapses ${proposal.expiresAt}`}</p>
-                          {proposal.offer.kind === "routine" ? (
-                            <p className="setrow-hint">
-                              Apply it with `octant hub apply {proposal.offerId} --project
-                              &lt;project-id&gt;`.
-                            </p>
-                          ) : (
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() => void decideProposal(proposal.offerId, true)}
-                              size="sm"
-                              type="button"
-                              variant="secondary"
-                            >
-                              Apply
-                            </OctantButton>
-                          )}
-                          <OctantButton
-                            disabled={busy}
-                            onClick={() => void decideProposal(proposal.offerId, false)}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
-                          >
-                            Dismiss
-                          </OctantButton>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="setgroup">
-                    {AUTO_APPLY_KINDS.map((entry) => (
-                      <SettingRow
-                        description="Apply this kind of offer as soon as it arrives."
-                        more="Same as Apply, nothing more. Off by default. Automations and endpoints always ask."
-                        key={entry.kind}
+      {hubOn || linked === undefined ? null : (
+        <SettingsSection title="Existing membership">
+          <p className="settings-section-line">
+            Review each pair in Connections to allow thread access or moves. Pair directly to keep
+            using the other computer after leaving.
+          </p>
+          <div className="settings-panel__stack">
+            <SettingsFactList
+              facts={[
+                { label: "Hub", value: linked.hubName },
+                {
+                  label: "State",
+                  value:
+                    linked.membership === "removed"
+                      ? "The hub removed this computer"
+                      : linked.standIn !== undefined
+                        ? "Standing in for the hub"
+                        : linked.followsStandby
+                          ? "The hub is unreachable: following the standby"
+                          : "Joined",
+                },
+              ]}
+            />
+            {linked.standIn === undefined ? null : (
+              <p className="settings-section-line">
+                {`This computer saw no hub for the failover time and now serves the roster. Since then it added ${linked.standIn.added} and removed ${linked.standIn.removed}. It hands those changes back when the hub answers.`}
+              </p>
+            )}
+            {linked.roster.length === 0 ? null : (
+              <ul aria-label="Members of this hub" className="setgroup">
+                {linked.roster.map((member) => (
+                  <li className="setrow" key={member.memberId}>
+                    <span className="setrow-label">{member.name}</span>
+                    <p className="setrow-hint">
+                      {member.role}
+                      {member.owner ? " · owner" : ""} ·{" "}
+                      {member.role === "hub" || member.accepted
+                        ? "accepted here"
+                        : "not accepted here"}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {grantEditor(linked.grant, "Save the grant")}
+            {status?.provision?.spoke.offering !== true ? null : (
+              <div className="settings-panel__stack">
+                <h4 className="settings-section-line">Offers from the hub</h4>
+                {proposals(false)}
+                <div className="setgroup">
+                  {AUTO_APPLY_KINDS.map((entry) => (
+                    <SettingRow
+                      description="Apply this kind of offer as soon as it arrives."
+                      more="Same as Apply, nothing more. Off by default. Automations and endpoints always ask."
+                      key={entry.kind}
+                      label={entry.label}
+                      scope="host"
+                      settingId={`hub-auto-apply-${entry.kind}`}
+                    >
+                      <OctantSwitch
+                        checked={status.provision?.spoke.autoApply.includes(entry.kind) === true}
+                        disabled={busy}
                         label={entry.label}
-                        scope="host"
-                        settingId={`hub-auto-apply-${entry.kind}`}
-                      >
-                        <OctantSwitch
-                          checked={status.provision?.spoke.autoApply.includes(entry.kind) === true}
-                          disabled={busy}
-                          label={entry.label}
-                          onCheckedChange={(on) => void setAutoApply(entry.kind, on)}
-                        />
-                      </SettingRow>
-                    ))}
-                  </div>
+                        onCheckedChange={(on) => void setAutoApply(entry.kind, on)}
+                      />
+                    </SettingRow>
+                  ))}
                 </div>
-              )}
-              <OctantField>
-                <OctantFieldLabel htmlFor={addressId}>
-                  Hardware address for Wake-on-LAN (optional)
-                </OctantFieldLabel>
-                <OctantInput
-                  autoComplete="off"
-                  id={addressId}
-                  onChange={(event) => setAddressDraft(event.target.value)}
-                  placeholder="aa:bb:cc:00:11:22"
-                  spellCheck={false}
-                  value={addressDraft ?? status?.wake?.spoke.hardwareAddress ?? ""}
-                />
-                <p className="settings-section-line">
-                  Stays on this computer unless the hub grant above ticks Wake. Then it goes to the
-                  hub so it can send a magic packet on your home network. The hub never learns what
-                  your automations do.
-                </p>
-                <div className="host-settings__controls">
-                  <OctantButton
-                    disabled={busy || addressDraft === undefined}
-                    onClick={() => void saveHardwareAddress(addressDraft?.trim() || null)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Save the address
-                  </OctantButton>
-                </div>
-              </OctantField>
+              </div>
+            )}
+            <OctantField>
+              <OctantFieldLabel htmlFor={addressId}>
+                Hardware address for Wake-on-LAN (optional)
+              </OctantFieldLabel>
+              <OctantInput
+                autoComplete="off"
+                id={addressId}
+                onChange={(event) => setAddressDraft(event.target.value)}
+                placeholder="aa:bb:cc:00:11:22"
+                spellCheck={false}
+                value={addressDraft ?? status?.wake?.spoke.hardwareAddress ?? ""}
+              />
+              <p className="settings-section-line">
+                Stays on this computer unless the hub grant above ticks Wake. Then it goes to the
+                hub so it can send a magic packet on your home network. The hub never learns what
+                your automations do.
+              </p>
               <div className="host-settings__controls">
                 <OctantButton
-                  aria-expanded={leaving}
-                  aria-haspopup="dialog"
-                  disabled={busy}
-                  onClick={() => setLeaving(true)}
-                  ref={leaveOpener}
+                  disabled={busy || addressDraft === undefined}
+                  onClick={() => void saveHardwareAddress(addressDraft?.trim() || null)}
                   size="sm"
                   type="button"
                   variant="secondary"
                 >
-                  Leave the hub…
+                  Save the address
                 </OctantButton>
               </div>
-              <OctantDialogPresence>
-                {!leaving ? null : (
-                  <OctantConfirmDialog
-                    cancelLabel="Stay"
-                    destructive
-                    confirmLabel="Leave the hub"
-                    onCancel={() => setLeaving(false)}
-                    onConfirm={() => void leave()}
-                    restoreFocus={leaveOpener}
-                    title={`Leave ${linked.hubName}?`}
-                  >
-                    The hub stops acting here and forgets this computer. Your threads, Projects, and
-                    sign-ins stay as they are.
-                  </OctantConfirmDialog>
-                )}
-              </OctantDialogPresence>
+            </OctantField>
+            <div className="host-settings__controls">
+              <OctantButton
+                aria-expanded={leaving}
+                aria-haspopup="dialog"
+                disabled={busy}
+                onClick={() => setLeaving(true)}
+                ref={leaveOpener}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Leave the hub…
+              </OctantButton>
             </div>
-          ) : join.phase === "grant" ? (
-            <div className="settings-panel__stack">
-              <SettingsState kind="success">{`Joined ${join.hubName}.`}</SettingsState>
-              {grantEditor(join.grant, "Accept")}
-            </div>
-          ) : join.phase === "comparing" ? (
-            <div className="settings-panel__stack">
-              <SettingsFactList
-                facts={[
-                  { label: "Hub", value: join.hubName },
-                  {
-                    label: "Key fingerprint",
-                    value: <span className="oct-meta--mono">{join.fingerprint}</span>,
-                  },
-                  {
-                    label: "Comparison code",
-                    value: <span className="oct-meta--mono">{join.comparisonCode}</span>,
-                  },
-                ]}
-              />
-              <p className="settings-section-line">
-                Approve on the hub only if its comparison code matches this one. Waiting for the
-                hub…
-              </p>
-            </div>
-          ) : (
-            <div className="settings-panel__stack">
-              <OctantField>
-                <OctantFieldLabel htmlFor={codeId}>Join code</OctantFieldLabel>
-                <OctantTextarea
-                  autoComplete="off"
-                  id={codeId}
-                  onChange={(event) => setJoinCode(event.target.value)}
-                  rows={3}
-                  spellCheck={false}
-                  value={joinCode}
-                />
-              </OctantField>
-              <p className="settings-section-line">
-                Paste a join code from a hub's Add a device screen. The hub must be reachable over
-                Tailscale or the same LAN, and this computer needs its own remote listener on.
-              </p>
-              <div className="host-settings__controls">
-                <OctantButton
-                  disabled={busy || joinCode.trim() === ""}
-                  onClick={() => void startJoin()}
-                  size="sm"
-                  type="button"
-                  variant="default"
+            <OctantDialogPresence>
+              {!leaving ? null : (
+                <OctantConfirmDialog
+                  cancelLabel="Stay"
+                  destructive
+                  confirmLabel="Leave the hub"
+                  onCancel={() => setLeaving(false)}
+                  onConfirm={() => void leave()}
+                  restoreFocus={leaveOpener}
+                  title={`Leave ${linked.hubName}?`}
                 >
-                  Join the hub
-                </OctantButton>
-              </div>
-            </div>
-          )}
+                  The hub stops acting here and forgets this computer. Your threads, Projects, and
+                  sign-ins stay as they are.
+                </OctantConfirmDialog>
+              )}
+            </OctantDialogPresence>
+          </div>
         </SettingsSection>
       )}
 
@@ -2588,11 +1966,6 @@ export function HubSettingsSection({
   );
 }
 
-function formatTimeLeft(milliseconds: number): string {
-  const seconds = Math.ceil(milliseconds / 1_000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 /** The server's refusal as a plain sentence, else the fallback. */
 function refusalText(reply: Reply, fallback: string): string {
   const kind = field(reply.body, "kind");
@@ -2639,7 +2012,6 @@ function readStatus(body: unknown): HubStatus | undefined {
     const startedAt = field(standIn, "startedAt");
     const added = field(standIn, "added");
     const removed = field(standIn, "removed");
-    const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
     return {
       enabled,
       pairedMergeUnlock,
@@ -2649,9 +2021,7 @@ function readStatus(body: unknown): HubStatus | undefined {
       owners: readOwners(field(hub, "owners")),
       ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
       standbyOrder,
-      acceptThreadActions: field(hub, "acceptThreadActions") !== false,
       actProjects: readProjectIds(field(hub, "actProjects")),
-      ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
       ...(wake === undefined ? {} : { wake }),
       ...(push === undefined ? {} : { push }),
       ...(provision === undefined ? {} : { provision }),
@@ -2661,9 +2031,6 @@ function readStatus(body: unknown): HubStatus | undefined {
         ...(typeof hubMemberId === "string" ? { hubMemberId } : {}),
         hubName,
         grant,
-        peerReadThreads: readPeerReadThreads(field(spoke, "peerReadThreads")),
-        peerThreadActions: readPeerThreadActions(field(spoke, "peerThreadActions")),
-        namedStandby: field(spoke, "namedStandby") === true,
         followsStandby: field(spoke, "rosterSignedBy") === "standby",
         ...(typeof startedAt === "number" &&
         typeof added === "number" &&
@@ -2680,7 +2047,6 @@ function readStatus(body: unknown): HubStatus | undefined {
       },
     };
   }
-  const hubReadThreads = readThreadsScope(field(hub, "readThreads"));
   return {
     enabled,
     pairedMergeUnlock,
@@ -2690,9 +2056,7 @@ function readStatus(body: unknown): HubStatus | undefined {
     owners: readOwners(field(hub, "owners")),
     ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
     standbyOrder,
-    acceptThreadActions: field(hub, "acceptThreadActions") !== false,
     actProjects: readProjectIds(field(hub, "actProjects")),
-    ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
     ...(wake === undefined ? {} : { wake }),
     ...(push === undefined ? {} : { push }),
     ...(provision === undefined ? {} : { provision }),
@@ -2700,51 +2064,22 @@ function readStatus(body: unknown): HubStatus | undefined {
   };
 }
 
-function readProjectScope(value: unknown): ProjectScope {
-  return value === "all" ? "all" : readProjectIds(value);
-}
-
-function readThreadsScope(value: unknown): ReadThreadsScope | undefined {
-  const depth = field(value, "depth");
-  if (depth !== "status" && depth !== "status-and-text") return undefined;
-  return { projects: readProjectScope(field(value, "projects")), depth };
-}
-
-function readPeerThreadActions(value: unknown): ReadonlyArray<PeerThreadActionsEntry> {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item: unknown) => {
-    const memberId = field(item, "memberId");
-    const posture = PEER_LEVEL_OPTIONS.find((option) => option.id === field(item, "level"));
-    if (typeof memberId !== "string" || posture === undefined) return [];
-    const fullAccess = field(item, "fullAccess");
-    return [
-      {
-        memberId,
-        projects: readProjectScope(field(item, "projects")),
-        level: fullAccess === undefined ? posture.id : "full-access",
-        fullAccess: fullAccess === undefined ? [] : readProjectScope(fullAccess),
-      },
-    ];
-  });
-}
-
-function readPeerReadThreads(value: unknown): ReadonlyArray<PeerReadThreadsEntry> {
-  if (!Array.isArray(value)) return [];
-  const entries: PeerReadThreadsEntry[] = [];
-  for (const item of value) {
-    const memberId = field(item, "memberId");
-    const scope = readThreadsScope(item);
-    if (typeof memberId === "string" && scope !== undefined) {
-      entries.push({ memberId, ...scope });
-    }
-  }
-  return entries;
+function readTargets(value: unknown) {
+  const computers = field(value, "targets");
+  return Array.isArray(computers)
+    ? computers.flatMap((entry: unknown) => {
+        const memberId = field(entry, "memberId");
+        const name = field(entry, "name");
+        return typeof memberId === "string" && typeof name === "string" ? [{ memberId, name }] : [];
+      })
+    : [];
 }
 
 function readSignIn(value: unknown): SignInView | undefined {
   const rawHub = field(value, "hub");
   const accepting = field(field(value, "spoke"), "accepting");
   const rawRequests = field(field(value, "spoke"), "requests");
+  const targets = readTargets(value);
   if (!Array.isArray(rawHub) || typeof accepting !== "boolean" || !Array.isArray(rawRequests)) {
     return undefined;
   }
@@ -2765,6 +2100,7 @@ function readSignIn(value: unknown): SignInView | undefined {
     const state = field(entry, "state");
     const expiresAt = field(entry, "expiresAt");
     const guidance = field(entry, "guidance");
+    const from = field(entry, "from");
     return typeof requestId === "string" &&
       typeof kind === "string" &&
       (state === "asked" || state === "accepted") &&
@@ -2776,11 +2112,16 @@ function readSignIn(value: unknown): SignInView | undefined {
             state: state === "accepted" ? ("accepted" as const) : ("asked" as const),
             expiresAt,
             ...(typeof guidance === "string" ? { guidance } : {}),
+            ...(typeof from === "string" ? { from } : {}),
           },
         ]
       : [];
   });
-  return { hub, spoke: { accepting, requests } };
+  return {
+    targets,
+    hub,
+    spoke: { direct: field(field(value, "spoke"), "direct") === true, accepting, requests },
+  };
 }
 
 function readProvision(value: unknown): ProvisionView | undefined {
@@ -2798,35 +2139,49 @@ function readProvision(value: unknown): ProvisionView | undefined {
   ) {
     return undefined;
   }
-  const offers = rawOffers.flatMap((entry: unknown) => {
-    const offerId = field(entry, "offerId");
-    const kind = field(entry, "kind");
-    const rawDeliveries = field(entry, "deliveries");
-    if (typeof offerId !== "string" || typeof kind !== "string" || !Array.isArray(rawDeliveries)) {
-      return [];
-    }
-    const deliveries = rawDeliveries.flatMap((delivery: unknown) => {
-      const memberId = field(delivery, "memberId");
-      const result = field(delivery, "result");
-      const reason = field(delivery, "reason");
-      return typeof memberId === "string" && typeof result === "string"
-        ? [{ memberId, result, ...(typeof reason === "string" ? { reason } : {}) }]
-        : [];
+  const offers = (entries: ReadonlyArray<unknown>) =>
+    entries.flatMap((entry: unknown) => {
+      const offerId = field(entry, "offerId");
+      const kind = field(entry, "kind");
+      const rawDeliveries = field(entry, "deliveries");
+      if (
+        typeof offerId !== "string" ||
+        typeof kind !== "string" ||
+        !Array.isArray(rawDeliveries)
+      ) {
+        return [];
+      }
+      const deliveries = rawDeliveries.flatMap((delivery: unknown) => {
+        const memberId = field(delivery, "memberId");
+        const result = field(delivery, "result");
+        const reason = field(delivery, "reason");
+        return typeof memberId === "string" && typeof result === "string"
+          ? [{ memberId, result, ...(typeof reason === "string" ? { reason } : {}) }]
+          : [];
+      });
+      return [{ offerId, kind, deliveries }];
     });
-    return [{ offerId, kind, deliveries }];
-  });
   const proposals = rawProposals.flatMap((entry: unknown) => {
     const offerId = field(entry, "offerId");
     const expiresAt = field(entry, "expiresAt");
+    const from = field(entry, "from");
     const offer = readProposalOffer(field(entry, "offer"));
     return typeof offerId === "string" && typeof expiresAt === "string" && offer !== undefined
-      ? [{ offerId, offer, expiresAt }]
+      ? [{ offerId, offer, expiresAt, ...(typeof from === "string" ? { from } : {}) }]
       : [];
   });
   const autoApply = field(spoke, "autoApply");
+  const sent = field(value, "direct");
+  const directOffers = field(sent, "offers");
   return {
-    hub: { enabled, offers },
+    targets: readTargets(value),
+    direct: {
+      enabled: field(sent, "enabled") === true,
+      offers: offers(Array.isArray(directOffers) ? directOffers : []),
+    },
+    hub: { enabled, offers: offers(rawOffers) },
     spoke: {
+      direct: field(spoke, "direct") === true,
       offering,
       autoApply: Array.isArray(autoApply)
         ? autoApply.filter((kind): kind is string => typeof kind === "string")
