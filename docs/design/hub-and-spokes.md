@@ -31,7 +31,12 @@ participates in a group. Existing introductions still check for revocation.
   Only proven routes survive a restart. Review again to add a new address.
   Older reviews use just the primary address.
 - Prefer the local network for a signed request. Try another verified
-  private path only if the TCP connection fails. Check the grant before
+  private path only if the TCP connection fails. For 30 seconds after a
+  failed dial, try the other approved routes first so consecutive messages
+  and transfer parts avoid repeated delays. If they fail too, the original
+  path remains available immediately. A successful connection clears that
+  delay. Replacing the grant or restarting forgets it. No background probes
+  are needed. Check the grant before
   each dial and again after TLS. A changed certificate, lost permission
   or lost reply stops the request. Never resend an action on another path.
 - Each receiving host admits **View only**, **Work with approval** or

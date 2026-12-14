@@ -298,6 +298,7 @@ describe("standalone computers", () => {
     const lan = "192.168.0.2";
     const unreachable = "192.168.0.3";
     network.stop(unreachable);
+    let now = Date.now();
     let loseReply = false;
     let beforeSend: (() => Promise<void>) | undefined;
     const laptop = await startHubTestHost({
@@ -305,6 +306,7 @@ describe("standalone computers", () => {
       address: "100.64.0.1",
       network,
       cleanups,
+      now: () => now,
       directTransport: (transport) => (target) => async (url, init) => {
         if (init?.method === "POST") await beforeSend?.();
         const response = await transport(target)(url, init);
@@ -353,8 +355,21 @@ describe("standalone computers", () => {
     expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
     expect(network.dialled.at(-1)).toBe(studio.address);
     network.start(lan);
+    // Consecutive messages and move parts should stay on the working path.
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    now += 31_000;
     expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
     expect(network.dialled.at(-1)).toBe(lan);
+    // A recently failed route is still available if the other route goes offline.
+    network.stop(lan);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.start(lan);
+    network.stop(studio.address);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    network.start(studio.address);
     const posts = () => studio.requests.filter((request) => request.startsWith("POST ")).length;
     const before = posts();
     loseReply = true;

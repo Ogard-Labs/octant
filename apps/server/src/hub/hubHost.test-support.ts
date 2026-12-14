@@ -532,7 +532,7 @@ export async function startHubTestHost(input: {
       records.push(change);
     }
   };
-  const transport = createPinnedHubTransport(input.network.networkFor(input.address));
+  const transport = createPinnedHubTransport(input.network.networkFor(input.address), input.now);
   let gateway: RemoteGateway | undefined;
   const hubPairing = (): HubPairingPort | undefined => {
     const administration = gateway?.localDeviceAdministration();
