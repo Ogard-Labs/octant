@@ -1033,8 +1033,8 @@ Chat still take no app-managed tools.
   observes committed journal facts and reconciles on startup and timers; for
   cross-host waits, the follow-up host reuses `PeerGrant.readThreads` and
   `POST /api/computers/threads/state` (no new peer grant and no peer route that
-  starts work: the watched host decides thread state, the follow-up host decides
-  whether to start work, and the hub does neither). At cross-host arming, the
+  starts work). The watched host reports thread state. Only the follow-up
+  host can start work, using its own saved prompt. At cross-host arming, the
   follow-up host queries `POST /api/computers/threads/state` to capture the
   baseline completed turn id, timestamp, and pre-existing `done` state, refusing
   older members answering 404/405 with `"That computer does not answer this
