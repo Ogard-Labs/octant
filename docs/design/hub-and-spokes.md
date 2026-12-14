@@ -755,7 +755,13 @@ otherwise.
   its own person paired (the private listener forwards `/api/folders/browse`
   and `/select` scoped to that device, refusing hub-introduced devices and
   agent grants, and the Code start form offers **New Project from a folder…**
-  on that computer); image attachments there are not built yet.
+  and **Add several folders…** on that computer, each folder becoming that
+  computer's own Code Project); **Clone from GitHub…** there clones with that
+  computer's `gh` accounts into its folders and lets its host run the batch
+  and make the Projects (the desktop's paired-computer channel forwards the
+  GitHub profile, catalogue and clone routes but no GitHub sign-in route; see
+  [Workspace: GitHub repository onboarding](workspace.md)); image attachments
+  there are not built yet.
   A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
   can open the same setup with both endpoints fixed. The direct pairing
   must independently allow setup. A move grant alone confers no clone rights.

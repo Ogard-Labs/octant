@@ -14,6 +14,8 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { AddFoldersDialog } from "./AddFoldersDialog";
+import type { FolderAddOutcome, ReceiptedFolder } from "./addSeveralFolders";
 import { FolderPicker } from "./FolderPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -44,6 +46,8 @@ export interface ProjectCreateDialogProps {
   readonly initialSource?: "folder" | "github";
   readonly initialGithubMode?: "single" | "bulk";
   readonly initialGithubRepository?: GithubRepositoryRow;
+  /** Open on adding several folders at once instead of the one-folder form. */
+  readonly initialSeveralFolders?: boolean;
   readonly mode: OctantMode;
   readonly onClose: () => void;
   readonly onCreate: (
@@ -58,6 +62,14 @@ export interface ProjectCreateDialogProps {
     name: string,
     options?: { readonly bulk?: boolean },
   ) => void;
+  /**
+   * Makes each folder its own Code Project. Absent, the dialog offers one
+   * folder at a time only.
+   */
+  readonly onAddCodeFolders?: (
+    folders: ReadonlyArray<ReceiptedFolder>,
+    initializeGit: boolean,
+  ) => Promise<ReadonlyArray<FolderAddOutcome>>;
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
@@ -233,6 +245,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   }>();
   /** Code-only: initialize the chosen folder as a Git repository on create. */
   const [initializeGit, setInitializeGit] = useState(true);
+  const addCodeFolders = mode === "code" ? props.onAddCodeFolders : undefined;
+  const [addingSeveral, setAddingSeveral] = useState(
+    props.initialSeveralFolders === true && addCodeFolders !== undefined,
+  );
 
   const github = mode === "code" ? props.github : undefined;
 
@@ -378,6 +394,35 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
+  if (addingSeveral && addCodeFolders !== undefined) {
+    const selectProjectRoots = props.hostBridge?.selectProjectRoots;
+    return (
+      <AddFoldersDialog
+        addFolders={addCodeFolders}
+        {...(selectProjectRoots === undefined
+          ? {}
+          : { chooseNative: () => selectProjectRoots("code") })}
+        {...(props.folderBrowseClient === undefined || props.hostId === undefined
+          ? {}
+          : { folderBrowse: { client: props.folderBrowseClient, hostId: props.hostId } })}
+        onClose={requestClose}
+      />
+    );
+  }
+
+  const addSeveral =
+    addCodeFolders === undefined ? null : (
+      <OctantButton
+        className="project-dialog__add-several"
+        disabled={choosing || submitting}
+        onClick={() => setAddingSeveral(true)}
+        type="button"
+        variant="ghost"
+      >
+        Add several folders at once…
+      </OctantButton>
+    );
+
   const folderBody =
     props.hostBridge !== undefined ? (
       <form noValidate onSubmit={submit}>
@@ -423,6 +468,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           </label>
         ) : null}
         <div className="project-dialog__actions">
+          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
@@ -457,6 +503,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           </OctantButton>
         </div>
         <div className="project-dialog__actions">
+          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>

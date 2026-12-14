@@ -31,7 +31,12 @@ interface BrokeredEvent {
   readonly sender: { readonly id: number };
 }
 
-type OpenDialogProperty = "openDirectory" | "openFile" | "createDirectory" | "dontAddToRecent";
+type OpenDialogProperty =
+  | "openDirectory"
+  | "openFile"
+  | "createDirectory"
+  | "dontAddToRecent"
+  | "multiSelections";
 
 type SpawnChild = (executable: string, arguments_: string[], options: SpawnOptions) => ChildProcess;
 
@@ -122,13 +127,13 @@ export function installNightlyBrokeredFlows<TWindow extends BrokeredWindow>(
       dialogOptions: { readonly properties: ReadonlyArray<OpenDialogProperty> },
     ) => options.dialog.showOpenDialog(owner, { properties: [...dialogOptions.properties] }),
   };
-  register(DESKTOP_IPC_CHANNELS.selectProjectRoot, async (event, projectType) => {
+  register(DESKTOP_IPC_CHANNELS.selectProjectRoot, async (event, projectType, count) => {
     const call = brokered(event, "project-root-receipts");
     return await createProjectRootPicker<TWindow>({
       ...call,
       dialog: openDialog,
       fetch: options.fetch,
-    })(event as BrokeredEvent, projectType);
+    })(event as BrokeredEvent, projectType, count);
   });
   for (const [channel, purpose] of [
     [DESKTOP_IPC_CHANNELS.selectLocalPluginFolder, "plugin-import"],

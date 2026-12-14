@@ -357,7 +357,10 @@ operation removes it before any process starts. A queued operation found after a
 devices (including the paired mobile app, which obtains parent-folder receipts via the existing
 home-confined `/api/folders/browse` and `/api/folders/select` routes) can discover profiles, browse
 repositories, and clone onto the paired host; hub-introduced devices, restricted pairings, and
-agent grants fail closed with 403.
+agent grants fail closed with 403. A desktop window reaches a computer it paired directly through
+Electron main's bounded paired-computer channel, whose allowlist names the same five routes and no
+GitHub sign-in route: signing in to GitHub on that computer happens on that computer, and the window
+only ever uses accounts it already holds.
 
 ## Severity Calibration
 

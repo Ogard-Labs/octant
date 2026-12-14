@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -238,6 +238,106 @@ describe("ProjectCreateDialog renderer flows", () => {
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith("code", "Documents", bindingReceipt, false),
     );
+  });
+
+  it("adds several natively chosen folders as Code Projects and says what happened to each", async () => {
+    const user = userEvent.setup();
+    const otherReceipt = `${"S".repeat(42)}B`;
+    const bridge = {
+      ...hostBridge(selectsDocuments()),
+      selectProjectRoots: vi.fn(async () => ({
+        kind: "selected-several" as const,
+        folders: [
+          { receiptId: bindingReceipt, displayName: "api" },
+          { receiptId: otherReceipt, displayName: "web" },
+        ],
+        unavailable: ["locked"],
+      })),
+    };
+    const onAddCodeFolders = vi.fn(async () => [
+      { status: "added" as const, displayName: "api", projectId },
+      {
+        status: "already-added" as const,
+        displayName: "web",
+        projectId,
+        projectName: "Website",
+      },
+    ]);
+    render(
+      <ProjectCreateDialog
+        hostBridge={bridge}
+        mode="code"
+        onAddCodeFolders={onAddCodeFolders}
+        onClose={vi.fn()}
+        onCreate={vi.fn(async () => projectId)}
+        onCreated={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add several folders at once…" }));
+    expect(
+      screen.getByRole("checkbox", { name: "Set up Git in folders that do not have it" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Choose folders…" }));
+
+    await waitFor(() =>
+      expect(onAddCodeFolders).toHaveBeenCalledWith(
+        [
+          { receiptId: bindingReceipt, displayName: "api" },
+          { receiptId: otherReceipt, displayName: "web" },
+        ],
+        true,
+      ),
+    );
+    expect(bridge.selectProjectRoots).toHaveBeenCalledWith("code");
+    expect(
+      await screen.findByText("1 Code Project added, 1 already a Project, 1 could not be added."),
+    ).toBeVisible();
+    const rows = within(screen.getByRole("list", { name: "Folders added" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "apiAdded",
+      "webAlready the Project Website",
+      "lockedNot addedThis folder cannot become a Project.",
+    ]);
+  });
+
+  it("keeps the folders dialog open until every chosen folder has an outcome", async () => {
+    const user = userEvent.setup();
+    const adding =
+      deferred<
+        ReadonlyArray<{ status: "added"; displayName: string; projectId: typeof projectId }>
+      >();
+    const onClose = vi.fn();
+    const bridge = {
+      ...hostBridge(selectsDocuments()),
+      selectProjectRoots: vi.fn(async () => ({
+        kind: "selected-several" as const,
+        folders: [{ receiptId: bindingReceipt, displayName: "api" }],
+        unavailable: [],
+      })),
+    };
+    render(
+      <ProjectCreateDialog
+        hostBridge={bridge}
+        initialSeveralFolders
+        mode="code"
+        onAddCodeFolders={vi.fn(() => adding.promise)}
+        onClose={onClose}
+        onCreate={vi.fn(async () => projectId)}
+        onCreated={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Choose folders…" }));
+    expect(await screen.findByText("Adding api…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close add folders" })).toBeDisabled();
+
+    await act(async () => adding.resolve([{ status: "added", displayName: "api", projectId }]));
+    expect(await screen.findByText("1 Code Project added.")).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("keeps Cancel usable while creation is in flight and ignores the late result", async () => {

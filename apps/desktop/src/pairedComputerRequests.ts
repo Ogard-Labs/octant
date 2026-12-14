@@ -237,6 +237,14 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/clone/cancel" },
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
+  // Cloning GitHub repositories on that computer with its own gh accounts: the
+  // host admits only its own person's device, runs the clones itself and makes
+  // the Projects there. Signing in to GitHub stays on that computer.
+  { method: "GET", path: "/api/github/profiles" },
+  { method: "POST", path: "/api/github/catalogue/reads" },
+  { method: "POST", path: "/api/github/catalogue/recents" },
+  { method: "POST", path: "/api/github/clone/commands" },
+  { method: "GET", path: "/api/github/clone/operations" },
   // Project memory confirmation cards, one-use credential cards, and saved-command
   // run approvals for a person-paired Full session; the remote host refuses any
   // restricted, guest, or agent session and keeps binding save/remove local-only.

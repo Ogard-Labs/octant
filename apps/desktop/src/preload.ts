@@ -91,6 +91,7 @@ import type {
   PrivateListenerEnableRequest,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
+  ProjectRootsPickerResult,
   ProjectWindowTarget,
   ProviderApiKeySummary,
   ProviderCredentialStatus,
@@ -452,6 +453,8 @@ export interface OctantHostBridge {
   ) => Promise<ProviderCredentialStatus>;
   readonly resetBounds: () => Promise<void>;
   readonly selectProjectRoot: (projectType: BoundProjectType) => Promise<ProjectRootPickerResult>;
+  /** The native sheet with several folders allowed; each chosen folder gets its own receipt. */
+  readonly selectProjectRoots: (projectType: BoundProjectType) => Promise<ProjectRootsPickerResult>;
   readonly selectLocalPluginFolder: () => Promise<PickerReceiptResult>;
   readonly selectSkillFolder: () => Promise<PickerReceiptResult>;
   readonly selectWorktreeFolder: () => Promise<PickerReceiptResult>;
@@ -1454,6 +1457,22 @@ export function createHostBridge(
         if (message.includes("Choose an accessible directory.")) {
           throw new Error("Choose an accessible directory.");
         }
+        throw error;
+      }
+    },
+    selectProjectRoots: async (projectType: BoundProjectType) => {
+      if (projectType !== "work" && projectType !== "code") {
+        throw new TypeError("Invalid Project type.");
+      }
+      try {
+        return decodeProjectRootsPickerResult(
+          await invokeBrokered(IPC_CHANNELS.selectProjectRoot, projectType, "several"),
+        );
+      } catch (error) {
+        // Only the main process's fixed guidance reaches the renderer verbatim.
+        const message = error instanceof Error ? error.message : "";
+        const guidance = /Choose at most \d+ folders at a time\./.exec(message)?.[0];
+        if (guidance !== undefined) throw new Error(guidance);
         throw error;
       }
     },
@@ -2852,6 +2871,50 @@ function decodeProjectRootPickerResult(value: unknown): ProjectRootPickerResult 
     });
   }
   throw new TypeError("Invalid Project root picker result.");
+}
+
+function decodeProjectRootsPickerResult(value: unknown): ProjectRootsPickerResult {
+  if (!isRecord(value)) throw new TypeError("Invalid Project root picker result.");
+  const keys = Object.keys(value).sort();
+  if (keys.length === 1 && keys[0] === "kind" && value.kind === "cancelled") {
+    return Object.freeze({ kind: "cancelled" });
+  }
+  const folders = value.folders;
+  const unavailable = value.unavailable;
+  if (
+    keys.join(",") !== "folders,kind,unavailable" ||
+    value.kind !== "selected-several" ||
+    !Array.isArray(folders) ||
+    !Array.isArray(unavailable) ||
+    !unavailable.every(isFolderLabel)
+  ) {
+    throw new TypeError("Invalid Project root picker result.");
+  }
+  const decoded = folders.map((folder: unknown) => {
+    if (
+      !isRecord(folder) ||
+      Object.keys(folder).sort().join(",") !== "displayName,receiptId" ||
+      typeof folder.receiptId !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(folder.receiptId) ||
+      !isFolderLabel(folder.displayName)
+    ) {
+      throw new TypeError("Invalid Project root picker result.");
+    }
+    return Object.freeze({
+      receiptId: folder.receiptId,
+      displayName: folder.displayName.trim(),
+    });
+  });
+  return Object.freeze({
+    kind: "selected-several",
+    folders: Object.freeze(decoded),
+    unavailable: Object.freeze(unavailable.map((label) => label.trim())),
+  });
+}
+
+/** A folder's own name, never a path: the renderer learns no more than that. */
+function isFolderLabel(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && !/[\\/]/.test(value);
 }
 
 function decodeCaptureWindowList(value: unknown): CaptureWindowList {
