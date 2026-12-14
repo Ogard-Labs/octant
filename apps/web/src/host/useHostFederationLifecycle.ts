@@ -19,10 +19,7 @@ import {
   createDefaultDeviceKeyStore,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime/remote-pairing-client";
-import {
-  createHubWindowIdentityStore,
-  type HubWindowComputersSync,
-} from "@octant/client-runtime/hub-window-computers";
+import type { HubWindowComputersSync } from "@octant/client-runtime/hub-window-computers";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
@@ -217,10 +214,16 @@ export function useHostFederationLifecycle(
         removeHost: (hostId) => rosterLifecycle.removeLocal(hostId),
       }).catch(() => undefined);
       if (outcome !== undefined && !cancelled) {
-        const identity = await createHubWindowIdentityStore(storage)
-          .load()
-          .catch(() => undefined);
-        hubWindowRefusals.update(outcome, identity?.memberId);
+        if (outcome.status === "unavailable") return;
+        const identity =
+          outcome.status === "synced"
+            ? await import("@octant/client-runtime/hub-window-computers")
+                .then(({ createHubWindowIdentityStore }) =>
+                  createHubWindowIdentityStore(storage).load(),
+                )
+                .catch(() => undefined)
+            : undefined;
+        if (!cancelled) hubWindowRefusals.update(outcome, identity?.memberId);
       }
     };
     // In the desktop app each paired computer tells main where its hub's relay

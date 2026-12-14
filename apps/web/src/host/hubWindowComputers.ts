@@ -1,10 +1,7 @@
 import { decodeHubWindowComputers, decodeHubWindowNoteAnswer } from "@octant/contracts";
-import {
-  createHubWindowDismissalStore,
-  createHubWindowIdentityStore,
-  syncHubWindowComputers,
-  type HubWindowComputersSync,
-  type HubWindowIntroduction,
+import type {
+  HubWindowComputersSync,
+  HubWindowIntroduction,
 } from "@octant/client-runtime/hub-window-computers";
 import type { HostFederationStack } from "./useHostFederationLifecycle";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
@@ -52,6 +49,8 @@ export async function syncHubComputersInWindow(input: {
       spoke && typeof spoke === "object" && "membership" in spoke && spoke.membership === "member";
     if (!enabled && !joined) return { status: "not-in-hub", removed: [] };
   }
+  const { createHubWindowDismissalStore, createHubWindowIdentityStore, syncHubWindowComputers } =
+    await import("@octant/client-runtime/hub-window-computers");
   const channelFetch = createPairedComputerFetch(bridge);
   const outcome = await syncHubWindowComputers({
     introduce: async (request): Promise<HubWindowIntroduction> => {
@@ -115,9 +114,11 @@ export function withHubComputerDismissals(
   registry: ClientHostRegistry,
   storage: ClientHostRegistryStorage,
 ): HostFederationLifecycle {
-  const dismissals = createHubWindowDismissalStore(storage);
   const dismissIfIntroduced = async (hostId: string): Promise<void> => {
-    if ((await registry.get(hostId))?.through === "hub") await dismissals.dismiss(hostId);
+    if ((await registry.get(hostId))?.through !== "hub") return;
+    const { createHubWindowDismissalStore } =
+      await import("@octant/client-runtime/hub-window-computers");
+    await createHubWindowDismissalStore(storage).dismiss(hostId);
   };
   return {
     ...lifecycle,
