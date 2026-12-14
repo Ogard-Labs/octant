@@ -3283,7 +3283,7 @@ describe("CodeOperationService", () => {
     expect(server.turns.start.mock.calls.at(-1)?.[0]).not.toHaveProperty("runtimeScratch");
   });
 
-    it("runs a server Project's turns with no checkpoint, and refuses its other operations", async () => {
+  it("runs a server Project's turns with no checkpoint, and refuses its other operations", async () => {
     const checkpoint = vi.fn(async () => ({ status: "unavailable" as const }));
     const fixture = providerTurnFixture({
       remoteRoot: true,
