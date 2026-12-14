@@ -87,6 +87,14 @@ export interface RecoveryInput {
    * suspicious falls back to the full inspection. Omitted or 0 inspects all.
    */
   readonly verifiedThrough?: number;
+  /**
+   * `quick` runs SQLite's `quick_check`, which walks pages and records but does
+   * not compare indexes with their tables. Only a start uses it: the first
+   * start of a new build had to run the full check before the host listened,
+   * and that grew with the store on every update. Diagnostics, `db:verify`
+   * and `db:rebuild` keep the full check.
+   */
+  readonly integrityCheck?: "full" | "quick";
 }
 
 export interface RebuildInput extends RecoveryInput {
@@ -173,7 +181,9 @@ function inspectDatabase(input: RecoveryInput): {
   // diagnostic, and any start whose unverified tail looks wrong run both.
   const integrityOk =
     verifiedAggregateCount !== undefined ||
-    input.connection.pragma("integrity_check", { simple: true }) === "ok";
+    input.connection.pragma(input.integrityCheck === "quick" ? "quick_check" : "integrity_check", {
+      simple: true,
+    }) === "ok";
   const issues: Array<DatabaseVerificationIssue> = [];
   if (!integrityOk) issues.push({ kind: "sqlite-integrity-check" });
   const compatibility = input.compatibility ?? input.journal.inspectCompatibility();

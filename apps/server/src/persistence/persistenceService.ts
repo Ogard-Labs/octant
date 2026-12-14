@@ -632,6 +632,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       projections,
       compatibility,
       verifiedThrough: statusVerifiedThrough,
+      integrityCheck: "quick",
     });
     // Lagging, inconsistent or quarantined projections over a journal that
     // decodes and passes the integrity check are rebuilt from it. A previously
@@ -644,7 +645,15 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       status.integrity === "ok" &&
       compatibility.compatible &&
       !projectionsRebuilt &&
-      damageIsProjectionOnly(verifyDatabase({ connection, journal, projections, compatibility }))
+      damageIsProjectionOnly(
+        verifyDatabase({
+          connection,
+          journal,
+          projections,
+          compatibility,
+          integrityCheck: "quick",
+        }),
+      )
     ) {
       rebuildProjectionsOnce();
       status = databaseStatus({
@@ -653,6 +662,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         projections,
         compatibility,
         verifiedThrough: statusVerifiedThrough,
+        integrityCheck: "quick",
       });
     } else if (status.heldDerivedViews !== undefined && status.integrity === "ok") {
       // A held view that catch-up brought to the head (a fixed build applied
@@ -677,6 +687,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
           projections,
           compatibility,
           verifiedThrough: statusVerifiedThrough,
+          integrityCheck: "quick",
         });
       }
     }
