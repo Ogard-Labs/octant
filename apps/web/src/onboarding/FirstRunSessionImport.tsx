@@ -59,6 +59,12 @@ function formatActivity(lastModified: number): string {
   });
 }
 
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${String(Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function countLabel(count: number, noun: string): string {
   return `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
 }
@@ -80,6 +86,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const importAbortRef = useRef<AbortController | undefined>(undefined);
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;
 
@@ -153,6 +160,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
   useEffect(
     () => () => {
+      importAbortRef.current?.abort();
       onBusyChangeRef.current?.(false);
     },
     [],
@@ -172,12 +180,15 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
   async function bringIn(): Promise<void> {
     if (listing.status !== "ready" || importing || selected.size === 0) return;
+    const controller = new AbortController();
+    importAbortRef.current = controller;
     setImporting(true);
     onBusyChangeRef.current?.(true);
     setNotice(undefined);
     let imported = 0;
     let skipped = 0;
     let refused = 0;
+    let problem: string | undefined;
     const done = new Set<string>();
     try {
       for (const project of listing.projects) {
@@ -197,17 +208,22 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
             const chunk = sessions.slice(offset, offset + MAX_FIRST_RUN_SESSIONS_PER_IMPORT);
             const [head, ...rest] = chunk;
             if (head === undefined) continue;
-            const answer = await client.importSessions({
-              projectId: project.projectId,
-              providerInstanceId: head.providerInstanceId,
-              nativeSessionIds: [
-                head.nativeSessionId,
-                ...rest.map((session) => session.nativeSessionId),
-              ],
-            });
+            // Stop is checked between requests; the request in flight is aborted too.
+            if (controller.signal.aborted) break;
+            const answer = await client.importSessions(
+              {
+                projectId: project.projectId,
+                providerInstanceId: head.providerInstanceId,
+                nativeSessionIds: [
+                  head.nativeSessionId,
+                  ...rest.map((session) => session.nativeSessionId),
+                ],
+              },
+              controller.signal,
+            );
             if (answer.kind === "first-run-sessions-refused") {
               refused += chunk.length;
-              setNotice(answer.message);
+              problem = answer.message;
               continue;
             }
             answer.results.forEach((result, index) => {
@@ -222,8 +238,11 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         }
       }
     } catch {
-      setNotice("Could not finish bringing in the selected sessions.");
+      // A stopped import is the person's choice; any other failure is told.
+      if (!controller.signal.aborted)
+        problem = "Could not finish bringing in the selected sessions.";
     } finally {
+      importAbortRef.current = undefined;
       setImporting(false);
       onBusyChangeRef.current?.(false);
     }
@@ -242,7 +261,13 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         : previous,
     );
     setNotice(
-      `Imported ${countLabel(imported, "session")}; skipped ${String(skipped)}; refused ${String(refused)}.`,
+      [
+        `Imported ${countLabel(imported, "session")}; skipped ${String(skipped)}; refused ${String(refused)}.`,
+        controller.signal.aborted ? "Stopped. Sessions not yet brought in stay listed." : undefined,
+        problem,
+      ]
+        .filter((part) => part !== undefined)
+        .join(" "),
     );
   }
 
@@ -356,6 +381,19 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           {listing.message}
         </p>
       ) : null}
+      {listing.status === "ready" && accountsSeen.length <= 1
+        ? listing.accounts
+            .filter((account) => account.unavailable !== undefined)
+            .map((account) => (
+              <p
+                className="first-run__caveat"
+                key={String(account.providerInstanceId)}
+                role="status"
+              >
+                {`${account.displayName}: ${account.unavailable ?? ""}`}
+              </p>
+            ))
+        : null}
       {listing.status === "ready" && totalListed === 0 ? (
         <p className="first-run__caveat" role="status">
           No sessions to bring in for this scope.
@@ -429,6 +467,9 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
                                 {[
                                   accountName(session),
                                   formatActivity(session.lastModified),
+                                  session.sizeBytes === undefined
+                                    ? undefined
+                                    : formatSize(session.sizeBytes),
                                   session.worktreeBranch ?? session.gitBranch,
                                 ]
                                   .filter((part) => part !== undefined && part !== "")
@@ -454,6 +495,15 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
         <p className="first-run__caveat" role="status">
           {importing ? "Bringing in sessions…" : `${countLabel(selected.size, "session")} selected`}
         </p>
+        {importing ? (
+          <OctantButton
+            onClick={() => importAbortRef.current?.abort()}
+            type="button"
+            variant="secondary"
+          >
+            Stop
+          </OctantButton>
+        ) : null}
         <OctantButton
           disabled={importing || selected.size === 0}
           onClick={() => void bringIn()}

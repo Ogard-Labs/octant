@@ -68,9 +68,10 @@ The readiness view, **Your first thread**, may carry one more optional step,
 capabilities**. It is collapsed, adds no counted setup step and no readiness
 requirement, and appears only in a local window outside Strict when an active
 Code Project exists. It brings in the sessions Claude Code, Codex, OpenCode and
-Pi already hold for those Projects as Octant threads. Importing from another
-agent app is not offered, and an ACP agent's sessions are not scanned (maintainer
-decision, 2026-12-13).
+Pi (with Oh My Pi) already hold for those Projects as Octant threads. Importing
+from another agent app is not offered (maintainer decision, 2026-12-13). An ACP
+agent's sessions are not scanned here; they stay available through **Import
+all** on a thread.
 
 - **Scope.** Opening it reads nothing until then. The person scopes the listing
   by range (last 7, 30 or 90 days, or all time; 30 days at first), by Project
@@ -82,8 +83,10 @@ decision, 2026-12-13).
   sessions updates as the person ticks, and **Import N sessions** brings in
   exactly those. A listing is capped at 200 sessions per Project and says when
   more match. An account with no Code model for its provider is named as
-  unavailable rather than listed. A session's size is not listed, because the
-  providers' lists do not carry it.
+  unavailable rather than listed, with its reason shown even when it is the only
+  account. A session's size is shown when its provider's list reports one
+  (Claude Code's does, as its transcript's size on disk); the other providers'
+  lists carry none, so their rows show no size.
 - **Authority.** Skipping, leaving it closed, or finishing first run imports
   nothing and reads nothing. The routes are specified with
   [Import all](runtime-claude.md#sessions-started-outside-octant): each import
@@ -92,8 +95,12 @@ decision, 2026-12-13).
   this computer may use them; a paired device is refused, and Strict refuses
   and hides the step.
 - **Result.** The step says how many sessions were imported, skipped and
-  refused, and drops the ones that were brought in. Navigation is held while an
-  import runs.
+  refused, and drops the ones that were brought in. A session a thread came to
+  hold after the listing counts as skipped, not refused. A failure or refusal
+  is told beside the counts. Navigation is held while an import runs, and
+  **Stop** ends it between requests and aborts the one in flight; sessions not
+  yet brought in stay listed and ticked, though the host may finish the request
+  already sent.
 
 ## Optional capability card in Your first task
 

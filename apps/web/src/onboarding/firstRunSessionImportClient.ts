@@ -19,6 +19,7 @@ export interface FirstRunSessionImportClient {
   ) => Promise<FirstRunSessionList>;
   readonly importSessions: (
     request: Omit<ImportFirstRunSessions, "kind">,
+    signal?: AbortSignal,
   ) => Promise<ImportFirstRunSessionsResult>;
 }
 
@@ -53,13 +54,15 @@ export function createFirstRunSessionImportClient(options: {
           signal ?? AbortSignal.timeout(60_000),
         ),
       ),
-    importSessions: async (selection) =>
+    importSessions: async (selection, signal) =>
       decodeHostAnswer(ImportFirstRunSessionsResult)(
         await post(
           "/api/code-native-sessions/first-run/import",
           { kind: "import-first-run-sessions", ...selection },
           // Each import adopts a session and may read its history.
-          AbortSignal.timeout(10 * 60_000),
+          signal === undefined
+            ? AbortSignal.timeout(10 * 60_000)
+            : AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]),
         ),
       ),
   };

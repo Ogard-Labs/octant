@@ -1178,12 +1178,93 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("button", { name: "Import 2 sessions" }));
 
     await waitFor(() => expect(importSessions).toHaveBeenCalledOnce());
-    expect(importSessions).toHaveBeenCalledWith({
-      projectId: codeProjectId,
-      providerInstanceId: instanceId,
-      nativeSessionIds: ["session-a", "session-c"],
-    });
+    expect(importSessions).toHaveBeenCalledWith(
+      {
+        projectId: codeProjectId,
+        providerInstanceId: instanceId,
+        nativeSessionIds: ["session-a", "session-c"],
+      },
+      expect.anything(),
+    );
     expect(await screen.findByText("Imported 2 sessions; skipped 0; refused 0.")).toBeVisible();
+  });
+
+  it("stops a running import when the person chooses Stop and says so", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    let signalSeen: AbortSignal | undefined;
+    importSessions.mockImplementation(
+      (_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signalSeen = signal;
+          signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+
+    expect(await screen.findByText(/Stopped\./)).toBeVisible();
+    expect(signalSeen?.aborted).toBe(true);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+  });
+
+  it("says why an import failed instead of reporting zero imported", async () => {
+    const user = userEvent.setup();
+    const { client, importSessions } = fakeClient();
+    importSessions.mockRejectedValue(new Error("offline"));
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+
+    expect(
+      await screen.findByText(/Could not finish bringing in the selected sessions\./),
+    ).toBeVisible();
+  });
+
+  it("names the reason a lone provider account cannot be read and shows each session's size", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    list.mockResolvedValue({
+      kind: "first-run-sessions-listed",
+      accounts: [
+        {
+          providerInstanceId: instanceId,
+          displayName: "Claude Code",
+          driverKind: "claude",
+          unavailable: "Choose a Code model for this provider first.",
+        },
+      ],
+      projects: [],
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    expect(
+      await screen.findByText(/Claude Code: Choose a Code model for this provider first\./),
+    ).toBeVisible();
+
+    list.mockResolvedValue({
+      ...listed,
+      projects: [
+        {
+          projectId: codeProjectId,
+          sessions: [
+            { ...session("session-a", "Fix the login", 1_764_583_200_000), sizeBytes: 2_621_440 },
+          ],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    expect(await screen.findByText(/2\.5 MB/)).toBeVisible();
   });
 
   it("asks again with the range the person picks", async () => {

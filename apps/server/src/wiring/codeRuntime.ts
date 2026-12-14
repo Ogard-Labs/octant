@@ -295,6 +295,15 @@ import {
 } from "../code/codeOperationRuntime";
 import { stopKeptSessionsOfChangedCodeThreads } from "../code/codeKeptSessions";
 
+/** The providers whose own sessions first run may bring in. */
+const FIRST_RUN_SESSION_DRIVER_KINDS: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "oh-my-pi",
+]);
+
 export function withCodeOperationRuntime(
   service: CodeRouteService,
   runtime: CodeOperationRuntime,
@@ -1824,6 +1833,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const accounts: FirstRunSessionSource[] = [];
           for (const instance of persistence.readProviderInstances()) {
             if (!instance.enabled) continue;
+            // An ACP agent's sessions are not scanned in first run, though
+            // some profiles can import them one Project at a time.
+            if (!FIRST_RUN_SESSION_DRIVER_KINDS.has(String(instance.driverKind))) continue;
             let nativeSessions;
             try {
               nativeSessions = makeConfiguredProviderDriver(
@@ -1837,6 +1849,17 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             accounts.push({
               instance,
               nativeSessions,
+              // Claude keeps the sessions it holds in its own identity record;
+              // the other providers' are found in the journal.
+              holdsSession: async (nativeSessionId) =>
+                instance.driverKind === "claude"
+                  ? (await configuredDriverOptions.claudeResumeIdentityPort?.lookup(
+                      { providerInstanceId: instance.id, sdkSessionId: nativeSessionId },
+                      new AbortController().signal,
+                    )) !== undefined
+                  : (configuredDriverOptions.sessionOwnership
+                      ?.held(instance.driverKind)
+                      .has(nativeSessionId) ?? false),
               modelId:
                 defaultModel !== undefined && defaultKind === instance.driverKind
                   ? defaultModel.modelId

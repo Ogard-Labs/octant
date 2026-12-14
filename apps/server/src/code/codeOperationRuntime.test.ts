@@ -9039,6 +9039,7 @@ describe("CodeOperationRuntime", () => {
         readonly nativeSessionId: string;
         readonly lastModified: number;
         readonly title?: string;
+        readonly sizeBytes?: number;
       }>;
       readonly adopt?: NonNullable<ProviderDriver["nativeSessions"]>["adopt"];
       readonly held?: Set<string>;
@@ -9156,6 +9157,7 @@ describe("CodeOperationRuntime", () => {
                   } as ProviderInstance,
                   nativeSessions: { list, adopt },
                   modelId: firstRun.withModel ? thread().modelId : undefined,
+                  holdsSession: async (nativeSessionId) => held.has(nativeSessionId),
                 },
               ],
             }),
@@ -9279,6 +9281,34 @@ describe("CodeOperationRuntime", () => {
         }
       });
 
+      it("skips a session a thread came to hold after the person's listing instead of refusing it", async () => {
+        const held = new Set<string>([second]);
+        const imported = importFixture({
+          listed: [
+            { nativeSessionId: first, lastModified: 30 },
+            { nativeSessionId: second, lastModified: 20 },
+          ],
+          held,
+          firstRun: { withModel: true },
+        });
+        try {
+          const answer = await imported.fixture.runtime.nativeSessions!.firstRun!.import(
+            windowId,
+            request([second, first]),
+          );
+          expect(answer).toMatchObject({
+            kind: "first-run-sessions-imported",
+            results: [
+              { kind: "code-native-session-skipped", nativeSessionId: second },
+              { kind: "code-native-session-imported", nativeSessionId: first },
+            ],
+          });
+          expect(imported.created).toHaveLength(1);
+        } finally {
+          imported.fixture.close();
+        }
+      });
+
       it("refuses an account that has no model to start threads with before reading its sessions", async () => {
         const imported = importFixture({
           listed: [{ nativeSessionId: first, lastModified: 30 }],
@@ -9304,7 +9334,12 @@ describe("CodeOperationRuntime", () => {
         const held = new Set<string>([second]);
         const imported = importFixture({
           listed: [
-            { nativeSessionId: first, lastModified: at - 2 * day, title: "Login" },
+            {
+              nativeSessionId: first,
+              lastModified: at - 2 * day,
+              title: "Login",
+              sizeBytes: 4096,
+            },
             { nativeSessionId: second, lastModified: at - 3 * day },
             { nativeSessionId: old, lastModified: at - 40 * day, title: "Old" },
           ],
@@ -9326,6 +9361,7 @@ describe("CodeOperationRuntime", () => {
           const monthSessions =
             month.kind === "first-run-sessions-listed" ? month.projects[0]?.sessions : [];
           expect(monthSessions?.map((session) => session.nativeSessionId)).toEqual([first]);
+          expect(monthSessions?.[0]?.sizeBytes).toBe(4096);
           const all = await firstRun.list(windowId, scope);
           const allSessions =
             all.kind === "first-run-sessions-listed" ? all.projects[0]?.sessions : [];

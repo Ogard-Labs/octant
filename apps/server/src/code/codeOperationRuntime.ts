@@ -379,6 +379,12 @@ export interface FirstRunSessionSource {
   readonly instance: ProviderInstance;
   readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
   readonly modelId: CodeThread["modelId"] | undefined;
+  /**
+   * Whether an Octant thread holds the session now. Every driver's list leaves
+   * held sessions out, so a session that has dropped out since the person's
+   * listing is told apart here: brought in meanwhile is a skip, not a refusal.
+   */
+  readonly holdsSession: (nativeSessionId: string) => Promise<boolean>;
 }
 const MAX_LISTED_NATIVE_SESSIONS = 50;
 /** Pages first run reads per Project and account, so a very large history cannot hold the step open. */
@@ -2878,6 +2884,13 @@ export function createCodeOperationRuntime(
       });
       if (found.status === "failed") {
         results.push({ kind: "code-native-session-refused", message: found.message });
+        continue;
+      }
+      if (found.status === "absent" && (await account.holdsSession(nativeSessionId))) {
+        results.push({
+          kind: "code-native-session-skipped",
+          nativeSessionId: decodeCodeNativeSessionId(nativeSessionId),
+        });
         continue;
       }
       if (found.status !== "listed") {

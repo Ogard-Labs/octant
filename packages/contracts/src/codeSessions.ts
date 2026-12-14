@@ -77,6 +77,8 @@ export const CodeNativeSession = Schema.Struct({
   /** When the runtime last wrote the session, in milliseconds since the epoch. */
   lastModified: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   gitBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  /** The session's size on disk in bytes, when its provider's list reports it. */
+  sizeBytes: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
   /**
    * Branch (or detached HEAD label) of the user-created linked Git worktree
    * this session ran in when discovered outside the Project's main folder.
@@ -247,6 +249,8 @@ export const FirstRunSession = Schema.Struct({
   lastModified: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   gitBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
   worktreeBranch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  /** The session's size on disk in bytes, when its provider's list reports it. */
+  sizeBytes: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type FirstRunSession = typeof FirstRunSession.Type;
 

@@ -1237,7 +1237,10 @@ imports exactly the ids the person ticked
 provider instance and at most 20 session ids). Each id is listed again from the
 Project's bound folder through that instance, so the session is read from the
 provider home the instance names; an id the host did not list is refused and
-starts no thread, and a session a thread holds meanwhile is skipped. The
+starts no thread, and a session a thread holds meanwhile (one the list no
+longer offers because that thread took it) is skipped, not refused. A listed
+session carries its transcript's size in bytes where the provider reports one,
+which is Claude Code's. The
 scan's one-time folder ids are spent when the folder becomes a Project, so the
 Project's bound folder is the anchor, not a client-named path. Each session
 becomes a thread as above, on the instance whose home holds it, at the

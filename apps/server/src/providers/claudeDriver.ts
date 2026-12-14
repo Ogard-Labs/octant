@@ -3126,6 +3126,7 @@ function makeClaudeNativeSessions(
                       lastModified: session.lastModified,
                       ...(session.title === undefined ? {} : { title: session.title }),
                       ...(session.gitBranch === undefined ? {} : { gitBranch: session.gitBranch }),
+                      ...(session.sizeBytes === undefined ? {} : { sizeBytes: session.sizeBytes }),
                     });
                   }
                   return { sessions: offered, more: false };
