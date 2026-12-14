@@ -1835,6 +1835,7 @@ describe("ShellService", () => {
       lastContextSurface: "project-memory",
       sidebarMaterial: "opaque",
       modeSwitcherPresentation: "dropdown",
+      threadSettleRules: {},
     });
     const command = decodeShellCommand({
       kind: "replace-settings",
@@ -1866,6 +1867,136 @@ describe("ShellService", () => {
     ).toThrowError(
       expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
     );
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and records the default for a new store", () => {
+    const existing = persistenceStub();
+    const service = new ShellService({
+      persistence: existing.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(service.recordUnsavedStoreSettleRules(true)).toBe(true);
+    expect(existing.append).toHaveBeenCalledTimes(1);
+    const journaled = existing.append.mock.calls[0]?.[0] as unknown as {
+      readonly expectedVersion: number;
+      readonly events: ReadonlyArray<{
+        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
+      }>;
+    };
+    expect(journaled.expectedVersion).toBe(0);
+    expect(journaled.events[0]?.payload.settings.threadSettleRules).toEqual({});
+    expect(journaled.events[0]?.payload.settings.putAwayThreadsWhenDone).toBe(true);
+
+    const fresh = persistenceStub();
+    const freshService = new ShellService({
+      persistence: fresh.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    // Recorded now, so threads the new store makes before any setting is saved
+    // do not turn it into an existing store at the next start.
+    expect(freshService.recordUnsavedStoreSettleRules(false)).toBe(true);
+    const freshJournaled = fresh.append.mock.calls[0]?.[0] as unknown as {
+      readonly events: ReadonlyArray<{
+        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
+      }>;
+    };
+    expect(freshJournaled.events[0]?.payload.settings).toEqual(defaultShellSettings());
+
+    const saved = persistenceStub({
+      settings: { settings: defaultShellSettings(), aggregateVersion: 2 as never },
+    });
+    const savedService = new ShellService({
+      persistence: saved.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(savedService.recordUnsavedStoreSettleRules(true)).toBe(false);
+    expect(saved.append).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stored settle rules when a client that does not know them saves its settings", () => {
+    const stored = decodeShellSettings({
+      ...defaultShellSettings(),
+      threadSettleRules: { whenPullRequestMerges: false, afterInactiveDays: 14 },
+    });
+    const { persistence, append } = persistenceStub({
+      workspace: {
+        workspace: { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const },
+        aggregateVersion: 0 as never,
+      },
+      settings: { settings: stored, aggregateVersion: 3 as never },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    service.bootstrap(ids.window);
+    const { threadSettleRules: _unknown, ...fromStaleClient } = stored;
+    const command = decodeShellCommand({
+      kind: "replace-settings",
+      windowId: ids.window,
+      expectedVersion: 3,
+      settings: { ...fromStaleClient, sidebarWidth: 300 },
+    });
+
+    expect(service.execute(command)).toMatchObject({
+      kind: "settings-replaced",
+      settings: {
+        sidebarWidth: 300,
+        threadSettleRules: { whenPullRequestMerges: false, afterInactiveDays: 14 },
+      },
+    });
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a settings replacement that names an Open in application this host does not know", () => {
+    const { persistence, append } = persistenceStub();
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const settings = decodeShellSettings({
+      ...defaultShellSettings(),
+      openInApplications: ["future-editor"],
+    });
+    service.bootstrap(ids.window);
+
+    expect(() =>
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: 0,
+        settings,
+      } as ShellCommand),
+    ).toThrowError(
+      expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
+    );
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it("keeps an Open in application a later release saved when a window changes another setting", () => {
+    const stored = decodeShellSettings({
+      ...defaultShellSettings(),
+      openInApplications: ["future-editor", "vscode"],
+    });
+    const { persistence, append } = persistenceStub({
+      settings: { settings: stored, aggregateVersion: 1 as never },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    service.bootstrap(ids.window);
+    // The person ran a later release that knows this application, then went
+    // back to this one. The window shows only what it knows and sends the
+    // rest back unchanged with the one setting it changed.
+    const settings = decodeShellSettings({ ...stored, transcriptTextSize: "large" });
+
+    expect(
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: 1,
+        settings,
+      } as ShellCommand),
+    ).toMatchObject({
+      kind: "settings-replaced",
+      settings: { openInApplications: ["future-editor", "vscode"], transcriptTextSize: "large" },
+    });
     expect(append).toHaveBeenCalledTimes(1);
   });
 

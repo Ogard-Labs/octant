@@ -784,6 +784,12 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   color: var(--octant-success-text);
 }
 
+/* A live line kept in the page before it has anything to say, so its first
+   answer is announced; empty, it takes no room. */
+.settings-state--live:empty {
+  padding: 0;
+}
+
 @media (max-width: 720px) {
   .settings-fact-list__row {
     grid-template-columns: minmax(0, 1fr);

@@ -45,6 +45,14 @@ class OctantMessagingService : FirebaseMessagingService() {
     private const val LIVE_STATUS_CHANNEL_ID = "octant-live-status"
     private const val LIVE_STATUS_NOTIFICATION_ID = 0x4F435401
 
+    @Volatile private var foregroundHostId: String = ""
+    @Volatile private var foregroundThreadId: String = ""
+
+    fun setForegroundThread(hostId: String, threadId: String) {
+      foregroundHostId = hostId
+      foregroundThreadId = threadId
+    }
+
     fun liveStatusTag(hostId: String): String = "live-status:$hostId"
 
     fun cancelLiveStatus(context: Context, hostId: String) {
@@ -141,6 +149,12 @@ class OctantMessagingService : FirebaseMessagingService() {
     fun post(context: Context, parsed: DirectNotification?) {
       val manager = NotificationManagerCompat.from(context)
       if (!manager.areNotificationsEnabled()) return
+      // A completion or failure about the thread on screen posts nothing; an
+      // approval or waiting alert about it still does.
+      if (parsed != null &&
+        (parsed.kind == "completion" || parsed.kind == "failure") &&
+        DirectNotificationParser.isAbout(parsed.deepLink, foregroundHostId, foregroundThreadId)
+      ) return
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         manager.createNotificationChannel(
           NotificationChannel(CHANNEL_ID, "Thread updates", NotificationManager.IMPORTANCE_HIGH)
@@ -175,6 +189,30 @@ class OctantMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
           )
         )
+        // Review and Reply only open the thread (the app's own unlock still
+        // stands in front of it); neither approves or sends anything.
+        val action =
+          when (parsed.category) {
+            "review" -> "Review" to "card"
+            "reply" -> "Reply" to "composer"
+            else -> null
+          }
+        if (action != null && !parsed.deepLink.contains('?')) {
+          val focused =
+            Intent(Intent.ACTION_VIEW, Uri.parse(parsed.deepLink + "?focus=" + action.second))
+              .setPackage(context.packageName)
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+          builder.addAction(
+            0,
+            action.first,
+            PendingIntent.getActivity(
+              context,
+              id + 1,
+              focused,
+              PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+          )
+        }
       }
       try {
         manager.notify(tag, id, builder.build())

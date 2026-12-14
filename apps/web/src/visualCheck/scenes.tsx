@@ -60,6 +60,7 @@ import {
   CODE_TAB,
   CODE_THREAD_PULL_REQUESTS,
   FIRST_RUN_READINESS,
+  FIRST_RUN_SETUP,
   codeProjectClient,
   localUsageHistoryFixture,
   modelPickerCatalog,
@@ -787,6 +788,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onSetProviderEnabled={async () => true}
         onStartThread={noop}
         projects={[]}
+        providerSetup={FIRST_RUN_SETUP}
         readiness={FIRST_RUN_READINESS}
         scanning={false}
         workEnabled
@@ -858,6 +860,34 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onSettingsChange={noop}
         search=""
         settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
+  {
+    id: "settings-disabled-switches",
+    settled: async () => {
+      // Centring through every ancestor also scrolled the window by half
+      // the toolbar height, clipping the Settings heading in the rail.
+      const options = { block: "center", container: "nearest" } as const;
+      document
+        .querySelector('[data-setting-id="next-message-suggestions-work"]')
+        ?.scrollIntoView(options);
+    },
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "general" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={{
+          ...defaultShellSettings(),
+          nextMessageSuggestions: { enabled: false, modes: ["chat", "code"] },
+        }}
         sidebarVibrancySupported
         themeController={themeController()}
       />

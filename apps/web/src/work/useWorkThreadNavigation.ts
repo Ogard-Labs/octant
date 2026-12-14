@@ -80,6 +80,7 @@ export function buildWorkThreadNavigation(
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
         ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+        ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
         ...(thread.messageWake === true ? { messageWake: true } : {}),
         ...(coordinatorId === undefined && coordinatorSet.has(String(thread.id))
           ? { coordinator: true }

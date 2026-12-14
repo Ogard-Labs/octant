@@ -251,6 +251,8 @@ const FILLER_WORDS = new Set([
   "the",
   "my",
   "i",
+  "it",
+  "its",
   "to",
   "of",
   "in",

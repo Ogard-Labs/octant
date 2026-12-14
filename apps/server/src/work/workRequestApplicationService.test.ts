@@ -11,6 +11,7 @@ import {
   WorkRequestApplicationService,
 } from "./workRequestApplicationService";
 import { WorkRequestProjection } from "./workRequestProjection";
+import { WorkThreadServiceError } from "./workThreadService";
 import { WorkRequestService } from "./workRequestService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
@@ -36,6 +37,7 @@ function fixture(
   overrides: {
     activeProjects?: ReadonlyArray<{ id: unknown; type: string }>;
     threads?: ReadonlyArray<{ id: unknown; projectId: unknown; title?: string }>;
+    archivedThreads?: ReadonlyArray<{ id: unknown; projectId: unknown; title?: string }>;
     requestsOverride?: Record<string, unknown>;
   } = {},
 ) {
@@ -51,6 +53,21 @@ function fixture(
     bootstrap: vi.fn(async () => ({
       threads: overrides.threads ?? [{ id: threadId, projectId }],
     })),
+    // Like the Work thread service: one thread by id, archived or not, and a
+    // "not found" failure for anything the window cannot open.
+    thread: vi.fn(async (_windowId: unknown, id: string) => {
+      const found = [
+        ...(overrides.threads ?? [{ id: threadId, projectId }]),
+        ...(overrides.archivedThreads ?? []),
+      ].find((candidate) => String(candidate.id) === id);
+      if (found === undefined) {
+        throw new WorkThreadServiceError({
+          category: "invalid",
+          message: "Work thread was not found.",
+        });
+      }
+      return { title: "", ...found };
+    }),
   };
   const requests = {
     lookup: vi.fn(() => pendingRequest),
@@ -101,6 +118,23 @@ describe("WorkRequestApplicationService.list", () => {
     const list = await service.list(windowId, projectId, threadId);
     expect(list.requests).toHaveLength(1);
     expect(requests.listForThread).toHaveBeenCalledWith(projectId, threadId);
+  });
+
+  it("reads the pending requests of an archived thread the window can still open", async () => {
+    const { service, requests } = fixture({
+      threads: [],
+      archivedThreads: [{ id: threadId, projectId }],
+    });
+    const list = await service.list(windowId, projectId, threadId);
+    expect(list.requests).toHaveLength(1);
+    expect(requests.listForThread).toHaveBeenCalledWith(projectId, threadId);
+  });
+
+  it("refuses a thread the window cannot open", async () => {
+    const { service } = fixture({ threads: [] });
+    await expect(service.list(windowId, projectId, threadId)).rejects.toMatchObject({
+      failure: { code: "unauthorized" },
+    });
   });
 
   it("rejects a thread that does not belong to the requested Project", async () => {
@@ -414,6 +448,7 @@ describe("WorkRequestApplicationService.listPendingForWindow", () => {
       },
       threads: {
         bootstrap: async () => ({ threads: [{ id: threadId, projectId, title: "Report" }] }),
+        thread: async () => ({ id: threadId, projectId }),
       },
     });
 

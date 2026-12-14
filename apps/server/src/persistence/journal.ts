@@ -29,6 +29,7 @@ import {
   type Projection,
   ProjectionApplicationFailed,
   ProjectionRegistry,
+  applyTimed,
   recordQuarantine,
 } from "./projection";
 import { replayAggregateTypesInOrder } from "./journalHydration";
@@ -305,8 +306,9 @@ export class Journal {
     // grouping by aggregate made the planner prefer the aggregate's own index,
     // which walked every row of the type on the host and parsed each payload:
     // 176 ms for a 40-turn thread among a million Code rows, 0.07 ms on the
-    // thread-kind index for the same rows. The host never runs ANALYZE, so
-    // the planner has nothing better to go on.
+    // thread-kind index for the same rows. The host now gathers statistics
+    // (plannerStatistics.ts), but the hint stays: the better choice must not
+    // depend on a refresh having run or on what a sample of 400 rows showed.
     const threadKindIndex = eventJournalHasIndex(options.connection, THREAD_KIND_INDEX)
       ? `INDEXED BY ${THREAD_KIND_INDEX}`
       : "";
@@ -632,7 +634,7 @@ export class Journal {
           for (const projection of authoritative) {
             try {
               if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
-              projection.apply(this.#connection, event);
+              applyTimed(projection, this.#connection, event);
             } catch (error) {
               if (isSqliteStorageFailure(error)) throw error;
               throw new ProjectionApplicationFailed({
@@ -785,7 +787,7 @@ export class Journal {
         for (const projection of live) {
           applying = projection;
           if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
-          projection.apply(this.#connection, event);
+          applyTimed(projection, this.#connection, event);
         }
         this.#connection.exec("RELEASE octant_derived_views");
         return;
@@ -858,7 +860,7 @@ export class Journal {
         if (projection.aggregateTypes !== undefined) {
           for (const event of replayAggregateTypesInOrder(this, projection.aggregateTypes)) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
           }
           continue;
         }
@@ -868,7 +870,7 @@ export class Journal {
           if (batch.length === 0) break;
           for (const event of batch) {
             if (event.globalSequence > head) break;
-            projection.apply(this.#connection, event);
+            applyTimed(projection, this.#connection, event);
             afterSequence = event.globalSequence;
           }
         }

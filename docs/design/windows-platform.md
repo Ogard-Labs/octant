@@ -271,6 +271,28 @@ deliverable and keeps every gate above:
    hosted Windows runner, whose account holds an administrator token, so a
    standard account and a person's Windows machine remain unverified.
 
+## Open in on Windows
+
+Open in finds each application by its executable: VS Code, Cursor and Zed under
+`%LOCALAPPDATA%\Programs` and then `%ProgramFiles%`. The file manager entry
+reads **File Explorer** and reveals the folder or file through the system
+shell, as Finder does on a Mac, and never hands a path to `explorer.exe`,
+which splits its argument at commas. The terminal entry reads
+**Windows Terminal** and starts `wt.exe -d <folder>`, since a bare path would be
+run as a command; a `;` in the folder is written `\;`, because Windows
+Terminal reads a bare one as the start of a new command. `wt.exe` is an App
+Execution Alias under `%LOCALAPPDATA%\Microsoft\WindowsApps`, a reparse point
+that `stat` cannot follow, so Open in looks for every Windows application with
+`lstat`. Ghostty and Xcode stay unavailable. Every other launch is an
+`execFile`-style spawn with no shell and the path as one argument. The shared
+setting keeps one list of ids across platforms. A client keeps an id it does
+not know, shows and launches only the ones it knows, and writes the unknown
+ones back unchanged, so a later release can add applications without an older
+phone or window erasing them or failing to read the settings. The host refuses
+a written list that adds an id it does not know, and keeps one the saved
+settings already hold, so a person who goes back to an earlier release can
+still change their settings.
+
 ## Windows CLI
 
 **Windows CLI** (step 4). The CLI opens Octant's host through the native

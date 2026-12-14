@@ -186,6 +186,24 @@ describe("what a window may ask the desktop to open", () => {
     expect(validateRemoteServerPageOpenRequest(OPEN).grant.port).toBe(5173);
   });
 
+  it("opens a thread preview for the requesting window only, using the granted page origin", async () => {
+    const { pages, shown, external } = await harness();
+    const previewId = "12345678-1234-4123-8123-123456789012";
+    const request = validateRemoteServerPageOpenRequest({ ...OPEN, mode: { previewId } });
+    expect(await pages.open(7, request)).toMatchObject({ kind: "opened" });
+    expect(shown).toEqual([
+      {
+        name: expect.any(String),
+        pageOrigin: expect.stringContaining(".octant.localhost"),
+        preview: { windowId: 7, previewId },
+      },
+    ]);
+    expect(external).toEqual([]);
+    expect(() =>
+      validateRemoteServerPageOpenRequest({ ...OPEN, mode: { previewId: "invalid" } }),
+    ).toThrow();
+  });
+
   it("refuses a listener that is not exactly an HTTPS origin, a malformed grant, or an unknown mode", () => {
     for (const bad of [
       { ...OPEN, listenerOrigin: "http://192.168.1.20:9443" },

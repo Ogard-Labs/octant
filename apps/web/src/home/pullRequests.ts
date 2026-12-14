@@ -5,6 +5,7 @@ import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestView,
   GithubAuthenticationSnapshot,
+  GithubCatalogueUnavailableReason,
   GithubRepositoryName,
   GithubRepositoryOwner,
   ProjectId,
@@ -66,6 +67,7 @@ export interface PullRequestCardCapability {
   /** True when the same read the Pull requests destination uses is allowed. */
   readonly readable: boolean;
   readonly login?: string;
+  readonly reason?: GithubCatalogueUnavailableReason;
 }
 
 /**
@@ -82,7 +84,8 @@ export function pullRequestCardCapability(
     snapshot,
   });
   const login = snapshot.account?.login;
-  if (decision.decision !== "allow" || login === undefined) return { readable: false };
+  if (decision.decision === "deny") return { readable: false, reason: decision.reason };
+  if (login === undefined) return { readable: false, reason: "unauthorized" };
   return { readable: true, login };
 }
 

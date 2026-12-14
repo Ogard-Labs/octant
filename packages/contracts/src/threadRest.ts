@@ -47,6 +47,18 @@ export const ThreadTurnFailedFields = {
   latestTurnFailed: Schema.optional(Schema.Literal(true)),
 } as const;
 
+/** What settled a thread: a person, an agent's organize action, or a host rule. */
+export const ThreadSettledBy = Schema.Literals([
+  "person",
+  "agent",
+  "marked-done",
+  "finished-report",
+  "pull-request-merged",
+  "pull-request-closed",
+  "inactivity",
+]);
+export type ThreadSettledBy = typeof ThreadSettledBy.Type;
+
 /**
  * The two resting states a Chat, Work, or Code thread can carry beside
  * archive. Both are optional so a journal written before they existed
@@ -59,4 +71,21 @@ export const ThreadTurnFailedFields = {
 export const ThreadRestFields = {
   completedAt: Schema.optional(UtcTimestamp),
   snooze: Schema.optional(ThreadSnooze),
+  /**
+   * The person's choice that the host never settles this thread on its own.
+   * Absent means the rules decide. It is a standing choice, not a resting
+   * state, so Un-settle and wake leave it. A person's Settle still works.
+   */
+  autoSettle: Schema.optional(Schema.Literal("never")),
+  /**
+   * Why the thread is settled, set with `completedAt` and cleared with it.
+   * Absent on a thread settled before the cause was recorded.
+   */
+  settledBy: Schema.optional(ThreadSettledBy),
+  /**
+   * When the person last brought the thread back (Un-settle or wake), so the
+   * inactivity rule counts its window from then and does not settle it again
+   * at once. Only those two set it; renames, pins and snoozes leave it.
+   */
+  unsettledAt: Schema.optional(UtcTimestamp),
 } as const;

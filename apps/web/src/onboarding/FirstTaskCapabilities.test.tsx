@@ -3,7 +3,11 @@ import { decodePersonMemoryView } from "@octant/contracts/person-memory";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { FirstTaskCapabilities, type FirstTaskCapabilitiesProps } from "./FirstTaskCapabilities";
+import {
+  FirstRunComputerUse,
+  FirstTaskCapabilities,
+  type FirstTaskCapabilitiesProps,
+} from "./FirstTaskCapabilities";
 
 function props(): FirstTaskCapabilitiesProps {
   return {
@@ -39,7 +43,6 @@ it("reads current host settings instead of claiming the default is on", async ()
   render(<FirstTaskCapabilities {...props()} />);
   expect(await screen.findByLabelText("Agents status")).toHaveTextContent("Off");
   expect(await screen.findByLabelText("Person memory status")).toHaveTextContent("Off");
-  expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
   expect(screen.getByLabelText("Browser status")).toHaveTextContent(
     "Provider supports Browser tools",
   );
@@ -48,7 +51,7 @@ it("reads current host settings instead of claiming the default is on", async ()
 it("previews and dismissal perform no capability change", async () => {
   const input = props();
   render(<FirstTaskCapabilities {...input} />);
-  for (const title of ["Browser", "Computer use", "Agents", "Person memory"]) {
+  for (const title of ["Browser", "Agents", "Person memory"]) {
     await userEvent.click(screen.getByRole("button", { name: title }));
     expect(screen.getByRole("img", { name: `Static ${title} preview` })).toBeVisible();
   }
@@ -95,23 +98,12 @@ it("keeps failed host reads unknown and read-only surfaces free of settings acti
   expect(screen.queryByRole("button", { name: /Review/ })).toBeNull();
 });
 
-it("reports enabled settings and missing native permissions without starting an app", async () => {
+it("reports the current settings for enabled memory and automatic helpers", async () => {
   const input = props();
   const memory = await input.memory.read();
-  const getComputerUseStatus = vi.fn(async () => ({
-    supported: true,
-    enabled: true,
-    automaticUpdates: false,
-    permissions: { accessibility: false, screenRecording: false },
-    driver: "stopped",
-    activeSessions: 0,
-    update: "idle",
-  }));
   render(
     <FirstTaskCapabilities
       {...input}
-      computerUse={{ enabled: true, automaticUpdates: false }}
-      bridge={{ getComputerUseStatus }}
       helpers={{
         current: vi.fn(async () =>
           decodeAgentRunPolicySettings({
@@ -129,9 +121,75 @@ it("reports enabled settings and missing native permissions without starting an 
   await waitFor(() =>
     expect(screen.getByLabelText("Person memory status")).toHaveTextContent("On"),
   );
-  expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Permissions needed");
   expect(screen.getByLabelText("Agents status")).toHaveTextContent("Automatic");
+});
+
+const desktopStatus = {
+  supported: true,
+  enabled: true,
+  automaticUpdates: false,
+  permissions: { accessibility: true, screenRecording: true },
+  driver: "ready",
+  verification: "passed",
+  activeSessions: 0,
+  update: "idle",
+};
+
+it.each([
+  ["Permissions needed", { permissions: { accessibility: false, screenRecording: true } }],
+  ["Couldn’t check permissions", { permissionsUnavailable: true }],
+  ["Waiting for desktop", { enabled: false }],
+  ["Permissions granted · Not tested", { verification: "not-tested" }],
+  ["Test needs attention", { verification: "failed" }],
+  ["Verified working", {}],
+] as const)("checks live desktop status before reporting %s", async (expected, changes) => {
+  const getComputerUseStatus = vi.fn(async () => ({ ...desktopStatus, ...changes }));
+  render(
+    <FirstRunComputerUse
+      computerUse={{ enabled: true, automaticUpdates: false }}
+      bridge={{ getComputerUseStatus }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Computer use status")).toHaveTextContent(expected),
+  );
   expect(getComputerUseStatus).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("offers the existing host setting on a supported desktop with no inline setup control", async () => {
+  const input = props();
+  render(
+    <FirstRunComputerUse {...input} bridge={{ getComputerUseStatus: async () => desktopStatus }} />,
+  );
+  expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Review computer use settings" }),
+  );
+  expect(input.onOpenSettings).toHaveBeenCalledWith({
+    section: "computer-use",
+    setting: "computer-use-enabled",
+  });
+});
+
+it("offers no setup while desktop support is unknown or explicitly unavailable", async () => {
+  render(
+    <FirstRunComputerUse
+      {...props()}
+      onSettingsChange={vi.fn()}
+      bridge={{
+        getComputerUseStatus: async () => ({ ...desktopStatus, supported: false }),
+        requestComputerUsePermissions: vi.fn(),
+      }}
+    />,
+  );
+  expect(screen.queryByRole("button")).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByLabelText("Computer use status")).toHaveTextContent(
+      "Unavailable on this computer",
+    ),
+  );
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("drops a previous host's answers before replacement readers respond", async () => {
@@ -164,7 +222,7 @@ it("resumes pending setup and never asks macOS when enabling was refused", async
   const requestComputerUsePermissions = vi.fn();
   const onSettingsChange = vi.fn(async () => false);
   render(
-    <FirstTaskCapabilities
+    <FirstRunComputerUse
       {...input}
       computerUse={{ enabled: false, automaticUpdates: false, setupPending: true }}
       onSettingsChange={onSettingsChange}

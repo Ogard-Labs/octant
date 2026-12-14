@@ -12,6 +12,7 @@ import {
   type MovedThreadReference,
   UtcTimestamp,
   decodeShellCommand,
+  isOpenInApplicationOrder,
   type ProjectId,
   type RememberedBrowserProfileSite,
   type RememberedBrowserTransfer,
@@ -493,6 +494,39 @@ export class ShellService implements ShellServiceApi {
     }
   }
 
+  /**
+   * Decides once, at start-up, whether an unsaved store is new, and journals
+   * that choice with the window absent. A store that already holds threads
+   * keeps today's behavior (no settle after inactivity); a new store keeps the
+   * default (a week of quiet settles a thread). The new store's choice is
+   * written too: otherwise threads it makes before any setting is saved would
+   * make the next start read it as an existing store and turn the rule off.
+   * Returns whether it wrote.
+   */
+  recordUnsavedStoreSettleRules(storeHoldsThreads: boolean): boolean {
+    this.#assertReady();
+    try {
+      if (this.#persistence.readShellSettings() !== undefined) return false;
+      this.#persistence.journal.append({
+        aggregate: {
+          aggregateType: "shell-settings",
+          aggregateId: SHELL_SETTINGS_AGGREGATE_ID,
+        },
+        expectedVersion: decodeAggregateVersion(0),
+        events: [
+          this.#pendingEvent("shell.settings-replaced", {
+            settings: storeHoldsThreads
+              ? { ...defaultShellSettings(), threadSettleRules: {} }
+              : defaultShellSettings(),
+          }),
+        ],
+      });
+      return true;
+    } catch (error) {
+      throw this.#mapFailure(error);
+    }
+  }
+
   #storedSettings(): ShellSettings {
     return this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
   }
@@ -504,6 +538,18 @@ export class ShellService implements ShellServiceApi {
     actor?: EventActor,
   ): ShellCommandResult {
     const current = this.#storedSettings();
+    // An id this host does not know may stay only when the saved settings
+    // already hold it: a later release the person ran here saved it, and a
+    // window that changes another setting sends it back unchanged. Refusing it
+    // would refuse every settings change after going back to this release.
+    const saved = new Set(current.openInApplications);
+    const added = replacement.openInApplications.filter((application) => !saved.has(application));
+    if (!isOpenInApplicationOrder(added)) {
+      throw new ShellServiceError({
+        category: "invalid",
+        message: "Open in applications name an application this host does not know.",
+      });
+    }
     const settings = this.#withJudgedDefaultFolder(
       replaceShellSettings(current, replacement),
       current,

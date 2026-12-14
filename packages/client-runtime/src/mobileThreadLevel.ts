@@ -1,8 +1,6 @@
 import {
-  CodeBootstrap,
   decodeHostAnswer,
   ProjectBootstrap,
-  WorkThreadBootstrap,
   type CodeSettings,
   type CodeThread,
   type PermissionMode,
@@ -17,6 +15,7 @@ import {
   workAccessOfPermissionMode,
   workThreadAccessOfMode,
 } from "@octant/domain";
+import { fetchMobileCodeSettings, fetchMobileWorkSettings } from "./mobileHostSettings";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
@@ -277,25 +276,28 @@ export async function loadMobileDefaultLevels(input: {
   try {
     const [projects, settings] = await Promise.all([
       input.transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
-      input.transport.authenticatedFetch({
-        method: "GET",
-        path: input.mode === "work" ? "/api/work/threads/bootstrap" : "/api/code/bootstrap",
-      }),
+      input.mode === "work"
+        ? fetchMobileWorkSettings(input.transport).then((read) => ({
+            response: read.response,
+            subject: (body: unknown): MobileDefaultLevelSubject | undefined => {
+              const work = read.decode(body);
+              return work === undefined ? undefined : { mode: "work", settings: work };
+            },
+          }))
+        : fetchMobileCodeSettings(input.transport).then((read) => ({
+            response: read.response,
+            subject: (body: unknown): MobileDefaultLevelSubject | undefined => ({
+              mode: "code",
+              settings: read.decode(body),
+            }),
+          })),
     ]);
-    if (!projects.ok || !settings.ok) return undefined;
+    if (!projects.ok || !settings.response.ok) return undefined;
     const project = decodeHostAnswer(ProjectBootstrap)(await projects.json()).active.find(
       (entry): entry is MobileLevelProject =>
         String(entry.id) === input.projectId && entry.type === input.mode,
     );
-    if (input.mode === "work") {
-      const work = decodeHostAnswer(WorkThreadBootstrap)(await settings.json()).settings;
-      return {
-        project,
-        defaults: work === undefined ? undefined : { mode: "work", settings: work },
-      };
-    }
-    const code = decodeHostAnswer(CodeBootstrap)(await settings.json()).settings;
-    return { project, defaults: { mode: "code", settings: code } };
+    return { project, defaults: settings.subject(await settings.response.json()) };
   } catch {
     return undefined;
   }

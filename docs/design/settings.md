@@ -119,17 +119,37 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-has a Composer group after Available modes with **Suggest my next message**
+and a **Threads** group with **Settle threads automatically** (the master switch, setting id
+`put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
+rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
+**When you mark it Done**, **When its agent reports it finished** and **When its pull request
+merges** (all on by default), **When its pull request closes without merging** and **Keep threads
+that have an open pull request** (off by default), then **Settle after no activity** (a select,
+setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
+one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
+`threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
+is made once and a later write of any kind keeps it, and journals the default into a store
+with no threads and no saved settings, so it keeps the 7-day default after a restart; its help text says a queued follow-up, a wake-up, an automation or an unanswered
+question waiting on the thread keeps it open and that
+settled threads are archived by the setting after it), then **Archive settled threads**. The rule
+switches are disabled, with their choices kept, while the master switch is off; each saves the
+whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules
+are in [Workspace](workspace.md#thread-visibility-and-completion); they are changed on the
+desktop only.
+General also has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
-make an extra request on the same account. It can count toward usage.
+make an extra request on the same account. A short note on the row tells
+the person about possible plan or API usage before they choose, even while
+Off. The selector announces this note and **More** explains the extra request.
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
 Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
-device only), which says what a Work or Code message sent during a turn does
+device only), which says what a Chat, Work or Code message sent during a turn
+does (Chat since maintainer decision, 2026-12-13)
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
@@ -284,6 +304,19 @@ trailing. A device's name is said once; the controls repeat it only in their
 accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
+
+**Phones receiving notifications** sits on Settings › Remote access, only in a
+local window. Each phone that receives this computer's notifications is a row
+with its last result, one plain sentence of what to change when it failed (for
+example "turn Development build off" for a TestFlight build Apple refused as
+the wrong environment), **Send test**, and **Stop**. Their accessible names
+name the phone ("Stop notifications for Ada's phone"), and the labels stay
+short so the buttons sit beside the name as Paired devices' do. A test's answer
+is said in the row's own line. A test that finds the phone's registration gone
+clears it, so that row leaves the list and its answer is said under the list
+with the phone's name. The Apple key form in Settings › General starts with the
+Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
+`.status-widget` or `.share` shows a hint, not a refusal.
 
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
@@ -532,10 +565,11 @@ breakdowns, and content size live behind Details. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table (matching Home › Today's visual language without
-a card frame). Its thread table uses the same figures
-as the figures in Thread info: cache, speed, and first token are columns,
-omitted when unavailable, and opening a row lists that thread's turns. The
-table stays a hairline table, not a card. Reasoning, cache, execution time, and
+a card frame). Its thread table shares readings with Thread info. Input cache
+hit, speed, and first token are columns when measured. On narrow screens the
+readings follow the thread name in two columns, with **Show turns** beside the
+name. Opening a row lists that thread's turns. Hairlines separate the rows.
+Reasoning, cache, execution time, and
 latency live in one Operational details disclosure; technical filters stay
 collapsed in Settings. The standalone Usage destination also exposes provider
 capacity independently of ledger loading. Each provider window leads with its
@@ -952,9 +986,9 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads (maintainer
 request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
-cost; **Requests** is what Octant counted itself, requests and tokens with no
-prices; **Turn health** is how turns went; and **Benchmarks** follows where the
-host offers it. Spending and Requests stay separate sources; the two totals are
+cost. **Requests** shows the requests and tokens Octant counted itself.
+**Turn health** is how turns went, and **Benchmarks** follows where the host
+offers it. Spending and Requests stay separate sources; the two totals are
 never added. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
@@ -962,6 +996,13 @@ leaves no gap there. A period change replaces the query, cancels the previous re
 render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
+
+Under **Requests**, **Threads** shows [each thread's readings](provider-usage.md#context-and-usage-accounting)
+in a table with hairlines between rows. Quiet labels sit above medium-weight
+figures with tabular digits. Wide rows share column headings and scroll within
+the section when necessary. Narrow rows give the thread name the space beside
+**Show turns** or **Hide turns** and group the reported figures below it.
+Turn costs distinguish estimates from provider reports.
 
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
@@ -980,13 +1021,14 @@ Turn health is the third source in the same toggle group, offered when the host
 answers turn diagnostics. It reads how turns went across every provider and mode
 ([architecture: reading how turns went](provider-usage.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and
-Trend-by controls. It opens as a dashboard drawn with the Canvas visuals, so
-every chart has hover readings and a disclosed table: headline tiles (turns, finished share, failed and stopped turns, turns cut at
-the output limit, tool failure rate, typical and slow first token, typical
-speed, typical and slow turn length, retries, provider-reported cost, likely
-cache misses), each
-with a sparkline and, for a bounded range, its change against the same span
-before, toned by which way is good; How turns ended (finished, stopped, and
+Trend-by controls. The headline shows typical output speed, typical wait for
+the first token, finished share and failed turns. **More turn metrics** shows
+turn count, stopped turns, turns cut at the output limit, tool failure rate,
+slow first token, typical and slow turn length, retries, provider-reported cost
+and likely cache misses. Both groups keep sparklines where measured and, for a
+bounded range, each reading's change against the same span before, toned by
+which way is good. The charts use Canvas visuals with hover readings and a
+disclosed table. They cover How turns ended (finished, stopped, and
 failed stacked by day or hour, failures in the alarm hue, beside the share that
 failed or stopped); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model

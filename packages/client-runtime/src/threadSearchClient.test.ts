@@ -55,6 +55,32 @@ describe("search across modes client", () => {
     );
   });
 
+  it("reads every match in one thread, and reads a host that refuses the thread key as unavailable", async () => {
+    const fetch = vi.fn(async () => Response.json({ ...answer, scope: "code" }));
+    const client = createThreadSearchClient({ baseUrl: "http://127.0.0.1:4100", fetch });
+
+    const read = await client.findInThread?.(
+      { mode: "code", threadId: "87000000-0000-4000-8000-000000000001" },
+      "release",
+    );
+
+    expect(read).toMatchObject({ status: "ready", find: { hits: [{ field: "tool" }] } });
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:4100/api/search?q=release&thread=code%3A87000000-0000-4000-8000-000000000001",
+      { method: "GET", headers: {} },
+    );
+    const older = createThreadSearchClient({
+      baseUrl: "http://127.0.0.1:4100",
+      fetch: async () => Response.json({ category: "invalid", message: "x" }, { status: 400 }),
+    });
+    expect(
+      await older.findInThread?.(
+        { mode: "code", threadId: "87000000-0000-4000-8000-000000000001" },
+        "release",
+      ),
+    ).toEqual({ status: "unavailable" });
+  });
+
   it("tells a refusal apart from a host that could not answer or answered something else", async () => {
     const read = (response: Response | Error) =>
       createThreadSearchClient({

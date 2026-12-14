@@ -42,6 +42,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "localServerRoutes.ts": "reads server health and starts or stops local servers; journals nothing",
   "localUsageHistoryRoutes.ts": "reads provider history; changes nothing",
   "localWindowReadRoute.ts": "a parameterless read; changes nothing",
+  "machineChangeRoutes.ts":
+    "streams metadata-only change frames to the person's devices; changes and journals nothing",
   "previewRoutes.ts": "reads and edits workspace files through PreviewService; journals nothing",
   "replica/syncedArtifactRoutes.ts":
     "reads synced artifact status and runs local pull/retry; journals nothing for the caller",

@@ -291,6 +291,20 @@ export type CodeProjectPullRequestCadenceObservation =
     }
   | { readonly status: "unauthorized" };
 
+/** Whether a cached pull request row is the thread's own delivery. */
+type PullRequestDelivery = (
+  row: Pick<
+    CodeProjectPullRequestRow,
+    "repositoryOwner" | "repositoryName" | "number" | "headBranch"
+  >,
+) => boolean;
+
+interface ThreadPullRequestName {
+  readonly host: string;
+  readonly baseRepository: string;
+  readonly number: number;
+}
+
 /**
  * Private Project-scoped pull-request snapshot. Manual refresh — or, for
  * Projects that opted in, the bounded background cadence driving
@@ -722,22 +736,41 @@ export class CodeProjectPullRequestService {
      * linked to pull requests its tool calls only reviewed or commented on,
      * and merging one of those does not deliver the thread.
      */
-    delivers: (
-      row: Pick<
-        CodeProjectPullRequestRow,
-        "repositoryOwner" | "repositoryName" | "number" | "headBranch"
-      >,
-    ) => boolean,
-  ): ReadonlyArray<{
-    readonly host: string;
-    readonly baseRepository: string;
-    readonly number: number;
-  }> {
+    delivers: PullRequestDelivery,
+  ): ReadonlyArray<ThreadPullRequestName> {
+    return this.#pullRequestsForThread(threadId, "merged", delivers);
+  }
+
+  /**
+   * The pull requests the refresh cache shows closed without merging as one
+   * thread's own delivery, for the closed settle rule. The refresh keeps a
+   * thread's closed rows the way it keeps merged ones.
+   */
+  closedPullRequestsForThread(
+    threadId: string,
+    delivers: PullRequestDelivery,
+  ): ReadonlyArray<ThreadPullRequestName> {
+    return this.#pullRequestsForThread(threadId, "closed", delivers);
+  }
+
+  /** The open pull requests the cache shows as one thread's own delivery. */
+  openPullRequestsForThread(
+    threadId: string,
+    delivers: PullRequestDelivery,
+  ): ReadonlyArray<ThreadPullRequestName> {
+    return this.#pullRequestsForThread(threadId, "open", delivers);
+  }
+
+  #pullRequestsForThread(
+    threadId: string,
+    state: "open" | "merged" | "closed",
+    delivers: PullRequestDelivery,
+  ): ReadonlyArray<ThreadPullRequestName> {
     if (this.#githubRevoked || this.#cache === undefined) return [];
     return this.#cache.rows
       .filter(
         (row) =>
-          row.state === "merged" &&
+          row.state === state &&
           row.linkedThreads.some((thread) => String(thread.threadId) === threadId) &&
           delivers(row),
       )

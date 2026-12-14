@@ -46,6 +46,7 @@ import {
   type HomeLinearIssueRow,
 } from "../../useStartListRows";
 import type { WorkingNowInput, WorkingNowRow, WorkingNowThread } from "../../workingNow";
+import type { HomeTileAction } from "../reading";
 
 /**
  * Whether a read can be made in this window: known yes, known no with the
@@ -56,7 +57,7 @@ import type { WorkingNowInput, WorkingNowRow, WorkingNowThread } from "../../wor
 export type HomeReadAvailability =
   | { readonly status: "loading" }
   | { readonly status: "available" }
-  | { readonly status: "unavailable"; readonly sentence: string };
+  | { readonly status: "unavailable"; readonly sentence: string; readonly action?: HomeTileAction };
 
 export interface PullRequestsReadSource {
   readonly availability: HomeReadAvailability;
@@ -380,7 +381,7 @@ export interface HomeSharedReads {
   readonly generation: number;
   readonly pullRequests: (() => Promise<CodeProjectPullRequestView>) | undefined;
   readonly automations: (() => Promise<ReadonlyArray<AutomationSummary>>) | undefined;
-  readonly issues: (() => Promise<OpenIssues>) | undefined;
+  readonly issues: (() => Promise<OpenIssues | undefined>) | undefined;
   readonly turns: (() => Promise<TodayTurns>) | undefined;
   readonly repositories: (() => Promise<YourRepositoriesReadResult>) | undefined;
   readonly branchesToPush: (() => Promise<BranchesToPushReadResult>) | undefined;
@@ -448,7 +449,15 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
               readOpenGithubIssues(githubClient),
               readOpenLinear(loadOpenLinearIssues),
             ]);
-            return { github, linear };
+            // Keep rows from a working source, but never call a failed read empty.
+            if (
+              !github?.length &&
+              !linear?.length &&
+              (github === undefined || linear === undefined)
+            ) {
+              return undefined;
+            }
+            return { github: github ?? [], linear: linear ?? [] };
           })
         : undefined,
       turns:

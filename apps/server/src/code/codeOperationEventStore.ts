@@ -5,6 +5,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
+  MAX_CODE_TURN_STEPS_READ,
   MAX_CODE_FORK_MERGE_BACKS_PER_TURN,
   CorrelationId,
   EventActor,
@@ -12,6 +13,8 @@ import {
   UtcTimestamp,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
+  decodeCodeConversationTurnSteps,
+  decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   decodeCodeOperationId,
   decodeCodeThreadId,
@@ -24,6 +27,8 @@ import {
   type CodeConversationTurnUsage,
   type CodeConversationUsageTotals,
   type CodeConversationWindow,
+  type CodeConversationTurnSteps,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeConversationStep,
   type CodeConversationTurn,
@@ -224,6 +229,24 @@ export interface ReadCodeConversationWindowInput {
   /** As on the forward page: the checkout the thread is bound to now. */
   readonly checkoutId?: CodeCheckoutId;
 }
+
+export interface ReadCodeTurnStepsInput {
+  readonly threadId: CodeThreadId;
+  readonly operationId: CodeOperationId;
+  /** The count of steps the caller already holds. */
+  readonly after: number;
+  readonly limit: number;
+  /**
+   * The person's tool-step setting for the level the turn ran at; `undefined`
+   * or 0 is off, which still stops at the read's own ceiling.
+   */
+  readonly toolStepLimit: (fullAccess: boolean) => number | undefined;
+}
+
+/** A page of a turn's steps, or the refusal of an operation that is not a turn of this thread. */
+export type CodeTurnStepsRead =
+  | { readonly status: "ok"; readonly steps: CodeConversationTurnSteps }
+  | { readonly status: "not-found" };
 
 /** A window, or the refusal of an anchor that is not a turn of this thread. */
 export type CodeConversationWindowRead =
@@ -1911,6 +1934,59 @@ export class CodeOperationEventStore {
    * newest page adds the current provider's limits from the thread's newest
    * limit reports and the way back from its newest restore that ran.
    */
+  /**
+   * The kept steps of one turn, a page at a time. The conversation page stops
+   * at a fixed 64 so reopening a thread stays cheap; this read replays the
+   * same frames through the same fold, up to the person's tool-step setting
+   * (at most 4,096), and returns the page the caller asked for. The earliest
+   * steps are the ones kept, as at the live turn.
+   */
+  turnSteps(input: ReadCodeTurnStepsInput): CodeTurnStepsRead {
+    let threadId: CodeThreadId;
+    let operationId: CodeOperationId;
+    let request: CodeConversationTurnStepsRequest;
+    try {
+      threadId = decodeCodeThreadId(input.threadId);
+      operationId = decodeCodeOperationId(input.operationId);
+      request = decodeCodeConversationTurnStepsRequest({
+        after: input.after,
+        limit: input.limit,
+      });
+    } catch {
+      throw new CodeOperationEventStoreError("invalid", "Code turn steps request is invalid.");
+    }
+    const decode = this.#boundedDecode(threadId);
+    const start = this.#journal.firstAggregateEvent({
+      aggregateType: "code-operation",
+      aggregateId: String(operationId),
+      kind: "conversation-turn-started",
+    });
+    const frame = start === undefined ? undefined : decode(start);
+    if (
+      start === undefined ||
+      frame?.event.kind !== "conversation-turn-started" ||
+      this.#rewoundTurns(threadId)(start.globalSequence)
+    ) {
+      return { status: "not-found" };
+    }
+    const builder = startTurn(start.globalSequence, { ...frame, event: frame.event });
+    const configured = input.toolStepLimit(frame.event.executionPolicy === "full-access");
+    builder.stepLimit = Math.min(
+      configured === undefined || configured === 0 ? MAX_CODE_TURN_STEPS_READ : configured,
+      MAX_CODE_TURN_STEPS_READ,
+    );
+    this.#foldTurn(start, builder, decode);
+    const end = request.after + request.limit;
+    return {
+      status: "ok",
+      steps: decodeCodeConversationTurnSteps({
+        steps: builder.steps.slice(request.after, end),
+        ...(builder.steps.length > end ? { nextCursor: end } : {}),
+        truncated: builder.stepsTruncated,
+      }),
+    };
+  }
+
   conversationWindow(input: ReadCodeConversationWindowInput): CodeConversationWindowRead {
     let threadId: CodeThreadId;
     let request: CodeConversationWindowRequest;
@@ -2352,6 +2428,9 @@ function foldTurnFrame(
   if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
     if (builder.assistant.length < MAX_CODE_CONVERSATION_ASSISTANT_PARTS) {
       builder.assistant.push(frame.event.content);
+    } else {
+      // A reply cut here would otherwise read as whole.
+      builder.assistantTruncated = true;
     }
   } else if (frame.event.kind === "provider-content") {
     appendStep(builder, { kind: "reasoning", content: frame.event.content });
@@ -2575,6 +2654,7 @@ function finishTurn({
   startCursor: _startCursor,
   steps,
   stepsTruncated,
+  stepLimit: _stepLimit,
   forkMergeBacks,
   ...turn
 }: CodeConversationBuilder): CodeConversationTurn {
@@ -2686,6 +2766,9 @@ type CodeConversationBuilder = {
   assistant: Array<CodeConversationTurn["assistant"][number]>;
   steps: Array<CodeConversationStep>;
   stepsTruncated: boolean;
+  assistantTruncated?: true;
+  /** Steps this fold keeps; absent keeps the conversation page's summary of 64. */
+  stepLimit?: number;
   reasoningMs?: number;
   status: CodeConversationTurn["status"];
   failure?: CodeConversationTurn["failure"];
@@ -2697,7 +2780,7 @@ type CodeConversationBuilder = {
 };
 
 function appendStep(builder: CodeConversationBuilder, step: CodeConversationStep): void {
-  if (builder.steps.length >= MAX_CODE_CONVERSATION_TURN_STEPS) {
+  if (builder.steps.length >= (builder.stepLimit ?? MAX_CODE_CONVERSATION_TURN_STEPS)) {
     builder.stepsTruncated = true;
     return;
   }

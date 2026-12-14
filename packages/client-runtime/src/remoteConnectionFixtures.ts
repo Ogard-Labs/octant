@@ -589,6 +589,8 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path === "/api/shell/settings" ||
         path.startsWith("/api/folders/") ||
         path === "/api/active-work" ||
+        path === "/api/machine/changes" ||
+        path === "/api/thread-list" ||
         path === "/api/new-device-alerts" ||
         path.startsWith("/api/new-device-alerts/") ||
         path.startsWith("/api/remote/devices") ||

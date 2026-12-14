@@ -1,3 +1,8 @@
+import {
+  decodeArchivedThreadsCursor,
+  isArchivedThreadsLimit,
+  pageOfArchivedThreads,
+} from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import {
   ActorId,
@@ -18,6 +23,7 @@ import {
   type WorkSettings,
   type WorkThread,
   type WorkThreadAdoptedSession,
+  type WorkArchivedThreads,
   type WorkThreadBootstrap,
   type WorkThreadNavigation,
   type WorkThreadCommand,
@@ -53,6 +59,8 @@ import {
   type WorkTranscriptSearch,
   type ImportedSessionHistory,
   type WorkThreadNavigationRuntime,
+  personalSignInRefusals,
+  type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
@@ -90,7 +98,9 @@ import {
   decideUsageLimitHandoffSetting,
   hasWorkToolAuthority,
   withUsageLimitHandoff,
+  withUsageLimitContinuation,
   withUsageLimitHandoffOutcome,
+  type UsageLimitHandedOff,
   ProjectProviderPolicyRejected,
   resolveStrict,
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
@@ -100,6 +110,7 @@ import {
 } from "@octant/domain";
 import {
   completedThreadArchiveDue,
+  inactiveSettleDue,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -109,6 +120,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
   THREAD_MOVE_REFUSALS,
@@ -332,6 +344,11 @@ export interface ServerWorkProjectThreads {
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface WorkThreadExecutionContext {
+  /**
+   * Who a Complete is recorded as: set only by the host when an agent's
+   * organize action runs it. No wire command carries it.
+   */
+  readonly settledBy?: "agent";
   /** Final Browser CAS and journal write run without yielding; never decoded from HTTP. */
   readonly commitBrowserProfile?: (persist: () => void) => boolean;
   /**
@@ -649,16 +666,86 @@ export class WorkThreadService {
     return { status: "recorded", thread: updated };
   }
 
+  /**
+   * One page of archived threads in Projects this window may use, newest first.
+   * The projection is in memory, so the gain over bootstrap is answer size, not
+   * a database read.
+   */
+  async archivedThreads(
+    authenticatedWindowId: WindowId,
+    request: { readonly limit: number; readonly before?: string },
+  ): Promise<WorkArchivedThreads> {
+    this.#assertReady();
+    if (!isArchivedThreadsLimit(request.limit)) {
+      throw this.#failure("invalid", "Archive page size is invalid.");
+    }
+    const before =
+      request.before === undefined ? undefined : decodeArchivedThreadsCursor(request.before);
+    if (request.before !== undefined && before === undefined) {
+      throw this.#failure("invalid", "Archive cursor is invalid.");
+    }
+    const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+    const rows = this.#projection
+      .list()
+      .filter(
+        (thread) =>
+          thread.lifecycle === "archived" &&
+          (accessible.has(String(thread.projectId)) ||
+            this.#serverProjects?.holdsThread(thread) === true),
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || String(a.id).localeCompare(String(b.id)),
+      )
+      .filter(
+        (thread) =>
+          before === undefined ||
+          thread.updatedAt < before.updatedAt ||
+          (thread.updatedAt === before.updatedAt && String(thread.id) > before.id),
+      )
+      .slice(0, request.limit + 1);
+    return pageOfArchivedThreads(rows, request.limit);
+  }
+
+  /**
+   * One thread this window may use, archived or not. Bootstrap leaves archived
+   * threads out, so a window or phone that opens one (from the Archive page or
+   * search) reads it here.
+   */
+  async thread(authenticatedWindowId: WindowId, threadId: string): Promise<WorkThread> {
+    this.#assertReady();
+    const found = this.#projection.list().find((thread) => String(thread.id) === threadId);
+    const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+    if (
+      found === undefined ||
+      !(
+        accessible.has(String(found.projectId)) || this.#serverProjects?.holdsThread(found) === true
+      )
+    ) {
+      throw this.#failure("invalid", "Work thread was not found.");
+    }
+    return found;
+  }
+
+  /** Work settings alone, for a reader that needs no thread list. */
+  settings(): WorkSettings {
+    this.#assertReady();
+    return this.#currentSettings();
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<WorkThreadBootstrap> {
     this.#assertReady();
     try {
       const accessible = await this.#activeWorkProjectIds(authenticatedWindowId);
+      // Archived threads page through `archivedThreads`: a list that carried
+      // them grew with history and, for a paired device, toward its answer cap.
       const threads = this.#projection
         .list()
         .filter(
           (thread) =>
-            accessible.has(String(thread.projectId)) ||
-            this.#serverProjects?.holdsThread(thread) === true,
+            thread.lifecycle !== "archived" &&
+            (accessible.has(String(thread.projectId)) ||
+              this.#serverProjects?.holdsThread(thread) === true),
         );
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
@@ -890,10 +977,14 @@ export class WorkThreadService {
    */
   listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
     this.#assertReady();
+    // One read per Project for the whole list, not one per thread.
+    const projects = new Map<string, Project | undefined>();
     return this.#projection.list().filter((thread) => {
       if (thread.lifecycle !== "active") return false;
       if (this.#serverProjects?.holdsThread(thread) === true) return true;
-      const project = this.#persistence.readProject(thread.projectId);
+      const key = String(thread.projectId);
+      if (!projects.has(key)) projects.set(key, this.#persistence.readProject(thread.projectId));
+      const project = projects.get(key);
       return project?.type === "work" && project.lifecycle === "active";
     });
   }
@@ -1065,6 +1156,7 @@ export class WorkThreadService {
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
+    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
     const decision = decideCompleteThread({
       lifecycle: current.lifecycle,
       ...(await this.#restSignals(current.id)),
@@ -1088,6 +1180,91 @@ export class WorkThreadService {
     const settled = decodeWorkThread({
       ...withoutThreadRest(latest),
       completedAt: updatedAt,
+      settledBy: "finished-report",
+      version: latest.version + 1,
+      updatedAt,
+    });
+    this.#append(
+      latest.id,
+      latest.version,
+      "work.thread-updated@1",
+      { kind: "thread-updated", thread: settled },
+      "system",
+    );
+    this.#projection.apply({ kind: "thread-updated", thread: settled });
+    return { status: "settled" };
+  }
+
+  /**
+   * Settle a quiet thread on the host's behalf, for the inactivity rule. It
+   * re-decides from the thread's record and the runtime, so a thread the person
+   * brought back, snoozed or set to Never since the sweep read its list, one
+   * with a turn running or waiting on the person, unfinished child work, an
+   * open follow-up, or a resume the usage limit armed, is left alone.
+   */
+  async settleInactiveThread(
+    threadId: WorkThreadId,
+    input: InactiveSettleInput,
+  ): Promise<InactiveSettleOutcome> {
+    this.#assertReady();
+    const current = this.#projection.read(threadId);
+    if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (
+      !inactiveSettleDue({
+        lifecycle: current.lifecycle,
+        completedAt: current.completedAt,
+        snooze: current.snooze,
+        pinned: false,
+        autoSettle: current.autoSettle,
+        lastActivityAt: input.readLastActivityAt(),
+        unsettledAt: current.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    if (current.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
+    const decision = decideCompleteThread({
+      lifecycle: current.lifecycle,
+      ...(await this.#restSignals(current.id)),
+      unfinishedWork: this.#unfinishedWork?.(String(current.id)),
+    });
+    if (decision.status === "refused") {
+      return {
+        status: "skipped",
+        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
+      };
+    }
+    if (this.#openFollowUps?.(String(current.id)) === true) {
+      return { status: "skipped", reason: "follow-ups-open" };
+    }
+    // The read above awaited the runtime; a person's change or a turn
+    // meanwhile wins.
+    const latest = this.#projection.read(threadId);
+    if (latest === undefined || latest.version !== current.version) {
+      return { status: "skipped", reason: "busy" };
+    }
+    if (
+      !inactiveSettleDue({
+        lifecycle: latest.lifecycle,
+        completedAt: latest.completedAt,
+        snooze: latest.snooze,
+        pinned: false,
+        autoSettle: latest.autoSettle,
+        lastActivityAt: input.readLastActivityAt(),
+        unsettledAt: latest.unsettledAt,
+        afterDays: input.afterDays,
+        now: input.now,
+      })
+    ) {
+      return { status: "skipped", reason: "not-due" };
+    }
+    const updatedAt = decodeTimestamp(this.#clock());
+    const settled = decodeWorkThread({
+      ...withoutThreadRest(latest),
+      completedAt: updatedAt,
+      settledBy: "inactivity",
       version: latest.version + 1,
       updatedAt,
     });
@@ -1495,13 +1672,20 @@ export class WorkThreadService {
         const markedAt = decodeTimestamp(this.#clock());
         const putAway =
           this.#putAwayWhenDone() &&
+          current.autoSettle !== "never" &&
           decideCompleteThread({
             lifecycle: current.lifecycle,
             ...(await this.#restSignals(current.id)),
             unfinishedWork: this.#unfinishedWork?.(String(current.id)),
           }).status !== "refused";
         const confirmed = decodeWorkThread({
-          ...(putAway ? { ...withoutThreadRest(current), completedAt: markedAt } : current),
+          ...(putAway
+            ? {
+                ...withoutThreadRest(current),
+                completedAt: markedAt,
+                settledBy: "marked-done" as const,
+              }
+            : current),
           completionConfirmed: true,
           ...(command.satisfactionEvidence === undefined
             ? {}
@@ -1585,6 +1769,16 @@ export class WorkThreadService {
           modelPoolOn: false,
           from: this.#persistence.readProviderInstance(current.providerInstanceId),
           to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
+          namedByHandoff:
+            target !== undefined &&
+            current.usageLimitHandoff !== undefined &&
+            String(current.usageLimitHandoff.providerInstanceId) === String(target),
+          ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+          targetRefusesUnattendedRuns:
+            target === undefined
+              ? undefined
+              : personalSignInRefusals(this.#persistence.readProviderInstance(target))
+                  ?.refusesUnattendedRuns,
         });
         if (decision.kind === "refused") {
           throw this.#failure(
@@ -1593,7 +1787,7 @@ export class WorkThreadService {
           );
         }
         const updated = decodeWorkThread({
-          ...withUsageLimitHandoff(current, target),
+          ...withUsageLimitHandoff(current, target, command.continuesTurn),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
@@ -2027,6 +2221,7 @@ export class WorkThreadService {
                 {
                   ...withoutThreadRest(current),
                   completedAt: updatedAt,
+                  settledBy: executionContext?.settledBy ?? "person",
                   version: command.expectedVersion + 1,
                   updatedAt,
                 }
@@ -2037,6 +2232,8 @@ export class WorkThreadService {
                     ...withoutThreadRest(
                       command.kind === "reopen-work-thread" ? withoutDoneMark(current) : current,
                     ),
+                    // The inactivity window restarts from the person's return.
+                    unsettledAt: updatedAt,
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
@@ -2089,16 +2286,24 @@ export class WorkThreadService {
                         version: command.expectedVersion + 1,
                         updatedAt,
                       }
-                    : {
-                        ...current,
-                        workingDirectory: command.workingDirectory,
-                        ...(command.workingFolderId === undefined
-                          ? {}
-                          : { workingFolderId: command.workingFolderId }),
-                        bindingRevisionId: bindingRevision?.revisionId,
-                        version: command.expectedVersion + 1,
-                        updatedAt,
-                      },
+                    : command.kind === "set-work-thread-auto-settle"
+                      ? {
+                          ...(command.autoSettle === "never"
+                            ? { ...current, autoSettle: "never" as const }
+                            : withoutAutoSettle(current)),
+                          version: command.expectedVersion + 1,
+                          updatedAt,
+                        }
+                      : {
+                          ...current,
+                          workingDirectory: command.workingDirectory,
+                          ...(command.workingFolderId === undefined
+                            ? {}
+                            : { workingFolderId: command.workingFolderId }),
+                          bindingRevisionId: bindingRevision?.revisionId,
+                          version: command.expectedVersion + 1,
+                          updatedAt,
+                        },
       );
       this.#append(
         current.id,
@@ -2619,10 +2824,11 @@ export class WorkThreadService {
    * is recorded on the thread naming both accounts. A failure here never
    * touches the stopped turn, which already says it hit the limit.
    */
-  async handOffAfterUsageLimit(threadId: WorkThreadId): Promise<void> {
+  async handOffAfterUsageLimit(threadId: WorkThreadId): Promise<UsageLimitHandedOff | undefined> {
     const current = this.#projection.read(threadId);
     const handoff = current?.usageLimitHandoff;
-    if (current === undefined || handoff === undefined || current.lifecycle !== "active") return;
+    if (current === undefined || handoff === undefined || current.lifecycle !== "active")
+      return undefined;
     const turn = this.#latestTurn(threadId);
     const limitStopId =
       turn !== undefined && turn.status !== "running" && turn.failure?.usageLimit !== undefined
@@ -2638,7 +2844,7 @@ export class WorkThreadService {
       from,
       to,
     });
-    if (decision.kind === "stays" || limitStopId === undefined) return;
+    if (decision.kind === "stays" || limitStopId === undefined) return undefined;
     let detail = decision.kind === "stopped" ? decision.message : undefined;
     if (decision.kind === "hands-off") {
       try {
@@ -2659,7 +2865,7 @@ export class WorkThreadService {
       }
     }
     const latest = this.#projection.read(threadId);
-    if (latest === undefined) return;
+    if (latest === undefined) return undefined;
     const updated = decodeWorkThread({
       ...withUsageLimitHandoffOutcome(latest, {
         kind: detail === undefined ? "handed-off" : "stopped",
@@ -2675,6 +2881,40 @@ export class WorkThreadService {
     this.#append(
       latest.id,
       latest.version,
+      "work.thread-updated@1",
+      { kind: "thread-updated", thread: updated },
+      "system",
+    );
+    this.#projection.apply({ kind: "thread-updated", thread: updated });
+    // Continuing is the person's own opt-in, and only a handoff that moved
+    // the thread has anywhere to continue on.
+    return handoff.continuesTurn === true && detail === undefined
+      ? { stopId: limitStopId, toProviderInstanceId: handoff.providerInstanceId }
+      : undefined;
+  }
+
+  /**
+   * Records what "and continue there" did for the stop a handoff acted on. A
+   * thread that is gone, or whose handoff has moved on to another stop, is
+   * left as it is.
+   */
+  recordUsageLimitContinuation(
+    threadId: WorkThreadId,
+    stopId: string,
+    continuation: ThreadUsageLimitContinuation,
+  ): void {
+    const current = this.#projection.read(threadId);
+    if (current === undefined) return;
+    const recorded = withUsageLimitContinuation(current, stopId, continuation);
+    if (recorded === current) return;
+    const updated = decodeWorkThread({
+      ...recorded,
+      version: current.version + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#append(
+      current.id,
+      current.version,
       "work.thread-updated@1",
       { kind: "thread-updated", thread: updated },
       "system",
@@ -3152,10 +3392,19 @@ const WORK_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<WorkThread, "completedAt" | "snooze">>(
+function withoutThreadRest<T extends Pick<WorkThread, "completedAt" | "snooze" | "settledBy">>(
   thread: T,
-): Omit<T, "completedAt" | "snooze"> {
-  const { completedAt: _completedAt, snooze: _snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "snooze" | "settledBy"> {
+  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
+  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+  return rest;
+}
+
+/** The thread without its Never choice, as the person lifts it. */
+function withoutAutoSettle<T extends Pick<WorkThread, "autoSettle">>(
+  thread: T,
+): Omit<T, "autoSettle"> {
+  const { autoSettle: _autoSettle, ...rest } = thread;
   return rest;
 }
 

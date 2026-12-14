@@ -5,6 +5,8 @@ import {
   clearMobileLiveStatusToken,
   MobileInboxFailure,
   readMobilePushStatus,
+  sendMobilePushTest,
+  describePushTestResult,
   registerMobileLiveStatusToken,
   type MobilePushStatusResult,
   type MobileRemoteTransport,
@@ -14,7 +16,10 @@ import {
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
-import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
+import type {
+  MobileNotificationPermissionPort,
+  PushUnavailableReason,
+} from "./notificationPermissionPort";
 import {
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
@@ -37,10 +42,26 @@ export interface PushNotificationsPanelProps {
   readonly resolveDeviceId: () => Promise<string | undefined>;
 }
 
+/** Each reason names what happened and the one thing the person can do about it. */
+function unavailableCopy(reason: PushUnavailableReason | undefined): string {
+  switch (reason) {
+    case "built-without-push":
+      return "This build was made without notifications. Install the current TestFlight build.";
+    case "simulator":
+      return "The Simulator cannot receive notifications. Use Octant on a phone.";
+    case "no-firebase":
+      return "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.";
+    default:
+      return "Push notifications are unavailable in this build. Open Octant to check for updates from your paired hosts.";
+  }
+}
+
 export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  // Bumped to read the registration book again when no message changes with it.
+  const [bookReads, setBookReads] = useState(0);
   const [hostStatus, setHostStatus] = useState<MobilePushStatusResult | undefined>();
   // Present once notifications are registered for this computer; undefined while off.
   const [registered, setRegistered] = useState<
@@ -88,7 +109,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     return () => {
       live = false;
     };
-  }, [props.book, hostId, livePrefsStore, message]);
+  }, [props.book, hostId, livePrefsStore, message, bookReads]);
 
   useEffect(() => {
     const transport = props.transport;
@@ -259,13 +280,17 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         permission: props.permission,
         book: props.book,
       });
-      setMessage(
-        result.status === "registered"
-          ? "Notifications are on for this computer."
-          : result.status === "cancelled"
+      if (result.status === "registered") {
+        // The panel's own "Notifications are on" line replaces Turn on; a
+        // message saying it again read twice on the same screen.
+        setBookReads((count) => count + 1);
+      } else {
+        setMessage(
+          result.status === "cancelled"
             ? "Notifications were turned off for this computer."
             : formatEnableRefusal(result.reason, props.hostLabel),
-      );
+        );
+      }
     } catch (cause) {
       setMessage(
         cause instanceof MobileInboxFailure
@@ -273,6 +298,24 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           : cause instanceof Error
             ? cause.message
             : "Could not enable notifications.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    if (props.transport === undefined) return;
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const answer = await sendMobilePushTest(props.transport);
+      setMessage(
+        answer.status === "sent"
+          ? describePushTestResult(answer.result)
+          : answer.status === "update-host"
+            ? `Update Octant on ${props.hostLabel} to send a test notification.`
+            : "The test notification could not be sent. Check the connection to this computer.",
       );
     } finally {
       setBusy(false);
@@ -344,7 +387,13 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           color: colors.sendLabel,
           fontWeight: "500",
         },
-        secondary: { alignItems: "center", paddingVertical: mobileSpacing.sm },
+        // 44 points: the text actions measured 33 with padding alone.
+        secondary: {
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: 44,
+          paddingVertical: mobileSpacing.sm,
+        },
         secondaryLabel: { color: colors.accent, fontWeight: "500" },
         message: { ...mobileTypography.body, color: colors.textPrimary },
         row: { flexDirection: "row", alignItems: "center", gap: mobileSpacing.md },
@@ -389,26 +438,32 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               {hostStatusNotice}
             </Text>
           ) : null}
-          <Pressable
-            disabled={busy || hostStatus?.status === "update-host"}
-            onPress={() => void enable()}
-            style={[
-              styles.button,
-              busy || hostStatus?.status === "update-host" ? styles.buttonDisabled : null,
-            ]}
-            testID="mobile-push-enable"
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.sendLabel} />
-            ) : (
-              <Text style={styles.buttonLabel}>Turn on for this computer</Text>
-            )}
-          </Pressable>
+          {registered === undefined ? (
+            <Pressable
+              disabled={busy || hostStatus?.status === "update-host"}
+              onPress={() => void enable()}
+              style={[
+                styles.button,
+                busy || hostStatus?.status === "update-host" ? styles.buttonDisabled : null,
+              ]}
+              testID="mobile-push-enable"
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.sendLabel} />
+              ) : (
+                <Text style={styles.buttonLabel}>Turn on for this computer</Text>
+              )}
+            </Pressable>
+          ) : (
+            // A registered phone offered Turn on again, which read as off.
+            <Text style={styles.rowLabel} testID="mobile-push-on">
+              {`Notifications are on for ${props.hostLabel}.`}
+            </Text>
+          )}
         </>
       ) : (
         <Text style={styles.help} testID="mobile-push-unavailable">
-          Push notifications are unavailable in this build. Open Octant to check for updates from
-          your paired hosts.
+          {unavailableCopy(props.permission.unavailableReason)}
         </Text>
       )}
       {props.transport === undefined ? null : (
@@ -551,6 +606,16 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
         </>
       )}
+      {props.transport !== undefined && registered !== undefined && props.permission.available ? (
+        <Pressable
+          disabled={busy}
+          onPress={() => void sendTest()}
+          style={styles.secondary}
+          testID="mobile-push-test"
+        >
+          <Text style={styles.secondaryLabel}>Send a test notification</Text>
+        </Pressable>
+      ) : null}
       {props.transport !== undefined ? (
         <Pressable
           disabled={busy}

@@ -138,13 +138,15 @@ export function openLinearListRow(
   };
 }
 
+/** No rows means the source was empty or off. An unread source cannot prove that. */
 export async function readOpenGithubIssues(
   client: GithubClient | undefined,
-): Promise<ReadonlyArray<RepositoryIssueRow>> {
+): Promise<ReadonlyArray<RepositoryIssueRow> | undefined> {
   if (client === undefined) return [];
   try {
     const recents = await client.readCatalogue({ kind: "recent-repositories" });
-    if (recents.kind !== "recent-repositories" || recents.rows.length === 0) return [];
+    if (recents.kind !== "recent-repositories") return undefined;
+    if (recents.rows.length === 0) return [];
     // "Nobody has picked up" is what the section promises, so the read
     // asks GitHub for unassigned issues rather than dropping the ones
     // assigned to this person after the fact.
@@ -153,21 +155,19 @@ export async function readOpenGithubIssues(
       pageSize: 10,
       assignee: "none",
     });
-    return result.rows;
+    return result.rows.length === 0 && result.refused.length > 0 ? undefined : result.rows;
   } catch {
-    // A refused catalogue leaves GitHub out of the section; the Issues
-    // surface explains the refusal in its own words.
-    return [];
+    return undefined;
   }
 }
 
 export async function readOpenLinear(
   load: (() => Promise<{ readonly rows: ReadonlyArray<HomeLinearIssueRow> }>) | undefined,
-): Promise<ReadonlyArray<HomeLinearIssueRow>> {
+): Promise<ReadonlyArray<HomeLinearIssueRow> | undefined> {
   if (load === undefined) return [];
   try {
     return (await load()).rows;
   } catch {
-    return [];
+    return undefined;
   }
 }

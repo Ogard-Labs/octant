@@ -54,6 +54,7 @@ import {
   DEFAULT_COORDINATOR_ROUNDS,
   DEFAULT_COORDINATOR_WAKES_PER_HOUR,
   DEFAULT_SIBLING_THREAD_READS_PER_TURN,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
   DEFAULT_THREAD_MESSAGES_PER_TURN,
   DEFAULT_THREAD_WAKEUPS_WAITING,
@@ -66,6 +67,7 @@ import {
   MAX_COORDINATORS_PER_PROJECT,
   MAX_COORDINATORS_PER_PROJECT_SETTING,
   MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
+  MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
   MAX_THREAD_WAKEUPS_WAITING_SETTING,
@@ -786,6 +788,38 @@ export const OpenInApplicationOrder = Schema.Array(OpenInApplicationId).check(
 );
 export type OpenInApplicationOrder = typeof OpenInApplicationOrder.Type;
 
+const KNOWN_OPEN_IN_APPLICATIONS: ReadonlySet<string> = new Set(DEFAULT_OPEN_IN_APPLICATIONS);
+
+/**
+ * The saved order as a client holds it: ids this build does not know stay in
+ * the list, so an older phone or window that saves an unrelated setting sends
+ * a later release's Open in application back unchanged instead of erasing the
+ * person's choice. Show and launch through `knownOpenInApplications`; the host
+ * checks every write against the strict `OpenInApplicationOrder`.
+ */
+export const OpenInApplicationOrderRead = Schema.Array(Schema.String).check(
+  Schema.makeFilter(
+    (applications) =>
+      applications.length <= 64 && new Set(applications).size === applications.length,
+  ),
+);
+
+/** The applications of a saved order this build can show and launch, in order. */
+export function knownOpenInApplications(
+  applications: ReadonlyArray<string>,
+): ReadonlyArray<OpenInApplicationId> {
+  const known: Array<OpenInApplicationId> = [];
+  for (const application of applications) {
+    if (!KNOWN_OPEN_IN_APPLICATIONS.has(application)) continue;
+    const id = Schema.decodeUnknownSync(OpenInApplicationId)(application);
+    if (!known.includes(id)) known.push(id);
+  }
+  return known;
+}
+
+/** Whether the host accepts a written order: known ids only, no repeats. */
+export const isOpenInApplicationOrder = Schema.is(OpenInApplicationOrder);
+
 export const TranscriptTextSize = Schema.Literals(["small", "medium", "large"]);
 export type TranscriptTextSize = typeof TranscriptTextSize.Type;
 export const TranscriptWidth = Schema.Literals(["narrow", "medium", "wide"]);
@@ -873,6 +907,28 @@ export type CompletedThreadArchiveAfterDays = typeof CompletedThreadArchiveAfter
 export const DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS: CompletedThreadArchiveAfterDays = 7;
 
 /**
+ * Which events settle a thread on their own, under the master switch
+ * `putAwayThreadsWhenDone`. Every field is optional: a store saved before the
+ * rules existed has none, and an absent rule takes the default in
+ * `effectiveThreadSettleRules`, so such a store settles exactly as it did.
+ */
+export const ThreadSettleRules = Schema.Struct({
+  whenMarkedDone: Schema.optional(Schema.Boolean),
+  whenFinishedReport: Schema.optional(Schema.Boolean),
+  whenPullRequestMerges: Schema.optional(Schema.Boolean),
+  whenPullRequestClosesUnmerged: Schema.optional(Schema.Boolean),
+  /** A hold on automatic settles while a delivering pull request is open. */
+  keepWithOpenPullRequest: Schema.optional(Schema.Boolean),
+  /**
+   * Settle a quiet Chat, Work or Code thread after this many days without a
+   * turn or message. Absent means off, so a store saved before the rule never
+   * settles a thread for being quiet.
+   */
+  afterInactiveDays: Schema.optional(Schema.Literals([1, 3, 7, 14, 30])),
+});
+export type ThreadSettleRules = typeof ThreadSettleRules.Type;
+
+/**
  * How long a turn may go without a provider event before the host cuts it
  * off. The floor keeps a slow first token or a long silent tool-call write
  * from ending a healthy turn; the ceiling is one working day.
@@ -933,10 +989,12 @@ export {
   MAX_SHIELD_DENIALS_PER_THREAD_SETTING,
   MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
   DEFAULT_SIBLING_THREAD_READS_PER_TURN,
+  DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
   DEFAULT_THREAD_MESSAGES_PER_TURN,
   MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
   MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
+  MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
 };
@@ -1294,13 +1352,16 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS)),
   ),
   /**
-   * Whether a thread is put away once it is done: a Work or Code thread when
-   * a person marks it Done, and a Code thread when its pull request merges.
-   * Putting away only files the row in the Put away shelf; Reopen or a new
-   * message brings it back. On by default, including for a store persisted
-   * before the choice existed.
+   * The master switch for settling a thread on its own: when a person marks a
+   * Work or Code thread Done, when a finished report passes, and when a Code
+   * thread's pull request merges. Settling only files the row in the Put away
+   * shelf; Reopen or a new message brings it back. On by default, including
+   * for a store persisted before the choice existed. `threadSettleRules`
+   * chooses among the triggers while this is on.
    */
   putAwayThreadsWhenDone: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  /** Which triggers settle a thread while the switch above is on. */
+  threadSettleRules: Schema.optional(ThreadSettleRules),
   /**
    * Compact a thread once its window is this full, for threads Octant keeps
    * the conversation of: Octant Harness, and Chat and Work on a direct
@@ -1530,6 +1591,13 @@ export const ShellSettings = Schema.Struct({
     ),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS)),
   ),
+  /** The longest one `wait` on another thread may block, in seconds. */
+  siblingThreadWaitLimitSeconds: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({ minimum: 1, maximum: MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS)),
+  ),
   /** Shield denials in a row after which the next call goes to the person. */
   shieldDenialsInARow: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_SHIELD_DENIALS_IN_A_ROW_SETTING })),
@@ -1592,7 +1660,7 @@ export const ShellSettings = Schema.Struct({
    */
   updateChannel: Schema.optional(AppUpdateChannel),
   /** Enabled Open in applications, in the order shown by the native shell. */
-  openInApplications: OpenInApplicationOrder.pipe(
+  openInApplications: OpenInApplicationOrderRead.pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [...DEFAULT_OPEN_IN_APPLICATIONS])),
   ),
   transcriptTextSize: TranscriptTextSize.pipe(

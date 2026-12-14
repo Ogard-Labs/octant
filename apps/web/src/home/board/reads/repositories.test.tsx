@@ -369,6 +369,7 @@ describe("Your repositories on Home", () => {
   });
 
   it("does not claim every repository is local when later catalogue pages remain unfetched", async () => {
+    const onOpenAll = vi.fn();
     const localRepo = repo("acme", "already-local");
     const readCatalogue = vi.fn().mockResolvedValue({
       kind: "repositories",
@@ -384,6 +385,7 @@ describe("Your repositories on Home", () => {
       "wide",
       withRepositories({
         client,
+        onOpenAll,
         localRepositoryKeys: new Set([
           normalizeRepositoryKey({ host: "github.com", owner: "acme", name: "already-local" }),
         ]),
@@ -395,5 +397,7 @@ describe("Your repositories on Home", () => {
       await within(tile).findByText("Your most recent repositories are already on this computer."),
     ).toBeVisible();
     expect(within(tile).queryByText(/All of your repositories/)).toBeNull();
+    await userEvent.click(within(tile).getByRole("button", { name: "Browse repositories" }));
+    expect(onOpenAll).toHaveBeenCalledTimes(1);
   });
 });

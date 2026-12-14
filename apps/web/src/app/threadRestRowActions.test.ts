@@ -38,6 +38,8 @@ function shellActions() {
         { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
       > => ({ status: "ok" }),
     ),
+    setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => ({ status: "ok" })),
     setWindowNotice: vi.fn(),

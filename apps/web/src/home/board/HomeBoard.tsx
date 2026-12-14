@@ -211,13 +211,30 @@ export function HomeBoard(props: HomeBoardProps) {
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
         const pullRequests = readings.get("pull-requests");
+        // The first placed tile that needs GitHub offers setup. The status
+        // line also reads pull requests, even on a board with only checks.
+        let offeredSetup = false;
+        function tileReading(read: HomeWidgetRead): HomeWidgetReading {
+          const reading = readings.get(read) ?? LOADING;
+          if (
+            (read !== "pull-requests" && read !== "failing-checks") ||
+            reading.status !== "unavailable" ||
+            reading.action === undefined
+          )
+            return reading;
+          if (offeredSetup)
+            return { status: "unavailable", sentence: "GitHub access is required." };
+          offeredSetup = true;
+          return reading;
+        }
         // The part is the line's last, so leaving it out when the pull
         // requests cannot be read moves no other word; a placeholder bar stood
         // there for good while GitHub was on but signed out.
         const pullRequestsKnown =
           pullRequests === undefined ||
           pullRequests.status === "loading" ||
-          pullRequests.status === "ready";
+          (pullRequests.status === "ready" &&
+            (pullRequests.rows.length > 0 || pullRequests.empty === undefined));
         return (
           <>
             <HomeStatusLine
@@ -279,7 +296,7 @@ export function HomeBoard(props: HomeBoardProps) {
                         id={placement.id}
                         key={placement.id}
                         name={widget.title}
-                        reading={readings.get(widget.read) ?? LOADING}
+                        reading={tileReading(widget.read)}
                         seeAll={homeReadSeeAll(widget.read, props.sources, () =>
                           setWholeList({ read: widget.read, name: widget.title }),
                         )}
@@ -317,8 +334,9 @@ export function HomeBoard(props: HomeBoardProps) {
                       id={placement.id}
                       key={placement.id}
                       name={homeWidgetName(widget, props.sources)}
+                      overview={props.overview === true}
                       view={view}
-                      reading={readings.get(read) ?? LOADING}
+                      reading={tileReading(read)}
                       seeAll={homeReadSeeAll(read, props.sources, () =>
                         setWholeList({ read, name: homeWidgetName(widget, props.sources) }),
                       )}

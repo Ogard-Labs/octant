@@ -35,6 +35,8 @@ export const THREAD_ROW_PRESENTATION: Readonly<
   asking: ASK_PRESENTATION.approval,
   "changes-requested": REVIEW_PRESENTATION["changes-requested"],
   failed: { tone: "negative", glyph: "cross" },
+  limited: THREAD_STATUS_PRESENTATION.limited,
+  waiting: THREAD_STATUS_PRESENTATION.waiting,
   finished: THREAD_STATUS_PRESENTATION.unread,
   "in-review": REVIEW_PRESENTATION.pending,
   approved: REVIEW_PRESENTATION.approved,

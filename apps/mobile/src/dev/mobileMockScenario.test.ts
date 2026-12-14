@@ -95,6 +95,35 @@ describe("mobile mock scenarios", () => {
     await expect(code.json()).resolves.toMatchObject({ threads: expect.any(Array) });
   });
 
+  it("lets a sample thread be set to never settle automatically and back", async () => {
+    const scenario = createMobileMockScenario("full");
+    const transport = scenario.transports[0]!;
+    const bootstrap = (await (
+      await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" })
+    ).json()) as {
+      readonly threads: ReadonlyArray<{ readonly id: string; readonly version: number }>;
+    };
+    const thread = bootstrap.threads[0]!;
+    const send = async (autoSettle: "never" | "default", expectedVersion: number) =>
+      (await (
+        await transport.authenticatedFetch({
+          method: "POST",
+          path: "/api/code/commands",
+          body: JSON.stringify({
+            kind: "set-code-thread-auto-settle",
+            threadId: thread.id,
+            expectedVersion,
+            autoSettle,
+          }),
+        })
+      ).json()) as { readonly thread: { readonly version: number; readonly autoSettle?: string } };
+
+    const never = await send("never", thread.version);
+    expect(never.thread.autoSettle).toBe("never");
+    const lifted = await send("default", never.thread.version);
+    expect(lifted.thread.autoSettle).toBeUndefined();
+  });
+
   it("decodes every populated mock bootstrap through the real contract decoders", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0];
@@ -294,6 +323,7 @@ describe("mobile mock scenarios", () => {
       ],
       hasEarlier: false,
       hasLater: false,
+      text: expect.any(Map),
     });
   });
 });

@@ -1,4 +1,7 @@
-import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
+import {
+  knownOpenInApplications,
+  type SidebarCollapsedPresentation,
+} from "@octant/contracts/shell";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
@@ -806,7 +809,7 @@ function ShellWindowScene(props: {
                           onExecute={async () => undefined}
                           onOpenRoutine={noop}
                           onOpenUsageDashboard={noop}
-                          openInApplications={settings.openInApplications}
+                          openInApplications={knownOpenInApplications(settings.openInApplications)}
                           project={CODE_PROJECT}
                           projectClient={CLIENTS.project}
                           tab={SHELL_THREAD}

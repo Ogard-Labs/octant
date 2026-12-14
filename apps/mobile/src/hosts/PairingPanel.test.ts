@@ -5,7 +5,39 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceKeyStore, RemoteSessionBridge } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileHostRegistry } from "./HostRegistry";
-import { PairingPanel } from "./PairingPanel";
+import { MOBILE_COPY } from "../copy";
+import { PairedNotificationsStep, PairingPanel } from "./PairingPanel";
+
+const pairing = vi.hoisted(() => ({
+  finish: vi.fn(async () => true),
+}));
+vi.mock("@octant/client-runtime", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("@octant/client-runtime");
+  const approval = {
+    hostId: "host-1",
+    origin: "https://computer.example",
+    deviceKeyId: "key-1",
+    credentialGeneration: 1,
+  };
+  return {
+    ...actual,
+    readPairingFragment: (text: string) =>
+      text.includes("#") ? { ticketId: "t", ticketProof: "p" } : undefined,
+    createRemotePairingClient: () => ({
+      requestHostHello: async () => ({}),
+      claimPairing: async () => ({
+        ticketId: "t",
+        origin: "https://computer.example",
+        hostDisplayName: "Studio Mac",
+        hostKeyFingerprint: "fp",
+      }),
+      pollPairingStatus: async () => ({ kind: "approved", approval }),
+    }),
+  };
+});
+vi.mock("../session/mobileSessionLifecycle", () => ({
+  finishLiveMobilePairing: pairing.finish,
+}));
 
 const system = vi.hoisted(() => ({
   openSettings: vi.fn(async () => undefined),
@@ -148,5 +180,80 @@ describe("the camera sheet", () => {
     await press(host, "mobile-pairing-scanner-settings");
     expect(system.openSettings).toHaveBeenCalledTimes(1);
     expect(find(host, "mobile-pairing-scanner-paste")).not.toBeNull();
+  });
+});
+
+describe("the notifications step right after pairing", () => {
+  it("connects to the newly paired computer before the step is shown, and navigates only on Continue", async () => {
+    const approved = vi.fn();
+    const paired = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(PairingPanel, {
+            registry: {} as MobileHostRegistry,
+            deviceKeyStore: {} as RemoteDeviceKeyStore,
+            bridge: {} as RemoteSessionBridge,
+            onApproved: approved,
+            onPaired: paired,
+            notificationStep: (computer) =>
+              createElement("span", { "data-testid": "step-content" }, computer.hostId),
+          }),
+        ),
+      ),
+    );
+    await press(host, "mobile-pairing-use-link");
+    await type(host, "mobile-pairing-link", "https://computer.example/#ticket");
+    await press(host, "mobile-pairing-start");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await press(host, "mobile-pairing-poll");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(find(host, "step-content")?.textContent).toBe("host-1");
+    // How to scan a code no longer applies once the computer is paired.
+    expect(host.textContent).not.toContain(MOBILE_COPY.pairWhere);
+    expect(approved).toHaveBeenCalledTimes(1);
+    expect(paired).not.toHaveBeenCalled();
+    await press(host, "mobile-pairing-notifications-continue");
+    expect(paired).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the computer's notification choice and carries on only when the person does", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const done = vi.fn();
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(PairedNotificationsStep, {
+            label: "Studio Mac",
+            onDone: done,
+            children: createElement(
+              "span",
+              { "data-testid": "step-content" },
+              "Turn on notifications",
+            ),
+          }),
+        ),
+      ),
+    );
+    expect(find(host, "mobile-pairing-notifications")?.textContent).toContain("Studio Mac");
+    expect(find(host, "step-content")?.textContent).toBe("Turn on notifications");
+    expect(done).not.toHaveBeenCalled();
+    await press(host, "mobile-pairing-notifications-continue");
+    expect(done).toHaveBeenCalledTimes(1);
   });
 });

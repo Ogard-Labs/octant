@@ -297,48 +297,209 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+.usage-thread-section > .surface-section__note {
+  margin: 0;
+  font-size: var(--oct-type-meta);
+}
+
+.usage-thread-metrics-scroll {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.usage-thread-metrics {
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-thread-metrics thead th {
+  font-size: var(--oct-type-section-head);
+}
+
+.usage-thread-metrics tr > :first-child {
+  padding-inline-start: 0;
+}
+
+.usage-thread-metrics tr > :last-child {
+  padding-inline-end: 0;
+}
+
+.usage-thread-metrics thead th:not(:first-child),
+.usage-thread-metrics__summary td {
+  text-align: end;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.usage-thread-metrics__summary th {
+  width: 100%;
+  min-width: 9rem;
+  vertical-align: middle;
+}
+
+.usage-thread-metrics__summary th,
+.usage-thread-metrics__reading,
+.usage-thread-metrics__rows dd {
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-label);
+}
+
+.usage-thread-metrics__key {
+  display: none;
+}
+
+.usage-thread-metrics__action button {
+  min-width: 8.5em;
+}
+
+/* Keep the thread and its action together when all six readings won't fit.
+   Keep empty cells in the accessibility tree so the column headers still line up. */
+@container (max-width: 52rem) {
+  .usage-thread-metrics thead,
+  .usage-thread-metrics__summary td:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .usage-thread-metrics,
+  .usage-thread-metrics tbody,
+  .usage-thread-metrics tbody tr,
+  .usage-thread-metrics tbody :is(th, td) {
+    display: block;
+  }
+
+  .usage-thread-metrics tbody .usage-thread-metrics__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding-block: var(--oct-space-2) var(--oct-space-3);
+  }
+
+  /* Give the name all space left by the button, independently of the figures below. */
+  .usage-thread-metrics .usage-thread-metrics__summary th,
+  .usage-thread-metrics__summary .usage-thread-metrics__action {
+    order: -1;
+    align-self: center;
+    padding: 0;
+  }
+
+  .usage-thread-metrics__summary th {
+    flex: 1;
+    min-width: 0;
+    margin-inline-end: var(--oct-space-2);
+  }
+
+  .usage-thread-metrics__summary::before {
+    content: "";
+    flex-basis: 100%;
+  }
+
+  .usage-thread-metrics__summary .usage-thread-metrics__reading {
+    flex: 0 0 calc(100% / 3);
+    min-width: 0;
+    padding: var(--oct-space-2) var(--oct-space-1) 0 0;
+    white-space: normal;
+    text-align: start;
+  }
+
+  .usage-thread-metrics__key {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--oct-meta);
+    font-size: var(--oct-type-section-head);
+    font-weight: var(--oct-weight-regular);
+  }
+}
+
+@container (max-width: 23rem) {
+  .usage-thread-metrics__summary .usage-thread-metrics__reading {
+    flex-basis: 50%;
+  }
+}
+
 .usage-thread-metrics__drill {
-  display: grid;
-  gap: 12px;
-  padding: 4px 0 8px;
+  padding-block: var(--oct-space-1);
 }
 
 .usage-thread-metrics__turn {
   display: grid;
-  gap: 4px;
+  gap: var(--oct-space-3);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-meta);
+}
+
+.usage-thread-metrics__turn + .usage-thread-metrics__turn {
+  margin-top: var(--oct-space-3);
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.usage-thread-metrics__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--oct-space-3) var(--oct-space-6);
+}
+
+.usage-thread-metrics__turn > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+.usage-thread-metrics__turn h3 {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
 }
 
 .usage-thread-metrics__label {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-section-head);
   font-weight: var(--oct-weight-medium);
 }
 
 .usage-thread-metrics__rows {
   display: grid;
-  gap: 2px 12px;
+  gap: var(--oct-space-1);
   margin: 0;
 }
 
 .usage-thread-metrics__rows > div {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--oct-space-3);
 }
 
-.usage-thread-metrics__rows dt,
-.usage-thread-metrics__rows dd {
-  margin: 0;
-}
-
+.usage-thread-metrics__turn time,
 .usage-thread-metrics__rows dt {
   color: var(--oct-meta);
 }
 
-.usage-thread-metrics__note {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+.usage-thread-metrics__rows dd {
+  margin: 0;
+  text-align: end;
+}
+
+.usage-thread-metrics__turn .usage-thread-metrics__note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-leading-meta);
+  text-align: start;
 }
 
 .usage-dashboard__table--narrow {

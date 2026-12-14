@@ -19,6 +19,7 @@ import {
   type ProviderInstanceId,
   type ProviderRateLimitWindow,
   type ProviderServiceLimits,
+  type ProviderUsageLimit,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { planUsageWindowStatus } from "@octant/domain";
@@ -1238,4 +1239,73 @@ export function makeAntigravityStatusLineUsageFacts(options: {
     },
     ...(limitsCapture === undefined ? {} : { limitsCapture }),
   };
+}
+
+export type AntigravityQuotaFamily = "gemini" | "claude_gpt";
+
+/**
+ * The quota family Antigravity bills a model against. An id of neither family
+ * returns undefined so a refusal on it fails closed to the plain failure.
+ */
+export function antigravityQuotaFamily(modelId: string): AntigravityQuotaFamily | undefined {
+  const lower = modelId.trim().toLowerCase();
+  if (lower.startsWith("gemini")) return "gemini";
+  if (lower.includes("claude") || lower.includes("gpt")) return "claude_gpt";
+  return undefined;
+}
+
+/**
+ * Reads whether a refused turn's model family has an empty five-hour or weekly
+ * bucket. The reset is the later one of the empty buckets, since the turn
+ * cannot run before all of them refill.
+ */
+export function antigravityRefusalUsageLimit(
+  reading: AntigravityStatusLineReading,
+  modelId: string,
+  now: Date,
+): ProviderUsageLimit | undefined {
+  const family = antigravityQuotaFamily(modelId);
+  if (family === undefined) return undefined;
+  const empty = reading.buckets.filter((bucket) => {
+    if (canonicalAntigravityWindowId(bucket.id).split(":")[0] !== family) return false;
+    if (bucket.resetsAt !== undefined && Date.parse(bucket.resetsAt) <= now.getTime()) {
+      return false;
+    }
+    return bucket.remainingFraction === 0 || bucket.remainingAmount === 0;
+  });
+  if (empty.length === 0) return undefined;
+  const resets = empty.flatMap((bucket) =>
+    bucket.resetsAt === undefined ? [] : [bucket.resetsAt],
+  );
+  const latest = resets.reduce<UtcTimestamp | undefined>(
+    (best, value) => (best === undefined || Date.parse(value) > Date.parse(best) ? value : best),
+    undefined,
+  );
+  return { kind: "exhausted", ...(latest === undefined ? {} : { resetsAt: latest }) };
+}
+
+/**
+ * Reads the CLI's own quota right after a refused turn. It runs the command
+ * fresh: the cached account reading and the status-line file can predate the
+ * stop. Any failure resolves to no limit, so the refusal stays a plain failure.
+ */
+export async function readAntigravityRefusalUsageLimit(options: {
+  readonly binaryPath: string;
+  readonly modelId: string;
+  readonly signal: AbortSignal;
+  readonly runUsageCommand?: typeof runAntigravityUsageCommand;
+  readonly now?: () => Date;
+}): Promise<ProviderUsageLimit | undefined> {
+  const run = options.runUsageCommand ?? runAntigravityUsageCommand;
+  const clock = options.now ?? (() => new Date());
+  try {
+    const reading = await run({
+      binaryPath: options.binaryPath,
+      signal: options.signal,
+      timeoutMs: 5_000,
+    });
+    return antigravityRefusalUsageLimit(reading, options.modelId, clock());
+  } catch {
+    return undefined;
+  }
 }

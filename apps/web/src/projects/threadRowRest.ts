@@ -6,7 +6,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
  *
  * One action undoes either way a thread closed: settled, or marked Done. It
  * says Un-settle when the thread settled, and Reopen for a Code thread marked
- * Done while Settle threads when they're done is off.
+ * Done while Settle threads automatically, or its When you mark it Done rule, is off.
  */
 export function threadRowRestState(
   thread: Pick<ChatThreadNavigationItem, "pinned" | "completedAt" | "markedDone" | "snooze">,

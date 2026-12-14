@@ -179,6 +179,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   pairedComputerRelayChoice: "octant-only",
   pairedComputerRelaySign: "octant-only",
   pairedComputerRelaySigned: "octant-only",
+  pairedBrowserChunk: "octant-only",
+  remoteServerPreview: "octant-only",
   remoteServerPageOpen: "octant-only",
   remoteServerPageSign: "octant-only",
   remoteServerPageSigned: "octant-only",

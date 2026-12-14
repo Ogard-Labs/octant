@@ -58,6 +58,29 @@ describe("ShellDialogHost", () => {
     expect(await screen.findByRole("combobox", { name: "Search commands" })).toBeInTheDocument();
   });
 
+  it.each(["work", "code"] as const)(
+    "tells a %s search that its archived threads could not be read",
+    async (mode) => {
+      render(
+        <OctantCommandProvider commands={[]}>
+          <ShellDialogHost
+            {...hostProps()}
+            mode={mode}
+            searchOpen
+            searchQuery="report"
+            searchArchivedListing="unavailable"
+          />
+        </OctantCommandProvider>,
+      );
+
+      expect(
+        await screen.findByText(
+          "Archived threads are unavailable, so no Archived group can be shown.",
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("leaves the first-run wizard unfetched once first run has been answered", async () => {
     render(
       <OctantCommandProvider commands={[]}>

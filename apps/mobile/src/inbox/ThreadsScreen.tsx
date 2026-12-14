@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   RESTRICTED_REMOTE_SESSION,
@@ -10,7 +10,7 @@ import {
 import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
-import { livePlaceListState, useKeptScroll, usePlaceList } from "../navigation/placeListState";
+import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -18,17 +18,20 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListRow, ListSection } from "../ui/NativeChrome";
-import { searchHitsBesideList } from "./agentsListPresentation";
+import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadUndo } from "./ThreadUndo";
-import { ThreadGroup } from "./ThreadGroup";
+import { ThreadList } from "./ThreadList";
 import { filterThreads, type MobileThreadFilter } from "./threadFilters";
 import {
   arrangeMobileThreads,
+  flattenThreadGroups,
   MOBILE_THREAD_ARRANGEMENTS,
+  offersSettleAll,
   type MobileThreadArrangement,
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
@@ -61,6 +64,8 @@ export function ThreadsScreen(props: {
   readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
+  readonly onOpenArchived?: (() => void) | undefined;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
   readonly embeddedInSidebar?: boolean | undefined;
   /** Key of the thread currently open in the stage (`hostId:mode:threadId`). */
@@ -69,17 +74,26 @@ export function ThreadsScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { environment, health, transports, hosts, inboxHostFilter, setInboxHostFilter } =
     useMobileSession();
-  const { rows, loading, refresh, projects, projectFor, projectName, isScratchProject } =
-    useMobileThreads();
+  const {
+    rows,
+    loading,
+    refreshIfStale,
+    projects,
+    projectFor,
+    projectName,
+    isScratchProject,
+    olderSettled,
+  } = useMobileThreads();
+  const { loadOlderSettled, hostLabel } = useMobileThreadActions();
+  useFollowThreadList();
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
-  const keptScroll = useKeptScroll(livePlaceListState.threads);
   const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void refreshIfStale();
+    }, [refreshIfStale]),
   );
   // Titles filter in place; message text is the host's search, asked once the
   // person pauses typing, across every paired computer and every mode.
@@ -115,13 +129,12 @@ export function ThreadsScreen(props: {
       ? "all"
       : project;
   const shown = useMemo(() => {
-    const wanted = query.trim().toLowerCase();
     return filterThreads(rows, {
       mode: props.mode,
       hostId: inboxHostFilter,
       project: heldProject,
-    }).filter((row) => wanted.length === 0 || row.title.toLowerCase().includes(wanted));
-  }, [heldProject, inboxHostFilter, props.mode, query, rows]);
+    }).filter((row) => threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }));
+  }, [heldProject, hostLabel, inboxHostFilter, projectName, props.mode, query, rows]);
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
@@ -131,6 +144,38 @@ export function ThreadsScreen(props: {
         isScratchProject,
       }),
     [isScratchProject, projectName, props.arrangement, shown],
+  );
+  const listItems = useMemo(
+    () =>
+      flattenThreadGroups(
+        groups.map((group, index) => ({
+          id: group.id,
+          // A row's own state says what Status puts first; a Project's or a
+          // day's name is nowhere else. A first group that offers Settle all
+          // keeps its heading, which is where the action is drawn.
+          label:
+            index === 0 &&
+            !SHELVES.has(group.id) &&
+            props.arrangement === "status" &&
+            !offersSettleAll(group.id, group.rows.length)
+              ? undefined
+              : formatScreenshotSafeLabel(group.label),
+          rows: group.rows,
+          folded: folded.has(group.id),
+          foldable: SHELVES.has(group.id),
+        })),
+        props.selectedKey,
+        olderSettled,
+      ),
+    [folded, groups, olderSettled, props.arrangement, props.selectedKey],
+  );
+  const toggleGroup = useCallback(
+    (groupId: string) => {
+      const next = new Set(livePlaceListState.threads.read().folded);
+      if (!next.delete(groupId)) next.add(groupId);
+      keep({ folded: next });
+    },
+    [keep],
   );
   const selectedProject =
     heldProject === "all" ? undefined : projectFor(heldProject.hostId, heldProject.projectId);
@@ -214,185 +259,176 @@ export function ThreadsScreen(props: {
           title={MOBILE_SCREEN_TITLES.threads}
         />
       )}
-      <ScrollView
-        {...keptScroll}
+      <ThreadList
         contentContainerStyle={styles.content}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardDismissMode="on-drag"
-      >
-        <ThreadListNotices />
-        <ScrollView
-          contentContainerStyle={styles.pills}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.pillRow}
-        >
-          {/* First, so a narrow list column shows what narrowed it. The
+        header={
+          <>
+            <ThreadListNotices />
+            <ScrollView
+              contentContainerStyle={styles.pills}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.pillRow}
+            >
+              {/* First, so a narrow list column shows what narrowed it. The
               sidebar's own search field already shows its words. */}
-          {embedded ? null : (
-            <SearchPill
-              onClear={() => keep({ search: "" })}
-              search={query}
-              testID="mobile-threads-active-query"
-            />
-          )}
-          <ChoicePill
-            neutral="all"
-            onSelect={(hostId) => {
-              setInboxHostFilter(hostId);
-              // A Project leaves the filter with the computer that holds it.
-              const held = livePlaceListState.threads.read().project;
-              if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
-            }}
-            options={[
-              { id: "all", label: MOBILE_COPY.allHosts },
-              ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
-            ]}
-            selected={inboxHostFilter}
-            testID="mobile-threads-filter-host"
-            title={MOBILE_COPY.workspaces}
-          />
-          <ChoicePill
-            neutral="all"
-            onSelect={(id) => {
-              const chosen = offeredProjects.find(
-                (entry) => `${entry.hostId}:${entry.projectId}` === id,
-              );
-              keep({
-                project:
-                  chosen === undefined
-                    ? "all"
-                    : { hostId: chosen.hostId, projectId: chosen.projectId },
-              });
-            }}
-            options={[
-              { id: "all", label: MOBILE_COPY.allProjects },
-              ...offeredProjects.map((entry) => ({
-                id: `${entry.hostId}:${entry.projectId}`,
-                label: formatScreenshotSafeLabel(entry.name),
-              })),
-            ]}
-            selected={projectId}
-            testID="mobile-threads-filter-project"
-            title={MOBILE_COPY.projects}
-          />
-          {showModePill ? (
-            <ChoicePill
-              neutral="all"
-              onSelect={props.onSelectMode}
-              options={THREAD_MODE_OPTIONS}
-              selected={props.mode}
-              testID="mobile-threads-mode"
-              title={MOBILE_COPY.modes}
-            />
-          ) : null}
-          {showArrangementPill ? (
-            <ChoicePill
-              onSelect={props.onSelectArrangement}
-              options={MOBILE_THREAD_ARRANGEMENTS}
-              selected={props.arrangement}
-              testID="mobile-home-arrangement"
-              title={MOBILE_COPY.arrangement}
-            />
-          ) : null}
-        </ScrollView>
-        {canRunSelectedProjectActions && selectedProject !== undefined ? (
-          <ListSection testID="mobile-project-view-actions" title={MOBILE_COPY.projectActionsTitle}>
+              {embedded ? null : (
+                <SearchPill
+                  onClear={() => keep({ search: "" })}
+                  search={query}
+                  testID="mobile-threads-active-query"
+                />
+              )}
+              <ChoicePill
+                neutral="all"
+                onSelect={(hostId) => {
+                  setInboxHostFilter(hostId);
+                  // A Project leaves the filter with the computer that holds it.
+                  const held = livePlaceListState.threads.read().project;
+                  if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
+                }}
+                options={[
+                  { id: "all", label: MOBILE_COPY.allHosts },
+                  ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
+                ]}
+                selected={inboxHostFilter}
+                testID="mobile-threads-filter-host"
+                title={MOBILE_COPY.workspaces}
+              />
+              <ChoicePill
+                neutral="all"
+                onSelect={(id) => {
+                  const chosen = offeredProjects.find(
+                    (entry) => `${entry.hostId}:${entry.projectId}` === id,
+                  );
+                  keep({
+                    project:
+                      chosen === undefined
+                        ? "all"
+                        : { hostId: chosen.hostId, projectId: chosen.projectId },
+                  });
+                }}
+                options={[
+                  { id: "all", label: MOBILE_COPY.allProjects },
+                  ...offeredProjects.map((entry) => ({
+                    id: `${entry.hostId}:${entry.projectId}`,
+                    label: formatScreenshotSafeLabel(entry.name),
+                  })),
+                ]}
+                selected={projectId}
+                testID="mobile-threads-filter-project"
+                title={MOBILE_COPY.projects}
+              />
+              {showModePill ? (
+                <ChoicePill
+                  neutral="all"
+                  onSelect={props.onSelectMode}
+                  options={THREAD_MODE_OPTIONS}
+                  selected={props.mode}
+                  testID="mobile-threads-mode"
+                  title={MOBILE_COPY.modes}
+                />
+              ) : null}
+              {showArrangementPill ? (
+                <ChoicePill
+                  onSelect={props.onSelectArrangement}
+                  options={MOBILE_THREAD_ARRANGEMENTS}
+                  selected={props.arrangement}
+                  testID="mobile-home-arrangement"
+                  title={MOBILE_COPY.arrangement}
+                />
+              ) : null}
+            </ScrollView>
+            {canRunSelectedProjectActions && selectedProject !== undefined ? (
+              <ListSection
+                testID="mobile-project-view-actions"
+                title={MOBILE_COPY.projectActionsTitle}
+              >
+                <ListRow
+                  accessory="chevron"
+                  detail={(selectedProject.actions ?? []).map((action) => action.name).join(" · ")}
+                  icon="play-outline"
+                  label={MOBILE_COPY.projectActionsTitle}
+                  last
+                  onPress={() => setActionsOpen(true)}
+                  testID="mobile-project-view-actions-open"
+                />
+              </ListSection>
+            ) : null}
+            {loading && rows.length === 0 ? <SkeletonRows /> : null}
+            {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
+              <EmptyPlace
+                icon="chatbubbles-outline"
+                text={
+                  transports.length === 0
+                    ? MOBILE_COPY.inboxEmpty
+                    : query.trim().length > 0 || filtered || props.mode !== "all"
+                      ? MOBILE_COPY.searchNone
+                      : MOBILE_COPY.threadsNone
+                }
+              />
+            ) : null}
+            {threadHits.length > 0 ? (
+              <ListSection testID="mobile-agents-message-hits" title={MOBILE_COPY.searchMessages}>
+                {threadHits.map((hit, index) => (
+                  <ListRow
+                    detail={formatScreenshotSafeLabel(
+                      hit.field === "tool"
+                        ? `${MOBILE_COPY.searchToolOutput} · ${hit.snippet}`
+                        : hit.field === "canvas"
+                          ? `${MOBILE_COPY.searchCanvas} · ${hit.snippet}`
+                          : hit.snippet,
+                    )}
+                    icon={threadModeIcon(hit.mode)}
+                    key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
+                    label={formatScreenshotSafeLabel(hit.title)}
+                    last={index === threadHits.length - 1}
+                    onPress={() =>
+                      props.onOpenThread(
+                        rows.find(
+                          (row) =>
+                            row.hostId === hit.hostId &&
+                            row.mode === hit.mode &&
+                            row.threadId === hit.threadId,
+                        ) ?? {
+                          hostId: hit.hostId,
+                          mode: hit.mode,
+                          threadId: hit.threadId,
+                          title: hit.title,
+                          status: "active",
+                          freshness: "",
+                        },
+                        hit.turnId,
+                      )
+                    }
+                    testID={`mobile-agents-message-hit-${hit.mode}-${hit.threadId}`}
+                  />
+                ))}
+              </ListSection>
+            ) : null}
+          </>
+        }
+        inset={embedded}
+        items={listItems}
+        onOpen={props.onOpenThread}
+        footer={
+          props.onOpenArchived === undefined ? undefined : (
             <ListRow
               accessory="chevron"
-              detail={(selectedProject.actions ?? []).map((action) => action.name).join(" · ")}
-              icon="play-outline"
-              label={MOBILE_COPY.projectActionsTitle}
+              icon="folder-outline"
+              label={MOBILE_COPY.archivedThreads}
               last
-              onPress={() => setActionsOpen(true)}
-              testID="mobile-project-view-actions-open"
+              onPress={props.onOpenArchived}
+              testID="mobile-threads-open-archived"
             />
-          </ListSection>
-        ) : null}
-        {loading && rows.length === 0 ? <SkeletonRows /> : null}
-        {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
-          <EmptyPlace
-            icon="chatbubbles-outline"
-            text={
-              transports.length === 0
-                ? MOBILE_COPY.inboxEmpty
-                : query.trim().length > 0 || filtered || props.mode !== "all"
-                  ? MOBILE_COPY.searchNone
-                  : MOBILE_COPY.threadsNone
-            }
-          />
-        ) : null}
-        {threadHits.length > 0 ? (
-          <ListSection testID="mobile-agents-message-hits" title={MOBILE_COPY.searchMessages}>
-            {threadHits.map((hit, index) => (
-              <ListRow
-                detail={formatScreenshotSafeLabel(
-                  hit.field === "tool"
-                    ? `${MOBILE_COPY.searchToolOutput} · ${hit.snippet}`
-                    : hit.field === "canvas"
-                      ? `${MOBILE_COPY.searchCanvas} · ${hit.snippet}`
-                      : hit.snippet,
-                )}
-                icon={threadModeIcon(hit.mode)}
-                key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
-                label={formatScreenshotSafeLabel(hit.title)}
-                last={index === threadHits.length - 1}
-                onPress={() =>
-                  props.onOpenThread(
-                    rows.find(
-                      (row) =>
-                        row.hostId === hit.hostId &&
-                        row.mode === hit.mode &&
-                        row.threadId === hit.threadId,
-                    ) ?? {
-                      hostId: hit.hostId,
-                      mode: hit.mode,
-                      threadId: hit.threadId,
-                      title: hit.title,
-                      status: "active",
-                      freshness: "",
-                    },
-                    hit.turnId,
-                  )
-                }
-                testID={`mobile-agents-message-hit-${hit.mode}-${hit.threadId}`}
-              />
-            ))}
-          </ListSection>
-        ) : null}
-        <View testID="mobile-home-thread-list">
-          {groups.map((group, index) => {
-            const shelf = SHELVES.has(group.id);
-            return (
-              <ThreadGroup
-                folded={folded.has(group.id)}
-                inset={embedded}
-                key={group.id}
-                label={
-                  // A row's own state says what Status puts first; a Project's
-                  // or a day's name is nowhere else.
-                  index === 0 && !shelf && props.arrangement === "status"
-                    ? undefined
-                    : formatScreenshotSafeLabel(group.label)
-                }
-                onOpen={props.onOpenThread}
-                onToggle={
-                  shelf
-                    ? () => {
-                        const next = new Set(livePlaceListState.threads.read().folded);
-                        if (!next.delete(group.id)) next.add(group.id);
-                        keep({ folded: next });
-                      }
-                    : undefined
-                }
-                rows={group.rows}
-                selectedKey={props.selectedKey}
-                testID={`mobile-home-group-${group.id}`}
-              />
-            );
-          })}
-        </View>
-      </ScrollView>
+          )
+        }
+        onShowOlderSettled={() => void loadOlderSettled()}
+        onToggleGroup={toggleGroup}
+        kept={livePlaceListState.threads}
+        selectedKey={props.selectedKey}
+        testID="mobile-home-thread-list"
+      />
       <ThreadUndo />
       {canRunSelectedProjectActions &&
       selectedProject !== undefined &&

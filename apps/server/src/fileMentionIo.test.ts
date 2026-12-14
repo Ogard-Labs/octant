@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createGitCheckout, linkInCheckout } from "./code/gitCheckoutFixture.test-support";
 import { createFileMentionIo, pinFileMentionRoot } from "./fileMentionIo";
 
 describe("pinFileMentionRoot", () => {
@@ -88,5 +90,55 @@ it("locates a Unicode folder without reading contents and refuses deleted or esc
     });
   } finally {
     await rm(parent, { recursive: true, force: true });
+  }
+});
+
+it("lists a Git checkout by what Git tracks or leaves unignored, so ignored build output never spends the listing", async () => {
+  const files: Record<string, string> = {
+    ".gitignore": "build/\n",
+    "src/deep/a/b/wanted.ts": "x",
+    "src/untracked.ts": "y",
+  };
+  for (let index = 0; index < 1_500; index += 1) files[`build/f${index}.js`] = "z";
+  const made = await createGitCheckout(files, {
+    tracked: [".gitignore", "src/deep/a/b/wanted.ts"],
+  });
+  try {
+    const pinned = await pinFileMentionRoot(made.root);
+    if (pinned.kind !== "ok") throw new Error("root should pin");
+
+    const listed = await createFileMentionIo().list(made.root, pinned.rootIdentity);
+
+    const paths = listed.map((entry) => `${entry.kind}:${String(entry.path)}`);
+    expect(paths).toContain("file:src/deep/a/b/wanted.ts");
+    expect(paths).toContain("file:src/untracked.ts");
+    expect(paths).toContain("directory:src/deep/a");
+    expect(paths.some((path) => path.includes("build"))).toBe(false);
+  } finally {
+    await made.remove();
+  }
+}, 30_000);
+
+it("does not offer a link that leaves the checkout, a missing file or a folder as a file", async () => {
+  const made = await createGitCheckout(
+    { "kept.ts": "x", "gone.ts": "y", "vendor/lib/inner.ts": "z" },
+    { tracked: ["kept.ts", "gone.ts"] },
+  );
+  try {
+    await linkInCheckout(made.root, "hosts", "/etc/hosts");
+    await rm(join(made.root, "gone.ts"));
+    // A bare path naming a folder is how Git prints a submodule.
+    execFileSync("git", ["-C", made.root, "add", "-f", "hosts"], { stdio: "ignore" });
+    const pinned = await pinFileMentionRoot(made.root);
+    if (pinned.kind !== "ok") throw new Error("root should pin");
+
+    const listed = await createFileMentionIo().list(made.root, pinned.rootIdentity);
+
+    const files = listed
+      .filter((entry) => entry.kind === "file")
+      .map((entry) => String(entry.path));
+    expect(files.sort()).toEqual(["kept.ts", "vendor/lib/inner.ts"]);
+  } finally {
+    await made.remove();
   }
 });

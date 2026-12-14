@@ -131,12 +131,14 @@ function sourceLabel(view: ActivityView): string {
   return sourceName(view.source);
 }
 
-function fallbackLabel(view: ActivityView): string | undefined {
+function fallbackLabel(view: ActivityView, count: number): string | undefined {
+  const detail =
+    count === 0 ? ". Octant has no records for this period." : " — showing what Octant recorded.";
   switch (view.fallback) {
     case "no-github-connection":
-      return "GitHub is not connected — showing what Octant recorded.";
+      return `GitHub is not connected${detail}`;
     case "insecure-github-storage":
-      return "GitHub sign-in is not stored safely — showing what Octant recorded.";
+      return `GitHub sign-in is not stored safely${detail}`;
     default:
       return undefined;
   }
@@ -188,6 +190,32 @@ function reasonLabel(view: ActivityView): string {
           ? "Octant could not read GitHub."
           : "Octant could not read this activity."
         : "Only part of this history could be read.";
+  }
+}
+
+/** A narrow figure keeps the full explanation on hover and for assistive technology. */
+function activityIssue(view: ActivityView): Pick<HomeCount, "note" | "shortNote"> {
+  const note = reasonLabel(view);
+  switch (view.reason) {
+    case "signed-out":
+      return {
+        note,
+        shortNote: view.signedOutHosts?.length ? "Sign-in required" : "Partial history",
+      };
+    case "rate-limited":
+      return { note, shortNote: "Rate limited" };
+    case "incomplete":
+      return { note, shortNote: "Partial history" };
+    case "authorization-changed":
+      return { note, shortNote: "Access changed" };
+    case "expired":
+      return { note, shortNote: "Expired" };
+    case "not-recorded":
+    case "not-checked":
+    case "read-failed":
+      return { note };
+    default:
+      return { note, shortNote: view.status === "partial" ? "Partial history" : "Unavailable" };
   }
 }
 
@@ -354,28 +382,41 @@ function activityFigure(
         input.query === undefined
           ? "This timeframe could not be resolved."
           : "Octant could not read this activity.",
+      shortNote: input.query === undefined ? "Invalid timeframe" : "Read failed",
       source: sourceName(input.source),
     };
   }
   const source = sourceName(view.source);
   if (view.status === "unavailable") {
-    return { ...base, value: "—", note: reasonLabel(view), source };
+    return { ...base, value: "—", ...activityIssue(view), source };
   }
   const count = view.count ?? view.records.length;
-  const fallback = fallbackLabel(view);
-  const note =
-    fallback ??
-    (read.stale === true
-      ? view.checkedAt === undefined
-        ? "The last refresh failed."
-        : `Checked ${relativeTimeLabel(view.checkedAt)} — the last refresh failed.`
-      : view.status === "partial"
-        ? reasonLabel(view)
-        : count === 0
+  const fallback = fallbackLabel(view, count);
+  // An empty local journal or a partial read cannot establish a GitHub zero.
+  const unknown = count === 0 && (fallback !== undefined || view.status === "partial");
+  let context: Pick<HomeCount, "note" | "shortNote">;
+  if (read.stale === true) {
+    context = {
+      note:
+        view.checkedAt === undefined
+          ? "The last refresh failed."
+          : `Checked ${relativeTimeLabel(view.checkedAt)} — the last refresh failed.`,
+      shortNote: "Refresh failed",
+    };
+  } else if (view.status === "partial") {
+    context = activityIssue(view);
+  } else if (fallback !== undefined) {
+    context = { note: fallback, shortNote: unknown ? "Unavailable" : "Octant only" };
+  } else {
+    context = {
+      note:
+        count === 0
           ? emptyLabelFor(view, input.range)
           : view.comparisonCount !== undefined
             ? comparisonText(count - view.comparisonCount, input.range)
-            : source);
+            : source,
+    };
+  }
   // A zero can still hold records: runs that finished only failed or
   // canceled keep their records, so All finished stays reachable.
   const opens =
@@ -383,9 +424,8 @@ function activityFigure(
     (count > 0 || (view.finished?.failed ?? 0) + (view.finished?.canceled ?? 0) > 0);
   return {
     ...base,
-    value: String(count),
-    note,
-    ...(view.fallback === "no-github-connection" ? { shortNote: "Octant only" } : {}),
+    value: unknown ? "—" : String(count),
+    ...context,
     source,
     ...(opens ? { onOpen: openRecords } : {}),
   };
@@ -549,7 +589,6 @@ function comparisonText(delta: number, range: ActivityRangeChoice): string {
 }
 
 function emptyLabelFor(view: ActivityView, range: ActivityRangeChoice): string {
-  if (view.status === "partial") return "None could be read in this range.";
   switch (view.reason) {
     case "not-recorded":
       return "Nothing is recorded yet.";

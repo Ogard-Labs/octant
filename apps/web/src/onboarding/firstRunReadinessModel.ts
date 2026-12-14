@@ -325,8 +325,8 @@ export function summarizeFirstRunReadiness(
         detectedCount > 0
           ? `Octant detected ${detectedCount} installed runtime${
               detectedCount === 1 ? "" : "s"
-            } on ${computer}. Enable one in provider settings to send a message.`
-          : "Add a provider in settings to send a message. Octant does not configure one for you.",
+            } on ${computer}. Choose Set up a provider to connect an account.`
+          : "Choose Set up a provider to connect an account and send a message.",
     };
   }
   return {

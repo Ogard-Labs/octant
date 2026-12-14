@@ -8,12 +8,15 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
 } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { decodeCodeEvidenceContentId, decodeCodeOperationId } from "@octant/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { codeClient } from "./CodeDeliveryPane.test-fixtures";
 import {
   commandReloadsThread,
   approvalCallPreview,
   providerAnswerOutcome,
   providerRequestFromEvent,
+  readAllCodeTurnSteps,
   sessionStartedAfter,
   totalTurnUsage,
 } from "./codeControllerState";
@@ -293,5 +296,42 @@ describe("an answer to a provider's question or approval", () => {
     expect(providerAnswerOutcome(turnState({ state: "interrupted" }))).toEqual({
       status: "answered",
     });
+  });
+});
+
+describe("readAllCodeTurnSteps", () => {
+  it("reads the reasoning text of every kept step in one batch rather than one request each", async () => {
+    const operationId = decodeCodeOperationId("70000000-0000-4000-8000-000000000001");
+    const contentIds = [1, 2, 3].map((n) =>
+      decodeCodeEvidenceContentId(`30000000-0000-4000-8000-00000000000${n}`),
+    );
+    const base = codeClient();
+    const operationContents = vi.fn(async () => ({
+      threadId,
+      items: contentIds.map((contentId, index) => ({
+        operationId,
+        contentId,
+        text: `thought ${index + 1};`,
+      })),
+    }));
+    const operationContent = vi.fn(async () => new TextEncoder().encode("one by one"));
+    const client = {
+      ...base,
+      operationContent,
+      operationContents,
+      turnSteps: vi.fn(async () => ({
+        truncated: false,
+        steps: contentIds.map((contentId) => ({
+          kind: "reasoning" as const,
+          content: { contentId, digest: "0".repeat(64), byteLength: 10 },
+        })),
+      })),
+    };
+
+    const activity = await readAllCodeTurnSteps(client, threadId, operationId, EMPTY_TURN_ACTIVITY);
+
+    expect(activity.reasoning).toBe("thought 1;thought 2;thought 3;");
+    expect(operationContents).toHaveBeenCalledOnce();
+    expect(operationContent).not.toHaveBeenCalled();
   });
 });

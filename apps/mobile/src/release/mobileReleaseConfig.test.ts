@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ExpoConfig } from "expo/config";
+import { compileModsAsync } from "expo/config-plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import appConfig from "../../app.config";
+import withOctantPush from "../../plugins/withOctantPush";
 
 interface EasConfig {
   readonly cli?: {
@@ -19,6 +22,7 @@ interface EasConfig {
         readonly credentialsSource?: string;
         readonly distribution?: string;
         readonly environment?: string;
+        readonly env?: Readonly<Record<string, string>>;
         readonly android?: { readonly buildType?: string };
       }
     >
@@ -58,6 +62,37 @@ describe("mobile TestFlight release configuration", () => {
       autoIncrement: true,
       distribution: "store",
     });
+  });
+
+  it("builds the production phone app with the notification service and status widget targets", async () => {
+    // The EAS builder generates the native project from the profile's own env,
+    // so the repository, not a dashboard switch, decides whether push ships.
+    expect(easConfig.build?.production?.env).toEqual({ OCTANT_MOBILE_PUSH: "1" });
+    expect(easConfig.build?.development?.env).toBeUndefined();
+    expect(easConfig.build?.preview?.env).toBeUndefined();
+    vi.resetModules();
+    for (const [name, value] of Object.entries(easConfig.build?.production?.env ?? {})) {
+      vi.stubEnv(name, value);
+    }
+    const production = (await import("../../app.config")).default;
+    const pushPlugin = production.plugins?.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "./plugins/withOctantPush",
+    );
+    const options = Array.isArray(pushPlugin) ? (pushPlugin[1] as { enabled: boolean }) : undefined;
+    expect(options).toEqual({ enabled: true });
+    const resolved = await compileModsAsync(withOctantPush(production as ExpoConfig, options), {
+      projectRoot: mobileRoot,
+      platforms: ["ios"],
+      introspect: true,
+    });
+    vi.unstubAllEnvs();
+    const extra = resolved.extra as {
+      eas: { build: { experimental: { ios: { appExtensions: { targetName: string }[] } } } };
+    };
+    expect(
+      extra.eas.build.experimental.ios.appExtensions.map((target) => target.targetName),
+    ).toEqual(["OctantNotificationService", "OctantStatusWidgetExtension"]);
+    expect(resolved.ios?.infoPlist).toMatchObject({ OctantPushEnabled: true });
   });
 
   it("installs on the EAS build machine with the repository's own Bun", () => {
@@ -103,6 +138,11 @@ describe("mobile TestFlight release configuration", () => {
   });
 });
 
+const testflightWorkflow = readFileSync(
+  join(mobileRoot, "..", "..", ".github", "workflows", "mobile-testflight.yml"),
+  "utf8",
+);
+
 const androidWorkflow = readFileSync(
   join(mobileRoot, "..", "..", ".github", "workflows", "mobile-android-internal.yml"),
   "utf8",
@@ -115,6 +155,14 @@ async function appConfigForProfile(profile: string) {
   vi.stubEnv("OCTANT_MOBILE_MOCK_SCENARIO", "full");
   return (await import("../../app.config")).default;
 }
+
+describe("mobile TestFlight workflow", () => {
+  it("validates the push-on production configuration and explains missing push credentials", () => {
+    expect(testflightWorkflow).toMatch(/OCTANT_MOBILE_PUSH: "1"\n\s+EAS_BUILD_PROFILE: production/);
+    expect(testflightWorkflow).toContain("Credentials are not set up");
+    expect(testflightWorkflow).toContain("OCTANT_MOBILE_PUSH=1 eas credentials -p ios");
+  });
+});
 
 describe("mobile Android internal release configuration", () => {
   afterEach(() => {
@@ -131,6 +179,22 @@ describe("mobile Android internal release configuration", () => {
       android: { buildType: "apk" },
     });
     expect(appConfig.android?.package).toBe("app.octant.mobile");
+  });
+
+  it("names a Firebase file for the Android internal build only when one was supplied", async () => {
+    expect((await appConfigForProfile("android-internal")).android).not.toHaveProperty(
+      "googleServicesFile",
+    );
+    vi.stubEnv("GOOGLE_SERVICES_JSON", "/eas/file-variable/google-services.json");
+    expect((await appConfigForProfile("android-internal")).android?.googleServicesFile).toBe(
+      "/eas/file-variable/google-services.json",
+    );
+  });
+
+  it("logs whether the Firebase file was present and never where it is", () => {
+    expect(androidWorkflow).toContain("Firebase config: present");
+    expect(androidWorkflow).toContain("Firebase config: absent");
+    expect(androidWorkflow).not.toMatch(/echo[^\n]*GOOGLE_SERVICES_JSON/);
   });
 
   it("carries no mock scenario into a release profile, whatever the environment says", async () => {
