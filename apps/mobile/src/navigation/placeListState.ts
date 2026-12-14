@@ -1,7 +1,20 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { MobileInboxFilter } from "../inbox/inboxFilters";
 import type { MobileThreadFilter } from "../inbox/threadFilters";
+
+/**
+ * How far down a list was: the row at its top and how far that row's top had
+ * scrolled past, with the plain offset for a list whose row is gone. A
+ * windowed list knows only the rows near the screen, so an offset alone lands
+ * on a different row once the rows above it are drawn taller or shorter than
+ * estimated (on iPad, Threads came back ten rows off after a visit to Inbox).
+ */
+export interface KeptListScroll {
+  readonly offset: number;
+  readonly anchor?: { readonly key: string; readonly offset: number } | undefined;
+}
 
 /** What the person set on Threads: its search, its Project, its folds and how far down it was. */
 export interface ThreadsListState {
@@ -9,21 +22,21 @@ export interface ThreadsListState {
   readonly project: MobileThreadFilter["project"];
   /** The groups folded: Working is open and the shelves folded until the person says otherwise. */
   readonly folded: ReadonlySet<string>;
-  readonly scrollOffset: number;
+  readonly scroll: KeptListScroll;
 }
 
 /** What the person set on Inbox: its search, its filter and how far down it was. */
 export interface InboxListState {
   readonly search: string;
   readonly filter: MobileInboxFilter;
-  readonly scrollOffset: number;
+  readonly scroll: KeptListScroll;
 }
 
 export interface PlaceList<State> {
   readonly read: () => State;
   readonly keep: (change: Partial<State>) => void;
   /**
-   * Tells `listener` whenever something but the scroll offset changes, so two
+   * Tells `listener` whenever something but the scroll changes, so two
    * screens showing one place's list agree: the iPad sidebar's search field
    * and the list it filters are separate screens.
    */
@@ -42,8 +55,8 @@ function placeList<State extends object>(initial: State): PlaceList<State> {
     read: () => held,
     keep: (change) => {
       held = { ...held, ...change };
-      // The offset is written on every scrolled frame and draws nothing.
-      if (Object.keys(change).some((key) => key !== "scrollOffset")) {
+      // The scroll is written on every scrolled frame and draws nothing.
+      if (Object.keys(change).some((key) => key !== "scroll")) {
         for (const listener of listeners) listener();
       }
     },
@@ -63,9 +76,9 @@ export function createPlaceListState(): PlaceListState {
       search: "",
       project: "all",
       folded: new Set(["snoozed", "settled"]),
-      scrollOffset: 0,
+      scroll: { offset: 0 },
     }),
-    inbox: placeList<InboxListState>({ search: "", filter: "all", scrollOffset: 0 }),
+    inbox: placeList<InboxListState>({ search: "", filter: "all", scroll: { offset: 0 } }),
   };
 }
 
@@ -82,7 +95,7 @@ export const livePlaceListState = createPlaceListState();
  * A place's list as a screen shows it, written through on every change so the
  * screen that replaces it mid-change still finds it, and redrawn whenever
  * another screen changes it. A screen read the list once as it opened, so the
- * iPad sidebar's search field filtered nothing. The scroll offset is written
+ * iPad sidebar's search field filtered nothing. The scroll is written
  * straight to `list.keep`: it changes on every frame and draws nothing.
  */
 export function usePlaceList<State>(
@@ -94,20 +107,48 @@ export function usePlaceList<State>(
 }
 
 /**
- * Keeps where a virtualized list is, and starts it there. The list lays out
- * only the rows near the screen, so it is given the offset to open at rather
- * than scrolled to it once its rows are all measured.
+ * Where a list that opens on `keys` starts from what was kept: at the kept top
+ * row, as far past its top as it was, or at the plain offset when that row is
+ * no longer in the list.
  */
-export function useKeptListScroll(list: PlaceList<{ readonly scrollOffset: number }>) {
-  const opened = useRef(list.read().scrollOffset);
+export function keptListStart(
+  kept: KeptListScroll,
+  keys: ReadonlyArray<string>,
+):
+  | { readonly initialScrollIndex: { readonly index: number; readonly viewOffset: number } }
+  | { readonly initialScrollOffset: number }
+  | Record<string, never> {
+  const index = kept.anchor === undefined ? -1 : keys.indexOf(kept.anchor.key);
+  if (kept.anchor !== undefined && index >= 0) {
+    return { initialScrollIndex: { index, viewOffset: -kept.anchor.offset } };
+  }
+  return kept.offset > 0 ? { initialScrollOffset: kept.offset } : {};
+}
+
+/**
+ * Keeps where a virtualized list is, and starts it there. The list lays out
+ * only the rows near the screen, so it is given the row to open at rather than
+ * scrolled to it once its rows are all measured.
+ */
+export function useKeptListScroll(
+  list: PlaceList<{ readonly scroll: KeptListScroll }> | undefined,
+  keys: () => ReadonlyArray<string>,
+) {
+  const ref = useRef<LegendListRef>(null);
+  const start = useRef<ReturnType<typeof keptListStart> | undefined>(undefined);
+  start.current ??= list === undefined ? {} : keptListStart(list.read().scroll, keys());
+  // The list names no top row until it has placed its first rows. Before that
+  // the kept row still holds; after it, no row means the list is above its first.
+  const placed = useRef(false);
   const onScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-      list.keep({ scrollOffset: event.nativeEvent.contentOffset.y }),
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (list === undefined) return;
+      const found = ref.current?.anchorVisibleContent({ hold: false });
+      if (found !== undefined) placed.current = true;
+      const anchor = found ?? (placed.current ? undefined : list.read().scroll.anchor);
+      list.keep({ scroll: { offset: event.nativeEvent.contentOffset.y, anchor } });
+    },
     [list],
   );
-  return {
-    ...(opened.current > 0 ? { initialScrollOffset: opened.current } : {}),
-    scrollEventThrottle: 16,
-    onScroll,
-  };
+  return { ref, ...start.current, scrollEventThrottle: 16, onScroll };
 }

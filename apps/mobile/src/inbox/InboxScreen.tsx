@@ -5,7 +5,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space, typography, useTheme } from "../../design-system";
-import { livePlaceListState, useKeptListScroll, usePlaceList } from "../navigation/placeListState";
+import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -42,7 +42,6 @@ export function InboxScreen(props: {
   const { rows, loading, refreshIfStale } = useMobileThreads();
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, filter }, keep] = usePlaceList(livePlaceListState.inbox);
-  const keptScroll = useKeptListScroll(livePlaceListState.inbox);
   const [recentHostInputs, setRecentHostInputs] = useState<
     ReadonlyArray<RecentNotificationHostInput>
   >([]);
@@ -289,7 +288,7 @@ export function InboxScreen(props: {
         inset={embedded}
         items={listItems}
         onOpen={props.onOpenThread}
-        scroll={keptScroll}
+        kept={livePlaceListState.inbox}
         selectedKey={props.selectedKey}
       />
     </ScreenBody>

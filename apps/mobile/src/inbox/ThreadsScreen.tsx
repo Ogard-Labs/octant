@@ -10,7 +10,7 @@ import {
 import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
-import { livePlaceListState, useKeptListScroll, usePlaceList } from "../navigation/placeListState";
+import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -75,7 +75,6 @@ export function ThreadsScreen(props: {
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
-  const keptScroll = useKeptListScroll(livePlaceListState.threads);
   const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
   useFocusEffect(
     useCallback(() => {
@@ -395,7 +394,7 @@ export function ThreadsScreen(props: {
         items={listItems}
         onOpen={props.onOpenThread}
         onToggleGroup={toggleGroup}
-        scroll={keptScroll}
+        kept={livePlaceListState.threads}
         selectedKey={props.selectedKey}
         testID="mobile-home-thread-list"
       />
