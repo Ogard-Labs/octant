@@ -2517,8 +2517,9 @@ have no row. A cut turn keeps its earliest steps (maintainer decisions,
 `toolStepsSkipped`, the count of calls past the limit, counted as each call
 starts, and the note reads "64 of 100 steps kept" with **Keep more in
 Settings**, which opens Settings › Limits › Tool steps and is offered only in a
-window that may change this host's settings (never in a remote browser or on a
-paired phone). A host that sends no count keeps the note "Earliest steps kept".
+window that may change this host's settings (never in a remote browser, on a
+paired phone or in a paired computer's Code surface, which runs under that
+computer's own limits). A host that sends no count keeps the note "Earliest steps kept".
 Code's conversation page summarizes a turn's first 64 steps so reopening a
 thread stays cheap, and marks the turn when it holds more; **Show all steps**
 then reads the turn's kept steps through a paged steps read, up to the

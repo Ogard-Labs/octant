@@ -785,13 +785,23 @@ export async function readAllCodeTurnSteps(
     if (page.nextCursor === undefined) break;
     after = page.nextCursor;
   }
+  // One batched read for the reasoning text, as the conversation page does, not a
+  // round trip per stretch: a long turn has hundreds, and a relay adds latency to each.
+  const evidence = await readEvidenceBatches(
+    client,
+    threadId,
+    kept.flatMap((step) =>
+      step.kind === "reasoning" ? [{ operationId, contentId: step.content.contentId }] : [],
+    ),
+    signal,
+  );
   const replayed = await replayConversationSteps(
     client,
     threadId,
     operationId,
     kept,
     EMPTY_TURN_ACTIVITY,
-    undefined,
+    evidence,
     signal,
   );
   return {
@@ -866,8 +876,6 @@ async function readConversationEvidence(
   turns: ReadonlyArray<CodeConversationTurn>,
   signal: AbortSignal,
 ): Promise<ReadonlyMap<string, string> | undefined> {
-  const read = client.operationContents;
-  if (read === undefined) return undefined;
   const unique = new Map<
     string,
     { readonly operationId: CodeOperationId; readonly contentId: CodeEvidenceContentId }
@@ -883,7 +891,21 @@ async function readConversationEvidence(
       unique.set(key, { operationId: turn.operationId, contentId: reference.contentId });
     }
   }
-  const items = [...unique.values()];
+  return readEvidenceBatches(client, threadId, [...unique.values()], signal);
+}
+
+/** The text of each referenced evidence item in bounded batches; nothing when the host has no batch read. */
+async function readEvidenceBatches(
+  client: CodeClient,
+  threadId: CodeThreadId,
+  items: ReadonlyArray<{
+    readonly operationId: CodeOperationId;
+    readonly contentId: CodeEvidenceContentId;
+  }>,
+  signal: AbortSignal | undefined,
+): Promise<ReadonlyMap<string, string> | undefined> {
+  const read = client.operationContents;
+  if (read === undefined) return undefined;
   let responses: ReadonlyArray<Awaited<ReturnType<NonNullable<CodeClient["operationContents"]>>>>;
   try {
     responses = await Promise.all(
@@ -901,7 +923,7 @@ async function readConversationEvidence(
       ),
     );
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal?.aborted === true) throw error;
     // A renderer may reconnect to a host from before the batch endpoint was
     // introduced. Preserve transcript recovery through the existing bounded
     // per-reference reads instead of treating that host as corrupt.
