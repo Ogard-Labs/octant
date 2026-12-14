@@ -128,6 +128,11 @@
   color: var(--oct-danger-fg);
 }
 
+/* The open result's fill takes the list's open-row lift for the same reason. */
+.sidebar-search-result[data-open="true"] .sidebar-search-result__state[data-status="failed"] {
+  color: color-mix(in srgb, var(--oct-danger-fg) 80%, var(--octant-text-primary));
+}
+
 .sidebar-search-result__place {
   display: flex;
   min-width: 0;

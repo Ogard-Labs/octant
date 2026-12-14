@@ -149,6 +149,25 @@ describe("WindowChrome", () => {
     expect(failedSearchState?.[2]).toContain("var(--oct-danger-fg)");
   });
 
+  it("lifts a Failed word on the open row and under a press, where the danger ink alone fell under 4.5:1 in dark", () => {
+    expect(
+      cssRule(
+        '.sidebar-navigation__thread:is(:active, [aria-current="page"]) .sidebar-navigation__thread-state-word[data-activity="failed"]',
+      ),
+    ).toContain("var(--octant-text-primary)");
+    const searchStyles = readFileSync(
+      resolve(process.cwd(), "src/styles/sidebar-search-results.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const openFailedSearchState = [...searchStyles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+      (match) =>
+        selectorList(match[1]).includes(
+          '.sidebar-search-result[data-open="true"] .sidebar-search-result__state[data-status="failed"]',
+        ),
+    );
+    expect(openFailedSearchState?.[2]).toContain("var(--octant-text-primary)");
+  });
+
   it("keeps the open row's fill and a press visible on a row picked into a selection", () => {
     // Equal specificity, so the later rule wins: the picked wash must come
     // before the pressed step and the open row's fill, or a picked open row

@@ -2060,6 +2060,17 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   color: var(--oct-danger-fg);
 }
 
+/* On the open row's fill and under a press, the danger ink alone measured
+   4.36:1 and 3.92:1 in dark, under the 4.5:1 a state word needs. A fifth of
+   the primary ink lifts it in either theme, as the meta ink steps up on lit
+   rows, and it still reads as the danger tone. */
+.sidebar-navigation__thread:is(:active, [aria-current="page"])
+  .sidebar-navigation__thread-state-word[data-activity="failed"],
+.sidebar-navigation__thread:is(:active, [aria-current="page"])
+  .sidebar-navigation__thread-word[data-activity="failed"] {
+  color: color-mix(in srgb, var(--oct-danger-fg) 80%, var(--octant-text-primary));
+}
+
 .sidebar-navigation__thread-when {
   display: inline-flex;
   flex: none;
