@@ -489,6 +489,26 @@ describe("Work threads' read state", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
     unmount();
   });
+  it("reads a host's first turn as unread when its first look listed no activity", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({ ...reading(undefined), activity: [] }),
+    );
+    let position: number | undefined;
+    const navigation = vi.fn(async () => decodeWorkThreadBootstrap(reading(position)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation },
+        { navigationRefreshMs: 10, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    position = 7;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
   it("reads a finished Work thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
     const store = createWorkReadCursorStore(memoryStorage());
     store.seedBaseline(4);

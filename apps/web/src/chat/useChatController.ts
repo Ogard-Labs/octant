@@ -1028,12 +1028,12 @@ export function useChatController(options: ChatControllerOptions) {
             applyNavigation(next.threads);
             // A first look at this host starts with nothing to review: its
             // threads already read as read. The store ignores this once the
-            // host has a baseline.
-            if (next.threads.length > 0) {
-              readCursorStore.seedBaseline(
-                Math.max(...next.threads.map((thread) => thread.lastSequence)),
-              );
-            }
+            // host has a baseline. A host with no threads yet starts at zero,
+            // so its first turn after this look reads as unread instead of
+            // becoming the baseline.
+            readCursorStore.seedBaseline(
+              Math.max(0, ...next.threads.map((thread) => thread.lastSequence)),
+            );
           } catch {
             // Retain the last authoritative facts; a later notice or tick retries.
           }

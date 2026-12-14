@@ -1290,7 +1290,9 @@ first. A client that held the earlier unscoped record takes its smallest
 cursor as the baseline: no thread it showed as read turns unread, and one the
 record had dropped reads as it did (unread) above the baseline, read below it.
 Chat's navigation read carries each thread's journal position, so a Chat
-client with no earlier record takes its baseline from the first such read.
+client with no earlier record takes its baseline from the first such read. A
+first read that lists no activity sets the baseline at zero, so the first turn
+after it reads as unread instead of becoming the baseline.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives

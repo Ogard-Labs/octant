@@ -281,11 +281,16 @@ export function useWorkThreadNavigation(
     return byThread;
   }, [bootstrap]);
   // A first look at this host starts with nothing to review, not its whole
-  // past. The store ignores this once the host has a baseline.
+  // past. The store ignores this once the host has a baseline. A host that
+  // listed its activity and had none starts at zero, so its first turn after
+  // this look reads as unread instead of becoming the baseline.
+  const listedActivity =
+    bootstrap !== undefined && "activity" in bootstrap && bootstrap.activity !== undefined;
   useEffect(() => {
-    if (readStore === undefined || positions.size === 0) return;
-    readStore.seedBaseline(Math.max(...positions.values()));
-  }, [positions, readStore]);
+    if (readStore === undefined) return;
+    if (positions.size > 0) readStore.seedBaseline(Math.max(...positions.values()));
+    else if (listedActivity) readStore.seedBaseline(0);
+  }, [listedActivity, positions, readStore]);
   const watchedThreadId = options.watchedThreadId;
   const watchedPosition =
     watchedThreadId === undefined ? undefined : positions.get(watchedThreadId);

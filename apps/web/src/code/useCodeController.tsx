@@ -2769,12 +2769,15 @@ export function useCodeController(options: CodeControllerOptions) {
   }, [bootstrap]);
   // A first look at this host starts with nothing to review: the threads it
   // already has read as read, and only what moves after reads as unread. The
-  // store ignores this once the host has a baseline.
+  // store ignores this once the host has a baseline. A host that listed no
+  // activity starts at zero, so its first turn after this look reads as unread
+  // instead of becoming the baseline.
   useEffect(() => {
     const activity = bootstrap?.activity;
-    if (activity === undefined || activity.length === 0) return;
+    if (activity === undefined) return;
     readCursorStore.seedBaseline(
       Math.max(
+        0,
         ...activity.map((entry) =>
           Math.max(Number(entry.lastSequence), Number(entry.projectReportSequence ?? 0)),
         ),

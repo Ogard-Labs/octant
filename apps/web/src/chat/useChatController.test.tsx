@@ -632,6 +632,41 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
   });
 
+  it("reads a host's first turn as unread when its first look listed no threads", async () => {
+    const readCursorStore = createChatReadCursorStore({
+      getItem: () => null,
+      setItem: () => undefined,
+    });
+    let listed = false;
+    const navigation = vi.fn(async () =>
+      decodeChatNavigation({
+        threads: listed
+          ? bootstrap().threads.map((thread) => ({
+              id: thread.id,
+              title: thread.title,
+              providerInstanceId: thread.providerInstanceId,
+              updatedAt: thread.updatedAt,
+              lastSequence: 12,
+              followUpOpen: false,
+            }))
+          : [],
+      }),
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      navigation,
+      thread: vi.fn(async () => threadView(0)),
+      subscribe: vi.fn(async function* () {}),
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, readCursorStore, navigationRefreshMs: 10 }),
+    );
+    await waitFor(() => expect(navigation).toHaveBeenCalled());
+
+    listed = true;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+  });
+
   it("cancels inactive-thread refresh scheduling on unmount", async () => {
     vi.useFakeTimers();
     try {

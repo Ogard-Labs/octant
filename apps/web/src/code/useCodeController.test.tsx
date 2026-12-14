@@ -4509,6 +4509,21 @@ describe("useCodeController", () => {
     expect(closed.result.current.navigation[0]?.threadId).toBe(ids.thread);
   });
 
+  it("reads a host's first turn as unread when its first look listed no activity", async () => {
+    const readCursorStore = createCodeReadCursorStore(memoryStorage());
+    let activitySequence = 0;
+    const bootstrapRead = vi.fn(async () => bootstrap(1, activitySequence));
+    const client = fakeClient({ bootstrap: bootstrapRead });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ client, navigationRefreshMs: 10, readCursorStore }),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.threadId).toBe(ids.thread));
+
+    activitySequence = 9;
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
   it("keeps an unread worker report separate from the Project conversation’s own unread reply", async () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];
