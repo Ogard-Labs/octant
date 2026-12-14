@@ -670,6 +670,7 @@ function WorkTurnHeader(props: {
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
     props.turn.reasoningMs,
+    props.turn.toolStepsSkipped,
   );
   return (
     <>
@@ -758,6 +759,7 @@ function WorkToolGroup(props: {
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
     props.turn.reasoningMs,
+    props.turn.toolStepsSkipped,
   );
   const toolCallRecords = useToolCallRecordsReader({
     serverUrl: props.serverUrl,
@@ -1025,6 +1027,7 @@ function applyWorkTurnStreamFrame(
       ...current,
       toolSteps: frame.toolSteps,
       ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
+      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
     };
     return next;
   }
@@ -1045,6 +1048,7 @@ function applyWorkTurnStreamFrame(
       ...current,
       ...(toolSteps.length === 0 ? {} : { toolSteps }),
       ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
+      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
       ...(frame.reasoningMs === undefined ? {} : { reasoningMs: frame.reasoningMs }),
     };
     return next;
@@ -3725,6 +3729,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 return true;
               }}
               {...(revealKey === undefined ? {} : { revealKey })}
+              hostFind={{
+                mode: "work",
+                threadId: String(props.threadId),
+                loadedTurns: loadedTurnIds,
+              }}
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>

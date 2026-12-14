@@ -12240,6 +12240,8 @@ function LaunchedShell(
                       workspaceVersion={controller.workspaceVersion}
                       providerController={providerController}
                       {...(revealTurn === undefined ? {} : { revealTurn })}
+                      onRevealThreadTurn={setRevealTurn}
+                      {...(threadSearchClient === undefined ? {} : { threadSearchClient })}
                       serverUrl={props.launch.serverUrl}
                       settings={controller.settings}
                       threadStatsSummary={threadStatsSummary}

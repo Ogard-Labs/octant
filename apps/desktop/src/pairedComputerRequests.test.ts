@@ -476,6 +476,7 @@ describe("a window's request to a paired computer", () => {
         "POST /api/code/threads/:id/follow-up",
         "GET /api/code/threads/:id/events",
         "GET /api/code/threads/:id/operations/:id/events",
+        "GET /api/code/threads/:id/operations/:id/steps",
         "GET /api/code/threads/:id/operations/:id/evidence/:id",
         "POST /api/code/commands",
         "POST /api/code/evidence/batch",

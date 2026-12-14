@@ -742,6 +742,20 @@ Canvas's text, and a Canvas's mirrored or exported files are files: another
 thread that reads them with its own file tools is not marked, as for any file a
 marked thread writes.
 
+## Steps past the limit
+
+A Chat attempt and a Work turn keep tool steps up to the person's tool-step
+limit and set `toolStepsTruncated` past it. Beside it they carry the optional
+`toolStepsSkipped`, how many calls past the limit got no row, counted as each
+call starts (a call whose start was never seen is not counted, so the figure is
+a floor), journaled in the same truncation update with no new event kind and
+rebuilt with the rest of the attempt or turn. It is absent on a record kept
+before the host counted, which is not zero. The Code conversation turn carries
+`stepsTruncated` and `assistantTruncated`: the first says the page's 64 steps
+are fewer than the turn made (the full set is read from the operation's steps
+read), the second that the reply had more than 256 parts and the parts past
+them are not kept.
+
 ## Tool-call records
 
 A host setting, on by default (Settings › Permissions › Tool-call records,

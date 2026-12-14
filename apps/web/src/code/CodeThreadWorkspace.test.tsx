@@ -4321,6 +4321,56 @@ describe("CodeThreadWorkspace", () => {
     },
   );
 
+  it("reads every step of an inherited turn through the thread it came from", async () => {
+    const operationId = "c0000000-0000-4000-8000-0000000000f1";
+    const turnSteps = vi.fn(async () => ({ steps: [], truncated: false }));
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          client: { turnSteps },
+          conversation: [
+            {
+              id: "source:assistant",
+              role: "assistant",
+              text: "The source's reply.",
+              operationId,
+              status: "completed",
+              sourceThreadId: anotherThreadId,
+            },
+          ],
+          turnActivity: new Map([
+            [
+              operationId,
+              {
+                reasoning: "",
+                truncated: true,
+                rows: [
+                  {
+                    kind: "tool",
+                    id: "call-1",
+                    toolName: "Bash",
+                    state: "completed",
+                    summary: "Ran a command.",
+                  },
+                ],
+              },
+            ],
+          ]),
+        } as never)}
+        threadId={threadId}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    await waitFor(() => expect(turnSteps).toHaveBeenCalled());
+    expect(turnSteps).toHaveBeenCalledWith(
+      anotherThreadId,
+      operationId,
+      expect.anything(),
+      undefined,
+    );
+  });
+
   it("merges a fork's own finished reply back into its source on request and says what happens next", async () => {
     const user = userEvent.setup();
     const mergeForkContext = vi.fn(async () => ({

@@ -1610,6 +1610,7 @@ describe("startOctantServer", () => {
           hasLater: false,
         },
       })),
+      turnSteps: vi.fn(async () => ({ status: "not-found" as const })),
       readEvidence: vi.fn(),
       readEvidenceBatch: vi.fn(async (_windowId, input) => ({
         threadId: input.threadId,

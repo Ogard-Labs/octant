@@ -7,6 +7,7 @@ import { outlineExcerpt } from "./TranscriptOutline";
 import { TurnActivityRows } from "./TurnActivityRows";
 import { ReplyDetailContext } from "./replyDetail";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
+import { ThreadFindContext, type ThreadFindHost } from "./threadFind";
 
 // Indexing a 1,000-row history takes about 3 s on a loaded laptop and went past
 // 5 s on merge-queue runners, failing tests that only check Find completes.
@@ -491,6 +492,126 @@ describe("TranscriptWindow", () => {
 
     rerender(opened("row-50"));
     expect(await screen.findByRole("textbox", { name: "Find in thread" })).toHaveValue("Row 5");
+  });
+
+  describe("a word only an older page holds", () => {
+    const olderTurn = { id: "turn-old", label: "A zebra crossed" };
+    const loaded = rows(5);
+    const hostFind = (turns: ReadonlyArray<Row>) => ({
+      mode: "chat" as const,
+      threadId: "thread-a",
+      loadedTurns: new Set(turns.map((turn) => turn.id)),
+    });
+    const renderFind = (
+      items: ReadonlyArray<Row>,
+      host: ThreadFindHost,
+      extras: { readonly revealKey?: string; readonly seed?: string } = {},
+    ) => (
+      <ThreadFindContext value={host}>
+        <TranscriptFindSeedContext value={extras.seed}>
+          <TranscriptWindow
+            hostFind={hostFind(items)}
+            itemKey={(item: Row) => item.id}
+            items={items}
+            listLabel="Transcript"
+            renderItem={(item) => <button type="button">{item.label}</button>}
+            restoreKey="thread-a"
+            {...(extras.revealKey === undefined ? {} : { revealKey: extras.revealKey })}
+          />
+        </TranscriptFindSeedContext>
+      </ThreadFindContext>
+    );
+
+    it("reads 1 of 1 and Enter shows the page that ends at that turn with the word found", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ["turn-old"]),
+        reveal: vi.fn(),
+      };
+      const { rerender } = render(renderFind(loaded, host));
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      fireEvent.change(input, { target: { value: "zebra" } });
+      expect(
+        await screen.findByText("1 of 1", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+      expect(host.turnsMatching).toHaveBeenCalledWith(
+        "chat",
+        "thread-a",
+        "zebra",
+        expect.any(AbortSignal),
+      );
+
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(host.reveal).toHaveBeenCalledWith("chat", "thread-a", "turn-old", "zebra");
+
+      // The shell shows the run that ends with the turn and seeds Find on its words.
+      rerender(renderFind([olderTurn, ...loaded], host, { revealKey: "turn-old", seed: "zebra" }));
+      expect(await screen.findByRole("button", { name: "A zebra crossed" })).toBeVisible();
+      expect(await screen.findByDisplayValue("zebra")).toBeInTheDocument();
+      expect(
+        await screen.findByText("1 of 1", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+    });
+
+    it("starts on the loaded match, and Enter and Shift+Enter step to the newer and older host turns", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ["turn-old", "row-2", "turn-new"]),
+        reveal: vi.fn(),
+      };
+      render(renderFind(loaded, host));
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      fireEvent.change(input, { target: { value: "Row 2" } });
+      expect(
+        await screen.findByText("2 of 3", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(host.reveal).toHaveBeenLastCalledWith("chat", "thread-a", "turn-new", "Row 2");
+      expect(await screen.findByText("3 of 3")).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      expect(await screen.findByText("2 of 3")).toBeInTheDocument();
+      expect(host.reveal).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      expect(host.reveal).toHaveBeenLastCalledWith("chat", "thread-a", "turn-old", "Row 2");
+    });
+
+    it("goes back to the loaded match when Find is opened again", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ["turn-old", "row-2"]),
+        reveal: vi.fn(),
+      };
+      render(renderFind(loaded, host));
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      fireEvent.change(input, { target: { value: "Row 2" } });
+      expect(
+        await screen.findByText("2 of 2", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+      expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "Escape" });
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      expect(
+        await screen.findByText("2 of 2", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+    });
+
+    it("leaves Find counting the loaded rows when the host cannot answer", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => undefined),
+        reveal: vi.fn(),
+      };
+      render(renderFind(loaded, host));
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      fireEvent.change(input, { target: { value: "zebra" } });
+      expect(
+        await screen.findByText("No matches", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(host.reveal).not.toHaveBeenCalled();
+    });
   });
 
   it("says when nothing matches and keeps rows windowed on close", async () => {

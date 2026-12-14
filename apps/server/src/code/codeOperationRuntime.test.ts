@@ -17537,6 +17537,8 @@ function runtimeFixture(options: {
     input: Parameters<GitObservationPort["readDiff"]>[0],
   ) => Promise<GitScopedDiffResult>;
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
+  /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
+  gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
   /**
    * What differs between a turn's starting capture and the checkout when it
@@ -18209,6 +18211,7 @@ function runtimeFixture(options: {
         : { branchWorktree: options.gitBranchWorktree }),
       ...(options.gitReadDiff === undefined ? {} : { readDiff: options.gitReadDiff }),
       ...(options.gitTreeDiff === undefined ? {} : { readTreeDiff: options.gitTreeDiff }),
+      ...(options.gitIncoming === undefined ? {} : { readIncoming: options.gitIncoming }),
       ...(options.gitTreeChanges === undefined
         ? {}
         : {
@@ -18233,7 +18236,11 @@ function runtimeFixture(options: {
           ? { status: "failed" as const }
           : {
               status: "captured" as const,
-              snapshot: { worktree: "d".repeat(40), index: "e".repeat(40) },
+              snapshot: {
+                worktree: "d".repeat(40),
+                index: "e".repeat(40),
+                ...(options.gitIncoming === undefined ? {} : { head: "a".repeat(40) }),
+              },
               anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
             };
       },
@@ -23418,6 +23425,57 @@ it.each([
     }
   },
 );
+
+it.each([
+  { excluded: true, label: "Leaves out 2 commits pulled in during this turn." },
+  { excluded: false, label: "Includes 2 commits pulled in during this turn." },
+])("labels a turn review that $label", async ({ excluded, label }) => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const readIncoming = vi.fn(async () => ({
+    status: "found" as const,
+    head: "9".repeat(40),
+    commits: 2,
+    exclude: new Set(excluded ? ["incoming.txt"] : []),
+  }));
+  const f = runtimeFixture({
+    provider: providerDriver(connection),
+    gitObservation: readyGitObservation([]),
+    gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+    gitTreeDiff: async () => ({
+      status: "ready" as const,
+      paths: ["src/app.ts"],
+      diff: { text: "diff --git a/src/app.ts b/src/app.ts\n", byteLength: 36, truncated: false },
+    }),
+    gitIncoming: readIncoming,
+  });
+  try {
+    await f.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(1600),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: f.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed", sequence: 1 })));
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 3_000 },
+    );
+    const preview = f.conversation().turns[0]?.reviewPreview;
+    expect(readIncoming).toHaveBeenCalledWith(
+      expect.objectContaining({ startHead: "a".repeat(40) }),
+      expect.anything(),
+    );
+    expect(preview?.capture?.incoming).toEqual({ head: "9".repeat(40), commits: 2, excluded });
+    expect(preview?.explanation).toContain(label);
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
 
 it("captures typed edit bursts during a running turn, never on text or metadata polls, then retains the final version", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());

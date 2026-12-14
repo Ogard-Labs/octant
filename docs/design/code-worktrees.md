@@ -79,7 +79,16 @@ and records relative paths only, reading no file; an unnameable or refused
 path marks the record truncated, and a host that cannot watch records
 nothing. A Code turn compares the checkout tree to tree at start and settle
 and journals at most 32 paths with lines added and removed and a binary flag;
-a rename is both paths. With no starting capture (Plan, an unreadable
+a rename is both paths. When HEAD moved because commits from the branch's
+upstream (or the remote's default branch) came in by a merge, a rebase or a
+pull, a file whose whole difference from the start is that incoming change is
+left out of the record and the review, and the review says how many commits it
+left out. A file the turn also edited stays, labelled as including the incoming
+commits, and so does a commit the agent wrote. One it pushed does not count as
+incoming: Git logs that move of the remote-tracking branch as a push, apart from
+a fetch, and the review skips it. With
+no upstream known the full comparison is shown. Reading trees and commits Git
+already holds, it needs no newer Git. With no starting capture (Plan, an unreadable
 checkout) or no change it records nothing. Recording never fails or delays a
 turn. [Line attribution](workspace.md#file-editing) uses those
 recorded comparisons to infer the turn window in which surviving lines changed.

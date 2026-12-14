@@ -1350,6 +1350,22 @@ a terminal or the Browser pane, which have their own find
 ([Browser toolbar](workspace-presentation.md#browser-toolbar)), and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
 
+A long thread opens on its newest page, so Find also asks the host's index
+(`GET /api/search?q=&thread=`, see
+[Message search](host-reads-and-commands.md#search-across-modes)) which turns
+hold the words. Each turn the host reports that this window has not loaded
+adds one to the count, in turn order: those before the loaded run's matches
+come first and those after them last, so a word only an older page holds reads
+"1 of 1"; when the loaded run holds a match, Find
+starts on the first one there. Stepping to one shows the run of turns that
+ends with it, the same jump a search hit makes, and Find then opens on the
+words there and highlights them in the rendered text; the count is by turn
+until the page loads and by occurrence after. Where the host's index and the
+rendered text differ in formatting, the turn is shown and Find counts what the
+rows hold. Code reply text past the first 256 parts is not indexed. A host that
+predates the parameter refuses it, and Find counts the loaded rows only, as it
+did.
+
 A thread opened from a sidebar search result opens with Find already holding
 the words the host marked in that result, and its current match is the first
 at or after the result's turn. The keyboard stays where it was, in the

@@ -33,6 +33,7 @@ import {
   decodeCodeAttachmentId,
   decodeCodeAttachmentMediaType,
   decodeCodeThreadId,
+  decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   type CodeAttachmentId,
   type CodeAttachmentMediaType,
@@ -83,6 +84,8 @@ import {
   type ProjectId,
   type CodeOperationCommand,
   CodeConversationPage,
+  CodeConversationTurnSteps,
+  type CodeConversationTurnStepsRequest,
   CodeConversationWindow,
   type CodeConversationWindowRequest,
   type CodeOperationId,
@@ -250,6 +253,17 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     request: CodeConversationWindowRequest,
     signal?: AbortSignal,
   ): Promise<CodeConversationWindow>;
+  /**
+   * One page of a turn's kept steps past the 64 the conversation page
+   * carries. A host without the route answers 404, which arrives as an
+   * `unsupported` failure; the turn then keeps the steps it was read with.
+   */
+  turnSteps?(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+    signal?: AbortSignal,
+  ): Promise<CodeConversationTurnSteps>;
   queryBoard(query: CodeBoardQuery): Promise<CodeBoardView>;
   queryProjectPullRequests(query: CodeProjectPullRequestQuery): Promise<CodeProjectPullRequestView>;
   refreshProjectPullRequests(
@@ -1162,6 +1176,54 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       }
       try {
         return decodeHostAnswer(CodeConversationWindow)(body);
+      } catch {
+        throw malformedResponse();
+      }
+    },
+    async turnSteps(threadId, operationId, stepsRequest, signal) {
+      let validated: CodeConversationTurnStepsRequest;
+      try {
+        decodeCodeThreadId(threadId);
+        decodeCodeOperationId(operationId);
+        validated = decodeCodeConversationTurnStepsRequest(stepsRequest);
+      } catch {
+        throw invalidCommand();
+      }
+      const url = new URL(
+        `/api/code/threads/${encodeURIComponent(threadId)}/operations/${encodeURIComponent(operationId)}/steps`,
+        options.baseUrl,
+      );
+      url.searchParams.set("after", String(validated.after));
+      url.searchParams.set("limit", String(validated.limit));
+      const response = await requestRaw(fetch, url.toString(), {
+        method: "GET",
+        headers,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      // An older host has no steps route and answers its plain 404.
+      if (response.status === 404) {
+        throw new CodeClientFailure(
+          { category: "unsupported", message: "This host has no Code turn steps read." },
+          404,
+        );
+      }
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw malformedResponse();
+      }
+      if (!response.ok) {
+        let failure: CodeFailure;
+        try {
+          failure = decodeHostAnswer(CodeFailure)(body);
+        } catch {
+          throw malformedResponse();
+        }
+        throw new CodeClientFailure(failure, response.status);
+      }
+      try {
+        return decodeHostAnswer(CodeConversationTurnSteps)(body);
       } catch {
         throw malformedResponse();
       }
