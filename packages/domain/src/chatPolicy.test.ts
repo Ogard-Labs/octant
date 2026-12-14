@@ -31,6 +31,7 @@ import {
   changeChatProvider,
   changeChatResearch,
   chatTurnsRemovedByRewind,
+  chatTurnMessageWithSteered,
   chatTurnsThrough,
   createChatThread,
   requestChatThreadDeletion,
@@ -810,5 +811,18 @@ describe("chatAttemptAnswered", () => {
     ]) {
       expect(chatAttemptAnswered({ outcome })).toBe(false);
     }
+  });
+});
+
+describe("chatTurnMessageWithSteered", () => {
+  it("joins a Chat turn's message and its steered messages as paragraphs in the order they were said", () => {
+    const steered = ["second", "third"].map((body, index) => ({
+      messageId: `00000000-0000-4000-8000-00000000000${index}`,
+      body,
+      steeredAt: "2026-12-13T10:00:00.000Z" as UtcTimestamp,
+    }));
+    expect(chatTurnMessageWithSteered("first", steered)).toBe("first\n\nsecond\n\nthird");
+    expect(chatTurnMessageWithSteered("first", [])).toBe("first");
+    expect(chatTurnMessageWithSteered("first", undefined)).toBe("first");
   });
 });

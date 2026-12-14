@@ -16,6 +16,7 @@ import {
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
 } from "../agentRun/agentResultSteeredRecord";
 import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -741,6 +742,114 @@ describe("ChatProjection", () => {
       readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
     connection.close();
+  });
+
+  describe("a message the person steered into a running turn", () => {
+    function seedRunningTurn(store: Journal) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+      });
+      store.append(
+        {
+          aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+          expectedVersion: 1,
+          events: [
+            pending("chat.turn-created@1", {
+              kind: "turn-created",
+              turn: {
+                id: ids.turn,
+                threadId: ids.thread,
+                sequence: 1,
+                userMessageRef: {
+                  contentId: ids.content,
+                  digest: digest("build it"),
+                  byteLength: "build it".length,
+                },
+                attachmentIds: [],
+                attempts: [
+                  {
+                    id: ids.attempt,
+                    turnId: ids.turn,
+                    threadId: ids.thread,
+                    providerInstanceId: ids.provider,
+                    providerSessionId: ids.session,
+                    modelId: "model-a",
+                    contextManifestId: ids.manifest,
+                    outcome: "streaming",
+                    responseRefs: [],
+                    citationIds: [],
+                    createdAt: now,
+                    updatedAt: now,
+                  },
+                ],
+                createdAt: now,
+              },
+            }),
+          ],
+        },
+        {
+          beforeEvents(inner) {
+            writeChatContent(inner, {
+              contentId: ids.content,
+              threadId: ids.thread,
+              role: "user",
+              body: "build it",
+              digest: digest("build it"),
+              byteLength: "build it".length,
+            });
+          },
+        },
+      );
+    }
+    let next = 0;
+    const steer = (store: Journal, mode: "chat" | "work" | "code", messageId: string) =>
+      journalThreadMessageSteered(store, {
+        mode,
+        threadId: ids.thread,
+        turnKey: ids.turn,
+        messageId,
+        body: "Use staging.",
+        steeredAt: now,
+        uuid: () => `83000000-0000-4000-8000-0000000002${String(next++).padStart(2, "0")}`,
+        actor: { kind: "local-user", actorId: ids.actor as never },
+      });
+    const messageId = "83000000-0000-4000-8000-000000000001";
+
+    it("shows a message steered into a running Chat turn on that turn, once, across replay and rebuild", () => {
+      const connection = openConnection();
+      const store = journal(connection);
+      const { projection } = chatRuntime();
+      seedRunningTurn(store);
+      steer(store, "chat", messageId);
+      steer(store, "chat", messageId);
+
+      const expected = [{ messageId, body: "Use staging.", steeredAt: now }];
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toEqual(expected);
+
+      rebuildProjection({ connection, journal: store, projection, clock: () => now });
+
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toEqual(expected);
+      connection.close();
+    });
+
+    it("leaves Chat turns alone for a Work or Code steered message", () => {
+      const connection = openConnection();
+      const store = journal(connection);
+      seedRunningTurn(store);
+      steer(store, "work", messageId);
+      steer(store, "code", "83000000-0000-4000-8000-000000000002");
+
+      expect(
+        readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredMessages,
+      ).toBeUndefined();
+      connection.close();
+    });
   });
 
   it("adds a retry attempt to the projected turn and thread view", () => {

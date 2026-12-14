@@ -3500,7 +3500,7 @@ export function wireWork(deps: WorkDependencies) {
      * the same way, as its answerer's message, and is never marked as typed.
      */
     const recordMessageInTurn = (input: {
-      readonly mode: "work" | "code";
+      readonly mode: "chat" | "work" | "code";
       readonly threadId: string;
       readonly messageId: string;
       readonly body: string;
@@ -3509,14 +3509,17 @@ export function wireWork(deps: WorkDependencies) {
     }): boolean => {
       const turnKey =
         input.turnKey ??
-        (input.mode === "work"
-          ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
-          : persistence.journal.latestThreadEvents({
-              aggregateType: "code-operation",
-              threadId: input.threadId,
-              kind: "conversation-turn-started",
-              limit: 1,
-            })[0]?.aggregateId);
+        (input.mode === "chat"
+          ? // The newest Chat turn, as steered results are keyed.
+            persistence.readChatThreadView(decodeChatThreadId(input.threadId))?.turns.at(-1)?.id
+          : input.mode === "work"
+            ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
+            : persistence.journal.latestThreadEvents({
+                aggregateType: "code-operation",
+                threadId: input.threadId,
+                kind: "conversation-turn-started",
+                limit: 1,
+              })[0]?.aggregateId);
       if (turnKey === undefined) return false;
       const record = journalThreadMessageSteered(persistence.journal, {
         mode: input.mode,
@@ -3604,7 +3607,6 @@ export function wireWork(deps: WorkDependencies) {
         // The turn that took the message is the thread's newest: it was
         // running when the runtime accepted it.
         recordSteered: ({ scope, messageId, body, typedByPerson }) => {
-          if (scope.mode === "chat") return;
           const threadId = String(scope.threadId);
           const recorded = recordMessageInTurn({
             mode: scope.mode,

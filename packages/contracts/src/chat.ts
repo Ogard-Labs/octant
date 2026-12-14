@@ -68,6 +68,7 @@ import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canva
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { LinearIssueContextRequest } from "./linearIssueContext";
 import { ThreadMentionIds } from "./threadMentionIdentity";
+import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { TrackerMentions } from "./trackerMention";
 import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
@@ -541,6 +542,14 @@ export const ChatTurn = Schema.Struct({
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
   /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
   steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
+  /**
+   * Messages the person sent while this turn ran, which its runtime took into
+   * it, in the order they were said. The journaled `thread.message-steered@1`
+   * record is the source; this is its projection. Clients read answers with
+   * decodeHostAnswer, which drops unknown fields, so older phones and browsers
+   * keep decoding.
+   */
+  steeredMessages: Schema.optional(ThreadMessagesSteeredIntoTurn),
   createdAt: UtcTimestamp,
 })
 

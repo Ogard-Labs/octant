@@ -23,6 +23,7 @@ import { isProviderAllowedByProjectPolicy } from "@octant/domain/project-provide
 import { smallestShieldModel } from "@octant/domain/shield-judge-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
+import { readNewestThreadMessagesSteered } from "../messageQueue/threadMessageSteeredRecord";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
@@ -170,6 +171,19 @@ export function workPersonMessages(
   );
 }
 
+/**
+ * When the person last wrote to a Chat thread: its newest turn or the newest
+ * message they steered into a running turn, whichever is later.
+ */
+export function chatLastMessageAt(
+  newestTurnAt: string | undefined,
+  steered: ReadonlyArray<{ readonly steeredAt: string }>,
+): string | undefined {
+  return [...(newestTurnAt === undefined ? [] : [newestTurnAt]), ...steered.map((m) => m.steeredAt)]
+    .sort()
+    .at(-1);
+}
+
 /** When the person last wrote to a Work thread: its newest prompt or steered message. */
 export function workLastMessageAt(
   turns: ReadonlyArray<{
@@ -254,7 +268,10 @@ export function codePersonMessages<Prompt>(input: {
 export function chatPersonMessages(
   view: {
     readonly turns: ReadonlyArray<
-      Pick<ChatTurn, "id" | "supersedes" | "rewound" | "delivery" | "userMessageRef"> & {
+      Pick<
+        ChatTurn,
+        "id" | "supersedes" | "rewound" | "delivery" | "userMessageRef" | "steeredMessages"
+      > & {
         readonly createdAt?: string;
       }
     >;
@@ -274,16 +291,27 @@ export function chatPersonMessages(
     .filter((turn) => counts({ turnId: String(turn.id), began: turn.createdAt ?? "" }))
     .flatMap((turn) => {
       const text = bodies.get(String(turn.userMessageRef.contentId));
-      return text === undefined
-        ? []
-        : [
-            {
-              id: String(turn.id),
-              at: turn.createdAt ?? "",
-              text,
-              typed: typed(String(turn.id)),
-            },
-          ];
+      return [
+        ...(text === undefined
+          ? []
+          : [
+              {
+                id: String(turn.id),
+                at: turn.createdAt ?? "",
+                text,
+                typed: typed(String(turn.id)),
+              },
+            ]),
+        // What the person sent while the turn ran counts on its own mark.
+        ...(turn.steeredMessages ?? [])
+          .filter((message) => counts({ turnId: message.messageId, began: message.steeredAt }))
+          .map((message) => ({
+            id: message.messageId,
+            at: message.steeredAt,
+            text: message.body,
+            typed: typed(message.messageId),
+          })),
+      ];
     })
     .slice(-limit);
 }
@@ -435,11 +463,14 @@ export function createPersonMemorySweep(input: {
           };
     },
     peek: (threadId) => ({
-      lastMessageAt: latestEventAt(persistence.connection, {
-        aggregateType: "chat-thread",
-        aggregateId: threadId,
-        eventName: "chat.turn-created@1",
-      }),
+      lastMessageAt: chatLastMessageAt(
+        latestEventAt(persistence.connection, {
+          aggregateType: "chat-thread",
+          aggregateId: threadId,
+          eventName: "chat.turn-created@1",
+        }),
+        readNewestThreadMessagesSteered(persistence.journal, threadId, 1),
+      ),
       lastActivityAt: latestEventAt(persistence.connection, {
         aggregateType: "chat-thread",
         aggregateId: threadId,

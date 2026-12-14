@@ -394,6 +394,20 @@ export function chatAttemptAnswered(attempt: { readonly outcome: string }): bool
 }
 
 /**
+ * What the person said in a turn: its message, then each message they sent
+ * while it ran, every one a paragraph of its own and in the order said. Every
+ * reader that rebuilds the person's words (Retry, rebuilt history, compaction,
+ * handoff) joins them here so none drops what the runtime had already heard.
+ */
+export function chatTurnMessageWithSteered(
+  message: string,
+  steered: ChatTurn["steeredMessages"],
+): string {
+  if (steered === undefined || steered.length === 0) return message;
+  return [message, ...steered.map((entry) => entry.body)].join("\n\n");
+}
+
+/**
  * The attempt whose answer a turn carries onward to every reader after the
  * transcript — the context planner, mentions, subagents, exports of the
  * conversation as it now stands: the latest completed attempt.

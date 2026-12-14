@@ -77,6 +77,12 @@ import {
   helperQuestionSteeredFrom,
   withHelperQuestionSteered,
 } from "../agentRun/helperQuestionSteeredRecord";
+import {
+  THREAD_MESSAGE_STEERED,
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  threadMessageSteeredFrom,
+  withThreadMessageSteered,
+} from "../messageQueue/threadMessageSteeredRecord";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
@@ -128,6 +134,7 @@ const chatEventNames = new Set([
   "chat.deleted@1",
   AGENT_RESULT_STEERED,
   HELPER_QUESTION_STEERED,
+  THREAD_MESSAGE_STEERED,
 ]);
 
 export class ChatProjection implements Projection {
@@ -217,6 +224,9 @@ export class ChatProjection implements Projection {
       case HELPER_QUESTION_STEERED:
         this.#applyHelperQuestionSteered(connection, event);
         return;
+      case THREAD_MESSAGE_STEERED:
+        this.#applyThreadMessageSteered(connection, event);
+        return;
     }
   }
 
@@ -267,6 +277,33 @@ export class ChatProjection implements Projection {
       )
       .run(
         JSON.stringify({ ...turn, steeredQuestions }),
+        event.globalSequence,
+        record.turnKey,
+        String(record.threadId),
+      );
+  }
+
+  /**
+   * A message the person sent into a running Chat turn. Work and Code records
+   * share the event and name no Chat turn, so they change nothing here.
+   */
+  #applyThreadMessageSteered(connection: SqliteConnection, event: EventEnvelope): void {
+    assertEnvelope(event.aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE);
+    const record = threadMessageSteeredFrom(event);
+    if (record === undefined || record.mode !== "chat") return;
+    const row = connection
+      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
+    if (row === undefined) return;
+    const turn = decodeChatTurn(JSON.parse(row.turn_json));
+    const steeredMessages = withThreadMessageSteered(turn.steeredMessages, record);
+    if (steeredMessages === turn.steeredMessages) return;
+    connection
+      .prepare(
+        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+      )
+      .run(
+        JSON.stringify({ ...turn, steeredMessages }),
         event.globalSequence,
         record.turnKey,
         String(record.threadId),

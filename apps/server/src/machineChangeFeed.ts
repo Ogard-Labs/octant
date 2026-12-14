@@ -374,8 +374,14 @@ function topicsForEvent(event: {
   // A steered message is journaled on its own aggregate, never on the running
   // turn, so without this the turn showed it only at its next unrelated
   // refresh, well after the message had left the queue.
-  if (aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE)
-    return steeredMessageMode(event.payload) === "code" ? ["code-navigation"] : ["work-navigation"];
+  if (aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE) {
+    const mode = steeredMessageMode(event.payload);
+    return mode === "code"
+      ? ["code-navigation"]
+      : mode === "chat"
+        ? ["chat-navigation"]
+        : ["work-navigation"];
+  }
   if (aggregateType === TODO_AGGREGATE_TYPE || aggregateType === TODO_LIST_HOST_AGGREGATE_TYPE) {
     return ["todos"];
   }

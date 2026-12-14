@@ -141,6 +141,8 @@ import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
 import { ConcurrencyConflict, JournalWriteFailed } from "../persistence/journalErrors";
 import { Journal } from "../persistence/journal";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import {
   readAgentRunResultEvidence,
@@ -4096,6 +4098,120 @@ describe("ChatService", () => {
       (block) => block.kind === "user-message" && block.text.includes("Check this config"),
     );
     expect(priorUserBlock?.text).toBe("Check this config");
+  });
+
+  describe("what the person steered into a running Chat turn", () => {
+    let steeredCount = 0;
+    async function chatWithSteeredTurn(
+      options: Parameters<typeof openFixture>[0],
+      firstPrompt: string,
+      steered: ReadonlyArray<string>,
+    ) {
+      const fixture = openFixture(options);
+      const created = await fixture.service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Steered",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      await fixture.service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: firstPrompt,
+      });
+      const turn = fixture.service.read(created.thread.id).turns[0];
+      if (turn === undefined) throw new Error("Expected a turn.");
+      for (const body of steered) {
+        journalThreadMessageSteered(fixture.persistence.journal, {
+          mode: "chat",
+          threadId: String(created.thread.id),
+          turnKey: String(turn.id),
+          messageId: `85000000-0000-4000-8000-0000000003${String(steeredCount++).padStart(2, "0")}`,
+          body,
+          steeredAt: "2026-10-03T12:00:05.000Z",
+          uuid: () => crypto.randomUUID(),
+          actor: decodeEventActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
+        });
+      }
+      return { ...fixture, threadId: created.thread.id };
+    }
+    async function retryFirstTurn(
+      fixture: Awaited<ReturnType<typeof chatWithSteeredTurn>>,
+    ): Promise<void> {
+      const view = fixture.service.read(fixture.threadId);
+      const turn = view.turns[0];
+      const attempt = turn?.attempts[0];
+      if (turn === undefined || attempt === undefined) throw new Error("Expected an attempt.");
+      await fixture.service.execute({
+        kind: "retry-chat-turn",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId: turn.id,
+        attemptId: attempt.id,
+      });
+    }
+
+    it("retrying a steered Chat attempt sends the turn's message followed by what the person steered into it", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", [
+        "Use staging.",
+        "Skip the charts.",
+      ]);
+      expect(fixture.service.read(fixture.threadId).turns[0]?.steeredMessages).toHaveLength(2);
+      await retryFirstTurn(fixture);
+      expect(fixture.fakeDriver.sentTurns[1]?.prompt).toBe(
+        "Build the report\n\nUse staging.\n\nSkip the charts.",
+      );
+    });
+
+    it("retries a turn whose message is a / command with that message alone", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "/review", ["Use staging."]);
+      await retryFirstTurn(fixture);
+      expect(fixture.fakeDriver.sentTurns[1]?.prompt).toBe("/review");
+    });
+
+    it("a later turn's host-rebuilt history carries a steered message after its turn's message", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      await fixture.service.execute({
+        kind: "send-chat-turn",
+        threadId: fixture.threadId,
+        expectedVersion: fixture.service.read(fixture.threadId).thread.version,
+        prompt: "Now summarise it",
+      });
+      const history = fixture.fakeDriver.sentTurns[1]?.context?.find(
+        (block) => block.kind === "user-message" && block.text.includes("Build the report"),
+      );
+      expect(history?.text).toBe("Build the report\n\nUse staging.");
+    });
+
+    it("a compaction reads a steered message with its turn's message", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const conversation = await fixture.service.sessionCompactionConversationWithAttachments(
+        fixture.threadId,
+      );
+      expect(conversation.find((message) => message.role === "user")?.content).toBe(
+        "Build the report\n\nUse staging.",
+      );
+    });
+
+    it("a branch keeps what the person steered into a carried turn", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const view = fixture.service.read(fixture.threadId);
+      const turnId = view.turns[0]?.id;
+      if (turnId === undefined) throw new Error("Expected a turn.");
+      const branched = await fixture.service.execute({
+        kind: "branch-chat-thread",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId,
+        title: "Another way",
+        branchThreadId: "85000000-0000-4000-8000-0000000003f0",
+      });
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const branchTurn = fixture.service.read(branched.thread.id).turns[0];
+      expect(branchTurn?.steeredMessages?.map((message) => message.body)).toEqual(["Use staging."]);
+      expect(String(branchTurn?.id)).not.toBe(String(turnId));
+    });
   });
 
   it("carries earlier attached text without duplicating the retried turn's own attachment on a host-rebuilt retry", async () => {

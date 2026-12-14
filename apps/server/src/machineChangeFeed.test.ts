@@ -578,6 +578,25 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it("a message steered into a Chat turn refreshes the Chat thread list, not the Work one", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    feed.publishCommitted({
+      events: [
+        {
+          aggregateType: "thread-message-steering",
+          eventName: "thread.message-steered@1",
+          payload: { kind: "thread-message-steered", mode: "chat" },
+        },
+      ],
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { kind: "changed", topics: ["chat-navigation"] },
+    });
+    controller.abort();
+  });
+
   it("refreshes work lists when a subagent's usage-limit auto-resume is scheduled, cancelled, or settled", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();

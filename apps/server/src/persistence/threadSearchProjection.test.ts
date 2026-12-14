@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { writeChatContent } from "./chatProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -268,6 +270,29 @@ describe("search across modes", () => {
         clock: () => now,
       });
       expect(answer()).toEqual([{ field: "reply", anchorId: "", imported: true }]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("finds a Chat thread by words the person steered into its running turn", () => {
+    const store = openStore();
+    try {
+      const chatThread = "85000000-0000-4000-8000-0000000003b0";
+      const chatTurn = "85000000-0000-4000-8000-0000000003c0";
+      store.chatTurn(chatThread, chatTurn, "Plan the index");
+      store.steered("chat", chatThread, chatTurn, 5, "Prefer a partial index");
+      const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
+        { mode: "chat", threadId: chatThread, updatedAt: now },
+      ];
+      const found = (query: string) =>
+        searchThreads(store.connection, query, visible, 50).matches.map((match) => [
+          match.mode,
+          match.field,
+        ]);
+
+      expect(found("partial")).toEqual([["chat", "prompt"]]);
+      expect(found("Plan")).toEqual([["chat", "prompt"]]);
     } finally {
       store.connection.close();
     }
@@ -642,7 +667,74 @@ function openStore() {
         replace,
       });
     },
-    steered(mode: "work" | "code", threadId: string, turnKey: string, index: number, body: string) {
+    chatTurn(threadId: string, turnId: string, prompt: string) {
+      const contentId = "85000000-0000-4000-8000-0000000003a0";
+      const digest = createHash("sha256").update(prompt).digest("hex");
+      append({ aggregateType: "chat-thread", aggregateId: threadId }, 0, "chat.thread-created@1", {
+        kind: "thread-created",
+        thread: {
+          id: threadId,
+          title: "Chat about indexes",
+          lifecycle: "active",
+          providerInstanceId: ids.provider,
+          modelId: "model-a",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be calm.",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      eventIndex += 1;
+      journal.append(
+        {
+          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          expectedVersion: 1,
+          events: [
+            {
+              eventId: `84000000-0000-4000-8000-${String(eventIndex).padStart(12, "0")}`,
+              eventName: "chat.turn-created@1",
+              eventVersion: 1,
+              correlationId: ids.correlation,
+              actor: { kind: "system", actorId: ids.actor },
+              occurredAt: now,
+              payload: {
+                kind: "turn-created",
+                turn: {
+                  id: turnId,
+                  threadId,
+                  sequence: 1,
+                  userMessageRef: { contentId, digest, byteLength: prompt.length },
+                  attachmentIds: [],
+                  attempts: [],
+                  createdAt: now,
+                },
+              },
+            },
+          ],
+        },
+        {
+          beforeEvents(inner) {
+            writeChatContent(inner, {
+              contentId,
+              threadId,
+              role: "user",
+              body: prompt,
+              digest,
+              byteLength: prompt.length,
+            });
+          },
+        },
+      );
+    },
+    steered(
+      mode: "chat" | "work" | "code",
+      threadId: string,
+      turnKey: string,
+      index: number,
+      body: string,
+    ) {
       append(
         {
           aggregateType: "thread-message-steering",
