@@ -173,7 +173,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
             ? "Octant could not read this computer's hub status."
             : shown
               ? "This computer has not reported it."
-              : "Check this computer’s version and previous settings to see if it supports independent access.";
+              : "This computer does not report standalone access, so check its version and previous settings.";
   const focused = (settingId: string) => props.focusedSetting === settingId;
   const clock = props.now === undefined ? {} : { now: props.now };
 

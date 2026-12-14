@@ -218,8 +218,8 @@ function LinkRoutes({
       <span className="connections-map__node-meta">
         {ssh &&
           !ssh.enabled &&
-          "SSH uses this computer’s saved server sign-in if the private addresses are unreachable. "}
-        {ssh?.enabled && !ssh.name && "The saved server changed or is unavailable. "}
+          "Octant uses the saved SSH sign-in if the private addresses are unreachable. "}
+        {ssh?.enabled && !ssh.name && "The saved SSH connection changed or is unavailable. "}
         Changes apply to the next connection. Access stays the same.
       </span>
       <ol className="host-settings__routes" aria-label={label} aria-busy={busy}>
