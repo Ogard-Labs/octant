@@ -481,7 +481,9 @@ export function PhoneNotificationDevices(props: {
   const { hub } = props;
   const [devices, setDevices] = useState<ReadonlyArray<ReceivingDeviceView> | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  const [notes, setNotes] = useState<
+    Readonly<Record<string, { readonly label: string; readonly text: string }>>
+  >({});
 
   const refresh = useCallback(async () => {
     if (hub === undefined) return;
@@ -499,36 +501,47 @@ export function PhoneNotificationDevices(props: {
 
   if (hub === undefined || devices === undefined) return null;
 
-  const note = (deviceId: string, text: string) =>
-    setNotes((current) => ({ ...current, [deviceId]: text }));
+  const note = (device: ReceivingDeviceView, text: string) =>
+    setNotes((current) => ({ ...current, [device.deviceId]: { label: device.label, text } }));
+  // The host drops a registration it finds gone before it answers the test, so
+  // that phone leaves the list on the refresh after it and its row's line goes
+  // with it. What was said about a phone no longer listed is said under the
+  // list instead, with the phone's name.
+  const departed = Object.entries(notes).flatMap(([deviceId, entry]) =>
+    devices.some((device) => device.deviceId === deviceId) ? [] : [`${entry.label}: ${entry.text}`],
+  );
 
-  const sendTest = async (deviceId: string) => {
+  const sendTest = async (device: ReceivingDeviceView) => {
     setBusy(true);
     try {
-      const reply = await hub.hubAdministrationRequest("push-sender-test", { deviceId });
+      const reply = await hub.hubAdministrationRequest("push-sender-test", {
+        deviceId: device.deviceId,
+      });
       const result = reply?.status === 200 ? readPushTestResult(reply.body) : undefined;
       note(
-        deviceId,
+        device,
         result === undefined
           ? "Octant could not send the test notification."
           : describePushTestResult(result, "computer"),
       );
     } catch (error) {
-      note(deviceId, failureMessage(error, "Octant could not send the test notification."));
+      note(device, failureMessage(error, "Octant could not send the test notification."));
     } finally {
       setBusy(false);
       await refresh();
     }
   };
 
-  const stop = async (deviceId: string) => {
+  const stop = async (device: ReceivingDeviceView) => {
     setBusy(true);
     try {
-      const reply = await hub.hubAdministrationRequest("push-sender-device-stop", { deviceId });
+      const reply = await hub.hubAdministrationRequest("push-sender-device-stop", {
+        deviceId: device.deviceId,
+      });
       if (reply?.status !== 200)
-        note(deviceId, "Octant could not stop notifications for this device.");
+        note(device, "Octant could not stop notifications for this device.");
     } catch (error) {
-      note(deviceId, failureMessage(error, "Octant could not stop notifications for this device."));
+      note(device, failureMessage(error, "Octant could not stop notifications for this device."));
     } finally {
       setBusy(false);
       await refresh();
@@ -555,31 +568,39 @@ export function PhoneNotificationDevices(props: {
                       answer as well as later ones. It sits in the row's own
                       line, so a long answer wraps there instead of pushing
                       the controls. */}
-                  <span role="status">{notes[device.deviceId] ?? ""}</span>
+                  <span role="status">{notes[device.deviceId]?.text ?? ""}</span>
                 </>
               }
               key={device.deviceId}
               name={device.label}
             >
               <OctantButton
-                aria-label={`Send a test notification to ${device.label}`}
+                aria-label={`Send test notification to ${device.label}`}
                 disabled={busy}
-                onClick={() => void sendTest(device.deviceId)}
+                onClick={() => void sendTest(device)}
                 variant="secondary"
               >
-                Send a test notification
+                {/* Short like Paired devices' buttons, so both lists keep their
+                    buttons beside the name at the same widths; the spoken name
+                    says the whole action. */}
+                Send test
               </OctantButton>
               <OctantButton
                 aria-label={`Stop notifications for ${device.label}`}
                 disabled={busy}
-                onClick={() => void stop(device.deviceId)}
+                onClick={() => void stop(device)}
                 variant="secondary"
               >
-                Stop notifications
+                Stop
               </OctantButton>
             </DeviceRow>
           ))}
         </DeviceRows>
+      )}
+      {departed.length === 0 ? null : (
+        <p className="settings-state" role="status">
+          {departed.join(" ")}
+        </p>
       )}
     </SettingsSection>
   );

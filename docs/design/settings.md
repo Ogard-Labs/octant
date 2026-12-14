@@ -289,8 +289,12 @@ device) and an Every device row (revoke all, sign out the others, pause) last.
 local window. Each phone that receives this computer's notifications is a row
 with its last result, one plain sentence of what to change when it failed (for
 example "turn Development build off" for a TestFlight build Apple refused as
-the wrong environment), **Send a test notification**, and **Stop
-notifications**. The Apple key form in Settings › General starts with the
+the wrong environment), **Send test**, and **Stop**. Their accessible names
+name the phone ("Stop notifications for Ada's phone"), and the labels stay
+short so the buttons sit beside the name as Paired devices' do. A test's answer
+is said in the row's own line. A test that finds the phone's registration gone
+clears it, so that row leaves the list and its answer is said under the list
+with the phone's name. The Apple key form in Settings › General starts with the
 Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
 `.status-widget` or `.share` shows a hint, not a refusal.
 

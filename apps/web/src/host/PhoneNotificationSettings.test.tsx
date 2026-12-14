@@ -142,7 +142,7 @@ describe("PhoneNotificationDevices", () => {
     });
     render(<PhoneNotificationDevices hub={hub} />);
     await user.click(
-      await screen.findByRole("button", { name: "Send a test notification to Ada's phone" }),
+      await screen.findByRole("button", { name: "Send test notification to Ada's phone" }),
     );
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "push-sender-test")?.body).toEqual({
@@ -167,7 +167,7 @@ describe("PhoneNotificationDevices", () => {
     });
     render(<PhoneNotificationDevices hub={hub} />);
     await user.click(
-      await screen.findByRole("button", { name: "Send a test notification to Ada's phone" }),
+      await screen.findByRole("button", { name: "Send test notification to Ada's phone" }),
     );
     expect(await screen.findByText("Octant could not send the test notification.")).toBeTruthy();
   });
@@ -176,7 +176,7 @@ describe("PhoneNotificationDevices", () => {
     const user = userEvent.setup();
     const { hub } = makeHub({
       "push-sender-deliveries": { status: 200, body: failed },
-      "push-sender-test": { status: 200, body: { outcome: "destination-gone" } },
+      "push-sender-test": { status: 200, body: { outcome: "delivered" } },
     });
     render(<PhoneNotificationDevices hub={hub} />);
     const list = await screen.findByRole("list", { name: "Phones receiving notifications" });
@@ -187,15 +187,39 @@ describe("PhoneNotificationDevices", () => {
     expect(status.textContent).toBe("");
 
     await user.click(
-      within(row).getByRole("button", { name: "Send a test notification to Ada's phone" }),
+      within(row).getByRole("button", { name: "Send test notification to Ada's phone" }),
     );
 
     await waitFor(() =>
-      expect(status.textContent).toBe(
-        "This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
-      ),
+      expect(status.textContent).toBe("Test notification sent. It should arrive in a moment."),
     );
     expect(row.querySelector(".device-row__detail")?.contains(status)).toBe(true);
+  });
+
+  it("keeps a test's answer, naming the phone, when the phone leaves the list because its registration was gone", async () => {
+    const user = userEvent.setup();
+    const responses: Parameters<typeof makeHub>[0] = {
+      "push-sender-deliveries": { status: 200, body: failed },
+      "push-sender-test": { status: 200, body: { outcome: "destination-gone" } },
+    };
+    const { hub } = makeHub(responses);
+    render(<PhoneNotificationDevices hub={hub} />);
+    const send = await screen.findByRole("button", {
+      name: "Send test notification to Ada's phone",
+    });
+    // The host drops a registration it finds gone before it answers, so the
+    // list read after the test no longer has this phone.
+    responses["push-sender-deliveries"] = { status: 200, body: { devices: [] } };
+    await user.click(send);
+
+    expect(await screen.findByText(/No phone receives notifications/)).toBeTruthy();
+    expect(
+      screen
+        .getByText(
+          "Ada's phone: This phone no longer has a notification registration on this computer. Turn notifications on again on the phone.",
+        )
+        .getAttribute("role"),
+    ).toBe("status");
   });
 
   it("lists nothing when no device receives notifications", async () => {

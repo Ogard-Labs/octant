@@ -60,6 +60,8 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  // Bumped to read the registration book again when no message changes with it.
+  const [bookReads, setBookReads] = useState(0);
   const [hostStatus, setHostStatus] = useState<MobilePushStatusResult | undefined>();
   // Present once notifications are registered for this computer; undefined while off.
   const [registered, setRegistered] = useState<
@@ -107,7 +109,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     return () => {
       live = false;
     };
-  }, [props.book, hostId, livePrefsStore, message]);
+  }, [props.book, hostId, livePrefsStore, message, bookReads]);
 
   useEffect(() => {
     const transport = props.transport;
@@ -278,13 +280,17 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         permission: props.permission,
         book: props.book,
       });
-      setMessage(
-        result.status === "registered"
-          ? "Notifications are on for this computer."
-          : result.status === "cancelled"
+      if (result.status === "registered") {
+        // The panel's own "Notifications are on" line replaces Turn on; a
+        // message saying it again read twice on the same screen.
+        setBookReads((count) => count + 1);
+      } else {
+        setMessage(
+          result.status === "cancelled"
             ? "Notifications were turned off for this computer."
             : formatEnableRefusal(result.reason, props.hostLabel),
-      );
+        );
+      }
     } catch (cause) {
       setMessage(
         cause instanceof MobileInboxFailure

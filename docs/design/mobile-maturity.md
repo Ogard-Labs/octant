@@ -374,7 +374,7 @@ its acceptance.
   paired computer it chooses.
 - The host owner sees, in Settings › Remote access, which paired devices receive
   notifications, how the last one ended with a plain fix for a failure, and can
-  turn any of them off with **Stop notifications** or send one a test
+  turn any of them off with **Stop** or send one a test with **Send test**
   (`GET /api/desktop/push-sender/deliveries`, window only). A device can change only its own
   preferences. Preferences are per device and per kind: approval needed,
   waiting, failed, completed, opt-in "Show thread names" (off by default), and
@@ -427,7 +427,7 @@ its acceptance.
   a listener stop. A reason the host does not name clears it as a revoke. When
   the remote gateway is enabled, any registration whose device is not active is
   cleared (`device-without-standing`).
-- An owner's Stop notifications from the desktop clears the registration with
+- An owner's **Stop** on the desktop's phone list clears the registration with
   the reason `owner-stopped`, journaled as the host's act, so the journal tells
   it apart from the phone turning itself off (`device-cleared`).
 - A clear removes the token before journaling it, so a failed append still

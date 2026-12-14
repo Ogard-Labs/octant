@@ -203,6 +203,58 @@ describe("mobile notification settings", () => {
     container.remove();
   });
 
+  it("says once that notifications are on after turning them on", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const book = createPushRegistrationBook(memoryStorage());
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path }) => {
+        if (path === "/api/remote/auth/push-token" && method === "GET") {
+          return Response.json({ status: "available", platforms: { ios: true, android: true } });
+        }
+        return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
+      },
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            transport,
+            permission: {
+              ...createUnavailableNotificationPermissionPort("ios"),
+              available: true,
+              request: async () => "granted" as const,
+              getDevicePushToken: async () => "apns-token-1",
+            },
+            hostLabel: "Studio Mac",
+            book,
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      (container.querySelector('[data-testid="mobile-push-enable"]') as HTMLElement).click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mobile-push-on"]')?.textContent).toBe(
+      "Notifications are on for Studio Mac.",
+    );
+    expect(container.textContent?.split("Notifications are on").length).toBe(2);
+    container.remove();
+  });
+
   it("updates the host live-status registration immediately when Show thread names turns off on a live-only Android device", async () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
     const livePrefs = createLiveStatusPreferencesStore(memoryStorage());
