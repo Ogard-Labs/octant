@@ -234,7 +234,7 @@ describe("replay", () => {
 
 describe("a worker message that arrives after the run stopped", () => {
   const causes = ["cancel", "cancel command", "disable", "switch-off"] as const;
-  const messages = ["new step", "callback result"] as const;
+  const messages = ["new step", "callback result", "script error"] as const;
 
   it("a worker message after a cancel, Disable or switch-off journals nothing", async () => {
     for (const cause of causes) {
@@ -294,11 +294,16 @@ describe("a worker message that arrives after the run stopped", () => {
         const answer: ScriptedWorkflowActivationAnswer =
           message === "new step"
             ? script.step("late", 1)
-            : script.driver.callbackResult(runId, script.activationId, {
-                seq: 1,
-                outcome: "done",
-                value: 1,
-              });
+            : message === "script error"
+              ? script.driver.scriptError(runId, script.activationId, {
+                  kind: "script-error",
+                  message: "The script threw.",
+                })
+              : script.driver.callbackResult(runId, script.activationId, {
+                  seq: 1,
+                  outcome: "done",
+                  value: 1,
+                });
         expect(answer, label).toEqual({ type: cause === "cancel command" ? "ignored" : "stop" });
         expect(h.names(runId), label).toEqual(before);
 

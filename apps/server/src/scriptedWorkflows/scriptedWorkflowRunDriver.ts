@@ -2913,7 +2913,11 @@ export class ScriptedWorkflowRunDriver {
     error: { readonly kind: ScriptedWorkflowRunFailureKind; readonly message: string },
   ): ScriptedWorkflowActivationAnswer {
     const state = this.#current(runId, activationId);
-    if (state === undefined) return { type: "ignored" };
+    const run = this.#store.readRun(runId);
+    if (state === undefined || run === undefined) return { type: "ignored" };
+    // An error in flight when a pause, Revoked or Suspended commits fails
+    // nothing: the run must stay continuable, as for every other message.
+    if (!this.#workerMayAct(run)) return this.#refuseWorker(runId, state);
     this.#failRun(runId, { kind: error.kind, message: error.message });
     return this.#answer(state, { type: "stop" });
   }
