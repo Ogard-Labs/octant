@@ -26,7 +26,9 @@ import {
 } from "@octant/client-runtime";
 import {
   createAgentGrantClient,
+  createAgentSignInClient,
   type AgentGrantClient,
+  type AgentSignInClient,
 } from "@octant/client-runtime/agent-grant-client";
 import {
   createExtensionClient,
@@ -451,6 +453,15 @@ export function createRemotePairedDeviceAdministrationClient(
  */
 export function createRemoteAgentGrantClient(bridge: RemoteSessionBridge): AgentGrantClient {
   return createAgentGrantClient({
+    baseUrl: REMOTE_CLIENT_BASE_URL,
+    fetch: createRemoteProductFetch({ bridge }),
+    windowCapability: NO_WINDOW_CAPABILITY,
+  });
+}
+
+/** A paired browser's answers to an app's pending sign-in, over the session. */
+export function createRemoteAgentSignInClient(bridge: RemoteSessionBridge): AgentSignInClient {
+  return createAgentSignInClient({
     baseUrl: REMOTE_CLIENT_BASE_URL,
     fetch: createRemoteProductFetch({ bridge }),
     windowCapability: NO_WINDOW_CAPABILITY,

@@ -11,8 +11,9 @@ by" on threads and in Needs you, push labels, and the paired-device view and
 revoke), with each turn an agent sent named for it, and local MCP clients.
 OAuth sign-in (the fourth way to connect) is built on the host: its routes,
 sign-in codes, the sign-in page, tokens and the paired-browser approval
-routes; Settings › Agent access's **Sign in an app** and signed-in apps, the
-web app's approval screen and `octant agent-access sign-in-code` come next.
+routes; Settings › Agent access's **Sign in an app**, signed-in apps and
+**Connect an app**, the web app's approval screen and
+`octant agent-access sign-in-code` are built on top of it.
 The built rules live here, in
 [Architecture: Security and authority](../architecture.md#security-and-authority),
 and in [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
@@ -426,6 +427,31 @@ included, as the endpoint does.
   action). Each takes the request id in a JSON body and answers the address
   the browser follows back to the app. A local window, a device the hub's
   roster introduced and an outside agent are refused.
+- **The approval screen** is the web app's `/agent-access/sign-in?request=<id>`,
+  opened in a browser paired to Octant. It reads the request and shows the name
+  the app calls itself, the return address (marked clearly when it is not a
+  loopback address), and the origin it signs in at. A device at Full as the
+  host's person picks one of the person's active grants, with **Approve** and
+  **Deny**, or **New grant…**, which leaves for Agent access to make one. A
+  Read only device shows only **Deny**; the host refuses an approval from it
+  regardless. After an answer the browser goes to the address the host
+  returns. An expired or unknown request shows the host's short reason and no
+  buttons.
+- **Connect an app** in Settings › Agent access lists the clients that sign in
+  with OAuth, each with the client's own documented command or config for a
+  remote Streamable HTTP server: Claude Code (`claude mcp add --transport http`,
+  `claude mcp login`), Codex (`codex mcp add --url`, `codex mcp login`),
+  OpenCode (a `remote` entry under `mcp.servers`, `opencode mcp auth`),
+  Hermes Agent (`hermes mcp add --url … --auth oauth`) and OpenClaw
+  (`openclaw mcp set` with `transport` `streamable-http` and `auth` `oauth`,
+  `openclaw mcp login`). Other MCP client gives the address and "sign in with
+  OAuth"; Bridge (no OAuth) gives the `octant agent-access join` and
+  `octant agent mcp --connection` setup. The address is this computer's
+  loopback address and, when the listener serves its Tailscale name with the
+  Tailscale certificate, `https://<name>.ts.net:<port>/api/agent-access/mcp`;
+  no other address is offered, since sign-in is refused elsewhere. A client's
+  setup follows its documentation and is updated when that changes. Hosted
+  cloud apps are not listed.
 - On approval the page or the browser goes to the return address with
   `code`, `state` and `iss`. The authorization code is 256 random bits, single
   use, lives 60 seconds, and is bound to the client, return address, PKCE
@@ -643,8 +669,8 @@ maintainer decision and its own threat review.
 7. **OAuth sign-in:** the host side (metadata, registration, the sign-in page,
    token and revocation, sign-in codes, the paired-browser approval routes,
    tokens on the endpoint, ending sign-ins with the grant's credentials), then
-   Settings' **Sign in an app** and signed-in apps, the web app's approval
-   screen, and `octant agent-access sign-in-code`.
+   Settings' **Sign in an app**, signed-in apps and **Connect an app**, the
+   web app's approval screen, and `octant agent-access sign-in-code`.
    Option 2 of AA-11 is not planned.
 
 ## 8. Verification (per slice)

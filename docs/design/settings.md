@@ -287,6 +287,24 @@ accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
 
+**Agent access** on Settings › Remote access has, on each grant, **Sign in an
+app** (also offered as the last step after making a grant) for a window or a
+device the host's own person paired. It shows a one-time sign-in code such as
+`K7QM-4TZP-2WXR` with a Copy button, says it works once, only for that grant,
+and for how long it has left (five minutes), and shows the address to give the
+app: this computer's loopback address, and when Tailscale HTTPS is on also
+`https://<name>.ts.net:<port>/api/agent-access/mcp`. Under each grant, **signed-in
+apps** list what each calls itself ("Calls itself Claude Code"), when it signed
+in, its last use and where from, and when it expires, with **Sign out** where
+the person may end it. A grant with none shows nothing extra. **Connect an app**
+is a row below the grants: the person picks Claude Code, Codex, OpenCode,
+Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
+OAuth") or Bridge (no OAuth), and sees that client's own command or config for
+a remote Streamable HTTP server with OAuth sign-in, each block with its own
+Copy. When two addresses are known, an Address choice picks one; hosted cloud
+apps are not listed. The rules are in
+[Agent access](agent-access.md#oauth-sign-in).
+
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
 device added at its level, changed from one level to another, or removed

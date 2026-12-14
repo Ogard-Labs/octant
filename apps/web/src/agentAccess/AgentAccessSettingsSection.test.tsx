@@ -1,10 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import {
   DEFAULT_AGENT_GRANT_LIMITS,
   decodeAgentGrant,
+  AgentOAuthConnectionId,
+  AgentOAuthSignIn,
   type AgentAccessCommand,
   type AgentGrantView,
 } from "@octant/contracts";
@@ -243,6 +246,204 @@ describe("Settings › Agent access", () => {
     expect(screen.queryByRole("checkbox", { name: "Also stop its running turns" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Revoke grant" }));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith({ grantId, stopRunningTurns: false }));
+  });
+});
+
+const connectionId = "a".repeat(32);
+const decodeAgentOAuthConnectionId = Schema.decodeUnknownSync(AgentOAuthConnectionId);
+const decodeSignIn = Schema.decodeUnknownSync(AgentOAuthSignIn);
+const signedInView: AgentGrantView = {
+  ...view,
+  pendingClaims: [],
+  signIns: [
+    decodeSignIn({
+      connectionId,
+      clientName: "Claude Code",
+      returnHost: "127.0.0.1",
+      originKind: "this-computer",
+      signedInAt: "2026-11-12T09:00:00.000Z",
+      expiresAt: "2026-12-12T09:00:00.000Z",
+      lastUsedAt: "2026-11-13T09:00:00.000Z",
+      lastSourceClass: "loopback",
+    }),
+  ],
+};
+
+function administrationFor(
+  list: AgentGrantView,
+  answers: (command: AgentAccessCommand) => unknown,
+) {
+  const commands: AgentAccessCommand[] = [];
+  const bridge: AgentAccessAdministrationBridge = {
+    agentAccessRequest: vi.fn(async (request) => {
+      if (request.kind === "list") return { status: 200, body: { kind: "grants", grants: [list] } };
+      commands.push(request.command);
+      return { status: 200, body: answers(request.command) };
+    }),
+  };
+  return { bridge, commands };
+}
+
+describe("Settings › Agent access › Sign in an app", () => {
+  it("makes a sign-in code for a grant, says how long it works, and copies it", async () => {
+    const { bridge, commands } = administrationFor(view, () => ({
+      kind: "sign-in-code",
+      grantId,
+      code: "K7QM-4TZP-2WXR",
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    }));
+    const user = userEvent.setup();
+    render(
+      <AgentAccessSettingsSection
+        administration={bridge}
+        endpoints={{ loopbackUrl: "http://127.0.0.1:4310" }}
+        projectNames={projectNames}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Sign in an app" }));
+    expect(await screen.findByDisplayValue("K7QM-4TZP-2WXR")).toBeVisible();
+    expect(screen.getByText(/Works once, only for Home bot, for [45]:\d\d more/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy On this computer address" })).toBeVisible();
+    expect(commands).toEqual([{ kind: "issue-sign-in-code", grantId }]);
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await navigator.clipboard.readText()).toBe("K7QM-4TZP-2WXR");
+  });
+
+  it("offers Sign in an app as the last step after making a grant", async () => {
+    const { bridge, commands } = administrationFor(view, (command) =>
+      command.kind === "create"
+        ? { kind: "grant", grant: view }
+        : command.kind === "issue-ticket"
+          ? {
+              kind: "ticket",
+              connectionCode: "octant-agent-1.abc",
+              expiresAt: "2026-11-11T10:05:00.000Z",
+            }
+          : {
+              kind: "sign-in-code",
+              grantId,
+              code: "K7QM-4TZP-2WXR",
+              expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+            },
+    );
+    const user = userEvent.setup();
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "New agent grant…" }));
+    await user.type(screen.getByLabelText("Name"), "Laptop agent");
+    await user.click(screen.getByRole("checkbox", { name: "repo" }));
+    await user.click(screen.getByRole("button", { name: "Make grant" }));
+    await screen.findByDisplayValue("octant agent-access join octant-agent-1.abc");
+    const buttons = screen.getAllByRole("button", { name: "Sign in an app" });
+    await user.click(buttons[0] as HTMLElement);
+    expect(await screen.findByDisplayValue("K7QM-4TZP-2WXR")).toBeVisible();
+    expect(commands.at(-1)).toEqual({ kind: "issue-sign-in-code", grantId });
+  });
+
+  it("lists the apps signed in under a grant and signs one out", async () => {
+    const { bridge, commands } = administrationFor(signedInView, () => ({ kind: "done" }));
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    expect(await screen.findByText(/Calls itself Claude Code/)).toBeVisible();
+    expect(screen.getByText(/last used .* on this computer/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out Claude Code" }));
+    await waitFor(() =>
+      expect(commands).toEqual([
+        {
+          kind: "sign-out-app",
+          grantId,
+          connectionId: decodeAgentOAuthConnectionId(connectionId),
+        },
+      ]),
+    );
+    expect(await screen.findByText("Signed out Claude Code.")).toBeVisible();
+  });
+
+  it("shows nothing extra for a grant no app has signed in to", async () => {
+    const { bridge } = administrationFor(view, () => ({ kind: "done" }));
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await screen.findByText(/2 threads started/);
+    expect(screen.queryByText(/Calls itself/)).toBeNull();
+  });
+});
+
+describe("Settings › Agent access › Connect an app", () => {
+  const endpoint = "http://127.0.0.1:4310/api/agent-access/mcp";
+  const setups: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+    [
+      "Claude Code",
+      [`claude mcp add --transport http octant ${endpoint}`, "claude mcp login octant"],
+    ],
+    ["Codex", [`codex mcp add octant --url ${endpoint}`, "codex mcp login octant"]],
+    ["OpenCode", [`"url": "${endpoint}"`, "opencode mcp auth octant"]],
+    ["Hermes Agent", [`hermes mcp add octant --url ${endpoint} --auth oauth`]],
+    [
+      "OpenClaw",
+      [
+        `openclaw mcp set octant '{"url":"${endpoint}","transport":"streamable-http","auth":"oauth"}'`,
+        "openclaw mcp login octant",
+      ],
+    ],
+    ["Other MCP client", [endpoint]],
+    [
+      "Bridge (no OAuth)",
+      [
+        "octant agent-access join <connection code>",
+        "octant agent mcp --connection octant-agent.json",
+      ],
+    ],
+  ];
+
+  it.each(setups)("shows the right setup for %s and copies it", async (label, texts) => {
+    const { bridge } = administrationFor(view, () => ({ kind: "done" }));
+    const user = userEvent.setup();
+    render(
+      <AgentAccessSettingsSection
+        administration={bridge}
+        endpoints={{ loopbackUrl: "http://127.0.0.1:4310" }}
+        projectNames={projectNames}
+      />,
+    );
+    await screen.findByText(/2 threads started/);
+    await chooseSelectFieldOption(user, screen.getByRole("combobox", { name: "App" }), label);
+    for (const text of texts) {
+      expect(
+        screen
+          .getAllByRole("textbox")
+          .some((box) => (box as HTMLTextAreaElement).value.includes(text)),
+      ).toBe(true);
+    }
+    const copies = screen.getAllByRole("button", { name: /^Copy / });
+    await user.click(copies[0] as HTMLElement);
+    expect(await navigator.clipboard.readText()).toContain(texts[0]);
+  });
+
+  it("offers this computer's address and the Tailscale one when Tailscale HTTPS is on", async () => {
+    const { bridge } = administrationFor(view, () => ({ kind: "done" }));
+    const user = userEvent.setup();
+    render(
+      <AgentAccessSettingsSection
+        administration={bridge}
+        endpoints={{
+          loopbackUrl: "http://127.0.0.1:4310",
+          pairedOrigin: "https://mac.tail1234.ts.net:8443",
+        }}
+        projectNames={projectNames}
+      />,
+    );
+    await screen.findByText(/2 threads started/);
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Address" }),
+      "Over Tailscale",
+    );
+    expect(
+      screen
+        .getAllByRole("textbox")
+        .some((box) =>
+          (box as HTMLTextAreaElement).value.includes(
+            "claude mcp add --transport http octant https://mac.tail1234.ts.net:8443/api/agent-access/mcp",
+          ),
+        ),
+    ).toBe(true);
   });
 });
 

@@ -8,6 +8,8 @@ import {
   decodeHostAnswer,
   decodeProjectId,
   type AgentAccessCommand,
+  type AgentGrantId,
+  type AgentOAuthConnectionId,
   type AgentGrantLevel,
   type AgentGrantMode,
   type AgentGrantScope,
@@ -27,6 +29,9 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
+import { ConnectAnApp } from "./ConnectAnApp";
+import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
 
 /**
  * A key that has just claimed a connection code waits for the person to
@@ -58,6 +63,7 @@ type Answer = AgentAccessResult;
 type Message = { readonly kind: "success" | "error"; readonly text: string };
 /** Shown once after a grant is made or a code or key is issued, then gone. */
 type OneTime = {
+  readonly grantId: AgentGrantId;
   readonly grantName: string;
   readonly connectionCode?: string;
   readonly directKey?: { readonly key: string; readonly endpoint: string };
@@ -80,6 +86,8 @@ export function AgentAccessSettingsSection(props: {
    * its request to stop the turns that were running, so the choice is not offered.
    */
   readonly canStopTurns?: boolean;
+  /** Where the host's addresses are known, for the address an app signs in at. */
+  readonly endpoints?: AgentEndpointSources;
 }) {
   const { administration, client } = props;
   const canStopTurns = props.canStopTurns !== false;
@@ -87,6 +95,8 @@ export function AgentAccessSettingsSection(props: {
   const [message, setMessage] = useState<Message>();
   const [busy, setBusy] = useState(false);
   const [oneTime, setOneTime] = useState<OneTime>();
+  const [signInCode, setSignInCode] = useState<SignInCodeShown>();
+  const endpoints = useAgentEndpoints(props.endpoints);
   const [editing, setEditing] = useState<AgentGrantView | "new">();
   const [revoking, setRevoking] = useState<AgentGrantView>();
   const [removingKey, setRemovingKey] = useState<{
@@ -138,6 +148,26 @@ export function AgentAccessSettingsSection(props: {
     }
   };
 
+  const makeSignInCode = (grantId: AgentGrantId, grantName: string) =>
+    act(async () => {
+      const answer = await send({ kind: "issue-sign-in-code", grantId });
+      if (answer.kind !== "sign-in-code") return refusal(answer);
+      setSignInCode({ grantName, code: answer.code, expiresAt: answer.expiresAt });
+      return undefined;
+    });
+
+  const signOutApp = (
+    grantId: AgentGrantId,
+    connectionId: AgentOAuthConnectionId,
+    clientName: string,
+  ) =>
+    act(async () => {
+      const answer = await send({ kind: "sign-out-app", grantId, connectionId });
+      return answer.kind === "refused"
+        ? refusal(answer)
+        : { kind: "success", text: `Signed out ${clientName}.` };
+    });
+
   const refusal = (answer: Answer): Message | undefined =>
     answer.kind === "refused" ? { kind: "error", text: answer.message } : undefined;
 
@@ -162,6 +192,7 @@ export function AgentAccessSettingsSection(props: {
         setEditing(undefined);
         if (connectionCode !== undefined || directKey !== undefined) {
           setOneTime({
+            grantId,
             grantName: draft.name,
             ...(connectionCode === undefined ? {} : { connectionCode }),
             ...(directKey === undefined ? {} : { directKey }),
@@ -277,7 +308,28 @@ export function AgentAccessSettingsSection(props: {
             scope="app"
             settingId="agent-access-code"
           >
-            <OneTimeCredentials oneTime={oneTime} onDone={() => setOneTime(undefined)} />
+            <OneTimeCredentials
+              busy={busy}
+              oneTime={oneTime}
+              onDone={() => setOneTime(undefined)}
+              {...(administration === undefined
+                ? {}
+                : { onSignIn: () => void makeSignInCode(oneTime.grantId, oneTime.grantName) })}
+            />
+          </SettingRow>
+        )}
+        {signInCode === undefined ? null : (
+          <SettingRow
+            description="Type it on the app's sign-in page. It works once."
+            label={`Sign in an app to ${signInCode.grantName}`}
+            scope="app"
+            settingId="agent-access-sign-in-code"
+          >
+            <SignInCodePanel
+              endpoints={endpoints}
+              onDone={() => setSignInCode(undefined)}
+              shown={signInCode}
+            />
           </SettingRow>
         )}
         {grants === undefined ? (
@@ -326,6 +378,17 @@ export function AgentAccessSettingsSection(props: {
                         </OctantButton>
                       </div>
                     ))}
+                {administration === undefined ? null : null}
+                <SignedInApps
+                  busy={busy}
+                  view={view}
+                  {...(administration === undefined
+                    ? {}
+                    : {
+                        onSignOut: (connectionId: AgentOAuthConnectionId, clientName: string) =>
+                          void signOutApp(view.grant.grantId, connectionId, clientName),
+                      })}
+                />
                 {administration === undefined
                   ? null
                   : view.grant.keys.map((key) => (
@@ -364,6 +427,7 @@ export function AgentAccessSettingsSection(props: {
                             });
                             if (ticket.kind !== "ticket") return refusal(ticket);
                             setOneTime({
+                              grantId: view.grant.grantId,
                               grantName: view.grant.name,
                               connectionCode: ticket.connectionCode,
                             });
@@ -376,6 +440,15 @@ export function AgentAccessSettingsSection(props: {
                       >
                         New connection code
                       </OctantButton>
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void makeSignInCode(view.grant.grantId, view.grant.name)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Sign in an app
+                      </OctantButton>
                       {view.grant.scope.direct ? (
                         <OctantButton
                           disabled={busy}
@@ -387,6 +460,7 @@ export function AgentAccessSettingsSection(props: {
                               });
                               if (direct.kind !== "direct-key") return refusal(direct);
                               setOneTime({
+                                grantId: view.grant.grantId,
                                 grantName: view.grant.name,
                                 directKey: { key: direct.key, endpoint: direct.endpoint },
                               });
@@ -432,6 +506,18 @@ export function AgentAccessSettingsSection(props: {
           </SettingRow>
         ))}
       </div>
+      {administration === undefined ? null : (
+        <div className="setgroup">
+          <SettingRow
+            description="Pick your app and copy its setup."
+            label="Connect an app"
+            scope="app"
+            settingId="agent-access-connect-an-app"
+          >
+            <ConnectAnApp endpoints={endpoints} />
+          </SettingRow>
+        </div>
+      )}
       <OctantDialogPresence>
         {revoking === undefined ? null : (
           <OctantConfirmDialog
@@ -675,7 +761,12 @@ function GrantForm(props: {
   );
 }
 
-function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone: () => void }) {
+function OneTimeCredentials(props: {
+  readonly oneTime: OneTime;
+  readonly busy: boolean;
+  readonly onDone: () => void;
+  readonly onSignIn?: () => void;
+}) {
   const id = useId();
   const [copiedField, setCopiedField] = useState<"code" | "direct">();
   const { connectionCode, directKey } = props.oneTime;
@@ -743,6 +834,17 @@ function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone:
         </OctantField>
       )}
       <div className="host-settings__controls">
+        {props.onSignIn === undefined ? null : (
+          <OctantButton
+            disabled={props.busy}
+            onClick={props.onSignIn}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Sign in an app
+          </OctantButton>
+        )}
         <OctantButton onClick={props.onDone} size="sm" type="button" variant="secondary">
           Done
         </OctantButton>

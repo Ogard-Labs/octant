@@ -28,6 +28,8 @@ import {
   RESTRICTED_REMOTE_SESSION,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
+import { AgentSignInApproval } from "../agentAccess/AgentSignInApproval";
+import { AGENT_OAUTH_WEB_APPROVAL_PATH } from "@octant/contracts";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
@@ -38,6 +40,7 @@ import { RemoteDeviceSelfPanel } from "./RemoteDeviceSelfPanel";
 import {
   canvasClientFor,
   createRemoteAgentGrantClient,
+  createRemoteAgentSignInClient,
   createRemoteDiagnosticsExportClient,
   createRemoteExtensionClient,
   createRemoteNewDeviceAlertsClient,
@@ -58,6 +61,16 @@ import { useRemoteSession } from "./useRemoteSession";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
+
+/** The pending app sign-in a link from its sign-in page names, if this address is one. */
+function readSignInRequest(): string | undefined {
+  const location = globalThis.location;
+  if (location === undefined || location.pathname !== AGENT_OAUTH_WEB_APPROVAL_PATH) {
+    return undefined;
+  }
+  const requestId = new URLSearchParams(location.search).get("request");
+  return requestId === null || requestId === "" ? undefined : requestId;
+}
 
 export interface RemoteShellViewProps {
   readonly bridge: RemoteSessionBridge;
@@ -170,6 +183,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     [props.bridge, canAdministerHost],
   );
   const agentGrants = useMemo(() => createRemoteAgentGrantClient(props.bridge), [props.bridge]);
+  const agentSignIns = useMemo(() => createRemoteAgentSignInClient(props.bridge), [props.bridge]);
+  const [signInRequest, setSignInRequest] = useState(readSignInRequest);
   const diagnosticsClient = useMemo(
     () => createRemoteDiagnosticsExportClient(props.bridge),
     [props.bridge],
@@ -308,6 +323,21 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           <ConnectionDiagnosisNote failedConnection={state.failedConnection} />
         )}
       </div>
+    );
+  }
+
+  if (signInRequest !== undefined) {
+    return (
+      <AgentSignInApproval
+        canApprove={standing.actsAsHostPerson && standing.accessLevel === undefined}
+        grants={agentGrants}
+        onNewGrant={() => {
+          globalThis.history?.pushState(null, "", "/");
+          setSignInRequest(undefined);
+        }}
+        requestId={signInRequest}
+        signIns={agentSignIns}
+      />
     );
   }
 

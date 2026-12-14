@@ -57,6 +57,7 @@ export type AgentAccessCliCommand =
   | { readonly action: "list"; readonly json: boolean }
   | { readonly action: "show"; readonly grant: string; readonly json: boolean }
   | { readonly action: "code"; readonly grant: string }
+  | { readonly action: "sign-in-code"; readonly grant: string }
   | { readonly action: "confirm"; readonly grant: string; readonly fingerprint: string }
   | { readonly action: "remove-key"; readonly grant: string; readonly fingerprint: string }
   | { readonly action: "rotate-key"; readonly grant: string }
@@ -150,6 +151,7 @@ export function resolveAgentAccessCliCommand(
         ? { action: "show", grant: first, json }
         : undefined;
     case "code":
+    case "sign-in-code":
     case "rotate-key":
       return first !== undefined && positional.length === 2 && only()
         ? { action, grant: first }
@@ -304,6 +306,19 @@ export async function runAgentAccessCliCommand(
       const ticket = await send({ kind: "issue-ticket", grantId });
       if (ticket.kind !== "ticket") return fail(ticket);
       printTicket(input, ticket);
+      return 0;
+    }
+    case "sign-in-code": {
+      const result = await send({ kind: "issue-sign-in-code", grantId });
+      if (result.kind !== "sign-in-code") return fail(result);
+      input.stdout.write(
+        [
+          "Type this on the app's sign-in page. It works once, only for this grant:",
+          `  ${result.code}`,
+          `It expires ${new Date(result.expiresAt).toLocaleTimeString()} (in five minutes).`,
+          "",
+        ].join("\n"),
+      );
       return 0;
     }
     case "confirm":
