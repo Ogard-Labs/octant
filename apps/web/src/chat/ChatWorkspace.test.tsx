@@ -2,6 +2,7 @@ import { ThreadNotesProvider } from "../threadNotes/ThreadNotes";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { decodeThreadNotesResult } from "@octant/contracts";
 import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
+import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import {
   appendComposerQuote,
   composerQuoteText,
@@ -9,7 +10,11 @@ import {
 } from "../composer/composerQuote";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { decodeChatAttachment, MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
-import { decodeMentionableThreadId, type ThreadMessageQueueResult } from "@octant/contracts";
+import {
+  decodeMentionableThreadId,
+  decodeThreadMessageQueueCommand,
+  type ThreadMessageQueueResult,
+} from "@octant/contracts";
 import {
   decodeChatBootstrap,
   decodeChatThreadView,
@@ -766,6 +771,119 @@ describe("Chat questions", () => {
 });
 
 describe("Chat host queue", () => {
+  it("a message sent while a reply runs steers by default, waits for the next turn under Queue, and the other send key does the other", async () => {
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    function Harness() {
+      const [draft, setDraft] = useState("First");
+      return (
+        <ChatWorkspace
+          messageQueueClient={host}
+          providerSnapshot={providerSnapshot()}
+          controller={controllerFixture({
+            activeView: viewWithAttempt("streaming"),
+            pendingDraft: draft,
+            setPendingDraft: setDraft,
+          })}
+        />
+      );
+    }
+    render(<Harness />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+
+    // The other send key queues this one message for the next turn.
+    await user.type(screen.getByLabelText("Message"), "Second");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+    expect(host.execute.mock.calls[1]?.[0]).toMatchObject({ timing: "next-turn" });
+
+    writeTurnSendPreference("queue");
+    try {
+      await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue(""));
+      await user.type(screen.getByLabelText("Message"), "Third");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Queue for the next turn" })).toBeEnabled(),
+      );
+      await user.click(screen.getByRole("button", { name: "Queue for the next turn" }));
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(3));
+      expect(host.execute.mock.calls[2]?.[0]).toMatchObject({ timing: "next-turn" });
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
+  it("edits the last queued message with Alt+ArrowUp and sends the first now with Mod+Shift+Enter in the Chat composer", async () => {
+    const host = queueTestHost();
+    for (const [index, prompt] of ["First", "Second"].entries())
+      host.apply(
+        decodeThreadMessageQueueCommand({
+          kind: "enqueue",
+          scope: { mode: "chat", threadId },
+          requestId: crypto.randomUUID(),
+          messageId: crypto.randomUUID(),
+          expectedVersion: index,
+          payload: { mode: "chat", prompt },
+        }),
+      );
+    const user = userEvent.setup();
+    render(
+      <ChatWorkspace
+        messageQueueClient={host}
+        providerSnapshot={providerSnapshot()}
+        controller={controllerFixture({
+          activeView: viewWithAttempt("streaming"),
+          pendingDraft: "",
+        })}
+      />,
+    );
+    await screen.findByText("Second");
+    const composer = screen.getByLabelText("Message");
+    await user.click(composer);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(await screen.findByRole("textbox", { name: "Edit queued message 2" })).toHaveValue(
+      "Second",
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel edit" }));
+    await user.click(composer);
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() =>
+      expect(host.execute.mock.calls.map(([command]) => command.kind)).toContain("send-now"),
+    );
+  });
+
+  it("reads the thread again when a queued message leaves the queue while a reply runs", async () => {
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: "chat", threadId },
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: "Later" },
+      }),
+    );
+    const refreshOpenThread = vi.fn(async () => undefined);
+    const user = userEvent.setup();
+    render(
+      <ChatWorkspace
+        messageQueueClient={host}
+        providerSnapshot={providerSnapshot()}
+        controller={controllerFixture({
+          activeView: viewWithAttempt("streaming"),
+          refreshOpenThread,
+        })}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Remove queued message 1" }));
+    await waitFor(() => expect(refreshOpenThread).toHaveBeenCalledOnce());
+  });
+
   it("queues multiple messages without sending on settlement or unmount", async () => {
     const host = queueTestHost();
     const sendTurn = vi.fn(async () => true);
@@ -793,15 +911,15 @@ describe("Chat host queue", () => {
     }
     const { unmount } = render(<Harness />);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
     );
-    await user.click(screen.getByRole("button", { name: "Queue message" }));
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
     // The draft clears only once the queue acknowledges the message, which
     // lands after the click returns.
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue(""));
     await user.type(screen.getByLabelText("Message"), "Second");
     expect(host.execute).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "Queue message" }));
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
     await waitFor(() =>
       expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
     );
@@ -853,9 +971,9 @@ describe("Chat host queue", () => {
     // Sending stays disabled until the attachment finishes uploading, which
     // lands after its name appears.
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
     );
-    await user.click(screen.getByRole("button", { name: "Queue message" }));
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
     await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
     expect(screen.getByLabelText("Message")).toHaveValue("First");
     await user.clear(screen.getByLabelText("Message"));
@@ -1032,9 +1150,9 @@ describe("Chat host queue", () => {
     }
     render(<Harness />);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
     );
-    await user.click(screen.getByRole("button", { name: "Queue message" }));
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
     await screen.findByText(/This computer has not confirmed/);
     await user.click(screen.getByRole("button", { name: "Complete turn" }));
     await user.clear(screen.getByLabelText("Message"));
@@ -1095,9 +1213,9 @@ describe("Chat host queue", () => {
       // Sending stays disabled until the attachment finishes uploading, which
       // lands after its name appears.
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+        expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
       );
-      await user.click(screen.getByRole("button", { name: "Queue message" }));
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
       await screen.findByText(/This computer has not confirmed/);
       await user.clear(screen.getByLabelText("Message"));
       await user.type(screen.getByLabelText("Message"), "New draft");
@@ -1110,9 +1228,9 @@ describe("Chat host queue", () => {
       expect(screen.getByLabelText("Message")).toHaveValue("New draft");
       expect(base.discard).not.toHaveBeenCalled();
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+        expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
       );
-      await user.click(screen.getByRole("button", { name: "Queue message" }));
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
       await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(3));
       const command = host.execute.mock.calls[2]?.[0];
       if (command?.kind !== "enqueue") throw new Error("Expected new enqueue");
@@ -1134,7 +1252,7 @@ describe("Chat host queue", () => {
         providerSnapshot={providerSnapshot()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Queue message" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeDisabled();
     expect(screen.getByLabelText("Message")).toHaveValue("Keep this");
     expect(screen.getByText(/message queue is unavailable.*draft/i)).toBeVisible();
   });
@@ -2022,9 +2140,9 @@ describe("ChatWorkspace", () => {
       );
       await screen.findByText("owned.png");
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+        expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
       );
-      await user.click(screen.getByRole("button", { name: "Queue message" }));
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
       await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
       const command = host.execute.mock.calls[0]?.[0];
       if (command === undefined) throw new Error("Expected enqueue");

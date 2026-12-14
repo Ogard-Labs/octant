@@ -73,6 +73,8 @@ import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
+import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
 import {
@@ -516,6 +518,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const turnSendPreference = useTurnSendPreference();
+  const queueKeys = useQueueComposerKeys(messageQueue);
   const checkpoints = useThreadCheckpoints({
     threadId: String(activeThreadId ?? ""),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
@@ -787,6 +791,24 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       stop?.();
     };
   }, [offeredThreadId]);
+  // A message that leaves the queue while a reply runs may have gone into the
+  // running turn, which the reply's own stream never says; the journaled turn
+  // does, so the open thread is read again and the streamed reply is kept.
+  const replyRunning = view !== undefined && latestActiveAttempt(view) !== undefined;
+  const queuedIdsRef = useRef<
+    { readonly threadId: string; readonly ids: ReadonlySet<string> } | undefined
+  >(undefined);
+  const queueSnapshot = messageQueue.snapshot;
+  const refreshOpenThread = props.controller.refreshOpenThread;
+  useEffect(() => {
+    if (queueSnapshot === undefined) return;
+    const threadId = String(queueSnapshot.scope.threadId);
+    const ids = new Set(queueSnapshot.items.map((item) => String(item.messageId)));
+    const previous = queuedIdsRef.current;
+    queuedIdsRef.current = { threadId, ids };
+    if (previous === undefined || previous.threadId !== threadId || !replyRunning) return;
+    if ([...previous.ids].some((id) => !ids.has(id))) void refreshOpenThread?.();
+  }, [queueSnapshot, replyRunning, refreshOpenThread]);
   if (view === undefined) {
     return (
       <section aria-label="Chat workspace" className="chat-workspace">
@@ -2456,6 +2478,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               ? {}
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
+            whileTurnRuns={turnSendPreference}
+            onQueueKey={(event) =>
+              queueKeys.takeKey(event, {
+                connectionLost,
+                sendNow: (messageId) => messageQueue.change({ kind: "send-now", messageId }),
+              })
+            }
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
@@ -2463,6 +2492,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 interrupted={stoppedAttempt?.outcome === "interrupted"}
                 connectionLost={connectionLost}
                 queue={messageQueue}
+                onRegisterEditLast={queueKeys.registerEditLast}
                 showUnavailable={queueFollowUp}
               />
             }
@@ -2552,7 +2582,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             onResearchRoutingChange={(routing) =>
               void changeResearch({ enabled: view.thread.researchEnabled, routing })
             }
-            onSend={async (draft) => {
+            onSend={async (draft, opposite) => {
               if (!queueFollowUp) return await submitTurn(draft);
               if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain)
                 return false;
@@ -2630,6 +2660,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                   },
                   restoreClaim,
                   { text: draft, revision },
+                  // The choice is for messages sent while a reply runs; one
+                  // queued behind a paused or held queue keeps its default.
+                  isSending ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
                 return result === "accepted";
               } catch {

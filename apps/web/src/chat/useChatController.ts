@@ -1309,6 +1309,18 @@ export function useChatController(options: ChatControllerOptions) {
     [client, refreshTail],
   );
 
+  // Reads the open thread's newest turns again: a message that left its queue
+  // into a running turn is journaled on that turn, and no frame of the reply
+  // stream carries it, so the transcript asks for it.
+  const refreshOpenThread = useCallback(async (): Promise<void> => {
+    const currentThreadId = activeThreadIdRef.current;
+    if (currentThreadId === undefined) return;
+    await refreshTail(
+      currentThreadId,
+      () => mounted.current && String(activeThreadIdRef.current ?? "") === String(currentThreadId),
+    );
+  }, [refreshTail]);
+
   // A sent attachment's bytes, for its chip to open. A failure belongs to the
   // chip that asked, not to the thread's error line.
   const readAttachment = useCallback(
@@ -1887,6 +1899,7 @@ export function useChatController(options: ChatControllerOptions) {
      * thread another instance created — e.g. a branch minted from a tab.
      */
     refreshNavigation: loadBootstrap,
+    refreshOpenThread,
     reportError,
     retry,
     sendTurn,
