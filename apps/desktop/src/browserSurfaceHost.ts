@@ -801,6 +801,8 @@ interface SurfaceRecording {
   readonly stopWaiting: () => void;
   /** Tells the host the recording stopped on its own, before its stop. */
   readonly endedEarly: (reason: BrowserRecordingTruncation) => void;
+  /** Started under Strict: each frame is checked, and leaving the approval ends it. */
+  readonly checksFrames: boolean;
 }
 
 /** How long starting a recording waits for the page's first frame. */
@@ -811,7 +813,7 @@ const FIRST_FRAME_WAIT_MS = 2_000;
  * see it only in a frame of the new size, which the page may paint only after
  * the call moved on to another page, or never before the stop.
  */
-type RecordingCut = "tab-changed" | "viewport-changed";
+type RecordingCut = "tab-changed" | "viewport-changed" | "unapproved-page";
 
 interface RecordingEnd extends RecordedTabFacts {
   readonly atMs: number;
@@ -2568,7 +2570,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     // Electron's `did-navigate` is a main-frame, cross-document commit; a
     // change within the page keeps its document, renderer, and emulation.
     view.webContents.on("did-navigate", () => forgetAppliedViewport(view.webContents));
+    view.webContents.on("did-redirect-navigation", (event, ...details) =>
+      leaveApprovedPages(owned, tab, event, details),
+    );
     view.webContents.on("did-start-navigation", (event, ...details) => {
+      leaveApprovedPages(owned, tab, event, details);
       scriptGenerations.set(view, (scriptGenerations.get(view) ?? 0) + 1);
       if (!navigationMainFrame(event, details, false)) return;
       if (
@@ -7069,6 +7075,7 @@ async function startRecording(
     settled: () => tail,
     stopWaiting: firstFrameLooked,
     endedEarly,
+    checksFrames,
   };
   owned.recording = recording;
   // A page that does not repaint sends one frame at the start. Starting
@@ -7176,6 +7183,43 @@ async function finishRecording(
 function leaveRecordedTab(owned: OwnedSurface, front: OwnedTab | undefined): void {
   if (front === owned.recording?.tab) return;
   cutRecording(owned, "tab-changed");
+}
+
+/**
+ * Under Strict, the recorded tab's page starts to load, or is redirected to, a
+ * page the approval does not cover: the recording ends there and keeps the
+ * frames before it. Leaving those frames out instead was not enough: a frame
+ * of the other site could reach its check after the view had come back to an
+ * approved page, and was then kept under that page's address (seen in CI).
+ * Nothing of a page is painted before its navigation starts, so every frame
+ * that reached the recording before this point shows a page it may keep.
+ */
+function leaveApprovedPages(
+  owned: OwnedSurface,
+  tab: OwnedTab,
+  event: unknown,
+  details: ReadonlyArray<unknown>,
+): void {
+  const recording = owned.recording;
+  if (recording === undefined || recording.tab !== tab || !recording.checksFrames) return;
+  if (!navigationMainFrame(event, details, false)) return;
+  if (
+    typeof event === "object" &&
+    event !== null &&
+    "isSameDocument" in event &&
+    event.isSameDocument === true
+  )
+    return;
+  const target = navigationUrl(event, details);
+  if (
+    browserRecordingFrameKept({
+      pageUrl: typeof target === "string" ? target : undefined,
+      allowedOrigins: owned.policy.allowedOrigins,
+      credentialField: false,
+    })
+  )
+    return;
+  cutRecording(owned, "unapproved-page");
 }
 
 /**
