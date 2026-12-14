@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads, flattenThreadGroups } from "./threadArrangement";
+import { arrangeMobileThreads, flattenThreadGroups, offersSettleAll } from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -251,5 +251,14 @@ describe("settling a whole heading", () => {
     // One thread is just a swipe.
     expect(settleRows("idle")).toEqual([undefined]);
     expect(settleRows("needs-input")).toEqual([undefined]);
+  });
+});
+
+describe("offering Settle all on the first Status group", () => {
+  it("offers it on Ready for review or Idle, which Status may put first, when there is more than one thread", () => {
+    expect(offersSettleAll("ready-for-review", 2)).toBe(true);
+    expect(offersSettleAll("idle", 5)).toBe(true);
+    expect(offersSettleAll("idle", 1)).toBe(false);
+    expect(offersSettleAll("needs-input", 4)).toBe(false);
   });
 });

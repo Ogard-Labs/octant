@@ -579,14 +579,15 @@ The `next-waiting-thread` keybinding (Mod+Shift+J by default) and the palette
 command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
-reason, in this order: approval, question, finished turn not yet looked at;
-within a reason, in the order the signals are listed. The jump goes to the entry
+reason, in this order: approval, question, failed turn, finished turn not yet
+looked at; within a reason, in the order the signals are listed. The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
-the command is absent from the palette. A failed turn is not in the order: the
-thread listing reports a failed latest turn, which raises a notification (see
-[Desktop notifications](#desktop-notifications)) but is not in the jump order,
-and a status is never inferred from silence.
+the command is absent from the palette. A failed turn is in the order after
+the threads that ask a question (maintainer decision, 2026-12-13): a thread
+whose latest turn the host reports as failed is visited until a later turn
+replaces it or the thread rests, and a status is never inferred from silence.
+A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.

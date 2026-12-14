@@ -31,6 +31,7 @@ import {
   arrangeMobileThreads,
   flattenThreadGroups,
   MOBILE_THREAD_ARRANGEMENTS,
+  offersSettleAll,
   type MobileThreadArrangement,
 } from "./threadArrangement";
 import { threadModeIcon } from "./threadRowPresentation";
@@ -150,9 +151,13 @@ export function ThreadsScreen(props: {
         groups.map((group, index) => ({
           id: group.id,
           // A row's own state says what Status puts first; a Project's or a
-          // day's name is nowhere else.
+          // day's name is nowhere else. A first group that offers Settle all
+          // keeps its heading, which is where the action is drawn.
           label:
-            index === 0 && !SHELVES.has(group.id) && props.arrangement === "status"
+            index === 0 &&
+            !SHELVES.has(group.id) &&
+            props.arrangement === "status" &&
+            !offersSettleAll(group.id, group.rows.length)
               ? undefined
               : formatScreenshotSafeLabel(group.label),
           rows: group.rows,

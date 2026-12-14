@@ -53,8 +53,15 @@ export function useThreadRowAction(input: {
             // Settling and archiving each leave the way back over the list.
             if (action.kind === "put-away")
               offerUndo({ verb: "settled", text: "Thread settled", rows: [row] });
-            if (action.kind === "archive")
-              offerUndo({ verb: "archived", text: "Thread archived", rows: [row] });
+            if (action.kind === "archive") {
+              // The row's own version is stale after the archive; keep the host's answer, or none.
+              const { version: _stale, ...rest } = row;
+              offerUndo({
+                verb: "archived",
+                text: "Thread archived",
+                rows: [result.version === undefined ? rest : { ...rest, version: result.version }],
+              });
+            }
             input.onDone(action);
           },
           () => input.onFailed("The host could not be reached. Nothing changed."),

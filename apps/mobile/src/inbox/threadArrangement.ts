@@ -235,6 +235,14 @@ export type ThreadListItem =
 /** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
 const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
 
+/**
+ * Whether a group's heading offers Settle all: the Status groups of finished
+ * or quiet threads, and only where there is more than one (one is a swipe). The
+ * heading must be drawn for it, even where the group is first in the list.
+ */
+export const offersSettleAll = (groupId: string, count: number): boolean =>
+  SETTLE_ALL_GROUPS.has(groupId) && count > 1;
+
 export const threadRowKey = (row: MobileInboxRow): string =>
   `${row.hostId}:${row.mode}:${row.threadId}`;
 
@@ -260,10 +268,7 @@ export function flattenThreadGroups(
         label: group.folded ? `${label} (${group.rows.length})` : label,
         folded: group.folded,
         foldable: group.foldable,
-        // Only the Status groups of finished or quiet threads, and only where there is more than one.
-        ...(SETTLE_ALL_GROUPS.has(group.id) && group.rows.length > 1
-          ? { settleRows: group.rows }
-          : {}),
+        ...(offersSettleAll(group.id, group.rows.length) ? { settleRows: group.rows } : {}),
       });
     }
     if (group.folded) continue;

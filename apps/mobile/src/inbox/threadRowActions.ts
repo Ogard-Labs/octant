@@ -182,6 +182,17 @@ export async function settleThreads(
   return { settled, refused };
 }
 
+/**
+ * The rows a heading-wide settle may send commands for: a computer whose
+ * session may only watch refuses every one, so its rows are left out.
+ */
+export function settleableRows(
+  rows: ReadonlyArray<MobileInboxRow>,
+  standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
+): ReadonlyArray<MobileInboxRow> {
+  return rows.filter((row) => standingOf(row.hostId)?.accessLevel !== "read-only");
+}
+
 /** The sentence a heading-wide settle ends on, such as `Settled 37 · 3 refused`. */
 export function settleAllSummary(outcome: SettleAllOutcome): string {
   const settled = `Settled ${outcome.settled.length}`;

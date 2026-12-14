@@ -32,7 +32,11 @@ export type MobileThreadRestAction =
   | { readonly kind: "mark-done" };
 
 export type MobileThreadRestResult =
-  | { readonly status: "done" }
+  | {
+      readonly status: "done";
+      /** The thread's version after the command, when the host's answer names it. */
+      readonly version?: number;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 const PATHS: Readonly<Record<MobileInboxRow["mode"], string>> = {
@@ -88,14 +92,24 @@ export async function setMobileThreadRest(input: {
 
 /**
  * The way back from an archive. An archived thread has left the phone's list
- * and its version moved on, so the computer's archive is read for the thread as
- * it stands now, newest first, before it is restored.
+ * and its version moved on. When the archive's own answer named the new version
+ * the row carries it, and the thread is restored with it: the computer's thread
+ * list read is refused to a session that does not act as the host's person, and
+ * an older host has none, while the archive command itself works there. Without
+ * it the computer's archive is read for the thread as it stands now.
  */
 export async function restoreArchivedMobileThread(input: {
   readonly transport: MobileRemoteTransport;
-  readonly row: Pick<MobileInboxRow, "mode" | "threadId">;
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
   readonly readArchive?: typeof readMobileThreadPage;
 }): Promise<MobileThreadRestResult> {
+  if (input.row.version !== undefined) {
+    return setMobileThreadRest({
+      transport: input.transport,
+      row: input.row,
+      action: { kind: "unarchive" },
+    });
+  }
   const read = input.readArchive ?? readMobileThreadPage;
   const page = await read(input.transport, { shelf: "archived" });
   const held = page.rows.find(
@@ -198,16 +212,33 @@ async function postThreadCommand(
   } catch {
     throw new MobileInboxFailure("unavailable", "The host returned an invalid response.");
   }
+  const version = answeredVersion(body);
   if (row.mode === "work") {
     const result = decodeHostAnswer(WorkThreadCommandResult)(body);
     if ("message" in result && !("thread" in result)) {
       return { status: "refused", message: result.message };
     }
-    return { status: "done" };
+    return version === undefined ? { status: "done" } : { status: "done", version };
   }
   if (row.mode === "chat") decodeHostAnswer(ChatCommandResult)(body);
   else decodeHostAnswer(CodeCommandResult)(body);
-  return { status: "done" };
+  return version === undefined ? { status: "done" } : { status: "done", version };
+}
+
+/**
+ * The thread's version after a command, from the answer the host decoded: a
+ * lifecycle change names it, and a thread update carries the thread. Absent
+ * when the answer says neither, so a caller never trusts a stale one.
+ */
+function answeredVersion(body: unknown): number | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  if ("version" in body && typeof body.version === "number") return body.version;
+  if ("thread" in body && typeof body.thread === "object" && body.thread !== null) {
+    if ("version" in body.thread && typeof body.thread.version === "number") {
+      return body.thread.version;
+    }
+  }
+  return undefined;
 }
 
 async function refusalMessage(response: Response): Promise<string> {

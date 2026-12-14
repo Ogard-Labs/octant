@@ -4,6 +4,7 @@ import type { MobileThreadRestResult } from "@octant/client-runtime";
 import {
   reopenSettledThreads,
   settleAllSummary,
+  settleableRows,
   settleThreads,
   threadRowActions,
 } from "./threadRowActions";
@@ -124,5 +125,19 @@ describe("settling every thread under a heading", () => {
       return { status: "done" };
     });
     expect(reopened).toEqual(["a", "c"]);
+  });
+});
+
+describe("settling under a heading on a session that may only watch", () => {
+  it("leaves out the rows of a computer this phone may only watch", () => {
+    const rows = [
+      row({ threadId: "a", hostId: "watching" }),
+      row({ threadId: "b", hostId: "acting" }),
+    ];
+    const kept = settleableRows(rows, (hostId) =>
+      hostId === "watching" ? { accessLevel: "read-only" } : { accessLevel: "full" },
+    );
+    expect(kept.map((entry) => entry.threadId)).toEqual(["b"]);
+    expect(settleableRows(rows, () => undefined)).toHaveLength(2);
   });
 });

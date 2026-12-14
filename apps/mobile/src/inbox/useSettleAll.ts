@@ -4,7 +4,7 @@ import { setMobileThreadRest, type MobileInboxRow } from "@octant/client-runtime
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { useMobileThreadActions } from "./MobileThreadsContext";
-import { settleAllSummary, settleThreads } from "./threadRowActions";
+import { settleAllSummary, settleableRows, settleThreads } from "./threadRowActions";
 
 /**
  * Settles every thread under a heading, each with its own command and version,
@@ -42,4 +42,12 @@ export function useSettleAll(): (rows: ReadonlyArray<MobileInboxRow>) => void {
     },
     [offerUndo, refresh, transportFor],
   );
+}
+
+/** Keeps the rows a heading's Settle all may act on, leaving out computers this phone may only watch. */
+export function useSettleableRows(): (
+  rows: ReadonlyArray<MobileInboxRow>,
+) => ReadonlyArray<MobileInboxRow> {
+  const { lastStanding } = useMobileThreadActions();
+  return useCallback((rows) => settleableRows(rows, lastStanding), [lastStanding]);
 }

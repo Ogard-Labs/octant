@@ -177,4 +177,40 @@ describe("changing a thread's place in the list from the phone", () => {
     });
     expect(gone.status).toBe("refused");
   });
+
+  it("restores an archived thread without reading the computer's list when the archive named the new version", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
+    );
+    await restoreArchivedMobileThread({
+      transport,
+      row: { mode: "code", threadId, version: 12 },
+      readArchive: async () => {
+        throw new Error("The thread list is not read.");
+      },
+    });
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { kind: "change-code-thread-lifecycle", lifecycle: "active", threadId, expectedVersion: 12 },
+    ]);
+  });
+
+  it("reports the version a Code archive left the thread at", async () => {
+    const { transport } = recordingTransport(
+      () =>
+        new Response(
+          JSON.stringify({
+            kind: "thread-lifecycle-changed",
+            threadId,
+            lifecycle: "archived",
+            version: 9,
+          }),
+        ),
+    );
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "code", threadId, version: 8 },
+      action: { kind: "archive" },
+    });
+    expect(result).toEqual({ status: "done", version: 9 });
+  });
 });
