@@ -119,11 +119,13 @@ describe("durations and cost", () => {
 });
 
 describe("the thread line", () => {
-  it("keeps the same precision when cache and first token have separate headings", () => {
+  it("keeps the same precision under separate headings for tokens, cache and first token", () => {
     const stats = threadStats({
       usage: { inputTokens: 200_000, outputTokens: 100, cacheReadInputTokens: 199_900 },
       speed: { ...exact, firstTokenMs: 125_000 },
     });
+    expect(stats.find((stat) => stat.key === "input")?.value).toBe("200k");
+    expect(stats.find((stat) => stat.key === "output")?.value).toBe("100");
     expect(stats.find((stat) => stat.key === "cache")?.value).toBe("99.95%");
     expect(stats.find((stat) => stat.key === "first-token")?.value).toBe("2 m 05 s");
   });

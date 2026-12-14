@@ -232,6 +232,9 @@ describe("FirstRunProviderStep", () => {
 
     expect(rowNames()).toEqual(["Claude Code", "OpenCode", "Pi", "Tool 3", "Tool 4"]);
     const more = screen.getByRole("button", { name: "Show 4 more" });
+    expect(
+      more.compareDocumentPosition(screen.getByRole("list")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(more).toHaveAttribute("aria-expanded", "false");
     await user.click(more);
 
@@ -379,7 +382,7 @@ describe("FirstRunProviderStep", () => {
     await user.click(screen.getByRole("button", { name: "Set up a provider" }));
     expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
 
-    await user.click(screen.getByRole("button", { name: "Check this computer again" }));
+    await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(props.onRescan).toHaveBeenCalledOnce();
   });
 
@@ -432,7 +435,12 @@ describe.each(HOSTS)("FirstRunProviderStep on a $hostPlatform host", (host) => {
     expect(screen.getByRole("status")).toHaveTextContent(
       `Octant has not finished checking ${host.computer}`,
     );
-    expect(screen.getByRole("button", { name: `Check ${host.computer} again` })).toBeVisible();
+    expect(
+      screen.getByRole("button", {
+        name: "Check again",
+        description: `Check ${host.computer} again`,
+      }),
+    ).toBeVisible();
     expect(document.body.textContent).not.toMatch(host.elsewhere);
   });
 });

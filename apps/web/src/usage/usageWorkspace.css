@@ -47,9 +47,24 @@
 
 .usage-workspace__filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
   gap: var(--oct-space-2);
   min-width: 0;
+}
+
+.usage-workspace__more {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+}
+
+.usage-workspace__more > summary {
+  min-height: 28px;
+}
+
+.usage-workspace__more > .usage-workspace__filters {
+  margin-block-start: var(--oct-space-2);
 }
 
 .usage-workspace__field {

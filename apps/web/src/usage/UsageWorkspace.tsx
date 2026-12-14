@@ -1,3 +1,4 @@
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName } from "./UsageName";
 import { UsageQualityLine } from "./UsageQualityLine";
@@ -262,6 +263,7 @@ function RecordedUsageWorkspace(
         )}
 
         <UsageWorkspaceFilters
+          narrow={props.isNarrow ?? false}
           filter={filter}
           onFilterChange={setFilter}
           onPresetChange={setPreset}
@@ -363,6 +365,7 @@ function statusMessage(
 }
 
 interface UsageWorkspaceFiltersProps {
+  readonly narrow: boolean;
   readonly filter: UsageQueryFilter;
   readonly onFilterChange: (filter: UsageQueryFilter) => void;
   readonly onPresetChange: (preset: RangePreset) => void;
@@ -377,6 +380,43 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
     props.onFilterChange(next as UsageQueryFilter);
   };
 
+  const { providerInstanceId, modelId, hostId } = props.filter;
+  const activeCount = [providerInstanceId, modelId, hostId].filter(Boolean).length;
+  const [expanded, setExpanded] = useState(activeCount > 0);
+  const identifiers = (
+    <>
+      <label className="usage-workspace__field">
+        <span>Provider</span>
+        <OctantInput
+          aria-label="Filter usage by provider instance id"
+          onChange={(event) => update("providerInstanceId", event.currentTarget.value.trim())}
+          placeholder="Instance ID"
+          type="search"
+          value={props.filter.providerInstanceId ?? ""}
+        />
+      </label>
+      <label className="usage-workspace__field">
+        <span>Model</span>
+        <OctantInput
+          aria-label="Filter usage by model id"
+          onChange={(event) => update("modelId", event.currentTarget.value.trim())}
+          placeholder="Model ID"
+          type="search"
+          value={props.filter.modelId ?? ""}
+        />
+      </label>
+      <label className="usage-workspace__field">
+        <span>Computer</span>
+        <OctantInput
+          aria-label="Filter usage by computer ID"
+          onChange={(event) => update("hostId", event.currentTarget.value.trim())}
+          placeholder="Computer ID"
+          type="search"
+          value={props.filter.hostId ?? ""}
+        />
+      </label>
+    </>
+  );
   return (
     <div aria-label="Usage filters" className="usage-workspace__filters" role="group">
       <label className="usage-workspace__field">
@@ -405,36 +445,18 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
           value={props.filter.mode ?? ""}
         />
       </label>
-      <label className="usage-workspace__field">
-        <span>Provider</span>
-        <OctantInput
-          aria-label="Filter usage by provider instance id"
-          onChange={(event) => update("providerInstanceId", event.currentTarget.value.trim())}
-          placeholder="provider instance id"
-          type="search"
-          value={props.filter.providerInstanceId ?? ""}
-        />
-      </label>
-      <label className="usage-workspace__field">
-        <span>Model</span>
-        <OctantInput
-          aria-label="Filter usage by model id"
-          onChange={(event) => update("modelId", event.currentTarget.value.trim())}
-          placeholder="model id"
-          type="search"
-          value={props.filter.modelId ?? ""}
-        />
-      </label>
-      <label className="usage-workspace__field">
-        <span>Computer</span>
-        <OctantInput
-          aria-label="Filter usage by computer ID"
-          onChange={(event) => update("hostId", event.currentTarget.value.trim())}
-          placeholder="computer ID"
-          type="search"
-          value={props.filter.hostId ?? ""}
-        />
-      </label>
+      {props.narrow ? (
+        <OctantCollapsible
+          className="usage-workspace__more"
+          open={expanded}
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+          summary={activeCount === 0 ? "More filters" : `More filters (${activeCount})`}
+        >
+          <div className="usage-workspace__filters">{identifiers}</div>
+        </OctantCollapsible>
+      ) : (
+        identifiers
+      )}
     </div>
   );
 }

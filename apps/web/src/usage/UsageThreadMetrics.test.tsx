@@ -9,6 +9,7 @@ import {
 import { threadStats, threadStatsInputOf, turnDetail } from "@octant/domain";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { UsageDashboard } from "./UsageDashboard";
+import { UsageNamesProvider } from "./UsageName";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
 import { UsageWorkspace } from "./UsageWorkspace";
 
@@ -96,7 +97,14 @@ describe("usage thread rows", () => {
     render(<UsageDashboard client={client} />);
 
     const table = await screen.findByRole("table", { name: "Usage by thread" });
-    expect(screen.getByText(/\+ → Thread info → Turn details/)).toBeVisible();
+    expect(screen.getByText("Composer → + → Thread info → Turn details")).toBeVisible();
+    expect(within(table).getByRole("cell", { name: "100,000 input tokens" })).toHaveTextContent(
+      "100k",
+    );
+    expect(within(table).getByRole("cell", { name: "10,000 output tokens" })).toHaveTextContent(
+      "10k",
+    );
+    expect(within(table).queryByText(/[↑↓]/)).not.toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "Input cache hit" })).toBeVisible();
     expect(within(table).getByText("99.5%")).toBeVisible();
     expect(within(table).getByText(statText(summary, "speed"))).toBeInTheDocument();
@@ -144,16 +152,47 @@ describe("usage thread rows", () => {
     expect(
       within(table).queryByRole("columnheader", { name: "First token" }),
     ).not.toBeInTheDocument();
-    expect(within(table).getByText("↑ 100 in")).toBeInTheDocument();
+    expect(within(table).getByText("100")).toBeInTheDocument();
+  });
+
+  it("leaves missing readings blank when another thread supplies that column", () => {
+    const summary = composerFixture();
+    const sparse = decodeTurnMetricsRecord({
+      ...summary.turns[0],
+      threadId: "0b6f7ac4-4d7e-4d07-8f35-2f64d7a2e3a2",
+      usage: { inputTokens: 144_000, outputTokens: 0, estimatedCostUsd: null },
+      metrics: { precision: "unavailable", wallMs: 1_000 },
+    });
+    render(
+      <UsageThreadMetrics
+        isNarrow
+        summary={{ ...summary, turns: [...summary.turns, sparse], turnCount: 80 }}
+      />,
+    );
+    expect(screen.getByText(/only the turns listed/i)).toBeVisible();
+    const row = screen.getByRole("row", { name: /144,000 input tokens/ });
+    expect(within(row).getByText("144k")).toBeVisible();
+    expect(row).not.toHaveTextContent(/Output|cache|Speed|First token|Cost|—/);
   });
 
   it("words the turn drill-in the same way as the composer's turn detail", () => {
     const summary = composerFixture();
     const turn = summary.turns[0];
     if (turn === undefined) throw new Error("fixture has a turn");
-    render(<UsageThreadMetrics scopedToThread summary={summary} />);
-    fireEvent.click(screen.getByRole("button", { name: "Show turns" }));
+    render(
+      <UsageNamesProvider names={new Map([[`code-thread/${THREAD}`, "Check the release notes"]])}>
+        <UsageThreadMetrics scopedToThread summary={summary} />
+      </UsageNamesProvider>,
+    );
+    const show = screen.getByRole("button", { name: "Show turns", expanded: false });
+    expect(show).toHaveAccessibleDescription("Check the release notes");
+    fireEvent.click(show);
+    const hide = screen.getByRole("button", { name: "Hide turns", expanded: true });
     const drill = screen.getByRole("region", { name: "Turn on gpt-5.6-luna" });
+    expect(document.getElementById(hide.getAttribute("aria-controls") ?? "")).toContainElement(
+      drill,
+    );
+    expect(within(drill).getByRole("heading", { name: "gpt-5.6-luna" })).toBeVisible();
     const detail = turnDetail(turn);
     const cache = detail.tokens.find((row) => row.key === "cache-hit");
     const speed = detail.timing.find((row) => row.key === "speed");
@@ -161,7 +200,11 @@ describe("usage thread rows", () => {
     expect(within(drill).getByText(cache?.value ?? "")).toBeInTheDocument();
     expect(within(drill).getByText(speed?.value ?? "", { exact: false })).toBeInTheDocument();
     expect(within(drill).getByText(detail.cost?.value ?? "", { exact: false })).toBeInTheDocument();
+    expect(within(drill).getByText(speed?.hint ?? "")).toBeVisible();
     expect(within(drill).queryByText("100%")).not.toBeInTheDocument();
+    fireEvent.click(hide);
+    expect(drill).not.toBeInTheDocument();
+    expect(show).toHaveAttribute("aria-expanded", "false");
   });
 
   it("reads thread figures from the usage query on the usage page", async () => {

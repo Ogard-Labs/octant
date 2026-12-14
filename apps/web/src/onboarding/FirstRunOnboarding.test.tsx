@@ -177,6 +177,60 @@ function readyHandoff(): Partial<FirstRunOnboardingProps> {
 }
 
 describe("FirstRunOnboarding", () => {
+  it("offers three first tasks for the chosen project and only fills a draft on Start", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first task"));
+    const choices = screen.getByRole("group", { name: "First task for octant" });
+    expect(within(choices).getAllByRole("button")).toHaveLength(3);
+    await user.click(within(choices).getByRole("button", { name: "Map the codebase" }));
+    expect(view.onStartThread).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        projectId: codeProjectId,
+        mode: "code",
+        prompt: expect.stringContaining("entry points"),
+      }),
+    );
+  });
+
+  it("honours clearing a task while the last setup answer is saving", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<boolean>();
+    const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
+    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first task"));
+    const task = screen.getByRole("button", { name: "Map the codebase" });
+    await user.click(task);
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await user.click(task);
+    pending.resolve(true);
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId }),
+    );
+  });
+
+  it("leaves the draft blank when the first task was chosen for another project", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await openHandoff(user);
+    await user.click(screen.getByText("Choose a first task"));
+    await user.click(screen.getByRole("button", { name: "Map the codebase" }));
+    const replacement = {
+      ...codeProject,
+      name: "Another",
+      id: decodeProjectId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"),
+    };
+    view.rerender({ projects: [replacement] });
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await waitFor(() =>
+      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: replacement.id }),
+    );
+  });
+
   it("keeps capability discovery inside readiness and dismissal independent of starting", async () => {
     const user = userEvent.setup();
     const helpers = {

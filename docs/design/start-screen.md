@@ -63,7 +63,7 @@ click (continuing existing sessions is already built per provider).
 ## Optional capability card in Your first task
 
 On **Your first thread**, **Computer use** has its own optional row directly
-below the readiness facts. It stays visible when **Memory and optional
+below the optional first-task suggestions. It stays visible when **Memory and optional
 capabilities** is closed or the **Explore capabilities** card is dismissed.
 That disclosure starts closed and holds the memory explanation and the card.
 Where the card is unavailable or dismissed, **Memory** still opens the
@@ -1183,8 +1183,8 @@ Clearing a selection where **No Project** is allowed keeps the draft without
 creating a folder. **Create from** appears with the Code Project, or earlier
 if the draft already holds a source.
 
-Profile, appearance, the mode switches, and Navigator are not first-run steps. Profile
-lives in Settings › General, Appearance in Settings › Look & feel, and
+Profile, the mode switches, and Navigator are not first-run steps. Profile
+lives in Settings › General, Appearance in Settings › Appearance, and
 Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
@@ -1201,7 +1201,7 @@ circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step body scrolls, keeping save warnings and Back, Skip setup and Continue
 in view below it. Back, Skip
-setup, Check this Mac again and Scan again are `secondary` buttons with their
+setup, Check again and Scan again are `secondary` buttons with their
 fill at rest, never bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
 step's choices are left-aligned rows that each lead with a radio mark. A
@@ -1232,10 +1232,34 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view puts provider, Project and model first. **Computer use**
+The readiness view puts provider, Project and model first. When all three are
+ready, **Choose a first task** offers three editable starting points for the
+selected workspace. Code can suggest reviewing recent changes when a connected
+repository is known. Choosing a suggestion previews the text. Selecting it
+again clears it. Going back clears the choice, and a different Project or
+folder binding never inherits it. **Start a thread** opens the chosen Project’s
+draft with the selected text, if any. Only sending the draft starts a run.
+
+**Computer use**
 has its own optional row with the current desktop status. **Show setup** opens
 the same guided permissions and working test as Settings. Merely opening it
-requests no access. Progress survives relaunch. Update checks and the
+requests no access. Progress survives relaunch.
+
+**Personalize Octant** offers theme mode, UI font and size, density and a live
+sample. Changes use the usual appearance settings and settle before setup
+finishes. **Import appearance…** opens the existing theme import in Settings.
+Closing Settings returns to setup. This is separate from adding selected
+provider folders as Code Projects on the Project step.
+
+**Check capabilities** waits for **Check now**. It reports the selected model’s
+tool support and the window’s live Browser support. It asks only to list running
+terminals for the selected Project. It neither binds a folder nor starts a
+shell. A refused list is distinct from a missing reading. For Code, only a
+connected repository confirms a Git remote. A fallback host alone leaves it
+**Not reported**. Changing the Project, binding or model invalidates pending
+results. Both disclosures are optional and add no counted step.
+
+Update checks and the
 **Memory and optional capabilities** disclosure follow. **Explore capabilities**
 covers Browser, helper agents and person memory. Dismissing it leaves Computer
 use available. The last line scrolls clear of the footer. See
@@ -1257,14 +1281,15 @@ detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
 yet. The setup and rescan buttons sit above the list so they remain easy to
-find when many accounts are installed. On narrow screens the rescan button
-reads **Check again**. **More** keeps a route to Provider settings when
+find when many accounts are installed. **Check again** names the computer in
+its description. **More** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
-hairline aligned with the list edges. Ready providers come first, then
+inset hairline. Expanded rows share a rounded wash with their actions.
+The detected version sits beside the provider name. Ready providers come first, then
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
 that are off or missing. Past the first five, rows fold
-behind **Show N more** with a down chevron. The same button reads **Show fewer**
+behind **Show N more** above the list with a down chevron. The same button reads **Show fewer**
 with an up chevron when expanded. Leave space above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.

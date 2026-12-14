@@ -316,16 +316,20 @@ export function threadStats(input: ThreadStatsInput): ReadonlyArray<ThreadStat> 
   const stats: ThreadStat[] = [];
   const { turns, usage, speed, cost } = input;
   if (usage !== undefined && usage.inputTokens > 0) {
+    const value = formatTokenCount(usage.inputTokens);
     stats.push({
       key: "input",
-      text: `↑ ${formatTokenCount(usage.inputTokens)} in`,
+      text: `↑ ${value} in`,
+      value,
       label: `${formatExactCount(usage.inputTokens)} input tokens`,
     });
   }
   if (usage !== undefined && usage.outputTokens > 0) {
+    const value = formatTokenCount(usage.outputTokens);
     stats.push({
       key: "output",
-      text: `↓ ${formatTokenCount(usage.outputTokens)} out`,
+      text: `↓ ${value} out`,
+      value,
       label: `${formatExactCount(usage.outputTokens)} output tokens`,
     });
   }

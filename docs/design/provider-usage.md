@@ -593,10 +593,16 @@ usage query (`POST /api/usage/query`) returns them as `turnMetrics`: totals
 over every matching turn plus the most recent fifty, within the same Project
 scope as the ledger rows. The usage page and Settings usage read that field for
 per-thread rows and the turn drill-in. They share formatting with **Thread info**
-and its **Turn details**, reached through **+** in the composer. Column headings
-name the readings once. On narrow screens each thread keeps **Show turns**
-beside its name and places labels above the readings. Wider tables scroll within
-their own section. The query omits `turnMetrics` when it filters on a dimension
+and its **Turn details**, reached through **+** in the composer. In **Requests**,
+the Input and Output headings carry the direction, so each cell shows just the
+compact count and gives assistive technology the exact token count. A missing
+figure leaves its cell blank on wide screens and takes no room on narrow ones.
+**Show turns** reveals the newest turn first, with the model and time above
+aligned token, timing and cost readings. Explanations sit below the reading
+they qualify. On a narrow Usage page, **Range** and **Mode** remain visible.
+**More filters** holds the provider, model and computer IDs. Its count includes
+only active ID filters. Closing the disclosure leaves them in force.
+The query omits `turnMetrics` when it filters on a dimension
 only the ledger carries (request shape, category, host, quality). A harness
 turn record carries the same usage, timing, start and stop reason, and the
 session's `usage` and `metrics` totals fold them, so a Code turn on a direct

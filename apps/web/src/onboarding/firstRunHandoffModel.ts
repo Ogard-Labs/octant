@@ -1,5 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ProjectId } from "@octant/contracts/projects";
+import type { BindingRevisionId, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { findPickerModel, isDraftSelectionSelectable } from "@octant/domain";
@@ -28,6 +28,8 @@ export interface FirstRunHandoffProject {
   readonly name: string;
   readonly type: OctantMode;
   readonly lifecycle: "active" | "archived";
+  readonly gitRemoteObserved?: boolean;
+  readonly bindingRevisionId?: BindingRevisionId;
 }
 
 export interface FirstRunHandoffModelChoice {
