@@ -6,7 +6,8 @@ import type { BindingRevisionId, ProjectId } from "@octant/contracts/projects";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { CircleCheck } from "../ui/icons";
+import { FirstRunOption } from "./FirstRunOption";
 import type { FirstRunHandoff } from "./firstRunHandoffModel";
 
 export interface FirstRunCapabilityChecksProps {
@@ -110,8 +111,8 @@ export function FirstRunCapabilityChecks(props: FirstRunCapabilityChecksProps) {
     });
   }
   return (
-    <OctantCollapsible className="first-run__optional" summary="Check capabilities">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <FirstRunOption icon={CircleCheck} label="Check capabilities">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <p className="first-run__caveat">No commands run or permissions change.</p>
         <OctantButton type="button" variant="secondary" size="sm" onClick={check}>
           {terminal === undefined ? "Check now" : "Check again"}
@@ -129,6 +130,6 @@ export function FirstRunCapabilityChecks(props: FirstRunCapabilityChecksProps) {
           </dl>
         )}
       </div>
-    </OctantCollapsible>
+    </FirstRunOption>
   );
 }
