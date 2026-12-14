@@ -5329,6 +5329,13 @@ function LaunchedShell(
     name: project.name,
     type: project.type,
     lifecycle: project.lifecycle,
+    ...(project.type === "chat" ? {} : { bindingRevisionId: project.bindingRevisionId }),
+    ...(project.type === "code"
+      ? {
+          // A project without remotes can still have a default repository host.
+          gitRemoteObserved: project.connectedRepository !== undefined,
+        }
+      : {}),
   }));
   const firstRunHostStrict =
     codeController.bootstrap?.settings.defaultStrict === true ||
@@ -9456,6 +9463,7 @@ function LaunchedShell(
     mode: OctantMode,
     _name: string,
     options?: {
+      readonly prompt?: string;
       readonly coordinator?: boolean;
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
@@ -9491,6 +9499,9 @@ function LaunchedShell(
     // back. A draft opened from a Project's row named only its surface, so it
     // was kept and listed under the Project picked before it.
     setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
+    if (options?.prompt !== undefined) {
+      newTaskDrafts.write(newThreadDraftScope(mode), options.prompt);
+    }
     await controller.openDraftThread(mode, projectId);
     return true;
   }
@@ -12451,6 +12462,15 @@ function LaunchedShell(
               ? {}
               : { windowCapability: props.projectWindowCapability })}
             firstRun={{
+              appearance: {
+                theme: themeController,
+                onImport: () =>
+                  void controller.openSettings({
+                    section: "appearance",
+                    setting: "appearance.theme-import-export",
+                  }),
+              },
+              checks: { projectTerminalClient, hostBridge: props.hostBridge },
               capabilities: {
                 helpers: launchedClients.agentRunSettingsClient,
                 memory: launchedClients.personMemoryClient,
@@ -12513,11 +12533,16 @@ function LaunchedShell(
                 ? {}
                 : { providerFolderScan: firstRunProviderFolderScan }),
               onCreateProject: (mode) => openProjectCreate(mode),
-              onStartThread: ({ mode, projectId }) => {
+              onStartThread: ({ mode, projectId, prompt }) => {
                 const project = firstRunProjects.find(
                   (candidate) => String(candidate.id) === String(projectId),
                 );
-                void openDraftInKnownProject(projectId, mode, project?.name ?? "");
+                void openDraftInKnownProject(
+                  projectId,
+                  mode,
+                  project?.name ?? "",
+                  prompt === undefined ? undefined : { prompt },
+                );
               },
               readiness: firstRunReadiness,
               ...(firstRunDiscoveryNotice === undefined

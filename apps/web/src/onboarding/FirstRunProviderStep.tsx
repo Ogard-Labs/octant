@@ -289,7 +289,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               <Plus aria-hidden="true" size={16} /> Set up a provider
             </OctantButton>
             <OctantButton
-              aria-label={props.scanning ? "Checking…" : `Check ${computer} again`}
+              title={props.scanning ? undefined : `Check ${computer} again`}
               disabled={props.scanning || waiting !== undefined}
               onClick={props.onRescan}
               size="sm"
@@ -297,14 +297,22 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               variant="secondary"
             >
               <RefreshCw aria-hidden="true" size={16} />
-              {props.scanning ? (
-                "Checking…"
-              ) : (
-                <span>
-                  Check<span className="first-run__computer-name"> {computer}</span> again
-                </span>
-              )}
+              {props.scanning ? "Checking…" : "Check again"}
             </OctantButton>
+            {folded > 0 ? (
+              <OctantButton
+                aria-expanded={showAll}
+                disabled={showAll && waiting !== undefined}
+                className="first-run__fold"
+                onClick={() => setShowAll((current) => !current)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {showAll ? "Show fewer" : `Show ${String(folded)} more`}
+                <FoldIcon aria-hidden="true" size={16} />
+              </OctantButton>
+            ) : null}
           </div>
 
           {ordered.length > 0 ? (
@@ -345,6 +353,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 return (
                   <li
                     className="setrow first-run__provider first-run__provider--with-glyph"
+                    data-managing={expanded || undefined}
                     data-installation={provider.installation}
                     data-state={provider.state}
                     key={String(provider.instanceId)}
@@ -356,7 +365,14 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         size={20}
                       />
                     </span>
-                    <span className="setrow-label">{provider.displayName}</span>
+                    <span className="setrow-label">
+                      {provider.displayName}
+                      {expanded && version !== undefined ? (
+                        <span className="first-run__version">
+                          {update ? `${version} → ${latest}` : version}
+                        </span>
+                      ) : null}
+                    </span>
                     <p className="setrow-hint">
                       <span
                         className="prov-state"
@@ -451,11 +467,6 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                                 {updating ? "Updating…" : "Update CLI"}
                               </OctantButton>
                             ) : null}
-                            {version === undefined ? null : (
-                              <span className="setrow-hint">
-                                {update ? `${version} → ${latest}` : version}
-                              </span>
-                            )}
                           </>
                         ) : null}
                       </div>
@@ -501,20 +512,6 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 );
               })}
             </ul>
-          ) : null}
-          {folded > 0 ? (
-            <OctantButton
-              aria-expanded={showAll}
-              disabled={showAll && waiting !== undefined}
-              className="first-run__fold"
-              onClick={() => setShowAll((current) => !current)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {showAll ? "Show fewer" : `Show ${String(folded)} more`}
-              <FoldIcon aria-hidden="true" size={16} />
-            </OctantButton>
           ) : null}
         </section>
 

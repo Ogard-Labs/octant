@@ -7,6 +7,9 @@ import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHand
 
 export interface FirstRunReadinessStepProps {
   readonly handoff: FirstRunHandoff;
+  readonly prompt: string | undefined;
+  readonly onChoosePrompt: (prompt: string | undefined) => void;
+  readonly options: ReactNode;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
@@ -27,6 +30,48 @@ const MODE_COPY: Record<FirstRunHandoff["mode"], string> = {
   work: "Work",
   code: "Code",
 };
+
+function taskSuggestions(handoff: FirstRunHandoff) {
+  if (handoff.mode === "work")
+    return [
+      {
+        label: "Explore the folder",
+        prompt: "Summarize what is in this folder and explain which documents to read first.",
+      },
+      {
+        label: "Find open questions",
+        prompt: "Read the project notes and list open questions. Link each one to its source.",
+      },
+      {
+        label: "Plan next steps",
+        prompt:
+          "Use the files in this folder to draft a short plan with priorities and dependencies.",
+      },
+    ];
+  return [
+    {
+      label: "Map the codebase",
+      prompt:
+        "Map this codebase. Show the main entry points, how the parts fit together and which files to read first.",
+    },
+    {
+      label: "Find test commands",
+      prompt:
+        "Read the project docs and configuration. Show how to run a focused test and the full suite without running either.",
+    },
+    handoff.project?.gitRemoteObserved
+      ? {
+          label: "Review recent changes",
+          prompt:
+            "Review this repository’s recent commits. Summarize what changed and point out any gaps in the tests.",
+        }
+      : {
+          label: "Check setup",
+          prompt:
+            "Check the project’s setup instructions against its configuration. Flag missing steps without changing files.",
+        },
+  ];
+}
 
 const FACT_TARGET: Record<FirstRunHandoff["facts"][number]["id"], FirstRunHandoffSetupTarget> = {
   provider: "providers",
@@ -114,7 +159,41 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </ul>
       </section>
 
+      {props.handoff.ready && props.handoff.project ? (
+        <OctantCollapsible
+          className="first-run__optional"
+          summary={props.prompt ? "First message selected" : "Choose a first message"}
+        >
+          <div
+            className="first-run__choices"
+            role="group"
+            aria-label={`First message for ${props.handoff.project.name}`}
+          >
+            <p className="first-run__caveat">
+              Start with a draft for {props.handoff.project.name}. Select again to clear it.
+            </p>
+            <div className="first-run__button-row">
+              {taskSuggestions(props.handoff).map(({ label, prompt }) => (
+                <OctantButton
+                  key={label}
+                  aria-pressed={props.prompt === prompt}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => props.onChoosePrompt(props.prompt === prompt ? undefined : prompt)}
+                >
+                  {props.prompt === prompt ? <Check aria-hidden="true" size={16} /> : null}
+                  {label}
+                </OctantButton>
+              ))}
+            </div>
+            <p role="status">{props.prompt}</p>
+          </div>
+        </OctantCollapsible>
+      ) : null}
+
       {props.computerUse}
+      {props.options}
 
       {props.updateChecks === undefined ? null : (
         <section aria-label="Updates" className="settings-card-section settings-card-section--open">

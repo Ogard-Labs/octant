@@ -955,9 +955,9 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads (maintainer
 request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
-cost; **Requests** is what Octant counted itself, requests and tokens with no
-prices; **Turn health** is how turns went; and **Benchmarks** follows where the
-host offers it. Spending and Requests stay separate sources; the two totals are
+cost. **Requests** shows the requests and tokens Octant counted itself.
+**Turn health** is how turns went, and **Benchmarks** follows where the host
+offers it. Spending and Requests stay separate sources; the two totals are
 never added. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
@@ -965,6 +965,13 @@ leaves no gap there. A period change replaces the query, cancels the previous re
 render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
+
+Under **Requests**, **Threads** shows [each thread's readings](provider-usage.md#context-and-usage-accounting)
+in a table with hairlines between rows. Quiet labels sit above medium-weight
+figures with tabular digits. Wide rows share column headings and scroll within
+the section when necessary. Narrow rows give the thread name the space beside
+**Show turns** or **Hide turns** and group the reported figures below it.
+Turn costs distinguish estimates from provider reports.
 
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 

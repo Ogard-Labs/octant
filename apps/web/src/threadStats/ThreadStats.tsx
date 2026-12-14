@@ -7,10 +7,10 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useThreadStatsScope } from "./threadStatsScope";
 import "./threadStats.css";
 
-function Figure({ stat }: { readonly stat: ThreadStat }) {
+function Figure({ stat, labelled }: { readonly stat: ThreadStat; readonly labelled?: boolean }) {
   const figure = (
     <span className="thread-stats__item" data-hinted={stat.hint === undefined ? undefined : "true"}>
-      {stat.value ?? stat.text}
+      {labelled ? (stat.value ?? stat.text) : stat.text}
     </span>
   );
   return stat.hint === undefined ? (
@@ -61,7 +61,7 @@ export function ThreadStatsBlock() {
               <div key={stat.key}>
                 <dt>{label}</dt>
                 <dd>
-                  <Figure stat={stat} />
+                  <Figure labelled stat={stat} />
                 </dd>
               </div>
             ),

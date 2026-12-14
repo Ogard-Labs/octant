@@ -82,15 +82,11 @@ single-click continuation, and preservation of the composer draft.
 
 ## Thread info
 
-What is true about a thread but is not part of its conversation has one home:
-a quiet button named **Thread info** at the leading edge of the row under the
-follow-up composer. Where the surface names the thread's Project in that row
-(Work), the Project's own control is the button: its icon in the leading cell,
-then its name, with "Review required" after the name while a row waits, so the
-row has one control where it had a name and an icon. Elsewhere it is a small
-icon after the Project (or in the leading cell). Its name is its tooltip and
-its accessible name. It opens one menu above the row from its leading edge,
-drawn as every other menu the row opens: the same edge, corner and
+In an existing thread, choose **+ → Thread info** in the composer to open the
+panel above the message. It shows the active thread’s
+[turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
+**Turn details** opens the per-turn readings. The panel shares the other
+composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
 answer the pointer across their whole width. A row is its name leading, and at
 the trailing edge its current value in muted ink and its arrow. The level in
