@@ -157,6 +157,7 @@ import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { useForegroundThread } from "../notifications/useForegroundThread";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
@@ -194,6 +195,11 @@ export interface ThreadScreenProps {
   readonly inspectorHost?: ThreadInspectorHost | undefined;
   /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
   readonly stageBar?: StageBarControls | undefined;
+  /**
+   * False while a page pushed over the thread (Settings, a pull request) keeps
+   * it mounted but out of sight. Defaults to true.
+   */
+  readonly onScreen?: boolean | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -1353,13 +1359,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // The thread on screen is named to the push module, so a completion about it
   // is listed without a banner; an approval about it still shows one.
   const openThreadId = selected?.threadId;
-  useEffect(() => {
-    if (hostId === undefined || openThreadId === undefined) return;
-    void mobileNotificationPort.setForegroundThread?.(hostId, openThreadId);
-    return () => {
-      void mobileNotificationPort.setForegroundThread?.(null, null);
-    };
-  }, [hostId, openThreadId]);
+  useForegroundThread(mobileNotificationPort, hostId, openThreadId, props.onScreen !== false);
   // Review and Reply on a notification only move attention: Review shows the
   // end of the thread, where the cards above the composer stand untouched, and
   // Reply puts the cursor in the composer. Nothing is answered or sent.

@@ -412,10 +412,14 @@ its acceptance.
   `apns-key-refused`, `apns-key-unreadable`, `fcm-token-refused`,
   `fcm-sender-mismatch`, `fcm-auth-refused`, `platform-throttled`,
   `platform-unreachable`, and `platform-failed`; each is chosen from Apple's
-  status and reason word or Google's `error.status` and never stores their
+  status and reason word or Google's FCM code (the `FcmError` detail's
+  `errorCode`, else the generic `error.status`) and never stores their
   text. A test notification has no thread, so its receipt is its own event
   (`remote.push-test-delivery-recorded@1`) that the phone's Inbox read never
-  lists. It records no token, credential, or notification text. Tokens and credentials never appear in logs, responses,
+  lists. The desktop's last result for a phone counts it, and the held-back
+  summary's receipt, with the thread receipts (`readLastPushDeliveryPerDevice`),
+  so a phone tested after registering does not read "No notification sent
+  yet". It records no token, credential, or notification text. Tokens and credentials never appear in logs, responses,
   diagnostics, or receipts.
 - `remote/push-registrations.json` and `remote/push-sender-setting.json`
   (directory `0700`, files `0600`) are written by atomic rename and deleted when
@@ -597,7 +601,10 @@ hands checked v2 messages to its hub:
 - An alert about the thread already on screen is listed without a banner or
   sound when it reports a completion or a failure; an approval or waiting alert
   about it still shows a banner. The screen tells the module which thread is
-  open (`setForegroundThread`), and Android posts nothing in that case.
+  open (`setForegroundThread`), and Android posts nothing in that case. A page
+  pushed over the thread (Settings, a pull request) keeps it mounted but not on
+  screen, so the screen clears that name while covered and names the thread
+  again on return (`useForegroundThread`).
 - Turning notifications on asks the system for permission, takes the platform
   token, checks `GET /api/remote/auth/push-token`, and registers the platform
   token directly with the computer (`version: 2`, with `threadTitles: false` by

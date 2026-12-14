@@ -111,11 +111,11 @@ function appleFailureReason(status: number, reason: string | undefined): RemoteP
 
 function googleFailureReason(
   status: number,
-  errorStatus: string | undefined,
+  errorCode: string | undefined,
 ): RemotePushFailureReason {
-  if (status === 429 || errorStatus === "QUOTA_EXCEEDED") return "platform-throttled";
-  if (errorStatus === "SENDER_ID_MISMATCH") return "fcm-sender-mismatch";
-  if (errorStatus === "THIRD_PARTY_AUTH_ERROR" || status === 401) return "fcm-auth-refused";
+  if (status === 429 || errorCode === "QUOTA_EXCEEDED") return "platform-throttled";
+  if (errorCode === "SENDER_ID_MISMATCH") return "fcm-sender-mismatch";
+  if (errorCode === "THIRD_PARTY_AUTH_ERROR" || status === 401) return "fcm-auth-refused";
   return "platform-failed";
 }
 
@@ -381,7 +381,7 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       if (response.status === 401) googleToken = undefined;
       // 404 is FCM's answer for a registration token that is no longer valid.
       if (response.status === 404) return { outcome: "destination-gone" };
-      return failed(googleFailureReason(response.status, await fcmErrorStatus(response)));
+      return failed(googleFailureReason(response.status, await fcmErrorCode(response)));
     } catch {
       return failed("platform-unreachable");
     }
@@ -396,14 +396,34 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
   };
 }
 
-/** FCM's `error.status` word; nothing else of its answer is kept. */
-async function fcmErrorStatus(response: Response): Promise<string | undefined> {
+/**
+ * FCM's own error code, read from the `google.firebase.fcm.v1.FcmError` detail
+ * (`SENDER_ID_MISMATCH`, `QUOTA_EXCEEDED`, …), else the generic `error.status`
+ * word. FCM documents its codes only in that detail; `error.status` carries
+ * Google's generic word (`PERMISSION_DENIED`), so reading it alone never saw a
+ * sender mismatch. Nothing else of the answer is kept.
+ */
+async function fcmErrorCode(response: Response): Promise<string | undefined> {
   try {
     const parsed: unknown = await response.json();
     if (typeof parsed !== "object" || parsed === null || !("error" in parsed)) return undefined;
     const error = parsed.error;
-    if (typeof error !== "object" || error === null || !("status" in error)) return undefined;
-    return typeof error.status === "string" ? error.status : undefined;
+    if (typeof error !== "object" || error === null) return undefined;
+    if ("details" in error && Array.isArray(error.details)) {
+      for (const detail of error.details as ReadonlyArray<unknown>) {
+        if (
+          typeof detail === "object" &&
+          detail !== null &&
+          "@type" in detail &&
+          detail["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError" &&
+          "errorCode" in detail &&
+          typeof detail.errorCode === "string"
+        ) {
+          return detail.errorCode;
+        }
+      }
+    }
+    return "status" in error && typeof error.status === "string" ? error.status : undefined;
   } catch {
     return undefined;
   }

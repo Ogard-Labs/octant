@@ -5,8 +5,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
+  REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES,
+  REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES,
   decodeChatThreadId,
   decodeRemotePushDeliveryRecordedV1,
+  decodeRemotePushSummaryDeliveryRecordedV1,
+  decodeRemotePushTestDeliveryRecordedV1,
   decodeStableHostId,
   decodeThreadRetentionThreadId,
   decodeUtcTimestamp,
@@ -82,6 +86,49 @@ function appendDelivery(
             : { failureCategory: input.failureCategory }),
           recordedAt: decodeUtcTimestamp(input.recordedAt),
         }),
+      },
+    ],
+  });
+}
+
+/** A receipt that names no thread: a test notification, or the held-back summary. */
+function appendUnthreadedDelivery(
+  journal: Journal,
+  input: {
+    readonly receipt: "test" | "summary";
+    readonly hostId: string;
+    readonly deviceId: string;
+    readonly outcome: "delivered" | "failed" | "rate-limited" | "destination-gone";
+    readonly recordedAt: string;
+    readonly failureCategory?: string;
+  },
+) {
+  const id = randomUUID();
+  const common = {
+    hostId: decodeStableHostId(input.hostId),
+    deviceId: input.deviceId,
+    outcome: input.outcome,
+    ...(input.failureCategory === undefined ? {} : { failureCategory: input.failureCategory }),
+    recordedAt: decodeUtcTimestamp(input.recordedAt),
+  };
+  journal.append({
+    aggregate: { aggregateType: PUSH_DELIVERY_AGGREGATE, aggregateId: id },
+    expectedVersion: 0,
+    events: [
+      {
+        eventId: id,
+        eventName:
+          input.receipt === "test"
+            ? REMOTE_PUSH_TEST_DELIVERY_EVENT_NAMES.recorded
+            : REMOTE_PUSH_SUMMARY_DELIVERY_EVENT_NAMES.recorded,
+        eventVersion: 1,
+        correlationId: id,
+        actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000002" },
+        occurredAt: input.recordedAt,
+        payload:
+          input.receipt === "test"
+            ? decodeRemotePushTestDeliveryRecordedV1(common)
+            : decodeRemotePushSummaryDeliveryRecordedV1({ ...common, heldCount: 3 }),
       },
     ],
   });
@@ -200,6 +247,75 @@ describe("PushDeliveryRecentProjection", () => {
         { deviceId: deviceB, outcome: "delivered", recordedAt: "2026-11-28T11:15:00.000Z" },
       ];
       expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
+    } finally {
+      close();
+    }
+  });
+
+  it("counts a test notification and the held-back summary as a device's last result, and keeps both out of the phone's Inbox", () => {
+    const { connection, journal, projection, close } = setupDb();
+    try {
+      const now = "2026-11-28T12:00:00.000Z";
+      const deviceC = "44444444-4444-4444-8444-444444444444";
+      appendDelivery(journal, {
+        hostId,
+        deviceId: deviceA,
+        threadId: "thread-1",
+        kind: "completion",
+        outcome: "delivered",
+        recordedAt: "2026-11-28T11:00:00.000Z",
+      });
+      appendUnthreadedDelivery(journal, {
+        receipt: "test",
+        hostId,
+        deviceId: deviceA,
+        outcome: "failed",
+        failureCategory: "fcm-sender-mismatch",
+        recordedAt: "2026-11-28T11:30:00.000Z",
+      });
+      // A newly registered phone whose only notification so far is a test.
+      appendUnthreadedDelivery(journal, {
+        receipt: "test",
+        hostId,
+        deviceId: deviceB,
+        outcome: "delivered",
+        recordedAt: "2026-11-28T11:10:00.000Z",
+      });
+      appendDelivery(journal, {
+        hostId,
+        deviceId: deviceC,
+        threadId: "thread-2",
+        kind: "failure",
+        outcome: "delivered",
+        recordedAt: "2026-11-28T11:20:00.000Z",
+      });
+      appendUnthreadedDelivery(journal, {
+        receipt: "summary",
+        hostId,
+        deviceId: deviceC,
+        outcome: "rate-limited",
+        recordedAt: "2026-11-28T11:40:00.000Z",
+      });
+      catchUpProjection({ connection, journal, projection, clock: () => now });
+      const expected = [
+        {
+          deviceId: deviceA,
+          outcome: "failed",
+          failureCategory: "fcm-sender-mismatch",
+          recordedAt: "2026-11-28T11:30:00.000Z",
+        },
+        { deviceId: deviceB, outcome: "delivered", recordedAt: "2026-11-28T11:10:00.000Z" },
+        { deviceId: deviceC, outcome: "rate-limited", recordedAt: "2026-11-28T11:40:00.000Z" },
+      ];
+      expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
+      expect(
+        readRecentPushDeliveries(connection, { hostId, deviceId: deviceA, now }).map(
+          (item) => item.threadId,
+        ),
+      ).toEqual(["thread-1"]);
+      expect(readRecentPushDeliveries(connection, { hostId, deviceId: deviceB, now })).toEqual([]);
       rebuildProjection({ connection, journal, projection, clock: () => now });
       expect(readLastPushDeliveryPerDevice(connection, { hostId })).toEqual(expected);
     } finally {

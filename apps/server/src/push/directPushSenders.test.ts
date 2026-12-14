@@ -377,17 +377,28 @@ describe("why a direct push failed", () => {
     const send = () => sender.sendDetailed({ platform: "android", token: "tok", message: alert });
     expect(await send()).toEqual({ outcome: "failed", reason: "fcm-token-refused" });
 
+    // FCM answers with the generic Google status word in `error.status` and its
+    // own code in an `FcmError` detail, as its error-codes page documents.
+    const fcmError = (code: number, status: string, errorCode: string) => ({
+      error: {
+        code,
+        message: "refused",
+        status,
+        details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode }],
+      },
+    });
     oauthStatus.value = 200;
     fcmAnswer.status = 403;
-    fcmAnswer.body = { error: { status: "SENDER_ID_MISMATCH" } };
+    fcmAnswer.body = fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH");
     expect((await send()).reason).toBe("fcm-sender-mismatch");
-    fcmAnswer.body = { error: { status: "THIRD_PARTY_AUTH_ERROR" } };
+    fcmAnswer.status = 401;
+    fcmAnswer.body = fcmError(401, "UNAUTHENTICATED", "THIRD_PARTY_AUTH_ERROR");
     expect((await send()).reason).toBe("fcm-auth-refused");
     fcmAnswer.status = 429;
-    fcmAnswer.body = { error: { status: "QUOTA_EXCEEDED" } };
+    fcmAnswer.body = fcmError(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED");
     expect((await send()).reason).toBe("platform-throttled");
     fcmAnswer.status = 500;
-    fcmAnswer.body = { error: { status: "INTERNAL" } };
+    fcmAnswer.body = fcmError(500, "INTERNAL", "INTERNAL");
     expect((await send()).reason).toBe("platform-failed");
   });
 
