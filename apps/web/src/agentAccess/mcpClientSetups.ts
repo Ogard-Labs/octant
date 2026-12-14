@@ -72,10 +72,8 @@ export const CLIENT_SETUPS: ReadonlyArray<ClientSetup> = [
     usesAddress: true,
     then: SIGN_IN_THEN,
     blocks: (endpoint) => [
-      {
-        label: "Add the server and sign in",
-        text: `hermes mcp add octant --url ${endpoint} --auth oauth`,
-      },
+      { label: "Add the server", text: `hermes mcp add octant --url ${endpoint} --auth oauth` },
+      { label: "Sign in", text: "hermes mcp login octant" },
     ],
   },
   {

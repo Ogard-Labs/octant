@@ -62,17 +62,27 @@ export function endpointsFromListener(
     : undefined;
 }
 
-export function useAgentEndpoints(
-  sources: AgentEndpointSources | undefined,
-): ReadonlyArray<AgentEndpoint> {
+/**
+ * The addresses an app can sign in at, and whether the listener is known to be
+ * off. The host refuses every agent request then, loopback included, because
+ * connection codes and the host identity come from the listener; so the
+ * loopback address alone does not mean an app can connect.
+ */
+export function useAgentEndpoints(sources: AgentEndpointSources | undefined): {
+  readonly endpoints: ReadonlyArray<AgentEndpoint>;
+  readonly listenerOff: boolean;
+} {
   const readListener = sources?.readListener;
   const [fromListener, setFromListener] = useState<AgentEndpoint>();
+  const [listenerOff, setListenerOff] = useState(false);
   useEffect(() => {
     if (readListener === undefined) return undefined;
     let current = true;
     readListener().then(
       (status) => {
-        if (current) setFromListener(endpointsFromListener(status));
+        if (!current) return;
+        setFromListener(endpointsFromListener(status));
+        setListenerOff(status.state !== "ready");
       },
       () => undefined,
     );
@@ -82,7 +92,10 @@ export function useAgentEndpoints(
   }, [readListener]);
   const paired = tailscaleEndpoint(sources?.pairedOrigin);
   const tailscale = fromListener ?? paired;
-  return [loopbackEndpoint(sources?.loopbackUrl), tailscale].filter(
-    (endpoint) => endpoint !== undefined,
-  );
+  return {
+    endpoints: [loopbackEndpoint(sources?.loopbackUrl), tailscale].filter(
+      (endpoint) => endpoint !== undefined,
+    ),
+    listenerOff,
+  };
 }

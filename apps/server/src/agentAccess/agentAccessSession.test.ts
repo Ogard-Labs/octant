@@ -52,6 +52,7 @@ const turnKey = "60000000-0000-4000-8000-000000000001";
 const otherModelThread = "30000000-0000-4000-8000-000000000006";
 const workThread = "30000000-0000-4000-8000-000000000007";
 const antigravityThread = "30000000-0000-4000-8000-000000000008";
+const ownChatThread = "30000000-0000-4000-8000-000000000009";
 const ANTIGRAVITY_OUTSIDE_AGENT_REFUSAL =
   "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.";
 
@@ -64,7 +65,9 @@ function deps() {
     threadOwner: (threadId: string) =>
       threadId === ownThread || threadId === autoThread
         ? { threadId, grantId, mode: "code" as const, startedAt: "2026-11-11T10:00:00.000Z" }
-        : undefined,
+        : threadId === ownChatThread
+          ? { threadId, grantId, mode: "chat" as const, startedAt: "2026-11-11T10:00:00.000Z" }
+          : undefined,
     recordThreadStarted: (input) => {
       recorded.push(input);
     },
@@ -88,6 +91,7 @@ function deps() {
     threadId === ownThread ||
     threadId === autoThread ||
     threadId === chatThread ||
+    threadId === ownChatThread ||
     threadId === workThread ||
     threadId === otherModelThread ||
     threadId === antigravityThread
@@ -109,7 +113,7 @@ function deps() {
       ? askFirst
       : threadId === autoThread
         ? { ...askFirst, autoApprove: true }
-        : threadId === chatThread
+        : threadId === chatThread || threadId === ownChatThread
           ? { kind: "chat", modelId: "fake-model" }
           : threadId === otherModelThread
             ? { ...askFirst, modelId: "other-model" }
@@ -441,6 +445,40 @@ describe("managing a thread's lifecycle and model", () => {
         ),
       ).toBe("allowed");
     }
+  });
+
+  const chooseChatModel = (
+    threadId: string,
+    expectedVersion: number,
+    overrides: Partial<AgentGrantScope> = {},
+  ) =>
+    guard(
+      {
+        path: "/api/chat/commands",
+        method: "POST",
+        body: {
+          kind: "change-chat-provider",
+          threadId,
+          expectedVersion,
+          providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
+          modelId: "fake-model",
+        },
+      },
+      { tools: ["start_work"], modes: ["chat"], ...overrides },
+    );
+
+  it("start_work in Chat with a model works for a grant without set_thread_model", () => {
+    expect(chooseChatModel(ownChatThread, 1)).toBe("allowed");
+    expect(chooseChatModel(ownChatThread, 1, { models: ["fake-model"] })).toBe("allowed");
+    expect(chooseChatModel(ownChatThread, 1, { models: ["other-model"] })).toBe("refused");
+  });
+
+  it("changing an existing thread's model still needs set_thread_model", () => {
+    // Anything after creation, a turn included, moves the thread past its first version.
+    expect(chooseChatModel(ownChatThread, 2)).toBe("refused");
+    expect(chooseChatModel(chatThread, 1, { threads: "project" })).toBe("refused");
+    expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
+    expect(chooseChatModel(ownChatThread, 2, { tools: ["set_thread_model"] })).toBe("allowed");
   });
 });
 

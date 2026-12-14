@@ -425,6 +425,20 @@ export function guardAgentRequest(input: {
       }
       return prompt(body["threadId"]);
     }
+    // Creating a Chat thread takes no model, so start_work with a model sets
+    // it straight after. A thread this grant made still at its first version
+    // (the create event alone; any turn moves it on, and the host refuses a
+    // stale version) is part of that start, not a change to an existing thread.
+    if (
+      kind === "change-chat-provider" &&
+      body["expectedVersion"] === 1 &&
+      typeof body["threadId"] === "string" &&
+      deps.service.threadOwner(body["threadId"])?.grantId === String(grant.grantId)
+    ) {
+      return modelAllowed(grant, body["modelId"])
+        ? thread(body["threadId"])
+        : refused("That model is not in this agent's grant.");
+    }
     if (kind === "change-chat-provider") return changeModel(body);
     if (kind === "change-chat-thread-lifecycle") return archive(body);
     return refused("This agent may not do that.");

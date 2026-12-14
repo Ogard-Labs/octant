@@ -105,7 +105,7 @@ export function AgentAccessSettingsSection(props: {
   const [busy, setBusy] = useState(false);
   const [oneTime, setOneTime] = useState<OneTime>();
   const [signInCode, setSignInCode] = useState<SignInCodeShown>();
-  const endpoints = useAgentEndpoints(props.endpoints);
+  const { endpoints, listenerOff } = useAgentEndpoints(props.endpoints);
   const [editing, setEditing] = useState<AgentGrantView | "new">();
   const [revoking, setRevoking] = useState<AgentGrantView>();
   const [removingKey, setRemovingKey] = useState<{
@@ -523,7 +523,7 @@ export function AgentAccessSettingsSection(props: {
             scope="app"
             settingId="agent-access-connect-an-app"
           >
-            <ConnectAnApp endpoints={endpoints} />
+            <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
           </SettingRow>
         </div>
       )}

@@ -411,7 +411,10 @@ describe("Settings › Agent access › Connect an app", () => {
     ],
     ["Codex", [`codex mcp add octant --url ${endpoint}`, "codex mcp login octant"]],
     ["OpenCode", [`"url": "${endpoint}"`, "opencode mcp auth octant"]],
-    ["Hermes Agent", [`hermes mcp add octant --url ${endpoint} --auth oauth`]],
+    [
+      "Hermes Agent",
+      [`hermes mcp add octant --url ${endpoint} --auth oauth`, "hermes mcp login octant"],
+    ],
     [
       "OpenClaw",
       [
@@ -481,6 +484,44 @@ describe("Settings › Agent access › Connect an app", () => {
           ),
         ),
     ).toBe(true);
+  });
+
+  it("keeps the setup but says agents connect only while Remote access is on, when it is off", async () => {
+    const listener = (state: "disabled" | "ready") => async () => ({
+      enabled: state === "ready",
+      state,
+      hostname: null,
+      port: null,
+      origin: null,
+      exposureClass: null,
+      certificateFingerprint: null,
+      certificateReady: false,
+      certificateSource: null,
+      tlsPin: null,
+    });
+    const note = "Agents can connect only while Remote access is on.";
+    const { bridge } = administrationFor(view, () => ({ kind: "done" }));
+    const shown = render(
+      <AgentAccessSettingsSection
+        administration={bridge}
+        endpoints={{ loopbackUrl: "http://127.0.0.1:4310", readListener: listener("disabled") }}
+        projectNames={projectNames}
+      />,
+    );
+    expect(await screen.findByText(note)).toBeVisible();
+    expect(
+      screen.getByDisplayValue(`claude mcp add --transport http octant ${endpoint}`),
+    ).toBeVisible();
+    shown.unmount();
+    render(
+      <AgentAccessSettingsSection
+        administration={bridge}
+        endpoints={{ loopbackUrl: "http://127.0.0.1:4310", readListener: listener("ready") }}
+        projectNames={projectNames}
+      />,
+    );
+    await screen.findByText(/2 threads started/);
+    await waitFor(() => expect(screen.queryByText(note)).toBeNull());
   });
 });
 

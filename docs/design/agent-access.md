@@ -206,7 +206,11 @@ a new grant leaves them out, and an existing grant keeps the tools it has.
 Projects when the grant says so); the person restores it in Octant, and an
 agent never restores one. `set_thread_model` sets the model the thread's next
 turn runs on, only to a model within the grant's models and only on a thread
-the grant may manage; a turn already running keeps its model. There is no
+the grant may manage; a turn already running keeps its model. `start_work`
+with a model needs no `set_thread_model`: a Chat thread is created on the
+host's default and then set to the chosen model before it takes any turn, a
+step the grant allows only on its own new thread and only within its models.
+There is no
 rename tool: an agent names a thread in `start_work`.
 
 There is no `add_project`: binding a folder is a local-host action. A Project

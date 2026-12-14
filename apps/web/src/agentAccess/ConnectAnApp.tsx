@@ -21,7 +21,11 @@ export function useCopy() {
 }
 
 /** Each MCP client's exact setup for an address, one Copy per block. */
-export function ConnectAnApp(props: { readonly endpoints: ReadonlyArray<AgentEndpoint> }) {
+export function ConnectAnApp(props: {
+  readonly endpoints: ReadonlyArray<AgentEndpoint>;
+  /** The host refuses every agent request while Remote access is off, loopback included. */
+  readonly listenerOff?: boolean;
+}) {
   const [clientId, setClientId] = useState(CLIENT_SETUPS[0]?.id ?? "");
   const [endpointId, setEndpointId] = useState<string>();
   const { copied, copy } = useCopy();
@@ -82,6 +86,9 @@ export function ConnectAnApp(props: { readonly endpoints: ReadonlyArray<AgentEnd
         ))
       )}
       <p className="oct-meta">{setup.then}</p>
+      {props.listenerOff === true ? (
+        <p className="oct-meta">Agents can connect only while Remote access is on.</p>
+      ) : null}
     </div>
   );
 }
