@@ -5,6 +5,7 @@ import { IconDefaults } from "./ui/IconDefaults";
 import { OctantEmpty } from "./ui/base/OctantEmpty";
 import { App } from "./App";
 import { followInputModality } from "./lib/inputModality";
+import { markInteraction, traceFirstThreadRows } from "./polling/interactionTrace";
 import { getInjectedHostBridge } from "./shell/hostBridge";
 import { applyRememberedThemeMode } from "./theme/firstPaintTheme";
 import { followSystemIncreasedContrast } from "./theme/increasedContrastAttribute";
@@ -36,6 +37,11 @@ class AppErrorBoundary extends Component<
     );
   }
 }
+
+// Every module the entry imports has evaluated by now; the opt-in launch
+// benchmark reads the gap between this and the window opening.
+markInteraction("renderer", "entry-evaluated");
+traceFirstThreadRows();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Octant root element is missing");

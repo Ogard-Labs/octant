@@ -148,6 +148,26 @@ export function coldLaunchPhases(input: {
   ];
 }
 
+/**
+ * When the renderer's main entry finished evaluating and when the sidebar
+ * first painted thread rows, from the moment the benchmark started the app.
+ * With thousands of threads the window is usable long before its list is, so
+ * a launch is not done until its rows are painted.
+ */
+export function rendererLaunchPhases(input: {
+  readonly launchedAt: number;
+  readonly marks: ReadonlyArray<HostInteractionMark>;
+}): ReadonlyArray<ColdLaunchPhase> {
+  const since = (name: string) => {
+    const at = input.marks.find((mark) => mark.layer === "renderer" && mark.name === name)?.at;
+    return at === undefined ? undefined : at - input.launchedAt;
+  };
+  return [
+    { phase: "renderer entry evaluated", sinceLaunchMs: since("entry-evaluated") },
+    { phase: "thread rows painted", sinceLaunchMs: since("thread-rows-painted") },
+  ];
+}
+
 export function formatColdLaunchPhases(phases: ReadonlyArray<ColdLaunchPhase>): string {
   return [
     "Cold launch phases (ms since the smoke started the app):",
