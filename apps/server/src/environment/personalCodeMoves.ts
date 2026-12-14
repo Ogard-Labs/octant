@@ -40,9 +40,14 @@ import {
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
+import { gitHandovers } from "./gitHandovers";
 import { personalMoveHistory } from "./personalMoveHistory";
 
-export function managedMoveCommand(move: PersonalMove, destinationThreadId: string, title: string) {
+export function managedMoveCommand(
+  move: PersonalMove | Pick<PersonalMove, "code" | "model" | "provider">,
+  destinationThreadId: string,
+  title: string,
+) {
   if (!move.code) throw new Error("Missing Code checkout.");
   const { project, checkout } = move.code;
   return decodeCodeCommand({
@@ -69,7 +74,7 @@ export function managedMoveCommand(move: PersonalMove, destinationThreadId: stri
   });
 }
 
-function moveProvider(persistence: PersistenceService) {
+export function moveProvider(persistence: PersistenceService) {
   const model = persistence.readCodeSettings()?.settings.defaultModel;
   const instance = model && persistence.readProviderInstance(model.providerInstanceId);
   if (!model || !instance?.enabled) return;
@@ -315,6 +320,7 @@ export function personalCodeMoves(options: {
     );
   }
   return {
+    handovers: gitHandovers({ persistence, service, provider, history, idle, managedMoveCommand }),
     idle,
     target,
     provider,

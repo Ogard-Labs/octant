@@ -1,4 +1,8 @@
-import { PersonalMoveHistory, PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
+import {
+  GitHandoverRecord,
+  PersonalMoveHistory,
+  PersonalMoveRecord,
+} from "@octant/contracts/thread-move-requests";
 import { CHANGE_NOTICE_DISMISSED, ChangeNoticeDismissed } from "@octant/contracts/access-activity";
 import {
   BROWSER_DOWNLOAD_PERMISSION_EVENT,
@@ -826,6 +830,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CONTEXT_COMPACTION_EVENT_NAMES.completed, 1, ContextCompactionCompleted)
     .register(CONTEXT_COMPACTION_EVENT_NAMES.failed, 1, ContextCompactionFailed)
     .register("thread.personal-move@1", 1, PersonalMoveRecord)
+    .register("thread.git-handover@1", 1, GitHandoverRecord)
     .register("thread.personal-history@1", 1, PersonalMoveHistory)
     .register("chat.settings-updated@1", 1, ChatSettingsUpdated)
     .register("chat.thread-created@1", 1, ChatThreadCreated)

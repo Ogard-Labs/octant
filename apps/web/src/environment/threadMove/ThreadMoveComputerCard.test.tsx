@@ -85,6 +85,80 @@ describe("Computer card in Environment", () => {
   });
 });
 
+it("publishes a Git handover only after reviewing its note and branch", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const review = "e".repeat(64);
+  const branch = "octant/handover/abc123";
+  const note = "Finish the release notes";
+  const calls: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const cmd = JSON.parse(String(init?.body));
+      calls.push(cmd);
+      if (cmd.kind === "inspect")
+        return Response.json({
+          status: "available",
+          computers: [{ memberId: destination, name: "Devbox" }],
+        });
+      if (cmd.kind === "preview")
+        return Response.json({ status: "refused", message: "The destination checkout is busy." });
+      if (cmd.kind === "preview-handover")
+        return Response.json({
+          status: "handover-review",
+          threadId: THREAD.threadId,
+          destination,
+          note,
+          review,
+          origin: "https://example.invalid/owner/project.git",
+          branch,
+          head: "a".repeat(40),
+          paths: ["notes.md"],
+          untracked: [],
+          excluded: 1,
+        });
+      return Response.json({
+        status: "handover-saved",
+        branch,
+        commit: "b".repeat(40),
+        pushed: false,
+        notified: false,
+      });
+    }),
+  );
+  function Computer() {
+    const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
+    return (
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={THREAD}
+        threadTitle="Notes"
+        transfer={transfer}
+      />
+    );
+  }
+  try {
+    const user = userEvent.setup();
+    render(<Computer />);
+    await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+    await user.click(await screen.findByRole("button", { name: "Hand over with Git…" }));
+    await user.type(await screen.findByRole("textbox", { name: "Handover note" }), note);
+    await user.click(screen.getByRole("button", { name: "Review handover" }));
+    expect(await screen.findByText(branch)).toBeVisible();
+    expect(screen.getByText("notes.md")).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({ kind: "preview-handover", note, destination });
+    await user.click(screen.getByRole("button", { name: "Commit and push" }));
+    expect(await screen.findByText(/push was not confirmed/i)).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({ kind: "publish-handover", review, note, destination });
+    const first = calls.at(-1);
+    await user.click(screen.getByRole("button", { name: "Retry push" }));
+    expect(calls.slice(-2)).toEqual([first, first]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("offers only a fresh preview when the person picks one of two same-name Projects", async () => {
   const destination = "88888888-8888-4888-8888-888888888888";
   const projectChoice = {

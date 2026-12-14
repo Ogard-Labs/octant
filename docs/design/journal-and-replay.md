@@ -61,6 +61,14 @@ delivery state. Replay retains the read-only text after delivery while
 preventing repeated provider handoff. Purging that thread deletes the
 retained bytes.
 
+A signed [Git handover](code-worktrees.md#git-handover) records
+`thread.git-handover@1` in a separate `personal-git-handover` stream.
+The stable review ID binds the two hosts, receive grant revision, repository
+digest, commit and Plan restriction. The second event names the new thread
+and commits with its creation and purgeable history in one transaction.
+Neither note nor repository URL belongs in the journal. A repeated notice
+cannot reopen a continued handover or replace its origin.
+
 ## Persistence
 
 The latest `remote.computer-link-changed@1` event in each

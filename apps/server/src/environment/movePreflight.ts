@@ -4,6 +4,11 @@ import type { MovePreflightIssue } from "@octant/contracts/thread-move-requests"
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 
+export const portableText = (text: string) =>
+  !/(?:^|[\s"'(`])(?:\/(?:Users|home|private|var|root|tmp)\/|[a-z]:[\\/]|file:\/\/)/i.test(text) &&
+  redactHostSecrets(text) === text &&
+  redactSecretsAndPrivateKeys(text) === text;
+
 export function shareableProjectName(name: string) {
   return (
     name.length <= 256 &&

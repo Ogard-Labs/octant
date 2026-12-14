@@ -159,6 +159,7 @@ export const decodeMovedThreadReference = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const gitObjectId = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
 const moveDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 const source = { threadId: GuidString };
 const destination = { destination: GuidString };
@@ -179,8 +180,36 @@ const projectMatches = {
   ),
 };
 
+const handoverDraft = { ...source, ...destination, note: bounded(4096), ...selection };
+const notice = {
+  handoverId: GuidString,
+  repository: moveDigest,
+  commit: gitObjectId,
+  plan: Schema.Boolean,
+};
+export const GitHandoverRecord = Schema.Struct({
+  ...notice,
+  receiveVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  source: GuidString,
+  ...destination,
+  threadId: Schema.optional(GuidString),
+});
+export type GitHandoverRecord = typeof GitHandoverRecord.Type;
+export const decodeGitHandoverRecord = Schema.decodeUnknownSync(
+  GitHandoverRecord,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** Only the owning window can confirm a review or release an outstanding move. */
 export const PersonalMoveCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("preview-handover"), ...handoverDraft }),
+  Schema.Struct({ kind: Schema.Literal("publish-handover"), ...handoverDraft, review: moveDigest }),
+  Schema.Struct({ kind: Schema.Literal("list-handovers") }),
+  Schema.Struct({
+    kind: Schema.Literal("continue-handover"),
+    handoverId: GuidString,
+    projectChoice: MoveProjectChoice,
+  }),
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
   Schema.Struct({
     kind: Schema.Literal("preview"),
@@ -211,7 +240,6 @@ export const decodePersonalMoveCommand = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-const gitObjectId = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
 const MoveCheckout = Schema.Struct({
   repository: moveDigest,
   head: gitObjectId,
@@ -267,6 +295,37 @@ const firstMessage = Schema.Struct({
   submissionId: GuidString,
 });
 export const PersonalMoveResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("handover-review"),
+    ...handoverDraft,
+    review: moveDigest,
+    origin: bounded(1024),
+    branch: bounded(120),
+    head: gitObjectId,
+    paths: newFilePaths,
+    untracked: newFilePaths,
+    excluded: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("handover-saved"),
+    branch: bounded(120),
+    commit: gitObjectId,
+    pushed: Schema.Boolean,
+    notified: Schema.Boolean,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("handovers"),
+    items: Schema.Array(
+      Schema.Struct({
+        handoverId: GuidString,
+        from: bounded(256),
+        branch: bounded(120),
+        repository: bounded(1024),
+        projects: Schema.Array(Schema.Struct({ ...projectReference, name: bounded(256) })),
+      }),
+    ),
+  }),
+  Schema.Struct({ status: Schema.Literal("handover-started"), threadId: GuidString }),
   Schema.Struct({ ...projectMatches, ...destination, name: bounded(256) }),
   Schema.Struct({
     status: Schema.Literal("available"),
@@ -482,6 +541,7 @@ export const decodeMovePhoneAnswer = Schema.decodeUnknownSync(
 );
 export const MOVE_PHONE_PATH = "/api/thread-move-requests/phone";
 export const PersonalMoveRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("handover"), ...notice }),
   Schema.Struct({
     kind: Schema.Literal("phone"),
     move: PersonalMove,
@@ -553,6 +613,7 @@ const MovePreflightIssue = Schema.Literals([
 ]);
 export type MovePreflightIssue = typeof MovePreflightIssue.Type;
 export const PersonalMoveReply = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("handover-received"), handoverId: GuidString }),
   Schema.Struct({
     status: Schema.Literal("phone"),
     decision: Schema.Literals(["waiting", "approved", "denied", "expired"]),

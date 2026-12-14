@@ -35,7 +35,6 @@ import {
   sanitizeChatAttachmentDisplayName,
 } from "../chat/chatAttachmentStore";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
-import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import type { ChatService } from "../chat/chatService";
 import {
   restoredInventory,
@@ -45,7 +44,7 @@ import {
 import { readChatContent, writeChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
-import { redactHostSecrets } from "../process/secretRedaction";
+import { portableText } from "./movePreflight";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
@@ -59,6 +58,7 @@ export type PersonalMoveActivity = (threadId: string) => {
 };
 
 interface MoveOptions {
+  readonly sourceName?: (id: string) => string | undefined;
   readonly phones?: import("./movePhoneApprovals").MovePhoneApprovals;
   readonly activity?: PersonalMoveActivity;
   readonly work?: ReturnType<typeof personalWorkMoves>;
@@ -164,12 +164,7 @@ function transferableAttachment({ name, mediaType, text }: MovedAttachment) {
 
 // Check each text independently. JSON escaping must not hide a key or local path.
 function portable(value: MovedConversation) {
-  const safe = (text: string) =>
-    !/(?:^|[\s"'(`])(?:\/(?:Users|home|private|var|root|tmp)\/|[a-z]:[\\/]|file:\/\/)/i.test(
-      text,
-    ) &&
-    redactHostSecrets(text) === text &&
-    redactSecretsAndPrivateKeys(text) === text;
+  const safe = portableText;
   const attachments = value.attachments ?? [];
   const used = new Set<number>();
   for (const turn of value.turns) {
@@ -606,12 +601,30 @@ export class PersonalThreadMoves {
     current: () => boolean,
     windowId?: WindowId,
   ): Promise<PersonalMoveResult> {
-    const { threadId } = command;
     const { self, send } = this.#options;
     const unavailable = refuse(
       "Check the connection, move permissions and the other computer’s provider, then try again.",
     );
     if (!current() || actor.kind !== "local-user") return unavailable;
+    if (command.kind === "list-handovers" || command.kind === "continue-handover") {
+      const { code, permitted, sourceName } = this.#options;
+      if (!windowId || !code || !sourceName) return unavailable;
+      return code.handovers
+        .home(
+          command,
+          actor,
+          self(),
+          ({ source, receiveVersion }) =>
+            permitted(source, "receive") &&
+            this.#options.permissionVersion(source) === receiveVersion &&
+            !this.#options.phones?.required(source)
+              ? sourceName(source)
+              : undefined,
+          current,
+        )
+        .catch(() => unavailable);
+    }
+    const { threadId } = command;
     let admitted = false;
     try {
       const projectMode = this.#options.code?.owns(threadId)
@@ -645,6 +658,30 @@ export class PersonalThreadMoves {
           history
           ? { ...status, ...origin, history }
           : { ...status, ...origin };
+      }
+      if (command.kind === "preview-handover" || command.kind === "publish-handover") {
+        const { code, permissionVersion } = this.#options;
+        const { destination } = command;
+        if (
+          !windowId ||
+          !code ||
+          projectMode !== code ||
+          !this.#canSend(destination) ||
+          (head && head.record.phase !== "cancelled")
+        )
+          return unavailable;
+        const version = permissionVersion(destination);
+        return await code.handovers.publish(
+          command,
+          windowId,
+          version,
+          (revision) =>
+            current() &&
+            this.#canSend(destination) &&
+            permissionVersion(destination) === version &&
+            this.#stillIdle(threadId, revision),
+          (notice) => send(destination, notice),
+        );
       }
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
@@ -1076,6 +1113,18 @@ export class PersonalThreadMoves {
       if (sender === self() || !permitted(sender, "receive")) return denied;
       const { code, work, phones } = this.#options;
       const phoneRequired = phones?.required(sender) === true;
+      if (request.kind === "handover") {
+        if (!code || phoneRequired) return denied;
+        return this.#durable(() =>
+          code.handovers.receive(
+            request,
+            sender,
+            self(),
+            this.#options.permissionVersion(sender),
+            remoteActor,
+          ),
+        );
+      }
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;

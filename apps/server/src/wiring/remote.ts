@@ -2149,6 +2149,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const personalMoves = new PersonalThreadMoves({
+    sourceName: directLinks.moveSourceName,
     phones: moveApprovals,
     ...movesTransport,
     activity: deps.personalMoveActivity,

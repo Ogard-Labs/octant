@@ -34,6 +34,7 @@ import {
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { BindingReceiptStore } from "../bindingReceiptStore";
+import * as boundedGit from "../code/boundedGit";
 import { CodeContentStore } from "../code/codeContentStore";
 import { CodeService } from "../code/codeService";
 import { GitMutationPort } from "../code/gitMutationPort";

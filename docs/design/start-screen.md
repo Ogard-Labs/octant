@@ -752,7 +752,14 @@ gathered.
 
 #### Handovers
 
-**Handovers** shows recent [received threads](hub-and-spokes.md#moving-a-personal-conversation)
+**Handovers** offers incoming [Git handovers](code-worktrees.md#git-handover)
+on desktop before recent moves. Name the source, repository and branch.
+Match the saved notice to local Code Projects without a network fetch.
+**Continue** requires an explicit Project choice and confirmation to fetch
+the branch and open a separate paused thread. A retry opens the same
+thread. Hide the offer once continued or if its receiving grant changes.
+
+The tile also shows recent [received threads](hub-and-spokes.md#moving-a-personal-conversation)
 on this computer. Each row names the source computer and opens the existing
 local thread without starting a turn. The desktop window reads up to 32
 active receipts from the latest 64 incoming events and displays the ones in

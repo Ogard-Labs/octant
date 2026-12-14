@@ -1,13 +1,14 @@
 import { decodeCodeThreadId, decodeProjectId, decodeProviderInstanceId } from "@octant/contracts";
 import {
   decodePersonalMoveCommand,
-  type PersonalMoveCommand,
+  type PersonalMoveCommand as MoveCommand,
 } from "@octant/contracts/thread-move-requests";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { PrepareShutdown } from "./PrepareShutdown";
 
+type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
 const chat = "11111111-1111-4111-8111-111111111111";
 const code = "22222222-2222-4222-8222-222222222222";
 const destination = "33333333-3333-4333-8333-333333333333";
@@ -29,6 +30,7 @@ function open(
   const calls: Array<PersonalMoveCommand> = [];
   vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
     const command = decodePersonalMoveCommand(JSON.parse(String(init?.body)));
+    if (!("threadId" in command)) throw Error("Expected a thread action.");
     calls.push(command);
     if (command.kind === "inspect")
       return Response.json({

@@ -1,6 +1,6 @@
 import { requestPersonalMove } from "@octant/client-runtime/thread-move-request-client";
 import type {
-  PersonalMoveCommand,
+  PersonalMoveCommand as MoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { useEffect, useId, useRef, useState } from "react";
@@ -73,6 +73,8 @@ function candidates({ chat, code, work }: PrepareShutdownProps) {
     )
     .map(({ title, threadId, mode }) => ({ title, threadId: String(threadId), mode }));
 }
+
+type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
 
 /** Hold a stable list while source rows become read-only. The host checks live state at each step. */
 export function PrepareShutdown(props: PrepareShutdownProps) {

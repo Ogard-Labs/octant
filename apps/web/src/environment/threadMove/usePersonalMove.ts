@@ -6,6 +6,8 @@ import type {
 
 type MoveAction =
   | { readonly kind: "retry" | "inspect" | "cancel" }
+  | Omit<Extract<PersonalMoveCommand, { kind: "preview-handover" }>, "threadId">
+  | Omit<Extract<PersonalMoveCommand, { kind: "publish-handover" }>, "threadId">
   | Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId">
   | Omit<
       Extract<PersonalMoveCommand, { kind: "confirm" }>,
@@ -16,6 +18,7 @@ interface MoveState {
   readonly threadId: string;
   readonly history?: Extract<PersonalMoveResult, { status: "available" }>["history"];
   readonly result?: PersonalMoveResult;
+  readonly handover?: { readonly destination: string; readonly name: string };
   readonly pending?: MoveAction["kind"];
   readonly uncertain?: boolean;
   readonly continuation?: "accepted" | "unconfirmed";
@@ -94,6 +97,21 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           result: reply,
+          ...(action.kind === "preview" && reply.status === "refused"
+            ? {
+                handover: {
+                  destination: action.destination,
+                  name:
+                    previous?.result?.status === "available"
+                      ? (previous.result.computers.find((c) => c.memberId === action.destination)
+                          ?.name ?? "the other computer")
+                      : "the other computer",
+                },
+              }
+            : (action.kind === "preview-handover" || action.kind === "publish-handover") &&
+                previous?.handover
+              ? { handover: previous.handover }
+              : {}),
           ...(continuation
             ? { continuation: accepted ? ("accepted" as const) : ("unconfirmed" as const) }
             : previous?.continuation && action.kind !== "preview"
@@ -110,6 +128,7 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           history: previous?.history,
+          ...(previous?.handover ? { handover: previous.handover } : {}),
           ...(continuation ? { continuation: "unconfirmed" as const } : {}),
           ...(previous?.result === undefined ? {} : { result: previous.result }),
           uncertain:
@@ -142,6 +161,7 @@ export function usePersonalMove(
         : undefined;
   return {
     ...(state.history ? { history: state.history } : {}),
+    ...(state.handover ? { handover: state.handover } : {}),
     result,
     run,
     busy: pending !== undefined,

@@ -24,7 +24,11 @@ import {
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
+import type {
+  PersonalMoveCommand,
+  PersonalMoveResult,
+  ReceivedMoves,
+} from "@octant/contracts/thread-move-requests";
 import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
@@ -339,6 +343,13 @@ export interface HomeBoardSources {
   readonly workingNow: WorkingThreadsReadSource;
   readonly pullRequests: PullRequestsReadSource;
   readonly recentWork: RecentWorkReadSource;
+  readonly gitHandovers?: {
+    readonly send: (
+      command: Extract<PersonalMoveCommand, { kind: "list-handovers" | "continue-handover" }>,
+      signal: AbortSignal,
+    ) => Promise<PersonalMoveResult | undefined>;
+    readonly open: (threadId: string) => void;
+  };
   readonly handovers?: ((signal: AbortSignal) => Promise<ReceivedMoves | undefined>) | undefined;
   /** Absent while neither GitHub nor Linear is on. */
   readonly issues: IssuesReadSource | undefined;

@@ -9,6 +9,8 @@ import { MoveProjectPicker } from "./MoveProjectPicker";
 import { MoveContentReview } from "./MoveContentReview";
 import type { PersonalMoveControl } from "./usePersonalMove";
 
+const GitHandover = lazy(() => import("./GitHandover"));
+
 export function PersonalMoveControls({
   transfer,
   mode,
@@ -78,9 +80,14 @@ export function PersonalMoveControls({
             directTransport(federation, result.setup.destination) && (
               <SetupProject setup={result.setup} transfer={transfer} />
             )}
-          {back}
+          {mode === "code" && transfer.handover ? null : back}
         </>
       ) : null}
+      {mode === "code" && transfer.handover && (
+        <Suspense fallback={back}>
+          <GitHandover transfer={transfer} target={transfer.handover} back={back} />
+        </Suspense>
+      )}
       {result.status === "projects" ? (
         <>
           <MoveProjectPicker

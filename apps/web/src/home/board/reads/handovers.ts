@@ -1,25 +1,37 @@
-import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
-import { useCallback, useMemo, useState } from "react";
+import type { PersonalMoveResult, ReceivedMoves } from "@octant/contracts/thread-move-requests";
+import { createElement, lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useVisibleRefresh } from "../../../polling/useVisibleRefresh";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
+
+const ContinueHandover = lazy(() => import("./ContinueHandover"));
+type Notices = Extract<PersonalMoveResult, { status: "handovers" }>["items"];
 
 export function useHandoversReading(
   sources: HomeBoardSources,
   shared: HomeSharedReads,
 ): HomeWidgetReading {
-  const { handovers: read, recentWork } = sources;
+  const { handovers: read, recentWork, gitHandovers } = sources;
   const [loaded, setLoaded] = useState<{
     readonly source: typeof read;
     readonly items: ReceivedMoves | undefined;
+    readonly notices: Notices;
   }>();
   const refresh = useCallback(
     async (signal: AbortSignal) => {
       if (!read) return;
-      const items = await read(signal).catch(() => undefined);
-      if (!signal.aborted) setLoaded({ source: read, items });
+      const [items, incoming] = await Promise.all([
+        read(signal).catch(() => undefined),
+        gitHandovers?.send({ kind: "list-handovers" }, signal).catch(() => undefined),
+      ]);
+      if (!signal.aborted)
+        setLoaded({
+          source: read,
+          items,
+          notices: incoming?.status === "handovers" ? incoming.items : [],
+        });
     },
-    [read],
+    [read, gitHandovers],
   );
   useVisibleRefresh(refresh, shared.generation, 60_000);
 
@@ -31,6 +43,36 @@ export function useHandoversReading(
     // The receipt is only an id. Use the same visible local rows and open actions as Recent work.
     const visible = new Map(recentWork.threads.map((entry) => [entry.thread.threadId, entry]));
     const rows: HomeBoardRow[] = [];
+    if (gitHandovers)
+      for (const notice of loaded.notices) {
+        rows.push({
+          id: "git-handover:" + notice.handoverId,
+          glyph: "handover",
+          tone: "neutral",
+          label: "Git handover",
+          title: notice.repository,
+          meta: ["From " + notice.from, notice.branch],
+          controls: createElement(
+            Suspense,
+            { fallback: null },
+            createElement(ContinueHandover, {
+              notice,
+              source: gitHandovers,
+              done: (id: string) => {
+                setLoaded((previous) =>
+                  previous?.source === read
+                    ? {
+                        ...previous,
+                        notices: previous.notices.filter((n) => n.handoverId !== notice.handoverId),
+                      }
+                    : previous,
+                );
+                gitHandovers.open(id);
+              },
+            }),
+          ),
+        });
+      }
     for (const { mode, threadId, from } of loaded.items) {
       const entry = visible.get(threadId);
       if (
@@ -54,5 +96,5 @@ export function useHandoversReading(
       });
     }
     return readyReading(rows);
-  }, [loaded, read, recentWork]);
+  }, [loaded, read, recentWork, gitHandovers]);
 }

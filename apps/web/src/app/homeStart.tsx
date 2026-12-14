@@ -505,6 +505,27 @@ function buildHomeBoardSources(
   return {
     mode: activeMode,
     handovers,
+    ...(handovers && input.windowCapability
+      ? {
+          gitHandovers: {
+            open: (threadId: string) => openThread("code", threadId),
+            send: async (command, signal) => {
+              if (!input.windowCapability) return;
+              const { requestPersonalMove } =
+                await import("@octant/client-runtime/thread-move-request-client");
+              return requestPersonalMove(
+                {
+                  fetch: globalThis.fetch,
+                  baseUrl: serverUrl,
+                  windowCapability: input.windowCapability,
+                },
+                command,
+                signal,
+              );
+            },
+          },
+        }
+      : {}),
     ...(input.activeProjectId === undefined ? {} : { activeProjectId: input.activeProjectId }),
     now,
     needsYou:

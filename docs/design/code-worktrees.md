@@ -127,6 +127,37 @@ move. A failed submission leaves the move intact. An ambiguous receipt,
 retry or interrupted first message waits for the person to check the
 destination before sending again.
 
+## Git handover
+
+If a Code move is refused, the owner of an idle, independent thread can
+choose **Hand over with Git**. This is a distinct publication. The thread,
+conversation, index and checkout stay here. Show the exact origin, base,
+new branch, final tracked changes, selected new files, exclusions and the
+person's note. Ignored files and intermediate staged versions stay behind.
+The move file checks also apply to the files and note. The note becomes the
+commit message and is visible to everyone with repository access. No
+automatic summary or provider request is involved.
+
+Review and cancellation write nothing. **Commit and push** requires a fresh
+local window and the same thread revision, send grant, file inventory,
+selection, contents, author and note. Publish from a branch tip already on
+origin so a commit cannot leak unreviewed history. Refuse a rewritten
+address or separate push URL. Build the final tree in a temporary index.
+Create a new `octant/handover/` branch for the reviewed snapshot without
+switching branches. Never force a push. Retain that branch on failure.
+Identical retries use the same commit and branch. Report local creation,
+remote publication and direct notice delivery separately.
+
+After publication send the receiving computer a signed notice with a
+repository digest, branch identity, commit and Plan restriction. Require a
+current receive grant. An endpoint requiring phone approval refuses this
+notice. The local owner picks a matching Project on
+[Home](start-screen.md#handovers) before a fetch. Check the exact branch tip
+and fetch only the pinned commit into the chosen repository. Preserve Plan,
+create a new strict thread in a managed worktree using the local provider,
+and treat the note as external content. Wait for the person's next message.
+No ownership change or remote deletion follows.
+
 ## Saved file review
 
 From a file in current Changes a person can inspect retained final turn

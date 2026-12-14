@@ -365,6 +365,45 @@ describe("Pinned threads on Home", () => {
 });
 
 describe("Handovers on Home", () => {
+  it("opens a paused handover once in the chosen matching Project", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const item = {
+      handoverId: "a",
+      from: "Laptop",
+      repository: "https://example.invalid/owner/project.git",
+      branch: "octant/handover/release",
+      projects: [
+        { name: "App", projectId: "11111111", bindingRevisionId: "one" },
+        { name: "App", projectId: "22222222", bindingRevisionId: "two" },
+      ],
+    };
+    const send = vi.fn(async (command: { kind: string }) =>
+      command.kind === "list-handovers"
+        ? { status: "handovers" as const, items: [item] }
+        : { status: "handover-started" as const, threadId: "paused" },
+    );
+    renderWidget("handovers", "wide", {
+      ...boardSources(),
+      handovers: async () => [],
+      gitHandovers: { send, open },
+    });
+    const tile = await findWidget("Handovers");
+    await user.click(await within(tile).findByRole("button", { name: /Continue Git handover/ }));
+    expect(within(screen.getByRole("dialog")).getByText(/Laptop.*octant\/handover/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Fetch and continue" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Matching Project" }));
+    await user.click(await screen.findByRole("option", { name: /App.*22222222/ }));
+    expect(send).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Fetch and continue" }));
+    await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith("paused"));
+    expect(send.mock.calls.at(-1)?.[0]).toEqual({
+      kind: "continue-handover",
+      handoverId: "a",
+      projectChoice: { projectId: "22222222", bindingRevisionId: "two" },
+    });
+    expect(await within(tile).findByText("No handovers waiting.")).toBeVisible();
+  });
   it("opens the exact local thread from a received move and drops it after access ends", async () => {
     const user = userEvent.setup();
     const base = boardSources();
