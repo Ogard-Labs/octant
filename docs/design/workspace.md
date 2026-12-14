@@ -3034,7 +3034,8 @@ archived, a few long transcripts and 28 live runs). For each read the phone or
 a window makes (the three navigation reads, the first archived Code and Work
 pages, a Code thread's record, window and operation events, a Work thread and
 its newest-turns window, a Chat thread and its window, and the Chat and Work
-inbox bootstraps the phone's list loads)
+inbox bootstraps the phone's list loads, and the bounded thread list a phone
+that acts as the person reads instead)
 the budget names response bytes, SQLite statements and the query plan of every
 statement. Wall time is reported only, by the scheduled `scale-evidence`
 workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
@@ -3046,9 +3047,22 @@ Budgets raised since then are set to exactly their measured value (maintainer
 decision, 2026-12-14: raised to the measured cost of Work read positions and
 read-state sync):
 
-| Read           | Measure | Old     | New     | Why                                                          |
-| -------------- | ------- | ------- | ------- | ------------------------------------------------------------ |
-| work-bootstrap | bytes   | 642,048 | 714,779 | each Work thread's latest turn position in its activity list |
+| Read            | Measure    | Old     | New       | Why                                                          |
+| --------------- | ---------- | ------- | --------- | ------------------------------------------------------------ |
+| work-bootstrap  | bytes      | 642,048 | 714,779   | each Work thread's latest turn position in its activity list |
+| work-bootstrap  | bytes      | 714,779 | 759,579   | the person's read state on each runtime and activity row     |
+| work-bootstrap  | statements | 4,216   | 4,218     | the read-position lookup                                     |
+| code-bootstrap  | statements | 11,234  | 11,235    | the read-position lookup                                     |
+| code-navigation | statements | 9,829   | 9,830     | the read-position lookup                                     |
+| work-navigation | statements | 4,224   | 4,225     | the read-position lookup                                     |
+| chat-navigation | statements | 10      | 11        | the read-position lookup                                     |
+| thread-list     | bytes      | none    | 1,445,309 | first budget, with the person's read state on each row       |
+| thread-list     | statements | none    | 41,272    | first budget, including the read-position lookup per mode    |
+
+Each of these reads also records the plan of the read-position lookup
+(`SELECT thread_id, read_through, marked_unread FROM
+thread_read_position_projection WHERE mode = ?`), a search of
+`thread_read_position_projection_mode_idx` with and without planner statistics.
 
 They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the

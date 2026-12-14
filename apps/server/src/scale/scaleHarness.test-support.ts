@@ -25,7 +25,7 @@ const build = "0.1.0";
 const localOrigin = "http://127.0.0.1";
 const desktopBridgeSecret = "disposable-scale-host";
 
-/** The desktop lists and the paired phone's open-thread reads, by name. */
+/** The desktop lists, the paired phone's list and its open-thread reads, by name. */
 export function scaleReads(
   seeded: ScaleFixtureSummary,
 ): ReadonlyArray<{ readonly name: string; readonly path: string }> {
@@ -52,6 +52,7 @@ export function scaleReads(
     },
     { name: "chat-bootstrap", path: "/api/chat/bootstrap" },
     { name: "work-bootstrap", path: "/api/work/threads/bootstrap" },
+    { name: "thread-list", path: "/api/thread-list" },
     { name: "chat-thread", path: `/api/chat/threads/${seeded.firstThreadIds.chat}` },
     {
       name: "chat-window",

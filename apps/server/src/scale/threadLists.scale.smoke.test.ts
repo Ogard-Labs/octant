@@ -21,6 +21,13 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // sync), each set to exactly its measured value:
 // - work-bootstrap bytes: 642,048 -> 714,779 (each Work thread's latest turn
 //   position in the bootstrap's activity list).
+// - work-bootstrap bytes: 714,779 -> 759,579, and statements 4,216 -> 4,218
+//   (the person's read state on each runtime and activity row).
+// - statements for the read-position lookup: code-bootstrap 11,234 -> 11,235,
+//   code-navigation 9,829 -> 9,830, work-navigation 4,224 -> 4,225 and
+//   chat-navigation 10 -> 11; each of these reads also records that lookup's plan.
+// - thread-list, first recorded with read state on its rows: 1,445,309 bytes
+//   and 41,272 statements.
 const BUDGET_PATH = join(import.meta.dirname, "../../../../scripts/scale-budget.json");
 const RECORD = process.env.OCTANT_SCALE_BUDGET_RECORD === "1";
 const BYTE_HEADROOM = 1.1;
@@ -153,6 +160,7 @@ const LABELS: Readonly<Record<string, string>> = {
   "work-turns-window": "The phone's newest-turns read of a Work thread",
   "chat-bootstrap": "The phone's Chat inbox list read",
   "work-bootstrap": "The phone's Work inbox list read",
+  "thread-list": "The phone's one-read list of a computer's current threads",
   "chat-thread": "The phone's read of one Chat thread",
   "chat-window": "The phone's newest-turns read of a Chat thread",
 };
