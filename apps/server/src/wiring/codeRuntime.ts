@@ -314,6 +314,7 @@ export function withCodeOperationRuntime(
   return {
     bootstrap: (windowId) => service.bootstrap(windowId),
     navigation: (windowId) => service.navigation(windowId),
+    settings: () => service.settings(),
     ...(service.archivedThreads === undefined
       ? {}
       : { archivedThreads: service.archivedThreads.bind(service) }),
@@ -410,6 +411,7 @@ export function withCodeBoard(
   return {
     bootstrap: (windowId) => service.bootstrap(windowId),
     navigation: (windowId) => service.navigation(windowId),
+    settings: () => service.settings(),
     ...(service.archivedThreads === undefined
       ? {}
       : { archivedThreads: service.archivedThreads.bind(service) }),

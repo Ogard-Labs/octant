@@ -8,7 +8,6 @@ import type {
   AgentProfileScope,
   ChatAttempt,
   ChatThread,
-  ChatNavigationThread,
   ChatThreadId,
   ChatThreadView,
   OctantMode,
@@ -257,9 +256,9 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
-  readonly readChatNavigation: (options?: {
-    readonly threadIds?: ReadonlyArray<string>;
-  }) => ReadonlyArray<ChatNavigationThread>;
+  readonly readChatNavigation: (
+    options?: Parameters<typeof readChatNavigation>[1],
+  ) => ReturnType<typeof readChatNavigation>;
   readonly readChatThreadView: (threadId: ChatThreadId) => ChatThreadView | undefined;
   /** One page of a thread's active turns; see `readChatThreadWindow`. */
   readonly readChatThreadWindow: (

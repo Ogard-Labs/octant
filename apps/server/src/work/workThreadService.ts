@@ -727,6 +727,12 @@ export class WorkThreadService {
     return found;
   }
 
+  /** Work settings alone, for a reader that needs no thread list. */
+  settings(): WorkSettings {
+    this.#assertReady();
+    return this.#currentSettings();
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<WorkThreadBootstrap> {
     this.#assertReady();
     try {

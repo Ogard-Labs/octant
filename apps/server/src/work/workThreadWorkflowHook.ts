@@ -42,6 +42,7 @@ export function withWorkflowLifecycle(
   return {
     bootstrap: (authenticatedWindowId: WindowId) => threads.bootstrap(authenticatedWindowId),
     navigation: (authenticatedWindowId: WindowId) => threads.navigation(authenticatedWindowId),
+    settings: () => threads.settings(),
     ...(archivedThreads === undefined ? {} : { archivedThreads }),
     ...(readThread === undefined ? {} : { thread: readThread }),
     ...(listActiveThreads === undefined

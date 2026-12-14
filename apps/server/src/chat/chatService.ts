@@ -357,6 +357,7 @@ import {
   type ThreadWorkCommandResult,
 } from "./threadWorkService";
 import { MultiModelRouteService } from "./multiModelRouteService";
+import { pageOfArchivedThreads, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   INHERITED_MARK_REFUSAL,
@@ -1845,16 +1846,29 @@ export class ChatService {
     };
   }
 
-  navigation(): ChatNavigation {
+  /**
+   * The newest page of the sidebar's rows, or the page before `before`. Only a
+   * reader that asks for pages is told the list was cut, so an older reader's
+   * answer does not change.
+   */
+  navigation(
+    options: { readonly pages?: boolean; readonly before?: ArchivedThreadsPosition } = {},
+  ): ChatNavigation {
     this.#assertReady();
-    const hidden = this.#hiddenThreadIds();
     const row = this.#navigationRows();
+    const page = pageOfArchivedThreads(
+      this.#persistence.readChatNavigation({
+        excludeIds: [...this.#hiddenThreadIds()],
+        ...(options.before === undefined ? {} : { before: options.before }),
+        limit: MAX_CHAT_NAVIGATION_THREADS + 1,
+      }),
+      MAX_CHAT_NAVIGATION_THREADS,
+    );
     return {
-      threads: this.#persistence
-        .readChatNavigation()
-        .filter((thread) => !hidden.has(String(thread.id)))
-        .slice(0, MAX_CHAT_NAVIGATION_THREADS)
-        .map(row),
+      threads: page.threads.map(row),
+      ...(options.pages !== true || page.nextCursor === undefined
+        ? {}
+        : { truncated: true, nextCursor: page.nextCursor }),
     };
   }
 
@@ -1869,11 +1883,12 @@ export class ChatService {
     readonly turnStartedAt?: string;
   }> {
     this.#assertReady();
-    const hidden = this.#hiddenThreadIds();
-    const rows = this.#persistence
-      .readChatNavigation()
-      .filter((thread) => !hidden.has(String(thread.id)))
-      .slice(0, MAX_CHAT_NAVIGATION_THREADS);
+    // A turn can still be running on a Chat older than the newest page, so this
+    // reads the running rows rather than the listing's.
+    const rows = this.#persistence.readChatNavigation({
+      excludeIds: [...this.#hiddenThreadIds()],
+      executingOnly: true,
+    });
     const running: Array<{
       readonly threadId: string;
       readonly title: string;
@@ -1881,7 +1896,6 @@ export class ChatService {
       readonly turnStartedAt?: string;
     }> = [];
     for (const thread of rows) {
-      if (!thread.executing) continue;
       if (this.#awaitsHarnessApproval?.(String(thread.id)) === true) continue;
       const live = this.#liveTurns?.read(String(thread.id));
       const turnStartedAt = live?.turnStartedAt ?? thread.turnStartedAt;

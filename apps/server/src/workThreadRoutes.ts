@@ -24,6 +24,7 @@ import {
   type WorkCoordinatorView,
   type WorkThreadBootstrap,
   type WorkArchivedThreads,
+  type WorkSettings,
   type WorkThread,
   type WorkThreadNavigation,
   type WorkThreadCommand,
@@ -68,6 +69,7 @@ export interface WorkThreadRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<WorkThreadNavigation> | WorkThreadNavigation;
+  readonly settings: () => WorkSettings;
   /** One page of archived threads, newest first; see `WorkThreadService`. */
   readonly archivedThreads?: (
     authenticatedWindowId: WindowId,
@@ -135,6 +137,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
     const url = new URL(request.url);
     if (
       url.pathname !== "/api/work/navigation" &&
+      url.pathname !== "/api/work/settings" &&
       url.pathname !== "/api/work/board" &&
       url.pathname !== "/api/work/transcript-search" &&
       !url.pathname.startsWith("/api/work/threads") &&
@@ -164,6 +167,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
     const isBootstrap = url.pathname === "/api/work/threads/bootstrap";
     const isNavigation = url.pathname === "/api/work/navigation";
     const isArchived = url.pathname === "/api/work/threads/archived";
+    const isSettings = url.pathname === "/api/work/settings";
     const isCommands = url.pathname === "/api/work/threads/commands";
     const threadMatch =
       /^\/api\/work\/threads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
@@ -184,6 +188,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       !isBootstrap &&
       !isNavigation &&
       !isArchived &&
+      !isSettings &&
       threadId === undefined &&
       !isCommands &&
       !isBoard &&
@@ -233,6 +238,12 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
           200,
           origin,
         );
+      }
+      if (isSettings) {
+        if (request.method !== "GET" || url.search !== "") {
+          throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
+        }
+        return jsonResponse(dependencies.service.settings(), 200, origin);
       }
       if (isArchived) {
         if (

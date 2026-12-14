@@ -1526,6 +1526,7 @@ describe("startOctantServer", () => {
             codeService: {
               bootstrap,
               navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+              settings: vi.fn(),
               read: vi.fn(),
               execute: vi.fn(),
               subscribe: vi.fn(async function* () {}),
@@ -3919,6 +3920,7 @@ describe("startOctantServer", () => {
               codeService: {
                 bootstrap: codeBootstrap,
                 navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
+                settings: vi.fn(),
                 read: vi.fn(),
                 execute: vi.fn(),
                 subscribe: vi.fn(async function* () {}),

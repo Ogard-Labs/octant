@@ -12,7 +12,6 @@ import {
   CodeOperationResult,
   type CodePullRequestReview,
   CodeThread,
-  CodeBootstrap,
   CodeThreadView,
   CodeConversationPage,
   CodeConversationWindow,
@@ -35,6 +34,7 @@ import {
   type TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+import { fetchMobileCodeSettings } from "./mobileHostSettings";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
   CoordinatorProposalDecisionPort,
@@ -165,14 +165,15 @@ export function mobileCoordinatorProposalPort(
         "The worker's first message could not be staged on the host.",
       ),
     executeOperation: (command) => executeMobileCodeOperation(transport, command),
-    readBranchPrefix: async () =>
-      (
-        await decodeJson(
-          await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
-          decodeHostAnswer(CodeBootstrap),
-          "The host's worktree settings could not be read.",
-        )
-      ).settings.worktrees?.branchPrefix,
+    readBranchPrefix: async () => {
+      const { response, decode } = await fetchMobileCodeSettings(transport);
+      const settings = await decodeJson(
+        response,
+        decode,
+        "The host's worktree settings could not be read.",
+      );
+      return settings.worktrees?.branchPrefix;
+    },
   };
 }
 

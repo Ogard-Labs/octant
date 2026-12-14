@@ -15,6 +15,17 @@ Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
 
+Chat navigation answers at most 1,000 rows, newest first, cut in SQL. A reader
+that sends `reads=pages` is told the list was cut with `truncated` and
+`nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. Any
+other query is refused, and a reader that does not ask gets the rows alone. The
+running-thread read lists a running Chat of any age. The desktop sidebar takes
+its Chat rows from the Chat bootstrap and their activity marks from the newest
+page alone, so a Chat past the first 1,000 stays listed without a mark. A new,
+retried or resumed turn moves a Chat to the top of that order as it starts. The
+reply arriving or finishing does not move it again, so an unread or waiting Chat
+falls past the cut only when 1,000 other Chats changed after it last moved.
+
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
 with history and a paired device stays under its answer cap. Archived threads
@@ -37,6 +48,15 @@ the archive routes answers 404, and a client then shows no archived Code or Work
 threads rather than failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
+
+## Settings reads
+
+`GET /api/code/settings` and `GET /api/work/settings` answer the Code and Work
+settings alone, the same values each bootstrap carries, under the same window
+authority as that bootstrap. Both refuse a query string. The command line and
+the phone read them when they need no thread list: a default model, a default
+access level, or the branch prefix. A host that predates a route answers 404,
+and the client reads that mode's bootstrap instead.
 
 ## Pending requests
 

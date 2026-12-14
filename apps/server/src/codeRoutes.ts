@@ -366,6 +366,7 @@ export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
 export interface CodeRouteService {
   /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
   readonly startProjectThread?: CodeService["startProjectThread"];
+  readonly settings: CodeService["settings"];
   /** Running Code threads for lightweight fleet/status polling; see `CodeService`. */
   readonly runningThreads?: CodeService["runningThreads"];
   readonly providerFileReview?: (
@@ -1008,6 +1009,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
 
     try {
       switch (route.kind) {
+        case "settings":
+          requireMethodAndEmptyQuery(request, url, "GET");
+          return jsonResponse(dependencies.service.settings(), 200, origin);
         case "bootstrap":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
@@ -3399,6 +3403,7 @@ type MatchedRoute =
         | "bootstrap"
         | "navigation"
         | "archived"
+        | "settings"
         | "transcript-search"
         | "commands"
         | "terminal-inspection"
@@ -3607,6 +3612,7 @@ function readAttachmentIdentity(url: URL): {
 function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
+  if (pathname === "/api/code/settings") return { kind: "settings" };
   if (pathname === "/api/code/archived") return { kind: "archived" };
   if (pathname === "/api/code/transcript-search") return { kind: "transcript-search" };
   if (pathname === "/api/code/commands") return { kind: "commands" };

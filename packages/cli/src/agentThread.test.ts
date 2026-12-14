@@ -6,6 +6,7 @@ import {
   agentThreadPort,
   createAgentThread,
   openAgentThreadById,
+  attachAgentThread,
 } from "./agentThread";
 import { changeAgentThreadModel, listAgentModels } from "./agentHost";
 import { statusLineFrom, transcriptFrom } from "./agentTuiModel";
@@ -119,6 +120,8 @@ function host(codeAccessPersistence: "current-session" | "project-default") {
       if (request.path === "/api/projects/bootstrap") {
         return { status: 200, body: projects(codeAccessPersistence) };
       }
+      // A host from before the settings reads.
+      if (request.path === "/api/code/settings") return { status: 404, body: {} };
       if (request.path === "/api/providers/bootstrap") return { status: 200, body: providers };
       if (request.path === "/api/code/bootstrap")
         return {
@@ -1657,6 +1660,58 @@ describe("coding provider selection from the terminal", () => {
       await createAgentThread(session, { mode: "code", title: "No default", projectName: "Repo" }),
     ).toMatchObject({ kind: "refused" });
     expect(fake.created()).toBeUndefined();
+  });
+
+  it("reads the host's Code settings when no model is named, and the bootstrap on a host that answers 404", async () => {
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      defaultModel: { providerInstanceId: ids.provider, modelId: "loopback-model" },
+      version: 0,
+      updatedAt: now,
+    };
+    for (const hasRoute of [true, false]) {
+      const fake = host("current-session");
+      const reads: string[] = [];
+      const session = {
+        ...fake.session,
+        send: async (request: LocalControlRequest) => {
+          reads.push(request.path);
+          if (hasRoute && request.path === "/api/code/settings")
+            return { status: 200, body: settings };
+          return fake.session.send(request);
+        },
+      };
+
+      const result = await createAgentThread(session, {
+        mode: "code",
+        title: "Default model",
+        projectName: "Repo",
+      });
+
+      expect(result.kind).toBe("created");
+      expect(reads).toContain("/api/code/settings");
+      expect(reads.includes("/api/code/bootstrap")).toBe(!hasRoute);
+    }
+  });
+
+  it("lists a Project's threads from Code navigation, not the bootstrap", async () => {
+    const fake = host("current-session");
+    const reads: string[] = [];
+    const session = {
+      ...fake.session,
+      send: async (request: LocalControlRequest) => {
+        reads.push(request.path);
+        if (request.path === "/api/code/navigation")
+          return { status: 200, body: { threads: [], activity: [], runtime: [] } };
+        return fake.session.send(request);
+      },
+    };
+
+    await attachAgentThread(session, { mode: "code", projectName: "Repo" });
+
+    expect(reads).toContain("/api/code/navigation");
+    expect(reads).not.toContain("/api/code/bootstrap");
   });
 
   it("uses the host Code default before offering an interactive model choice", async () => {

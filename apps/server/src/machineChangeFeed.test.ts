@@ -305,6 +305,137 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it.each([
+    {
+      kind: "a subagent requested under a Work thread",
+      earlier: [],
+      event: {
+        aggregateType: "agent-run",
+        eventName: "agent.run-requested@1",
+        payload: { run: { id: "run", routingReceipt: { mode: "work" } } },
+      },
+      topics: ["thread-follow-ups", "work-navigation"],
+    },
+    {
+      kind: "a status change of a subagent requested under a Code thread",
+      earlier: [
+        {
+          aggregateType: "agent-run",
+          eventName: "agent.run-requested@1",
+          payload: { run: { id: "run", routingReceipt: { mode: "code" } } },
+        },
+      ],
+      event: {
+        aggregateType: "agent-run",
+        eventName: "agent.run-status-changed@1",
+        payload: { runId: "run" },
+      },
+      topics: ["thread-follow-ups", "code-navigation"],
+    },
+    {
+      kind: "a Code routine run being created",
+      earlier: [],
+      event: {
+        aggregateType: "automation-run",
+        eventName: "automation-run-created@1",
+        payload: { run: { id: "routine-run", definitionSnapshot: { mode: "code" } } },
+      },
+      topics: ["code-navigation"],
+    },
+    {
+      kind: "a status change of a Work routine run",
+      earlier: [
+        {
+          aggregateType: "automation-run",
+          eventName: "automation-run-created@1",
+          payload: { run: { id: "routine-run", definitionSnapshot: { mode: "work" } } },
+        },
+      ],
+      event: {
+        aggregateType: "automation-run",
+        eventName: "automation-run-status-changed@1",
+        payload: { runId: "routine-run" },
+      },
+      topics: ["work-navigation"],
+    },
+    ...(["paused", "resumed", "approvalAsked", "approvalSettled"] as const).map((name) => ({
+      kind: `a Work thread's harness session: ${name}`,
+      earlier: [
+        {
+          aggregateType: NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+          aggregateId: "thread",
+          eventName: NATIVE_HARNESS_SESSION_EVENT_NAMES.started,
+          payload: { mode: "work" },
+        },
+      ],
+      event: {
+        aggregateType: NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
+        aggregateId: "thread",
+        eventName: NATIVE_HARNESS_SESSION_EVENT_NAMES[name],
+      },
+      topics: ["work-navigation"],
+    })),
+    {
+      kind: "a status change of a subagent this process never saw requested",
+      earlier: [],
+      event: {
+        aggregateType: "agent-run",
+        eventName: "agent.run-status-changed@1",
+        payload: { runId: "run" },
+      },
+      topics: ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"],
+    },
+    {
+      kind: "a status change of a routine run this process never saw created",
+      earlier: [],
+      event: {
+        aggregateType: "automation-run",
+        eventName: "automation-run-status-changed@1",
+        payload: { runId: "routine-run" },
+      },
+      topics: ["chat-navigation", "work-navigation", "code-navigation"],
+    },
+    {
+      kind: "a second opinion on a decision, which only Work and Code threads ask",
+      earlier: [],
+      event: { aggregateType: "decision-review", eventName: "decision-review.recorded@1" },
+      topics: ["work-navigation", "code-navigation"],
+    },
+  ])("invalidates only the lists $kind can change", async ({ earlier, event, topics }) => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    if (earlier.length > 0) feed.publishCommitted({ events: earlier });
+    const stream = feed.subscribe({ afterSequence: feed.head(), signal: controller.signal });
+
+    feed.publishCommitted({ events: [event] });
+
+    await expect(stream.next()).resolves.toMatchObject({ value: { topics } });
+    controller.abort();
+  });
+
+  it("keeps every list for a Chat thread's subagent, whose waits the window reads from the Work and Code notices", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+
+    feed.publishCommitted({
+      events: [
+        {
+          aggregateType: "agent-run",
+          eventName: "agent.run-requested@1",
+          payload: { run: { id: "run", routingReceipt: { mode: "chat" } } },
+        },
+      ],
+    });
+
+    await expect(stream.next()).resolves.toMatchObject({
+      value: {
+        topics: ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"],
+      },
+    });
+    controller.abort();
+  });
+
   it("invalidates the Code navigation when a person links or unlinks a thread's issue", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();

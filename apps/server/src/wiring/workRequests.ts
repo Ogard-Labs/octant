@@ -750,6 +750,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     service: {
       bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),
       navigation: (windowId) => workThreadServiceWithWorkflows.navigation(windowId),
+      settings: () => workThreadServiceWithWorkflows.settings(),
       // Without this the route answers 503 in the real app: the hook exposes the
       // read, but only a service that names it here reaches the route.
       ...(archivedWorkThreads === undefined ? {} : { archivedThreads: archivedWorkThreads }),

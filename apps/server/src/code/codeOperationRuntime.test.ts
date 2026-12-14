@@ -14063,6 +14063,7 @@ describe("CodeOperationRuntime", () => {
         service: {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: unused,
@@ -24416,6 +24417,7 @@ it.each(
         {
           bootstrap: unused,
           navigation: unused,
+          settings: unused,
           read: unused,
           execute: unused,
           subscribe: async function* () {},
