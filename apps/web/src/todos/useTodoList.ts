@@ -1,4 +1,8 @@
-import type { TodoClient, TodoChangeCursor } from "@octant/client-runtime/todo-client";
+import {
+  TodoClientFailure,
+  type TodoClient,
+  type TodoChangeCursor,
+} from "@octant/client-runtime/todo-client";
 import type { TodoCommand, TodoListView, TodoRefused } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
@@ -7,7 +11,7 @@ import { waitForReconnect } from "../lib/waitForReconnect";
 export type TodoListRead =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly view: TodoListView }
-  /** The last list read stays on screen; the page says it could not be read again. */
+  /** Only transient failures keep a previously authorized view on screen. */
   | { readonly status: "failed"; readonly message: string; readonly view?: TodoListView };
 
 export type TodoChangeOutcome =
@@ -31,6 +35,13 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 
+function lostAccess(error: unknown): boolean {
+  return (
+    error instanceof TodoClientFailure &&
+    (error.status === 401 || error.status === 403 || error.status === 409)
+  );
+}
+
 /** The person's to-do list on this host, shared by the sidebar badge and the To-dos page. */
 export function useTodoList(
   client: TodoClient | undefined,
@@ -44,6 +55,8 @@ export function useTodoList(
      * screen with this reason, and no change is sent.
      */
     readonly unreachable?: string;
+    /** Losing a pairing also invalidates the cached rows and any pending answers. */
+    readonly unpaired?: boolean;
     readonly waitForChange?: (
       cursor: TodoChangeCursor | undefined,
       signal: AbortSignal,
@@ -51,7 +64,7 @@ export function useTodoList(
   },
 ): TodoList {
   const [read, setRead] = useState<TodoListRead>({ status: "loading" });
-  const key = where?.key;
+  const key = where?.unpaired ? `unpaired:${where.key}` : where?.key;
   const unreachable = where?.unreachable;
   const shownKey = useRef(key);
   // Bumped with each list host, so an answer from the previous one is dropped.
@@ -77,6 +90,11 @@ export function useTodoList(
   // back: each change's answer is the list as the host left it.
   const changes = useRef(0);
 
+  const forgetList = useCallback((message: string) => {
+    generation.current += 1;
+    setRead({ status: "failed", message });
+  }, []);
+
   const refresh = useCallback(
     async (signal: AbortSignal) => {
       if (client === undefined || unreachable !== undefined) return;
@@ -90,6 +108,10 @@ export function useTodoList(
       } catch (error) {
         if (signal.aborted || generation.current !== readFrom) return;
         const message = messageOf(error, "The to-do list could not be read.");
+        if (lostAccess(error)) {
+          forgetList(message);
+          return;
+        }
         setRead((current) =>
           current.status === "loading"
             ? { status: "failed", message }
@@ -99,7 +121,7 @@ export function useTodoList(
         );
       }
     },
-    [client, unreachable],
+    [client, unreachable, forgetList],
   );
   const [remoteRevision, setRemoteRevision] = useState(0);
   useVisibleRefresh(refresh, (revision ?? 0) + remoteRevision, REREAD_MS);
@@ -118,29 +140,38 @@ export function useTodoList(
             setRemoteRevision((current) => current + 1);
             await waitForReconnect(controller.signal, 100);
           }
-        } catch {
+        } catch (error) {
           if (controller.signal.aborted) return;
+          const refused = lostAccess(error);
+          if (refused) forgetList(messageOf(error, "The to-do list could not be read."));
           cursor = undefined;
-          await waitForReconnect(controller.signal, 1000);
+          await waitForReconnect(controller.signal, refused ? REREAD_MS : 1000);
         }
       }
     })();
     return () => controller.abort();
-  }, [waitForChange, unreachable]);
+  }, [waitForChange, unreachable, forgetList]);
 
+  // Thread creation may finish after the original list or pairing has gone.
+  // Bind the callback to that generation before the caller starts its work.
+  const sentTo = generation.current;
   const change = useCallback(
     async (command: TodoCommand): Promise<TodoChangeOutcome> => {
       if (client === undefined || unreachable !== undefined) {
         return { status: "failed", message: unreachable ?? "To-dos are not available." };
       }
-      const sentTo = generation.current;
+      if (generation.current !== sentTo) {
+        return { status: "failed", message: "The list or its pairing changed. Try again." };
+      }
       try {
         const result = await client.change(command);
         if (generation.current !== sentTo) {
           return { status: "failed", message: "The list moved while this change was sent." };
         }
         if (result.kind === "todo-refused") {
-          if (result.reason === "changed-elsewhere") {
+          if (result.reason === "unauthorized" || result.reason === "kept-elsewhere") {
+            forgetList(result.message);
+          } else if (result.reason === "changed-elsewhere") {
             // The answer to a stale edit is the list as it is now.
             void refresh(new AbortController().signal);
           }
@@ -150,10 +181,12 @@ export function useTodoList(
         setRead({ status: "ready", view: result });
         return { status: "saved" };
       } catch (error) {
-        return { status: "failed", message: messageOf(error, "The to-do could not be saved.") };
+        const message = messageOf(error, "The to-do could not be saved.");
+        if (generation.current === sentTo && lostAccess(error)) forgetList(message);
+        return { status: "failed", message };
       }
     },
-    [client, refresh, unreachable],
+    [client, refresh, unreachable, forgetList, sentTo],
   );
 
   return useMemo(() => ({ read, change }), [read, change]);

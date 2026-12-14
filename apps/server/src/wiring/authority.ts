@@ -292,7 +292,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
   // turn runs: every turn that begins later is marked or not the person's words.
   personMemory.typedSince();
   const todos = new TodoStore({
-    defaultActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
     journal: persistence.journal,
     uuid: randomUUID,
     clock: () => decodeUtcTimestamp(new Date().toISOString()),
@@ -709,7 +708,6 @@ export function wireAuthority(deps: AuthorityDependencies) {
     sandboxRestrictionsRoutes,
     simulatorInputGrants,
     todoRoutes,
-    todos,
     unsubscribeMachineChanges,
     unsubscribeThreadArchivals,
     windowAuthorityStore,

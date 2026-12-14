@@ -43,15 +43,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function host(
-  defaultListHost?: () =>
-    | {
-        readonly kind: "other-host";
-        readonly hostId: ReturnType<typeof decodeStableHostId>;
-        readonly name: string;
-      }
-    | undefined,
-) {
+function host() {
   const directory = mkdtempSync(join(tmpdir(), "octant-todos-"));
   directories.push(directory);
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -80,8 +72,6 @@ function host(
       uuid: () => crypto.randomUUID(),
       clock: () => decodeUtcTimestamp(START),
       hostId: () => decodeStableHostId(HOST_ID),
-      defaultActor: actor,
-      ...(defaultListHost === undefined ? {} : { defaultListHost }),
     });
   const store = start();
   const windows = new WindowAuthorityStore();
@@ -223,21 +213,9 @@ describe("the person's to-do list", () => {
     expect(h.store.view().todos.map((todo) => todo.title)).toEqual(["Mine"]);
   });
 
-  it("authenticates before resolving a list host or journaling its default", async () => {
-    let resolutions = 0;
-    const h = host(() => {
-      resolutions += 1;
-      return {
-        kind: "other-host",
-        hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
-        name: "Studio Mac",
-      };
-    });
-
-    const response = await h.fromDevice("hub-roster", "/api/todos");
-
-    expect(response?.status).toBe(403);
-    expect(resolutions).toBe(0);
+  it("refuses a roster introduction without recording a list choice", async () => {
+    const h = host();
+    expect((await h.fromDevice("hub-roster", "/api/todos"))?.status).toBe(403);
     expect(h.failing.seen).toBe(0);
   });
 
@@ -251,11 +229,18 @@ describe("the person's to-do list", () => {
     const localView = await list(await local.fromWindow("/api/todos"));
     expect(localView.todos.map((todo) => todo.title)).toEqual(["Local list"]);
 
-    const other = host(() => ({
-      kind: "other-host",
-      hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
-      name: "Studio Mac",
-    }));
+    const other = host();
+    other.store.chooseListHost(
+      {
+        kind: "choose-todo-list-host",
+        choice: {
+          kind: "other-host",
+          hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
+          name: "Studio Mac",
+        },
+      },
+      actor,
+    );
     const refused = await other.fromDevice("host-person", "/api/todos");
     expect(refused?.status).toBe(409);
     const body = await refused?.json();
@@ -508,44 +493,61 @@ describe("the person's to-do list", () => {
     expect((await remote.read()).todos[0]?.state).toBe("done");
   });
 
-  it("uses the hub by default without hiding an existing list or overriding an explicit choice", async () => {
-    let joined = false;
-    const hub = {
+  it("never changes an empty list's home on a read or a first addition", async () => {
+    const h = host();
+    expect(await (await h.fromWindow("/api/todos/list-host"))?.json()).toMatchObject({
+      choice: { kind: "this-host" },
+    });
+    expect((await list(await h.fromDevice("host-person", "/api/todos"))).todos).toEqual([]);
+    expect(h.failing.seen).toBe(0);
+    await h.fromWindow("/api/todos/commands", {
+      kind: "add-todo",
+      todoId: TODO_1,
+      title: "Mine",
+    });
+    expect(h.start().listHost().choice).toEqual({ kind: "this-host" });
+    expect(
+      h
+        .start()
+        .view()
+        .todos.map((todo) => todo.title),
+    ).toEqual(["Mine"]);
+  });
+
+  it("retains a former system choice across repeated replay and refuses a hidden local list", async () => {
+    const h = host();
+    const previous = {
       kind: "other-host" as const,
       hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
-      name: "Hub",
+      name: "Former hub",
     };
-    const h = host(() => (joined ? hub : undefined));
-    expect(h.store.listHost().choice).toEqual({ kind: "this-host" });
-    joined = true;
-    expect(h.store.listHost().choice).toEqual(hub);
-    joined = false;
-    expect(h.start().listHost().choice).toEqual(hub);
-    expect(
-      (
-        await h.fromWindow("/api/todos/commands", {
-          kind: "add-todo",
-          todoId: TODO_1,
-          title: "Hidden",
-        })
-      )?.status,
-    ).toBe(409);
+    h.store.chooseListHost(
+      { kind: "choose-todo-list-host", choice: previous },
+      Schema.decodeUnknownSync(EventActor)({
+        kind: "system",
+        actorId: "99999999-9999-4999-8999-999999999999",
+      }),
+    );
+    for (let pass = 0; pass < 2; pass++) {
+      h.store.reload();
+      expect(h.store.listHost().choice).toEqual(previous);
+      expect((await h.fromWindow("/api/todos"))?.status).toBe(409);
+      expect(
+        (
+          await h.fromWindow("/api/todos/commands", {
+            kind: "add-todo",
+            todoId: TODO_1,
+            title: "Hidden",
+          })
+        )?.status,
+      ).toBe(409);
+    }
+    expect(h.failing.seen).toBe(1);
     await h.fromWindow("/api/todos/list-host", {
       kind: "choose-todo-list-host",
       choice: { kind: "this-host" },
     });
-    await h.fromWindow("/api/todos/commands", { kind: "add-todo", todoId: TODO_1, title: "Mine" });
     expect(h.start().listHost().choice).toEqual({ kind: "this-host" });
-
-    let otherJoined = false;
-    const existing = host(() => (otherJoined ? hub : undefined));
-    await existing.fromWindow("/api/todos/commands", {
-      kind: "add-todo",
-      todoId: TODO_2,
-      title: "Existing",
-    });
-    otherJoined = true;
-    expect(existing.store.listHost().choice).toEqual({ kind: "this-host" });
   });
 
   it("refuses to name this computer as another, and a device or an agent grant that would move the list", async () => {
@@ -581,7 +583,8 @@ describe("the person's to-do list", () => {
       hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
       name: "Hub",
     };
-    const h = host(() => hub);
+    const h = host();
+    h.store.chooseListHost({ kind: "choose-todo-list-host", choice: hub }, actor);
     expect(h.store.listHost().choice).toEqual(hub);
     await h.fromWindow("/api/todos/list-host", {
       kind: "choose-todo-list-host",

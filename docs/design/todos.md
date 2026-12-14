@@ -1,8 +1,8 @@
 # To-dos
 
 This topic specification owns the person's own to-do list: what a to-do holds,
-where the list lives and who may change it, how every device and computer the
-person connected sees the same list, how tags and Projects attach to a to-do,
+where the list lives and who may change it, how devices and computers paired
+with the list host see the same list, how tags and Projects attach to a to-do,
 how a to-do is handed to an agent, and the To-dos destination. Architecture
 owns the boundaries it builds on: the journal and projections
 ([Persistence](../architecture.md#persistence)), the rule that hosts never
@@ -28,11 +28,11 @@ list on is built: this host, or a computer this window is paired with, saved
 on this host and refused once this host keeps a to-do. A window reaches a list
 on another computer through its own pairing with it, shows the last list
 read-only when that computer cannot be reached, and keeps quick adds as
-unsent drafts on the device. An empty spoke records its hub as the default list
-host. Windows on paired computers follow bounded, cursor-based list-change
+unsent drafts on the device. A new list stays on this computer until the
+person chooses another directly paired computer. Windows on paired computers follow bounded, cursor-based list-change
 notices; reconnecting or a restarted host triggers a fresh read. Start uses the
 ordinary draft composer with the Project host's own clients and creation checks.
-Physical two-computer and hub runs remain maintainer live checks. The phone
+Physical two-computer runs remain maintainer live checks. The phone
 screen is built: Inbox › To-dos lists the connected computer's open and done
 to-dos, adds one with quick add, ticks one off or opens it again, and starts a
 thread from one.
@@ -47,7 +47,7 @@ A person keeps the things they mean to do in one place, beside their threads.
 3. They filter the list by Project, tag and state.
 4. When they are ready, they press Start: the to-do becomes a thread in the
    right Project and mode, and the to-do shows that thread's state.
-5. Every device and computer they connected shows the same list.
+5. Every device paired with the chosen list host sees the same list there.
 
 **Not in scope:** sharing a list with other people, syncing to-dos with an
 issue tracker or forge (GitHub and Linear keep their own surfaces), due dates
@@ -73,9 +73,8 @@ two never meet in one word.
 - **Projects:** zero to eight links, each `{ hostId, projectId }` plus the
   Project's name as last seen, so the row reads when that host is
   unreachable. A link is a pointer; it grants nothing on that host. The
-  host id is the host's stable id, the one the hub and paired devices know it
-  by; the list carries its own host's id so a window links that host's
-  Projects by it.
+  host id is the host's stable id, the one paired devices know it by.
+  The list carries its own host's id so a window links that host's Projects by it.
 - **Tags:** zero to twelve, each at most 40 characters, exact labels as
   Canvas tags are: trimmed, and two tags that differ only in case are two
   tags. A repeated tag is kept once. Tags belong to to-dos only; Projects get
@@ -100,19 +99,16 @@ Person memory does not read to-dos.
 
 ## Where the list lives
 
-Every person has one **list host**.
+Each list has one **list host**.
 
-- **Default.** A host that belongs to a hub uses the hub as its list host; a
-  phone or browser that joined a hub as a guest uses the hub. A host in no hub
-  uses itself, and a phone paired with it uses that host. An
-  empty spoke records its hub as the default when first read or changed; a
-  host that already keeps to-dos stays on itself, and an explicit choice wins.
-  A window reaches that hub through its own pairing. The default is journaled
-  once as a system choice, so losing membership or the hub becoming unreachable
-  never silently switches back to a new local list. Moving a populated list is
-  separate work; an existing list stays visible on its current host.
-- **Choosing.** Settings › Data & storage › Keep the list on names the list host: this
-  host, the hub, or a computer this host is paired with. In the first version
+- **Default.** A computer starts with its own list. Pairing, discovery, membership
+  changes and reads never set or change the list host. Existing journal choices,
+  including a former system choice of a hub, remain authoritative across
+  restarts. The window needs a direct pairing to use that computer, even
+  when it still appears on a roster. A phone uses the computer it connects to.
+- **Choosing.** Settings › Data & storage › Keep the list on offers this computer
+  and computers paired directly with this window. A saved computer without
+  a usable pairing remains visible with instructions to pair directly. For now
   the choice can change only while this host's own list is empty; moving a
   list from one host to another is later work. The choice is journaled on this
   host (`todo.list-host-chosen@1`, aggregate `todo-list-host`) and served at
@@ -177,14 +173,15 @@ Every person has one **list host**.
   is never queued as offline work. A draft keeps the id it was made with, so
   sending it twice adds it once. A window that is not paired with the list
   host says so and shows no list.
-- **Hub down.** A standby hub holds no copy of the list. While the hub is
-  unreachable the list is read-only and drafts wait for the person to send
-  them.
+- **Access lost.** Removing or revoking the pairing clears cached rows and
+  invalidates pending answers. The same applies if the list host refuses
+  access or now keeps its own list elsewhere. The saved choice and unsent
+  drafts stay tied to that computer. A remote list needs a successful read
+  before changes resume. No other computer takes over.
 
-Rationale: a list a person keeps is small, and a second writer would need a
-merge rule for every field. One list host keeps the existing rule that each
-host owns its facts, needs no new trust between hosts, and reaches phones and
-browsers through the hub that already serves them. A copy on every computer
+One list host keeps the existing rule that each host owns its facts and
+avoids a merge rule for every field. Windows, phones and browsers reach
+the list host with their own pairings. A copy on every computer
 through the person's own replica store
 ([Artifact replica sync](artifact-replica-sync.md)) was considered: it would
 let two offline computers both add to-dos, at the cost of a new entry kind,
@@ -343,5 +340,7 @@ and due dates.
   by that Project's host, and no link is written.
 - **Web:** quick add with `#` and `@`, each filter, reorder, Start, and the
   stale read-only list, at desktop and phone width.
-- **Multi-host:** a phone guest and a spoke window add, edit and tick the
-  same to-do on the hub, and both see the change.
+- **Multi-host.** A directly paired window and phone add, edit and tick the
+  same to-do on their chosen computer, and both see the change. A roster
+  introduction alone cannot read it. Replaying a former system choice twice
+  keeps the original host and creates no local list.

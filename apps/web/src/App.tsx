@@ -485,7 +485,7 @@ import { projectPullRequestKey } from "./code/projectPullRequestKey";
 import { OctantToast } from "./ui/base/OctantToast";
 import { OctantDialogPresence } from "./ui/base/OctantDialogPresence";
 import { useProjectController } from "./projects/useProjectController";
-import { countTodos, todoListIsReadOnly } from "./todos/todoListModel";
+import { countTodos, isPersonalListComputer, todoListIsReadOnly } from "./todos/todoListModel";
 import {
   createTodoClient,
   createTodoChangeClient,
@@ -4139,8 +4139,27 @@ function LaunchedShell(
         : `other-host:${String(todoListChoice.hostId)}`;
   const todoListOtherHostName =
     todoListChoice?.kind === "other-host" ? todoListChoice.name : undefined;
+  const todoListComputers = useMemo(
+    () =>
+      computerSnapshots.flatMap((computer) => {
+        if (
+          !isPersonalListComputer(computer) ||
+          hostFederationTransports?.get(String(computer.hostId))?.kind !== "remote"
+        )
+          return [];
+        try {
+          return [
+            { hostId: decodeStableHostId(String(computer.hostId)), name: computer.displayName },
+          ];
+        } catch {
+          return [];
+        }
+      }),
+    [computerSnapshots, hostFederationTransports],
+  );
   const todoRemoteSlot =
-    todoListChoice?.kind === "other-host"
+    todoListChoice?.kind === "other-host" &&
+    todoListComputers.some((computer) => computer.hostId === todoListChoice.hostId)
       ? hostFederationTransports?.get(String(todoListChoice.hostId))
       : undefined;
   const todoRemoteKnown = todoRemoteSlot !== undefined;
@@ -4203,6 +4222,7 @@ function LaunchedShell(
     todoListSource.remote ? undefined : machineChanges.todos,
     {
       key: todoListChoiceKey,
+      unpaired: todoListChoice?.kind === "other-host" && !todoRemoteKnown,
       ...(todoListSource.waitForChange === undefined
         ? {}
         : { waitForChange: todoListSource.waitForChange }),
@@ -4226,16 +4246,9 @@ function LaunchedShell(
     () => ({
       read: todoListHost.read,
       choose: todoListHost.choose,
-      computers: (hostFederationTransports?.list() ?? []).flatMap((slot) => {
-        if (slot.kind !== "remote") return [];
-        try {
-          return [{ hostId: decodeStableHostId(String(slot.hostId)), name: slot.displayName }];
-        } catch {
-          return [];
-        }
-      }),
+      computers: todoListComputers,
     }),
-    [todoListHost.read, todoListHost.choose, hostFederationTransports, federationRevision],
+    [todoListHost.read, todoListHost.choose, todoListComputers],
   );
   // Read when a link is sent, not when its create started.
   const todoThisHostIdRef = useRef<TodoListView["hostId"]>(undefined);

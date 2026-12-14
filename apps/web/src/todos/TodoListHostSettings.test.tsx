@@ -41,6 +41,34 @@ describe("Settings › Data & storage › To-dos", () => {
     expect(choose).toHaveBeenCalledWith({ kind: "other-host", hostId: STUDIO, name: "Studio Mac" });
   });
 
+  it("keeps the saved computer visible while this window still needs a direct pairing", () => {
+    const choose = vi.fn(async () => undefined);
+    render(
+      <TodoListHostSettingsContext.Provider
+        value={{
+          read: {
+            status: "ready",
+            view: decodeTodoListHostView({
+              kind: "todo-list-host",
+              thisHostId: THIS,
+              choice: { kind: "other-host", hostId: STUDIO, name: "Studio Mac" },
+              ownListEmpty: true,
+            }),
+          },
+          computers: [],
+          choose,
+        }}
+      >
+        <TodoListHostSettings />
+      </TodoListHostSettingsContext.Provider>,
+    );
+    expect(screen.getByRole("combobox", { name: "Keep the list on" })).toHaveTextContent(
+      "Studio Mac",
+    );
+    expect(screen.getByText(/Pair directly with Studio Mac/)).toBeVisible();
+    expect(choose).not.toHaveBeenCalled();
+  });
+
   it("holds the list here while this computer keeps to-dos", () => {
     page(false);
     expect(screen.getByRole("combobox", { name: "Keep the list on" })).toBeDisabled();

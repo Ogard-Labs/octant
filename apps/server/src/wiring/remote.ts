@@ -34,7 +34,6 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
-import { StableHostId } from "@octant/contracts/remote-access";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
 import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
 import {
@@ -3334,16 +3333,6 @@ export function wireRemote(deps: RemoteDependencies) {
   ]);
   return {
     childWorkGoing,
-    defaultTodoListHost: () => {
-      const status = spokeLinkService.status();
-      return status.membership === "member"
-        ? {
-            kind: "other-host" as const,
-            hostId: Schema.decodeUnknownSync(StableHostId)(String(status.hub.memberId)),
-            name: status.hub.name,
-          }
-        : undefined;
-    },
     composeHostDiagnostics,
     threadMoveRequestRoutes,
     externalContentRoutes,
