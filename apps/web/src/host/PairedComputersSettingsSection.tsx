@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
 import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
 import { classifyMachineConnectionPath, machineConnectionPathLabel } from "@octant/domain";
@@ -171,6 +179,7 @@ export function PairedComputersSettingsSection({
   pairingClient,
   pairingTargetName,
   onOpenComputer,
+  onPaired,
 }: {
   readonly bridge: PairedComputersBridge;
   /** Replaces the transport-backed pairing client; only tests do. */
@@ -178,6 +187,8 @@ export function PairedComputersSettingsSection({
   /** Computer chosen from the connections map to pair directly with. */
   readonly pairingTargetName?: string;
   readonly onOpenComputer?: (hostId: string) => void;
+  /** In a destination picker show just the pairing flow, then return to its computer list. */
+  readonly onPaired?: (name: string) => void;
 }) {
   const federation = useHostFederationStack();
   const codeId = useId();
@@ -194,6 +205,20 @@ export function PairedComputersSettingsSection({
   }>();
   const [rotatingOrigin, setRotatingOrigin] = useState<string>();
   const [claiming, setClaiming] = useState<PairedComputerPairing>();
+  // Main can finish checking a code after the picker closes. Until the claim
+  // mounts and owns cleanup, the form is responsible for that staged pin.
+  const pending = useRef<{ origin?: string } | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      const origin = pending.current?.origin;
+      pending.current = undefined;
+      if (origin) void bridge.settlePairedComputer(origin, "abandoned").catch(() => undefined);
+    },
+    [bridge],
+  );
+  useLayoutEffect(() => {
+    if (claiming && federation) pending.current = undefined;
+  }, [claiming, federation]);
   // The lifecycle changes in place; reading it through the store keeps each
   // row's connection note current without a poll.
   const connected = useSyncExternalStore(
@@ -206,6 +231,7 @@ export function PairedComputersSettingsSection({
   const [computers, setComputers] = useState<ReadonlyArray<PairedComputer>>([]);
 
   const refresh = useCallback(async () => {
+    if (onPaired) return;
     try {
       setComputers(await bridge.listPairedComputers());
     } catch (error) {
@@ -214,7 +240,7 @@ export function PairedComputersSettingsSection({
         text: failureMessage(error, "Octant couldn't list paired computers."),
       });
     }
-  }, [bridge]);
+  }, [bridge, onPaired]);
 
   // Off by default and kept by this app alone: the computer's own person
   // still decides whether this device may come through its hub at all.
@@ -235,14 +261,25 @@ export function PairedComputersSettingsSection({
   }, [refresh, connectionStates]);
 
   const pair = async () => {
+    const attempt: { origin?: string } = {};
+    pending.current = attempt;
     setBusy(true);
     setMessage(undefined);
     try {
       const outcome = await bridge.pairWithPairingCode(code);
+      if (pending.current !== attempt) {
+        if (outcome.status === "verified") {
+          await bridge
+            .settlePairedComputer(outcome.computer.origin, "abandoned")
+            .catch(() => undefined);
+        }
+        return;
+      }
       if (outcome.status === "refused") {
         setMessage({ kind: "error", text: outcome.message });
         return;
       }
+      attempt.origin = outcome.computer.origin;
       setCode("");
       setClaiming({ computer: outcome.computer, ticket: outcome.ticket, pin: outcome.pin });
       await refresh();
@@ -262,6 +299,10 @@ export function PairedComputersSettingsSection({
       setClaiming(undefined);
       if (finished === undefined) return;
       if (outcome === "paired") {
+        if (onPaired) {
+          onPaired(finished.computer.displayName);
+          return;
+        }
         setMessage({ kind: "success", text: `Paired ${finished.computer.displayName}.` });
         void refresh();
         return;
@@ -270,9 +311,10 @@ export function PairedComputersSettingsSection({
       // staged for this code and leaves any earlier pairing of that computer alone.
       void bridge
         .settlePairedComputer(finished.computer.origin, "abandoned")
+        .catch(() => undefined)
         .finally(() => void refresh());
     },
-    [bridge, claiming, refresh],
+    [bridge, claiming, refresh, onPaired],
   );
 
   const forget = async (computer: PairedComputer) => {
@@ -397,6 +439,62 @@ export function PairedComputersSettingsSection({
       : " · It hasn't told Octant where its hub is yet. Connect once at home.";
   };
 
+  const entry = (
+    <div className="settings-panel__stack">
+      <OctantField>
+        <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
+        <OctantTextarea
+          autoComplete="off"
+          id={codeId}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="octant-pair-1.…"
+          rows={3}
+          spellCheck={false}
+          value={code}
+        />
+      </OctantField>
+      <div className="host-settings__controls">
+        <OctantButton
+          disabled={
+            busy || claiming !== undefined || federation === undefined || code.trim().length === 0
+          }
+          onClick={() => void pair()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Pair
+        </OctantButton>
+      </div>
+    </div>
+  );
+  const claim =
+    claiming === undefined || federation === undefined ? null : (
+      <PairedComputerClaim
+        bridge={bridge}
+        federation={federation}
+        {...(pairingClient === undefined ? {} : { client: pairingClient })}
+        onFinished={finishClaim}
+        pairing={claiming}
+      />
+    );
+  if (onPaired) {
+    return (
+      <div className="settings-panel__stack">
+        {claim ?? (
+          <>
+            <p>
+              Paste the pairing code from Settings → Remote access or <code>octant pair</code> on
+              your other computer. You’ll review move access separately.
+            </p>
+            {entry}
+          </>
+        )}
+        {message && <SettingsState kind={message.kind}>{message.text}</SettingsState>}
+      </div>
+    );
+  }
+
   return (
     <SettingsSection title="Other computers">
       <div className="setgroup">
@@ -416,36 +514,7 @@ export function PairedComputersSettingsSection({
           scope="app"
           settingId="paired-computers-code"
         >
-          <div className="settings-panel__stack">
-            <OctantField>
-              <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
-              <OctantTextarea
-                autoComplete="off"
-                id={codeId}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="octant-pair-1.…"
-                rows={3}
-                spellCheck={false}
-                value={code}
-              />
-            </OctantField>
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={
-                  busy ||
-                  claiming !== undefined ||
-                  federation === undefined ||
-                  code.trim().length === 0
-                }
-                onClick={() => void pair()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Pair
-              </OctantButton>
-            </div>
-          </div>
+          {entry}
         </SettingRow>
         {claiming === undefined || federation === undefined ? null : (
           <SettingRow
@@ -454,13 +523,7 @@ export function PairedComputersSettingsSection({
             scope="app"
             settingId="paired-computers-claim"
           >
-            <PairedComputerClaim
-              bridge={bridge}
-              federation={federation}
-              {...(pairingClient === undefined ? {} : { client: pairingClient })}
-              onFinished={finishClaim}
-              pairing={claiming}
-            />
+            {claim}
           </SettingRow>
         )}
         {computers.map((computer) => {

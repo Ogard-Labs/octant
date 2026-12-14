@@ -14,6 +14,7 @@ import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import { decodeHostId } from "@octant/contracts/host";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
+import { MoveLinkReview } from "./MoveLinkReview";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { HostFederationStackContext, type HostFederationStack } from "./useHostFederationLifecycle";
 
@@ -248,6 +249,67 @@ describe("pairing this desktop app with another computer", () => {
         "octant-pair-1.abc",
       ),
     );
+  });
+});
+
+describe("pairing from the move destination picker", () => {
+  async function openReview(bridge: PairedComputersBridge) {
+    const { stack } = federationStack();
+    await stack.lifecycle.sync();
+    const onReady = vi.fn();
+    const request = vi.fn(async () => ({ status: 403, body: {} }));
+    render(
+      <HostFederationStackContext.Provider value={stack}>
+        <MoveLinkReview
+          hub={{ hubAdministrationRequest: request }}
+          pairedComputers={bridge}
+          pairingClient={approvingClient(stack.deviceKeyStore)}
+          available={[]}
+          onReady={onReady}
+        />
+      </HostFederationStackContext.Provider>,
+    );
+    expect(screen.queryByLabelText("Pairing code")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Pair another computer…" }));
+    await userEvent.type(await screen.findByLabelText("Pairing code"), "octant-pair-1.abc");
+    await userEvent.click(screen.getByRole("button", { name: "Pair" }));
+    return { stack, onReady, request };
+  }
+
+  it("pairs the first computer here and waits for a separate move permission review", async () => {
+    const bridge = bridgeWith({ localEnvironment: vi.fn(async () => true) });
+    const { onReady, request } = await openReview(bridge);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask Studio Mac to approve" }));
+    expect(await screen.findByRole("button", { name: "Allow moves to Studio Mac…" })).toBeVisible();
+    expect(screen.queryByLabelText("Pairing code")).toBeNull();
+    expect(bridge.settlePairedComputer).toHaveBeenCalledWith(studio.origin, "approved");
+    expect(bridge.localEnvironment).not.toHaveBeenCalled();
+    expect(bridge.listPairedComputers).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it("abandons only the staged pin if the picker closes while checking the code", async () => {
+    let complete: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    const bridge = bridgeWith({
+      pairWithPairingCode: async () => {
+        await waiting;
+        return { status: "verified", computer: studio, ticket, pin: "sha256-pinned" };
+      },
+    });
+    const { stack, onReady, request } = await openReview(bridge);
+    await userEvent.click(screen.getByRole("button", { name: "Back to computers" }));
+    complete();
+    await waitFor(() =>
+      expect(bridge.settlePairedComputer).toHaveBeenCalledWith(studio.origin, "abandoned"),
+    );
+    expect(bridge.forgetPairedComputer).not.toHaveBeenCalled();
+    expect(await stack.registry.get(HOST_ID)).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalled();
   });
 });
 
