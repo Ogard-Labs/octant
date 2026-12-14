@@ -114,7 +114,9 @@ vi.mock("./OwnerAlertsPanel", () => ({
     return null;
   },
 }));
-vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
+vi.mock("./PairingPanel", () => ({
+  PairingPanel: () => createElement("div", { "data-testid": "pair-direct" }),
+}));
 vi.mock("./RemoveHostPanel", () => ({
   RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
     createElement("button", { "data-testid": "remove", onClick: props.onRemove }),
@@ -353,10 +355,13 @@ it("refreshes OwnerAlertsPanel when Settings regains focus or hosts update", asy
   expect(afterHostsKey).not.toBe(afterFocusKey);
 });
 
-it("keeps GuestHubPanel onJoined referentially stable across re-renders", async () => {
+it("offers direct pairing first and keeps an explicitly opened invitation stable across re-renders", async () => {
   const session = pairedSession();
   context.session = session;
   await show("add");
+  expect(seen("pair-direct")).toBeDefined();
+  expect(guestHubProps.onJoinedCallbacks).toHaveLength(0);
+  await act(async () => seen("mobile-existing-invitation")?.click());
   await show("add");
   expect(guestHubProps.onJoinedCallbacks.length).toBeGreaterThanOrEqual(2);
   expect(guestHubProps.onJoinedCallbacks[0]).toBe(guestHubProps.onJoinedCallbacks[1]);

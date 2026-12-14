@@ -201,6 +201,7 @@ export function useHostFederationLifecycle(
     // A desktop window on a hub member lists the hub's other members too. Only
     // the desktop offers the introduction; a browser joins a hub as a guest.
     const syncHubComputers = async (): Promise<void> => {
+      if (pairedOnly) return;
       const introduce = introduceToHub.current;
       const request = requestComputer.current;
       if (introduce === undefined || request === undefined) return;
@@ -254,7 +255,7 @@ export function useHostFederationLifecycle(
       stopRefresh();
       stopLearning();
     };
-  }, [built]);
+  }, [built, pairedOnly]);
 
   // The window answers main's request to sign a relay admission, and only
   // that: the signer refuses any text but the exact admission for the

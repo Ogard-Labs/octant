@@ -8,6 +8,15 @@ request work from another while the client is gone. There is no parent
 computer, election, shared identity, required cloud service or automatic trust
 between neighbors. An existing membership can coexist with these links.
 
+Start with a direct pairing on each computer. A paired browser opens the
+chosen private HTTPS origin in a separate tab and the person pairs there.
+The original page sends no code or key to it. The phone also offers direct
+pairing first. Group invitations have an explicit, separate entry. The
+command line lists pairing in the main help and keeps group operations
+under `hub --help`. A client-only desktop skips group introduction.
+An independent local host requests no introduction unless it already
+participates in a group. Existing introductions still check for revocation.
+
 - Review either direction, or both, from a directly paired window. A local
   window can review its own computer. Each remote host checks its own direct
   owner session at Full. Verify each endpoint by stable host identity, public

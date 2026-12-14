@@ -101,7 +101,7 @@ async function setup(answers: Readonly<Record<string, "admit" | "refuse" | "down
       ["sign"],
     ),
   };
-  const stored = new Map<string, { origin: string; metadata?: unknown }>();
+  const stored = new Map<string, { origin: string; hostId?: string; metadata?: unknown }>();
   const deviceKeyStore = {
     get: async (keyId: string): Promise<RemoteDeviceKeyPair | undefined> =>
       keyId === "paired-key" ? restored : undefined,
@@ -111,12 +111,29 @@ async function setup(answers: Readonly<Record<string, "admit" | "refuse" | "down
       stored.set(keyId, { origin: options.origin });
       return keyId;
     }),
-    copyKey: vi.fn(async (sourceKeyId: string, options: { readonly origin: string }) => {
-      if (sourceKeyId !== "paired-key") return undefined;
-      const keyId = `key-${stored.size + 1}`;
-      stored.set(keyId, { origin: options.origin });
-      return keyId;
-    }),
+    copyKey: vi.fn(
+      async (
+        sourceKeyId: string,
+        options: { readonly origin: string; readonly hostId: string },
+      ) => {
+        if (sourceKeyId !== "paired-key") return undefined;
+        const keyId = `key-${stored.size + 1}`;
+        stored.set(keyId, { origin: options.origin, hostId: options.hostId });
+        return keyId;
+      },
+    ),
+    findByOrigin: async (origin: string) => {
+      for (const [keyId, record] of [...stored].reverse()) {
+        if (
+          record.origin === origin &&
+          typeof record.metadata === "object" &&
+          record.metadata !== null
+        ) {
+          return { keyId, origin, hostId: record.hostId, ...record.metadata };
+        }
+      }
+      return undefined;
+    },
     remove: vi.fn(async (keyId: string) => {
       stored.delete(keyId);
     }),
@@ -147,6 +164,71 @@ async function setup(answers: Readonly<Record<string, "admit" | "refuse" | "down
 }
 
 describe("a phone that joined a hub as a guest", () => {
+  it("keeps direct pairings out of guest admission and later roster cleanup", async () => {
+    const world = await setup({ "100.101.102.104": "admit" });
+    const direct = {
+      hostId: String(id("2")),
+      origin: "https://100.101.102.104:8443",
+      label: "My laptop",
+      keyId: "direct",
+      credentialGeneration: 1,
+      hostKeyFingerprint: laptop.identityKeyFingerprint,
+    };
+    const original = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop),
+      deviceLabel: "Phone",
+    });
+    await world.registry.upsert(direct);
+    world.contacted.length = 0;
+    const refreshed = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop),
+      deviceLabel: "Phone",
+      previous: original,
+    });
+    expect(world.contacted).toEqual([]);
+    expect(refreshed.spokes).toEqual([]);
+    await connectGuestSpokes({
+      ...world,
+      record: recordWith(),
+      deviceLabel: "Phone",
+      previous: original,
+    });
+    expect(world.removed).toEqual([]);
+    expect(await world.registry.get(direct.hostId)).toEqual(direct);
+  });
+
+  it("keeps a direct pairing made while a guest request was waiting for an answer", async () => {
+    const world = await setup({});
+    const direct = {
+      hostId: String(id("2")),
+      origin: "https://100.101.102.104:8443",
+      label: "Laptop",
+      keyId: "direct",
+      credentialGeneration: 1,
+      hostKeyFingerprint: laptop.identityKeyFingerprint,
+    };
+    const state = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop),
+      deviceLabel: "Phone",
+      transport: () => ({
+        status: "available",
+        fetch: async () => {
+          await world.registry.upsert(direct);
+          return Response.json(
+            { spokeMemberId: direct.hostId, deviceId: DEVICE_ID },
+            { status: 201 },
+          );
+        },
+      }),
+    });
+    expect(await world.registry.get(direct.hostId)).toEqual(direct);
+    expect(state.spokes).toEqual([]);
+    expect(world.stored.size).toBe(0);
+  });
+
   it("adds each spoke that admitted it as a host reached at the roster's address and pin", async () => {
     const world = await setup({ "100.101.102.104": "admit" });
 
@@ -416,6 +498,10 @@ describe("a phone that joined a hub as a guest", () => {
     const joined = await finishGuestJoin({
       ...world,
       registry: {
+        ...world.registry,
+        insertGuest: async () => {
+          throw new Error("storage is full");
+        },
         upsert: async () => {
           throw new Error("storage is full");
         },
@@ -660,6 +746,7 @@ describe("a phone that joined a hub as a guest", () => {
     const outcome = await finishGuestJoin({
       ...world,
       registry: {
+        ...world.registry,
         upsert: async (entry) => {
           controller.abort();
           return world.registry.upsert(entry);

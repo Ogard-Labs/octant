@@ -10,6 +10,7 @@ import {
   type OwnerSpoke,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
+import { isPrivateListenerOrigin } from "@octant/client-runtime/host-routes";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { REMOTE_WEB_BUILD_VERSION } from "../remote/useRemotePairing";
 import {
@@ -119,6 +120,8 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   );
   const [passkeys, setPasskeys] = useState<PasskeyCredentials | undefined>();
   const [state, setState] = useState<BrowserGuestState | undefined>();
+  const [invitation, setInvitation] = useState(false);
+  const [address, setAddress] = useState("");
   const [spokes, setSpokes] = useState<ReadonlyArray<OwnerSpoke>>([]);
   const [computerHere, setComputerHere] = useState<OwnerDevicesHost>();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -128,6 +131,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
   const [reach, setReach] = useState<Readonly<Record<string, string>>>({});
 
   useEffect(() => {
+    if (props.hubAdministration || (!invitation && !state)) return;
     if (props.credentials !== undefined) {
       setPasskeys(props.credentials ?? undefined);
       return;
@@ -139,7 +143,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
     return () => {
       live = false;
     };
-  }, [props.credentials]);
+  }, [props.credentials, props.hubAdministration, invitation, state]);
 
   useEffect(() => {
     let live = true;
@@ -279,10 +283,59 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
 
   if (props.hubAdministration !== undefined) return null;
 
+  if (!state && !invitation) {
+    // Open the selected computer's own origin. This page sends neither a
+    // pairing code nor its credentials to another computer.
+    const origin = address.trim().replace(/\/$/, "");
+    return (
+      <SettingsSection title="Pair another computer">
+        <SettingRow
+          label="Computer address"
+          scope="app"
+          settingId="browser-computer-address"
+          htmlFor={codeId}
+          description="Open that computer’s private HTTPS address in a new tab. Enter its pairing code there and confirm the match on that computer."
+        >
+          <div className="settings-panel__stack">
+            <OctantInput
+              aria-label="Computer address"
+              id={codeId}
+              type="url"
+              spellCheck={false}
+              autoComplete="off"
+              size={26}
+              placeholder="https://10.0.0.5:8443"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+            />
+            {isPrivateListenerOrigin(origin) ? (
+              <a href={origin} target="_blank" rel="noopener noreferrer">
+                Open pairing page
+              </a>
+            ) : address.trim() ? (
+              <span role="status">
+                Use a private HTTPS address without a path, pairing link or code.
+              </span>
+            ) : null}
+          </div>
+        </SettingRow>
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => setInvitation(true)}
+        >
+          Use an existing group invitation
+        </OctantButton>
+      </SettingsSection>
+    );
+  }
+
   const leave = async () => {
     if (state === undefined) return;
     await deviceKeyStore.remove(state.record.deviceKeyId).catch(() => undefined);
     await store.clear();
+    setInvitation(false);
     setState(undefined);
     setSpokes([]);
     setComputerHere(undefined);
@@ -299,9 +352,24 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
 
   return (
     <>
-      <SettingsSection title="Hub">
+      <SettingsSection title="Existing group">
         {state === undefined ? (
           <div className="setgroup">
+            {phase.kind === "idle" || phase.kind === "failed" ? (
+              <OctantButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setCode("");
+                  setAsOwner(false);
+                  setPhase({ kind: "idle" });
+                  setInvitation(false);
+                }}
+              >
+                Back to direct pairing
+              </OctantButton>
+            ) : null}
             <SettingRow
               description="Paste the whole join code made on the hub, in Settings → Remote access or with octant hub join-code."
               more="Add --owner to octant hub join-code for an owner code."

@@ -39,6 +39,19 @@ export async function syncHubComputersInWindow(input: {
   readonly removeHost?: (hostId: string) => Promise<unknown>;
 }): Promise<HubWindowComputersSync> {
   const { bridge, stack } = input;
+  // Existing introductions still need their normal revocation check. A new
+  // window only requests an introduction on a host with an existing membership.
+  if (!stack.lifecycle.list().some((host) => host.through === "hub")) {
+    const reply = await bridge.hubAdministrationRequest?.("status");
+    if (reply?.status !== 200 || !reply.body || typeof reply.body !== "object")
+      return { status: "unavailable" };
+    const hub = "hub" in reply.body ? reply.body.hub : undefined;
+    const spoke = "spoke" in reply.body ? reply.body.spoke : undefined;
+    const enabled = hub && typeof hub === "object" && "enabled" in hub && hub.enabled === true;
+    const joined =
+      spoke && typeof spoke === "object" && "membership" in spoke && spoke.membership === "member";
+    if (!enabled && !joined) return { status: "not-in-hub", removed: [] };
+  }
   const channelFetch = createPairedComputerFetch(bridge);
   const outcome = await syncHubWindowComputers({
     introduce: async (request): Promise<HubWindowIntroduction> => {

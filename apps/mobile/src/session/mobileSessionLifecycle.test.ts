@@ -172,6 +172,16 @@ describe("live mobile session lifecycle", () => {
       return { storage, deviceKeyStore, registry, hub, relayChoices };
     }
 
+    it("ignores a queued guest removal after a direct pairing replaces the guest key", async () => {
+      const { registry, hub, relayChoices, deviceKeyStore } = await pairTwoHosts();
+      const direct = await registry.get(firstHostId);
+      const remove = createMobileHostRemover({ registry, hub, deviceKeyStore, relayChoices });
+      await remove(firstHostId, "former-guest-key");
+      expect(await registry.get(firstHostId)).toEqual(direct);
+      expect(hub.syncRegistrations).not.toHaveBeenCalled();
+      expect(await deviceKeyStore.findByOrigin("https://first.example")).toBeDefined();
+    });
+
     it("leaves no device key for the removed host and keeps the other host's key", async () => {
       const { storage, deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
       const listed = await registry.list();

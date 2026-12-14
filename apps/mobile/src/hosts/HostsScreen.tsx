@@ -109,6 +109,7 @@ export function HostsScreen(props: {
     [hosts],
   );
   const [notAccepted, setNotAccepted] = useState<ReadonlyArray<GuestSpokeRefusal>>([]);
+  const [invitation, setInvitation] = useState(false);
   const previousHosts = useRef(hosts);
   const hostsRevision = useRef(0);
   if (previousHosts.current !== hosts) {
@@ -406,7 +407,7 @@ export function HostsScreen(props: {
                   props.onPaired();
                 }}
               />
-              {props.entryMode === "add" ? (
+              {props.entryMode !== "add" ? null : invitation ? (
                 <GuestHubPanel
                   registry={registry}
                   deviceKeyStore={deviceKeyStore}
@@ -415,7 +416,16 @@ export function HostsScreen(props: {
                   {...(unlockKey === undefined ? {} : { unlockKey })}
                   onJoined={handleGuestHubJoined}
                 />
-              ) : null}
+              ) : (
+                <ListSection>
+                  <ListRow
+                    label="Use an existing group invitation"
+                    testID="mobile-existing-invitation"
+                    onPress={() => setInvitation(true)}
+                    last
+                  />
+                </ListSection>
+              )}
             </View>
           )
         ) : page?.kind === "appearance" ? (

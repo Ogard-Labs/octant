@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NO_LISTENER_PIN, decodeSignedHubRoster, type HubMemberId } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -116,7 +116,34 @@ function setup(options: { credentials: PasskeyCredentials | null; finish?: Guest
   return { store, join };
 }
 
+function existingInvitation(options: Parameters<typeof setup>[0]) {
+  const fixture = setup(options);
+  fireEvent.click(screen.getByRole("button", { name: "Use an existing group invitation" }));
+  return fixture;
+}
+
 describe("BrowserHubSection", () => {
+  it("opens the chosen computer's own pairing page without sending an invitation or code", async () => {
+    const user = userEvent.setup();
+    const { join } = setup({ credentials: null });
+    const input = screen.getByRole("textbox", { name: "Computer address" });
+    expect(screen.queryByLabelText("Hub join code")).toBeNull();
+    for (const address of [
+      "http://192.168.0.10",
+      "https://example.org",
+      "https://studio.test.ts.net/#pairing",
+    ]) {
+      await user.type(input, address);
+      expect(screen.queryByRole("link", { name: "Open pairing page" })).toBeNull();
+      await user.clear(input);
+    }
+    await user.type(input, "https://studio.test.ts.net/");
+    const open = screen.getByRole("link", { name: "Open pairing page" });
+    expect(open).toHaveAttribute("href", "https://studio.test.ts.net");
+    expect(open).toHaveAttribute("rel", "noopener noreferrer");
+    expect(join).not.toHaveBeenCalled();
+  });
+
   it("shows nothing in a desktop window, which administers its hub directly", () => {
     render(
       <BrowserHubSection
@@ -131,7 +158,7 @@ describe("BrowserHubSection", () => {
   it("joins as a plain guest at the origin that served the page, using only the code's ticket", async () => {
     const user = userEvent.setup();
     const finish = await joinedAfterApproval();
-    const { store, join } = setup({ credentials: null, finish });
+    const { store, join } = existingInvitation({ credentials: null, finish });
 
     await user.type(screen.getByLabelText("Hub join code"), code);
     await user.click(screen.getByRole("button", { name: "Join the hub" }));
@@ -146,7 +173,7 @@ describe("BrowserHubSection", () => {
 
   it("shows the comparison code while the hub has not approved yet", async () => {
     const user = userEvent.setup();
-    setup({ credentials: null });
+    existingInvitation({ credentials: null });
 
     await user.type(screen.getByLabelText("Hub join code"), code);
     await user.click(screen.getByRole("button", { name: "Join the hub" }));
@@ -159,7 +186,7 @@ describe("BrowserHubSection", () => {
     const user = userEvent.setup();
     const { credentials, creates } = passkeys();
     const finish = await joinedAfterApproval();
-    const { store, join } = setup({ credentials, finish });
+    const { store, join } = existingInvitation({ credentials, finish });
 
     await user.type(await screen.findByLabelText("Hub join code"), code);
     await user.click(screen.getByRole("checkbox"));
@@ -178,7 +205,7 @@ describe("BrowserHubSection", () => {
   it("does not contact the hub when the person declines the passkey for an owner code", async () => {
     const user = userEvent.setup();
     const { credentials } = passkeys({ cancel: true });
-    const { join } = setup({ credentials });
+    const { join } = existingInvitation({ credentials });
 
     await user.type(await screen.findByLabelText("Hub join code"), code);
     await user.click(screen.getByRole("checkbox"));
@@ -191,7 +218,7 @@ describe("BrowserHubSection", () => {
   });
 
   it("turns the owner option off and says why when the browser has no passkey support", async () => {
-    setup({ credentials: null });
+    existingInvitation({ credentials: null });
 
     expect(await screen.findByRole("checkbox")).toBeDisabled();
     expect(screen.getByText(/can join only as a plain guest/)).toBeVisible();
@@ -199,7 +226,7 @@ describe("BrowserHubSection", () => {
 
   it("refuses a text that is not a hub code before contacting anything", async () => {
     const user = userEvent.setup();
-    const { join } = setup({ credentials: null });
+    const { join } = existingInvitation({ credentials: null });
 
     await user.type(screen.getByLabelText("Hub join code"), "not a code");
     await user.click(screen.getByRole("button", { name: "Join the hub" }));
