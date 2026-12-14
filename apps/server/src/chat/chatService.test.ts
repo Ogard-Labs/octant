@@ -361,6 +361,7 @@ function searxngResearchProbe(): ProviderProbeResult {
 }
 
 function openFixture(options?: {
+  readonly reopenDirectory?: string;
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
@@ -536,8 +537,9 @@ function openFixture(options?: {
     readonly queue: Queue.Queue<never>;
   };
 } {
-  const dataDirectory = mkdtempSync(join(tmpdir(), "octant-chat-service-"));
-  directories.push(dataDirectory);
+  const dataDirectory =
+    options?.reopenDirectory ?? mkdtempSync(join(tmpdir(), "octant-chat-service-"));
+  if (!options?.reopenDirectory) directories.push(dataDirectory);
   const connection = openSqlite(join(dataDirectory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
   const runtime = createPhase1RuntimeRegistries();
@@ -657,7 +659,7 @@ function openFixture(options?: {
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
 
-  if (options?.seedSettings !== false) {
+  if (!options?.reopenDirectory && options?.seedSettings !== false) {
     journal.append({
       aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
@@ -17173,11 +17175,11 @@ it("refuses Chat retry and resume while the host is draining before an update, i
 
 describe("moving a personal conversation", () => {
   async function pair(probe = probeFixture(), citationUrl?: string) {
-    const laptop = openFixture({
+    let laptop = openFixture({
       probe,
       ...(citationUrl ? { driver: streamedReplyDriver(["Checked."], citationUrl) } : {}),
     });
-    const box = openFixture();
+    let box = openFixture();
     const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const source = "88000000-0000-4000-8000-000000000001";
     const destination = "88000000-0000-4000-8000-000000000002";
@@ -17211,8 +17213,17 @@ describe("moving a personal conversation", () => {
         ),
       };
     };
-    const here = canvases(laptop);
-    const there = canvases(box);
+    let here = canvases(laptop);
+    let there = canvases(box);
+    const restartBoth = () => {
+      laptop.persistence.connection.close();
+      box.persistence.connection.close();
+      laptop = openFixture({ reopenDirectory: laptop.dataDirectory, probe });
+      box = openFixture({ reopenDirectory: box.dataDirectory });
+      here = canvases(laptop);
+      there = canvases(box);
+      return { laptop, box };
+    };
     const receiver = () =>
       new PersonalThreadMoves({
         persistence: access.missingStorage
@@ -17345,6 +17356,7 @@ describe("moving a personal conversation", () => {
       source,
       receiver,
       received,
+      restartBoth,
     };
   }
 
@@ -18068,6 +18080,48 @@ describe("moving a personal conversation", () => {
     expect(box.fakeDriver.sentTurns).toHaveLength(1);
     expect(JSON.stringify(box.fakeDriver.sentTurns[0]?.context)).toContain("Summarize our work");
     await expect(send()).rejects.toThrow(/moved|moving/i);
+  });
+
+  it("recovers a reviewed conversation and file after both computers restart before and after release", async () => {
+    const pairState = await pair();
+    const { access, command, confirm, restartBoth, send, threadId } = pairState;
+    const bytes = Buffer.from("Original project notes.");
+    const file = await pairState.laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "notes.txt",
+      mediaType: "text/plain",
+      bytes,
+    });
+    await send(file.id);
+    access.lost = "prepare";
+    expect(await command(await confirm())).toMatchObject({ status: "pending", canCancel: true });
+    const held = restartBoth();
+    expect(held.box.persistence.readChatThreads()).toHaveLength(0);
+    await expect(send()).rejects.toThrow(/moving/i);
+    access.lost = "activate";
+    expect(await command({ kind: "retry", threadId })).toMatchObject({
+      status: "pending",
+      canCancel: false,
+    });
+    expect(held.box.persistence.readChatThreads()).toHaveLength(1);
+    expect(held.box.fakeDriver.sentTurns).toHaveLength(0);
+    const { laptop, box } = restartBoth();
+    access.lost = "";
+    const result = await command({ kind: "retry", threadId });
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    expect(await command({ kind: "retry", threadId })).toEqual(result);
+    await expect(send()).rejects.toThrow(/moved|moving/i);
+    expect(box.persistence.readChatThreads()).toHaveLength(1);
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const view = box.service.read(id);
+    const [copy] = view.attachments;
+    if (!copy) throw Error("The moved attachment was lost");
+    expect(view.turns.map((turn) => turn.attachmentIds)).toEqual([[], [copy.id]]);
+    expect(Buffer.from(await box.service.readAttachment(id, copy.id))).toEqual(bytes);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, file.id))).toEqual(bytes);
+    expect(box.fakeDriver.sentTurns).toHaveLength(0);
+    expect(laptop.fakeDriver.sentTurns).toHaveLength(0);
   });
 
   it("rolls back activation on a receipt write failure and reopens the released journal read-only", async () => {
