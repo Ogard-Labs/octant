@@ -1,4 +1,4 @@
-import { threadStats, threadStatsInputOf } from "@octant/domain";
+import { threadStats, threadStatsInputOf, type ThreadStat } from "@octant/domain";
 import { ChevronRight } from "../ui/icons";
 import { useMemo } from "react";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
@@ -7,17 +7,22 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useThreadStatsScope } from "./threadStatsScope";
 import "./threadStats.css";
 
-/**
- * The thread's turn figures, as one compact block at the top of the Thread info
- * panel. They read the host's recorded turns, so every provider and mode shows
- * the same figures worded by one shared module. They are not drawn under the
- * composer: with the row of controls and a card, that made four layers under
- * a chip. It shows nothing when there is nothing honest to say (a provider
- * that reported neither usage nor timing), and the per-turn detail opens from
- * the block's own link and from the context meter. Active pane only: the
- * figures come from one shell-wide scope, so an inactive split pane would
- * otherwise show another thread's figures.
- */
+function Figure({ stat, labelled }: { readonly stat: ThreadStat; readonly labelled?: boolean }) {
+  const figure = (
+    <span className="thread-stats__item" data-hinted={stat.hint === undefined ? undefined : "true"}>
+      {labelled ? (stat.value ?? stat.text) : stat.text}
+    </span>
+  );
+  return stat.hint === undefined ? (
+    figure
+  ) : (
+    <OctantTooltip label={stat.hint} side="top">
+      {figure}
+    </OctantTooltip>
+  );
+}
+
+// The scope is shared across panes. Only the active pane owns these figures.
 export function ThreadStatsBlock() {
   const scope = useThreadStatsScope();
   const meter = useComposerContextMeterScope();
@@ -26,6 +31,15 @@ export function ThreadStatsBlock() {
     [scope.summary],
   );
   if (!meter.visible || stats.length === 0) return null;
+  const summary = stats.filter((stat) => stat.key === "turns" || stat.key === "cost");
+  const readings = [
+    { label: "Speed", stat: stats.find((stat) => stat.key === "speed") },
+    { label: "Cache hit", stat: stats.find((stat) => stat.key === "cache") },
+    { label: "First token", stat: stats.find((stat) => stat.key === "first-token") },
+  ];
+  const tokens = stats.filter(
+    (stat) => stat.key === "input" || stat.key === "output" || stat.key === "reasoning",
+  );
   return (
     <div
       aria-label={`Thread stats: ${stats.map((stat) => stat.label).join(", ")}`}
@@ -33,35 +47,44 @@ export function ThreadStatsBlock() {
       data-testid="thread-stats-block"
       role="group"
     >
-      <span className="thread-stats__figures">
-        <span className="thread-stats__figures-row">
-          {stats.map((stat) =>
-            stat.hint === undefined ? (
-              <span className="thread-stats__item" key={stat.key}>
-                {stat.text}
-              </span>
-            ) : (
-              <OctantTooltip key={stat.key} label={stat.hint} side="top">
-                <span className="thread-stats__item" data-hinted="true">
-                  {stat.text}
-                </span>
-              </OctantTooltip>
+      {summary.length === 0 ? null : (
+        <div className="thread-stats__summary">
+          {summary.map((stat) => (
+            <Figure key={stat.key} stat={stat} />
+          ))}
+        </div>
+      )}
+      {readings.some(({ stat }) => stat !== undefined) ? (
+        <dl className="thread-stats__readings">
+          {readings.map(({ label, stat }) =>
+            stat === undefined ? null : (
+              <div key={stat.key}>
+                <dt>{label}</dt>
+                <dd>
+                  <Figure labelled stat={stat} />
+                </dd>
+              </div>
             ),
           )}
-        </span>
-      </span>
-      {scope.summary === undefined ? null : (
-        <OctantButton
-          className="thread-stats__details"
-          onClick={scope.openDetail}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <span>Turn details</span>
-          <ChevronRight aria-hidden="true" size={16} />
-        </OctantButton>
+        </dl>
+      ) : null}
+      {tokens.length === 0 ? null : (
+        <div className="thread-stats__tokens">
+          {tokens.map((stat) => (
+            <Figure key={stat.key} stat={stat} />
+          ))}
+        </div>
       )}
+      <OctantButton
+        className="thread-stats__details"
+        onClick={scope.openDetail}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        <span>Turn details</span>
+        <ChevronRight aria-hidden="true" size={16} />
+      </OctantButton>
     </div>
   );
 }

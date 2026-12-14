@@ -1376,6 +1376,7 @@ describe("Claude Agent SDK port", () => {
         customTitle: "",
         gitBranch: "fix/login",
         lastModified: 123,
+        fileSize: 2048,
         cwd: "/repo",
       },
       { sessionId: "session-2", summary: "Elsewhere", lastModified: 1, cwd: "/other" },
@@ -1389,6 +1390,7 @@ describe("Claude Agent SDK port", () => {
         lastModified: 123,
         title: "Fix the login test",
         gitBranch: "fix/login",
+        sizeBytes: 2048,
       },
     ]);
     await expect(

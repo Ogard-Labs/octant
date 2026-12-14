@@ -96,26 +96,33 @@ function Harness(props: {
   );
 }
 
-// The dots between figures are drawn by CSS, so the figures are read one by one.
-function figures(line: HTMLElement): ReadonlyArray<string> {
-  return Array.from(line.querySelectorAll(".thread-stats__item"), (item) => item.textContent);
-}
-
 describe("the thread stats block", () => {
-  it("states every reported figure in the Thread info panel", () => {
-    const record = turn();
+  it("pairs speed, cache hit and first token with their labels and keeps token totals separate", () => {
+    const record = turn({
+      usage: {
+        inputTokens: 48_000,
+        cacheReadInputTokens: 44_160,
+        outputTokens: 3_100,
+        reasoningTokens: 700,
+      },
+    });
     render(<Harness summary={summaryOf([record])} />);
 
     const line = screen.getByTestId("thread-stats-block");
-    expect(figures(line)).toEqual([
-      "1 turn",
-      "↑ 48k in",
-      "↓ 3.1k out",
-      "cache 92%",
-      "41 tok/s",
-      "0.9 s first token",
-      "$0.01 est.",
-    ]);
+    expect(
+      within(line)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["Speed", "Cache hit", "First token"]);
+    expect(
+      within(line)
+        .getAllByRole("definition")
+        .map((item) => item.textContent),
+    ).toEqual(["41 tok/s", "92%", "0.9 s"]);
+    for (const text of ["1 turn", "$0.01 est.", "↑ 48k in", "↓ 3.1k out", "700 thinking"]) {
+      expect(within(line).getByText(text)).toBeVisible();
+    }
+    expect(line).toHaveAccessibleName(/92% of input served from the prompt cache/);
   });
 
   it("shows no stats line in an inactive pane, so it never carries another thread's figures", () => {
@@ -159,8 +166,8 @@ describe("the thread stats block", () => {
     });
     render(<Harness summary={summaryOf([record])} />);
 
-    expect(screen.getByTestId("thread-stats-block")).toHaveTextContent("cache 99.95%");
-    expect(screen.getByTestId("thread-stats-block")).not.toHaveTextContent("cache 100%");
+    expect(screen.getByText("99.95%")).toBeVisible();
+    expect(screen.getByTestId("thread-stats-block")).not.toHaveTextContent("100%");
   });
 
   it("marks an approximate speed with a tilde", () => {
@@ -187,16 +194,17 @@ describe("the thread stats block", () => {
     render(<Harness summary={summaryOf([record])} />);
 
     const line = screen.getByTestId("thread-stats-block");
-    expect(figures(line).join(" · ")).toContain("↑ 48k in · ↓ 3.1k out · cache 92%");
-    expect(line).not.toHaveTextContent("tok/s");
-    expect(line).not.toHaveTextContent("first token");
+    expect(within(line).getByRole("term")).toHaveTextContent("Cache hit");
+    expect(within(line).getByRole("definition")).toHaveTextContent("92%");
+    expect(within(line).getByText("↑ 48k in")).toBeVisible();
+    expect(within(line).getByText("↓ 3.1k out")).toBeVisible();
   });
 
   it("leaves out the cache share when the provider never reported a cache figure", () => {
     const record = turn({ usage: { inputTokens: 48_000, outputTokens: 3_100 } });
     render(<Harness summary={summaryOf([record])} />);
 
-    expect(screen.getByTestId("thread-stats-block")).not.toHaveTextContent("cache");
+    expect(screen.getByTestId("thread-stats-block")).not.toHaveTextContent(/cache/i);
   });
 
   it("drops est. when the provider reported the cost", () => {
@@ -244,6 +252,8 @@ describe("turn details", () => {
     expect(within(dialog).getByText("3,100")).toBeInTheDocument();
     expect(within(dialog).getByText("$0.01 est.")).toBeInTheDocument();
     expect(within(dialog).getByText("Turn 1 of 1")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Whole thread")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Previous turn" })).toBeNull();
   });
 
   it("is reachable from the context meter while the line is hidden", async () => {
@@ -281,11 +291,14 @@ describe("turn details", () => {
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(within(dialog).getByText("Turn 12 of 12")).toBeInTheDocument();
     expect(within(dialog).getByText("2,000")).toBeInTheDocument();
+    expect(within(dialog).getByText("Whole thread")).toBeVisible();
 
     await user.click(within(dialog).getByRole("button", { name: "Previous turn" }));
 
     expect(within(dialog).getByText("Turn 11 of 12")).toBeInTheDocument();
     expect(within(dialog).getByText("1,000")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Next turn" }));
+    expect(within(dialog).getByText("Turn 12 of 12")).toBeVisible();
   });
 
   it("explains an approximate speed and lists tool time and retries", async () => {
@@ -334,7 +347,7 @@ describe("the figures in a thread's Thread info panel", () => {
     const panel = container.querySelector(".thread-info__panel") as HTMLElement;
     const block = within(panel).getByTestId("thread-stats-block");
     expect(panel.firstElementChild).toBe(block);
-    expect(figures(block)).toContain("cache 92%");
+    expect(within(block).getByText("92%")).toBeInTheDocument();
     // Under the composer there is the one row, and no line of figures.
     expect(container.querySelectorAll('[data-testid="thread-stats-block"]')).toHaveLength(1);
     expect(container.querySelector(".composer-frame")?.nextElementSibling).toBeNull();

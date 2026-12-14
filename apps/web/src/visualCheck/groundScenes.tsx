@@ -281,9 +281,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     environment: true,
   },
-  // A float over a thread in the desktop app under Glass is the dense float,
-  // with no ground and over one alike: the window draws no backdrop filter,
-  // and the ground is never blurred.
+  // Menus stay opaque in a desktop window, with or without a ground.
   {
     id: "float-ground-none-glass-model-picker",
     background: { kind: "none" },

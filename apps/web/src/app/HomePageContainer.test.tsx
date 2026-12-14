@@ -53,10 +53,29 @@ function githubIssues(): GithubClient {
 }
 
 describe("Home's issue rows", () => {
+  it("keeps a failed issue read distinct from an empty list", async () => {
+    render(
+      <NewIssues
+        onStartThread={vi.fn()}
+        rows={{ loadOpenLinearIssues: vi.fn().mockRejectedValue(new Error("offline")) }}
+      />,
+    );
+    expect(await screen.findByText("Octant could not read new issues.")).toBeVisible();
+    expect(screen.queryByText("No new issues.")).toBeNull();
+  });
+
   it("hand an open issue to New thread, issue and all", async () => {
     const user = userEvent.setup();
     const onStartThread = vi.fn();
-    render(<NewIssues onStartThread={onStartThread} rows={{ githubClient: githubIssues() }} />);
+    render(
+      <NewIssues
+        onStartThread={onStartThread}
+        rows={{
+          githubClient: githubIssues(),
+          loadOpenLinearIssues: vi.fn().mockRejectedValue(new Error("offline")),
+        }}
+      />,
+    );
 
     await user.click(await screen.findByRole("button", { name: /Fix the flaky login test/ }));
 

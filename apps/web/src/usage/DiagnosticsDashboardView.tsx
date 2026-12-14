@@ -3,6 +3,7 @@ import { BarListBlock } from "../canvas/blocks/BarListBlock";
 import { ChartBlock } from "../canvas/blocks/ChartBlock";
 import { DataBlocks } from "../canvas/blocks/DataBlocks";
 import { SurfaceSection } from "../surface/SurfaceHeader";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { diagnosticsDashboard } from "./diagnosticsDashboard";
 
 /**
@@ -19,13 +20,20 @@ export function DiagnosticsDashboardView(props: {
   const dashboard = diagnosticsDashboard(props.report, props.previous, props.previousLabel);
   return (
     <>
-      <section aria-label="Headline figures" className="diagnostics-dashboard__kpis">
-        {dashboard.kpis.map((block) => (
-          <div className="diagnostics-dashboard__kpi" key={block.blockId}>
-            <DataBlocks block={block} />
+      <div className="diagnostics-dashboard__metrics">
+        <section aria-label="Headline figures" className="diagnostics-dashboard__kpis">
+          {dashboard.headline.map((block) => (
+            <DataBlocks block={block} key={block.blockId} />
+          ))}
+        </section>
+        <OctantCollapsible className="turn-diagnostics__details" summary="More turn metrics">
+          <div className="diagnostics-dashboard__more">
+            {dashboard.more.map((block) => (
+              <DataBlocks block={block} key={block.blockId} />
+            ))}
           </div>
-        ))}
-      </section>
+        </OctantCollapsible>
+      </div>
 
       {dashboard.turnsOverTime === undefined ? null : (
         <SurfaceSection label="How turns ended">

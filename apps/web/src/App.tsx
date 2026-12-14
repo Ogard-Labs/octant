@@ -91,6 +91,7 @@ import type { ComputerUseClient } from "@octant/client-runtime/computer-use-clie
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
+import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
 import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./code/GuardrailLevelIndicator";
 import { useAppUpdateReadyNotice } from "./settings/useAppUpdateReadyNotice";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -568,6 +569,7 @@ import {
   serverCodeProjectFor,
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
+import { providerSetupProps } from "./providers/providerSettingsViewProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
 import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
@@ -5328,6 +5330,13 @@ function LaunchedShell(
     name: project.name,
     type: project.type,
     lifecycle: project.lifecycle,
+    ...(project.type === "chat" ? {} : { bindingRevisionId: project.bindingRevisionId }),
+    ...(project.type === "code"
+      ? {
+          // A project without remotes can still have a default repository host.
+          gitRemoteObserved: project.connectedRepository !== undefined,
+        }
+      : {}),
   }));
   const firstRunHostStrict =
     codeController.bootstrap?.settings.defaultStrict === true ||
@@ -5358,6 +5367,25 @@ function LaunchedShell(
     projectController.importProviderFolders,
     projectController.scanProviderFolders,
   ]);
+
+  const firstRunSessionImport = useMemo(
+    () =>
+      firstRunHostStrict || props.projectWindowCapability === undefined
+        ? undefined
+        : createFirstRunSessionImportClient({
+            serverUrl: props.launch.serverUrl,
+            windowCapability: props.projectWindowCapability,
+            // The window switch is the authority transition: the host admits
+            // only the Projects this window binds. It opens the Project's
+            // overview behind first run, never a draft, and first run stays up
+            // because it follows the host's onboarding answer, not the layout.
+            // Read through the ref: the controller's functions change every
+            // render, and a new client would list the sessions again each time.
+            bindProject: (projectId, name) =>
+              shellControllerRef.current.openProject(projectId, "code", name),
+          }),
+    [firstRunHostStrict, props.launch.serverUrl, props.projectWindowCapability],
+  );
 
   const codeProviderGroups = useMemo(
     () =>
@@ -9455,6 +9483,7 @@ function LaunchedShell(
     mode: OctantMode,
     _name: string,
     options?: {
+      readonly prompt?: string;
       readonly coordinator?: boolean;
       readonly startFrom?: boolean | undefined;
       readonly takeIn?: SavedComposerDraft | undefined;
@@ -9490,6 +9519,9 @@ function LaunchedShell(
     // back. A draft opened from a Project's row named only its surface, so it
     // was kept and listed under the Project picked before it.
     setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
+    if (options?.prompt !== undefined) {
+      newTaskDrafts.write(newThreadDraftScope(mode), options.prompt);
+    }
     await controller.openDraftThread(mode, projectId);
     return true;
   }
@@ -12450,6 +12482,15 @@ function LaunchedShell(
               ? {}
               : { windowCapability: props.projectWindowCapability })}
             firstRun={{
+              appearance: {
+                theme: themeController,
+                onImport: () =>
+                  void controller.openSettings({
+                    section: "appearance",
+                    setting: "appearance.theme-import-export",
+                  }),
+              },
+              checks: { projectTerminalClient, hostBridge: props.hostBridge },
               capabilities: {
                 helpers: launchedClients.agentRunSettingsClient,
                 memory: launchedClients.personMemoryClient,
@@ -12511,12 +12552,18 @@ function LaunchedShell(
               ...(firstRunProviderFolderScan === undefined
                 ? {}
                 : { providerFolderScan: firstRunProviderFolderScan }),
+              sessionImport: firstRunSessionImport,
               onCreateProject: (mode) => openProjectCreate(mode),
-              onStartThread: ({ mode, projectId }) => {
+              onStartThread: ({ mode, projectId, prompt }) => {
                 const project = firstRunProjects.find(
                   (candidate) => String(candidate.id) === String(projectId),
                 );
-                void openDraftInKnownProject(projectId, mode, project?.name ?? "");
+                void openDraftInKnownProject(
+                  projectId,
+                  mode,
+                  project?.name ?? "",
+                  prompt === undefined ? undefined : { prompt },
+                );
               },
               readiness: firstRunReadiness,
               ...(firstRunDiscoveryNotice === undefined
@@ -12526,6 +12573,13 @@ function LaunchedShell(
               onRescan: discoveryController.scan,
               onSetProviderEnabled: providerController.setEnabled,
               providerClient: providerController.client,
+              providerSetup:
+                providerController.client === undefined || providerController.status !== "ready"
+                  ? undefined
+                  : {
+                      ...providerSetupProps(providerController, props.hostBridge),
+                      discoverySnapshot: discoveryController.snapshot,
+                    },
               scanning: discoveryController.scanning,
             }}
             announcement={controller.announcement}

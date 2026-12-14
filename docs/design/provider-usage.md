@@ -579,7 +579,9 @@ measured turn was. The cache hit rate is `cacheReadInputTokens` over
 `inputTokens`, which already counts cache reads and writes; it is hidden when no
 cache figure was reported, when nothing was sent, or when the read exceeds the
 input (a provider that counts input another way), and a partial hit is never
-rounded to a full one.
+rounded to a full one. This applies to the model comparison in Turn health too.
+Requests also reports the **read share** of cache traffic, which divides reads
+by reads plus writes. Uncached input is outside that denominator.
 
 One `turn-metrics-recorded` frame is journaled on the thread's own aggregate
 when each turn ends, whether it completed, failed, was cancelled, or was left
@@ -590,8 +592,17 @@ identical to the live ones, and a thread purge erases them with the thread. The
 usage query (`POST /api/usage/query`) returns them as `turnMetrics`: totals
 over every matching turn plus the most recent fifty, within the same Project
 scope as the ledger rows. The usage page and Settings usage read that field for
-per-thread rows and the turn drill-in, and word them with the same module as the
-composer line. It is left out when the query filters on a dimension
+per-thread rows and the turn drill-in. They share formatting with **Thread info**
+and its **Turn details**, reached through **+** in the composer. In **Requests**,
+the Input and Output headings carry the direction, so each cell shows just the
+compact count and gives assistive technology the exact token count. A missing
+figure leaves its cell blank on wide screens and takes no room on narrow ones.
+**Show turns** reveals the newest turn first, with the model and time above
+aligned token, timing and cost readings. Explanations sit below the reading
+they qualify. On a narrow Usage page, **Range** and **Mode** remain visible.
+**More filters** holds the provider, model and computer IDs. Its count includes
+only active ID filters. Closing the disclosure leaves them in force.
+The query omits `turnMetrics` when it filters on a dimension
 only the ledger carries (request shape, category, host, quality). A harness
 turn record carries the same usage, timing, start and stop reason, and the
 session's `usage` and `metrics` totals fold them, so a Code turn on a direct
