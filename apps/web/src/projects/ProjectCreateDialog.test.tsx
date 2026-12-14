@@ -346,7 +346,7 @@ function cloneClient(): GithubCloneClient {
       return {
         kind: "operation",
         operation: {
-          ...cloneOperation(command.requestId),
+          ...cloneOperation("requestId" in command ? command.requestId : ""),
           state: "completed",
           bindingIssued: true,
         },
@@ -398,7 +398,7 @@ describe("ProjectCreateDialog GitHub source", () => {
       return {
         kind: "operation",
         operation: {
-          ...cloneOperation(command.requestId),
+          ...cloneOperation("requestId" in command ? command.requestId : ""),
           state: "completed",
           bindingIssued: true,
         },
@@ -469,7 +469,7 @@ describe("ProjectCreateDialog GitHub source", () => {
       return {
         kind: "operation",
         operation: {
-          ...cloneOperation(command.requestId),
+          ...cloneOperation("requestId" in command ? command.requestId : ""),
           state: "completed",
           bindingIssued: true,
         },
@@ -556,7 +556,7 @@ describe("ProjectCreateDialog GitHub source on a headless host", () => {
       return {
         kind: "operation",
         operation: {
-          ...cloneOperation(command.requestId),
+          ...cloneOperation("requestId" in command ? command.requestId : ""),
           state: "completed",
           bindingIssued: true,
         },

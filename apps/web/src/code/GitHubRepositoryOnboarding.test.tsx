@@ -107,6 +107,18 @@ function makeCloneClient(overrides: CloneClientOverrides = {}): GithubCloneClien
             })),
           };
         }
+        if (command.kind === "confirm-clone-batch") {
+          return {
+            kind: "batch",
+            results: command.items.map((item) => ({
+              requestId: item.requestId,
+              outcome: {
+                kind: "operation",
+                operation: operation({ requestId: item.requestId, state: "queued", version: 2 }),
+              },
+            })),
+          };
+        }
         return {
           kind: "operation",
           operation: operation({
@@ -455,7 +467,8 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
     const commands: GithubCloneCommand[] = [];
     const execute = vi.fn(async (command: GithubCloneCommand) => {
       commands.push(command);
-      if (command.kind === "request-clone-batch") throw new Error("unexpected");
+      if (command.kind === "request-clone-batch" || command.kind === "confirm-clone-batch")
+        throw new Error("unexpected");
       return {
         kind: "operation",
         operation: operation({ requestId: command.requestId }),
@@ -497,7 +510,8 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
     });
     renderOnboarding(
       destinationOverrides(async (command) => {
-        if (command.kind === "request-clone-batch") throw new Error("unexpected");
+        if (command.kind === "request-clone-batch" || command.kind === "confirm-clone-batch")
+          throw new Error("unexpected");
         return {
           kind: "operation",
           operation: operation({ requestId: command.requestId }),
@@ -520,7 +534,8 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
     const chooseDestination = vi.fn(async () => destinationChoice());
     renderOnboarding(
       destinationOverrides(async (command) => {
-        if (command.kind === "request-clone-batch") throw new Error("unexpected");
+        if (command.kind === "request-clone-batch" || command.kind === "confirm-clone-batch")
+          throw new Error("unexpected");
         return {
           kind: "operation",
           operation: operation({ requestId: command.requestId }),
@@ -649,11 +664,31 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
       recordRecentRepository: async () => ({ kind: "recent-repositories", rows: [] }) as never,
     };
 
+    // The host's own record of each operation, which the dialog reads back.
+    const hostOperations = new Map<string, GithubCloneOperation>();
     const execute = vi.fn(
       async (command: GithubCloneCommand): Promise<GithubCloneCommandResponse> => {
         commands.push(command);
+        if (command.kind === "confirm-clone-batch") {
+          const results = command.items.map((item) => {
+            const requested = hostOperations.get(item.requestId);
+            if (requested === undefined) throw new Error("unknown request");
+            const queued = { ...requested, state: "queued" as const, version: 2 };
+            hostOperations.set(item.requestId, {
+              ...requested,
+              state: "completed",
+              bindingIssued: false,
+              version: 7,
+            });
+            return {
+              requestId: item.requestId,
+              outcome: { kind: "operation" as const, operation: queued },
+            };
+          });
+          return { kind: "batch", results };
+        }
         if (command.kind === "request-clone-batch") {
-          return {
+          const response = {
             kind: "batch",
             results: command.items.map((item) => ({
               requestId: item.requestId,
@@ -679,7 +714,11 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
                 }),
               },
             })),
-          } as GithubCloneCommandResponse;
+          } as const;
+          for (const result of response.results) {
+            hostOperations.set(result.requestId, result.outcome.operation);
+          }
+          return response as GithubCloneCommandResponse;
         }
         return {
           kind: "operation",
@@ -700,7 +739,14 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
 
     renderOnboarding({
       client: multiClient,
-      cloneClient: makeCloneClient({ execute }),
+      cloneClient: makeCloneClient({
+        execute,
+        listOperations: async () => ({
+          operations: [...hostOperations.values()]
+            .filter((entry) => entry.state !== "awaiting-confirmation")
+            .map((entry) => ({ operation: entry })),
+        }),
+      }),
       chooseDestination,
       createProject,
       initialMode: "bulk",
@@ -749,11 +795,59 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
         }),
       ],
     });
-    const confirms = commands.filter((command) => command.kind === "confirm-clone");
-    expect(confirms).toHaveLength(2);
-    for (const confirm of confirms) {
-      expect(confirm).toMatchObject({ issueBinding: false });
-    }
+    // One command hands the whole batch to the host; the window confirms nothing one by one.
+    expect(commands.filter((command) => command.kind === "confirm-clone")).toHaveLength(0);
+    const confirms = commands.filter((command) => command.kind === "confirm-clone-batch");
+    expect(confirms).toEqual([
+      {
+        kind: "confirm-clone-batch",
+        confirmation: "confirm-github-managed-clone-batch",
+        addAsCodeProjects: false,
+        items: [
+          expect.objectContaining({
+            mode: "clone",
+            destinationDigest: DIGEST,
+            projectName: "tools",
+          }),
+          expect.objectContaining({
+            mode: "clone",
+            destinationDigest: DIGEST,
+            projectName: "service",
+          }),
+        ],
+      },
+    ]);
+  });
+
+  it("leaves a confirmed batch running on the host when the dialog closes, and shows it again on reopening", async () => {
+    const commands: GithubCloneCommand[] = [];
+    const running = operation({
+      requestId: "00000000-0000-4000-8000-000000000009",
+      state: "cloning",
+      version: 4,
+    });
+    const execute = vi.fn(async (command: GithubCloneCommand) => {
+      commands.push(command);
+      return { kind: "refused", reason: "unavailable" } as GithubCloneCommandResponse;
+    });
+    const view = renderOnboarding({
+      cloneClient: makeCloneClient({
+        execute,
+        listOperations: async () => ({
+          operations: [
+            { operation: running, progress: { phase: "cloning", message: "Receiving objects" } },
+          ],
+        }),
+      }),
+      initialMode: "bulk",
+    });
+
+    expect(await screen.findByText("Cloning 1 repositories…")).toBeInTheDocument();
+    expect(await screen.findByText("Cloning… Receiving objects")).toBeInTheDocument();
+    expect(screen.getByText(/This Mac keeps cloning if you close this/)).toBeInTheDocument();
+
+    view.unmount();
+    expect(commands.some((command) => command.kind === "cancel-clone")).toBe(false);
   });
 });
 

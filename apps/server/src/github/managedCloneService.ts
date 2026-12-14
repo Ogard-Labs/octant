@@ -17,12 +17,14 @@ import {
   type GithubCloneDestinationSelection,
   type GithubCloneFailure,
   type GithubCloneFailureCode,
+  type GithubCloneMode,
   type GithubCloneOperation,
   type GithubCloneOperationList,
   type GithubCloneRefusalReason,
   type GithubCloneRepositoryFacts,
   type GithubCloneState,
   type GithubProfileRef,
+  type ProjectId,
   type WindowId,
 } from "@octant/contracts";
 import type { EventActor } from "@octant/contracts/events";
@@ -168,6 +170,52 @@ export interface ManagedCloneServiceOptions {
   readonly now?: () => number;
   /** Whether the bundled GitHub plugin is switched on; absent means on. */
   readonly isEffective?: () => boolean;
+  /**
+   * Makes a verified checkout a Code Project for a batch the host runs on its
+   * own. Absent, a batch that asks for Projects is refused.
+   */
+  readonly projects?: ManagedCloneProjectPort;
+}
+
+/**
+ * Creates the Code Project for a checkout the host cloned from a confirmed
+ * batch, from a receipt the service has just issued to the confirming scope.
+ * The window that confirmed may be closed by then, so the host binds it.
+ */
+export interface ManagedCloneProjectPort {
+  createCodeProject(input: {
+    readonly windowId: WindowId;
+    readonly name: string;
+    readonly receiptId: BindingReceiptId;
+    readonly actor: EventActor;
+  }): Promise<
+    { readonly status: "created"; readonly projectId: ProjectId } | { readonly status: "failed" }
+  >;
+}
+
+/**
+ * How many confirmed clones the host runs at once. The renderer used to run
+ * three workers itself, so a closed dialog or a phone sent to the background
+ * cancelled every repository still waiting; the host now keeps the same pace.
+ */
+const HOST_CLONE_SLOTS = 3;
+
+/**
+ * What a finished clone becomes: a receipt the confirming window binds itself
+ * (one repository confirmed at a time), a checkout on disk only, or a Code
+ * Project the host makes (a batch the host runs).
+ */
+type CloneCompletion =
+  | { readonly kind: "receipt" }
+  | { readonly kind: "disk-only" }
+  | { readonly kind: "project"; readonly name: string };
+
+interface QueuedClone {
+  readonly requestId: string;
+  readonly mode: GithubCloneMode;
+  readonly windowId: WindowId;
+  readonly actor: EventActor;
+  readonly completion: CloneCompletion;
 }
 
 interface ActiveRun {
@@ -224,7 +272,10 @@ export class ManagedCloneService {
   readonly #clock: () => string;
   readonly #now: () => number;
   readonly #isEffective: (() => boolean) | undefined;
+  readonly #projects: ManagedCloneProjectPort | undefined;
   readonly #activeRuns = new Map<string, ActiveRun>();
+  readonly #queue: QueuedClone[] = [];
+  #queueRunning = 0;
   readonly #progress = new Map<string, typeof GithubCloneProgress.Type>();
 
   constructor(options: ManagedCloneServiceOptions) {
@@ -242,6 +293,7 @@ export class ManagedCloneService {
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#now = options.now ?? Date.now;
     this.#isEffective = options.isEffective;
+    this.#projects = options.projects;
   }
 
   async execute(
@@ -263,6 +315,8 @@ export class ManagedCloneService {
           return await this.#confirmClone(command, context.windowId, actor);
         case "attach-existing":
           return await this.#attachExisting(command, context.windowId, actor);
+        case "confirm-clone-batch":
+          return this.#confirmCloneBatch(command, context.windowId, actor);
         case "cancel-clone":
           return await this.#cancelClone(command.requestId, actor);
       }
@@ -314,8 +368,12 @@ export class ManagedCloneService {
     }
   }
 
-  /** Server shutdown cancels every in-flight managed clone it owns. */
+  /**
+   * Server shutdown cancels every in-flight managed clone it owns. Queued
+   * clones stay journaled as `queued`, and the next start fails them.
+   */
   close(): void {
+    this.#queue.length = 0;
     for (const run of this.#activeRuns.values()) {
       run.controller.abort(new Error("server-shutdown"));
     }
@@ -841,9 +899,9 @@ export class ManagedCloneService {
       return this.#refuse("conflict", "attach-existing-required");
     }
     if (this.#activeRuns.has(command.requestId)) return this.#refuse("conflict");
-    const issueBinding = command.issueBinding ?? true;
+    const completion = windowCompletion(command.issueBinding);
     return this.#ownRun(command.requestId, (runSignal) =>
-      this.#runClonePipeline(operation, windowId, actor, issueBinding, runSignal),
+      this.#runClonePipeline(operation, windowId, actor, completion, runSignal),
     );
   }
 
@@ -869,10 +927,140 @@ export class ManagedCloneService {
       return this.#refuse("conflict", "managed-clone-required");
     }
     if (this.#activeRuns.has(command.requestId)) return this.#refuse("conflict");
-    const issueBinding = command.issueBinding ?? true;
+    const completion = windowCompletion(command.issueBinding);
     return this.#ownRun(command.requestId, (runSignal) =>
-      this.#runAttachPipeline(operation, windowId, actor, issueBinding, runSignal),
+      this.#runAttachPipeline(operation, windowId, actor, completion, runSignal),
     );
+  }
+
+  /**
+   * Accepts a whole confirmed batch and returns at once with every accepted
+   * repository `queued`. Each item is held to the plan the person saw (node
+   * identity, previewed destination digest, clone or attach), and a refused
+   * item never stops the others.
+   */
+  #confirmCloneBatch(
+    command: Extract<GithubCloneCommand, { kind: "confirm-clone-batch" }>,
+    windowId: WindowId,
+    actor: EventActor,
+  ): GithubCloneCommandResponse {
+    const addAsCodeProjects = command.addAsCodeProjects ?? true;
+    if (addAsCodeProjects && this.#projects === undefined) return this.#refuse("unavailable");
+    const seen = new Set<string>();
+    const results: GithubCloneBatchItemResult[] = [];
+    for (const item of command.items) {
+      const refuse = (reason: GithubCloneRefusalReason, remediation?: string) =>
+        results.push({
+          requestId: item.requestId,
+          outcome: {
+            kind: "refused",
+            reason,
+            ...(remediation === undefined ? {} : { remediation }),
+          },
+        });
+      if (seen.has(item.requestId)) {
+        refuse("invalid", "duplicate-request-in-batch");
+        continue;
+      }
+      seen.add(item.requestId);
+      const operation = this.#projection.getByRequestId(item.requestId);
+      if (operation === undefined) {
+        refuse("not-found");
+        continue;
+      }
+      const confirmation = decideGithubCloneConfirmation({
+        operation: {
+          state: operation.state,
+          nodeId: operation.repository.nodeId,
+          destinationDigest: operation.destination.digest,
+        },
+        command: { nodeId: item.nodeId, destinationDigest: item.destinationDigest },
+      });
+      if (confirmation.decision === "deny") {
+        refuse(confirmation.code === "state" ? "conflict" : "invalid");
+        continue;
+      }
+      if (operation.mode !== item.mode) {
+        refuse(
+          "conflict",
+          operation.mode === "clone" ? "managed-clone-required" : "attach-existing-required",
+        );
+        continue;
+      }
+      if (this.#activeRuns.has(item.requestId)) {
+        refuse("conflict");
+        continue;
+      }
+      const queued = this.#transition(item.requestId, "queued", {}, actor);
+      this.#queue.push({
+        requestId: item.requestId,
+        mode: operation.mode,
+        windowId,
+        actor,
+        completion: addAsCodeProjects
+          ? { kind: "project", name: item.projectName ?? operation.repository.name }
+          : { kind: "disk-only" },
+      });
+      results.push({
+        requestId: item.requestId,
+        outcome: { kind: "operation", operation: queued },
+      });
+    }
+    this.#startQueuedClones();
+    return decodeGithubCloneCommandResponse({ kind: "batch", results });
+  }
+
+  /**
+   * Starts queued clones while a host slot is free. A run that settles, in
+   * any state, frees its slot and starts the next one. While GitHub is
+   * switched off nothing new starts: what is still queued fails closed.
+   */
+  #startQueuedClones(): void {
+    while (this.#queueRunning < HOST_CLONE_SLOTS) {
+      const next = this.#queue.shift();
+      if (next === undefined) return;
+      const operation = this.#projection.getByRequestId(next.requestId);
+      if (operation?.state !== "queued" || this.#activeRuns.has(next.requestId)) continue;
+      if (this.#isEffective?.() === false) {
+        void this.#fail(next.requestId, "capability-unavailable", {}, next.actor).catch(
+          () => undefined,
+        );
+        continue;
+      }
+      this.#queueRunning += 1;
+      void this.#ownRun(next.requestId, (runSignal) =>
+        next.mode === "clone"
+          ? this.#runClonePipeline(operation, next.windowId, next.actor, next.completion, runSignal)
+          : this.#runAttachPipeline(
+              operation,
+              next.windowId,
+              next.actor,
+              next.completion,
+              runSignal,
+            ),
+      )
+        .catch(() => this.#failUnsettled(next.requestId, next.actor))
+        .finally(() => {
+          this.#queueRunning -= 1;
+          this.#startQueuedClones();
+        });
+    }
+  }
+
+  /**
+   * A queued run that threw (a refused transition, an unreadable inventory)
+   * has no caller to report to, so it is failed here rather than left in a
+   * state that reserves its repository and destination forever.
+   */
+  async #failUnsettled(requestId: string, actor: EventActor): Promise<void> {
+    const operation = this.#projection.getByRequestId(requestId);
+    if (operation === undefined || isTerminal(operation.state)) return;
+    if (operation.state === "recovery-required") return;
+    try {
+      await this.#fail(requestId, "unavailable", {}, actor);
+    } catch {
+      // The journal refused the failure too; recovery on the next start settles it.
+    }
   }
 
   async #cancelClone(requestId: string, actor: EventActor): Promise<GithubCloneCommandResponse> {
@@ -886,7 +1074,15 @@ export class ManagedCloneService {
       return settled === undefined ? this.#refuse("not-found") : this.#respondOperation(settled);
     }
     if (isTerminal(operation.state)) return this.#respondOperation(operation);
-    if (operation.state !== "awaiting-confirmation" && operation.state !== "recovery-required") {
+    if (operation.state === "queued") {
+      const index = this.#queue.findIndex((queued) => queued.requestId === requestId);
+      if (index !== -1) this.#queue.splice(index, 1);
+    }
+    if (
+      operation.state !== "awaiting-confirmation" &&
+      operation.state !== "queued" &&
+      operation.state !== "recovery-required"
+    ) {
       await this.#inventory.forRoot(operation.destination.inventoryPath).quarantine(requestId);
     }
     const cancelled = this.#transition(requestId, "cancelled", {}, actor);
@@ -916,7 +1112,7 @@ export class ManagedCloneService {
     initial: GithubCloneOperation,
     windowId: WindowId,
     actor: EventActor,
-    issueBinding: boolean,
+    completion: CloneCompletion,
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse> {
     const requestId = initial.requestId;
@@ -1036,7 +1232,7 @@ export class ManagedCloneService {
         : { defaultBranch: verification.defaultBranch }),
       empty: verification.empty,
     };
-    if (!issueBinding) {
+    if (completion.kind === "disk-only") {
       const completed = this.#transition(
         requestId,
         "completed",
@@ -1048,14 +1244,21 @@ export class ManagedCloneService {
       );
       return this.#respondOperation(completed);
     }
-    return this.#issueBinding(requestId, promotion.canonicalDestination, windowId, facts, actor);
+    return this.#issueBinding(
+      requestId,
+      promotion.canonicalDestination,
+      windowId,
+      facts,
+      actor,
+      completion,
+    );
   }
 
   async #runAttachPipeline(
     initial: GithubCloneOperation,
     windowId: WindowId,
     actor: EventActor,
-    issueBinding: boolean,
+    completion: CloneCompletion,
     signal: AbortSignal,
   ): Promise<GithubCloneCommandResponse> {
     const requestId = initial.requestId;
@@ -1109,7 +1312,7 @@ export class ManagedCloneService {
         ? {}
         : { defaultBranch: authorized.repository.defaultBranch }),
     };
-    if (!issueBinding) {
+    if (completion.kind === "disk-only") {
       const completed = this.#transition(
         requestId,
         "completed",
@@ -1121,7 +1324,7 @@ export class ManagedCloneService {
       );
       return this.#respondOperation(completed);
     }
-    return this.#issueBinding(requestId, destinationPath, windowId, facts, actor);
+    return this.#issueBinding(requestId, destinationPath, windowId, facts, actor, completion);
   }
 
   async #issueBinding(
@@ -1130,6 +1333,7 @@ export class ManagedCloneService {
     windowId: WindowId,
     facts: GithubCloneRepositoryFacts,
     actor: EventActor,
+    completion: Exclude<CloneCompletion, { kind: "disk-only" }>,
   ): Promise<GithubCloneCommandResponse> {
     let receipt: BindingReceipt;
     try {
@@ -1145,6 +1349,23 @@ export class ManagedCloneService {
       // recoverable through the explicit attach flow and never deleted.
       return this.#fail(requestId, "binding-unavailable", {}, actor);
     }
+    if (completion.kind === "project") {
+      // The receipt goes straight to the Project the host makes; it is never
+      // sent anywhere. A Project the host could not make leaves the verified
+      // checkout completed on disk, without a Project, and never deleted.
+      const project = await this.#createProject(windowId, completion.name, receipt, actor);
+      const completed = this.#transition(
+        requestId,
+        "completed",
+        {
+          repository: facts,
+          bindingIssued: true,
+          ...(project === undefined ? {} : { projectId: project }),
+        },
+        actor,
+      );
+      return this.#respondOperation(completed);
+    }
     const completed = this.#transition(
       requestId,
       "completed",
@@ -1159,6 +1380,27 @@ export class ManagedCloneService {
       projectType: "code",
       expiresAt: receipt.expiresAt,
     });
+  }
+
+  async #createProject(
+    windowId: WindowId,
+    name: string,
+    receipt: BindingReceipt,
+    actor: EventActor,
+  ): Promise<ProjectId | undefined> {
+    const projects = this.#projects;
+    if (projects === undefined) return undefined;
+    try {
+      const created = await projects.createCodeProject({
+        windowId,
+        name,
+        receiptId: receipt.receiptId,
+        actor,
+      });
+      return created.status === "created" ? created.projectId : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async #authorize(
@@ -1510,6 +1752,7 @@ export class ManagedCloneService {
       readonly failure?: GithubCloneFailure;
       readonly repository?: GithubCloneRepositoryFacts;
       readonly bindingIssued?: boolean;
+      readonly projectId?: ProjectId;
     },
     actor: EventActor = this.#actor,
   ): GithubCloneOperation {
@@ -1537,6 +1780,7 @@ export class ManagedCloneService {
             ...(extras.failure === undefined ? {} : { failure: extras.failure }),
             ...(extras.repository === undefined ? {} : { repository: extras.repository }),
             ...(extras.bindingIssued === undefined ? {} : { bindingIssued: extras.bindingIssued }),
+            ...(extras.projectId === undefined ? {} : { projectId: extras.projectId }),
           },
         },
       ],
@@ -1586,6 +1830,11 @@ export class ManagedCloneService {
       ...(remediation === undefined ? {} : { remediation }),
     });
   }
+}
+
+/** A confirmation from one window binds through the receipt it returns, unless disk-only. */
+function windowCompletion(issueBinding: boolean | undefined): CloneCompletion {
+  return issueBinding === false ? { kind: "disk-only" } : { kind: "receipt" };
 }
 
 function isTerminal(state: GithubCloneState): boolean {

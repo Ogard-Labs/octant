@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { GithubRepositoryRow } from "@octant/contracts";
+import type { GithubCloneOperation, GithubRepositoryRow } from "@octant/contracts";
 import {
   detectMobileFolderCollisions,
   formatMobileCloneStatus,
   isValidMobileSubfolderName,
+  mobileCloneStatusOf,
   mobileProfileLabel,
   mobileRepoKey,
   parseMobileRepoReference,
@@ -104,7 +105,57 @@ describe("cloneRepositoriesPresentation", () => {
     expect(mobileProfileLabel({ host: "ghe.acme.internal", login: "corp" })).toBe(
       "corp · ghe.acme.internal",
     );
-    expect(formatMobileCloneStatus({ kind: "completed" }, true)).toBe("Added as Code Project");
-    expect(formatMobileCloneStatus({ kind: "completed" }, false)).toBe("Cloned to disk");
+    expect(formatMobileCloneStatus({ kind: "completed", addedProject: true })).toBe(
+      "Added as Code Project",
+    );
+    expect(formatMobileCloneStatus({ kind: "completed", addedProject: false })).toBe(
+      "Cloned to disk",
+    );
+  });
+
+  it("reads each repository of a computer-run batch from the computer's own record", () => {
+    const base = {
+      requestId: "00000000-0000-4000-8000-000000000001",
+      mode: "clone",
+      repository: { nodeId: "R_1", owner: "acme", name: "docs", visibility: "private" },
+      destination: {
+        inventoryPath: "/Users/me/Repos",
+        destinationPath: "/Users/me/Repos/docs",
+        digest: "a".repeat(64),
+      },
+      version: 2,
+      requestedAt: "2026-12-14T10:00:00.000Z",
+      updatedAt: "2026-12-14T10:00:00.000Z",
+    } as const;
+    const at = (overrides: Partial<GithubCloneOperation>) =>
+      ({ ...base, state: "queued", ...overrides }) as GithubCloneOperation;
+
+    expect(mobileCloneStatusOf(at({ state: "queued" }), undefined)).toEqual({ kind: "queued" });
+    expect(
+      mobileCloneStatusOf(at({ state: "cloning" }), { phase: "cloning", message: "50%" }),
+    ).toEqual({ kind: "running", progressMessage: "Cloning… 50%" });
+    expect(
+      mobileCloneStatusOf(
+        at({
+          state: "completed",
+          bindingIssued: true,
+          projectId: "aaaaaaaa-0000-4000-8000-000000000001" as never,
+        }),
+        undefined,
+      ),
+    ).toEqual({ kind: "completed", addedProject: true });
+    expect(
+      mobileCloneStatusOf(at({ state: "completed", bindingIssued: false }), undefined),
+    ).toEqual({ kind: "completed", addedProject: false });
+    // Cloned and verified, but the computer could not make the Project.
+    expect(mobileCloneStatusOf(at({ state: "completed", bindingIssued: true }), undefined)).toEqual(
+      { kind: "cloned-without-project" },
+    );
+    expect(
+      mobileCloneStatusOf(
+        at({ state: "failed", failure: { code: "restart-interrupted" } }),
+        undefined,
+      ),
+    ).toEqual({ kind: "failed", message: "The clone did not complete." });
   });
 });
