@@ -1,4 +1,8 @@
-import type { WindowsHostProfilePaths, WindowsSqliteStores } from "@octant/host-runtime";
+import {
+  createHostStartProgressWriter,
+  type WindowsHostProfilePaths,
+  type WindowsSqliteStores,
+} from "@octant/host-runtime";
 import { win32 } from "node:path";
 import { readThreadNativeSetup } from "./threadNativeSetupProjection";
 import { homedir } from "node:os";
@@ -471,6 +475,11 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       recovery: "removal-unfinished",
     });
   }
+  // The desktop waits while this moves instead of stopping the host at 60 s.
+  // Only a store the desktop can watch (a POSIX data directory) gets a record.
+  const startProgress =
+    windows === undefined ? createHostStartProgressWriter(store.directory) : undefined;
+  startProgress?.report("migrating", 0, 0);
   const migration = migrateStoreWithBackup({
     databasePath: store.databasePath,
     dataDirectory: store.directory,
@@ -508,7 +517,9 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       fingerprint === undefined || migratedThisStart
         ? 0
         : readJournalWatermark(connection, fingerprint, scannedHead);
-    const compatibility = journal.inspectCompatibility(100, verifiedThrough);
+    const compatibility = journal.inspectCompatibility(100, verifiedThrough, (done, total) =>
+      startProgress?.report("verifying", done, total),
+    );
     if (!compatibility.compatible) {
       clearJournalWatermark(connection);
       quarantineIncompatibleJournal({
@@ -534,7 +545,11 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       console.warn("Octant rebuilt its projections from the journal at startup.");
     };
     try {
-      for (const projection of projections.all()) {
+      const allProjections = projections.all();
+      let caughtUp = 0;
+      for (const projection of allProjections) {
+        startProgress?.report("catching-up", caughtUp, allProjections.length);
+        caughtUp += 1;
         const startedAt = performance.now();
         try {
           catchUpProjection({ connection, journal, projection, clock });
@@ -690,6 +705,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // Diagnostics that must look again pass `fresh`, and the gates then
     // follow what that inspection found.
     let inspectedStatus = status;
+    startProgress?.clear();
     return {
       dataDirectory: store.directory,
       connection,
@@ -808,6 +824,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       projectionCatchUp,
     };
   } catch (error) {
+    startProgress?.clear();
     connection.close();
     throw error;
   }

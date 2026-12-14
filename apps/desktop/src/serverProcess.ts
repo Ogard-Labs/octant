@@ -9,7 +9,9 @@ import { basename, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   acceptedReportedHostVersion,
+  HOST_START_PROGRESS_FILE,
   HostRuntimePathError,
+  readHostStartProgressToken,
   redactHostRuntimeText,
   type HostRuntimeDirectoryPrivacy,
   type HostInfoReceipt,
@@ -443,6 +445,13 @@ interface WaitForStorageReadyOptions {
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number) => Promise<void>;
   readonly hostInfoPath?: string;
+  /**
+   * Hard cap on the whole wait while the host keeps reporting start progress.
+   * `timeoutMs` then bounds only the time since progress last moved.
+   */
+  readonly maxWaitMs?: number;
+  /** A token that changes whenever the host's start progress moves. */
+  readonly readProgress?: () => string | undefined | Promise<string | undefined>;
   readonly resolveAttachedHost?: () => Promise<LocalHostProbe | undefined>;
   /** When set, a child that has exited ends the wait instead of the timeout. */
   readonly child?: ManagedChildProcess;
@@ -576,17 +585,30 @@ function closeLoopbackPort(listener: ReturnType<typeof createServer>): Promise<v
  */
 export const DESKTOP_HOST_READY_TIMEOUT_MS = 60_000;
 
+/**
+ * The 60 s above holds only while the host's start progress stands still. A
+ * start that keeps reporting progress (a migration, a journal scan, a
+ * projection catch-up on a store that grew) is not stopped before this cap.
+ */
+export const DESKTOP_HOST_READY_MAX_WAIT_MS = 15 * 60_000;
+
 export async function waitForStorageReady(
   options: WaitForStorageReadyOptions,
 ): Promise<LocalHostProbe | undefined> {
   if (options.hostInfoPath === undefined) return pollStorageReady(options);
   const receipt = basename(options.hostInfoPath);
+  const directory = dirname(options.hostInfoPath);
+  const progressOptions = {
+    ...options,
+    maxWaitMs: options.maxWaitMs ?? DESKTOP_HOST_READY_MAX_WAIT_MS,
+    readProgress: options.readProgress ?? (() => readHostStartProgressToken(directory)),
+  };
   let wakeSleep: (() => void) | undefined;
   let pendingNotice = false;
   let watcher: FSWatcher;
   try {
-    watcher = watch(dirname(options.hostInfoPath), { persistent: false }, (_event, name) => {
-      if (name === receipt || name === null) {
+    watcher = watch(directory, { persistent: false }, (_event, name) => {
+      if (name === receipt || name === HOST_START_PROGRESS_FILE || name === null) {
         if (wakeSleep !== undefined) {
           const wake = wakeSleep;
           wakeSleep = undefined;
@@ -597,7 +619,7 @@ export async function waitForStorageReady(
       }
     });
   } catch {
-    return pollStorageReady(options);
+    return pollStorageReady(progressOptions);
   }
   watcher.on("error", () => watcher.close());
   // Publication wakes an ordinary health probe without consuming the watcher,
@@ -618,7 +640,7 @@ export async function waitForStorageReady(
     }
   };
   try {
-    return await pollStorageReady({ ...options, sleep });
+    return await pollStorageReady({ ...progressOptions, sleep });
   } finally {
     watcher.close();
   }
@@ -635,7 +657,23 @@ async function pollStorageReady(
   const sleep =
     options.sleep ??
     ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
-  const deadline = now() + timeoutMs;
+  const startedAt = now();
+  const maxWaitMs = Math.max(timeoutMs, options.maxWaitMs ?? timeoutMs);
+  // Moves forward whenever the host's start progress changes, never past the cap.
+  let deadline = startedAt + timeoutMs;
+  let lastProgress: string | undefined;
+  const noteProgress = async () => {
+    if (options.readProgress === undefined) return;
+    let progress: string | undefined;
+    try {
+      progress = await options.readProgress();
+    } catch {
+      return;
+    }
+    if (progress === undefined || progress === lastProgress) return;
+    lastProgress = progress;
+    deadline = Math.min(now() + timeoutMs, startedAt + maxWaitMs);
+  };
   const healthUrl = new URL("/health", options.serverUrl).toString();
   let attemptCount = 0;
   let lastProbeOutcome: StorageReadyProbeOutcome = "not-attempted";
@@ -654,7 +692,9 @@ async function pollStorageReady(
     return undefined;
   };
 
-  while (now() < deadline) {
+  while (true) {
+    await noteProgress();
+    if (now() >= deadline) break;
     attemptCount += 1;
     try {
       const remaining = Math.max(1, deadline - now());

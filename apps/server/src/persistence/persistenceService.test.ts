@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
+import { readHostStartProgressToken } from "@octant/host-runtime";
 import { randomUUID } from "node:crypto";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -878,6 +879,29 @@ describe("PersistenceLive", () => {
       } finally {
         migrations.splice(migrations.indexOf(later), 1);
       }
+    });
+
+    it("reports start progress while it scans and leaves no record once it is ready", async () => {
+      const directory = temporaryDirectory();
+      seedVerifiedJournal(directory).close();
+      const original = EventRegistry.prototype.decodePersisted;
+      const seen: Array<string | undefined> = [];
+      const decode = vi
+        .spyOn(EventRegistry.prototype, "decodePersisted")
+        .mockImplementation(function (this: EventRegistry, ...args) {
+          seen.push(readHostStartProgressToken(directory));
+          return original.apply(this, args);
+        });
+      try {
+        const result = await startupResult(directory, () => "build-progress");
+        expect(Result.isSuccess(result)).toBe(true);
+      } finally {
+        decode.mockRestore();
+      }
+
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((token) => token !== undefined)).toBe(true);
+      expect(readHostStartProgressToken(directory)).toBeUndefined();
     });
 
     it("skips the full scan on the start after a migrating start", async () => {
