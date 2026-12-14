@@ -288,6 +288,19 @@ accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
 
+**Phones receiving notifications** sits on Settings › Remote access, only in a
+local window. Each phone that receives this computer's notifications is a row
+with its last result, one plain sentence of what to change when it failed (for
+example "turn Development build off" for a TestFlight build Apple refused as
+the wrong environment), **Send test**, and **Stop**. Their accessible names
+name the phone ("Stop notifications for Ada's phone"), and the labels stay
+short so the buttons sit beside the name as Paired devices' do. A test's answer
+is said in the row's own line. A test that finds the phone's registration gone
+clears it, so that row leaves the list and its answer is said under the list
+with the phone's name. The Apple key form in Settings › General starts with the
+Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
+`.status-widget` or `.share` shows a hint, not a refusal.
+
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a
 device added at its level, changed from one level to another, or removed

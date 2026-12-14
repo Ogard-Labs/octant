@@ -94,7 +94,12 @@ These rules hold for every phase and are not reopened by any slice:
   rather than on the phone.
 - A notification is awareness, never authority. It carries no action that
   approves, denies, sends, or mutates; opening it lands on the thread, where the
-  ordinary authenticated session and biometric gate apply.
+  ordinary authenticated session and biometric gate apply. Its two actions only
+  open (maintainer decision, 2026-12-13): **Review** on an approval opens the
+  thread scrolled to its card, and **Reply** on a waiting or completed alert
+  opens it with the composer focused, both after unlock. Nothing is approved or
+  sent from the notification, and scrolling to a card never changes the card's
+  surface or its answered state.
 - Revoking a device on the host ends its sessions, streams, and notifications
   together. Disconnected or stale hosts present read-only, and the phone holds
   nothing to do later, including through a notification path, with two
@@ -426,10 +431,16 @@ its acceptance.
   checks `GET /api/remote/auth/push-token`, and registers directly with each
   paired computer it chooses.
 - The host owner sees, in Settings › Remote access, which paired devices receive
-  notifications and can turn any of them off. A device can change only its own
+  notifications, how the last one ended with a plain fix for a failure, and can
+  turn any of them off with **Stop** or send one a test with **Send test**
+  (`GET /api/desktop/push-sender/deliveries`, window only). A device can change only its own
   preferences. Preferences are per device and per kind: approval needed,
   waiting, failed, completed, opt-in "Show thread names" (off by default), and
   "New devices" (on by default).
+- Pairing ends with an optional notifications step for that computer: it offers
+  to turn notifications on, or says plainly what is missing (off on the
+  computer, or no Apple or Google key stored). The step is skipped where the
+  build has no push, and Continue skips it.
 - Disabling on the phone clears the registration on every host it can reach,
   clears delivered notifications, and marks the computer forgotten locally; a
   host it cannot reach drops the registration on its next delivery failure
@@ -454,8 +465,19 @@ its acceptance.
   presence journal `host.push-sender-changed@1` without any credential value.
 - The journal records that a device's push registration was added, changed, or
   cleared, and one delivery receipt per notification (`remote.push-delivery-recorded@1`:
-  kind, device id, thread id, outcome, time). It records no token, credential,
-  or notification text. Tokens and credentials never appear in logs, responses,
+  kind, device id, thread id, outcome, time, and for a failure a closed reason).
+  The reasons are `apns-wrong-environment`, `apns-wrong-topic`,
+  `apns-key-refused`, `apns-key-unreadable`, `fcm-token-refused`,
+  `fcm-sender-mismatch`, `fcm-auth-refused`, `platform-throttled`,
+  `platform-unreachable`, and `platform-failed`; each is chosen from Apple's
+  status and reason word or Google's FCM code (the `FcmError` detail's
+  `errorCode`, else the generic `error.status`) and never stores their
+  text. A test notification has no thread, so its receipt is its own event
+  (`remote.push-test-delivery-recorded@1`) that the phone's Inbox read never
+  lists. The desktop's last result for a phone counts it, and the held-back
+  summary's receipt, with the thread receipts (`readLastPushDeliveryPerDevice`),
+  so a phone tested after registering does not read "No notification sent
+  yet". It records no token, credential, or notification text. Tokens and credentials never appear in logs, responses,
   diagnostics, or receipts.
 - `remote/push-registrations.json` and `remote/push-sender-setting.json`
   (directory `0700`, files `0600`) are written by atomic rename and deleted when
@@ -467,6 +489,9 @@ its acceptance.
   a listener stop. A reason the host does not name clears it as a revoke. When
   the remote gateway is enabled, any registration whose device is not active is
   cleared (`device-without-standing`).
+- An owner's **Stop** on the desktop's phone list clears the registration with
+  the reason `owner-stopped`, journaled as the host's act, so the journal tells
+  it apart from the phone turning itself off (`device-cleared`).
 - A clear removes the token before journaling it, so a failed append still
   leaves it gone and is reported. A registration writes the file inside the
   journal's transaction and restores the previous file if the append fails, so
@@ -482,7 +507,8 @@ one nominal branded domain builder (`CheckedPushMessageV2` in
 accepts no other type.
 
 - **Allowed fields.** Closed status words ("Approval needed", "Waiting for you",
-  "Thread failed", "Thread completed", "Move waiting", "New device"), counts,
+  "Thread failed", "Thread completed", "Move waiting", "New device",
+  "Test notification", "More threads finished"), counts,
   opaque IDs (`hostId`, optional `threadId`, `mode`), transport fields
   (`version: 2`, `collapseId`, `urgency`), and the computer's label. Thread
   titles, project names, and automation names are included **only** when that
@@ -492,6 +518,28 @@ accepts no other type.
   `device-joined`, outside-agent name prefixes are dropped from thread alerts,
   and `alertId`, `automationId`, and `automationRunId` never leave in push
   payloads.
+- **Test notification.** The `test` alert kind carries the closed word "Test
+  notification" and the computer's label, and nothing else: no thread, mode or
+  person. A phone may send one only to its own registration
+  (`POST /api/remote/auth/push-token/test`), a local window to any receiving
+  device (`POST /api/desktop/push-sender/test`), and each device is limited to
+  one in thirty seconds. A test also spends the device's shared windows, so the
+  twelve-alerts-a-minute hard line below holds for it too (a full minute
+  answers "rate-limited"). It is not part of the thread kinds the Inbox reads, so
+  an older phone's deliveries list still decodes; an older phone that receives
+  one shows its generic placeholder.
+- **Category.** The host adds one closed `category` to an alert and changes
+  nothing else in the payload: `review` on `approval-needed`, `reply` on
+  `waiting` and `completion`, none on the rest (APNs `aps.category`, FCM data
+  `category`). The phone ignores a category it does not know, and it sets the
+  action from the checked kind rather than from the payload, so a placeholder
+  for a computer the phone forgot offers none. Both actions only open the thread
+  with `?focus=card` or `?focus=composer` on its link; "A notification is
+  awareness, never authority" is unchanged.
+- **Held summary.** The `held-summary` kind carries the closed word "More
+  threads finished", a count in its body ("7 more · On Studio Mac") and the
+  computer's label, and no thread or mode. An older phone that does not know the
+  kind shows its generic placeholder.
 - **Never sent.** Prompts, transcript text, diffs, file paths, tool arguments,
   private addresses, and secrets never enter the builder.
 - **Host-side secret check.** Before shortening or sending, every free-text
@@ -535,8 +583,19 @@ accepts no other type.
 
 - Ordinary threads in every mode notify on the four kinds (`approval-needed`,
   `waiting`, `failure`, `completion`), observed from journal lifecycle facts,
-  deduplicated per thread, kind, and run, and rate limited per device (at most
-  six notifications in any sixty seconds). Automation runs share the same
+  deduplicated per thread, kind, and run, and rate limited per device
+  (maintainer decision, 2026-12-13): approval-needed and waiting alerts have
+  their own budget of six in any sixty seconds, so a burst of completions cannot
+  hide a question; completions, failures and every other alert share a second
+  budget of six; and a device never receives more than twelve alerts in any
+  sixty seconds. Thread and automation alerts spend the same windows. The
+  bound protects the person's phone from spam or phishing through a leaked
+  platform token (hard line: threat model P4). What the second budget turns away
+  is counted and sent once, when its window frees, as one "More threads
+  finished" summary carrying only the count (kind `held-summary`, its own
+  receipt `remote.push-summary-delivery-recorded@1`); it opens the Inbox. The
+  counts and windows live in memory and reset when the host restarts. Automation
+  runs share the same
   builder, secret check, per-device rate limit, and transport, deliver to all
   standing devices whose preferences allow the kind, and write
   `remote.push-delivery-recorded@1` per device for runs with a `threadId`.
@@ -544,9 +603,11 @@ accepts no other type.
   remotely answerable; the thread screen states which. The host never sends a
   notification to a device whose authority could not read that thread.
 - Delivery failure never changes thread, run, or approval state. A platform
-  response reporting a gone token (`destination-gone`, e.g., APNs 410 /
-  `BadDeviceToken` / `Unregistered` or FCM `UNREGISTERED`) clears the
-  registration.
+  response reporting a gone token (`destination-gone`: APNs 410 `Unregistered`
+  or FCM `UNREGISTERED`) clears the registration. APNs 400 `BadDeviceToken` is a
+  failure that keeps it: a development-build token sent to Apple's production
+  service is answered the same way, and clearing the registration would outlive
+  fixing the environment setting.
 - Cross-member thread moving is retired in the mobile client (no `OwnerMovesPanel`
   or `/moves` screen exists in `apps/mobile`); the wire contract keeps the
   historical `move-waiting` kind for compatibility only and no new phone UI
@@ -592,7 +653,16 @@ hands checked v2 messages to its hub:
 - The phone offers to turn notifications on for a computer only while its build
   has a notification port that reports `available` (false on the iOS Simulator,
   in an iOS build made without `OCTANT_MOBILE_PUSH=1`, in an Android build
-  without `GOOGLE_SERVICES_JSON`, in Expo Go, and on web).
+  without `GOOGLE_SERVICES_JSON`, in Expo Go, and on web). A build without push
+  names the reason (made without notifications, the Simulator, or no Firebase
+  project) and what to install, never only "unavailable".
+- An alert about the thread already on screen is listed without a banner or
+  sound when it reports a completion or a failure; an approval or waiting alert
+  about it still shows a banner. The screen tells the module which thread is
+  open (`setForegroundThread`), and Android posts nothing in that case. A page
+  pushed over the thread (Settings, a pull request) keeps it mounted but not on
+  screen, so the screen clears that name while covered and names the thread
+  again on return (`useForegroundThread`).
 - Turning notifications on asks the system for permission, takes the platform
   token, checks `GET /api/remote/auth/push-token`, and registers the platform
   token directly with the computer (`version: 2`, with `threadTitles: false` by
@@ -811,9 +881,9 @@ added.
   `settings.read-non-secret`) and `POST /api/speech/transcriptions`
   (`speech.transcribe`, remote-approvable), the latter only as
   `multipart/form-data` within the listener's 1 MiB body budget.
-  `/api/speech/synthesis` plays on the computer's own speaker, so it is not
-  offered to a phone; today it is classified `speech.synthesize`, local-host
-  required, and is not forwarded; the route itself also refuses it to a paired
+  `/api/speech/synthesis` returns audio to the caller, so what the person hears
+  plays where they asked for it; it is not offered to a phone today, is
+  classified `speech.synthesize`, local-host required, and is not forwarded; the route itself also refuses it to a paired
   device (403), and the status a paired device reads reports synthesis
   `unavailable` ("Read-aloud is available only on the computer itself.")
   whatever Settings holds.
@@ -934,7 +1004,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P1 | Apple, Google, or a forwarding hub read what a thread is about | By default notifications carry only closed status words, counts, IDs, and computer label (no prompts, transcripts, diffs, paths, tool input, or private addresses); thread/project/automation names are opt-in per phone ("Show thread names", off by default); every free-text field is checked on the host (and re-checked on a forwarding hub) against secret patterns and exact held host secrets, failing closed to a generic placeholder when the check cannot run |
 | P2 | Lock-screen bystander reads thread detail | Default text is closed status word and computer label; thread/project/automation names opt-in per phone; host-side secret check + display text stripping as guards |
 | P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push); phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows, and marks the computer forgotten so the keyless iOS extension hides late alerts behind a generic placeholder and Android drops them |
-| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert rate limit (6/min) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
+| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
 | P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Inbox, or New chat composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |
 | P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; foreground only; 60-second clip cap; audio not persisted on phone or host |

@@ -33,7 +33,7 @@ const threadId = "00000000-0000-4000-8000-000000000001";
 const occurredAt = "2026-11-28T12:00:00.000Z" as UtcTimestamp;
 const staleAt = "2026-11-28T12:30:00.000Z" as UtcTimestamp;
 
-async function startFakeApns(status = 200) {
+async function startFakeApns(status = 200, reason = "Unregistered") {
   const requests: Array<{
     readonly path: string;
     readonly headers: Record<string, string | string[] | undefined>;
@@ -51,7 +51,7 @@ async function startFakeApns(status = 200) {
         body,
       });
       stream.respond({ ":status": status });
-      stream.end(status === 200 ? "" : JSON.stringify({ reason: "Unregistered" }));
+      stream.end(status === 200 ? "" : JSON.stringify({ reason }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -263,6 +263,7 @@ describe("direct APNs and FCM push sending", () => {
       mode: "work",
       title: "Waiting for you",
       body: "On Studio Mac",
+      category: "reply",
     });
 
     const liveBody = JSON.parse(fcm.requests[1]?.body ?? "{}") as {
@@ -271,5 +272,218 @@ describe("direct APNs and FCM push sending", () => {
     expect(liveBody.message.android.collapse_key).toBeUndefined();
     expect(liveBody.message.data.v).toBe("2");
     expect(liveBody.message.data.type).toBe("live-status");
+  });
+});
+
+describe("why a direct push failed", () => {
+  const alert = buildPushAlert({
+    source: "thread",
+    kind: "completion",
+    hostId,
+    threadId,
+    mode: "code",
+    computerLabel: "Studio Mac",
+    threadTitles: false,
+    collapseId: "q2HnS1wZcV0k3fA8uYt7Rg",
+    sequence: 1,
+    occurredAt,
+    heldSecrets: { status: "ready", values: [] },
+  });
+  const apple = {
+    keyId: "ABCDE12345",
+    teamId: "TEAM123456",
+    bundleId: "app.octant.mobile",
+    privateKey: applePem,
+  };
+  const google = {
+    clientEmail: "svc@demo-project.iam.gserviceaccount.com",
+    privateKey: googlePem,
+    projectId: "demo-project",
+  };
+
+  async function appleAnswering(status: number, reason: string, key = applePem) {
+    const apns = await startFakeApns(status, reason);
+    return createDirectPushSender({
+      credentials: {
+        apple: async () => ({ ...apple, privateKey: key }),
+        google: async () => undefined,
+      },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { apnsProduction: apns.origin },
+    });
+  }
+
+  it("records a development-build token sent to Apple's production service as a wrong-environment failure that keeps the registration", async () => {
+    const sender = await appleAnswering(400, "BadDeviceToken");
+    expect(
+      await sender.sendDetailed({ platform: "ios", token: "a".repeat(64), message: alert }),
+    ).toEqual({
+      outcome: "failed",
+      reason: "apns-wrong-environment",
+    });
+  });
+
+  it("tells a wrong Bundle ID and a refused key apart from other Apple refusals", async () => {
+    const send = async (status: number, reason: string) =>
+      (await appleAnswering(status, reason)).sendDetailed({
+        platform: "ios",
+        token: "a".repeat(64),
+        message: alert,
+      });
+    expect((await send(400, "DeviceTokenNotForTopic")).reason).toBe("apns-wrong-topic");
+    expect((await send(403, "TopicDisallowed")).reason).toBe("apns-wrong-topic");
+    expect((await send(403, "InvalidProviderToken")).reason).toBe("apns-key-refused");
+    expect((await send(403, "ExpiredProviderToken")).reason).toBe("apns-key-refused");
+    expect((await send(429, "TooManyRequests")).reason).toBe("platform-throttled");
+    expect((await send(500, "InternalServerError")).reason).toBe("platform-failed");
+    expect(await send(410, "Unregistered")).toEqual({ outcome: "destination-gone" });
+  });
+
+  it("records an unreadable Apple key as a key failure before anything is sent", async () => {
+    const apns = await startFakeApns(200);
+    const sender = createDirectPushSender({
+      credentials: {
+        apple: async () => ({ ...apple, privateKey: "not a key" }),
+        google: async () => undefined,
+      },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { apnsProduction: apns.origin },
+    });
+    expect(
+      await sender.sendDetailed({ platform: "ios", token: "a".repeat(64), message: alert }),
+    ).toEqual({
+      outcome: "failed",
+      reason: "apns-key-unreadable",
+    });
+    expect(apns.requests).toHaveLength(0);
+  });
+
+  it("records a refused Google token exchange and FCM's own refusals by reason", async () => {
+    const oauthStatus = { value: 400 };
+    const fcmAnswer: { status: number; body: unknown } = { status: 200, body: {} };
+    const oauth = await startFakeHttpServer(() => ({
+      status: oauthStatus.value,
+      body: { access_token: "t", expires_in: 3600 },
+    }));
+    const fcm = await startFakeHttpServer(() => fcmAnswer);
+    const sender = createDirectPushSender({
+      credentials: { apple: async () => undefined, google: async () => google },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { googleTokenService: oauth.origin, fcm: fcm.origin },
+    });
+    const send = () => sender.sendDetailed({ platform: "android", token: "tok", message: alert });
+    expect(await send()).toEqual({ outcome: "failed", reason: "fcm-token-refused" });
+
+    // FCM answers with the generic Google status word in `error.status` and its
+    // own code in an `FcmError` detail, as its error-codes page documents.
+    const fcmError = (code: number, status: string, errorCode: string) => ({
+      error: {
+        code,
+        message: "refused",
+        status,
+        details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode }],
+      },
+    });
+    oauthStatus.value = 200;
+    fcmAnswer.status = 403;
+    fcmAnswer.body = fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH");
+    expect((await send()).reason).toBe("fcm-sender-mismatch");
+    fcmAnswer.status = 401;
+    fcmAnswer.body = fcmError(401, "UNAUTHENTICATED", "THIRD_PARTY_AUTH_ERROR");
+    expect((await send()).reason).toBe("fcm-auth-refused");
+    fcmAnswer.status = 429;
+    fcmAnswer.body = fcmError(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED");
+    expect((await send()).reason).toBe("platform-throttled");
+    fcmAnswer.status = 500;
+    fcmAnswer.body = fcmError(500, "INTERNAL", "INTERNAL");
+    expect((await send()).reason).toBe("platform-failed");
+  });
+
+  it("says a platform that never answered was unreachable", async () => {
+    const sender = createDirectPushSender({
+      credentials: { apple: async () => apple, google: async () => undefined },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { apnsProduction: "http://127.0.0.1:1" },
+      timeoutMs: 500,
+    });
+    expect(
+      (await sender.sendDetailed({ platform: "ios", token: "a".repeat(64), message: alert }))
+        .reason,
+    ).toBe("platform-unreachable");
+  });
+});
+
+describe("which actions an alert offers", () => {
+  const apple = {
+    keyId: "ABCDE12345",
+    teamId: "TEAM123456",
+    bundleId: "app.octant.mobile",
+    privateKey: applePem,
+  };
+  const google = {
+    clientEmail: "svc@demo-project.iam.gserviceaccount.com",
+    privateKey: googlePem,
+    projectId: "demo-project",
+  };
+  const alertOf = (kind: "approval-needed" | "waiting" | "completion" | "failure") =>
+    buildPushAlert({
+      source: "thread",
+      kind,
+      hostId,
+      threadId,
+      mode: "code",
+      computerLabel: "Studio Mac",
+      threadTitles: false,
+      collapseId: "q2HnS1wZcV0k3fA8uYt7Rg",
+      sequence: 1,
+      occurredAt,
+      heldSecrets: { status: "ready", values: [] },
+    });
+
+  it("marks approval and waiting alerts with their category on Apple and Google and changes nothing else in the payload", async () => {
+    const apns = await startFakeApns(200);
+    const oauth = await startFakeHttpServer(() => ({
+      status: 200,
+      body: { access_token: "t", expires_in: 3600 },
+    }));
+    const fcm = await startFakeHttpServer(() => ({ status: 200, body: {} }));
+    const sender = createDirectPushSender({
+      credentials: { apple: async () => apple, google: async () => google },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: {
+        apnsProduction: apns.origin,
+        googleTokenService: oauth.origin,
+        fcm: fcm.origin,
+      },
+    });
+    for (const kind of ["approval-needed", "waiting", "completion", "failure"] as const) {
+      await sender.send({ platform: "ios", token: "a".repeat(64), message: alertOf(kind) });
+      await sender.send({ platform: "android", token: "fcm-tok", message: alertOf(kind) });
+    }
+    const categories = apns.requests.map(
+      (request) => (request.body.aps as { category?: string }).category,
+    );
+    expect(categories).toEqual(["review", "reply", "reply", undefined]);
+    expect(
+      fcm.requests.map(
+        (request) =>
+          (JSON.parse(request.body) as { message: { data: Record<string, string> } }).message.data
+            .category,
+      ),
+    ).toEqual(["review", "reply", "reply", undefined]);
+    expect(apns.requests[0]?.body).toEqual({
+      aps: {
+        alert: { title: "Approval needed", body: "On Studio Mac" },
+        "thread-id": hostId,
+        "mutable-content": 1,
+        category: "review",
+      },
+      octant: { v: 2, kind: "approval-needed", hostId, threadId, mode: "code" },
+    });
   });
 });

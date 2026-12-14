@@ -161,6 +161,9 @@ import { useThreadTurnActions } from "./thread/useThreadTurnActions";
 import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
+import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { useForegroundThread } from "../notifications/useForegroundThread";
+import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
@@ -199,6 +202,11 @@ export interface ThreadScreenProps {
   readonly inspectorHost?: ThreadInspectorHost | undefined;
   /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
   readonly stageBar?: StageBarControls | undefined;
+  /**
+   * False while a page pushed over the thread (Settings, a pull request) keeps
+   * it mounted but out of sight. Defaults to true.
+   */
+  readonly onScreen?: boolean | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -1400,6 +1408,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setViewFloating(false);
     setSurface("chat");
   }, [props.focusNonce, props.focusTurnId]);
+  // The thread on screen is named to the push module, so a completion about it
+  // is listed without a banner; an approval about it still shows one.
+  const openThreadId = selected?.threadId;
+  useForegroundThread(mobileNotificationPort, hostId, openThreadId, props.onScreen !== false);
+  // Review and Reply on a notification only move attention: Review shows the
+  // end of the thread, where the cards above the composer stand untouched, and
+  // Reply puts the cursor in the composer. Nothing is answered or sent.
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  useEffect(() => {
+    if (hostId === undefined || openThreadId === undefined) return;
+    return threadEntryFocus.subscribe({ hostId, threadId: openThreadId }, (focus) => {
+      if (focus === "composer") setComposerFocusRequest((count) => count + 1);
+      else void listRef.current?.scrollToEnd({ animated: true });
+    });
+  }, [hostId, openThreadId]);
   useEffect(() => {
     if (focusIndex < 0 || focusToken === undefined) return;
     if (landed.current === focusToken) return;
@@ -2804,6 +2827,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                   }
                   editable={composerEditable}
+                  focusRequest={composerFocusRequest}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={selectedModel?.driverKind}
                   modelLabel={modelLabel}
@@ -2859,6 +2883,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                 }
                 editable={composerEditable}
+                focusRequest={composerFocusRequest}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 {...(levelLabel === undefined
                   ? {}

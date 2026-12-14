@@ -193,6 +193,7 @@ function PadOpenThreadView(props: {
       key={threadKey(row)}
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
+      onScreen={onScreen}
       selected={row}
       stageBar={props.stageBar}
     />
@@ -475,6 +476,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   useFollowThreadList();
   const { reading } = useMobileThreads();
   const { row } = route.params;
+  const onScreen = useIsFocused();
   useFocusEffect(
     useCallback(() => {
       reading(row);
@@ -487,6 +489,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       focusTurnId={route.params.focusTurnId}
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
+      onScreen={onScreen}
       selected={route.params.row}
     />
   );

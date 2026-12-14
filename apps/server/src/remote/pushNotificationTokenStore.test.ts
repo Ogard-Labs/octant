@@ -263,6 +263,28 @@ describe("push registrations on the host", () => {
     expect(open().get({ hostId, deviceId: phone })).toBeUndefined();
   });
 
+  it("journals an owner's stop from the desktop as the host's act, not as the device clearing itself", () => {
+    const { open, journaled } = host();
+    const store = open();
+    store.register({
+      hostId,
+      deviceId: phone,
+      platform: "ios",
+      token: "phone-token",
+      preferences: allKinds,
+      now,
+    });
+    expect(store.clear({ hostId, deviceId: phone, reason: "owner-stopped", now })).toEqual({
+      result: "cleared",
+    });
+    const cleared = journaled().at(-1);
+    expect(JSON.parse(cleared?.payload_json ?? "{}")).toMatchObject({ reason: "owner-stopped" });
+    expect(JSON.parse(cleared?.actor_json ?? "{}")).toEqual({
+      kind: "system",
+      actorId: hostActorId,
+    });
+  });
+
   it("isolates tokens across devices on the same host and clears devices without standing", () => {
     const { open, journaled } = host();
     const store = open();

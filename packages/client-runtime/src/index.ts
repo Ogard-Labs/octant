@@ -140,6 +140,7 @@ export * from "./mobileThreadRewind";
 export * from "./mobileThreadLevel";
 export * from "./mobileCodeCreateClient";
 export * from "./mobilePushTokenClient";
+export * from "./pushFailureAdvice";
 export * from "./mobileProviderClient";
 export * from "./approvalDeclines";
 export * from "./mobileWorkClient";

@@ -1,5 +1,5 @@
 import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { Icon } from "../ui/Icon";
@@ -29,12 +29,30 @@ import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { finishLiveMobilePairing } from "../session/mobileSessionLifecycle";
 import type { MobileHostRegistry } from "./HostRegistry";
 
+export interface PairedHost {
+  readonly hostId: string;
+  readonly origin: string;
+  readonly label: string;
+}
+
 export interface PairingPanelProps {
   readonly registry: MobileHostRegistry;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly bridge: RemoteSessionBridge;
   readonly deviceLabel?: string;
   readonly onPaired?: () => void;
+  /**
+   * Runs once the computer is connected, before the notifications step is
+   * shown, so that step can reach the new computer; `onPaired` still waits for
+   * Continue.
+   */
+  readonly onApproved?: () => void;
+  /**
+   * What to offer for notifications once a computer is paired. Absent in a
+   * build that cannot receive push, so pairing then ends as it always did.
+   * The step is optional: Continue skips it.
+   */
+  readonly notificationStep?: (paired: PairedHost) => ReactNode;
   /** Focused mockup layout (headline + card). Default true. */
   readonly focused?: boolean;
   /** Open the QR scanner as soon as the screen appears (the first-run path). */
@@ -74,6 +92,7 @@ export function PairingPanel(props: PairingPanelProps) {
   const { colors } = useTheme();
   const focused = props.focused !== false;
   const [pairingCode, setPairingCode] = useState("");
+  const [paired, setPaired] = useState<PairedHost>();
   const [scanning, setScanning] = useState(props.openScanner === true);
   const [showCode, setShowCode] = useState(false);
   const [showLink, setShowLink] = useState(false);
@@ -358,7 +377,16 @@ export function PairingPanel(props: PairingPanelProps) {
         kind: "approved",
         message: `Paired with ${current.claim.hostDisplayName}.`,
       });
-      props.onPaired?.();
+      props.onApproved?.();
+      // The list waits behind the notifications step, so the choice is made
+      // where the person already is rather than found later in Settings.
+      if (props.notificationStep === undefined) props.onPaired?.();
+      else
+        setPaired({
+          hostId: status.approval.hostId,
+          origin: status.approval.origin,
+          label: current.claim.hostDisplayName,
+        });
     } catch (error) {
       keepPending(
         isRemotePairingFailure(error)
@@ -553,6 +581,11 @@ export function PairingPanel(props: PairingPanelProps) {
           {phase.message}
         </Text>
       ) : null}
+      {phase.kind === "approved" && paired !== undefined && props.notificationStep !== undefined ? (
+        <PairedNotificationsStep label={paired.label} onDone={() => props.onPaired?.()}>
+          {props.notificationStep(paired)}
+        </PairedNotificationsStep>
+      ) : null}
     </>
   );
 
@@ -571,12 +604,15 @@ export function PairingPanel(props: PairingPanelProps) {
     </>
   );
 
+  // How to scan a code no longer applies once the computer is paired and the
+  // notifications step shows under "Paired with ...".
+  const showWhere = phase.kind !== "approved";
   return (
     <View style={styles.panel} testID="mobile-pairing-panel">
       {focused ? (
         <>
           <Text style={styles.headline}>{MOBILE_COPY.pairHostHeadline}</Text>
-          <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text>
+          {showWhere ? <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text> : null}
           <LiquidGlassSurface contentStyle={styles.card} radius={mobileRadii.lg}>
             {body}
           </LiquidGlassSurface>
@@ -584,11 +620,46 @@ export function PairingPanel(props: PairingPanelProps) {
       ) : (
         <>
           <Text style={styles.title}>{MOBILE_COPY.pairHostTitle}</Text>
-          <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text>
+          {showWhere ? <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text> : null}
           {body}
         </>
       )}
       {scanner}
+    </View>
+  );
+}
+
+/** The optional notifications step shown under "Paired with ...", skipped with Continue. */
+export function PairedNotificationsStep(props: {
+  readonly label: string;
+  readonly onDone: () => void;
+  readonly children: ReactNode;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: mobileSpacing.md }} testID="mobile-pairing-notifications">
+      <Text style={{ color: colors.textSecondary, fontSize: mobileTypography.body.fontSize }}>
+        {`Want to hear from ${props.label} when a thread finishes or needs you?`}
+      </Text>
+      {props.children}
+      {/* Centred like the panel's other text actions, and as tall as a tap
+          target: the bare label measured 18 px. */}
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onDone}
+        style={{ alignItems: "center", justifyContent: "center", minHeight: 44 }}
+        testID="mobile-pairing-notifications-continue"
+      >
+        <Text
+          style={{
+            color: colors.accent,
+            fontSize: mobileTypography.body.fontSize,
+            fontWeight: "500",
+          }}
+        >
+          Continue
+        </Text>
+      </Pressable>
     </View>
   );
 }

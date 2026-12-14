@@ -33,7 +33,7 @@ import { hostHealthTone } from "./hostHealthTone";
 import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
 import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
-import { PairingPanel } from "./PairingPanel";
+import { PairingPanel, type PairedHost } from "./PairingPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
 import { RelayChoicePanel } from "./RelayChoicePanel";
 
@@ -401,6 +401,28 @@ export function HostsScreen(props: {
                 deviceKeyStore={deviceKeyStore}
                 bridge={bridge}
                 openScanner={props.entryMode === "scan"}
+                {...(environment.kind === "live" && notificationPermission.available
+                  ? {
+                      notificationStep: (paired: PairedHost) => (
+                        <PushNotificationsPanel
+                          hostLabel={paired.label}
+                          permission={notificationPermission}
+                          transport={transportForHost(paired.hostId)}
+                          book={pushRegistrations}
+                          resolveDeviceId={() =>
+                            deviceKeyStore
+                              .findByOrigin(paired.origin)
+                              .then((found) =>
+                                found?.hostId === paired.hostId ? found.deviceId : undefined,
+                              )
+                          }
+                        />
+                      ),
+                    }
+                  : {})}
+                onApproved={() => {
+                  void refreshHosts();
+                }}
                 onPaired={() => {
                   void refreshHosts();
                   props.onPaired();

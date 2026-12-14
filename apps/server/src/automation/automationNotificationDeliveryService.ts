@@ -22,7 +22,6 @@ import {
   nextAutomationNotificationOutcome,
 } from "@octant/domain/automation-notification-policy";
 import {
-  admitRemotePushByRate,
   automationNotificationKindForLifecycle,
   buildPushAlert,
   remotePushPreferenceAllows,
@@ -39,6 +38,7 @@ import {
 } from "../remote/threadNotificationDeliveryService";
 import type { AutomationNotificationDeliveryStore } from "./automationNotificationDeliveryStore";
 import type { AutomationNotificationPreferencesStore } from "./automationNotificationPreferencesStore";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliveryTransport } from "./pushDeliveryTransport";
 import { deterministicAutomationUuid } from "./automationRunIdentity";
 
@@ -84,6 +84,12 @@ export interface AutomationNotificationDeliveryServiceOptions {
    * cross-Project facts.
    */
   readonly resolveAutomationProjectId?: (automationId: AutomationId) => string | undefined;
+  /**
+   * Each device's send windows, shared with ordinary thread alerts so one
+   * device has one budget (maintainer decision, 2026-12-13). A host that sends
+   * nothing else gets its own.
+   */
+  readonly rateWindows?: RemotePushRateWindows;
 }
 
 const TERMINAL_OUTCOMES = new Set(["delivered", "failed", "cancelled", "exhausted"]);
@@ -131,12 +137,13 @@ export class AutomationNotificationDeliveryService {
     | undefined;
   readonly #cancelledDedupeKeys = new Set<string>();
   readonly #inflight = new Set<string>();
-  readonly #recentSends = new Map<string, ReadonlyArray<number>>();
+  readonly #rateWindows: RemotePushRateWindows;
   #sequence = 0;
 
   constructor(options: AutomationNotificationDeliveryServiceOptions) {
     this.#preferences = options.preferences;
     this.#deliveries = options.deliveries;
+    this.#rateWindows = options.rateWindows ?? new RemotePushRateWindows();
     this.#tokens = options.tokens;
     this.#hasStanding = options.hasStanding;
     this.#computerLabel = options.computerLabel;
@@ -393,12 +400,7 @@ export class AutomationNotificationDeliveryService {
         }
         const now = this.#clock();
         const deviceKey = `${current.hostId}\0${current.deviceId}`;
-        const rate = admitRemotePushByRate({
-          recent: this.#recentSends.get(deviceKey) ?? [],
-          now: Date.parse(now),
-        });
-        this.#recentSends.set(deviceKey, rate.recent);
-        if (rate.kind === "rate-limited") {
+        if (this.#rateWindows.admit(deviceKey, input.kind, Date.parse(now)) === "rate-limited") {
           this.#recordDeviceDeliveryReceipt({
             destination: current,
             run: input.run,

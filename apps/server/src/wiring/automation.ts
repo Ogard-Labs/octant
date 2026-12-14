@@ -135,8 +135,12 @@ import { createHubPushDeliveryTransport, createHubPushHandoffSlot } from "../hub
 import { privateListenerDisplayName } from "../remote/privateListenerHostIdentity";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { createHeldSecretValuesReader, type StoredSecretNamespace } from "../push/heldSecretValues";
-import { createPushSenderRouteHandler } from "../push/pushSenderRoutes";
+import {
+  createPushReceivingDevicesSlot,
+  createPushSenderRouteHandler,
+} from "../push/pushSenderRoutes";
 import { DIRECT_PUSH_CREDENTIAL_REFS, PushSenderService } from "../push/pushSenderService";
 import {
   makeCredentialBrokerClient,
@@ -433,10 +437,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushSender: pushSenderService,
     sender: directPushSender,
   });
+  const pushReceivingDevicesSlot = createPushReceivingDevicesSlot();
   const pushSenderRoutes = createPushSenderRouteHandler({
     desktopBridgeSecret: deps.options.desktopBridgeSecret,
     windowAuthorityStore,
     pushSender: pushSenderService,
+    receivingDevices: pushReceivingDevicesSlot.current,
   });
   // Where this host's hub grant ticks Push, checked v2 messages go to the hub
   // to send directly, and fall back to this host's own direct sender when the
@@ -465,7 +471,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
+  // One set of per-device send windows for thread and automation alerts alike.
+  const pushRateWindows = new RemotePushRateWindows();
   const automationNotificationDelivery = new AutomationNotificationDeliveryService({
+    rateWindows: pushRateWindows,
     preferences: automationNotificationPreferencesStore,
     deliveries: automationNotificationDeliveryStore,
     tokens: pushNotificationTokenStore,
@@ -2354,7 +2363,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,
+    pushRateWindows,
     pushSenderRoutes,
+    pushReceivingDevicesSlot,
     pushSenderService,
   };
 }

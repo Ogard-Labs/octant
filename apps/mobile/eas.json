@@ -19,6 +19,9 @@
       "autoIncrement": true,
       "distribution": "store",
       "environment": "production",
+      "env": {
+        "OCTANT_MOBILE_PUSH": "1"
+      },
       "ios": {
         "resourceClass": "m-medium"
       }
