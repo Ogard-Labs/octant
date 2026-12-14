@@ -415,7 +415,21 @@ describe("ordinary-thread notifications", () => {
   it("sends the completions it held back as one More threads finished summary with their count once the minute passes", async () => {
     let at = Date.parse(now);
     const scheduled: Array<{ readonly run: () => void; readonly delayMs: number }> = [];
-    const { register, service, transport, connection } = host({
+    let standing = true;
+    const admission: Array<boolean | undefined> = [];
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ current, message }) => {
+        if (message.type === "alert" && message.alert.kind === "held-summary") {
+          admission.push(current?.());
+          standing = false;
+          admission.push(current?.());
+        }
+        return { kind: "delivered" };
+      },
+    });
+    const { register, service, connection } = host({
+      transport,
+      hasStanding: () => standing,
       clock: () => new Date(at).toISOString(),
       schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
     });
@@ -442,6 +456,7 @@ describe("ordinary-thread notifications", () => {
         body: "3 more · On Studio Mac",
       },
     });
+    expect(admission).toEqual([true, false]);
     const summaryReceipts = (
       connection
         .prepare(
@@ -674,6 +689,47 @@ describe("new-device notifications", () => {
 });
 
 describe("test notifications", () => {
+  it("withdraws a pending test and keeps a new registration on a late rejection", async () => {
+    const admitted: Array<boolean | undefined> = [];
+    const owner = host({
+      transport: createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          admitted.push(current?.());
+          owner.registrations.register({
+            hostId,
+            deviceId: phone,
+            platform: "ios",
+            token: "replacement",
+            preferences: allKinds,
+            now,
+          });
+          admitted.push(current?.());
+          return { kind: "destination-gone" };
+        },
+      }),
+    });
+    owner.register(phone);
+    await owner.service.sendTest({ deviceId: phone });
+    expect(admitted).toEqual([true, false]);
+    expect(owner.registrations.get({ hostId, deviceId: phone })?.token).toBe("replacement");
+  });
+
+  it("cancels a test if device access ends during the content check", async () => {
+    let standing = true;
+    const owner = host({
+      hasStanding: () => standing,
+      readHeldSecrets: async () => {
+        standing = false;
+        return { status: "ready", values: [] };
+      },
+    });
+    owner.register(phone);
+    expect(await owner.service.sendTest({ deviceId: phone })).toEqual({
+      outcome: "destination-gone",
+    });
+    expect(owner.transport?.sent).toHaveLength(0);
+  });
+
   it("reaches only the asking device's own registration, carries only the word and the computer name, and is journaled apart from thread receipts", async () => {
     const { register, service, transport, receipts, connection } = host();
     register(phone);

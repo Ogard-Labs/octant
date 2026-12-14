@@ -548,6 +548,7 @@ export class ThreadNotificationDeliveryService {
     } catch {
       heldSecrets = { status: "unavailable" };
     }
+    if (this.#current(destination) !== destination) return { outcome: "destination-gone" };
     this.#sequence += 1;
     const message = buildPushAlert({
       source: "test",
@@ -567,6 +568,7 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () => this.#current(destination) === destination,
       });
     } catch {
       this.#report("A test notification failed in the push transport.");
@@ -682,7 +684,7 @@ export class ThreadNotificationDeliveryService {
         this.#receipt(delivery, { outcome: "delivered" });
         return;
       case "destination-gone":
-        if (this.#registrations.get(destination) === destination) this.#clearGone(destination);
+        this.#clearGone(destination);
         this.#receipt(delivery, { outcome: "destination-gone" });
         return;
       case "failed":
@@ -733,6 +735,7 @@ export class ThreadNotificationDeliveryService {
     } catch {
       heldSecrets = { status: "unavailable" };
     }
+    if (this.#current(destination) !== destination) return;
     this.#sequence += 1;
     const message = buildPushAlert({
       source: "held-summary",
@@ -753,6 +756,7 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
+        current: () => this.#current(destination) === destination,
       });
     } catch {
       this.#report("A held-notifications summary failed in the push transport.");
@@ -850,6 +854,7 @@ export class ThreadNotificationDeliveryService {
   }
 
   #clearGone(destination: PushTokenRecord): void {
+    if (this.#registrations.get(destination) !== destination) return;
     try {
       this.#registrations.clear({
         hostId: destination.hostId,

@@ -4700,6 +4700,9 @@ delivery when available. Once claimed, a missing reply or uncertain
 platform failure is unconfirmed. Do not retry or fall back in that case.
 An accepted send stays accepted even if the phone registration changes
 while the reply travels. This avoids sending a second notification.
+Test notifications and held summaries follow the same registration
+checks. A late rejection can clear only the registration used for that
+delivery. A new phone registration stays in place.
 
 ### Push sender on the hub
 
