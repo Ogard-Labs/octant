@@ -47,6 +47,15 @@ threads rather than failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
+## Settings reads
+
+`GET /api/code/settings` and `GET /api/work/settings` answer the Code and Work
+settings alone, the same values each bootstrap carries, under the same window
+authority as that bootstrap. Both refuse a query string. The command line and
+the phone read them when they need no thread list: a default model, a default
+access level, or the branch prefix. A host that predates a route answers 404,
+and the client reads that mode's bootstrap instead.
+
 ## Pending requests
 
 Every Needs you surface (Home's Needs you widget, Board cards, the command

@@ -42,6 +42,23 @@ describe("Work thread routes", () => {
     expect(navigation).toHaveBeenCalledWith(windowId);
   });
 
+  it("answers Work settings without the thread list, and refuses a query", async () => {
+    const settings = {
+      defaultAccess: "ask-first",
+      version: 2,
+      updatedAt: "2026-07-19T12:00:00.000Z",
+    };
+    const bootstrap = vi.fn();
+    const route = routeFixture({ settings: () => settings, bootstrap });
+
+    const response = await route(request("/api/work/settings"));
+
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual(settings);
+    expect((await route(request("/api/work/settings?include=threads")))?.status).toBe(400);
+    expect(bootstrap).not.toHaveBeenCalled();
+  });
+
   it("pages archived Work threads through the archive read and refuses a limit above 100 or a stray query", async () => {
     const archivedThreads = vi.fn(async () => ({ threads: [thread()], nextCursor: "next" }));
     const route = routeFixture({ archivedThreads });

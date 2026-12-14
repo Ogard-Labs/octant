@@ -1884,6 +1884,13 @@ export class CodeService {
     await this.#observeOwnCheckout(scopeId, thread);
   }
 
+  /** Code settings alone, for a reader that needs no thread list. */
+  settings(): CodeSettings {
+    return answeredSettings(
+      this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings(),
+    );
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<CodeBootstrap> {
     const [threads, pullRequests] = await Promise.all([
       this.#visibleThreads(authenticatedWindowId, "listed"),
@@ -2105,9 +2112,7 @@ export class CodeService {
       }
     }
     return {
-      settings: answeredSettings(
-        this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings(),
-      ),
+      settings: this.settings(),
       threads,
       checkouts: this.#persistence
         .readCodeCheckouts()

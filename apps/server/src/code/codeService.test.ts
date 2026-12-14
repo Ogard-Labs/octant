@@ -284,6 +284,14 @@ function agentProfile(overrides: Partial<AgentProfile> = {}): AgentProfile {
 }
 
 describe("CodeService reads", () => {
+  it("answers the same settings on their own as the bootstrap carries", async () => {
+    const fixture = serviceFixture({ threads: [thread()] });
+
+    expect(fixture.service.settings()).toEqual(
+      (await fixture.service.bootstrap(ids.window)).settings,
+    );
+  });
+
   it("returns Machine-owned thread navigation before the client selects a Project", async () => {
     const allowed = thread();
     const otherProject = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });

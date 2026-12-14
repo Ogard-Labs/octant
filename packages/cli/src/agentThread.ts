@@ -8,7 +8,7 @@ import {
   type OctantMode,
   type WorkThread,
   ChatCommandResult,
-  CodeBootstrap,
+  CodeNavigation,
   CodeCommandResult,
   CodeConversationPage,
   type CodeConversationTurn,
@@ -44,6 +44,7 @@ import {
 } from "./agentHost";
 import type { OpenedLocalControlSession } from "./localControl";
 import { openAgentWindow } from "./agentWindow";
+import { readHostCodeSettings, readHostWorkSettings } from "./hostSettings";
 import { stepWorkQuestionnaire } from "./agentWorkRequests";
 
 /**
@@ -835,28 +836,22 @@ export async function createAgentThread(
   const models = await listAgentModels(session, mode === "work" ? "work" : "coding");
   let model = input.model === undefined ? undefined : pickAgentModel(models, input.model);
   if (input.model === undefined && mode === "code") {
-    const bootstrap = await session.send({ path: "/api/code/bootstrap", method: "GET" });
-    if (bootstrap.status === 200) {
-      const selected = decodeHostAnswer(CodeBootstrap)(bootstrap.body).settings.defaultModel;
-      if (selected !== undefined)
-        model = models.find(
-          (entry) =>
-            entry.instanceId === String(selected.providerInstanceId) &&
-            entry.modelId === String(selected.modelId),
-        );
-    }
+    const selected = (await readHostCodeSettings(session)).settings?.defaultModel;
+    if (selected !== undefined)
+      model = models.find(
+        (entry) =>
+          entry.instanceId === String(selected.providerInstanceId) &&
+          entry.modelId === String(selected.modelId),
+      );
   }
   if (input.model === undefined && mode === "work") {
-    const bootstrap = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
-    if (bootstrap.status === 200) {
-      const settings = decodeHostAnswer(WorkThreadBootstrap)(bootstrap.body).settings;
-      if (settings?.defaultProviderInstanceId !== undefined)
-        model = models.find(
-          (entry) =>
-            entry.instanceId === String(settings.defaultProviderInstanceId) &&
-            entry.modelId === String(settings.defaultModelId),
-        );
-    }
+    const settings = (await readHostWorkSettings(session)).settings;
+    if (settings?.defaultProviderInstanceId !== undefined)
+      model = models.find(
+        (entry) =>
+          entry.instanceId === String(settings.defaultProviderInstanceId) &&
+          entry.modelId === String(settings.defaultModelId),
+      );
   }
   if (input.model === undefined && model === undefined)
     model = input.chooseModel === undefined ? undefined : await input.chooseModel(models);
@@ -1220,14 +1215,15 @@ async function projectThreads(
   mode: "work" | "code",
   projectId: string,
 ): Promise<ReadonlyArray<{ readonly id: string; readonly title: string }>> {
+  // Code's navigation lists the same threads without reading their checkouts.
   const response = await session.send({
-    path: mode === "code" ? "/api/code/bootstrap" : "/api/work/threads/bootstrap",
+    path: mode === "code" ? "/api/code/navigation" : "/api/work/threads/bootstrap",
     method: "GET",
   });
   if (response.status !== 200) return [];
   const threads =
     mode === "code"
-      ? decodeHostAnswer(CodeBootstrap)(response.body).threads
+      ? decodeHostAnswer(CodeNavigation)(response.body).threads
       : decodeHostAnswer(WorkThreadBootstrap)(response.body).threads;
   return threads
     .filter((thread) => String(thread.projectId) === projectId && thread.lifecycle === "active")
