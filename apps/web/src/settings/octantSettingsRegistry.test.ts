@@ -381,6 +381,7 @@ describe("octantSettingsRegistry", () => {
       "pick-component-property-reads",
       "pick-component-depth",
       "child-run-wait-limit",
+      "sibling-thread-wait-limit",
       "shield-denials-in-a-row",
       "shield-denials-per-thread",
       "follow-up-lateness-limit",

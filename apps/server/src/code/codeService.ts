@@ -40,7 +40,9 @@ import {
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
   unsupportedModelOptionValues,
   withUsageLimitHandoff,
+  withUsageLimitContinuation,
   withUsageLimitHandoffOutcome,
+  type UsageLimitHandedOff,
   currentUsageLimitStop,
   limitedThreadFact,
   threadShelf,
@@ -176,6 +178,8 @@ import {
   type UsageResumeRecord,
   type WindowsTerminalShell,
   type CodeRuntimeWorkId,
+  personalSignInRefusals,
+  type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type {
@@ -4245,6 +4249,16 @@ export class CodeService {
           modelPoolOn: false,
           from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
           to: target === undefined ? "off" : this.#persistence.readProviderInstance?.(target),
+          namedByHandoff:
+            target !== undefined &&
+            current.usageLimitHandoff !== undefined &&
+            String(current.usageLimitHandoff.providerInstanceId) === String(target),
+          ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+          targetRefusesUnattendedRuns:
+            target === undefined
+              ? undefined
+              : personalSignInRefusals(this.#persistence.readProviderInstance?.(target))
+                  ?.refusesUnattendedRuns,
         });
         if (decision.kind === "refused") {
           throw this.#failure(
@@ -4253,7 +4267,7 @@ export class CodeService {
           );
         }
         const next = decodeCodeThread({
-          ...withUsageLimitHandoff(current, target),
+          ...withUsageLimitHandoff(current, target, command.continuesTurn),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
@@ -7582,10 +7596,11 @@ export class CodeService {
    * the next turn carries the disclosed handoff; what happened (or why
    * nothing could) is recorded on the thread naming both accounts.
    */
-  async handOffAfterUsageLimit(threadId: CodeThreadId): Promise<void> {
+  async handOffAfterUsageLimit(threadId: CodeThreadId): Promise<UsageLimitHandedOff | undefined> {
     const current = this.#persistence.readCodeThread(threadId);
     const handoff = current?.usageLimitHandoff;
-    if (current === undefined || handoff === undefined || current.lifecycle === "archived") return;
+    if (current === undefined || handoff === undefined || current.lifecycle === "archived")
+      return undefined;
     const providerTurn = this.#persistence
       .readCodeRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
@@ -7607,7 +7622,7 @@ export class CodeService {
       from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
       to: this.#persistence.readProviderInstance?.(handoff.providerInstanceId),
     });
-    if (decision.kind === "stays" || limitStopId === undefined) return;
+    if (decision.kind === "stays" || limitStopId === undefined) return undefined;
     let detail = decision.kind === "stopped" ? decision.message : undefined;
     if (decision.kind === "hands-off") {
       try {
@@ -7629,7 +7644,7 @@ export class CodeService {
       }
     }
     const latest = this.#persistence.readCodeThread(threadId);
-    if (latest === undefined) return;
+    if (latest === undefined) return undefined;
     const next = decodeCodeThread({
       ...withUsageLimitHandoffOutcome(latest, {
         kind: detail === undefined ? "handed-off" : "stopped",
@@ -7646,6 +7661,40 @@ export class CodeService {
       "code-thread",
       latest.id,
       latest.version,
+      "code.thread-updated@1",
+      { kind: "thread-updated", thread: next },
+      "system",
+    );
+    // Continuing is the person's own opt-in, and only a handoff that moved
+    // the thread has anywhere to continue on.
+    return handoff.continuesTurn === true && detail === undefined
+      ? { stopId: limitStopId, toProviderInstanceId: handoff.providerInstanceId }
+      : undefined;
+  }
+
+  /**
+   * Records what "and continue there" did for the stop a handoff acted on. A
+   * thread that is gone, or whose handoff has moved on to another stop, is
+   * left as it is.
+   */
+  recordUsageLimitContinuation(
+    threadId: CodeThreadId,
+    stopId: string,
+    continuation: ThreadUsageLimitContinuation,
+  ): void {
+    const current = this.#persistence.readCodeThread(threadId);
+    if (current === undefined) return;
+    const recorded = withUsageLimitContinuation(current, stopId, continuation);
+    if (recorded === current) return;
+    const next = decodeCodeThread({
+      ...recorded,
+      version: current.version + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#append(
+      "code-thread",
+      current.id,
+      current.version,
       "code.thread-updated@1",
       { kind: "thread-updated", thread: next },
       "system",

@@ -1,6 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads } from "./threadArrangement";
+import { arrangeMobileThreads, flattenThreadGroups, offersSettleAll } from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -26,16 +26,42 @@ describe("arranging a mode's threads on the phone", () => {
         row("running", { live: "working" }),
         row("asks", { live: "needs-input" }),
         row("pinned-and-asks", { pinned: true, live: "needs-input" }),
-        row("review", { mode: "code", reviewState: "pending" }),
+        row("finished", { unread: true }),
+        row("waits", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
       ],
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned-and-asks"]],
-      ["Needs input", ["asks"]],
-      ["Ready for review", ["review"]],
+      ["Needs you", ["asks"]],
+      ["Ready for review", ["finished"]],
+      ["Waiting", ["waits"]],
       ["Idle", ["idle"]],
       ["Working", ["running"]],
     ]);
+  });
+
+  it("lists a finished turn under Ready for review until it is opened, and under Idle after", () => {
+    const status = (unread: boolean) =>
+      names(
+        arrangeMobileThreads({
+          arrangement: "status",
+          projectName: () => undefined,
+          rows: [row("turn", { unread })],
+        }),
+      );
+    expect(status(true)).toEqual([["Ready for review", ["turn"]]]);
+    expect(status(false)).toEqual([["Idle", ["turn"]]]);
+  });
+
+  it("lists a thread waiting on its pull request under Waiting, not Idle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("on its pull request", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
+      ],
+    });
+    expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
   it("keeps running threads at the foot of Status and Activity, and in place under their Project", () => {
@@ -107,10 +133,132 @@ describe("arranging a mode's threads on the phone", () => {
       ],
     });
     expect(names(groups)).toEqual([
-      ["Needs input", ["asleep-but-asks"]],
+      ["Needs you", ["asleep-but-asks"]],
       ["Idle", ["open"]],
       ["Snoozed", ["asleep"]],
       ["Settled", ["done"]],
     ]);
+  });
+});
+
+describe("flattening grouped threads into one virtualized list", () => {
+  const group = (
+    id: string,
+    label: string | undefined,
+    ids: ReadonlyArray<string>,
+    folded = false,
+  ) => ({
+    id,
+    ...(label === undefined ? {} : { label }),
+    rows: ids.map((threadId) => row(threadId)),
+    folded,
+    foldable: false,
+  });
+
+  it("gives every heading and row one unique key, a row's naming its computer, mode and thread", () => {
+    const items = flattenThreadGroups([
+      group("a", undefined, ["t1", "t2"]),
+      group("b", "Today", ["t3"]),
+    ]);
+    expect(items.map((item) => item.key)).toEqual([
+      "host-1:work:t1",
+      "host-1:work:t2",
+      "heading:b",
+      "host-1:work:t3",
+    ]);
+    expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
+  });
+
+  it("leaves only the counted heading of a folded group", () => {
+    const items = flattenThreadGroups([
+      group("working", "Working", ["t1"]),
+      group("settled", "Settled", ["t2", "t3", "t4"], true),
+    ]);
+    expect(items.map((item) => item.kind)).toEqual(["heading", "row", "heading"]);
+    expect(items[2]).toMatchObject({ kind: "heading", label: "Settled (3)", folded: true });
+  });
+
+  it("marks the last row of each group, and the row above the selected one", () => {
+    const items = flattenThreadGroups(
+      [group("a", "A", ["t1", "t2", "t3"]), group("b", "B", ["t4"])],
+      "host-1:work:t3",
+    );
+    const last = items.flatMap((item) => (item.kind === "row" && item.last ? [item.key] : []));
+    expect(last).toEqual(["host-1:work:t2", "host-1:work:t3", "host-1:work:t4"]);
+  });
+
+  it("files each thread under Today, Yesterday, a weekday or Earlier, as before", () => {
+    const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+    const groups = arrangeMobileThreads({
+      arrangement: "activity",
+      projectName: () => undefined,
+      now,
+      rows: [
+        row("today", { freshness: at(0) }),
+        row("yesterday", { freshness: at(1) }),
+        row("old", { freshness: at(30) }),
+        row("also-today", { freshness: at(0.01) }),
+      ],
+    });
+    expect(names(groups)).toEqual([
+      ["Today", ["today", "also-today"]],
+      ["Yesterday", ["yesterday"]],
+      ["Earlier", ["old"]],
+    ]);
+  });
+
+  it("ends an unfolded Settled shelf with the older threads the computers hold back, and a folded one with nothing more", () => {
+    const groups = [group("a", "A", ["t1"]), group("settled", "Settled", ["t2"])];
+    expect(flattenThreadGroups(groups, undefined, 7).at(-1)).toEqual({
+      kind: "older-settled",
+      key: "older-settled",
+      count: 7,
+    });
+    expect(flattenThreadGroups(groups, undefined, 0).at(-1)).toMatchObject({ kind: "row" });
+    expect(flattenThreadGroups(groups).at(-1)).toMatchObject({ kind: "row" });
+    const folded = [group("a", "A", ["t1"]), group("settled", "Settled", ["t2"], true)];
+    expect(flattenThreadGroups(folded, undefined, 7).at(-1)).toMatchObject({ kind: "heading" });
+    // No Settled shelf, no older threads to offer.
+    expect(flattenThreadGroups([group("a", "A", ["t1"])], undefined, 7).at(-1)).toMatchObject({
+      kind: "row",
+    });
+  });
+});
+
+describe("settling a whole heading", () => {
+  it("offers Settle all on Ready for review and Idle, with the threads it would settle", () => {
+    const groups = arrangeMobileThreads({
+      arrangement: "status",
+      projectName: () => undefined,
+      rows: [
+        row("finished one", { unread: true }),
+        row("finished two", { unread: true }),
+        row("quiet one"),
+        row("asks", { live: "needs-input" }),
+        row("asks too", { live: "needs-input" }),
+      ],
+    });
+    const items = flattenThreadGroups(
+      groups.map((group) => ({ ...group, folded: false, foldable: true })),
+    );
+    const settleRows = (id: string) =>
+      items.flatMap((item) =>
+        item.kind === "heading" && item.groupId === id
+          ? [item.settleRows?.map((entry) => entry.threadId)]
+          : [],
+      );
+    expect(settleRows("ready-for-review")).toEqual([["finished one", "finished two"]]);
+    // One thread is just a swipe.
+    expect(settleRows("idle")).toEqual([undefined]);
+    expect(settleRows("needs-input")).toEqual([undefined]);
+  });
+});
+
+describe("offering Settle all on the first Status group", () => {
+  it("offers it on Ready for review or Idle, which Status may put first, when there is more than one thread", () => {
+    expect(offersSettleAll("ready-for-review", 2)).toBe(true);
+    expect(offersSettleAll("idle", 5)).toBe(true);
+    expect(offersSettleAll("idle", 1)).toBe(false);
+    expect(offersSettleAll("needs-input", 4)).toBe(false);
   });
 });

@@ -234,6 +234,7 @@ describe("thread purge sweep", () => {
       expect(outcome).toMatchObject({ operation: "purge-threads" });
       if (!("retained" in outcome)) throw new Error("purge did not report retained scopes");
       for (const scope of outcome.retained) retained.add(scope);
+      expect(existsSync(join(harness.directory, "runtime-scratch", thread.id))).toBe(false);
     }
 
     const hits = scanHost(
@@ -1746,6 +1747,7 @@ function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   seedGeneratedImage(harness.directory, thread);
   seedBrowserCapture(harness, thread);
   seedAgentRun(harness, thread);
+  seedRuntimeScratch(harness.directory, thread);
   if (thread.mode !== "code") seedToolCallRecord(harness, thread.mode, thread.id, thread.marker);
   seedCheckpoint(harness, thread);
   seedFollowUp(harness, thread);
@@ -2029,6 +2031,12 @@ function seedAgentRun(harness: Harness, thread: SeededThread): void {
   const scratch = join(harness.directory, "agent-run-scratch", runId);
   mkdirSync(scratch, { recursive: true });
   writeFileSync(join(scratch, "session.txt"), thread.marker);
+}
+
+function seedRuntimeScratch(directory: string, thread: SeededThread): void {
+  const session = join(directory, "runtime-scratch", thread.id, "claude-501", "session");
+  mkdirSync(session, { recursive: true });
+  writeFileSync(join(session, "output.txt"), thread.marker);
 }
 
 function seedCheckpoint(harness: Harness, thread: SeededThread): void {

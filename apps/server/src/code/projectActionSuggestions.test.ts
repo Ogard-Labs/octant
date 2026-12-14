@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { suggestProjectActions } from "./projectActionSuggestions";
+import { suggestProjectActions, suggestRepositoryConfig } from "./projectActionSuggestions";
 
 const directories: string[] = [];
 afterEach(() => {
@@ -58,5 +58,78 @@ describe("Project action suggestions", () => {
 
     expect(await suggestProjectActions(root)).toEqual([]);
     expect(await suggestProjectActions(join(root, "nested"))).toEqual([]);
+  });
+
+  describe("from the repository's .octant/project.json", () => {
+    const config = {
+      version: 1,
+      actions: [{ name: "Check", command: "bun run check", directory: "." }],
+      hooks: [
+        {
+          name: "Tests",
+          event: "after-turn",
+          action: { kind: "command", command: "bun run test", timeoutSeconds: 60 },
+          onFailure: "report",
+        },
+      ],
+      setupAction: "Check",
+    };
+    function repository(text: string): string {
+      const root = folder({});
+      mkdirSync(join(root, ".octant"));
+      writeFileSync(join(root, ".octant", "project.json"), text);
+      return root;
+    }
+
+    it("offers the file's actions and hooks as suggestions that are neither saved nor run", async () => {
+      const root = repository(JSON.stringify(config));
+
+      expect(await suggestRepositoryConfig(root)).toMatchObject({
+        status: "found",
+        actions: config.actions,
+        hooks: config.hooks,
+        setupAction: "Check",
+      });
+      expect(await suggestProjectActions(root)).toEqual([]);
+    });
+
+    it("gives an edited file a different digest so the difference can be offered", async () => {
+      const before = await suggestRepositoryConfig(repository(JSON.stringify(config)));
+      const after = await suggestRepositoryConfig(
+        repository(
+          JSON.stringify({
+            ...config,
+            actions: [{ name: "Check", command: "bun run lint", directory: "." }],
+          }),
+        ),
+      );
+
+      expect(before?.status === "found" && after?.status === "found").toBe(true);
+      expect(before?.status === "found" ? before.digest : "").not.toBe(
+        after?.status === "found" ? after.digest : "",
+      );
+    });
+
+    it("offers nothing and says why for a malformed, oversized or unsupported file", async () => {
+      const reasons = await Promise.all(
+        [
+          "{ not json",
+          JSON.stringify({ ...config, extra: true }),
+          JSON.stringify({ ...config, version: 2 }),
+          JSON.stringify({ ...config, setupAction: "Missing" }),
+          JSON.stringify({ version: 1, actions: [], pad: "x".repeat(70_000) }),
+        ].map(async (text) => suggestRepositoryConfig(repository(text))),
+      );
+
+      expect(
+        reasons.map((answer) => (answer?.status === "refused" ? answer.reason : "found")),
+      ).toEqual(["invalid", "invalid", "unsupported-version", "invalid", "too-large"]);
+      for (const answer of reasons)
+        expect(answer?.status === "refused" ? answer.message.length : 0).toBeGreaterThan(0);
+    });
+
+    it("says nothing when the repository has no such file", async () => {
+      expect(await suggestRepositoryConfig(folder({}))).toBeUndefined();
+    });
   });
 });

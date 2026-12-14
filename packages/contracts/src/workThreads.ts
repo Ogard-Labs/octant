@@ -415,6 +415,8 @@ export const SetWorkThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-work-thread-usage-limit-handoff"),
   ...WorkThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 export type SetWorkThreadUsageLimitHandoffCommand =
   typeof SetWorkThreadUsageLimitHandoffCommand.Type;

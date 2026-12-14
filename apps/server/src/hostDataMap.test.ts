@@ -107,6 +107,7 @@ describe("composeHostDataMap", () => {
       "browser-captures",
       "agent-messages",
       "agent-run-scratch",
+      "runtime-scratch",
       "agent-run-workspace-receipts",
       "managed-worktree-receipts",
     ]) {

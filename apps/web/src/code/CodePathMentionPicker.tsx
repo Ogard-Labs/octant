@@ -97,8 +97,10 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
       return undefined;
     }
   }, [options.mentionClient, options.serverUrl, options.windowCapability]);
-  // Files in an extra folder come back named by absolute path; the checkout
-  // listing never carries one, so the two sources do not overlap.
+  // The host ranks files over everything Git tracks or leaves unignored, so a
+  // file the explorer's first 1,000 entries never reached is still offered.
+  // The loaded listing stays as the instant first paint. Files in an extra
+  // folder come back named by absolute path.
   const [extraFolderPaths, setExtraFolderPaths] = useState<ReadonlyArray<PathMentionCandidate>>([]);
   const debouncedMention = useDebouncedValue(mention, 120);
   const mentionThreadId = options.threadId;
@@ -123,11 +125,7 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
           controller.signal,
         );
         if (!controller.signal.aborted) {
-          setExtraFolderPaths(
-            hits
-              .filter((hit) => String(hit.path).startsWith("/"))
-              .map((hit) => ({ kind: hit.kind, path: String(hit.path) })),
-          );
+          setExtraFolderPaths(hits.map((hit) => ({ kind: hit.kind, path: String(hit.path) })));
         }
       } catch {
         if (!controller.signal.aborted) setExtraFolderPaths([]);
@@ -136,8 +134,9 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
     return () => controller.abort();
   }, [mentionClient, mentionThreadId, mentionCheckoutId, debouncedMention]);
 
-  const paths = useMemo(
-    (): ReadonlyArray<PathMentionCandidate> => [
+  const paths = useMemo((): ReadonlyArray<PathMentionCandidate> => {
+    const seen = new Set<string>();
+    return [
       ...listing.entries.map(
         (entry): PathMentionCandidate => ({
           kind: entry.kind === "directory" ? "directory" : "file",
@@ -145,9 +144,12 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
         }),
       ),
       ...extraFolderPaths,
-    ],
-    [listing.entries, extraFolderPaths],
-  );
+    ].filter((candidate) => {
+      if (seen.has(candidate.path)) return false;
+      seen.add(candidate.path);
+      return true;
+    });
+  }, [listing.entries, extraFolderPaths]);
   const candidates = useMemo(
     () => (mention === undefined ? [] : rankPathMentionCandidates(paths, mention.query)),
     [mention, paths],

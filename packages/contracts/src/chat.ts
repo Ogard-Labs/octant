@@ -423,6 +423,11 @@ export const ChatAttempt = Schema.Struct({
   toolSteps: Schema.optional(ThreadToolStepList),
   /** Whether the attempt called more tools than `toolSteps` keeps. */
   toolStepsTruncated: Schema.optional(Schema.Boolean),
+  /**
+   * How many calls past the limit got no row, when the host counted them.
+   * Absent on a host that does not count, which is not the same as zero.
+   */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   childObservations: Schema.optional(ProviderChildObservationState),
   /**
    * The attempt's cumulative time in private reasoning, measured from the
@@ -785,6 +790,8 @@ export const SetChatThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: Schema.Literal("set-chat-thread-usage-limit-handoff"),
   ...ChatThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
+  /** "And continue there"; `false` clears it, absent keeps it for the same account. */
+  continuesTurn: Schema.optional(Schema.Boolean),
 });
 
 /**
@@ -1534,6 +1541,8 @@ export const ChatAttemptToolStepChanged = Schema.Struct({
   attemptId: ChatAttemptId,
   toolStep: Schema.optional(ThreadToolStep),
   toolStepsTruncated: Schema.optional(Schema.Literal(true)),
+  /** The calls past the limit counted so far, restated whole; see `ChatAttempt`. */
+  toolStepsSkipped: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   /**
    * The attempt's cumulative reasoning total, restated; absent when the
    * frame carries a step change only. Never reasoning text.

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   ActorId,
   CodeCheckpoint,
+  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
   ReplayCursor,
   decodeCodeEvidenceReference,
@@ -1198,6 +1199,121 @@ describe("CodeOperationEventStore", () => {
     const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
     expect(turn?.steps).toHaveLength(MAX_CODE_CONVERSATION_TURN_STEPS);
     expect(turn?.stepsTruncated).toBe(true);
+    fixture.connection.close();
+  });
+
+  it("lists every kept step of a Full access turn that made 300 tool calls through a paged read", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const prompt = decodeCodeEvidenceReference({
+      contentId: "89000000-0000-4000-8000-000000000034",
+      digest: "b".repeat(64),
+      byteLength: 3,
+    });
+    let cursor = 0;
+    const append = (event: Parameters<typeof store.append>[0]["event"]) =>
+      store.append({ threadId, operationId, expectedCursor: cursor++, event });
+    append(
+      decodeCodeOperationEvent({
+        kind: "conversation-turn-started",
+        providerInstanceId: "89000000-0000-4000-8000-000000000040",
+        modelId: "model-one",
+        sessionId: "89000000-0000-4000-8000-000000000050",
+        prompt,
+        executionPolicy: "full-access",
+      }),
+    );
+    for (let index = 0; index < 300; index += 1) {
+      append({
+        kind: "tool-activity",
+        toolCallId: `89000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        toolName: "Read",
+        state: "completed",
+      });
+    }
+
+    const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
+    expect(turn?.steps).toHaveLength(MAX_CODE_CONVERSATION_TURN_STEPS);
+    expect(turn?.stepsTruncated).toBe(true);
+
+    const read = (after: number) =>
+      store.turnSteps({
+        threadId,
+        operationId,
+        after,
+        limit: 256,
+        toolStepLimit: (fullAccess) => (fullAccess ? undefined : 64),
+      });
+    const first = read(0);
+    expect(first.status === "ok" && first.steps.steps).toHaveLength(256);
+    expect(first.status === "ok" && first.steps.nextCursor).toBe(256);
+    const second = read(256);
+    expect(second.status === "ok" && second.steps.steps).toHaveLength(44);
+    expect(second.status === "ok" && second.steps.nextCursor).toBeUndefined();
+    expect(second.status === "ok" && second.steps.truncated).toBe(false);
+
+    const capped = store.turnSteps({
+      threadId,
+      operationId,
+      after: 0,
+      limit: 256,
+      toolStepLimit: () => 100,
+    });
+    expect(capped.status === "ok" && capped.steps.steps).toHaveLength(100);
+    expect(capped.status === "ok" && capped.steps.truncated).toBe(true);
+    fixture.connection.close();
+  });
+
+  it("refuses to read the steps of an operation that is not a turn of the thread", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    expect(
+      store.turnSteps({
+        threadId,
+        operationId,
+        after: 0,
+        limit: 10,
+        toolStepLimit: () => undefined,
+      }),
+    ).toEqual({ status: "not-found" });
+    fixture.connection.close();
+  });
+
+  it("says a reply was cut short when it had more parts than the page carries", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const prompt = decodeCodeEvidenceReference({
+      contentId: "89000000-0000-4000-8000-000000000034",
+      digest: "b".repeat(64),
+      byteLength: 3,
+    });
+    let cursor = 0;
+    const append = (event: Parameters<typeof store.append>[0]["event"]) =>
+      store.append({ threadId, operationId, expectedCursor: cursor++, event });
+    append(
+      decodeCodeOperationEvent({
+        kind: "conversation-turn-started",
+        providerInstanceId: "89000000-0000-4000-8000-000000000040",
+        modelId: "model-one",
+        sessionId: "89000000-0000-4000-8000-000000000050",
+        prompt,
+      }),
+    );
+    for (let index = 0; index < MAX_CODE_CONVERSATION_ASSISTANT_PARTS + 1; index += 1) {
+      append({
+        kind: "provider-content",
+        channel: "message",
+        content: decodeCodeEvidenceReference({
+          contentId: `89000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
+          digest: "c".repeat(64),
+          byteLength: 1,
+        }),
+      });
+    }
+
+    const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
+    expect(turn?.assistant).toHaveLength(MAX_CODE_CONVERSATION_ASSISTANT_PARTS);
+    expect(turn?.assistantTruncated).toBe(true);
     fixture.connection.close();
   });
 

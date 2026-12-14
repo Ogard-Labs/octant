@@ -109,6 +109,7 @@ vi.mock("./MobileThreadsContext", async () => {
   const drafts = createThreadDrafts();
   return {
     useMobileThreads: () => ({
+      rows: [],
       drafts,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
       noteStanding: () => undefined,
@@ -635,5 +636,43 @@ describe("iPad column search-hit invariants across Chat, Work, and Code", () => 
       harness.latestComposerOnSubmit?.();
     });
     expect(harness.sentCodeMentions).toEqual([["src/index.ts"]]);
+  });
+});
+
+describe("an open thread's outside-content read", () => {
+  const externalReads = () =>
+    stableFixtures.transport.authenticatedFetch.mock.calls.filter(
+      (call) =>
+        (call[0] as { readonly path?: string } | undefined)?.path ===
+        "/api/thread-external-content",
+    ).length;
+  const showing = (state: "visible" | "hidden") => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    showing("visible");
+  });
+
+  it("stops while the app is in the background and reads again when it returns", async () => {
+    vi.useFakeTimers();
+    stableFixtures.transport.authenticatedFetch.mockClear();
+    await renderThread({ mode: "chat" });
+    const opened = externalReads();
+    expect(opened).toBeGreaterThan(0);
+
+    await act(async () => {
+      showing("hidden");
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(externalReads()).toBe(opened);
+
+    await act(async () => {
+      showing("visible");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(externalReads()).toBe(opened + 1);
   });
 });

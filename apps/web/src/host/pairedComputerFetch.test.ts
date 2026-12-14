@@ -24,6 +24,20 @@ const ok: PairedComputerAnswer = {
 };
 
 describe("a request to a computer paired through the desktop app", () => {
+  it("delivers the first Browser frame before the page closes and cancels when the viewer leaves", async () => {
+    const next = vi.fn(async (cancel: boolean) =>
+      cancel ? null : new TextEncoder().encode("frame\n"),
+    );
+    const fetch = createPairedComputerFetch({
+      requestPairedComputer: async () => ({ ...ok, readBrowserChunk: next }),
+    });
+    const response = await fetch(ORIGIN + "/api/browser/remote-control/watch", { method: "POST" });
+    const reader = response.body?.getReader();
+    expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("frame\n");
+    await reader?.cancel();
+    expect(next).toHaveBeenLastCalledWith(true);
+  });
+
   it("goes to the desktop as origin and path, with the cookie and origin a signed request carries", async () => {
     const { fetch, requestPairedComputer } = fetchOver(ok);
 

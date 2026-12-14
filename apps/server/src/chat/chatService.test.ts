@@ -7,7 +7,12 @@ import {
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
-import { decodeChatThreadId, decodeEventActor, decodeSideTaskReportOwed } from "@octant/contracts";
+import {
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
+  decodeChatThreadId,
+  decodeEventActor,
+  decodeSideTaskReportOwed,
+} from "@octant/contracts";
 import {
   decodeImageGenerationScopeId,
   decodeProviderInstance,
@@ -336,12 +341,14 @@ function searxngResearchProbe(): ProviderProbeResult {
 
 function openFixture(options?: {
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
+  readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
   readonly responseFragments?: ReadonlyArray<string>;
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
   readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
+  readonly onUsageLimitHandedOff?: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -830,7 +837,11 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.onUsageLimitHandedOff === undefined
+      ? {}
+      : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
     ...(options?.nativeHarness === undefined ? {} : { nativeHarness: options.nativeHarness }),
+    ...(options?.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options?.describeImages === undefined ? {} : { describeImages: options.describeImages }),
     ...(options?.verifyModelToolsOnFirstUse === undefined
       ? {}
@@ -4581,6 +4592,30 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("hands the thread's runtime scratch to the turn's runtime", async () => {
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+    const forLaunch = vi.fn(async () => scratch);
+    const { service, fakeDriver } = openFixture({ runtimeScratch: { forLaunch } });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Say hello",
+    });
+
+    expect(sent.kind).toBe("turn-created");
+    await vi.waitFor(() => expect(fakeDriver.acquireInputs.length).toBeGreaterThan(0));
+    expect(forLaunch).toHaveBeenCalledWith({ mode: "chat", threadId: String(created.thread.id) });
+    expect(fakeDriver.acquireInputs[0]?.runtimeScratch).toEqual(scratch);
   });
 
   it("attributes explicit canvas selections through the context planner as removable workspace context", async () => {
@@ -12828,7 +12863,7 @@ function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
 }
 
 /** A provider whose reply calls one tool of its own before it answers. */
-function toolCallingDriver(): ProviderDriver {
+function toolCallingDriver(calls = 1): ProviderDriver {
   return {
     acquire: () =>
       Effect.sync(() => {
@@ -12845,8 +12880,18 @@ function toolCallingDriver(): ProviderDriver {
             }),
           send: () =>
             Effect.gen(function* () {
-              yield* emit({ kind: "tool-start", toolCallId: "call-1", toolName: "Web search" });
-              yield* emit({ kind: "tool-success", toolCallId: "call-1", summary: "3 results" });
+              for (let call = 1; call <= calls; call += 1) {
+                yield* emit({
+                  kind: "tool-start",
+                  toolCallId: `call-${call}`,
+                  toolName: "Web search",
+                });
+                yield* emit({
+                  kind: "tool-success",
+                  toolCallId: `call-${call}`,
+                  summary: "3 results",
+                });
+              }
               yield* emit({ kind: "text-delta", text: "Found it." });
               yield* emit({ kind: "usage", inputTokens: 10, outputTokens: 5 });
               yield* emit({ kind: "completed" });
@@ -13114,6 +13159,43 @@ describe("ChatService tool steps", () => {
         frame.event.kind === "attempt-tool-step" ? [frame.event.toolStep?.state] : [],
       ),
     ).toEqual(["started", "completed"]);
+  });
+});
+
+describe("ChatService tool steps past the limit", () => {
+  it("counts the calls that got no row and keeps the count through a projection rebuild", async () => {
+    const { service, persistence } = openFixture({
+      driver: toolCallingDriver(DEFAULT_THREAD_TOOL_STEPS_PER_TURN + 36),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Many tool calls",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+
+    const kept = () => service.read(created.thread.id).turns[0]?.attempts[0];
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
+    expect(kept()?.toolStepsTruncated).toBe(true);
+    expect(kept()?.toolStepsSkipped).toBe(36);
+
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection: new ChatProjection(),
+      clock: () => new Date().toISOString(),
+    });
+    expect(kept()?.toolStepsSkipped).toBe(36);
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
   });
 });
 
@@ -15169,6 +15251,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       fixture: ReturnType<typeof openFixture>,
       threadId: ChatThreadId,
       providerInstanceId: string | undefined,
+      continuesTurn?: boolean,
     ) =>
       fixture.service.execute(
         {
@@ -15176,6 +15259,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+          ...(continuesTurn === undefined ? {} : { continuesTurn }),
         },
         { actor: person },
       );
@@ -15214,6 +15298,114 @@ describe("handing a Chat conversation to a new provider session", () => {
         providerInstanceId: otherNative,
         handoff: { reason: "provider-switch", previousProviderInstanceId: native },
       });
+    });
+
+    it("a retry the handoff continuation sends runs on the thread's new account with the disclosed handoff from the limited account", async () => {
+      const handedOff: Array<{ stopId: string; turnId: string; to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) =>
+          handedOff.push({
+            stopId: input.stopId,
+            turnId: String(input.turnId),
+            to: String(input.toProviderInstanceId),
+          }),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+      expect(handedOff).toEqual([
+        { stopId: String(limited?.id), turnId: String(limited?.turnId), to: otherNative },
+      ]);
+
+      let accepted = 0;
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true, onTurnAccepted: () => accepted++ },
+      );
+      expect(accepted).toBe(1);
+      // The stopped attempt keeps the limited account; the retry runs on the new one.
+      expect(limited).toMatchObject({ providerInstanceId: native });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        // This fixture has no session carrier, so the conversation is handed over as text.
+        handoff: { reason: "provider-switch", previousProviderInstanceId: native },
+      });
+    });
+
+    it("a continued retry takes the limited account's session to the new account as an account move", async () => {
+      const carried: Array<{ readonly from: string; readonly to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        accountSessionCarrier: {
+          sameProvider: () => true,
+          carry: async (request) => {
+            carried.push({
+              from: String(request.fromInstanceId),
+              to: String(request.toInstanceId),
+            });
+            return {
+              status: "carried",
+              resumeCursor: { ...request.resumeCursor, value: "carried-session" },
+            };
+          },
+        },
+        onUsageLimitHandedOff: () => undefined,
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true },
+      );
+
+      // The limited turn itself ran on the first account; only the retry crosses accounts.
+      expect(carried.at(-1)).toEqual({ from: native, to: otherNative });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        handoff: {
+          reason: "account-move",
+          previousProviderInstanceId: native,
+          nativeSessionTransferred: true,
+        },
+      });
+    });
+
+    it("asks nothing of the host after a handoff the person did not ask to continue", async () => {
+      const handedOff: Array<unknown> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) => handedOff.push(input),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative);
+
+      await sendFollowUp(fixture, threadId);
+
+      expect(fixture.service.read(threadId).thread.usageLimitHandoff?.last?.kind).toBe(
+        "handed-off",
+      );
+      expect(handedOff).toEqual([]);
     });
 
     it("waits on the usage limit without moving when the person has not opted in", async () => {

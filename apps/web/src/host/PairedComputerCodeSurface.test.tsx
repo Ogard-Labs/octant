@@ -71,6 +71,7 @@ describe("a paired computer's Code start screen", () => {
     const latest = surfaces.at(-1);
     // Threads are followed by short reads, and the page's address, which names
     // a thread on this computer, never opens one on the other.
+    expect(latest?.clients.browserAutomation?.pairedControl).toBeDefined();
     expect(latest?.clients.code.threadEvents).toBe("poll");
     expect(latest?.followsContinuationLink).toBe(false);
     expect(latest?.connected).toBe(true);

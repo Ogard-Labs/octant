@@ -13,7 +13,6 @@ import {
   shell,
 } from "electron";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { homedir, release as systemRelease } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +27,7 @@ import {
 } from "./desktopFilesClose";
 import { watchSystemShutdown } from "./personQuitReport";
 import { installNightlyBrokeredFlows } from "./nightlyBrokeredFlows";
+import { applicationExists } from "./openInApplications";
 import { startThreadVideoArchiveDownload } from "./threadVideoArchiveDownload";
 import { installNightlyProviderCredentials } from "./nightlyProviderCredentials";
 import { installNightlyCodeApprovals } from "./nightlyCodeApprovals";
@@ -301,7 +301,7 @@ export async function runNightlyClient(
     shell,
     spawn: (executable, arguments_, options) => spawn(executable, arguments_, options),
     spawnQuickLook: (command, args) => spawn(command, [...args], { shell: false, stdio: "ignore" }),
-    exists: existsSync,
+    exists: applicationExists,
     homeDirectory: homedir(),
     platform: process.platform,
     ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),

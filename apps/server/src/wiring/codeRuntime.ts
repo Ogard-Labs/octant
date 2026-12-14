@@ -289,8 +289,21 @@ import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivi
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { createCodePullRequestWaitRouteHandler } from "../code/codePullRequestWaitRoutes";
 import { createCodeSessionRouteHandler } from "../code/codeSessionRoutes";
-import { codeSessionKey, codeSessionTerms } from "../code/codeOperationRuntime";
+import {
+  codeSessionKey,
+  codeSessionTerms,
+  type FirstRunSessionSource,
+} from "../code/codeOperationRuntime";
 import { stopKeptSessionsOfChangedCodeThreads } from "../code/codeKeptSessions";
+
+/** The providers whose own sessions first run may bring in. */
+const FIRST_RUN_SESSION_DRIVER_KINDS: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "oh-my-pi",
+]);
 
 export function withCodeOperationRuntime(
   service: CodeRouteService,
@@ -323,6 +336,8 @@ export function withCodeOperationRuntime(
       runtime.conversation(windowId, threadId, afterCursor, limit),
     conversationWindow: (windowId, threadId, request) =>
       runtime.conversationWindow(windowId, threadId, request),
+    turnSteps: (windowId, threadId, operationId, request) =>
+      runtime.turnSteps(windowId, threadId, operationId, request),
     readContent: (windowId, contentId) => service.readContent(windowId, contentId),
     readOperationContent: (windowId, threadId, operationId, contentId, admissionCurrent) =>
       runtime.readEvidence(
@@ -447,6 +462,7 @@ export function withCodeBoard(
     ...(service.conversationWindow === undefined
       ? {}
       : { conversationWindow: service.conversationWindow.bind(service) }),
+    ...(service.turnSteps === undefined ? {} : { turnSteps: service.turnSteps.bind(service) }),
     ...(service.readOperationContent === undefined
       ? {}
       : { readOperationContent: service.readOperationContent.bind(service) }),
@@ -491,8 +507,11 @@ import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   readonly projectHooks: ProjectHookService;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
@@ -667,6 +686,8 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "codeSessionConversation"
     | "workThreadProjection"
     | "threadWakeups"
+    | "resolveHostStrict"
+    | "usageLimitHandoffContinuation"
     | "resolveThreadStrict"
   > & {
     /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
@@ -705,6 +726,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   const imageDescriber = deps.imageDescriber;
   const {
     threadWakeups,
+    resolveHostStrict,
+    usageLimitHandoffContinuation,
     resolveThreadStrict,
     conversationInputTransfer,
     threadAwaitsHarnessApproval,
@@ -1812,6 +1835,53 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             };
           }
         },
+        // A first-run import takes the provider and model from the account the
+        // session lives on: the Code default model where it is the same kind of
+        // provider, since model ids are shared by one provider's accounts.
+        firstRunSessionAccounts: () => {
+          const defaultModel = persistence.readCodeSettings()?.settings.defaultModel;
+          const defaultKind =
+            defaultModel === undefined
+              ? undefined
+              : persistence.readProviderInstance(defaultModel.providerInstanceId)?.driverKind;
+          const accounts: FirstRunSessionSource[] = [];
+          for (const instance of persistence.readProviderInstances()) {
+            if (!instance.enabled) continue;
+            // An ACP agent's sessions are not scanned in first run, though
+            // some profiles can import them one Project at a time.
+            if (!FIRST_RUN_SESSION_DRIVER_KINDS.has(String(instance.driverKind))) continue;
+            let nativeSessions;
+            try {
+              nativeSessions = makeConfiguredProviderDriver(
+                instance,
+                configuredDriverOptions,
+              ).nativeSessions;
+            } catch {
+              continue;
+            }
+            if (nativeSessions === undefined) continue;
+            accounts.push({
+              instance,
+              nativeSessions,
+              // Claude keeps the sessions it holds in its own identity record;
+              // the other providers' are found in the journal.
+              holdsSession: async (nativeSessionId) =>
+                instance.driverKind === "claude"
+                  ? (await configuredDriverOptions.claudeResumeIdentityPort?.lookup(
+                      { providerInstanceId: instance.id, sdkSessionId: nativeSessionId },
+                      new AbortController().signal,
+                    )) !== undefined
+                  : (configuredDriverOptions.sessionOwnership
+                      ?.held(instance.driverKind)
+                      .has(nativeSessionId) ?? false),
+              modelId:
+                defaultModel !== undefined && defaultKind === instance.driverKind
+                  ? defaultModel.modelId
+                  : undefined,
+            });
+          }
+          return accounts;
+        },
         discoverExternalLinkedWorktrees: (input, signal) =>
           discoverExternalLinkedWorktreesForProject(input, signal),
         externalLinkedWorktrees,
@@ -2145,6 +2215,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         repositoryTestDiscovery: codeTestDiscovery,
         attachments: codeAttachments,
+        runtimeScratch: deps.threadRuntimeScratch,
         persistence: {
           journal: persistence.journal,
           readCodeThread: persistence.readCodeThread,
@@ -2384,8 +2455,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           if (codeService instanceof CodeService) codeService.noteReportAdmitted(threadId);
         },
         onUsageLimitStop: async (threadId, stopped) => {
-          if (codeService instanceof CodeService)
-            await codeService.handOffAfterUsageLimit(threadId);
+          if (codeService instanceof CodeService) {
+            const handedOff = await codeService.handOffAfterUsageLimit(threadId);
+            if (handedOff !== undefined) {
+              usageLimitHandoffContinuation.continueAfter?.({
+                mode: "code",
+                threadId: String(threadId),
+                stopId: handedOff.stopId,
+                turnId: handedOff.stopId,
+                toProviderInstanceId: String(handedOff.toProviderInstanceId),
+              });
+            }
+          }
           // A coordinator's worker may carry on with its role's next model;
           // the person's own hand-off above goes first and then rules it out.
           await continueWorkerOnFallback.current?.(threadId, "usage-limit", stopped);
@@ -4313,6 +4394,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         waitsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitsPerTurn,
+        waitLimitMs: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitLimitSeconds * 1_000,
       });
     };
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
@@ -4943,6 +5027,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       liveTasks: (threadId) => outlivingCodeSessions.liveTasks(codeSessionKey(threadId)),
       stopLiveTasks: (threadId) => outlivingCodeSessions.stopThread(codeSessionKey(threadId)),
       isPerson: isCodePerson,
+      isStrict: resolveHostStrict,
       nativeSessions: () => codeOperationRuntime?.nativeSessions,
     });
     const codePullRequestWaitPort = {

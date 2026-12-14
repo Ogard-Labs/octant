@@ -1385,6 +1385,7 @@ describe("remote route policy", () => {
       ["/api/pending-requests", "GET"],
       ["/api/pending-requests/defer", "POST"],
       ["/api/fleet-activity", "GET"],
+      ["/api/thread-list", "GET"],
       ["/api/provider-usage-limits", "GET"],
       ["/api/provider-usage-limits/refresh", "POST"],
       ["/api/protected-files", "GET"],
@@ -1658,6 +1659,35 @@ describe("remote route policy", () => {
         ),
       ).toMatchObject({ kind: "allow", maxResponseBytes });
     }
+  });
+
+  it("forwards the thread list with its query", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    expect(
+      routePolicy.inspect(
+        request("/api/thread-list?shelf=settled&before=AAAA", {
+          headers: { origin, "sec-fetch-site": "same-origin" },
+        }),
+      ),
+    ).toMatchObject({ kind: "allow", surface: "authenticated-product" });
+  });
+
+  it("passes an ordinary answer to a paired device whole at 20 MiB and cuts it at 32 MiB", async () => {
+    const mebibyte = 1_024 * 1_024;
+    let size = 20 * mebibyte;
+    const fixture = handler({
+      policy: createRemoteRoutePolicy({ origin }),
+      authenticatedProduct: async () =>
+        new Response("x".repeat(size), { headers: { "content-type": "application/json" } }),
+    });
+    const headers = { origin, "sec-fetch-site": "same-origin" };
+
+    const whole = await fixture.route(request("/api/code/bootstrap", { headers }));
+    expect((await whole.arrayBuffer()).byteLength).toBe(20 * mebibyte);
+
+    size = 33 * mebibyte;
+    const cut = await fixture.route(request("/api/code/bootstrap", { headers }));
+    expect((await cut.arrayBuffer()).byteLength).toBe(32 * mebibyte);
   });
 
   it("admits a paired device's reply detail read and nothing that could change it", () => {

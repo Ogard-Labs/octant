@@ -14,6 +14,7 @@ describe("mobile hardware keyboard shortcuts", () => {
       "tab-inbox",
       "stop-turn",
       "toggle-inspector",
+      "next-waiting-thread",
       "send",
     ]);
   });

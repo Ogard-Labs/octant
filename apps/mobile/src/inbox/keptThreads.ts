@@ -48,11 +48,18 @@ export const KEPT_ROWS = 500;
 const MODES: ReadonlySet<unknown> = new Set(["chat", "work", "code"]);
 
 /**
- * What of a row outlives the app. A turn shown working or an ask shown waiting
- * may have ended hours ago, and whether it was read is the phone's own mark.
+ * What of a row outlives the app. A turn shown working, an ask shown waiting or a
+ * limit shown without its reset may have ended hours ago, and whether it was read is the phone's own mark.
  */
 function lasting(row: MobileInboxRow): MobileInboxRow {
-  const { unread: _unread, live: _live, waitingAsk: _waitingAsk, ...kept } = row;
+  const {
+    unread: _unread,
+    live: _live,
+    waitingAsk: _waitingAsk,
+    limited: _limited,
+    waitingSince: _waitingSince,
+    ...kept
+  } = row;
   return kept;
 }
 

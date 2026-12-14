@@ -53,6 +53,8 @@ import {
   type WorkTranscriptSearch,
   type ImportedSessionHistory,
   type WorkThreadNavigationRuntime,
+  personalSignInRefusals,
+  type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
@@ -90,7 +92,9 @@ import {
   decideUsageLimitHandoffSetting,
   hasWorkToolAuthority,
   withUsageLimitHandoff,
+  withUsageLimitContinuation,
   withUsageLimitHandoffOutcome,
+  type UsageLimitHandedOff,
   ProjectProviderPolicyRejected,
   resolveStrict,
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
@@ -1685,6 +1689,16 @@ export class WorkThreadService {
           modelPoolOn: false,
           from: this.#persistence.readProviderInstance(current.providerInstanceId),
           to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
+          namedByHandoff:
+            target !== undefined &&
+            current.usageLimitHandoff !== undefined &&
+            String(current.usageLimitHandoff.providerInstanceId) === String(target),
+          ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+          targetRefusesUnattendedRuns:
+            target === undefined
+              ? undefined
+              : personalSignInRefusals(this.#persistence.readProviderInstance(target))
+                  ?.refusesUnattendedRuns,
         });
         if (decision.kind === "refused") {
           throw this.#failure(
@@ -1693,7 +1707,7 @@ export class WorkThreadService {
           );
         }
         const updated = decodeWorkThread({
-          ...withUsageLimitHandoff(current, target),
+          ...withUsageLimitHandoff(current, target, command.continuesTurn),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
@@ -2730,10 +2744,11 @@ export class WorkThreadService {
    * is recorded on the thread naming both accounts. A failure here never
    * touches the stopped turn, which already says it hit the limit.
    */
-  async handOffAfterUsageLimit(threadId: WorkThreadId): Promise<void> {
+  async handOffAfterUsageLimit(threadId: WorkThreadId): Promise<UsageLimitHandedOff | undefined> {
     const current = this.#projection.read(threadId);
     const handoff = current?.usageLimitHandoff;
-    if (current === undefined || handoff === undefined || current.lifecycle !== "active") return;
+    if (current === undefined || handoff === undefined || current.lifecycle !== "active")
+      return undefined;
     const turn = this.#latestTurn(threadId);
     const limitStopId =
       turn !== undefined && turn.status !== "running" && turn.failure?.usageLimit !== undefined
@@ -2749,7 +2764,7 @@ export class WorkThreadService {
       from,
       to,
     });
-    if (decision.kind === "stays" || limitStopId === undefined) return;
+    if (decision.kind === "stays" || limitStopId === undefined) return undefined;
     let detail = decision.kind === "stopped" ? decision.message : undefined;
     if (decision.kind === "hands-off") {
       try {
@@ -2770,7 +2785,7 @@ export class WorkThreadService {
       }
     }
     const latest = this.#projection.read(threadId);
-    if (latest === undefined) return;
+    if (latest === undefined) return undefined;
     const updated = decodeWorkThread({
       ...withUsageLimitHandoffOutcome(latest, {
         kind: detail === undefined ? "handed-off" : "stopped",
@@ -2786,6 +2801,40 @@ export class WorkThreadService {
     this.#append(
       latest.id,
       latest.version,
+      "work.thread-updated@1",
+      { kind: "thread-updated", thread: updated },
+      "system",
+    );
+    this.#projection.apply({ kind: "thread-updated", thread: updated });
+    // Continuing is the person's own opt-in, and only a handoff that moved
+    // the thread has anywhere to continue on.
+    return handoff.continuesTurn === true && detail === undefined
+      ? { stopId: limitStopId, toProviderInstanceId: handoff.providerInstanceId }
+      : undefined;
+  }
+
+  /**
+   * Records what "and continue there" did for the stop a handoff acted on. A
+   * thread that is gone, or whose handoff has moved on to another stop, is
+   * left as it is.
+   */
+  recordUsageLimitContinuation(
+    threadId: WorkThreadId,
+    stopId: string,
+    continuation: ThreadUsageLimitContinuation,
+  ): void {
+    const current = this.#projection.read(threadId);
+    if (current === undefined) return;
+    const recorded = withUsageLimitContinuation(current, stopId, continuation);
+    if (recorded === current) return;
+    const updated = decodeWorkThread({
+      ...recorded,
+      version: current.version + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#append(
+      current.id,
+      current.version,
       "work.thread-updated@1",
       { kind: "thread-updated", thread: updated },
       "system",

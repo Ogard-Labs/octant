@@ -11146,6 +11146,90 @@ describe("Claude artifacts outside Strict", () => {
 
 describe("Claude Code on a server Project's server", () => {
   /** A placement whose server holds a transcript for any session it is asked about. */
+  it("hands the thread's runtime scratch to each query, but not to a single-use session or a session on a server", async () => {
+    const runtimeScratch = {
+      kind: "thread",
+      folder: "/tmp/octant-data/runtime-scratch/thread-1",
+    } as const;
+    const f = harness();
+    const scope = await Effect.runPromise(Scope.make());
+    const connection = await Effect.runPromise(
+      f.driver
+        .acquire({ instanceId, projectRoot, mode: "code", runtimeScratch })
+        .pipe(Effect.provideService(Scope.Scope, scope)),
+    );
+    try {
+      await Effect.runPromise(
+        connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+      );
+      await Effect.runPromise(
+        connection.start({
+          sessionId: otherSessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          singleUse: true,
+        }),
+      );
+      expect(f.opens[0]?.runtimeScratch).toEqual(runtimeScratch);
+      expect(f.opens[1]).not.toHaveProperty("runtimeScratch");
+    } finally {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    }
+
+    const placed = harness("api-key");
+    const { placement } = serverPlacement();
+    const placedScope = await Effect.runPromise(Scope.make());
+    const placedConnection = await Effect.runPromise(
+      placed.driver
+        .acquire({
+          instanceId,
+          projectRoot,
+          mode: "code",
+          serverPlacement: placement,
+          runtimeScratch,
+        })
+        .pipe(Effect.provideService(Scope.Scope, placedScope)),
+    );
+    try {
+      await Effect.runPromise(
+        placedConnection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      expect(placed.opens[0]).not.toHaveProperty("runtimeScratch");
+    } finally {
+      await Effect.runPromise(Scope.close(placedScope, Exit.void));
+    }
+  });
+
+  it("runs a turn on the runtime's default scratch when the folder it is handed is not an absolute normalized path", async () => {
+    for (const folder of ["runtime-scratch/thread-1", "/tmp/octant-data/../elsewhere"]) {
+      const f = harness();
+      const scope = await Effect.runPromise(Scope.make());
+      try {
+        const connection = await Effect.runPromise(
+          f.driver
+            .acquire({
+              instanceId,
+              projectRoot,
+              mode: "code",
+              runtimeScratch: { kind: "thread", folder },
+            })
+            .pipe(Effect.provideService(Scope.Scope, scope)),
+        );
+        await Effect.runPromise(
+          connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+        );
+        expect(f.opens[0]).not.toHaveProperty("runtimeScratch");
+      } finally {
+        await Effect.runPromise(Scope.close(scope, Exit.void));
+      }
+    }
+  });
+
   function serverPlacement() {
     const runs: Array<ReadonlyArray<string>> = [];
     const placement: ProviderServerPlacement = {

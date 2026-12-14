@@ -17,6 +17,7 @@ import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
@@ -47,12 +48,13 @@ export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
-  const { rows, loading, refresh } = useMobileThreads();
+  const { rows, loading, refreshIfStale } = useMobileThreads();
+  useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void refreshIfStale();
+    }, [refreshIfStale]),
   );
   const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
   // Where a thread row's state moves under its title, three tiles side by

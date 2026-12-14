@@ -272,8 +272,11 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import { workTurnToolLevel } from "../work/workTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type WorkDependencies = Pick<ServerStart, "persistence"> & {
+  /** Each thread's durable folder for its runtime's own scratch. */
+  readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** The network a chosen sandbox policy routes a terminal through. */
   readonly providerRuntimeNetwork?: ProviderRuntimeNetworkPort;
   /** The member's Act item, which holds a hub-introduced device's queued Code turns. */
@@ -439,6 +442,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "workTurnProjection"
     | "resolveThreadStrict"
     | "threadWakeups"
+    | "usageLimitHandoffContinuation"
   > & {
     /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
@@ -556,6 +560,7 @@ export function wireWork(deps: WorkDependencies) {
     windowAuthorityStore,
     windowHoldsProject,
     threadWakeups,
+    usageLimitHandoffContinuation,
     workArtifactProjection,
     workCoordinatorProjection,
     workAttachments,
@@ -1283,6 +1288,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
@@ -1486,7 +1492,17 @@ export function wireWork(deps: WorkDependencies) {
           },
         );
       },
-      onUsageLimitStop: (threadId) => workThreadService.handOffAfterUsageLimit(threadId),
+      onUsageLimitStop: async (threadId) => {
+        const handedOff = await workThreadService.handOffAfterUsageLimit(threadId);
+        if (handedOff === undefined) return;
+        usageLimitHandoffContinuation.continueAfter?.({
+          mode: "work",
+          threadId: String(threadId),
+          stopId: handedOff.stopId,
+          turnId: handedOff.stopId,
+          toProviderInstanceId: String(handedOff.toProviderInstanceId),
+        });
+      },
       // The turn that carries an approved plan out starts as a wake-up's
       // does: the host's own turn, through the ordinary admission, at the
       // level the thread returned to. Its outcome is not read, on purpose:
@@ -3439,6 +3455,9 @@ export function wireWork(deps: WorkDependencies) {
         waitsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadWaitsPerTurn,
+        waitLimitMs: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitLimitSeconds * 1_000,
       });
     };
     if (deps.workThreadActionsSlot !== undefined)

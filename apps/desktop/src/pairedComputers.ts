@@ -770,6 +770,11 @@ export function installPairedComputerIpcHandlers<Window>(options: {
   ) => void;
   readonly resolveOwnedWindow: (event: unknown) => void;
   readonly pins: () => PairedComputerPins;
+  readonly openBrowserStream?: (
+    event: unknown,
+    body: ReadableStream<Uint8Array>,
+    current: () => boolean,
+  ) => string;
   readonly serverPages?: Parameters<typeof forgetPairedComputer>[0]["serverPages"];
   readonly webBuildVersion: string;
   /** The window's own loopback hub administration, which answers its introduction to the hub. */
@@ -822,9 +827,13 @@ export function installPairedComputerIpcHandlers<Window>(options: {
     authorize(event);
     const pins = options.pins();
     const relaySigning = options.relaySigning;
+    const openBrowserStream = options.openBrowserStream;
     return await requestPairedComputer({
       request,
       pins,
+      ...(openBrowserStream === undefined
+        ? {}
+        : { openBrowserStream: (body, current) => openBrowserStream(event, body, current) }),
       ...(options.fetchFor === undefined ? {} : { fetchFor: options.fetchFor }),
       ...(relaySigning === undefined
         ? {}

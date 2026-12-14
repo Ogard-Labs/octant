@@ -2381,6 +2381,74 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(oversized.isError).toBe(true);
   });
 
+  it("gives wait untilOutput the whole of the person's wait limit when it is above the default", async () => {
+    const waitTimeoutsSeen: number[] = [];
+    const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+    const waited = {
+      answer: { status: "waited" as const, reference: targetRef, state: "idle" as const },
+      providerResult: { status: "waited", reference: targetRef, state: "idle" },
+    };
+    const service = {
+      answer: async () => waited,
+      admitTargetRead: async () => ({
+        status: "admitted" as const,
+        caller: { threadId, projectId },
+        target: { threadId: siblingThreadId, projectId },
+      }),
+      deliverStructuredRead: async () => waited,
+    };
+    const idle = async () => ({ result: {}, isError: false });
+    const lifecycle = {
+      search: idle,
+      readPaginated: idle,
+      launch: idle,
+      sendDirect: idle,
+      interrupt: idle,
+      organize: idle,
+      update: idle,
+      configure: idle,
+      transfer: idle,
+      queue: idle,
+      pendingRequests: idle,
+      attach: idle,
+      worktreeStatus: idle,
+      worktreeList: idle,
+      waitForOutput: async (arg: { readonly reference: string; readonly timeoutMs: number }) => {
+        waitTimeoutsSeen.push(arg.timeoutMs);
+        return { submitted: false };
+      },
+    };
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId,
+      service: service as never,
+      source: {
+        thread: () => undefined,
+        projectThreads: () => [],
+        readTranscript: async () => [],
+      },
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "full-access",
+      lifecycle,
+      waitLimitMs: () => 600_000,
+    });
+
+    await tools.execute({
+      name: SIBLING_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "wait",
+        reference: targetRef,
+        timeoutMs: 300_000,
+        untilOutput: true,
+      }),
+    });
+
+    expect(waitTimeoutsSeen[0]).toBeGreaterThan(120_000);
+    expect(waitTimeoutsSeen[0]).toBeLessThanOrEqual(300_000);
+  });
+
   it("bounds paginated transcript pages and single-item reads within the framed 64 KiB response budget", async () => {
     const callerThread = makeThread();
     const siblingThread = makeThread({ id: siblingThreadId, title: "Long conversation" });

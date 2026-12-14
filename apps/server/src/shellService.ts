@@ -12,6 +12,7 @@ import {
   type MovedThreadReference,
   UtcTimestamp,
   decodeShellCommand,
+  isOpenInApplicationOrder,
   type ProjectId,
   type RememberedBrowserProfileSite,
   type RememberedBrowserTransfer,
@@ -537,6 +538,18 @@ export class ShellService implements ShellServiceApi {
     actor?: EventActor,
   ): ShellCommandResult {
     const current = this.#storedSettings();
+    // An id this host does not know may stay only when the saved settings
+    // already hold it: a later release the person ran here saved it, and a
+    // window that changes another setting sends it back unchanged. Refusing it
+    // would refuse every settings change after going back to this release.
+    const saved = new Set(current.openInApplications);
+    const added = replacement.openInApplications.filter((application) => !saved.has(application));
+    if (!isOpenInApplicationOrder(added)) {
+      throw new ShellServiceError({
+        category: "invalid",
+        message: "Open in applications name an application this host does not know.",
+      });
+    }
     const settings = this.#withJudgedDefaultFolder(
       replaceShellSettings(current, replacement),
       current,

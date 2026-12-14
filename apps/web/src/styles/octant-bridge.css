@@ -305,15 +305,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--octant-control-pressed);
 }
 
-/* A switch that is off keeps a thumb the eye can find: the page colour it is
-   drawn in was the same black as its track. */
-html:not([data-octant-reduced-transparency="true"])
-  .shell--material-translucent
-  .octant-switch[data-unchecked]
-  [data-slot="switch-thumb"] {
-  background: color-mix(in srgb, var(--octant-text-strong) 62%, transparent);
-}
-
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
    navigation row from 32px to 28px, the Settings section row from 52px to

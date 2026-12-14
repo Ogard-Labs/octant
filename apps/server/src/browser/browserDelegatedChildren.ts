@@ -51,6 +51,8 @@ interface ChildBrowserEntry {
 }
 
 interface BrowserDelegatedChildrenOptions {
+  /** This host's data directory; see `BrowserAutomationServiceOptions`. */
+  readonly dataDirectory?: string;
   readonly persistentOwnerEnabled?: () => boolean;
   readonly runtime: BrowserRuntimePort;
   readonly agentDownloadsEnabled?: () => boolean;
@@ -434,6 +436,9 @@ export class BrowserDelegatedChildren {
                   });
                 };
           const service = new BrowserAutomationService({
+            ...(this.#options.dataDirectory === undefined
+              ? {}
+              : { dataDirectory: this.#options.dataDirectory }),
             ...(binding === undefined
               ? {}
               : {

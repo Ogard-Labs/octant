@@ -254,6 +254,7 @@ describe("shell settings policy", () => {
       browserRecordingFrameRate: 30,
       browserRecordingSizeLimitMegabytes: 50,
       childRunWaitLimitSeconds: 120,
+      siblingThreadWaitLimitSeconds: 120,
       shieldDenialsInARow: 3,
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,

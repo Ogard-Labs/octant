@@ -201,6 +201,64 @@ describe("This week on Home", () => {
     expect(within(await figure("Successful runs")).queryByText("Octant only")).toBeNull();
   });
 
+  it("distinguishes missing GitHub totals from recorded activity and a measured zero", async () => {
+    const source = reads((query) => {
+      const empty = { source: "octant", count: 0, records: [], nextOffset: undefined };
+      if (query.kind === "read" && query.card === "runs") return view(empty);
+      const fallback = { source: "octant", fallback: "insecure-github-storage" };
+      return query.kind === "read" && query.card === "prs-merged"
+        ? view(fallback)
+        : view({ ...empty, ...fallback });
+    });
+    render(<Harness read={source.read} />);
+    const merged = await figure("Pull requests merged");
+    expect(within(merged).getByText("Octant only")).toBeVisible();
+    expect(within(merged).getByRole("button", { name: /2. Show records/ })).toBeVisible();
+    const closed = await figure("Issues closed");
+    expect(within(closed).getByText("—")).toBeVisible();
+    expect(within(closed).getByText("Unavailable")).toBeVisible();
+    expect(within(closed).getByTitle(/GitHub sign-in is not stored safely/)).toBeInTheDocument();
+    expect(within(closed).queryByRole("button")).toBeNull();
+    expect(within(await figure("Successful runs")).getByText("0")).toBeVisible();
+  });
+
+  it("explains missing totals once in the overview and names the reason on each affected figure", async () => {
+    const source = reads((query) =>
+      view({
+        source: "octant",
+        count: 0,
+        records: [],
+        ...(query.kind === "read" && query.card === "runs"
+          ? {}
+          : { fallback: "no-github-connection" }),
+      }),
+    );
+    render(
+      <HomePage
+        counts={{ needYou: 0, working: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onClose={() => undefined}
+        onCustomizationChange={() => undefined}
+        pullRequestsPart={false}
+        sources={{
+          ...BASE,
+          activity: {
+            read: source.read,
+            choice: DEFAULT_HOME_ACTIVITY,
+            onOpenThread: () => undefined,
+            weekStartsOn: 1,
+          },
+        }}
+      />,
+    );
+    const reason = "GitHub is not connected. Octant has no records for this period.";
+    const merged = await figure("Pull requests merged");
+    await waitFor(() => expect(merged).toHaveAccessibleDescription(reason));
+    expect(await figure("Issues closed")).toHaveAccessibleDescription(reason);
+    expect(await figure("Successful runs")).not.toHaveAccessibleDescription(reason);
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
   it("does not call a connected account's unread activity not connected", async () => {
     const source = reads(() =>
       view({ status: "unavailable", reason: "not-connected", records: [] }),
@@ -235,6 +293,8 @@ describe("This week on Home", () => {
     );
     render(<Harness read={source.read} />);
     const card = await figure("Pull requests merged");
+    expect(within(card).getByText("—")).toBeVisible();
+    expect(within(card).getByText("Sign-in required")).toBeVisible();
     expect(
       within(card).getByText(
         "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example.",

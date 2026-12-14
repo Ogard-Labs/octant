@@ -64,6 +64,10 @@ export const MAX_SIBLING_THREAD_READS_PER_TURN_SETTING = 64;
 export const DEFAULT_SIBLING_THREAD_WAITS_PER_TURN = 4;
 export const MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING = 32;
 
+/** One `octant_threads` `wait` on another thread, in seconds. */
+export const DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS = 120;
+export const MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING = 3_600;
+
 /** A child run's `wait`, in seconds. */
 export const DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS = 120;
 export const MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING = 3_600;

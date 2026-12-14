@@ -21,12 +21,11 @@ import {
   type ThemeColors,
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { useMobileSession } from "../session/MobileSessionContext";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions } from "./MobileThreadsContext";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
@@ -99,6 +98,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly selected?: boolean | undefined;
   /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
   readonly inset?: boolean | undefined;
+  /**
+   * A menu action took. The shared list is read again either way; a list
+   * that holds rows of its own (Archived) reads them again here.
+   */
+  readonly onChanged?: (() => void) | undefined;
 }) {
   const { row } = props;
   const selected = props.selected === true;
@@ -111,8 +115,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
     () => (selected ? { ...themeColors, textTertiary: themeColors.textSecondary } : themeColors),
     [selected, themeColors],
   );
-  const { transports } = useMobileSession();
+  // Only the list's actions, which a refresh does not change: reading the whole
+  // list here drew every mounted row again on each refresh.
   const {
+    transportFor,
     hostLabel,
     isScratchProject,
     lastStanding,
@@ -120,10 +126,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
     projectName,
     provider: providerOf,
     refresh,
-    settled,
-  } = useMobileThreads();
+  } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
-  const transport = transports.find((entry) => entry.hostId === row.hostId);
+  const transport = transportFor(row.hostId);
   const project = projectName(row);
   const scratchProject =
     row.projectId !== undefined &&
@@ -282,13 +287,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // review say theirs on the thread's bar.
   const pullRequestInk =
     pullRequests === undefined ? "" : pullRequestStateInk(pullRequests.state, colors);
+  const changed = () => {
+    void refresh();
+    props.onChanged?.();
+  };
   const { run } = useThreadRowAction({
     row,
     transport,
-    onDone: (action) => {
-      if (action.kind === "put-away") settled(row);
-      void refresh();
-    },
+    onDone: () => changed(),
     onFailed: (message) => Alert.alert(title, message),
   });
   const offered = threadRowActions(row, now).flatMap((offer) =>
@@ -349,7 +355,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       trailing={trailing}
     >
       <ThreadRowMenu
-        onChanged={() => void refresh()}
+        onChanged={changed}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
         row={row}
         transport={transport}

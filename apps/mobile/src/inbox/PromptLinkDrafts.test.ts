@@ -8,6 +8,7 @@ import { ThemeProvider } from "../../design-system/theme";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
 import { NewThreadProvider, useNewThread, useNewThreadPage } from "./NewThreadContext";
+import { liveThreadDrafts } from "./threadDrafts";
 
 const projectAId = "20000000-0000-4000-8000-000000000021";
 const projectBId = "20000000-0000-4000-8000-000000000022";
@@ -229,6 +230,8 @@ afterEach(() => {
     });
   }
   document.body.replaceChildren();
+  // The New thread message is kept for the next page, as on the phone; each test starts without one.
+  liveThreadDrafts.keepOnly(() => false);
   vi.clearAllMocks();
 });
 

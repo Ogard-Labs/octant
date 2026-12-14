@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { OctantMode } from "@octant/contracts/modes";
 import { createPlanClient } from "@octant/client-runtime/plan-client";
 import { usePlanController } from "../plan/usePlanController";
 import { describe, expect, it, vi } from "vitest";
@@ -93,5 +94,38 @@ describe("useDockToolCapabilities", () => {
     expect(shipClient.targets).toHaveBeenCalledOnce();
     expect(canvasClient.threadReferenceCards).toHaveBeenCalledOnce();
     expect(agentRunClient.parentSummary).toHaveBeenCalledOnce();
+  });
+
+  it("asks for no plan on a Chat thread, which cannot have one, and reads it on Work and Code", async () => {
+    const planClient = { read: vi.fn(async () => ({ plan: null, history: [] })) };
+    const { result, rerender } = renderHook(
+      ({ mode, threadId }) =>
+        useDockToolCapabilities({
+          addAgentInvoked: false,
+          hasAppleSimulator: false,
+          hasWrittenDocument: false,
+          mode,
+          threadId,
+          planClient: planClient as never,
+        }),
+      {
+        initialProps: {
+          mode: "chat" as OctantMode,
+          threadId: "10000000-0000-4000-8000-000000000001",
+        },
+      },
+    );
+
+    expect(result.current.hasPlanArtifact).toBe(false);
+    expect(planClient.read).not.toHaveBeenCalled();
+
+    for (const [mode, threadId] of [
+      ["work", "10000000-0000-4000-8000-000000000002"],
+      ["code", "10000000-0000-4000-8000-000000000003"],
+    ] as const) {
+      rerender({ mode, threadId });
+      await waitFor(() => expect(planClient.read).toHaveBeenLastCalledWith(threadId));
+      await waitFor(() => expect(result.current.hasPlanArtifact).toBe(false));
+    }
   });
 });

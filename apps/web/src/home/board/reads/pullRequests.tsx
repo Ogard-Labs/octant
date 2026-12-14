@@ -145,6 +145,23 @@ export function useFailingChecksReading(
     }
     const listed = automations.status === "ready" ? automations.value : [];
     const model = buildCiFailureCard({ rows: loaded.value.rows, viewerLogin, currentBranches });
+    if (model.rows.length === 0) {
+      const reach = pullRequestSnapshotReach(loaded.value);
+      if (reach !== "checked") {
+        return readyReading([], {
+          sentence:
+            reach === "unchecked"
+              ? "Checks have not been read yet."
+              : "Some Projects have not been checked yet.",
+        });
+      }
+      const { freshness } = loaded.value;
+      if (freshness.status === "stale" && freshness.lastSuccessfulRefreshAt !== undefined) {
+        return readyReading([], {
+          sentence: `No checks were failing when checked ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt, now)}.`,
+        });
+      }
+    }
     return readyReading(
       model.rows.map((row): HomeBoardRow => {
         const automation =

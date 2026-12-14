@@ -875,6 +875,8 @@ The Environment region keeps **Pin Environment to thread** and **Close
 Environment** above one scrolling body. Pin and Unpin preserve the current
 layout and store the choice locally, including while the inspector borrows
 a pane. Close dismisses the inspector without changing that choice.
+A draft's controls stay inside the draft column, even when the header shows
+only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
 Pressing a resting thread's Environment button first focuses that pane.
 
@@ -2184,7 +2186,7 @@ tools), a terminal C and V, and text editing Z and Y; reading AltGr's key by
 its place instead would run Zen whenever someone types €.
 
 The composer's five pickers open from the window: `Mod+Shift+M` the model
-picker, `Mod+Shift+E` the effort picker (the model picker on its Reasoning row),
+picker, `Mod+Shift+E` the effort picker (the model picker on its reasoning control),
 `Mod+Shift+A` access, `Mod+Shift+X` the worktree picker (Where) and
 `Mod+Shift+G` the branch picker (Where on its Start from list), following the
 reference product (maintainer decision, 2026-12-07). They answer anywhere in the

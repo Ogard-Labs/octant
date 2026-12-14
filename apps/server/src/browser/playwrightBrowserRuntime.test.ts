@@ -2785,6 +2785,40 @@ describe("headless scoped page script inspection", () => {
     await f.runtime.closeAll();
   });
 
+  it("keeps the opener in front when a tab a click opened closes itself", async () => {
+    // A link that opens its file in a new tab: the tab is adopted, its guard
+    // attaches, and then it closes as its navigation becomes a download.
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, maxConcurrentTabs: 4 }, signal);
+    const opener = f.pages[0];
+    if (opener === undefined) throw new Error("No opener page");
+    await opener.goto("https://example.com/opener");
+    const popup = fakePage("popup");
+    const closeListeners: Array<() => void> = [];
+    popup.on = vi.fn((event: string, listener: () => void) => {
+      if (event === "close") closeListeners.push(listener);
+    }) as never;
+    opener.click = vi.fn(async () => {
+      for (const listener of f.pageListeners) listener(popup);
+      await vi.waitFor(() => guardSession(popup));
+      await Promise.resolve();
+      for (const listener of closeListeners) listener();
+    });
+
+    const observed = await f.runtime.act(
+      firstId,
+      { kind: "click", target: "#report-in-new-tab" },
+      signal,
+    );
+
+    expect(observed.url).toBe("https://example.com/opener");
+    expect(observed.tabChanged).toBeUndefined();
+    const listed = await f.runtime.act(firstId, action("tab-list"), signal);
+    expect(listed.tabs).toEqual([expect.objectContaining({ active: true })]);
+    await f.runtime.closeAll();
+  });
+
   it("types a secret into an editable credential input and refuses non-editable targets", async () => {
     const f = harness();
     const signal = new AbortController().signal;

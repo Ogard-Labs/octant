@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  inboxCountedRows,
-  inboxPriorityRows,
-  inboxStatusCounts,
-  inboxWorkStatus,
-} from "./inboxWorkPresentation";
+import { inboxCountedRows, inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import type { MobileInboxRow } from "@octant/client-runtime";
 
 const row = (
@@ -23,16 +18,16 @@ const row = (
 });
 
 describe("Inbox work presentation", () => {
-  it("turns host lifecycle values into concise work status labels", () => {
-    expect(inboxWorkStatus("active", undefined, "working")).toBe("Working");
-    expect(inboxWorkStatus("active", undefined, "needs-input")).toBe("Needs attention");
-    expect(inboxWorkStatus("waiting for approval")).toBe("Needs attention");
-    expect(inboxWorkStatus("in review")).toBe("Recent");
-    expect(inboxWorkStatus("archived")).toBe("Recent");
-  });
-
-  it("does not call an open thread working unless the host says a turn is running", () => {
-    expect(inboxWorkStatus("active")).toBe("Recent");
+  it("reads a thread's section from the host's facts, never from its lifecycle text", () => {
+    expect(
+      inboxStatusCounts([
+        row("code", "failed", "failed"),
+        row("code", "waiting for approval", "waiting"),
+        row("code", "interrupted", "interrupted"),
+        row("code", "active", "working", "working"),
+        row("code", "active", "asking", "needs-input"),
+      ]),
+    ).toMatchObject({ working: 1, needsAttention: 2 });
   });
 
   it("lists what needs the person first on the home, leaving Chat threads to the full list", () => {
@@ -40,8 +35,8 @@ describe("Inbox work presentation", () => {
       [
         row("code", "archived", "code-recent"),
         row("work", "active", "work-working", "working"),
-        row("chat", "waiting for approval", "chat-attention"),
-        row("code", "waiting for approval", "code-attention"),
+        row("chat", "active", "chat-attention", "needs-input"),
+        row("code", "active", "code-attention", "needs-input"),
         row("work", "archived", "work-recent"),
       ],
       3,
@@ -54,7 +49,7 @@ describe("Inbox work presentation", () => {
       inboxStatusCounts([
         row("chat", "active", "chat"),
         row("work", "active", "work-working", "working"),
-        row("code", "waiting for approval", "code-attention"),
+        row("code", "active", "code-attention", "needs-input"),
         row("code", "archived", "code-recent"),
       ]),
     ).toEqual({ all: 3, working: 1, needsAttention: 1, toReview: 0 });

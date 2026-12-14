@@ -644,6 +644,29 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it("holds at most eight remote followers and frees a slot when one lets go", () => {
+    const feed = new MachineChangeFeed();
+    const releases = Array.from({ length: 8 }, () => feed.reserveRemoteFollower());
+    expect(releases.every((release) => release !== undefined)).toBe(true);
+    expect(feed.reserveRemoteFollower()).toBeUndefined();
+    releases[0]?.();
+    // Letting go twice never frees a second slot.
+    releases[0]?.();
+    expect(feed.reserveRemoteFollower()).toBeDefined();
+    expect(feed.reserveRemoteFollower()).toBeUndefined();
+  });
+
+  it("keeps local windows able to subscribe while eight remote followers hold the feed", async () => {
+    const feed = new MachineChangeFeed();
+    for (let i = 0; i < 8; i += 1) feed.reserveRemoteFollower();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    const next = stream.next();
+    feed.publish(["code-navigation"]);
+    expect((await next).value).toMatchObject({ kind: "changed", topics: ["code-navigation"] });
+    controller.abort();
+  });
+
   it("reports capacity instead of changed when all shared feed slots are occupied", async () => {
     const feed = new MachineChangeFeed();
     const controllers: AbortController[] = [];
