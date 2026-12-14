@@ -17,6 +17,9 @@ import {
   COMPOSER_QUOTE_CLIPBOARD_TYPE,
   composerQuoteText,
 } from "./composerQuote";
+// The quote chip is imported when first drawn. In a loaded full run that first
+// import outlasted the one-second wait for its button, so load it up front.
+import "./ComposerQuoteChip";
 
 const instance = "6f1e0c52-2b7d-4c1a-9f3e-0a1b2c3d4e5f";
 const tag = `@model(${instance}/gpt-5, reasoning=high)`;

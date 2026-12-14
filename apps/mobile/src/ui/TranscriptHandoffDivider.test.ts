@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type MobileModelOption, type MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadTranscript, type ThreadTranscriptProps } from "../inbox/thread/ThreadTranscript";
 import { TranscriptHandoffDivider } from "./TranscriptHandoffDivider";
@@ -113,6 +114,9 @@ function renderChatTranscript(
     modelOptionValues: {},
     setModelOptionValue: vi.fn(),
     choiceWaits: false,
+    hasEarlier: false,
+    earlier: "idle",
+    loadEarlier: vi.fn(),
     reconnecting: false,
     refresh: vi.fn(async () => {}),
     attach: vi.fn(async () => {}),
@@ -434,6 +438,41 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(turnDivider?.textContent).toContain("Model switch");
     expect(turnDivider?.textContent).toContain("Sonnet 4");
     expect(turnDivider?.textContent).toContain("Opus 4");
+  });
+
+  it("the phone shows a message steered into a Chat turn after its reply, headed Sent while the turn ran", () => {
+    const view = twoTurnView();
+    const steeredView: ChatThreadView = {
+      ...view,
+      turns: view.turns.map((turn, index) =>
+        index === 0
+          ? {
+              ...turn,
+              steeredMessages: [
+                {
+                  messageId: "00000000-0000-4000-8000-000000000901",
+                  body: "Keep it short",
+                  steeredAt: decodeUtcTimestamp(now),
+                },
+              ],
+            }
+          : turn,
+      ),
+    };
+
+    const host = renderChatTranscript(steeredView);
+
+    const steered = host.querySelector(
+      `[data-testid="mobile-chat-steered-${reply1bId}-0-00000000-0000-4000-8000-000000000901"]`,
+    );
+    expect(steered?.textContent).toContain("Sent while the turn ran");
+    expect(steered?.textContent).toContain("Keep it short");
+    const rendered = Array.from(host.querySelectorAll("[data-testid]")).map(
+      (element) => element.getAttribute("data-testid") ?? "",
+    );
+    expect(rendered.indexOf(`mobile-message-${reply1bId}`)).toBeLessThan(
+      rendered.findIndex((id) => id.startsWith("mobile-chat-steered-")),
+    );
   });
 
   it("prefers the recorded handoff source when a stopped handoff repeats on the destination provider", () => {

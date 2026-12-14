@@ -33,3 +33,53 @@ describe("what is being written in a thread", () => {
     expect(drafts.mayBeSent("a")).toBeUndefined();
   });
 });
+
+describe("what was written before the app was closed", () => {
+  it("does not replace words written in this run with words kept from before the restart", () => {
+    const drafts = createThreadDrafts(() => 10);
+    drafts.keep("a", "typed now");
+    drafts.restore([
+      { thread: "a", text: "kept earlier", at: 1 },
+      { thread: "b", text: "other", fileMentions: ["src/x.ts"], mode: "work", at: 2 },
+      { thread: "c", text: "", mayBeSent: "sent maybe", at: 3 },
+    ]);
+    expect(drafts.read("a")).toBe("typed now");
+    expect(drafts.read("b")).toBe("other");
+    expect(drafts.readFileMentions("b")).toEqual(["src/x.ts"]);
+    expect(drafts.readMode("b")).toBe("work");
+    expect(drafts.mayBeSent("c")).toBe("sent maybe");
+  });
+
+  it("does not bring back words cleared or sent in this run before the kept ones were read", () => {
+    const drafts = createThreadDrafts(() => 10);
+    drafts.keep("a", "typed now");
+    drafts.keep("a", "");
+    drafts.keep("b", "sent now");
+    drafts.sent("b", "sent now");
+    drafts.restore([
+      { thread: "a", text: "kept earlier", at: 1 },
+      { thread: "b", text: "kept earlier", at: 2 },
+    ]);
+    expect(drafts.read("a")).toBe("");
+    expect(drafts.read("b")).toBe("");
+  });
+
+  it("lists each draft with its marks and when it last changed, and tells listeners", () => {
+    let now = 100;
+    const drafts = createThreadDrafts(() => now);
+    let changes = 0;
+    const stop = drafts.onChange(() => (changes += 1));
+    drafts.keep("a", "one", "code");
+    now = 200;
+    drafts.noteUnanswered("a", { words: "one", id: "m1" });
+    drafts.noteMayBeSent("b", "two");
+    expect(drafts.entries()).toEqual([
+      { thread: "a", text: "one", mode: "code", unanswered: { words: "one", id: "m1" }, at: 200 },
+      { thread: "b", text: "", mayBeSent: "two", at: 200 },
+    ]);
+    expect(changes).toBe(3);
+    stop();
+    drafts.keep("a", "");
+    expect(changes).toBe(3);
+  });
+});

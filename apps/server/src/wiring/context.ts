@@ -207,8 +207,10 @@ export function wireContext(deps: ContextDependencies) {
         });
       }
       if (threadKind === "work-thread") {
-        const bootstrap = await workThreadService.bootstrap(windowId);
-        return bootstrap.threads.some((thread) => String(thread.id) === threadId);
+        // Bootstrap leaves archived threads out; a put-away thread still opens.
+        return (
+          (await workThreadService.thread(windowId, threadId).catch(() => undefined)) !== undefined
+        );
       }
       const view = await routeCodeService.read(windowId, decodeCodeThreadId(threadId));
       return view !== undefined;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   AgentRunResultDeliveryMark,
   ChatContentReference,
+  ThreadMessagesSteeredIntoTurn,
   ChatDeleted,
   ChatTurnId,
   EventActor,
@@ -40,6 +41,7 @@ import {
 } from "./personMemoryStore";
 import type { SpendCeilingTurnRequest } from "../spendCeilingService";
 import {
+  chatLastMessageAt,
   chatPersonMessages,
   codeLastMessageAt,
   codePersonMessages,
@@ -2065,6 +2067,88 @@ describe("which turns the person typed", () => {
     );
 
     expect(messages.map((message) => message.text)).toEqual(["I typed this", "Said before marks"]);
+  });
+
+  it("reads a message steered into a Chat turn as the person's, on its own typed mark, and counts it as the newest thing they wrote", () => {
+    const h = harness([]);
+    h.advance("2026-11-01T12:00:00.000Z");
+    h.store.typedSince();
+    const steeredId = "eeeeeeee-0000-4000-8000-000000000001";
+    const unmarkedId = "eeeeeeee-0000-4000-8000-000000000002";
+    h.store.markTurnTyped({
+      mode: "chat",
+      threadId: THREAD_1,
+      turnId: "dddddddd-0000-4000-8000-000000000001",
+    });
+    h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
+    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+      contentId: "cccccccc-0000-4000-8000-000000000001",
+      digest: "a".repeat(64),
+      byteLength: 1,
+    });
+    const steeredMessages = Schema.decodeUnknownSync(ThreadMessagesSteeredIntoTurn)([
+      { messageId: unmarkedId, body: "A button said this", steeredAt: "2026-11-01T12:25:00.000Z" },
+      { messageId: steeredId, body: "I always use pnpm", steeredAt: "2026-11-01T12:30:00.000Z" },
+    ]);
+    const messages = chatPersonMessages(
+      {
+        turns: [
+          {
+            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000001"),
+            userMessageRef,
+            createdAt: "2026-11-01T12:10:00.000Z",
+            steeredMessages,
+          },
+        ],
+        contents: [{ contentId: userMessageRef.contentId, body: "Fix the build" }],
+      },
+      60,
+      (turn) => h.store.countsAsPersonWords({ mode: "chat", threadId: THREAD_1, ...turn }),
+      (id) => h.store.isTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: id }),
+    );
+    expect(messages.map((message) => [message.text, message.typed])).toEqual([
+      ["Fix the build", true],
+      ["I always use pnpm", true],
+    ]);
+    expect(
+      chatLastMessageAt("2026-11-01T12:10:00.000Z", [{ steeredAt: "2026-11-01T12:30:00.000Z" }]),
+    ).toBe("2026-11-01T12:30:00.000Z");
+  });
+
+  it("reads a typed message steered into a Chat turn that began from pasted text", () => {
+    const h = harness([]);
+    h.advance("2026-11-01T12:00:00.000Z");
+    h.store.typedSince();
+    const steeredId = "eeeeeeee-0000-4000-8000-000000000003";
+    h.store.markTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: steeredId });
+    const userMessageRef = Schema.decodeUnknownSync(ChatContentReference)({
+      contentId: "cccccccc-0000-4000-8000-000000000002",
+      digest: "a".repeat(64),
+      byteLength: 1,
+    });
+    const messages = chatPersonMessages(
+      {
+        turns: [
+          {
+            id: Schema.decodeUnknownSync(ChatTurnId)("dddddddd-0000-4000-8000-000000000002"),
+            userMessageRef,
+            createdAt: "2026-11-01T12:10:00.000Z",
+            steeredMessages: Schema.decodeUnknownSync(ThreadMessagesSteeredIntoTurn)([
+              {
+                messageId: steeredId,
+                body: "I always use pnpm",
+                steeredAt: "2026-11-01T12:30:00.000Z",
+              },
+            ]),
+          },
+        ],
+        contents: [{ contentId: userMessageRef.contentId, body: "Pasted text" }],
+      },
+      60,
+      (turn) => h.store.countsAsPersonWords({ mode: "chat", threadId: THREAD_1, ...turn }),
+      (id) => h.store.isTurnTyped({ mode: "chat", threadId: THREAD_1, turnId: id }),
+    );
+    expect(messages.map((message) => message.text)).toEqual(["I always use pnpm"]);
   });
 
   it("reads the messages steered into a running Work or Code turn with the prompts, in the order they were said", () => {

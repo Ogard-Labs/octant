@@ -26,6 +26,18 @@ class OctantPushModule : Module() {
 
     Function("isSupported") { FirebaseApp.getApps(context).isNotEmpty() }
 
+    // Why `isSupported` is false: an Android build with no Firebase project.
+    Function("unavailableReason") {
+      if (FirebaseApp.getApps(context).isEmpty()) "no-firebase" else "unknown"
+    }
+
+    // The thread on screen, so a completion about it posts no heads-up.
+    // Empty strings clear it.
+    AsyncFunction("setForegroundThread") { hostId: String, threadId: String ->
+      OctantMessagingService.setForegroundThread(hostId, threadId)
+      true
+    }
+
     // Ongoing notifications work on Android even when push credentials are absent.
     Function("isLiveStatusSupported") { true }
 

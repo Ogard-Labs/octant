@@ -1,4 +1,5 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
+import type { ProjectRepositorySuggestion } from "@octant/contracts/project-repository-config";
 import type { ProjectActionSuggestion } from "@octant/contracts/project-terminals";
 import {
   MAX_PROJECT_ACTIONS,
@@ -36,7 +37,21 @@ interface Row {
 type Suggestions =
   | { readonly status: "loading" }
   | { readonly status: "failed" }
-  | { readonly status: "loaded"; readonly suggestions: ReadonlyArray<ProjectActionSuggestion> };
+  | {
+      readonly status: "loaded";
+      readonly suggestions: ReadonlyArray<ProjectActionSuggestion>;
+      readonly repository?: ProjectRepositorySuggestion | undefined;
+    };
+
+/** The last repository file the person added from, so a later edit of it can be called out. */
+const adoptedKey = (projectId: unknown) => `octant.repository-suggestions.${String(projectId)}`;
+const readAdopted = (projectId: unknown): string | undefined => {
+  try {
+    return localStorage.getItem(adoptedKey(projectId)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const rowsOf = (actions: ReadonlyArray<ProjectAction> | undefined): ReadonlyArray<Row> =>
   (actions ?? []).map((action) => ({ ...action, id: String(action.id) }));
@@ -91,7 +106,11 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
         if (controller.signal.aborted) return;
         setSuggested(
           answer.kind === "project-action-suggestions"
-            ? { status: "loaded", suggestions: answer.suggestions }
+            ? {
+                status: "loaded",
+                suggestions: answer.suggestions,
+                repository: answer.repository,
+              }
             : { status: "failed" },
         );
       },
@@ -112,16 +131,50 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
         )
       : [];
 
+  const repository = suggested.status === "loaded" ? suggested.repository : undefined;
+  const repositoryOffered =
+    repository?.status === "found"
+      ? repository.actions.filter(
+          (action) =>
+            !rows.some(
+              (row) => row.command === action.command && row.directory === action.directory,
+            ),
+        )
+      : [];
+  // Action names are unique ignoring case, so an edited command under a saved
+  // name has to take that row's place or the draft could not be saved.
+  const sameName = (name: string) =>
+    rows.find((row) => row.name.toLowerCase() === name.toLowerCase());
+  const [adopted, setAdopted] = useState<string | undefined>(undefined);
+  const changedFile =
+    repository?.status === "found" &&
+    readAdopted(projectId) !== undefined &&
+    readAdopted(projectId) !== repository.digest;
+
   const update = (id: string, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   const add = (row: Omit<Row, "id">) =>
     setRows((current) => [...current, { id: crypto.randomUUID(), ...row }]);
+  // A replaced command was not the one reviewed for automatic worktree setup.
+  const replace = (name: string, row: Omit<Row, "id">) =>
+    setRows((current) =>
+      current.map((other) =>
+        other.name.toLowerCase() === name.toLowerCase() ? { id: other.id, ...row } : other,
+      ),
+    );
 
   async function save() {
     if (draft === undefined) return;
     setPending(true);
     try {
-      await props.onChange(draft);
+      const saved = await props.onChange(draft);
+      if (saved && adopted !== undefined) {
+        try {
+          localStorage.setItem(adoptedKey(projectId), adopted);
+        } catch {
+          // Without storage the next change of the file is simply not called out.
+        }
+      }
     } finally {
       setPending(false);
     }
@@ -242,6 +295,68 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
               </span>
             </OctantButton>
           ))}
+        </div>
+      )}
+      {repository?.status === "refused" ? (
+        <p className="project-provider-policy__hint" role="status">
+          {repository.message}
+        </p>
+      ) : null}
+      {changedFile ? (
+        <p className="project-provider-policy__hint" role="status">
+          The repository's suggestions changed
+        </p>
+      ) : null}
+      {repositoryOffered.length === 0 ? null : (
+        <div
+          className="project-actions__suggestions project-actions__repository"
+          role="group"
+          aria-label="From the repository"
+        >
+          <p className="project-provider-policy__hint">
+            From the repository. Nothing is saved or run until you read each command, add it and
+            save.
+          </p>
+          {repositoryOffered.map((action) => {
+            const replacing = sameName(action.name) !== undefined;
+            return (
+              <div className="project-actions__suggestion" key={action.name}>
+                <OctantButton
+                  aria-label={`${replacing ? "Replace" : "Use"} ${action.name}`}
+                  disabled={disabled || (!replacing && rows.length >= MAX_PROJECT_ACTIONS)}
+                  onClick={() => {
+                    const next = {
+                      name: action.name,
+                      command: action.command,
+                      directory: action.directory,
+                    };
+                    if (replacing) replace(action.name, next);
+                    else add(next);
+                    if (repository?.status === "found") setAdopted(repository.digest);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {replacing ? null : <Plus aria-hidden="true" size={16} />}
+                  {replacing ? `Replace ${action.name}` : action.name}
+                </OctantButton>
+                <div>
+                  <code>{action.command}</code>
+                  {action.directory === "." ? null : (
+                    <span className="project-actions__source">in {action.directory}</span>
+                  )}
+                </div>
+                {repository?.status === "found" &&
+                repository.setupAction?.toLowerCase() === action.name.toLowerCase() ? (
+                  <span className="project-actions__source project-actions__note">
+                    The repository suggests this as the worktree setup recipe. Enabling it stays
+                    your review step below.
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       )}
       <div>

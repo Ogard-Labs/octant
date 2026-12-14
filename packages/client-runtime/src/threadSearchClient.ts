@@ -1,4 +1,9 @@
-import { decodeHostAnswer, ThreadSearch, type ThreadSearchScope } from "@octant/contracts";
+import {
+  decodeHostAnswer,
+  ThreadFind,
+  ThreadSearch,
+  type ThreadSearchScope,
+} from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
 
 export interface ThreadSearchClientOptions {
@@ -14,6 +19,16 @@ export interface ThreadSearchClientOptions {
  */
 export type ThreadSearchRead =
   | { readonly status: "ready"; readonly search: ThreadSearch }
+  | { readonly status: "refused" }
+  | { readonly status: "unavailable" };
+
+/**
+ * Every match in one thread. `unavailable` includes a host that predates the
+ * thread parameter, which refuses it, so a caller keeps searching the rows it
+ * holds instead of reporting a failure.
+ */
+export type ThreadFindRead =
+  | { readonly status: "ready"; readonly find: ThreadFind }
   | { readonly status: "refused" }
   | { readonly status: "unavailable" };
 
@@ -33,11 +48,46 @@ export interface ThreadSearchClient {
     scope: ThreadSearchScope,
     options?: ThreadSearchOptions,
   ): Promise<ThreadSearchRead>;
+  /**
+   * Every match of `query` in one thread the caller lists, up to the host's
+   * cap. Absent on a client built before the read.
+   */
+  findInThread?(
+    thread: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+    query: string,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<ThreadFindRead>;
 }
 
 export function createThreadSearchClient(options: ThreadSearchClientOptions): ThreadSearchClient {
   const fetch = bindFetchPort(options.fetch);
   return {
+    async findInThread(thread, query, findOptions = {}) {
+      const url = new URL("/api/search", options.baseUrl);
+      url.searchParams.set("q", query);
+      url.searchParams.set("thread", `${thread.mode}:${thread.threadId}`);
+      const headers: Record<string, string> = {};
+      if (options.windowCapability !== undefined && options.windowCapability.length > 0) {
+        headers["x-octant-window-capability"] = options.windowCapability;
+      }
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers,
+          ...(findOptions.signal === undefined ? {} : { signal: findOptions.signal }),
+        });
+      } catch {
+        return { status: "unavailable" };
+      }
+      if (response.status === 401 || response.status === 403) return { status: "refused" };
+      if (!response.ok) return { status: "unavailable" };
+      try {
+        return { status: "ready", find: decodeHostAnswer(ThreadFind)(await response.json()) };
+      } catch {
+        return { status: "unavailable" };
+      }
+    },
     async search(query, scope, searchOptions = {}) {
       const url = new URL("/api/search", options.baseUrl);
       url.searchParams.set("q", query);

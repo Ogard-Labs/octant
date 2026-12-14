@@ -226,6 +226,38 @@ describe("mobile Code creation", () => {
     });
   });
 
+  it("starts a Code thread from the phone without reading the host's Code bootstrap", async () => {
+    const paths: string[] = [];
+    const fetch = vi.fn(async (request: { method: string; path: string }) => {
+      paths.push(request.path);
+      if (request.method === "GET" && request.path === "/api/code/settings") {
+        return Response.json({
+          defaultExecutionPolicy: "approval-gated",
+          defaultPermissionPersistence: "current-session",
+          version: 1,
+          updatedAt: now,
+        });
+      }
+      return new Response("Code Project checkout is unauthorized.", { status: 403 });
+    });
+
+    await expect(
+      createMobileCodeFromPrompt({
+        transport: {
+          hostId,
+          authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
+        },
+        prompt: "Fix search",
+        project: { projectId, name: "Octant", root: "/repos/octant" },
+        providerInstanceId,
+        modelId: "gpt-5.6",
+        threadId,
+        confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
+      }),
+    ).rejects.toMatchObject({ category: "rejected" });
+    expect(paths).toEqual(["/api/code/settings", "/api/code/commands"]);
+  });
+
   it("fails closed when the host refuses the Project checkout", async () => {
     const fetch = vi.fn(async (request: { method: string; path: string }) => {
       if (request.method === "GET" && request.path === "/api/code/bootstrap") {
@@ -327,18 +359,13 @@ describe("mobile Code creation", () => {
             memory: [],
           });
         }
-        if (request.method === "GET" && request.path === "/api/code/bootstrap") {
+        if (request.method === "GET" && request.path === "/api/code/settings") {
           return Response.json({
-            settings: {
-              defaultExecutionPolicy: "full-access",
-              defaultPermissionPersistence: "project-default",
-              worktrees: { branchPrefix: "henrik/" },
-              version: 1,
-              updatedAt: now,
-            },
-            threads: [],
-            checkouts: [checkout],
-            activity: [],
+            defaultExecutionPolicy: "full-access",
+            defaultPermissionPersistence: "project-default",
+            worktrees: { branchPrefix: "henrik/" },
+            version: 1,
+            updatedAt: now,
           });
         }
         if (request.method === "POST" && request.path === "/api/code/commands") {
@@ -481,7 +508,7 @@ describe("mobile Code creation", () => {
     expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /api/projects/bootstrap",
       "GET /api/server-projects",
-      "GET /api/code/bootstrap",
+      "GET /api/code/settings",
       "POST /api/code/commands",
       "POST /api/code/commands",
       "POST /api/code/commands",

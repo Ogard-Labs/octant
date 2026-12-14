@@ -119,7 +119,24 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-has a Composer group after Available modes with **Suggest my next message**
+and a **Threads** group with **Settle threads automatically** (the master switch, setting id
+`put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
+rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
+**When you mark it Done**, **When its agent reports it finished** and **When its pull request
+merges** (all on by default), **When its pull request closes without merging** and **Keep threads
+that have an open pull request** (off by default), then **Settle after no activity** (a select,
+setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
+one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
+`threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
+is made once and a later write of any kind keeps it, and journals the default into a store
+with no threads and no saved settings, so it keeps the 7-day default after a restart; its help text says a queued follow-up, a wake-up, an automation or an unanswered
+question waiting on the thread keeps it open and that
+settled threads are archived by the setting after it), then **Archive settled threads**. The rule
+switches are disabled, with their choices kept, while the master switch is off; each saves the
+whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules
+are in [Workspace](workspace.md#thread-visibility-and-completion); they are changed on the
+desktop only.
+General also has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
@@ -131,7 +148,8 @@ eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
 Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
-device only), which says what a Work or Code message sent during a turn does
+device only), which says what a Chat, Work or Code message sent during a turn
+does (Chat since maintainer decision, 2026-12-13)
 ([Thread view](thread-view.md#message-queue-and-stop)),
 and ends on Notifications, which opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
@@ -286,6 +304,19 @@ trailing. A device's name is said once; the controls repeat it only in their
 accessible names ("Revoke Living room laptop"). A paired browser's Computer
 settings draws the same rows, with a New device row (network and Pair another
 device) and an Every device row (revoke all, sign out the others, pause) last.
+
+**Phones receiving notifications** sits on Settings › Remote access, only in a
+local window. Each phone that receives this computer's notifications is a row
+with its last result, one plain sentence of what to change when it failed (for
+example "turn Development build off" for a TestFlight build Apple refused as
+the wrong environment), **Send test**, and **Stop**. Their accessible names
+name the phone ("Stop notifications for Ada's phone"), and the labels stay
+short so the buttons sit beside the name as Paired devices' do. A test's answer
+is said in the row's own line. A test that finds the phone's registration gone
+clears it, so that row leaves the list and its answer is said under the list
+with the phone's name. The Apple key form in Settings › General starts with the
+Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
+`.status-widget` or `.share` shows a hint, not a refusal.
 
 **Access activity** sits on Settings › Remote access above Paired devices
 (maintainer decision, 2026-11-22). Its rows are page rows, newest first: a

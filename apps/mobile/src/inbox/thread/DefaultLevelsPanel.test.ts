@@ -67,7 +67,9 @@ function host(hostId: string) {
           JSON.stringify(
             input.path === "/api/projects/bootstrap"
               ? { active: [codeProject], archived: [], availability: [], memory: [] }
-              : { settings: codeSettings, threads: [], checkouts: [] },
+              : input.path === "/api/code/settings"
+                ? codeSettings
+                : { settings: codeSettings, threads: [], checkouts: [] },
           ),
         );
       }

@@ -923,6 +923,49 @@ runtime process, outside the command sandbox and its network rules) or a
 watch for the whole session is refused before the gate. Plan keeps its
 read-only commands in the foreground: `run_in_background` is refused there.
 
+### Runtime scratch
+
+A Claude thread's runtime scratch survives a reboot or a host restart
+(maintainer request, 2026-12-13). Claude Code keeps its scratchpad and the
+output files of background commands in a `claude-<uid>` tree beneath
+`CLAUDE_CODE_TMPDIR`, which defaults to `/tmp`. macOS empties `/private/tmp`
+at every boot, and many Linux systems keep `/tmp` in memory, so a resumed
+thread lost files its transcript still named (observed 2026-12-13).
+
+A local launch of a thread's turn (Chat, Work, Code, routines and coordinator
+threads) sets `CLAUDE_CODE_TMPDIR` to the thread's folder
+`<data directory>/runtime-scratch/<thread id>`. A helper agent uses its parent
+thread's folder, and the runtime's own subagents share their process's folder.
+Every account uses the same folder, because the folder belongs to the thread
+and not to `CLAUDE_CONFIG_DIR`. `TMPDIR`, the temporary root of the commands
+the agent runs, is unchanged. The host makes and checks the folder as the turn
+starts ([host lifecycle](host-lifecycle.md#host-owned-folders-outside-the-data-directory))
+and removes it as [the data lifecycle](thread-data.md#data-lifecycle) says.
+
+A launch the host wraps itself keeps its own temporary folder instead, which is
+the only one its profile grants ([confinement](provider-confinement.md#sandbox-and-confinement-matrix)):
+a Plan launch, and a launch of a thread that holds an earlier chosen sandbox
+policy with Strict off. A thread marked Leave no trace gets a private folder in
+the launch's temporary root, removed when the runtime exits. These keep the
+runtime's default: a server Project's thread (the folder cannot live on the
+server), Windows (the private-folder checks have no Windows form yet),
+single-use sessions (nothing resumes them) and readiness checks. A folder that
+cannot be made or fails its checks leaves the launch on the default with a
+logged diagnostic. Nothing is refused, because durability protects no hard
+line. The host makes the folder for every local turn, whatever its provider,
+and hands it to drivers as `ProviderAcquireInput.runtimeScratch`
+(`{ kind: "thread", folder }` or `{ kind: "launch" }`). Other runtimes ignore
+it, so their threads' folders stay empty. A kept Work or Code session starts
+anew when the value changes.
+
+Octant adds no sandbox grant for the folder. Observed on macOS with Claude
+Code 2.1.346 (2026-12-14): with the sandbox on, background-command output is
+written under the moved folder, and the commands' `TMPDIR` is what it was with
+the variable unset. The path is longer than a Unix socket allows, so the
+runtime says it keeps its `/tmp/claude-<uid>` fallback for the `TMPDIR` of
+sandboxed commands. A sandboxed command writing into the scratchpad under the
+moved folder has not been checked live.
+
 ### Subagents sent to the background or messaged
 
 A running Claude subagent's child run row offers Background and a message

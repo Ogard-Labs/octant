@@ -1,0 +1,427 @@
+import {
+  type GlobalSequence,
+  type ThreadBoardPullRequestSummaries,
+  type ThreadSnooze,
+  type ThreadUsageLimited,
+  type UtcTimestamp,
+  type WindowId,
+} from "@octant/contracts";
+import {
+  MAX_THREAD_LIST_ROWS,
+  THREAD_LIST_PAGE_SIZE,
+  THREAD_LIST_SETTLED_NEWEST,
+  THREAD_LIST_SETTLED_RECENT_MS,
+  decodeThreadListPage,
+  type ThreadListPage,
+  type ThreadListRow,
+  type ThreadListShelf,
+} from "@octant/contracts/thread-list";
+import { threadShelf } from "@octant/domain/thread-completion-policy";
+
+export type ThreadListMode = ThreadListRow["mode"];
+
+export interface ThreadListQuery {
+  readonly shelf: ThreadListShelf;
+  readonly before?: string;
+  readonly modes: ReadonlyArray<ThreadListMode>;
+}
+
+interface ListedThread {
+  readonly id: string;
+  readonly title: string;
+  readonly lifecycle: string;
+  readonly updatedAt: UtcTimestamp;
+  readonly version: number;
+  readonly providerInstanceId?: string | undefined;
+  readonly projectId?: string | undefined;
+  readonly completedAt?: UtcTimestamp | undefined;
+  readonly snooze?: ThreadSnooze | undefined;
+  readonly pinned?: boolean | undefined;
+  readonly coordinator?: true | undefined;
+  readonly coordinatorThreadId?: string | undefined;
+}
+
+interface RuntimeFacts {
+  readonly executing: boolean;
+  readonly awaitingInput?: boolean | undefined;
+  readonly limited?: ThreadUsageLimited | undefined;
+  readonly latestTurnFailed?: true | undefined;
+  readonly waitingSince?: UtcTimestamp | undefined;
+  readonly lastSequence?: GlobalSequence | undefined;
+  readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries | undefined;
+}
+
+type ChatRuntime = RuntimeFacts & { readonly id: string };
+type ThreadRuntime = RuntimeFacts & { readonly threadId: string };
+
+interface BoardCard {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly reviewState: { readonly state: NonNullable<ThreadListRow["reviewState"]> };
+  readonly worktree: {
+    readonly kind: string;
+    readonly head?: { readonly kind: string; readonly name?: string } | undefined;
+  };
+  readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
+  readonly linkedPullRequest: NonNullable<ThreadListRow["linkedPullRequest"]>;
+}
+
+interface CodeNavigationRead {
+  readonly threads: ReadonlyArray<ListedThread>;
+  readonly runtime: ReadonlyArray<ThreadRuntime>;
+  readonly activity: ReadonlyArray<{
+    readonly threadId: string;
+    readonly lastSequence: GlobalSequence;
+  }>;
+  readonly plannerThreadIds?: ReadonlyArray<string> | undefined;
+}
+
+interface BoardRead {
+  readonly cards: ReadonlyArray<BoardCard>;
+}
+
+/** The three modes' own listing reads, which this read composes on the host. */
+export interface ThreadListSources {
+  readonly now: () => number;
+  readonly chat: {
+    /** Active and archived Chats; hidden sidecars are already left out. */
+    readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
+    readonly navigation: () => { readonly threads: ReadonlyArray<ChatRuntime> };
+    /**
+     * Every active Chat's row without the bound `navigation` keeps, read once
+     * per list so a host with thousands of unsettled Chats does not run the
+     * navigation query once per Chat.
+     */
+    readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
+  };
+  readonly work: {
+    readonly bootstrap: (windowId: WindowId) => Promise<{
+      readonly threads: ReadonlyArray<ListedThread>;
+      readonly runtime: ReadonlyArray<ThreadRuntime>;
+      readonly coordinatorThreadIds?: ReadonlyArray<string> | undefined;
+    }>;
+  };
+  readonly code: {
+    readonly navigation: (windowId: WindowId) => Promise<CodeNavigationRead> | CodeNavigationRead;
+    readonly queryBoard?:
+      | ((windowId: WindowId, query: { readonly version: 1 }) => Promise<BoardRead> | BoardRead)
+      | undefined;
+  };
+}
+
+interface Candidate {
+  readonly identity: ThreadListRow;
+  /** Runtime and board facts; only the current shelf carries them. */
+  readonly facts: Partial<ThreadListRow>;
+  readonly settled: boolean;
+}
+
+/** A cursor before every row, for a page whose first rows were all held back. */
+const START_TIMESTAMP = "9999-12-31T23:59:59.999Z";
+
+interface CursorPosition {
+  readonly timestamp: string;
+  readonly mode: ThreadListMode;
+  readonly threadId: string;
+}
+
+export function encodeThreadListCursor(position: CursorPosition): string {
+  return Buffer.from(
+    `${position.timestamp}\u0000${position.mode}\u0000${position.threadId}`,
+  ).toString("base64url");
+}
+
+/** Only the host reads a cursor; one it did not write decodes to nothing. */
+export function decodeThreadListCursor(cursor: string): CursorPosition | undefined {
+  const [timestamp, mode, threadId, ...rest] = Buffer.from(cursor, "base64url")
+    .toString("utf8")
+    .split("\u0000");
+  if (rest.length > 0 || timestamp === undefined || threadId === undefined) return undefined;
+  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (threadId === "" || Number.isNaN(Date.parse(timestamp))) return undefined;
+  return { timestamp, mode, threadId };
+}
+
+const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = { chat: 0, work: 1, code: 2 };
+
+function compareTiebreak(left: CursorPosition, right: CursorPosition): number {
+  if (left.mode !== right.mode) return MODE_ORDER[left.mode] - MODE_ORDER[right.mode];
+  return left.threadId < right.threadId ? -1 : left.threadId > right.threadId ? 1 : 0;
+}
+
+/** Newest first, then by mode and id so a page boundary never depends on sort stability. */
+function compareNewestFirst(left: CursorPosition, right: CursorPosition): number {
+  if (left.timestamp !== right.timestamp) return left.timestamp < right.timestamp ? 1 : -1;
+  return compareTiebreak(left, right);
+}
+
+const settledPosition = (row: ThreadListRow): CursorPosition => ({
+  timestamp: row.completedAt ?? row.updatedAt,
+  mode: row.mode,
+  threadId: row.threadId,
+});
+const archivedPosition = (row: ThreadListRow): CursorPosition => ({
+  timestamp: row.updatedAt,
+  mode: row.mode,
+  threadId: row.threadId,
+});
+
+function pageAfter(
+  rows: ReadonlyArray<ThreadListRow>,
+  position: (row: ThreadListRow) => CursorPosition,
+  before: string | undefined,
+): { readonly rows: ThreadListRow[]; readonly next?: { readonly before: string } } {
+  const sorted = [...rows].sort((a, b) => compareNewestFirst(position(a), position(b)));
+  const cursor = before === undefined ? undefined : decodeThreadListCursor(before);
+  const rest =
+    cursor === undefined
+      ? sorted
+      : sorted.filter((row) => compareNewestFirst(position(row), cursor) > 0);
+  const page = rest.slice(0, THREAD_LIST_PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    rows: page,
+    ...(last !== undefined && rest.length > page.length
+      ? { next: { before: encodeThreadListCursor(position(last)) } }
+      : {}),
+  };
+}
+
+/**
+ * One computer's threads across Chat, Work and Code for a person-paired
+ * device. It composes the modes' own listing reads, so it saves bytes and
+ * round trips on the phone, not host time.
+ */
+export class ThreadListService {
+  readonly #sources: ThreadListSources;
+
+  constructor(sources: ThreadListSources) {
+    this.#sources = sources;
+  }
+
+  async read(windowId: WindowId, query: ThreadListQuery): Promise<ThreadListPage> {
+    const candidates = (
+      await Promise.all(query.modes.map((mode) => this.#gather(windowId, mode)))
+    ).flat();
+    if (query.shelf === "archived") {
+      const archived = candidates
+        .filter((candidate) => candidate.identity.lifecycle === "archived")
+        .map((candidate) => candidate.identity);
+      return decodeThreadListPage({
+        version: 1,
+        shelf: "archived",
+        ...pageAfter(archived, archivedPosition, query.before),
+      });
+    }
+    const active = candidates.filter((candidate) => candidate.identity.lifecycle === "active");
+    const settled = active.filter((candidate) => candidate.settled);
+    if (query.shelf === "settled") {
+      return decodeThreadListPage({
+        version: 1,
+        shelf: "settled",
+        ...pageAfter(
+          settled.map((candidate) => candidate.identity),
+          settledPosition,
+          query.before,
+        ),
+      });
+    }
+    return decodeThreadListPage(await this.#current(windowId, query, active, settled));
+  }
+
+  async #current(
+    windowId: WindowId,
+    query: ThreadListQuery,
+    active: ReadonlyArray<Candidate>,
+    settled: ReadonlyArray<Candidate>,
+  ): Promise<ThreadListPage> {
+    const withFacts = (candidate: Candidate): ThreadListRow => ({
+      ...candidate.identity,
+      ...candidate.facts,
+    });
+    const current = active
+      .filter((candidate) => !candidate.settled)
+      .map(withFacts)
+      .sort((a, b) => compareNewestFirst(archivedPosition(a), archivedPosition(b)));
+    const truncated = current.length > MAX_THREAD_LIST_ROWS;
+    const kept = current.slice(0, MAX_THREAD_LIST_ROWS);
+
+    const ordered = settled
+      .map(withFacts)
+      .sort((a, b) => compareNewestFirst(settledPosition(a), settledPosition(b)));
+    const recentSince = this.#sources.now() - THREAD_LIST_SETTLED_RECENT_MS;
+    const recent = ordered.filter((row) => Date.parse(row.completedAt ?? "") >= recentSince).length;
+    const take = Math.max(
+      0,
+      Math.min(
+        Math.max(THREAD_LIST_SETTLED_NEWEST, recent),
+        ordered.length,
+        MAX_THREAD_LIST_ROWS - kept.length,
+      ),
+    );
+    const heldSettled = ordered.slice(0, take);
+    const last = heldSettled.at(-1);
+    const rows = [...kept, ...heldSettled];
+    const board = query.modes.includes("code") ? await this.#board(windowId) : undefined;
+    return {
+      version: 1,
+      shelf: "current",
+      rows: board === undefined ? rows : rows.map((row) => withBoard(row, board)),
+      ...(take < ordered.length
+        ? {
+            olderSettled: {
+              count: ordered.length - take,
+              before: encodeThreadListCursor(
+                last === undefined
+                  ? { timestamp: START_TIMESTAMP, mode: "chat", threadId: "start" }
+                  : settledPosition(last),
+              ),
+            },
+          }
+        : {}),
+      ...(truncated ? { truncated: true as const } : {}),
+    };
+  }
+
+  async #board(windowId: WindowId): Promise<BoardFacts | undefined> {
+    const queryBoard = this.#sources.code.queryBoard;
+    if (queryBoard === undefined) return undefined;
+    try {
+      const view = await queryBoard(windowId, { version: 1 });
+      return new Map(view.cards.map((card) => [String(card.threadId), card] as const));
+    } catch {
+      // The board is a convenience: without it a Code row keeps its identity
+      // and runtime facts and leaves out review state, branch and pull requests.
+      return undefined;
+    }
+  }
+
+  async #gather(windowId: WindowId, mode: ThreadListMode): Promise<ReadonlyArray<Candidate>> {
+    const now = new Date(this.#sources.now()).toISOString();
+    if (mode === "chat") {
+      const navigation = new Map(
+        this.#sources.chat.navigation().threads.map((row) => [String(row.id), row] as const),
+      );
+      let unbounded: ReadonlyMap<string, ChatRuntime> | undefined;
+      return this.#sources.chat.listSearchableThreads().flatMap((thread) => {
+        // A Chat past the navigation bound can only be current when it was
+        // never put away or is snoozed; only then is its row worth fetching.
+        const mayBeCurrent =
+          thread.lifecycle === "active" &&
+          (thread.completedAt === undefined || thread.snooze !== undefined);
+        let row = navigation.get(String(thread.id));
+        if (row === undefined && mayBeCurrent) {
+          unbounded ??= new Map(
+            this.#sources.chat.navigationRows().map((entry) => [String(entry.id), entry] as const),
+          );
+          row = unbounded.get(String(thread.id));
+        }
+        return candidate("chat", thread, row, now, {});
+      });
+    }
+    if (mode === "work") {
+      const work = await this.#sources.work.bootstrap(windowId);
+      const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
+      const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
+      return work.threads.flatMap((thread) =>
+        candidate(
+          "work",
+          thread,
+          reports.get(String(thread.id)),
+          now,
+          coordinators.has(String(thread.id)) ? { coordinator: true as const } : {},
+        ),
+      );
+    }
+    const code = await this.#sources.code.navigation(windowId);
+    const reports = new Map(code.runtime.map((row) => [String(row.threadId), row] as const));
+    const activity = new Map(code.activity.map((row) => [String(row.threadId), row.lastSequence]));
+    const planners = new Set((code.plannerThreadIds ?? []).map(String));
+    return code.threads.flatMap((thread) => {
+      const report = reports.get(String(thread.id));
+      const lastSequence = activity.get(String(thread.id));
+      return candidate(
+        "code",
+        thread,
+        report === undefined ? undefined : { ...report, lastSequence },
+        now,
+        {
+          ...(planners.has(String(thread.id)) ? { coordinator: true as const } : {}),
+          ...(lastSequence === undefined ? {} : { lastSequence }),
+        },
+      );
+    });
+  }
+}
+
+type BoardFacts = ReadonlyMap<string, BoardCard>;
+
+function withBoard(row: ThreadListRow, board: BoardFacts): ThreadListRow {
+  const card = row.mode === "code" ? board.get(row.threadId) : undefined;
+  if (card === undefined) return row;
+  // A detached head or a checkout the host could not read names no branch.
+  const head = card.worktree.kind === "available" ? card.worktree.head : undefined;
+  return {
+    ...row,
+    reviewState: card.reviewState.state,
+    pullRequestSummaries: card.pullRequestSummaries,
+    linkedPullRequest: card.linkedPullRequest,
+    ...(head?.kind === "branch" && head.name !== undefined ? { branch: head.name } : {}),
+  };
+}
+
+function candidate(
+  mode: ThreadListMode,
+  thread: ListedThread,
+  report: RuntimeFacts | undefined,
+  now: string,
+  extra: Partial<ThreadListRow>,
+): ReadonlyArray<Candidate> {
+  // A deleted thread is gone; every other lifecycle that is not archived is
+  // still in play (Code keeps waiting and interrupted beside active).
+  if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") return [];
+  const archived = thread.lifecycle === "archived";
+  const executing = report?.executing === true;
+  const awaitingInput = report?.awaitingInput === true;
+  const identity: ThreadListRow = {
+    mode,
+    threadId: String(thread.id),
+    title: thread.title,
+    lifecycle: archived ? "archived" : "active",
+    updatedAt: thread.updatedAt,
+    version: thread.version,
+    ...(thread.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: String(thread.providerInstanceId) }),
+    ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+    ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+    ...(thread.pinned === true ? { pinned: true as const } : {}),
+    ...(thread.coordinator === true ? { coordinator: true as const } : {}),
+    ...(thread.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+  };
+  const shelf = threadShelf(thread, { executing, awaitingInput, now });
+  const facts: Partial<ThreadListRow> = {
+    ...extra,
+    ...(executing ? { executing: true as const } : {}),
+    ...(awaitingInput ? { awaitingInput: true as const } : {}),
+    ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
+    ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
+    ...(report?.limited === undefined ? {} : { limited: report.limited }),
+    ...(report?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+    ...(report?.pullRequestSummaries === undefined
+      ? {}
+      : { pullRequestSummaries: report.pullRequestSummaries }),
+  };
+  return [
+    {
+      identity,
+      facts,
+      // A settled thread that runs or waits on the person is current: hiding
+      // it behind the cursor would hide an ask.
+      settled: !archived && shelf === "completed" && !executing && !awaitingInput,
+    },
+  ];
+}

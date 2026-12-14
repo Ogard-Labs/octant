@@ -35,6 +35,8 @@ import { OutboxProvider } from "../outbox/OutboxContext";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
+import { useFollowThreadList } from "../inbox/useFollowThreadList";
+import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
 import { HomeScreen } from "../inbox/HomeScreen";
 import { InboxScreen } from "../inbox/InboxScreen";
@@ -98,7 +100,7 @@ import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
-import { shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
+import { MOBILE_PLACES, shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
 import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
@@ -193,16 +195,28 @@ function PadOpenThreadView(props: {
       key={threadKey(row)}
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
+      onScreen={onScreen}
       selected={row}
       stageBar={props.stageBar}
     />
   );
 }
 
+/** What the stage shows at its root, as the back button of a page over it names it. */
+function stageTitle(place: MobilePlaceId): string {
+  return MOBILE_PLACES.find((entry) => entry.id === place)?.label ?? MOBILE_COPY.overviewTitle;
+}
+
 function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "stageRoot">) {
   const stage = useContext(PadStageContext);
   const { colors } = useTheme();
   const { setInboxHostFilter } = useMobileSession();
+  // A page pushed over the stage names it on its back button. Untitled, the
+  // route's own name was spoken: "stageRoot, back".
+  const activePlace = stage?.activePlace;
+  useEffect(() => {
+    if (activePlace !== undefined) navigation.setOptions({ title: stageTitle(activePlace) });
+  }, [activePlace, navigation]);
   if (stage === undefined) return null;
   const topInset = stage.stageBar.topInset ?? 0;
   const floatingCorner = (
@@ -378,6 +392,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
         <ThreadsScreen
           arrangement={shell.arrangement}
           mode={shell.mode}
+          onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
           onSelectArrangement={shell.setArrangement}
@@ -446,6 +461,10 @@ function PullRequestRoute({ navigation, route }: ScreenProps<"pullRequest">) {
   );
 }
 
+function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
+  return <ArchivedThreadsScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
+}
+
 function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
   return (
     <CountedThreadsScreen
@@ -456,8 +475,10 @@ function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
 }
 
 function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
+  useFollowThreadList();
   const { reading } = useMobileThreads();
   const { row } = route.params;
+  const onScreen = useIsFocused();
   useFocusEffect(
     useCallback(() => {
       reading(row);
@@ -470,6 +491,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       focusTurnId={route.params.focusTurnId}
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
+      onScreen={onScreen}
       selected={route.params.row}
     />
   );
@@ -593,6 +615,7 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
       ) : (
         <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
       )}
+      <Stack.Screen component={ArchivedRoute} name="archived" />
       <Stack.Screen component={CountedRoute} name="counted" />
       <Stack.Screen component={PullRequestRoute} name="pullRequest" />
       <Stack.Screen component={ThreadRoute} name="thread" />
@@ -695,6 +718,7 @@ function PadStageStack() {
         name="stageRoot"
         options={{ headerShown: false }}
       />
+      <PadStage.Screen component={ArchivedRoute} name="archived" />
       <PadStage.Screen component={CountedRoute} name="counted" />
       <PadStage.Screen component={PullRequestRoute} name="pullRequest" />
       <PadStage.Screen component={ThreadRoute} name="thread" />
@@ -725,6 +749,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArchived: () => void;
   /** Settings is on top of the stage. */
   readonly settingsOpen: boolean;
 }) {
@@ -946,6 +971,7 @@ function PadShell(props: {
           onOpenSettings={props.onOpenSettings}
           onOpenThread={onOpenThread}
           onOpenTodos={props.onOpenTodos}
+          onOpenArchived={props.onOpenArchived}
           onQuickOpen={() => setGoToOpen(true)}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
@@ -994,6 +1020,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArchived: () => void;
   readonly onQuickOpen: () => void;
   readonly onNewThread: () => void;
   readonly newDisabled: boolean;
@@ -1023,6 +1050,7 @@ function PadShellInner(props: {
             onOpenSettings={props.onOpenSettings}
             onOpenThread={props.onOpenThread}
             onOpenTodos={props.onOpenTodos}
+            onOpenArchived={props.onOpenArchived}
             onSelectArrangement={props.onSelectArrangement}
             onSelectMode={props.onSelectMode}
             onSelectPlace={props.onSelectPlace}
@@ -1188,7 +1216,7 @@ export function RootNavigator(props: RootNavigatorProps) {
   );
   const openPadSubpage = useCallback(
     (
-      name: "settings" | "todos" | "pair" | "newThread" | "usage",
+      name: "settings" | "todos" | "archived" | "pair" | "newThread" | "usage",
       params?: Record<string, unknown>,
     ) => {
       if (!navigation.isReady()) return;
@@ -1568,6 +1596,7 @@ export function RootNavigator(props: RootNavigatorProps) {
                       onOpenSettings={() => openPadSubpage("settings", {})}
                       onOpenThread={openPadThread}
                       onOpenTodos={() => openPadSubpage("todos")}
+                      onOpenArchived={() => openPadSubpage("archived")}
                       onSelectPlace={selectPadPlace}
                       openPullRequest={padPullRequest}
                       openThread={padThread}

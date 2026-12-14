@@ -1,14 +1,15 @@
 import { Fragment, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { Text, TextInput } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { threadRowActions } from "./threadRowActions";
-import { useThreadRowAction } from "./useThreadRowAction";
+import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
 
 /**
  * A thread row's actions in a sheet, for a screen reader and where the system
@@ -21,12 +22,17 @@ export function ThreadRowActionsSheet(props: {
   readonly onChanged: () => void;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
+  /** Opens on the new-title field, as the row menu's Rename does. */
+  readonly renaming?: boolean | undefined;
 }) {
   const { colors } = useTheme();
   const [message, setMessage] = useState<string | undefined>();
   // Asked away once an action is done or the person closes it; the parent
   // lets go once it has gone.
   const [visible, setVisible] = useState(true);
+  const [renaming, setRenaming] = useState(props.renaming === true);
+  const [title, setTitle] = useState(props.row.title);
+  const watchOnly = useRowWatchOnly(props.row);
   const { busy, run } = useThreadRowAction({
     row: props.row,
     transport: props.transport,
@@ -35,6 +41,7 @@ export function ThreadRowActionsSheet(props: {
       setVisible(false);
     },
     onFailed: setMessage,
+    onAskTitle: () => setRenaming(true),
   });
   const styles = StyleSheet.create({
     message: {
@@ -44,8 +51,18 @@ export function ThreadRowActionsSheet(props: {
       paddingBottom: space.sm,
     },
     body: { paddingBottom: space.lg },
+    rename: { paddingHorizontal: space.md, gap: space.sm },
+    input: {
+      minHeight: 44,
+      paddingHorizontal: space.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.sm,
+      fontSize: typography.body.fontSize,
+      color: colors.textPrimary,
+      borderColor: colors.hairlineStrong,
+    },
   });
-  const [first, ...rest] = threadRowActions(props.row, new Date());
+  const [first, ...rest] = threadRowActions(props.row, new Date(), { watchOnly });
   const offered = (offer: typeof first, last: boolean) => {
     if (offer === undefined) return null;
     if (offer.kind === "refused")
@@ -92,30 +109,60 @@ export function ThreadRowActionsSheet(props: {
     >
       <View style={styles.body}>
         {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
-        <ListSection
-          {...(first?.kind === "action" || first === undefined ? {} : { title: first.label })}
-        >
-          {offered(first, true)}
-        </ListSection>
-        <ListSection>
-          {rest.map((offer, index) => (
-            <Fragment key={index}>
-              {offered(offer, index === rest.length - 1 && props.onPromoteScratch === undefined)}
-            </Fragment>
-          ))}
-          {props.onPromoteScratch === undefined ? null : (
-            <ListRow
-              icon="folder-outline"
-              label={MOBILE_COPY.promoteScratchAction}
-              last
-              onPress={() => {
-                setVisible(false);
-                props.onPromoteScratch?.();
-              }}
-              testID="mobile-thread-action-promote-scratch"
+        {renaming ? (
+          <View style={styles.rename}>
+            <TextInput
+              autoFocus
+              editable={!busy}
+              onChangeText={setTitle}
+              placeholderTextColor={colors.textTertiary}
+              style={styles.input}
+              testID="mobile-thread-rename-title"
+              value={title}
             />
-          )}
-        </ListSection>
+            <ToolButton
+              disabled={busy || title.trim().length === 0}
+              label="Rename"
+              onPress={() => {
+                setMessage(undefined);
+                run({ kind: "rename", title: title.trim() });
+              }}
+              primary
+              testID="mobile-thread-rename-save"
+            />
+          </View>
+        ) : null}
+        {renaming ? null : (
+          <>
+            <ListSection
+              {...(first?.kind === "action" || first === undefined ? {} : { title: first.label })}
+            >
+              {offered(first, true)}
+            </ListSection>
+            <ListSection>
+              {rest.map((offer, index) => (
+                <Fragment key={index}>
+                  {offered(
+                    offer,
+                    index === rest.length - 1 && props.onPromoteScratch === undefined,
+                  )}
+                </Fragment>
+              ))}
+              {props.onPromoteScratch === undefined ? null : (
+                <ListRow
+                  icon="folder-outline"
+                  label={MOBILE_COPY.promoteScratchAction}
+                  last
+                  onPress={() => {
+                    setVisible(false);
+                    props.onPromoteScratch?.();
+                  }}
+                  testID="mobile-thread-action-promote-scratch"
+                />
+              )}
+            </ListSection>
+          </>
+        )}
       </View>
     </BottomSheet>
   );

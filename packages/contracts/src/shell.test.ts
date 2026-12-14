@@ -134,6 +134,7 @@ const settings = {
   pickComponentPropertyReads: 32,
   pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
+  siblingThreadWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
@@ -268,6 +269,19 @@ describe("shell bootstrap contracts", () => {
       expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
   });
 
+  it("keeps a 120 second thread wait limit for a store saved before the setting, and lets a person choose up to an hour", () => {
+    const { siblingThreadWaitLimitSeconds: _omitted, ...saved } = settings;
+    expect(decodeShellSettings(saved).siblingThreadWaitLimitSeconds).toBe(120);
+    expect(
+      decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: 3_600 })
+        .siblingThreadWaitLimitSeconds,
+    ).toBe(3_600);
+    for (const value of [0, 3_601, 1.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, siblingThreadWaitLimitSeconds: value }),
+      ).toThrow();
+  });
+
   it("decodes the host's settings when they name an Open in application this client does not know", () => {
     const saved = { ...settings, openInApplications: ["future-editor", "zed", "vscode"] };
     expect(decodeShellSettings(saved).openInApplications).toEqual([
@@ -299,6 +313,14 @@ describe("shell bootstrap contracts", () => {
     for (const value of [0, 501, 1.5]) {
       expect(() => decodeShellSettings({ ...settings, browserCapturesPerThread: value })).toThrow();
     }
+  });
+
+  it("reads a store saved before the settle rules as having none, so each takes its default", () => {
+    expect(decodeShellSettings(settings).threadSettleRules).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, threadSettleRules: { whenPullRequestMerges: false } })
+        .threadSettleRules,
+    ).toEqual({ whenPullRequestMerges: false });
   });
 
   it("keeps tool-call records for a store saved before the setting, until a person turns them off", () => {

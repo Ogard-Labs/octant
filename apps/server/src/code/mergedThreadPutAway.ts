@@ -1,5 +1,9 @@
 import type { CodeThread, CodeThreadId } from "@octant/contracts";
-import type { MergedPullRequest, MergedThreadPutAwayOutcome } from "./codeService";
+import {
+  recordCoversPullRequest,
+  type MergedPullRequest,
+  type MergedThreadPutAwayOutcome,
+} from "./codeService";
 import type {
   CodeThreadOwnPullRequest,
   CodeThreadMetadataService,
@@ -42,6 +46,13 @@ export interface MergedThreadPutAwayOptions {
    * Octant reaches this cache, not the thread's history.
    */
   readonly cachedMerges: (thread: CodeThread) => ReadonlyArray<MergedPullRequest>;
+  /**
+   * The pull requests the cache shows closed without merging as this thread's
+   * own delivery. Read only while the closed rule is on.
+   */
+  readonly cachedClosed: (thread: CodeThread) => ReadonlyArray<MergedPullRequest>;
+  /** Whether the cache shows an open pull request this thread delivers. */
+  readonly deliversOpenPullRequest: (thread: CodeThread) => boolean;
   /** A finished turn's decision still waiting on the person keeps the thread in view. */
   readonly decisionPending: (thread: CodeThread) => boolean;
   readonly samePullRequest: SameMergedPullRequest;
@@ -50,8 +61,11 @@ export interface MergedThreadPutAwayOptions {
     merges: ReadonlyArray<MergedPullRequest>,
     samePullRequest: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
   ) => MergedThreadPutAwayOutcome;
-  /** The person's Settings choice; off means the pass reads and writes nothing. */
-  readonly enabled: () => boolean;
+  /**
+   * The person's Settings choice, read each pass. With both rules off the pass
+   * reads and writes nothing.
+   */
+  readonly rules: () => { readonly merge: boolean; readonly closed: boolean };
   readonly intervalMs?: number;
 }
 
@@ -131,7 +145,7 @@ export class MergedThreadPutAway {
   /** One pass over every Code thread. Exposed so a test can drive it without the timer. */
   async pass(): Promise<ReadonlyArray<CodeThreadId>> {
     const putAway: CodeThreadId[] = [];
-    if (!this.#options.enabled()) return putAway;
+    if (!this.#anyRuleOn()) return putAway;
     const candidates = this.#options
       .threads()
       .filter((thread) => thread.lifecycle === "active" && !isCoordinator(thread));
@@ -152,13 +166,18 @@ export class MergedThreadPutAway {
    * gone. An id that is no active Code thread is left alone.
    */
   async recheck(threadId: string): Promise<void> {
-    if (this.#stopped || !this.#options.enabled()) return;
+    if (this.#stopped || !this.#anyRuleOn()) return;
     const thread = this.#options.threads().find((entry) => String(entry.id) === threadId);
     if (thread === undefined || thread.lifecycle !== "active" || isCoordinator(thread)) return;
     await this.#consider(thread);
   }
 
-  /** Whether the thread's merged pull request put it away just now. */
+  #anyRuleOn(): boolean {
+    const rules = this.#options.rules();
+    return rules.merge || rules.closed;
+  }
+
+  /** Whether the thread's merged or closed pull request put it away just now. */
   async #consider(thread: CodeThread): Promise<boolean> {
     try {
       const merges = await this.#merges(thread);
@@ -167,7 +186,13 @@ export class MergedThreadPutAway {
       const recorded = thread.putAwayForPullRequests ?? [];
       // Only a merge the thread was never put away for counts, whatever its
       // number: pull request numbers order creation, not merging.
-      if (!merges.some((merge) => !recorded.some((known) => same(known, merge)))) return false;
+      if (
+        !merges.some(
+          (merge) => !recorded.some((known) => recordCoversPullRequest(known, merge, same)),
+        )
+      ) {
+        return false;
+      }
       if (this.#options.decisionPending(thread)) return false;
       return this.#options.putAway(thread.id, merges, same).status === "put-away";
     } catch {
@@ -186,6 +211,7 @@ export class MergedThreadPutAway {
    * reads as new.
    */
   async #merges(thread: CodeThread): Promise<ReadonlyArray<MergedPullRequest>> {
+    const rules = this.#options.rules();
     const view = await this.#options.metadata.project([
       { thread, projectProjectionPresent: this.#options.projectExists(thread.projectId) },
     ]);
@@ -195,11 +221,38 @@ export class MergedThreadPutAway {
       return [];
     }
     const linked = metadata.linkedPullRequest;
-    const seen = [
-      ...(linked.kind === "linked" && linked.state === "merged" && linked.matchesDeliveryBranch
-        ? [{ baseRepository: linked.baseRepository, number: linked.number }]
+    // A pull request that closed unmerged settles a thread only when it
+    // delivers no other open one: an agent often closes a pull request to
+    // replace it, and the thread is still working on the replacement.
+    const closed =
+      rules.closed &&
+      !this.#options.deliversOpenPullRequest(thread) &&
+      !(linked.kind === "linked" && linked.state === "open" && linked.matchesDeliveryBranch)
+        ? [
+            ...(linked.kind === "linked" &&
+            linked.state === "closed" &&
+            linked.matchesDeliveryBranch
+              ? [{ baseRepository: linked.baseRepository, number: linked.number }]
+              : []),
+            ...this.#options.cachedClosed(thread),
+          ].map((pullRequest) => ({
+            baseRepository: pullRequest.baseRepository,
+            number: pullRequest.number,
+            outcome: "closed" as const,
+          }))
+        : [];
+    const seen: MergedPullRequest[] = [
+      ...(rules.merge
+        ? [
+            ...(linked.kind === "linked" &&
+            linked.state === "merged" &&
+            linked.matchesDeliveryBranch
+              ? [{ baseRepository: linked.baseRepository, number: linked.number }]
+              : []),
+            ...this.#options.cachedMerges(thread),
+          ]
         : []),
-      ...this.#options.cachedMerges(thread),
+      ...closed,
     ];
     // Both sources often name the same merge; it is one merge. Past the
     // record's bound the same fixed slice is kept every pass, so a thread with

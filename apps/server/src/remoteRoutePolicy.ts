@@ -47,14 +47,25 @@ import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCre
 import { PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS } from "./providers/oauth/providerDeviceSignInRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
+import { THREAD_LIST_PATH } from "@octant/contracts/thread-list";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
 import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
-/** The largest answer the gateway passes to a paired device unless a route sets less. */
-export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024;
+/**
+ * The largest ordinary answer the gateway passes to a paired device unless a
+ * route sets its own (maintainer decision, 2026-12-13: raised from 8 MiB).
+ * The listener forwards an answer in chunks and keeps no copy, but a route
+ * builds its answer whole, and that body stays in memory until a slow device
+ * has read it. The listener admits `DEFAULT_CONCURRENT_REQUESTS` (32)
+ * requests at once, so 32 MiB bounds ordinary answers in flight at 1 GiB.
+ * 64 MiB was rejected: 2 GiB is more than a small always-on host (an 8 GiB Mac
+ * mini, a small Linux server) should give to answers. The bounded thread list
+ * keeps everyday answers far below it; this is a ceiling, not a target.
+ */
+export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 32 * 1_024 * 1_024;
 const DEFAULT_RESPONSE_BYTES = REMOTE_DEFAULT_RESPONSE_MAX_BYTES;
 /** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
 const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
@@ -1038,6 +1049,19 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 8_192,
     maxResponseBytes: 4_096,
   },
+  // A test notification to the asking device's own registration. The device
+  // comes only from the authenticated principal; no body or query names one.
+  {
+    id: "remote-auth-push-token-test",
+    match: { kind: "exact", path: "/api/remote/auth/push-token/test" },
+    surface: "authenticated-product",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 1_024,
+    maxResponseBytes: 1_024,
+  },
   // Recent push delivery receipts for the asking device (newest first, last 7
   // days, at most 100 entries). Host and device ids come only from the
   // authenticated principal; no query parameters are admitted.
@@ -1489,6 +1513,16 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     }),
   ),
+  // The bounded thread list: the route parses its own query (`shelf`,
+  // `before`, `modes`) and answers a device the person paired at Full only;
+  // the restricted catalogue has no action for it.
+  {
+    kind: "exact" as const,
+    path: THREAD_LIST_PATH,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowQuery: true,
+  },
   // The route reads and bounds its own query: `?threadId=` narrows the list
   // to one thread, `reads=approval-answers` asks for what each approval can be
   // answered with, and any other query is refused there.

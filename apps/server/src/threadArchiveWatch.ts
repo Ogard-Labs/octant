@@ -12,6 +12,11 @@ const THREAD_UPDATED_EVENTS = new Set([
  */
 const LEFT_THE_LISTS = new Set(["archived", "deleting", "deleted"]);
 
+/** Whether a thread in this lifecycle has been archived or deleted. */
+export function threadLeftTheLists(lifecycle: string): boolean {
+  return LEFT_THE_LISTS.has(lifecycle);
+}
+
 /**
  * The threads a committed append archived or deleted, in any mode.
  *

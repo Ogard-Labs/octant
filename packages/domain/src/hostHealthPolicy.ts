@@ -70,6 +70,7 @@ function merge(hour: HostHealthSample, sample: HostHealthSample): HostHealthSamp
   const databaseBytes = sample.databaseBytes ?? hour.databaseBytes;
   return {
     sampledAt: hour.sampledAt,
+    ...sumStall(hour, sample),
     windowMs: hour.windowMs + sample.windowMs,
     processStartedAt:
       sample.processStartedAt > hour.processStartedAt
@@ -84,6 +85,27 @@ function merge(hour: HostHealthSample, sample: HostHealthSample): HostHealthSamp
     slowStatementWorstMs: Math.max(hour.slowStatementWorstMs, sample.slowStatementWorstMs),
     latency: mergeLatency(hour.latency, sample.latency),
   };
+}
+
+const STALL_FIELDS = [
+  "stallSqlMs",
+  "stallProjectionMs",
+  "stallGcMs",
+  "stallUnattributedMs",
+] as const;
+
+/** An hour without the split (older samples only) keeps it absent rather than zero. */
+function sumStall(
+  hour: HostHealthSample,
+  sample: HostHealthSample,
+): Partial<Pick<HostHealthSample, (typeof STALL_FIELDS)[number]>> {
+  const merged: { -readonly [K in (typeof STALL_FIELDS)[number]]?: number } = {};
+  for (const field of STALL_FIELDS) {
+    const left = hour[field];
+    const right = sample[field];
+    if (left !== undefined || right !== undefined) merged[field] = (left ?? 0) + (right ?? 0);
+  }
+  return merged;
 }
 
 function mergeLatency(

@@ -22,7 +22,16 @@ provider-declared `resetsAt` instant when one exists. Only an explicit protocol
 signal — Codex's `turn.error.codexErrorInfo`, Claude's assistant `error` and
 result `terminalReason`, a rejected rate-limit message — produces the fact;
 message-text matching never does, and account usage telemetry alone does not
-prove this turn stopped. Providers without such a signal keep their ordinary
+prove this turn stopped. One protocol stop is ambiguous on its own. On the
+personal Google sign-in, Google Antigravity ends a turn with ACP `refusal` both
+when the account's quota is spent and when it declines a request. For that
+stop only, the host reads the CLI's own `agy usage --json` once, waiting at
+most 5 seconds. It journals `exhausted` when a five-hour or weekly bucket of
+the turn's model family (Gemini, or Claude and GPT) reads empty, with the later
+`resetsAt` of the empty buckets. A refusal with quota left, a reading that
+fails or times out, a model of neither family, and every Gemini API key, Agent
+Platform or Separate Google account instance keep the plain failure. The fact
+marks that turn only, never the account (maintainer decision, 2026-12-13). Providers without such a signal keep their ordinary
 honest failure. An unknown reset stays unknown: the notice states the provider
 did not say when the limit clears rather than fabricating a countdown, and a
 billing stop gets no reset line at all. The fact is bound to the single
@@ -912,7 +921,10 @@ Chat Completions maps `finish_reason` `length` to `max-tokens` and
 way. The Messages protocol maps `stop_reason` `max_tokens`, and `refusal`
 (its safety classifier stopping the reply) to `content-filter`; an ACP prompt
 result's `refusal` names the agent declining to continue, not a filter, so it
-leaves the field absent. Claude's result
+leaves the field absent; Google Antigravity's refusal, when the CLI's quota
+reading confirms a spent quota, is a usage-limit failure instead ([Interrupted
+and usage-limited turns](#interrupted-and-usage-limited-turns); maintainer
+decision, 2026-12-13). Claude's result
 `stop_reason`, Pi's assistant `stopReason` of `length`, OpenCode's step
 `finish` of `length`, and an ACP prompt result that names one of those
 strings, map when the protocol reports them. A local runtime's `done_reason`

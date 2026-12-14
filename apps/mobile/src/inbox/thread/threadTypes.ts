@@ -34,6 +34,9 @@ export interface ThreadHookInput {
   readonly setPrompt: (prompt: string) => void;
 }
 
+/** What a re-read of a Work or Code thread found, for the live loop's pace. */
+export type { LiveRefreshOutcome } from "../threadRefreshPolicy";
+
 export interface RefreshOptions {
   readonly quiet?: boolean;
   /** Re-read only the active transcript without re-downloading full thread inventory. */

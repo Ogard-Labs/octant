@@ -89,6 +89,9 @@ import {
   type CompletedThreadArchiveInput,
   CompletedThreadArchiveSweep,
 } from "../completedThreadArchiveSweep";
+import { quietThreadHeld as createQuietThreadHeld, routineHoldsThread } from "../quietThreadHold";
+import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
+import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
 import { automationCodeOperationId } from "../automation/automationRunIdentity";
@@ -135,8 +138,12 @@ import { createHubPushDeliveryTransport, createHubPushHandoffSlot } from "../hub
 import { privateListenerDisplayName } from "../remote/privateListenerHostIdentity";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { createHeldSecretValuesReader, type StoredSecretNamespace } from "../push/heldSecretValues";
-import { createPushSenderRouteHandler } from "../push/pushSenderRoutes";
+import {
+  createPushReceivingDevicesSlot,
+  createPushSenderRouteHandler,
+} from "../push/pushSenderRoutes";
 import { DIRECT_PUSH_CREDENTIAL_REFS, PushSenderService } from "../push/pushSenderService";
 import {
   makeCredentialBrokerClient,
@@ -161,6 +168,7 @@ import {
   workAccessOfPermissionMode,
   workProjectNewThreadAccess,
   defaultShellSettings,
+  effectiveInactiveSettleDays,
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
   isThreadFinishConditionMetNow,
@@ -219,6 +227,8 @@ export type AutomationDependencies = {
   Pick<
     CodeRuntimeWiring,
     | "codeCompletedThreadSource"
+    | "codeInactiveThreadSource"
+    | "codeThreadKeptForOpenPullRequest"
     | "codeService"
     | "contributeCodeTools"
     | "contributeServerCodeTools"
@@ -230,6 +240,7 @@ export type AutomationDependencies = {
     FoundationsWiring,
     | "workThreadProjection"
     | "workTurnProjection"
+    | "threadWakeups"
     | "codeEvidence"
     | "codeBoardEventStore"
     | "personDevices"
@@ -313,6 +324,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     chatService,
     contributeChatTools,
     codeCompletedThreadSource,
+    codeInactiveThreadSource,
+    codeThreadKeptForOpenPullRequest,
+    threadWakeups,
     codeService,
     codeEvidence,
     codeBoardEventStore,
@@ -433,10 +447,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushSender: pushSenderService,
     sender: directPushSender,
   });
+  const pushReceivingDevicesSlot = createPushReceivingDevicesSlot();
   const pushSenderRoutes = createPushSenderRouteHandler({
     desktopBridgeSecret: deps.options.desktopBridgeSecret,
     windowAuthorityStore,
     pushSender: pushSenderService,
+    receivingDevices: pushReceivingDevicesSlot.current,
   });
   // Where this host's hub grant ticks Push, checked v2 messages go to the hub
   // to send directly, and fall back to this host's own direct sender when the
@@ -465,7 +481,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
+  // One set of per-device send windows for thread and automation alerts alike.
+  const pushRateWindows = new RemotePushRateWindows();
   const automationNotificationDelivery = new AutomationNotificationDeliveryService({
+    rateWindows: pushRateWindows,
     preferences: automationNotificationPreferencesStore,
     deliveries: automationNotificationDeliveryStore,
     tokens: pushNotificationTokenStore,
@@ -1525,6 +1544,72 @@ export function wireAutomation(deps: AutomationDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .completedThreadArchiveAfterDays,
   });
+  // The host's own timer for quiet threads. The sweep reads each mode's
+  // projections for the cheap filter; what only the wiring can see (a queued
+  // message, a waiting wake-up, a routine aimed at the thread, a pull request
+  // the person keeps the thread for) is asked per candidate, after that filter.
+  const quietThreadHeld = createQuietThreadHeld({
+    hasQueuedMessage: (mode, threadId) =>
+      deps.threadMessageQueue?.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })) ===
+      true,
+    hasWakeup: (mode, threadId) =>
+      mode !== "chat" && (threadWakeups.service?.list(mode, threadId).length ?? 0) > 0,
+    hasRoutine: (threadId) =>
+      persistence.automationProjection
+        .listDefinitions()
+        .some((definition) => routineHoldsThread(definition, threadId)),
+    hasPendingDecision: (mode, threadId) => {
+      if (mode === "code") {
+        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        return thread !== undefined && deps.codeTurnDecisions?.forThread(thread) !== undefined;
+      }
+      if (mode === "work") {
+        const id = decodeWorkThreadId(threadId);
+        const thread = workThreadProjection.read(id);
+        return (
+          thread !== undefined &&
+          workTurnDecision(thread, workTurnProjection.listForThread(id)) !== undefined
+        );
+      }
+      return false;
+    },
+    keptForOpenPullRequest: codeThreadKeptForOpenPullRequest,
+  });
+  const inactiveThreadSettleSweep = new InactiveThreadSettleSweep({
+    sources: [
+      codeInactiveThreadSource === undefined
+        ? undefined
+        : { ...codeInactiveThreadSource, held: quietThreadHeld("code") },
+      {
+        mode: "chat" as const,
+        threads: () => persistence.readChatThreads(),
+        lastActivity: () => readChatThreadActivityTimes(persistence.connection),
+        lastActivityOf: (threadId: string) =>
+          readChatThreadActivityTime(persistence.connection, threadId),
+        held: quietThreadHeld("chat"),
+        settle: (threadId: string, input: InactiveSettleInput) =>
+          chatService.settleInactiveThread(decodeChatThreadId(threadId), input),
+      },
+      {
+        mode: "work" as const,
+        threads: () => workThreadProjection.list(),
+        lastActivity: () => {
+          const latest = new Map<string, string>();
+          for (const thread of workThreadProjection.list()) {
+            const turn = workTurnProjection.latestForThread(thread.id);
+            if (turn !== undefined) latest.set(String(thread.id), turn.updatedAt);
+          }
+          return latest;
+        },
+        lastActivityOf: (threadId: string) =>
+          workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.updatedAt,
+        held: quietThreadHeld("work"),
+        settle: (threadId: string, input: InactiveSettleInput) =>
+          workThreadService.settleInactiveThread(decodeWorkThreadId(threadId), input),
+      },
+    ].flatMap((source) => (source === undefined ? [] : [source])),
+    afterDays: () => effectiveInactiveSettleDays(persistence.readShellSettings()?.settings),
+  });
   const prepareEventSource = ({
     command,
     current,
@@ -2345,6 +2430,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     automationRoutes,
     automationScheduler,
     completedThreadArchiveSweep,
+    inactiveThreadSettleSweep,
     directPushSender,
     hasPushStanding,
     heldSecretValues,
@@ -2354,7 +2440,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,
+    pushRateWindows,
     pushSenderRoutes,
+    pushReceivingDevicesSlot,
     pushSenderService,
   };
 }

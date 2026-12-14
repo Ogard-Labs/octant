@@ -35,7 +35,12 @@ class NotificationService: UNNotificationServiceExtension {
     }
     content.title = parsed.title
     content.body = parsed.body
-    content.userInfo = ["url": parsed.deepLink]
+    // `kind` lets the app tell a completion about the open thread (listed
+    // quietly) from an approval about it (still a banner).
+    content.userInfo = ["url": parsed.deepLink, "kind": parsed.kind]
+    // The action comes from the checked kind, not the payload, so only an alert
+    // that passed the checks offers Review or Reply.
+    content.categoryIdentifier = parsed.category ?? ""
     content.threadIdentifier = parsed.hostId
 
     // Refresh the backup-excluded widget snapshot in App Group Library/Caches
@@ -70,6 +75,8 @@ class NotificationService: UNNotificationServiceExtension {
     mutable.title = DirectNotificationParser.placeholderTitle
     mutable.body = DirectNotificationParser.placeholderBody
     mutable.threadIdentifier = ""
+    // A placeholder for a computer this phone forgot offers no action.
+    mutable.categoryIdentifier = ""
     mutable.userInfo = [:]
     return mutable
   }

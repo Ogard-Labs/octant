@@ -17,6 +17,25 @@ describe("the settled notice above a thread's composer", () => {
     expect(onUnsettle).toHaveBeenCalledOnce();
   });
 
+  it("says why a thread settled when a rule settled it, as the host recorded", () => {
+    const now = Date.parse("2026-11-24T12:00:00Z");
+    const notice = settledThreadNotice({
+      settledAt: "2026-11-24T10:00:00Z",
+      settledBy: "pull-request-merged",
+      onUnsettle: vi.fn(),
+      now,
+    });
+    expect(notice?.text).toBe("Settled 2h ago · its pull request merged");
+    expect(
+      settledThreadNotice({
+        settledAt: "2026-11-24T10:00:00Z",
+        settledBy: "person",
+        onUnsettle: vi.fn(),
+        now,
+      })?.text,
+    ).toBe("Settled 2h ago");
+  });
+
   it("shows nothing for a thread that has not settled", () => {
     expect(settledThreadNotice({ settledAt: undefined, onUnsettle: vi.fn() })).toBeUndefined();
   });

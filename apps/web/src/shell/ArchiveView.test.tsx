@@ -1,7 +1,7 @@
 import { decodeChatThread } from "@octant/contracts/chat";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -26,6 +26,19 @@ function archivedChatThread() {
   });
 }
 
+const archivedCodeThread = {
+  id: "40000000-0000-4000-8000-000000000001",
+  projectId: String(projectId),
+  title: "Archived implementation",
+  updatedAt: "2026-08-02T10:00:00.000Z",
+} as never;
+
+const archivedWorkThread = {
+  id: "50000000-0000-4000-8000-000000000001",
+  title: "Archived brief",
+  updatedAt: "2026-08-01T10:00:00.000Z",
+} as never;
+
 const codeEntry: ArchivedThreadEntry = {
   mode: "code",
   projectId: String(projectId),
@@ -47,10 +60,14 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => [archivedChatThread()]) }}
-        entries={[codeEntry, unfiledWorkEntry]}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
-        projects={[{ id: String(projectId), name: "Octant" }]}
+        projects={[
+          { id: String(projectId), name: "Octant" },
+          { id: "10000000-0000-4000-8000-000000000002", name: "Site" },
+        ]}
       />,
     );
 
@@ -66,13 +83,18 @@ describe("ArchiveView", () => {
     expect(screen.getByRole("button", { name: /Archived conversation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived implementation/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Archived brief/ })).not.toBeInTheDocument();
+
+    // A Project with no archived thread says so without claiming the archive is empty.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Filter archive by Project"), "Site");
+    expect(screen.getByText("No match")).toBeVisible();
+    expect(screen.getByText("No archived threads belong to this Project.")).toBeVisible();
+    expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
   });
 
   it("shows only the empty line while nothing is archived, with no filter to frame it", async () => {
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => []) }}
-        entries={[]}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -83,13 +105,30 @@ describe("ArchiveView", () => {
     expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
   });
 
+  it("says the archive could not be read, not that nothing is archived, when its reads fail", async () => {
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(async () => []) }}
+        codeClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
+        workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[]}
+      />,
+    );
+
+    expect(await screen.findByText("Archive unavailable")).toBeVisible();
+    expect(screen.getByText("Some of the archive could not be read for now.")).toBeVisible();
+    expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
+  });
+
   it("opens an archived thread through the caller's authoritative route", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     render(
       <ArchiveView
         chatClient={{ search: vi.fn(async () => []) }}
-        entries={[codeEntry]}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
         onClose={vi.fn()}
         onOpenThread={onOpenThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -101,5 +140,95 @@ describe("ArchiveView", () => {
     );
     await user.click(screen.getByRole("button", { name: /Archived implementation/ }));
     expect(onOpenThread).toHaveBeenCalledWith(codeEntry);
+  });
+
+  it("loads older archived threads on request and asks for the next page by its cursor", async () => {
+    const user = userEvent.setup();
+    const archivedThreads = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [archivedCodeThread], nextCursor: "cursor-1" })
+      .mockResolvedValueOnce({
+        threads: [
+          {
+            id: "40000000-0000-4000-8000-000000000002",
+            projectId: String(projectId),
+            title: "Older implementation",
+            updatedAt: "2026-07-01T10:00:00.000Z",
+          },
+        ],
+      });
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(async () => []) }}
+        codeClient={{ archivedThreads }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /Archived implementation/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Older implementation/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+
+    expect(await screen.findByRole("button", { name: /Older implementation/ })).toBeVisible();
+    expect(archivedThreads).toHaveBeenLastCalledWith({ before: "cursor-1", limit: 50 });
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
+  });
+
+  it("holds back older threads of other modes until a mode's next page loads, so no later row lands above one already shown", async () => {
+    const user = userEvent.setup();
+    const codeArchivedThreads = vi
+      .fn()
+      .mockResolvedValueOnce({
+        threads: [
+          {
+            id: "40000000-0000-4000-8000-000000000003",
+            projectId: String(projectId),
+            title: "Newest implementation",
+            updatedAt: "2026-08-10T10:00:00.000Z",
+          },
+        ],
+        nextCursor: "code-cursor-1",
+      })
+      .mockResolvedValueOnce({
+        threads: [
+          {
+            id: "40000000-0000-4000-8000-000000000004",
+            projectId: String(projectId),
+            title: "Midweek implementation",
+            updatedAt: "2026-08-04T10:00:00.000Z",
+          },
+        ],
+      });
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(async () => [archivedChatThread()]) }}
+        codeClient={{ archivedThreads: codeArchivedThreads }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+    const rowTitles = () =>
+      within(screen.getByRole("list"))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+
+    expect(await screen.findByRole("button", { name: /Newest implementation/ })).toBeVisible();
+    expect(rowTitles()).toEqual([expect.stringContaining("Newest implementation")]);
+
+    await user.click(screen.getByRole("button", { name: "Show older" }));
+
+    expect(await screen.findByRole("button", { name: /Midweek implementation/ })).toBeVisible();
+    expect(rowTitles()).toEqual([
+      expect.stringContaining("Newest implementation"),
+      expect.stringContaining("Midweek implementation"),
+      expect.stringContaining("Archived conversation"),
+      expect.stringContaining("Archived brief"),
+    ]);
+    expect(codeArchivedThreads).toHaveBeenLastCalledWith({ before: "code-cursor-1", limit: 50 });
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 });

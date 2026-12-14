@@ -1,3 +1,4 @@
+import { createPushReceivingDevicesSlot } from "../push/pushSenderRoutes";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import { decodeStableHostId, type UtcTimestamp } from "@octant/contracts";
 import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
+import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { wireThreadNotifications } from "./notifications";
 
 describe("wireThreadNotifications live-status precedence", () => {
@@ -121,6 +123,8 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushComputerLabel: () => "Studio Mac",
               pushDeliveryTransport: transport,
               pushNotificationTokenStore: store,
+              pushRateWindows: new RemotePushRateWindows(),
+              pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set<string>(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {

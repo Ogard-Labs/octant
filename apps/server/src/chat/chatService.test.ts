@@ -7,7 +7,12 @@ import {
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
-import { decodeChatThreadId, decodeEventActor, decodeSideTaskReportOwed } from "@octant/contracts";
+import {
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
+  decodeChatThreadId,
+  decodeEventActor,
+  decodeSideTaskReportOwed,
+} from "@octant/contracts";
 import {
   decodeImageGenerationScopeId,
   decodeProviderInstance,
@@ -141,6 +146,8 @@ import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
 import { ConcurrencyConflict, JournalWriteFailed } from "../persistence/journalErrors";
 import { Journal } from "../persistence/journal";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import {
   readAgentRunResultEvidence,
@@ -336,12 +343,14 @@ function searxngResearchProbe(): ProviderProbeResult {
 
 function openFixture(options?: {
   readonly nativeHarness?: ChatServiceOptions["nativeHarness"];
+  readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
   readonly responseFragments?: ReadonlyArray<string>;
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
   readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
+  readonly onUsageLimitHandedOff?: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -472,6 +481,7 @@ function openFixture(options?: {
   /** How a new thread's inherited mark is recorded; defaults to the host's ingestion store. */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
 }): {
+  readonly connection: ReturnType<typeof openSqlite>;
   readonly dataDirectory: string;
   readonly persistence: PersistenceService;
   readonly ingestions: ExternalContentIngestionStore;
@@ -609,7 +619,8 @@ function openFixture(options?: {
         .all() as Array<{ readonly thread_json: string }>;
       return rows.map((row) => JSON.parse(row.thread_json));
     },
-    readChatNavigation: () => readChatNavigation(connection),
+    readChatNavigation: (options?: Parameters<typeof readChatNavigation>[1]) =>
+      readChatNavigation(connection, options),
     readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
     readChatThreadWindow: (
       threadId: ChatThreadId,
@@ -830,7 +841,11 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.onUsageLimitHandedOff === undefined
+      ? {}
+      : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
     ...(options?.nativeHarness === undefined ? {} : { nativeHarness: options.nativeHarness }),
+    ...(options?.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options?.describeImages === undefined ? {} : { describeImages: options.describeImages }),
     ...(options?.verifyModelToolsOnFirstUse === undefined
       ? {}
@@ -923,6 +938,7 @@ function openFixture(options?: {
   });
 
   return {
+    connection,
     dataDirectory,
     persistence,
     ingestions,
@@ -4098,6 +4114,160 @@ describe("ChatService", () => {
     expect(priorUserBlock?.text).toBe("Check this config");
   });
 
+  describe("what the person steered into a running Chat turn", () => {
+    let steeredCount = 0;
+    async function chatWithSteeredTurn(
+      options: Parameters<typeof openFixture>[0],
+      firstPrompt: string,
+      steered: ReadonlyArray<string>,
+    ) {
+      const fixture = openFixture(options);
+      const created = await fixture.service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Steered",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      await fixture.service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: firstPrompt,
+      });
+      const turn = fixture.service.read(created.thread.id).turns[0];
+      if (turn === undefined) throw new Error("Expected a turn.");
+      for (const body of steered) {
+        journalThreadMessageSteered(fixture.persistence.journal, {
+          mode: "chat",
+          threadId: String(created.thread.id),
+          turnKey: String(turn.id),
+          messageId: `85000000-0000-4000-8000-0000000003${String(steeredCount++).padStart(2, "0")}`,
+          body,
+          steeredAt: "2026-10-03T12:00:05.000Z",
+          uuid: () => crypto.randomUUID(),
+          actor: decodeEventActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
+        });
+      }
+      return { ...fixture, threadId: created.thread.id };
+    }
+    async function retryFirstTurn(
+      fixture: Awaited<ReturnType<typeof chatWithSteeredTurn>>,
+    ): Promise<void> {
+      const view = fixture.service.read(fixture.threadId);
+      const turn = view.turns[0];
+      const attempt = turn?.attempts[0];
+      if (turn === undefined || attempt === undefined) throw new Error("Expected an attempt.");
+      await fixture.service.execute({
+        kind: "retry-chat-turn",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId: turn.id,
+        attemptId: attempt.id,
+      });
+    }
+
+    it("retrying a steered Chat attempt sends the turn's message followed by what the person steered into it", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", [
+        "Use staging.",
+        "Skip the charts.",
+      ]);
+      expect(fixture.service.read(fixture.threadId).turns[0]?.steeredMessages).toHaveLength(2);
+      await retryFirstTurn(fixture);
+      expect(fixture.fakeDriver.sentTurns[1]?.prompt).toBe(
+        "Build the report\n\nUse staging.\n\nSkip the charts.",
+      );
+    });
+
+    it("retries a turn whose message is a / command with that message alone", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "/review", ["Use staging."]);
+      await retryFirstTurn(fixture);
+      expect(fixture.fakeDriver.sentTurns[1]?.prompt).toBe("/review");
+    });
+
+    it("a later turn's host-rebuilt history carries a steered message after its turn's message", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      await fixture.service.execute({
+        kind: "send-chat-turn",
+        threadId: fixture.threadId,
+        expectedVersion: fixture.service.read(fixture.threadId).thread.version,
+        prompt: "Now summarise it",
+      });
+      const history = fixture.fakeDriver.sentTurns[1]?.context?.find(
+        (block) => block.kind === "user-message" && block.text.includes("Build the report"),
+      );
+      expect(history?.text).toBe("Build the report\n\nUse staging.");
+    });
+
+    it("a compaction reads a steered message with its turn's message", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const conversation = await fixture.service.sessionCompactionConversationWithAttachments(
+        fixture.threadId,
+      );
+      expect(conversation.find((message) => message.role === "user")?.content).toBe(
+        "Build the report\n\nUse staging.",
+      );
+    });
+
+    it("a branch keeps what the person steered into a carried turn", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const view = fixture.service.read(fixture.threadId);
+      const turnId = view.turns[0]?.id;
+      if (turnId === undefined) throw new Error("Expected a turn.");
+      const branched = await fixture.service.execute({
+        kind: "branch-chat-thread",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId,
+        title: "Another way",
+        branchThreadId: "85000000-0000-4000-8000-0000000003f0",
+      });
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const branchTurn = fixture.service.read(branched.thread.id).turns[0];
+      expect(branchTurn?.steeredMessages?.map((message) => message.body)).toEqual(["Use staging."]);
+      expect(String(branchTurn?.id)).not.toBe(String(turnId));
+    });
+
+    it("creates no branch when a carried steered message cannot be journaled, so the same branch id can be tried again", async () => {
+      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+      const view = fixture.service.read(fixture.threadId);
+      const turnId = view.turns[0]?.id;
+      if (turnId === undefined) throw new Error("Expected a turn.");
+      const branchThreadId = "85000000-0000-4000-8000-0000000003f1";
+      const branchCommand = {
+        kind: "branch-chat-thread",
+        threadId: fixture.threadId,
+        expectedVersion: view.thread.version,
+        turnId,
+        title: "Another way",
+        branchThreadId,
+      } as const;
+      const journal = fixture.persistence.journal;
+      const append = journal.append.bind(journal);
+      vi.spyOn(journal, "append").mockImplementation((request, options) => {
+        const appended = JSON.stringify(request);
+        if (
+          appended.includes('"eventName":"thread.message-steered@1"') &&
+          appended.includes(branchThreadId)
+        ) {
+          throw new Error("disk full");
+        }
+        return append(request, options);
+      });
+
+      await expect(fixture.service.execute(branchCommand)).rejects.toThrow();
+      vi.mocked(journal.append).mockRestore();
+      expect(() => fixture.service.read(decodeChatThreadId(branchThreadId))).toThrow();
+
+      const branched = await fixture.service.execute(branchCommand);
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      expect(
+        fixture.service
+          .read(branched.thread.id)
+          .turns[0]?.steeredMessages?.map((message) => message.body),
+      ).toEqual(["Use staging."]);
+    });
+  });
+
   it("carries earlier attached text without duplicating the retried turn's own attachment on a host-rebuilt retry", async () => {
     const textOnly = probeFixture({
       models: [
@@ -4581,6 +4751,30 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("hands the thread's runtime scratch to the turn's runtime", async () => {
+    const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+    const forLaunch = vi.fn(async () => scratch);
+    const { service, fakeDriver } = openFixture({ runtimeScratch: { forLaunch } });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+
+    const sent = await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Say hello",
+    });
+
+    expect(sent.kind).toBe("turn-created");
+    await vi.waitFor(() => expect(fakeDriver.acquireInputs.length).toBeGreaterThan(0));
+    expect(forLaunch).toHaveBeenCalledWith({ mode: "chat", threadId: String(created.thread.id) });
+    expect(fakeDriver.acquireInputs[0]?.runtimeScratch).toEqual(scratch);
   });
 
   it("attributes explicit canvas selections through the context planner as removable workspace context", async () => {
@@ -6823,6 +7017,72 @@ describe("ChatService", () => {
     expect(view.thread.usageResume?.record.turnId).toBe(String(turn.id));
     expect(view.thread.usageResume?.record.attemptId).toBe(String(attempt.id));
     expect(view.thread.usageResume?.record.resetsAt).toBe("2026-07-19T13:00:00.000Z");
+  });
+
+  it("gives one thread's sidebar row from a read of that thread alone, the same row the listing gives", async () => {
+    const { service, persistence } = openFixture({});
+    const first = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "First",
+    });
+    const second = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Second",
+    });
+    if (first.kind !== "thread-created" || second.kind !== "thread-created") {
+      throw new Error("Expected threads.");
+    }
+    const read = vi.spyOn(persistence, "readChatNavigation");
+
+    const row = service.navigationRow(first.thread.id);
+
+    expect(read).toHaveBeenCalledWith({ threadIds: [String(first.thread.id)] });
+    expect(row).toEqual(
+      service.navigation().threads.find((candidate) => candidate.id === first.thread.id),
+    );
+    expect(service.navigationRow(second.thread.id)?.title).toBe("Second");
+  });
+
+  it("lists a running Chat as running when it is older than the newest 1,000", async () => {
+    const { service, connection } = openFixture({});
+    const oldest = "82100000-0000-4000-8000-000000000001";
+    const template = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Template",
+    });
+    if (template.kind !== "thread-created") throw new Error("Expected a thread.");
+    connection
+      .prepare(`
+        WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 1001),
+          keyed(n, id, stamp) AS (
+            SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
+              strftime('%Y-%m-%dT%H:%M:%fZ', 1700000000 + n, 'unixepoch') FROM rows)
+        INSERT INTO chat_thread_projection
+          (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT id, NULL, 'active', 1,
+          json_set(?, '$.id', id, '$.updatedAt', stamp, '$.title', 'Seeded ' || n), 1, stamp, n FROM keyed
+      `)
+      .run(JSON.stringify(template.thread));
+    connection
+      .prepare(`
+        INSERT INTO chat_turn_projection
+          (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
+        VALUES ('turn-old', ?, 1, 1, '{}', 1, ?, 1)
+      `)
+      .run(oldest, now);
+    connection
+      .prepare(`
+        INSERT INTO chat_attempt_projection
+          (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
+        VALUES ('attempt-old', 'turn-old', ?, 1, '{"outcome":"streaming"}', 1, 1)
+      `)
+      .run(oldest);
+
+    expect(service.navigation().threads.map((row) => String(row.id))).not.toContain(oldest);
+    expect(service.runningThreads()).toEqual([{ threadId: oldest, title: "Seeded 1" }]);
   });
 
   it("marks the navigation row Limited while the stop is current and drops it after a resume", async () => {
@@ -12828,7 +13088,7 @@ function streamedReplyDriver(deltas: ReadonlyArray<string>): ProviderDriver {
 }
 
 /** A provider whose reply calls one tool of its own before it answers. */
-function toolCallingDriver(): ProviderDriver {
+function toolCallingDriver(calls = 1): ProviderDriver {
   return {
     acquire: () =>
       Effect.sync(() => {
@@ -12845,8 +13105,18 @@ function toolCallingDriver(): ProviderDriver {
             }),
           send: () =>
             Effect.gen(function* () {
-              yield* emit({ kind: "tool-start", toolCallId: "call-1", toolName: "Web search" });
-              yield* emit({ kind: "tool-success", toolCallId: "call-1", summary: "3 results" });
+              for (let call = 1; call <= calls; call += 1) {
+                yield* emit({
+                  kind: "tool-start",
+                  toolCallId: `call-${call}`,
+                  toolName: "Web search",
+                });
+                yield* emit({
+                  kind: "tool-success",
+                  toolCallId: `call-${call}`,
+                  summary: "3 results",
+                });
+              }
               yield* emit({ kind: "text-delta", text: "Found it." });
               yield* emit({ kind: "usage", inputTokens: 10, outputTokens: 5 });
               yield* emit({ kind: "completed" });
@@ -13114,6 +13384,43 @@ describe("ChatService tool steps", () => {
         frame.event.kind === "attempt-tool-step" ? [frame.event.toolStep?.state] : [],
       ),
     ).toEqual(["started", "completed"]);
+  });
+});
+
+describe("ChatService tool steps past the limit", () => {
+  it("counts the calls that got no row and keeps the count through a projection rebuild", async () => {
+    const { service, persistence } = openFixture({
+      driver: toolCallingDriver(DEFAULT_THREAD_TOOL_STEPS_PER_TURN + 36),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Many tool calls",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+
+    const kept = () => service.read(created.thread.id).turns[0]?.attempts[0];
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
+    expect(kept()?.toolStepsTruncated).toBe(true);
+    expect(kept()?.toolStepsSkipped).toBe(36);
+
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection: new ChatProjection(),
+      clock: () => new Date().toISOString(),
+    });
+    expect(kept()?.toolStepsSkipped).toBe(36);
+    expect(kept()?.toolSteps).toHaveLength(DEFAULT_THREAD_TOOL_STEPS_PER_TURN);
   });
 });
 
@@ -15169,6 +15476,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       fixture: ReturnType<typeof openFixture>,
       threadId: ChatThreadId,
       providerInstanceId: string | undefined,
+      continuesTurn?: boolean,
     ) =>
       fixture.service.execute(
         {
@@ -15176,6 +15484,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+          ...(continuesTurn === undefined ? {} : { continuesTurn }),
         },
         { actor: person },
       );
@@ -15214,6 +15523,114 @@ describe("handing a Chat conversation to a new provider session", () => {
         providerInstanceId: otherNative,
         handoff: { reason: "provider-switch", previousProviderInstanceId: native },
       });
+    });
+
+    it("a retry the handoff continuation sends runs on the thread's new account with the disclosed handoff from the limited account", async () => {
+      const handedOff: Array<{ stopId: string; turnId: string; to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) =>
+          handedOff.push({
+            stopId: input.stopId,
+            turnId: String(input.turnId),
+            to: String(input.toProviderInstanceId),
+          }),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+      expect(handedOff).toEqual([
+        { stopId: String(limited?.id), turnId: String(limited?.turnId), to: otherNative },
+      ]);
+
+      let accepted = 0;
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true, onTurnAccepted: () => accepted++ },
+      );
+      expect(accepted).toBe(1);
+      // The stopped attempt keeps the limited account; the retry runs on the new one.
+      expect(limited).toMatchObject({ providerInstanceId: native });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        // This fixture has no session carrier, so the conversation is handed over as text.
+        handoff: { reason: "provider-switch", previousProviderInstanceId: native },
+      });
+    });
+
+    it("a continued retry takes the limited account's session to the new account as an account move", async () => {
+      const carried: Array<{ readonly from: string; readonly to: string }> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        accountSessionCarrier: {
+          sameProvider: () => true,
+          carry: async (request) => {
+            carried.push({
+              from: String(request.fromInstanceId),
+              to: String(request.toInstanceId),
+            });
+            return {
+              status: "carried",
+              resumeCursor: { ...request.resumeCursor, value: "carried-session" },
+            };
+          },
+        },
+        onUsageLimitHandedOff: () => undefined,
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative, true);
+      await sendFollowUp(fixture, threadId);
+      const limited = lastAttempt(fixture, threadId);
+
+      await fixture.service.execute(
+        {
+          kind: "retry-chat-turn",
+          threadId,
+          expectedVersion: fixture.service.read(threadId).thread.version,
+          turnId: limited?.turnId as never,
+          attemptId: limited?.id as never,
+        },
+        { limitRecovery: true, continuesOnThreadAccount: true },
+      );
+
+      // The limited turn itself ran on the first account; only the retry crosses accounts.
+      expect(carried.at(-1)).toEqual({ from: native, to: otherNative });
+      expect(lastAttempt(fixture, threadId)).toMatchObject({
+        providerInstanceId: otherNative,
+        handoff: {
+          reason: "account-move",
+          previousProviderInstanceId: native,
+          nativeSessionTransferred: true,
+        },
+      });
+    });
+
+    it("asks nothing of the host after a handoff the person did not ask to continue", async () => {
+      const handedOff: Array<unknown> = [];
+      const fixture = openMoving({
+        nativeConversationFor: ownsConversation,
+        turnOutcome: limitedAfterFirst,
+        onUsageLimitHandedOff: (input) => handedOff.push(input),
+      });
+      const threadId = await answeredThread(fixture);
+      await setHandoff(fixture, threadId, otherNative);
+
+      await sendFollowUp(fixture, threadId);
+
+      expect(fixture.service.read(threadId).thread.usageLimitHandoff?.last?.kind).toBe(
+        "handed-off",
+      );
+      expect(handedOff).toEqual([]);
     });
 
     it("waits on the usage limit without moving when the person has not opted in", async () => {

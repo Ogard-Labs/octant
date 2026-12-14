@@ -135,6 +135,7 @@ class OctantKeyboardView(context: Context, appContext: AppContext) : ExpoView(co
       KeyEvent.KEYCODE_4 -> "tab-inbox"
       KeyEvent.KEYCODE_PERIOD -> "stop-turn"
       KeyEvent.KEYCODE_I -> "toggle-inspector"
+      KeyEvent.KEYCODE_J -> if (event.isShiftPressed) "next-waiting-thread" else null
       KeyEvent.KEYCODE_ENTER,
       KeyEvent.KEYCODE_NUMPAD_ENTER -> "send"
       else -> null

@@ -157,6 +157,7 @@ export class WorkTurnLiveStore {
     change: {
       readonly step?: ThreadToolStep;
       readonly truncated: boolean;
+      readonly skipped?: number;
       readonly reasoningMs?: number;
     },
   ): void {
@@ -171,6 +172,7 @@ export class WorkTurnLiveStore {
         requestId,
         ...(change.step === undefined ? {} : { toolStep: change.step }),
         toolStepsTruncated: change.truncated,
+        ...(change.skipped === undefined ? {} : { toolStepsSkipped: change.skipped }),
         ...(change.reasoningMs === undefined ? {} : { reasoningMs: change.reasoningMs }),
       }),
     );

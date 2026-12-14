@@ -40,6 +40,7 @@ import {
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
   type RemotePushDeliveryItemV1,
+  type RemotePushTestResultV1,
   type RemotePushStatusV1,
   decodeRemoteServerGrantRequest,
   encodeRemoteServerGrantResult,
@@ -91,6 +92,7 @@ export const REMOTE_AUTH_ROUTE_IDS = {
   revokeSelf: "remote-auth-revoke-self",
   pushToken: "remote-auth-push-token",
   pushDeliveries: "remote-auth-push-deliveries",
+  pushTokenTest: "remote-auth-push-token-test",
   liveStatusToken: "remote-auth-live-status-token",
   relayAddress: "remote-relay-address",
   routes: "remote-routes",
@@ -351,6 +353,11 @@ export interface RemoteHttpAuthenticationOptions {
     readonly hostId: StableHostId;
     readonly deviceId: string;
   }) => ReadonlyArray<RemotePushDeliveryItemV1>;
+  /** Sends the asking device a test notification; its ids come only from the principal. */
+  readonly sendPushTest?: (input: {
+    readonly hostId: StableHostId;
+    readonly deviceId: string;
+  }) => Promise<RemotePushTestResultV1>;
   readonly onPushTokenPreferencesChanged?: (input: {
     readonly hostId: StableHostId;
     readonly deviceId: string;
@@ -772,6 +779,13 @@ export function createRemoteHttpAuthentication(
 
       if (isPushTokenRoute) {
         const response = await handlePushTokenRoute(handoff, sessionId, options);
+        registryRelease?.();
+        registryRelease = undefined;
+        return response;
+      }
+
+      if (route?.id === REMOTE_AUTH_ROUTE_IDS.pushTokenTest) {
+        const response = await handlePushTestRoute(handoff, options);
         registryRelease?.();
         registryRelease = undefined;
         return response;
@@ -1243,6 +1257,21 @@ async function handlePushTokenRoute(
     );
   }
   throw new RemoteHttpAuthFailure(400, "invalid");
+}
+
+async function handlePushTestRoute(
+  handoff: RemoteClientPrincipalHandoff,
+  options: RemoteHttpAuthenticationOptions,
+): Promise<Response> {
+  if (handoff.principal.kind !== "remote-device" || isAgentGrantSession(handoff.principal)) {
+    throw new RemoteHttpAuthFailure(403, "invalid");
+  }
+  if (options.sendPushTest === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+  decodeBounded(decodeRemotePushTokenClearV1, await readJsonObject(handoff.request));
+  // Host and device ids come strictly from the authenticated principal, so a
+  // device can test only its own registration.
+  const { hostId, deviceId } = handoff.principal;
+  return jsonResponse(200, await options.sendPushTest({ hostId, deviceId }));
 }
 
 function handlePushDeliveriesRoute(

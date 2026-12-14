@@ -122,6 +122,10 @@ did not record a checkout say so; a rebind never retargets their files. Review
 shows its current captured comparison for an unversioned receipt. A receipt with a
 retained turn capture opens that exact version instead; it never substitutes
 today’s Working tree for missing captured evidence.
+A turn's explanation line says "Leaves out N commits pulled in during this turn" when
+upstream commits came in and their files are left out, and "Includes N commits
+pulled in during this turn" when the whole comparison is kept
+([Turn changes](code-worktrees.md#turn-changes-and-checkout-records)).
 Changed-file receipts and Review cover the checkout only, not extra Project folders.
 
 A running local Code turn can publish versioned comparisons from the durable
@@ -538,6 +542,12 @@ the Environment card, stood for a tool that was open but not on screen, which a
 tab in the bar now does by itself (maintainer decision, 2026-12-05).
 
 Computer Use keeps its own activity card over the thread.
+
+**Paired desktop Code threads.** Browser opens the paired computer's shared
+page for a device the person paired at Full. On a listed server, Preview
+opens a local page in that pane and keeps the agent page a separate choice.
+The [server preview rules](remote-server-access.md#local-servers-proxy-sessions-and-port-forwards)
+own where each page runs and when it closes.
 
 **Browser availability.** While no agent drives the page, the thread's pane and
 Project dock show a server-reported availability fact: available (read-only in

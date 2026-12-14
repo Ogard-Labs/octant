@@ -147,6 +147,7 @@ import type {
   ProviderDriver,
   ProviderSessionHandle,
   ProviderWakeupSchedule,
+  ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -234,6 +235,7 @@ import type { WorkExternalInputReceipt } from "@octant/contracts/work-turns";
 import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -516,6 +518,8 @@ export interface WorkTurnServiceDependencies {
    */
   readonly restartCutOffNotes?: RestartCutOffNotes;
   readonly attachments?: WorkAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   /**
    * Whether a provider can carry its native session on to another of its
    * models. Absent or false keeps refusing a follow-up whose model differs
@@ -921,6 +925,7 @@ export class WorkTurnService {
   readonly #workingDirectories: WorkTurnServiceDependencies["workingDirectories"];
   readonly #resolveDriver: WorkTurnServiceDependencies["resolveDriver"];
   readonly #attachments: WorkAttachmentStore | undefined;
+  readonly #runtimeScratch: Pick<ThreadRuntimeScratch, "forLaunch"> | undefined;
   readonly #conversationInputTransfer: WorkTurnServiceDependencies["conversationInputTransfer"];
   readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: WorkTurnServiceDependencies["accountSessionCarrier"];
@@ -1010,6 +1015,7 @@ export class WorkTurnService {
     this.#workingDirectories = dependencies.workingDirectories;
     this.#resolveDriver = dependencies.resolveDriver;
     this.#attachments = dependencies.attachments;
+    this.#runtimeScratch = dependencies.runtimeScratch;
     this.#conversationInputTransfer = dependencies.conversationInputTransfer;
     this.#connectorHistory = dependencies.connectorHistory;
     this.#accountSessionCarrier = dependencies.accountSessionCarrier;
@@ -3090,6 +3096,13 @@ export class WorkTurnService {
       // thread's runtime is on its server, where this folder is not.
       const attachmentsFolder =
         server === undefined ? this.#attachments?.threadFolder(command.threadId) : undefined;
+      const runtimeScratch =
+        server === undefined
+          ? await this.#runtimeScratch?.forLaunch({
+              mode: "work",
+              threadId: String(command.threadId),
+            })
+          : undefined;
       const hookRound =
         options?.projectHookRound ?? (isRoutineHostScope(authenticatedWindowId) ? undefined : 0);
       const hookRoot = project?.binding.canonicalRoot;
@@ -3115,6 +3128,7 @@ export class WorkTurnService {
         // A server thread's runtime runs on its server, where this host's
         // attachments folder is not.
         ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
+        ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         ...(server === undefined ? {} : { serverTools: server.tools }),
         driver,
         ...(preparedTools === undefined ? {} : { preparedTools }),
@@ -3571,6 +3585,9 @@ export class WorkTurnService {
               : {
                   toolSteps: liveSteps.steps,
                   ...(liveSteps.truncated ? { toolStepsTruncated: true } : {}),
+                  ...(liveSteps.skipped === undefined
+                    ? {}
+                    : { toolStepsSkipped: liveSteps.skipped }),
                 }),
             ...(liveReasoningMs === undefined ? {} : { reasoningMs: liveReasoningMs }),
             ...(liveTasks === undefined ? {} : { tasks: liveTasks }),
@@ -3643,6 +3660,8 @@ export class WorkTurnService {
     readonly extraFolders: ReadonlyArray<string>;
     /** The thread's attachments folder, read at every level and written at none. */
     readonly attachmentsFolder?: string;
+    /** Where the thread's runtime keeps its own scratch. */
+    readonly runtimeScratch?: ProviderRuntimeScratch;
     /**
      * A server Work thread's tools, all acting on the server. Its folder is a
      * path there, so nothing watches it here and no host tool is offered.
@@ -3924,6 +3943,7 @@ export class WorkTurnService {
         ...(input.attachmentsFolder === undefined
           ? {}
           : { attachmentsFolder: input.attachmentsFolder }),
+        ...(input.runtimeScratch === undefined ? {} : { runtimeScratch: input.runtimeScratch }),
         driver: input.driver,
         signal: input.signal,
         ...(input.thread?.modelOptionValues === undefined
@@ -4171,10 +4191,17 @@ export class WorkTurnService {
           // Streamed as the one step that changed. The whole list is read
           // from the transcript, which a view that falls behind is sent to.
           const step = changedThreadToolStep(before, toolSteps);
-          if (step === undefined && toolSteps.truncated === (before?.truncated === true)) return;
+          if (
+            step === undefined &&
+            toolSteps.truncated === (before?.truncated === true) &&
+            toolSteps.skipped === before?.skipped
+          ) {
+            return;
+          }
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             ...(step === undefined ? {} : { step: withoutPublishedSnapshot(step) }),
             truncated: toolSteps.truncated,
+            ...(toolSteps.skipped === undefined ? {} : { skipped: toolSteps.skipped }),
           });
         },
         onReasoningMs: (reasoningMs) => {
@@ -4183,6 +4210,7 @@ export class WorkTurnService {
           this.#liveReasoningMs.set(String(input.command.requestId), reasoningMs);
           this.#liveUpdates.appendToolStep(input.command.threadId, input.command.requestId, {
             truncated: this.#liveToolSteps.get(String(input.command.requestId))?.truncated === true,
+            ...skippedOf(this.#liveToolSteps.get(String(input.command.requestId))),
             reasoningMs,
           });
         },
@@ -4825,7 +4853,11 @@ export class WorkTurnService {
       update.toolSteps ??
       (latest.toolSteps === undefined
         ? undefined
-        : { steps: latest.toolSteps, truncated: latest.toolStepsTruncated === true });
+        : {
+            steps: latest.toolSteps,
+            truncated: latest.toolStepsTruncated === true,
+            ...(latest.toolStepsSkipped === undefined ? {} : { skipped: latest.toolStepsSkipped }),
+          });
     const transcript = [
       { role: "user" as const, text: latest.prompt },
       ...(response === undefined && update.status === "running"
@@ -4857,6 +4889,7 @@ export class WorkTurnService {
           : {
               toolSteps: toolSteps.steps,
               ...(toolSteps.truncated ? { toolStepsTruncated: true } : {}),
+              ...(toolSteps.skipped === undefined ? {} : { toolStepsSkipped: toolSteps.skipped }),
             }),
         ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
         ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
@@ -5246,6 +5279,10 @@ function withoutPublishedSnapshot(step: ThreadToolStep): ThreadToolStep {
   if (step.published?.snapshot === undefined) return step;
   const { snapshot: _settled, ...page } = step.published;
   return { ...step, published: page };
+}
+
+function skippedOf(toolSteps: ThreadToolSteps | undefined): { readonly skipped?: number } {
+  return toolSteps?.skipped === undefined ? {} : { skipped: toolSteps.skipped };
 }
 
 function withoutPublishedSnapshots(toolSteps: ThreadToolSteps): ThreadToolSteps {

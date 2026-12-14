@@ -4,7 +4,7 @@ import type {
   ConnectorAppCapture,
   ConnectorAppKeeper,
 } from "../persistence/threadConnectorAppStore";
-import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
+import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
@@ -62,6 +62,7 @@ import {
   MAX_CODE_OPERATION_FAILURE_MESSAGE_BYTES,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationApprovalConfirmation,
   decodeCodeCheckoutId,
@@ -98,6 +99,7 @@ import {
   type CodeConversationPage,
   type CodeTurnReviewCapture,
   type CodeTurnReviewPreview,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeForkMergeBackOutcome,
   type ProviderSessionId,
@@ -170,6 +172,7 @@ import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
+  type CodeTurnStepsRead,
   type CodeOperationEventAuthor,
 } from "./codeOperationEventStore";
 import { chooseCodeForkPoint, codeThreadTurns } from "./codeForkPoint";
@@ -363,6 +366,7 @@ import {
   type PlanApprovalOutcome,
   type RecordedThreadPlanRef,
 } from "../plan/planProposalTools";
+import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -657,6 +661,8 @@ export interface CodeOperationRuntimeOptions {
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
   readonly attachments?: CodeAttachmentStore;
+  /** Gives each local turn the thread's durable folder for runtime scratch. */
+  readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly approvalValidator?: CodeApprovalValidationPort;
   readonly approvalStore?: CodeOperationApprovalStore;
@@ -1505,6 +1511,17 @@ export interface CodeOperationRuntime {
     request: CodeConversationWindowRequest,
   ): Promise<CodeConversationWindowRead>;
   /**
+   * One page of a turn's kept steps, past the 64 the conversation page
+   * carries, under the same two checks as the conversation reads. An operation
+   * that is not a turn of the thread is a value, not a failure.
+   */
+  turnSteps(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+  ): Promise<CodeTurnStepsRead>;
+  /**
    * Merge a fork's conversation back into the thread it was forked from, for
    * that thread's next turn to carry. Refusals are values.
    */
@@ -2220,6 +2237,7 @@ export function createCodeOperationRuntime(
     turns,
     evidence: options.evidence,
     ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
+    ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
     ...(options.supportsAttachments === undefined
       ? {}
       : { supportsAttachments: options.supportsAttachments }),
@@ -3775,6 +3793,26 @@ export function createCodeOperationRuntime(
         checkoutId: thread.checkoutId,
       });
     },
+    turnSteps: async (windowId, threadId, operationId, request) => {
+      const thread = options.persistence.readCodeThread(threadId);
+      if (thread === undefined || thread.id !== threadId) {
+        throw new CodeOperationServiceError("invalid");
+      }
+      if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
+        throw new CodeOperationServiceError("unauthorized");
+      }
+      return events.turnSteps({
+        threadId,
+        operationId,
+        after: request.after,
+        limit: request.limit,
+        // Where the host has no setting to read, a turn below Full access keeps
+        // the default and Full access keeps every call.
+        toolStepLimit:
+          options.toolStepLimit ??
+          ((fullAccess) => (fullAccess ? undefined : DEFAULT_THREAD_TOOL_STEPS_PER_TURN)),
+      });
+    },
     mergeForkContext: (windowId, forkThreadId, throughOperationId, contextInputPolicy) =>
       mergeForkConversation(
         {
@@ -4518,6 +4556,8 @@ interface ActiveTurn {
   readonly extraFolders: ReadonlyArray<string>;
   /** The thread's attachments folder, read at every level and written at none. */
   readonly attachmentsFolder?: string;
+  /** Where the thread's runtime keeps its own scratch. */
+  readonly runtimeScratch?: ProviderRuntimeScratch;
   /** A kept session's terms, from the Project as it stood when `extraFolders` was read. */
   readonly sessionTerms?: string;
   /** The runtime started this turn by itself; it attaches to the kept session and sends nothing. */
@@ -5828,6 +5868,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.attachmentsFolder === undefined || remoteThread
         ? {}
         : { attachmentsFolder: input.attachmentsFolder }),
+      ...(input.runtimeScratch === undefined || remoteThread
+        ? {}
+        : { runtimeScratch: input.runtimeScratch }),
       ...(serverTools === undefined ? {} : { serverTools }),
       ...(serverPlacement === undefined ? {} : { serverPlacement }),
       ...(command.extensionSelections === undefined || command.extensionSelections.length === 0
@@ -9398,6 +9441,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(active.attachmentsFolder === undefined
             ? {}
             : { attachmentsFolder: active.attachmentsFolder }),
+          ...(active.runtimeScratch === undefined ? {} : { runtimeScratch: active.runtimeScratch }),
           ...(active.serverPlacement === undefined
             ? {}
             : { serverPlacement: active.serverPlacement }),
@@ -9495,6 +9539,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         acquireInput.projectRoot,
                         acquireInput.extraFolders ?? [],
                         acquireInput.permissionPersistence,
+                        // A kept runtime holds the folder it started with, so
+                        // a change (Leave no trace marked) starts a new one.
+                        acquireInput.runtimeScratch ?? null,
                       ]),
                       active.driver.acquire(driverInput),
                       active.sessionTerms,
@@ -10452,6 +10499,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         checkoutId: String(active.thread.checkoutId),
         checkoutRoot: active.checkoutRoot,
         from: source.checkpoint.worktree,
+        ...(source.checkpoint.head === undefined ? {} : { startHead: source.checkpoint.head }),
         includeDiff: true,
         captureCurrent: authorized,
         resolveExecutionPolicy: () =>
@@ -10486,13 +10534,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       changedFiles: turnChangedFiles(result.changes) ?? { files: [], total: 0, truncated: false },
       capturedAt: this.#options.clock(),
       final,
+      ...(result.incoming === undefined ? {} : { incoming: result.incoming }),
     });
     if (!current()) return identityCurrent() ? "unavailable" : undefined;
+    const incomingNote =
+      result.incoming === undefined
+        ? ""
+        : ` ${result.incoming.excluded ? "Leaves out" : "Includes"} ${result.incoming.commits} ${result.incoming.commits === 1 ? "commit" : "commits"} pulled in during this turn.`;
     this.#publishReview(active, {
       status: "ready",
       capture,
-      explanation:
-        "Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.",
+      explanation: `Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.${incomingNote}`,
     });
     if (final) active.reviewFinalCaptured = true;
   }
@@ -10625,10 +10677,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         const started = replay.frames.find(
           (frame) => frame.event.kind === "conversation-turn-started",
         );
-        const from =
+        const startCheckpoint =
           started?.event.kind === "conversation-turn-started"
-            ? started.event.checkpoint?.worktree
+            ? started.event.checkpoint
             : undefined;
+        const from = startCheckpoint?.worktree;
         if (from === undefined) return;
         const resolveExecutionPolicy = () =>
           this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
@@ -10637,6 +10690,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           checkoutId: String(active.thread.checkoutId),
           checkoutRoot: active.checkoutRoot,
           from,
+          ...(startCheckpoint?.head === undefined ? {} : { startHead: startCheckpoint.head }),
           executionPolicy: resolveExecutionPolicy(),
           resolveExecutionPolicy,
         });
