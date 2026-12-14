@@ -10,8 +10,8 @@ vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 
 // Everything between the screen's session and the cached file is real: the
 // host's health, the clip list, the byte ranges and the playback copy.
-const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads } = vi.hoisted(
-  () => {
+const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads, scrolls } =
+  vi.hoisted(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
     return {
       context: { current: undefined as unknown },
@@ -24,9 +24,10 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads 
       transcriptCalls: [] as Array<Record<string, unknown>>,
       header: { actions: [] as ReadonlyArray<{ readonly testID?: string }> },
       workReads: { count: 0, turns: [] as Array<unknown> },
+      // What the list was told to do, with the turns it had been given by then.
+      scrolls: [] as Array<unknown>,
     };
-  },
-);
+  });
 // The Work thread's two reads; the computer answers them only while it can be reached.
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
@@ -170,17 +171,23 @@ vi.mock("../ui/FloatingComposer", () => ({ FloatingComposer: nothing }));
 vi.mock("../ui/IconButton", () => ({ IconButton: nothing }));
 // The list's own windowing needs a laid-out screen; here it draws every part.
 vi.mock("@legendapp/list/react-native", async () => {
-  const { createElement: element, Fragment } = await import("react");
+  const { createElement: element, Fragment, useImperativeHandle } = await import("react");
   return {
     LegendList: (props: {
+      readonly ref?: import("react").Ref<unknown>;
       readonly ListHeaderComponent?: ReactNode;
       readonly ListFooterComponent?: ReactNode;
-    }) =>
-      element(
+    }) => {
+      useImperativeHandle(props.ref, () => ({
+        scrollToEnd: async () => void scrolls.push(transcriptCalls.at(-1)?.workTurns),
+        getState: () => ({ isWithinMaintainScrollAtEndThreshold: true }),
+      }));
+      return element(
         "div",
         { "data-testid": "transcript-list" },
         element(Fragment, null, props.ListHeaderComponent, props.ListFooterComponent),
-      ),
+      );
+    },
   };
 });
 vi.mock("../navigation/ScreenHeader", () => ({
@@ -300,6 +307,7 @@ beforeEach(() => {
   transcriptCalls.length = 0;
   header.actions = [];
   workReads.count = 0;
+  scrolls.length = 0;
   workReads.turns = [{ turnId: "turn-live", status: "completed" }];
 });
 afterEach(() => vi.useRealTimers());
@@ -379,7 +387,10 @@ it("reads the thread again once when its computer returns to a saved page", asyn
     expect(workReads.count).toBe(0);
 
     state.away = false;
+    scrolls.length = 0;
     await reach("ready");
+    // The reader was at the newest turn, and stays there once the live page is drawn.
+    expect(scrolls.at(-1)).toEqual(workReads.turns);
 
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
     expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);

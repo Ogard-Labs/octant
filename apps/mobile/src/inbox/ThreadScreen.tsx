@@ -1486,12 +1486,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A thread with no page of its own is read again when its computer returns.
   // Another thread or transport changes `refresh`, which reads above.
   const lastReach = useRef({ refresh, unreachable });
+  // The live page replaces every row, and the list loses its end doing so while
+  // a message waits below (seen on a Work thread), so a reader there is put back.
+  const followReturn = useRef(false);
   useEffect(() => {
     const before = lastReach.current;
     lastReach.current = { refresh, unreachable };
-    if (before.refresh === refresh && before.unreachable && !unreachable && livePage === undefined)
+    if (before.refresh !== refresh) followReturn.current = false;
+    else if (before.unreachable && !unreachable && livePage === undefined) {
+      followReturn.current = !awayFromEnd;
       void refresh();
-  }, [livePage, refresh, unreachable]);
+    }
+  }, [awayFromEnd, livePage, refresh, unreachable]);
+  useEffect(() => {
+    if (!followReturn.current || livePage === undefined) return;
+    followReturn.current = false;
+    void listRef.current?.scrollToEnd({ animated: false });
+  }, [livePage]);
   useThreadKeyboardShortcuts(
     {
       toggleInspector:
