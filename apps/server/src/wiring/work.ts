@@ -191,7 +191,10 @@ import {
   type RoutineToolPorts,
 } from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
-import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import {
+  createSubmitOutputTools,
+  type StructuredOutputStore,
+} from "../structuredOutput/structuredOutputService";
 import {
   browserTransferLimits,
   chosenAutoReviewer,
@@ -2372,7 +2375,20 @@ export function wireWork(deps: WorkDependencies) {
                 sourceThreadId: String(input.thread.id),
                 service: deps.threadFolderService,
               });
+        // A workflow step's turn submits its output here, and only that turn:
+        // the tool is offered while the step's claim holds the thread's output.
+        const outputs = deps.structuredOutputs;
+        const workflowOutputTools =
+          outputs !== undefined &&
+          outputs.heldForTurn(String(input.thread.id), String(input.turnId)) !== undefined
+            ? createSubmitOutputTools({
+                targetId: String(input.thread.id),
+                store: outputs,
+                turnId: String(input.turnId),
+              })
+            : undefined;
         if (
+          workflowOutputTools === undefined &&
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
           reportFinishedTools === undefined &&
@@ -2421,6 +2437,7 @@ export function wireWork(deps: WorkDependencies) {
             terminalTools,
             planProposalTools,
             threadFolderTools,
+            workflowOutputTools,
           ),
         );
       },
