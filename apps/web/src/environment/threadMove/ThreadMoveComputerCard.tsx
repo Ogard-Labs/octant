@@ -9,10 +9,13 @@ import {
 } from "../../shell/hostBridge";
 import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { PersonalMoveControls } from "./PersonalMoveControls";
+import type { PersonalMoveControl } from "./usePersonalMove";
 import { EnvironmentTile } from "../EnvironmentGroup";
 
 export interface ThreadMoveComputerCardProps {
   readonly thread: MovedThreadReference;
+  readonly transfer?: PersonalMoveControl | undefined;
   readonly threadTitle: string;
   /** The name of the host the thread runs on, as the window lists it. */
   readonly hostName: string;
@@ -57,6 +60,9 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
             <OctantBadge variant="secondary">This computer</OctantBadge>
           ) : null}
         </div>
+        {props.isThisComputer && props.thread.mode === "chat" && props.transfer ? (
+          <PersonalMoveControls transfer={props.transfer} />
+        ) : null}
         {!canShare ? null : (
           <OctantButton
             className="environment-move__row window-no-drag"

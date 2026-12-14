@@ -111,6 +111,7 @@ import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
+import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
 import type { ProviderController } from "../providers/useProviderController";
 import {
@@ -4176,6 +4177,11 @@ function ChatThreadWorkspace(props: {
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
 }) {
+  const transfer = usePersonalMove(
+    String(props.threadId),
+    props.threadMove?.isThisComputer ? props.projectServerUrl : undefined,
+    props.projectWindowCapability,
+  );
   const controller = useChatController({
     // The App-level controller already refreshes navigation from the Machine
     // change feed; a second timer here only repeated its reads once a second.
@@ -4205,7 +4211,9 @@ function ChatThreadWorkspace(props: {
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
       <ChatThreadEnvironment
-        {...(props.threadMove === undefined ? {} : { threadMove: props.threadMove })}
+        {...(props.threadMove === undefined
+          ? {}
+          : { threadMove: { ...props.threadMove, transfer } })}
         {...(props.active === undefined ? {} : { active: props.active })}
         {...(props.agentRunClient === undefined ? {} : { agentRunClient: props.agentRunClient })}
         {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
@@ -4244,6 +4252,9 @@ function ChatThreadWorkspace(props: {
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
             <ChatWorkspace
+              {...(transfer?.notice === undefined
+                ? {}
+                : { readOnly: true, moveNotice: transfer.notice })}
               controller={controller}
               providerGroups={providerGroups}
               {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}

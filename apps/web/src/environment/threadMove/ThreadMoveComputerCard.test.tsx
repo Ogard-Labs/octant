@@ -1,8 +1,19 @@
+import { usePersonalMove } from "./usePersonalMove";
 import type { MovedThreadReference } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadMoveComputerCard } from "./ThreadMoveComputerCard";
+
+const remote = vi.hoisted(() => ({ ready: false, origin: "https://devbox.example:8443" }));
+vi.mock("../../host/useHostFederationLifecycle", () => ({
+  useHostFederationStack: () => ({
+    transports: {
+      remoteTransportFor: (hostId: string) => (remote.ready ? { hostId } : undefined),
+      get: (hostId: string) => ({ hostId, kind: "remote", origin: remote.origin }),
+    },
+  }),
+}));
 
 const THREAD: MovedThreadReference = {
   mode: "code",
@@ -62,4 +73,110 @@ describe("Computer card in Environment", () => {
     expect(screen.getByRole("group", { name: "Computer" })).toBeVisible();
     expect(screen.queryByText("Computer")).toBeNull();
   });
+});
+
+it("reviews the destination before moving and offers only retry after release", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const threadId = THREAD.threadId;
+  const review = "b".repeat(64);
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body));
+    expect(new Headers(init?.headers).get("x-octant-window-capability")).toBe("local-capability");
+    if (request.kind === "inspect")
+      return Response.json({
+        status: "available",
+        computers: [{ memberId: destination, name: "Devbox" }],
+      });
+    if (request.kind === "preview")
+      return Response.json({
+        status: "preview",
+        destination,
+        name: "Devbox",
+        provider: destination,
+        providerName: "My provider",
+        model: "example-model",
+        turns: 4,
+        bytes: 1280,
+        review,
+      });
+    if (request.kind === "confirm") {
+      expect(request).toEqual({ kind: "confirm", threadId, destination, review });
+      return Response.json({ status: "pending", destination, name: "Devbox", canCancel: false });
+    }
+    return Response.json({
+      status: "complete",
+      destination,
+      name: "Devbox",
+      destinationThreadId: destination,
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  function Computer() {
+    const transfer = usePersonalMove(threadId, "http://127.0.0.1:1234", "local-capability");
+    return (
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={{ ...THREAD, mode: "chat" }}
+        threadTitle="Release notes"
+        transfer={transfer}
+      />
+    );
+  }
+  try {
+    render(<Computer />);
+    await userEvent.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+    expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole("button", { name: "Move conversation" }));
+    expect(await screen.findByText(/waiting for Devbox/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Cancel move" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/moved to Devbox/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open there" })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("rechecks the computer before opening its authenticated Chat link and passes no credentials", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const open = vi.fn();
+  vi.stubGlobal("open", open);
+  remote.ready = true;
+  try {
+    render(
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={{ ...THREAD, mode: "chat" }}
+        threadTitle="Release notes"
+        transfer={{
+          result: {
+            status: "complete",
+            name: "Devbox",
+            destination,
+            destinationThreadId: THREAD.threadId,
+          },
+          busy: false,
+          uncertain: false,
+          notice: "Moved to Devbox.",
+          run: async () => {},
+        }}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Open there" });
+    await userEvent.click(button);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      remote.origin + "/?continueMode=chat&continueThread=" + THREAD.threadId,
+      "_blank",
+      "noopener,noreferrer",
+    );
+    remote.ready = false;
+    await userEvent.click(button);
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally {
+    remote.ready = false;
+    vi.unstubAllGlobals();
+  }
 });

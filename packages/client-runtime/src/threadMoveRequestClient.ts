@@ -1,5 +1,9 @@
 import type { MovedThreadReference } from "@octant/contracts";
 import {
+  PERSONAL_MOVE_COMMAND_PATH,
+  decodePersonalMoveResult,
+  type PersonalMoveCommand,
+  type PersonalMoveResult,
   decodeThreadMoveRequestOutcome,
   decodeThreadMoveRequestsRead,
   type ThreadMoveRequestCommand,
@@ -105,4 +109,27 @@ function moveCardClient(
         decodeThreadMoveRequestOutcome,
       ),
   };
+}
+
+/** A personal move requires the desktop window's local authority. */
+export async function requestPersonalMove(
+  options: Required<ThreadMoveRequestClientOptions>,
+  command: PersonalMoveCommand,
+  signal: AbortSignal,
+): Promise<PersonalMoveResult | undefined> {
+  try {
+    const response = await options.fetch(new URL(PERSONAL_MOVE_COMMAND_PATH, options.baseUrl), {
+      method: "POST",
+      signal,
+      redirect: "error",
+      headers: {
+        "x-octant-window-capability": options.windowCapability,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(command),
+    });
+    return response.ok ? decodePersonalMoveResult(await response.json()) : undefined;
+  } catch {
+    return undefined;
+  }
 }

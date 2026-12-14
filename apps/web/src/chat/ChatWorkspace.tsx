@@ -186,6 +186,7 @@ import {
 
 export interface ChatWorkspaceProps {
   readonly readOnly?: boolean;
+  readonly moveNotice?: string;
   readonly controller: ChatController;
   readonly onReturnSideChatReply?: import("./ChatTranscript").ChatTranscriptProps["onReturnSideChatReply"];
   readonly sideChatReturnPending?: boolean;
@@ -1751,6 +1752,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // above the composer carries the explanation and the way on instead of
   // repeating it.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.moveNotice === undefined
+      ? []
+      : [{ key: "personal-move", tone: "neutral" as const, text: props.moveNotice }]),
     ...(props.controller.errorMessage === undefined ||
     connectionLost ||
     (!readOnly && props.controller.toolCatalogHandoffRequired === true)
