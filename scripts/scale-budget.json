@@ -46,7 +46,20 @@
       "bytes": 260096,
       "statements": 10,
       "plans": {
-        "40bfaec3ef3e": {
+        "7f3fc1912f5c": {
+          "sql": "SELECT DISTINCT a.thread_id FROM chat_attempt_projection AS a INNER JOIN chat_thread_projection ",
+          "without": [
+            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
+            "SEARCH a USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR DISTINCT"
+          ],
+          "with": [
+            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
+            "SEARCH a USING INDEX chat_attempt_thread_idx (thread_id=?)",
+            "USE TEMP B-TREE FOR DISTINCT"
+          ]
+        },
+        "d6cdcf3d43ad": {
           "sql": "SELECT thread.schema_version, thread.thread_json, (SELECT max(last_sequence) FROM ( SELECT threa",
           "without": [
             "SEARCH thread USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
@@ -143,19 +156,6 @@
             "SEARCH edit USING INDEX chat_turn_thread_sequence_idx (thread_id=? AND sequence>?)",
             "USE TEMP B-TREE FOR ORDER BY",
             "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
-          ]
-        },
-        "7f3fc1912f5c": {
-          "sql": "SELECT DISTINCT a.thread_id FROM chat_attempt_projection AS a INNER JOIN chat_thread_projection ",
-          "without": [
-            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
-            "SEARCH a USING INDEX chat_attempt_thread_idx (thread_id=?)",
-            "USE TEMP B-TREE FOR DISTINCT"
-          ],
-          "with": [
-            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
-            "SEARCH a USING INDEX chat_attempt_thread_idx (thread_id=?)",
-            "USE TEMP B-TREE FOR DISTINCT"
           ]
         }
       }
