@@ -5,7 +5,12 @@ import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHostRuntimePaths } from "@octant/host-runtime";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveHubCliCommand, runHubCliCommand, type HubCliCommand } from "./hubCommand";
+import {
+  resolvePublicCliCommand,
+  resolveHubCliCommand,
+  runHubCliCommand,
+  type HubCliCommand,
+} from "./hubCommand";
 import type { LocalControlRequest, LocalControlResponse } from "./localControl";
 import { createHubBootService, type ServiceCommandRunner } from "./serviceManager";
 
@@ -1030,6 +1035,37 @@ describe("octant hub push", () => {
 });
 
 describe("octant hub public", () => {
+  it("opens a standalone entrance without starting Funnel unless explicitly requested", async () => {
+    expect(resolvePublicCliCommand(["on"], {})).toEqual({
+      action: "public",
+      mode: "on",
+      front: "own",
+    });
+    expect(resolvePublicCliCommand(["on"], { port: "443" })).toBeUndefined();
+    expect(resolvePublicCliCommand(["on"], { funnel: true, port: "10000" })).toEqual({
+      action: "public",
+      mode: "on",
+      front: "funnel",
+      port: 10000,
+    });
+    for (const action of ["visitor", "relay", "webhook"])
+      expect(resolvePublicCliCommand([action, "list"], {})).toEqual({ action, mode: "list" });
+    expect(resolvePublicCliCommand(["standby", "on"], {})).toBeUndefined();
+    expect(resolvePublicCliCommand(["enable"], {})).toBeUndefined();
+    const host = await fixture(() =>
+      ok({
+        publicEntrance: {
+          enabled: true,
+          role: "local",
+          listening: true,
+          funnel: { enabled: false },
+        },
+      }),
+    );
+    expect(await host.run({ action: "public", mode: "status" })).toBe(0);
+    expect(host.text()).toContain("Public entrance on");
+    expect(host.text()).not.toMatch(/hub|standing in/i);
+  });
   it("reads the fronts on another machine, and clearing them", () => {
     expect(
       resolveHubCliCommand(["public", "fronts", "100.101.102.103", "fd7a:115c:a1e0::1"], {}),
@@ -1679,7 +1715,7 @@ describe("octant hub webhook", () => {
       await created.run({ action: "webhook", mode: "create", scheme: "stripe", label: "Payments" }),
     ).toBe(0);
     expect(created.text()).toContain("/hooks/AAAAAAAAAAAAAAAAAAAAAA");
-    expect(created.text()).toContain("octant hub webhook secret AAAAAAAAAAAAAAAAAAAAAA");
+    expect(created.text()).toContain("octant public webhook secret AAAAAAAAAAAAAAAAAAAAAA");
   });
 
   it("reads Stripe's secret from standard input, never from the command line", async () => {
@@ -1824,7 +1860,7 @@ describe("octant hub visitor", () => {
       body: { mode: "code", threadId: "thread-1", scope: "read" },
     });
     expect(shared.out.join("")).toContain("Path  /v/AAAAAAAAAAAAAAAAAAAAAA#k=secret");
-    expect(shared.out.join("")).toContain("put it in front of the path");
+    expect(shared.out.join("")).toContain("Put your public address in front of this path");
   });
 
   it("prints a whole link when the host knows the hub's public address", async () => {
@@ -1846,7 +1882,7 @@ describe("octant hub visitor", () => {
       scope: "read",
     });
     expect(shared.out.join("")).toContain(`Link  ${url}`);
-    expect(shared.out.join("")).not.toContain("put it in front");
+    expect(shared.out.join("")).not.toContain("Put your public address");
   });
 });
 

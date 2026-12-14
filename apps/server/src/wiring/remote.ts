@@ -223,9 +223,8 @@ import {
   handBackPublicQueue,
   holdsPublicCopies,
   servesOwnPublicEndpoints,
-  servesPublicEntrance,
+  publicServiceAccess,
   servingRosterMemberIds,
-  servingRosterMembers,
   setServeWhileStandingIn,
   standbyPublicUrls,
 } from "../hub/publicStandIn";
@@ -1438,20 +1437,12 @@ export function wireRemote(deps: RemoteDependencies) {
     readMembersUsage: () => hubService.readMembersUsage(),
     windowAuthorityStore,
   });
-  // This host's public entrance (decisions H29 and H30): off until a window turns
-  // it on, closed while remote access is paused, and served only by the acting
-  // hub; a member forwards to it. No feature is plugged in yet, so every route
-  // but health answers 404.
-  // Webhook receipt (decisions H33 to H35): the acting hub checks and queues
-  // deliveries; a spoke whose person ticked Public owns each endpoint, checks
-  // each delivery again, and its routines read them through the webhook source.
-  // The hub serves the entrance; a standby serves it only while it stands in and
-  // its own person chose to (decision H30).
-  const servesPublicNow = () =>
-    servesPublicEntrance({
-      hubEnabled: hubService.status().enabled,
-      state: hubStateStore.load(),
-    });
+  const publicAccess = publicServiceAccess(
+    hubStateStore,
+    resolveHubIdentity,
+    (item) => spokeLinkService.hubMayUse(item).status === "allowed",
+  );
+  const servesPublicNow = publicAccess.serving;
   const standbyGranted = () => spokeLinkService.hubMayUse("standby").status === "allowed";
   const hubWebhooks = new HubWebhookService({
     state: hubStateStore,
@@ -1487,7 +1478,7 @@ export function wireRemote(deps: RemoteDependencies) {
     );
   const spokeWebhooks = new SpokeWebhookService({
     state: hubStateStore,
-    publicGranted: () => spokeLinkService.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.endpoints,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
     hub: spokeWebhookHubPort({
       state: hubStateStore,
@@ -1512,7 +1503,7 @@ export function wireRemote(deps: RemoteDependencies) {
     deliveryDetail: (endpointId, deliveryId) =>
       spokeWebhooks.deliveryDetail(endpointId, deliveryId),
     publicOrigin: () =>
-      hubService.status().enabled
+      hubService.status().enabled || publicAccess.local()
         ? hubPublicOrigin(
             hubStateStore.load(),
             hubService.hubMemberId(),
@@ -1525,7 +1516,7 @@ export function wireRemote(deps: RemoteDependencies) {
   // proof, then asks the spoke.
   const spokeVisitors = new SpokeVisitorService({
     state: hubStateStore,
-    publicGranted: () => spokeLinkService.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.visitors,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
     hub: spokeVisitorHubPort({
       state: hubStateStore,
@@ -1538,7 +1529,7 @@ export function wireRemote(deps: RemoteDependencies) {
     signing: () => {
       const identity = resolveHubIdentity();
       return {
-        memberId: hubStateStore.load().link?.selfMemberId,
+        memberId: publicAccess.signer(),
         publicKey: identity.signing.hostPublicKey,
         sign: (payload) => identity.signing.signHostPayload(payload),
       };
@@ -1568,13 +1559,10 @@ export function wireRemote(deps: RemoteDependencies) {
   const hubVisitors = new HubVisitorService({
     state: hubStateStore,
     serving: servesPublicNow,
-    standingIn: () => !hubService.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hubService.status().enabled && servesPublicNow(),
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
     hubMemberId: () => hubService.hubMemberId(),
-    rosterFingerprintFor: (memberId) =>
-      servingRosterMembers(hubStateStore.load()).find(
-        (member) => String(member.memberId) === memberId,
-      )?.identityKeyFingerprint,
+    rosterFingerprintFor: publicAccess.fingerprint,
     ask: (spokeMemberId, request) =>
       askVisitorSpoke(
         {
@@ -1590,7 +1578,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ),
     viewer: visitorViewer(),
     publicOrigin: () =>
-      hubService.status().enabled
+      hubService.status().enabled || publicAccess.local()
         ? hubPublicOrigin(
             hubStateStore.load(),
             hubService.hubMemberId(),
@@ -1606,7 +1594,7 @@ export function wireRemote(deps: RemoteDependencies) {
   const hubRelay = new HubRelayService({
     state: hubStateStore,
     serving: servesPublicNow,
-    standingIn: () => !hubService.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hubService.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(hubStateStore.load()),
     hubMemberId: () =>
       hubService.status().enabled
@@ -1627,7 +1615,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ),
     record: recordHubMembership,
     address: () =>
-      hubService.status().enabled
+      hubService.status().enabled || publicAccess.local()
         ? hubRelayAddress(
             hubStateStore.load(),
             hubService.hubMemberId(),
@@ -1639,9 +1627,7 @@ export function wireRemote(deps: RemoteDependencies) {
     state: hubStateStore,
     // A spoke the hub removed keeps its grant on disk, but nothing relays to it
     // any more, so its own sweep ends the tunnels it still holds.
-    relayGranted: () =>
-      hubStateStore.load().link?.removed !== true &&
-      spokeLinkService.hubMayUse("relay").status === "allowed",
+    relayGranted: () => hubStateStore.load().link?.removed !== true && publicAccess.relay(),
     hub: spokeRelayHubPort({
       state: hubStateStore,
       identity: resolveHubIdentity,
@@ -1695,6 +1681,7 @@ export function wireRemote(deps: RemoteDependencies) {
   // Asked at most once a minute: the entrance looks every few seconds.
   let tailnetAddress: { readonly at: number; readonly address: string | undefined } | undefined;
   const publicEntrance = new PublicEntranceService({
+    hostId: () => String(resolveHubIdentity().hostId),
     state: hubStateStore,
     exec: execTailscale,
     tailnet: async () => {

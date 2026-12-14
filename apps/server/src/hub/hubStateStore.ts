@@ -457,6 +457,8 @@ export type HubLinkState = typeof HubLinkState.Type;
  * acting hub forwards to the one that is.
  */
 export const PublicEntranceState = Schema.Struct({
+  /** Only an explicit standalone enable records the machine that may serve this entrance. */
+  localHostId: Schema.optional(Schema.String.check(Schema.isGUID())),
   enabled: Schema.Boolean,
   port: Schema.optional(
     Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))),

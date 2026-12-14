@@ -178,6 +178,26 @@ const HUB_SIDE_ACTIONS: ReadonlySet<HubCliCommand["action"]> = new Set([
 
 const JOIN_APPROVAL_WINDOW_MS = 5 * 60_000;
 
+/** A standalone entrance uses the owner's front unless Funnel was requested. */
+export function resolvePublicCliCommand(
+  positional: readonly string[],
+  flags: Readonly<Record<string, string | boolean>>,
+): HubCliCommand | undefined {
+  const [mode] = positional;
+  if (mode === "visitor" || mode === "webhook" || mode === "relay") {
+    return resolveHubCliCommand(positional, flags);
+  }
+  if (mode === "standby") return undefined;
+  if (mode !== "on") return resolveHubCliCommand(["public", ...positional], flags);
+  const { funnel, ...rest } = flags;
+  if (funnel !== undefined && funnel !== true) return undefined;
+  if ("own-front" in rest) return undefined;
+  return resolveHubCliCommand(
+    ["public", ...positional],
+    funnel ? rest : { ...rest, "own-front": true },
+  );
+}
+
 export function resolveHubCliCommand(
   positional: readonly string[],
   flags: Readonly<Record<string, string | boolean>>,
@@ -650,8 +670,8 @@ async function runRelay(
     if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
     input.stdout.write(
       command.mode === "on"
-        ? "The device relay is on: a device a member listed can reach that member through this hub's public entrance.\n"
-        : "The device relay is off; its route answers nothing and every open relay ended.\n",
+        ? "Device relay is on. Only listed devices can use it.\n"
+        : "Device relay is off. All open relays ended.\n",
     );
     return 0;
   }
@@ -668,7 +688,7 @@ async function runRelay(
         : `${devices
             .map(
               (device: unknown) =>
-                `${String(field(device, "deviceId"))}  ${field(device, "allowed") === true ? "through the hub" : "private network only"}`,
+                `${String(field(device, "deviceId"))}  ${field(device, "allowed") === true ? "relay allowed" : "private network only"}`,
             )
             .join("\n")}\n`,
     );
@@ -682,7 +702,7 @@ async function runRelay(
   if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
   input.stdout.write(
     command.mode === "allow"
-      ? "That device can reach this computer through the hub while this computer's grant ticks Relay.\n"
+      ? "That device can reach this computer when the relay is available.\n"
       : "That device reaches this computer only on the private network now.\n",
   );
   return 0;
@@ -922,9 +942,9 @@ async function runWebhook(
     const endpointId = String(field(response.body, "endpointId"));
     input.stdout.write(
       [
-        `Path on your hub's public address  ${String(field(response.body, "path"))}`,
+        `Path on your public address  ${String(field(response.body, "path"))}`,
         "Add the full URL as an endpoint in Stripe, then copy the signing secret Stripe shows and run:",
-        `  octant hub webhook secret ${endpointId}`,
+        `  octant public webhook secret ${endpointId}`,
         "It reads the secret from standard input. The endpoint takes no delivery until then.",
       ].join("\n") + "\n",
     );
@@ -935,13 +955,13 @@ async function runWebhook(
   }
   input.stdout.write(
     [
-      `Path on your hub's public address  ${String(field(response.body, "path"))}`,
+      `Path on your public address  ${String(field(response.body, "path"))}`,
       `Secret  ${String(field(response.body, "secret"))}`,
       "Give the sender the full URL and this secret now. Octant does not show the secret again.",
       ...(command.mode === "create" && command.scheme === "hmac-sha256"
         ? [
             "If the sender makes its own secret instead, run this and paste it on standard input:",
-            `  octant hub webhook secret ${String(field(response.body, "endpointId"))}`,
+            `  octant public webhook secret ${String(field(response.body, "endpointId"))}`,
           ]
         : []),
       ...(field(response.body, "published") === true
@@ -965,7 +985,7 @@ async function runVisitor(
       if (!isOk(response, "changed")) return refusal(input, response, "Octant refused that.");
       input.stdout.write(
         command.mode === "on"
-          ? "Visitor links are on for this hub's public entrance.\n"
+          ? "Visitor links are on for this public entrance.\n"
           : "Visitor links are off; every visitor route answers nothing.\n",
       );
       return 0;
@@ -1005,7 +1025,7 @@ async function runVisitor(
         [
           url.startsWith("https://")
             ? `Link  ${url}`
-            : `Path  ${url}\nThis computer does not know your hub's public address; put it in front of the path.`,
+            : `Path  ${url}\nPut your public address in front of this path.`,
           "The part after # is the link's secret. Octant does not show it again; send the whole link to your visitor now.",
           ...(field(response.body, "published") === true
             ? []
@@ -1044,7 +1064,11 @@ async function printPublicStatus(input: Input): Promise<number> {
       `  Funnel  ${
         field(funnel, "enabled") === true ? `on, port ${String(field(funnel, "port"))}` : "off"
       }`,
-      `  Serve while standing in  ${field(entrance, "serveWhileStandingIn") === true ? "on" : "off"}`,
+      ...(field(entrance, "role") === "local"
+        ? []
+        : [
+            `  Serve while standing in  ${field(entrance, "serveWhileStandingIn") === true ? "on" : "off"}`,
+          ]),
       ...(typeof field(entrance, "ownFrontOrigin") === "string"
         ? [`  Your front's public address  ${String(field(entrance, "ownFrontOrigin"))}`]
         : []),
@@ -1607,7 +1631,9 @@ async function runReadThreads(
       return 0;
     }
     if (status.link === undefined) {
-      input.stderr.write("This computer is not a hub or a member of one.\n");
+      input.stderr.write(
+        "Check this computer's identity and any previous public entrance settings.\n",
+      );
       return 1;
     }
     if (status.link.peerReadThreads.length === 0) {
@@ -1829,7 +1855,7 @@ async function runRemove(input: Input, member: string): Promise<number> {
 
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "too-many-replaced-secrets":
-    "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant hub webhook secret`.",
+    "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant public webhook secret`.",
   "hub-role-off": "The hub role is off. Turn it on with `octant hub enable`.",
   "listener-not-running":
     "The remote listener is not running. Turn it on first with `octant listener enable`.",
@@ -1882,20 +1908,19 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "roster-not-newer": "That hub's roster is not newer than the one this computer holds.",
   "wake-service-off": "The wake service is off. Turn it on with `octant hub wake on`.",
   "push-service-off": "The push sender is off. Turn it on with `octant hub push on`.",
-  "not-in-a-hub": "This computer is not a hub or a member of one.",
-  "entrance-off": "The public entrance is off. Turn it on with `octant hub public on`.",
+  "not-in-a-hub": "Check this computer's identity and any previous public entrance settings.",
+  "entrance-off": "The public entrance is off. Turn it on with `octant public on`.",
   "remote-access-paused": "Remote access is paused. Resume it first.",
   "port-shadows-private-listener":
     "The private listener serves on that port, and Funnel would hide it. Use 443 or 10000.",
   "funnel-not-allowed":
     "Tailscale refused Funnel. Turn on HTTPS and MagicDNS, and add the funnel node attribute in your tailnet policy.",
   "funnel-off-failed":
-    "Tailscale did not turn Funnel off. Run `tailscale funnel --https=<port> off` yourself, with the port `octant hub public status` shows.",
+    "Tailscale did not turn Funnel off. Run `tailscale funnel --https=<port> off` yourself, with the port `octant public status` shows.",
   "listener-failed": "The public entrance could not open a port on this computer.",
   "no-front-in-address-family":
     "None of those fronts can reach the entrance: it listens on this computer's IPv4 Tailscale address when it has one, otherwise its IPv6 one. List a front of the same kind.",
-  "public-not-granted":
-    "This computer's hub grant does not tick Public. Tick it with `octant hub grant --items` first.",
+  "public-not-granted": "Check the public entrance and this computer's permission to use it.",
   "unknown-endpoint": "This computer has no endpoint with that id.",
   "unknown-thread": "This computer has no live thread with that id in that mode.",
   "provision-service-off": "Offers are off. Turn them on with `octant hub provision on`.",

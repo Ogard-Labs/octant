@@ -77,9 +77,8 @@ import {
 import {
   handBackPublicQueue,
   servesOwnPublicEndpoints,
-  servesPublicEntrance,
+  publicServiceAccess,
   servingRosterMemberIds,
-  servingRosterMembers,
 } from "./publicStandIn";
 import { createHubOwnerRouteHandler } from "./hubOwnerRoutes";
 import { TestCredentialBroker, TestPostureHost, TestThreadWakeHost } from "./hubOwner.test-support";
@@ -862,8 +861,12 @@ export async function startHubTestHost(input: {
     standbyGranted,
     own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors, relay: relayHub, spokeRelay }),
   };
-  const servesPublicNow = () =>
-    servesPublicEntrance({ hubEnabled: hub.status().enabled, state: state.load() });
+  const publicAccess = publicServiceAccess(
+    state,
+    () => identity,
+    (item) => spoke.hubMayUse(item).status === "allowed",
+  );
+  const servesPublicNow = publicAccess.serving;
   const webhooks = new HubWebhookService({
     state,
     identity: () => identity,
@@ -882,7 +885,7 @@ export async function startHubTestHost(input: {
   });
   const spokeWebhooks = new SpokeWebhookService({
     state,
-    publicGranted: () => spoke.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.endpoints,
     remoteAccessPaused: () => false,
     hub: spokeWebhookHubPort(webhookLinks),
     record: (change) => records.push(change),
@@ -900,11 +903,11 @@ export async function startHubTestHost(input: {
   };
   const spokeVisitors = new SpokeVisitorService({
     state,
-    publicGranted: () => spoke.hubMayUse("public").status === "allowed",
+    publicGranted: publicAccess.visitors,
     remoteAccessPaused: () => false,
     hub: spokeVisitorHubPort(webhookLinks),
     signing: () => ({
-      memberId: state.load().link?.selfMemberId,
+      memberId: publicAccess.signer(),
       publicKey: identity.signing.hostPublicKey,
       sign: (payload) => identity.signing.signHostPayload(payload),
     }),
@@ -915,12 +918,10 @@ export async function startHubTestHost(input: {
   const visitors = new HubVisitorService({
     state,
     serving: servesPublicNow,
-    standingIn: () => !hub.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
     remoteAccessPaused: () => false,
     hubMemberId: () => hub.hubMemberId(),
-    rosterFingerprintFor: (memberId) =>
-      servingRosterMembers(state.load()).find((member) => String(member.memberId) === memberId)
-        ?.identityKeyFingerprint,
+    rosterFingerprintFor: publicAccess.fingerprint,
     ask: (spokeMemberId, request) =>
       askVisitorSpoke(
         { ...webhookLinks, selfMemberId: () => hub.hubMemberId() },
@@ -934,7 +935,7 @@ export async function startHubTestHost(input: {
   const relayHub = new HubRelayService({
     state,
     serving: servesPublicNow,
-    standingIn: () => !hub.status().enabled && servesPublicNow(),
+    standingIn: () => !publicAccess.local() && !hub.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(state.load()),
     hubMemberId: () =>
       hub.status().enabled
@@ -953,11 +954,14 @@ export async function startHubTestHost(input: {
     record: (change) => records.push(change),
     address:
       input.relayAddress ??
-      (() => (hub.status().enabled ? hubRelayAddress(state.load(), hub.hubMemberId()) : undefined)),
+      (() =>
+        hub.status().enabled || publicAccess.local()
+          ? hubRelayAddress(state.load(), hub.hubMemberId())
+          : undefined),
   });
   const spokeRelay = new SpokeRelayService({
     state,
-    relayGranted: () => spoke.hubMayUse("relay").status === "allowed",
+    relayGranted: publicAccess.relay,
     hub: spokeRelayHubPort(webhookLinks),
     devices: () =>
       (gateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({

@@ -304,12 +304,14 @@ request, and none ticked leaves a member's window nothing to start here
 **Public entrance** has its own page, Settings › Public entrance, split from
 Remote access when that page was full, so search finds each control by its
 name (maintainer decision, 2026-11-27). It holds the **Public entrance**
-switch, **Tailscale Funnel** and **Serve the public entrance** in one section,
+switch and **Tailscale Funnel** in one section,
 then **Visitor links**, **Webhook endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
-control this computer cannot use keeps its row and says why: it is in no hub,
-the entrance is off, the hub did not name it a standby, or the window is a
-paired browser. Links to the entrance or Funnel on Remote access open this
+standalone computer can enable its own entrance without joining a group.
+The service rows explain how to enable them. Visitor links and Device relay
+each need a separate switch, and the relay lists only this computer's paired
+devices. **Serve the public entrance** applies to previous standby setups.
+A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
 
 **Paired devices** on Settings › Remote access is Settings rows, not a form

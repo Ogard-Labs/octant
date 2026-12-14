@@ -3778,10 +3778,30 @@ first.
 
 ### Public entrance
 
-The hub's public entrance lets things outside the private network reach the
-person's work without any service Octant runs (maintainer decision,
-2026-11-26; slices 21 to 26 built and run on loopback, slice 27 partly built).
-Its rules:
+An independent computer can serve its own public entrance. The owner
+turns it on in Settings or with `octant public on`. This records the
+local host identity and uses the person's own front. The CLI starts
+Tailscale Funnel only with `--funnel`. Use `octant public status`,
+`octant public address` and `octant public fronts` to inspect or configure
+the front. The public switch grants no access between computers.
+
+- `octant public visitor` retains a separate switch and one signed,
+  read-only link per shared thread. The computer checks the visitor's
+  browser proof and serves the thread locally.
+- `octant public webhook` registers a signed endpoint for a local
+  automation. Seal its delivery secrets to this host. Keep accepted
+  deliveries on this host through a pause or temporary refusal.
+- `octant public relay` requires both the relay switch and an active,
+  individually allowed paired device. The encrypted connection terminates
+  at the same computer's private listener. Pairing and administration
+  remain unavailable through the relay.
+
+A standalone entrance accepts no forwarded requests and publishes no copies
+to other computers. A missing group, lost role or changed identity never
+activates an earlier listener or transfers retained deliveries. These
+checks protect the person's private content and authority even with Strict
+off. The following group and standby behavior applies only to existing
+group configurations. Both paths use the same narrow route table.
 
 - **A separate listener.** It is its own HTTP server in the Octant server
   process, with its own route table, and shares no port, session, cookie,

@@ -17,7 +17,12 @@ import {
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveHubCliCommand, runHubCliCommand, type HubCliCommand } from "./hubCommand";
+import {
+  resolveHubCliCommand,
+  resolvePublicCliCommand,
+  runHubCliCommand,
+  type HubCliCommand,
+} from "./hubCommand";
 import {
   createHubBootService,
   createUserServiceManager,
@@ -205,13 +210,13 @@ export async function runCli(
     return 0;
   }
   if (
-    (args.command === "hub" &&
+    ((args.command === "hub" || args.command === "public") &&
       args.positional.length === 0 &&
       args.flags.help === true &&
       Object.keys(args.flags).length === 1) ||
     (args.command === "help" && args.positional[0] === "hub")
   ) {
-    printUsage(identity, true);
+    printUsage(identity, args.command !== "public");
     return 0;
   }
   if (args.command === "--help" || args.command === "help") {
@@ -674,10 +679,13 @@ export async function runCli(
       }),
     );
   }
-  if (args.command === "hub") {
-    const command = resolveHubCliCommand(args.positional, args.flags);
+  if (args.command === "hub" || args.command === "public") {
+    const command =
+      args.command === "public"
+        ? resolvePublicCliCommand(args.positional, args.flags)
+        : resolveHubCliCommand(args.positional, args.flags);
     if (command === undefined) {
-      printUsage(context.identity, true);
+      printUsage(context.identity, args.command === "hub");
       return 1;
     }
     return await runHubFlow(context, command);
@@ -1081,6 +1089,16 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "auth status | pause | resume" },
   { octant: "status [--hostname <host>] [--port <port>]" },
   { octant: "mcp" },
+  { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
+  { octant: "public fronts <tailscale-address>... | fronts --clear" },
+  {
+    octant:
+      "public webhook create [--scheme standard-webhooks|github|stripe|hmac-sha256] [--label <name>] [--signature-header <name> [--signature-encoding hex|base64] [--signature-prefix <text>]] | list",
+  },
+  { octant: "public webhook rotate|remove|secret <endpoint-id>" },
+  { octant: "public visitor on|off|list | stop <link-id>" },
+  { octant: "public visitor share code|chat|work <thread-id> [--hours <1-168>]" },
+  { octant: "public relay on|off|list | allow|forget <device-id>" },
   { octant: "hub --help  (manage an existing group)" },
 ];
 

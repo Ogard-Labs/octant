@@ -59,6 +59,8 @@ describe("server lifecycle CLI output", () => {
     try {
       expect(await runCli(["--help"], desktopIdentity("stable"))).toBe(0);
       expect(writes.join("")).toContain("octant pair [--source");
+      expect(writes.join("")).toContain("octant public on [--funnel");
+      expect(writes.join("")).toContain("octant public visitor share");
       expect(writes.join("")).toContain("octant hub --help");
       expect(writes.join("")).not.toContain("octant hub enable");
       writes.length = 0;

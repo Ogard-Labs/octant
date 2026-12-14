@@ -248,6 +248,10 @@ export function createHubAdministrationRouteHandler(
   const maxBody = options.maxRequestBodySize ?? DEFAULT_BODY_LIMIT;
   const now = options.now ?? Date.now;
   /** The visitor view the status and the visitor read both answer; absent where not composed. */
+  const standaloneClosed = () => {
+    const entrance = options.publicEntrance?.status();
+    return entrance?.role === "local" && !entrance.enabled;
+  };
   const visitorsView = () =>
     options.visitors === undefined || options.spokeVisitors === undefined
       ? {}
@@ -633,6 +637,8 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.visitorSwitch: {
           const value = decodeHubVisitorSwitchRequest(parseJson(request, body.text));
+          if (value.enabled && standaloneClosed())
+            return outcome({ status: "refused", kind: "entrance-off" });
           if (options.visitors === undefined) return failure("unavailable", 503);
           return outcome(await options.visitors.setEnabled(value.enabled, WINDOW_PRINCIPAL));
         }
@@ -648,11 +654,15 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.relaySwitch: {
           const value = decodeHubRelaySwitchRequest(parseJson(request, body.text));
+          if (value.enabled && standaloneClosed())
+            return outcome({ status: "refused", kind: "entrance-off" });
           if (options.relay === undefined) return failure("unavailable", 503);
           return outcome(options.relay.setEnabled(value.enabled, WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.relayDevice: {
           const value = decodeHubRelayDeviceRequest(parseJson(request, body.text));
+          if (value.allowed && standaloneClosed())
+            return outcome({ status: "refused", kind: "entrance-off" });
           if (options.spokeRelay === undefined) return failure("unavailable", 503);
           return outcome(
             await options.spokeRelay.allow(value.deviceId, value.allowed, WINDOW_PRINCIPAL),

@@ -795,7 +795,7 @@ Windows:
   administration), companion-focused Expo mobile app (threads, diffs, Canvas,
   approvals, Browser, Simulator, quick terminal sheet, saved actions,
   No-project scratch threads, direct APNs/FCM push on the person's own
-  credentials), and self-hosted hub public entrance (read-only visitor links,
+  credentials), and a public entrance on the chosen computer (read-only visitor links,
   signed webhooks, end-to-end encrypted device relay).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield

@@ -22,6 +22,7 @@ import {
   isSelf,
   publicCopyTargets,
   servingRosterMembers,
+  localPublicHost,
   type OwnPublicServices,
 } from "./publicStandIn";
 import type { HubTransport } from "./pinnedHubTransport";
@@ -47,7 +48,11 @@ export function spokeVisitorHubPort(
 ): SpokeVisitorHubPort {
   return {
     target: () => {
-      const link = deps.state.load().link;
+      const state = deps.state.load();
+      const local = localPublicHost(state, deps.identity);
+      if (local) return { memberId: local };
+      if (state.publicEntrance?.localHostId) return;
+      const link = state.link;
       return link === undefined || link.removed === true
         ? undefined
         : { memberId: String(link.hubMemberId) };
@@ -59,7 +64,21 @@ export function spokeVisitorHubPort(
         .map((target) => target.memberId)
         .join(",")}@${copyEpoch(deps.state.load().link)}`,
     sendGrants: async (update: HubVisitorGrantsUpdate) => {
-      const link = deps.state.load().link;
+      const state = deps.state.load();
+      const local = localPublicHost(state, deps.identity);
+      if (local) {
+        const receipt = deps.own?.().visitors.receiveGrants(local, update);
+        if (!receipt || receipt.count !== update.grants.length) return { sent: false };
+        return {
+          sent: true,
+          hub: {
+            memberId: local,
+            ...(receipt.publicOrigin ? { publicOrigin: receipt.publicOrigin } : {}),
+          },
+        };
+      }
+      if (state.publicEntrance?.localHostId) return { sent: false };
+      const link = state.link;
       const targets = publicCopyTargets(link, deps.standbyGranted());
       if (link === undefined || targets.length === 0) return { sent: false };
       const identity = deps.identity();

@@ -45,6 +45,7 @@ export default function HubDeviceRelaySection(props: {
   /** The status body's `relay` part, read here so the parsing loads with this chunk. */
   readonly body: unknown;
   /** This computer acts as hub: its window holds the relay switch. */
+  readonly local?: boolean;
   readonly hubOn: boolean;
   /** This computer is a member: its window lists its own devices. */
   readonly member: boolean;
@@ -54,6 +55,7 @@ export default function HubDeviceRelaySection(props: {
   readonly deviceNames: ReadonlyMap<string, string>;
   readonly onChanged: () => Promise<void>;
 }) {
+  const route = props.local ? "the relay" : "the hub";
   const view = readRelay(props.body);
   const action = useHubEntranceAction(props.request);
   if (view === undefined) return null;
@@ -71,7 +73,9 @@ export default function HubDeviceRelaySection(props: {
       action.say({
         kind: "success",
         text: on
-          ? "Device relay is on. A member's device comes through only if that member lists it."
+          ? props.local
+            ? "Device relay is on. Only devices you allow can connect."
+            : "Device relay is on. A member's device comes through only if that member lists it."
           : "Device relay is off. Every open relay ended.",
       });
     }
@@ -90,8 +94,8 @@ export default function HubDeviceRelaySection(props: {
       action.say({
         kind: "success",
         text: allowed
-          ? `${name} may reach this computer through the hub.`
-          : `${name} no longer comes through the hub. Its open relays ended.`,
+          ? `${name} may reach this computer through ${route}.`
+          : `${name} no longer comes through ${route}. Its open relays ended.`,
       });
     }
     await props.onChanged();
@@ -99,7 +103,7 @@ export default function HubDeviceRelaySection(props: {
 
   return (
     <SettingsSection
-      description="Let your own paired phone and computers reach this computer through the hub when they are away from home."
+      description="Let your own paired phone and computers reach this computer through the public entrance when away from home."
       title="Device relay"
     >
       {!props.hubOn || view.hub === undefined ? null : (
@@ -107,9 +111,11 @@ export default function HubDeviceRelaySection(props: {
           <div className="setrow">
             <span className="setrow-label">Device relay</span>
             <p className="setrow-hint">
-              {view.hub.enabled
-                ? `Carry paired devices' encrypted traffic to the members that list them. ${view.hub.hosts} member${view.hub.hosts === 1 ? "" : "s"} listed devices; ${view.hub.tunnels} open now.`
-                : "Carry paired devices' encrypted traffic to the members that list them. Off by default."}
+              {props.local
+                ? "Relay encrypted traffic to this computer. Open connections · " + view.hub.tunnels
+                : view.hub.enabled
+                  ? `Carry paired devices' encrypted traffic to the members that list them. ${view.hub.hosts} member${view.hub.hosts === 1 ? "" : "s"} listed devices; ${view.hub.tunnels} open now.`
+                  : "Carry paired devices' encrypted traffic to the members that list them. Off by default."}
             </p>
             <div className="setrow-control">
               <OctantSwitch
@@ -125,27 +131,31 @@ export default function HubDeviceRelaySection(props: {
       {!props.member ? null : (
         <>
           <p className="setrow-hint">
-            {props.relayGranted
-              ? "Pick which devices may come through the hub. The hub learns only each device's key fingerprint, never what it sends."
-              : "Tick Relay in this computer's hub grant to let a device come through the hub."}
+            {props.local
+              ? props.relayGranted
+                ? "Choose which paired devices may use the relay."
+                : "Turn on Device relay to allow a paired device."
+              : props.relayGranted
+                ? "Pick which devices may come through the hub. The hub learns only each device's key fingerprint, never what it sends."
+                : "Tick Relay in this computer's hub grant to let a device come through the hub."}
           </p>
           {view.devices.length === 0 ? (
             <SettingsState kind="empty">No devices are paired with this computer.</SettingsState>
           ) : (
-            <ul aria-label="Devices through the hub" className="setgroup">
+            <ul aria-label={`Devices through ${route}`} className="setgroup">
               {view.devices.map((device) => {
                 const name = props.deviceNames.get(device.deviceId) ?? "A paired device";
                 return (
                   <li className="setrow" key={device.deviceId}>
                     <span className="setrow-label">{name}</span>
                     <p className="setrow-hint">
-                      {device.allowed ? "Comes through the hub" : "Private network only"}
+                      {device.allowed ? `Comes through ${route}` : "Private network only"}
                     </p>
                     <div className="setrow-control">
                       <OctantSwitch
                         checked={device.allowed}
                         disabled={action.busy || (!props.relayGranted && !device.allowed)}
-                        label={`Let ${name} through the hub`}
+                        label={`Let ${name} through ${route}`}
                         onCheckedChange={(on) => void allow(device.deviceId, name, on)}
                       />
                     </div>
