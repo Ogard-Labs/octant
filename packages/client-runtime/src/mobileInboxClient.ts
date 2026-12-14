@@ -1205,7 +1205,8 @@ export async function loadMobileChatTail(
       windowed: false,
     };
   }
-  if (held === undefined) return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
+  if (held === undefined)
+    return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
   return { ...refreshChatTail(held.view, held.hasEarlier, window), windowed: true };
 }
 

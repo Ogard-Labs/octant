@@ -1,4 +1,5 @@
 import { AppState } from "react-native";
+import { waitForDelayOrWake, waitForForeground } from "./foregroundWaits";
 import { applyChatAttemptFrame, subscribeMobileChatEvents } from "@octant/client-runtime";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ChatThreadView } from "@octant/contracts";
@@ -7,54 +8,6 @@ import {
   RECONNECTING_AFTER_FAILURES,
   nextMobileChatIdleRefreshDelay,
 } from "../threadRefreshPolicy";
-
-export async function waitForForeground(signal: AbortSignal): Promise<boolean> {
-  if (AppState.currentState === "active") return true;
-  return new Promise((resolve) => {
-    let settled = false;
-    let subscription: { remove: () => void } | undefined;
-    const abort = () => finish(false);
-    const finish = (active: boolean) => {
-      if (settled) return;
-      settled = true;
-      subscription?.remove();
-      signal.removeEventListener("abort", abort);
-      resolve(active);
-    };
-    subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") finish(true);
-    });
-    signal.addEventListener("abort", abort, { once: true });
-    if (AppState.currentState === "active") finish(true);
-  });
-}
-
-async function waitForDelayOrWake(signal: AbortSignal, delayMs: number): Promise<boolean> {
-  if (signal.aborted) return false;
-  return new Promise((resolve) => {
-    let settled = false;
-    let previous = AppState.currentState;
-    let subscription: { remove: () => void } | undefined;
-    const finish = (completed: boolean) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      subscription?.remove();
-      signal.removeEventListener("abort", abort);
-      resolve(completed);
-    };
-    const abort = () => finish(false);
-    const timer = setTimeout(() => finish(true), delayMs);
-    if (typeof AppState?.addEventListener === "function") {
-      subscription = AppState.addEventListener("change", (next) => {
-        const woke = previous !== "active" && next === "active";
-        previous = next;
-        if (woke) finish(true);
-      });
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
 
 /**
  * Follows a chat thread's events and grows the held view from each streamed
@@ -78,7 +31,7 @@ export async function runChatEventLoop(input: {
 }): Promise<void> {
   const { transport, threadId, signal } = input;
   let view = input.view;
-  let cursor = view.lastSequence;
+  let cursor: number = view.lastSequence;
   let needsReload = false;
   let idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
   let consecutiveFailures = 0;

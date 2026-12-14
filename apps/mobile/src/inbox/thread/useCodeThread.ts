@@ -9,13 +9,16 @@ import {
   type MobileCodeConversation,
 } from "@octant/client-runtime";
 import type { CodeThread, ComputerUseDestinationSelection } from "@octant/contracts";
-import { parkedStopReleased } from "@octant/domain";
+import { parkedStopReleased, refreshNewestTurns } from "@octant/domain";
 import {
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
   rereadsCodeThread,
 } from "./codeConversationPage";
+import { growRunningReply, keepUnchangedTurns } from "./codeLiveTurn";
+import { runCodeOperationFollow } from "./codeOperationFollow";
+import type { LoadEarlierState } from "./LoadEarlier";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
@@ -24,6 +27,28 @@ import { useThreadAttachments } from "./useThreadAttachments";
 export const CODE_RECORD_REFRESH_INTERVAL_MS = 6_000;
 
 type ShownTurn = MobileCodeConversation["turns"][number];
+
+/**
+ * The conversation after a read of the newest page. While the reader holds
+ * earlier pages, the page is joined onto them when its first turn is one the
+ * phone holds; otherwise the two runs cannot be shown to touch and the page
+ * replaces them. Turns that read the same are kept as they were.
+ */
+function joinNewestPage(
+  held: MobileCodeConversation | undefined,
+  read: MobileCodeConversation,
+): MobileCodeConversation {
+  if (held === undefined || held.hasLater) return read;
+  const joined = refreshNewestTurns(held.turns, read.turns, (turn) => turn.operationId);
+  if (joined.kind === "replaced") return keepUnchangedTurns(held, read);
+  const earlierHeld = joined.turns.length > read.turns.length;
+  return keepUnchangedTurns(held, {
+    turns: joined.turns,
+    hasEarlier: earlierHeld ? held.hasEarlier : read.hasEarlier,
+    hasLater: false,
+    text: earlierHeld ? new Map([...held.text, ...read.text]) : read.text,
+  });
+}
 
 /**
  * What changes the thread's record: which turns exist, how each stands, and
@@ -68,6 +93,10 @@ export function useCodeThread(
   const [codeThread, setCodeThread] = useState<CodeThread | undefined>();
   const [conversation, setConversation] = useState<MobileCodeConversation | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
+  const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
+  // Whether the newest turn's operation frames are arriving, which stands in
+  // for the window reads that otherwise follow a running turn.
+  const [following, setFollowing] = useState(false);
   const [threadModel, setThreadModel] = useState<
     { readonly providerInstanceId: string; readonly modelId: string } | undefined
   >();
@@ -76,6 +105,9 @@ export function useCodeThread(
   // conversation alone and the record only when it can have changed.
   const codeThreadRef = useRef<CodeThread | undefined>(undefined);
   codeThreadRef.current = codeThread;
+  // What the screen shows now, for the reads and the follow loop that join onto it.
+  const shown = useRef(conversation);
+  shown.current = conversation;
   const lastRecordReadAt = useRef(0);
   const lastStateSignature = useRef<string | undefined>(undefined);
   const lastActivitySignature = useRef<string | undefined>(undefined);
@@ -98,6 +130,8 @@ export function useCodeThread(
     setPolicy(undefined);
     setCodeThread(undefined);
     setConversation(undefined);
+    setEarlier("idle");
+    setFollowing(false);
     setToolsChanged(false);
     setThreadModel(undefined);
     codeThreadRef.current = undefined;
@@ -172,8 +206,9 @@ export function useCodeThread(
           const activity = turnActivitySignature(loaded.turns);
           outcome = activity === lastActivitySignature.current ? "unchanged" : "changed";
           lastActivitySignature.current = activity;
-          knownText.current = loaded.text;
-          setConversation(loaded);
+          const next = joinNewestPage(anchoredAt === undefined ? shown.current : undefined, loaded);
+          knownText.current = next.text;
+          setConversation(next);
         },
         onFailed: () => {
           setPolicy(undefined);
@@ -268,9 +303,6 @@ export function useCodeThread(
     });
   };
 
-  // Read by the light look below without restarting its timer on every page.
-  const shown = useRef(conversation);
-  shown.current = conversation;
   /**
    * One light look at the newest turn; a turn the shown page does not have,
    * even one that already finished, brings one refresh, after which a running
@@ -299,6 +331,96 @@ export function useCodeThread(
     await refresh();
   }, [refresh]);
 
+  /** Put the page of turns before the oldest one shown above the turns held. */
+  const loadEarlier = useCallback(async () => {
+    const held = shown.current;
+    const oldest = held?.turns[0];
+    if (
+      !enabled ||
+      transport === undefined ||
+      identity === undefined ||
+      threadId === undefined ||
+      held === undefined ||
+      oldest === undefined ||
+      earlier === "loading"
+    ) {
+      return;
+    }
+    setEarlier("loading");
+    try {
+      const page = await loadMobileCodeConversation(transport, threadId, {
+        before: oldest.operationId,
+        knownText: held.text,
+      });
+      if (!guard.isSelected(identity)) return;
+      const current = shown.current;
+      // A read that replaced the run while the page loaded makes the page foreign.
+      if (current === undefined || current.turns[0]?.operationId !== oldest.operationId) {
+        setEarlier("idle");
+        return;
+      }
+      const have = new Set(current.turns.map((turn) => turn.operationId));
+      const joined: MobileCodeConversation = {
+        turns: [...page.turns.filter((turn) => !have.has(turn.operationId)), ...current.turns],
+        hasEarlier: page.hasEarlier,
+        hasLater: current.hasLater,
+        text: new Map([...page.text, ...current.text]),
+      };
+      knownText.current = joined.text;
+      setConversation(joined);
+      setEarlier("idle");
+    } catch {
+      if (guard.isSelected(identity)) setEarlier("failed");
+    }
+  }, [earlier, enabled, guard, identity, threadId, transport]);
+
+  // A running newest turn grows from its operation frames, read after a
+  // cursor, instead of the conversation window re-read every few hundred
+  // milliseconds. The window is read when a frame changed something the
+  // frames do not carry, when the turn ends, and when the host cannot
+  // continue the replay.
+  const newestTurn = conversation?.turns.at(-1);
+  const followedOperation =
+    enabled && conversation?.hasLater === false && newestTurn?.status === "incomplete"
+      ? newestTurn.operationId
+      : undefined;
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    if (
+      followedOperation === undefined ||
+      transport === undefined ||
+      identity === undefined ||
+      threadId === undefined
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    void runCodeOperationFollow({
+      transport,
+      threadId,
+      operationId: followedOperation,
+      signal: controller.signal,
+      onText: (text) => {
+        if (!guard.isSelected(identity)) return;
+        const held = shown.current;
+        const grown =
+          held === undefined ? undefined : growRunningReply(held, followedOperation, text);
+        if (grown !== undefined) setConversation(grown);
+      },
+      onNeedsRead: () => void refreshRef.current({ quiet: true, transcriptOnly: true }),
+      onEnded: () => undefined,
+      onUnsupported: () => undefined,
+      onFollowing: (value) => {
+        if (guard.isSelected(identity)) setFollowing(value);
+      },
+    });
+    return () => {
+      controller.abort();
+      setFollowing(false);
+    };
+  }, [followedOperation, guard, identity, threadId, transport]);
+
   const turns = conversation?.turns;
   return {
     policy,
@@ -311,7 +433,13 @@ export function useCodeThread(
         turn.status === "waiting" &&
         !(turn.usageLimit !== undefined && parkedStopReleased(codeThread ?? {}, turn.operationId)),
     ),
-    rereads: rereadsCodeThread(turns ?? []),
+    // While the frames arrive, a running turn needs no window reads; a turn
+    // waiting for the person still does.
+    rereads:
+      rereadsCodeThread(turns ?? []) &&
+      !(following && !(turns ?? []).some((turn) => turn.status === "waiting")),
+    earlier,
+    loadEarlier,
     looksForNewTurn: looksForTurnStartedElsewhere(conversation),
     noticeTurnStartedElsewhere,
     refresh,

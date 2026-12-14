@@ -518,9 +518,10 @@ describe("mobileInboxClient", () => {
         followUpVersion: 1,
       });
 
-    function transportAnswering(
-      answer: (path: string, query: string | undefined) => Response,
-    ): { readonly transport: MobileRemoteTransport; readonly paths: string[] } {
+    function transportAnswering(answer: (path: string, query: string | undefined) => Response): {
+      readonly transport: MobileRemoteTransport;
+      readonly paths: string[];
+    } {
       const paths: string[] = [];
       const fetch = vi.fn(async (request: { path: string; query?: string }) => {
         paths.push(`${request.path}${request.query ?? ""}`);
@@ -554,7 +555,9 @@ describe("mobileInboxClient", () => {
 
     it("falls back to the whole thread on a host without the window read", async () => {
       const { transport, paths } = transportAnswering((path) =>
-        path.endsWith("/window") ? new Response("missing", { status: 404 }) : Response.json(emptyView()),
+        path.endsWith("/window")
+          ? new Response("missing", { status: 404 })
+          : Response.json(emptyView()),
       );
 
       const tail = await loadMobileChatTail(transport, chatThread.id);

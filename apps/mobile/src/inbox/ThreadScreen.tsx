@@ -594,9 +594,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
     return () => subscription.remove();
   }, [identity, refresh, supervisor]);
 
-  // A Work or Code turn streams nowhere on the phone yet; while one is live the
-  // durable transcript is re-read on a short cadence so the reply grows in
-  // place, and the polling stops the moment the turn settles.
+  // A running Code turn grows from its operation frames (useCodeThread), and a
+  // Chat reply from its event frames. A Work turn, and a Code turn the frames
+  // do not cover (waiting, or a host without them), is re-read on a short
+  // cadence so the reply grows in place; the polling stops the moment the turn
+  // settles.
   const workTurnLive = work.live;
   const codeTurnLive = code.live;
   const codeRereads = code.rereads;
@@ -1368,6 +1370,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // A saved page is read: nothing on it can be acted on.
     allowProductMutations: saved.shown === undefined && staleGate.allowProductMutations,
     chat: saved.shown?.mode === "chat" ? { ...chat, view: saved.shown.view } : chat,
+    // Offered only while the thread holds turns before the oldest one shown,
+    // and not on a saved page, since loading them needs the computer.
+    earlier:
+      saved.shown !== undefined
+        ? undefined
+        : mode === "chat" && chat.hasEarlier
+          ? { state: chat.earlier, onLoad: chat.loadEarlier }
+          : mode === "work" && work.hasEarlier
+            ? { state: work.earlier, onLoad: work.loadEarlier }
+            : mode === "code" && code.conversation?.hasEarlier === true
+              ? { state: code.earlier, onLoad: code.loadEarlier }
+              : undefined,
     codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,

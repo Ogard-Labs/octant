@@ -2,16 +2,18 @@ import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadMobileWorkThread,
-  loadMobileWorkTranscript,
+  loadMobileWorkTurns,
   MobileInboxFailure,
   sendMobileWorkTurn,
 } from "@octant/client-runtime";
 import type { ComputerUseDestinationSelection, WorkThread, WorkTurnState } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
+import type { LoadEarlierState } from "./LoadEarlier";
 import { runLoad, runMutation } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { workFollowUpTarget } from "./workFollowUpTarget";
+import { joinNewestWorkTurns, prependWorkTurns, type WorkTurnRun } from "./workTurnRun";
 
 /** Maximum interval between Work thread metadata refreshes during live-turn polling. */
 export const WORK_METADATA_REFRESH_INTERVAL_MS = 6_000;
@@ -46,7 +48,11 @@ export function useWorkThread(input: ThreadHookInput) {
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
   const lastActivitySignatureRef = useRef<string | undefined>(undefined);
-  const [turns, setTurns] = useState<ReadonlyArray<WorkTurnState> | undefined>();
+  const [run, setRun] = useState<WorkTurnRun | undefined>();
+  const runRef = useRef(run);
+  runRef.current = run;
+  const turns = run?.turns;
+  const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("work", input);
 
@@ -55,8 +61,10 @@ export function useWorkThread(input: ThreadHookInput) {
     lastMetadataReadAtRef.current = 0;
     lastTurnsSignatureRef.current = undefined;
     lastActivitySignatureRef.current = undefined;
+    runRef.current = undefined;
     setThread(undefined);
-    setTurns(undefined);
+    setRun(undefined);
+    setEarlier("idle");
     setToolsChanged(false);
   }, [identity]);
 
@@ -84,7 +92,7 @@ export function useWorkThread(input: ThreadHookInput) {
         failure: "Could not load the Work thread.",
         load: async () => {
           if (!metadataDue) {
-            const transcript = await loadMobileWorkTranscript(transport, threadId);
+            const transcript = await loadMobileWorkTurns(transport, threadId);
             const signature = workTurnsStateSignature(transcript.turns);
             if (lastTurnsSignatureRef.current === signature) {
               return [undefined as WorkThread | undefined, transcript, signature] as const;
@@ -94,7 +102,7 @@ export function useWorkThread(input: ThreadHookInput) {
           }
           const [loaded, transcript] = await Promise.all([
             loadMobileWorkThread(transport, threadId),
-            loadMobileWorkTranscript(transport, threadId),
+            loadMobileWorkTurns(transport, threadId),
           ]);
           return [
             loaded as WorkThread | undefined,
@@ -108,7 +116,9 @@ export function useWorkThread(input: ThreadHookInput) {
             lastMetadataReadAtRef.current = Date.now();
             setThread(loaded);
           }
-          setTurns(transcript.turns);
+          const joined = joinNewestWorkTurns(runRef.current, transcript);
+          runRef.current = joined;
+          setRun(joined);
           const activity = workTurnsActivitySignature(transcript.turns);
           outcome = activity === lastActivitySignatureRef.current ? "unchanged" : "changed";
           lastActivitySignatureRef.current = activity;
@@ -119,7 +129,8 @@ export function useWorkThread(input: ThreadHookInput) {
           lastTurnsSignatureRef.current = undefined;
           lastActivitySignatureRef.current = undefined;
           setThread(undefined);
-          setTurns(undefined);
+          runRef.current = undefined;
+          setRun(undefined);
         },
       });
       if (result === "failed") return "failed";
@@ -174,7 +185,10 @@ export function useWorkThread(input: ThreadHookInput) {
       },
       onDone: (turn) => {
         if (turn === undefined) return;
-        setTurns((current) => [...(current ?? []), turn]);
+        setRun((current) => ({
+          turns: [...(current?.turns ?? []), turn],
+          hasEarlier: current?.hasEarlier ?? false,
+        }));
         setPrompt("");
         setToolsChanged(false);
         attachments.sent();
@@ -182,9 +196,46 @@ export function useWorkThread(input: ThreadHookInput) {
     });
   };
 
+  /** Put the page of turns before the oldest one shown above the turns held. */
+  const loadEarlier = async () => {
+    const oldest = runRef.current?.turns[0];
+    if (
+      !enabled ||
+      transport === undefined ||
+      identity === undefined ||
+      threadId === undefined ||
+      oldest === undefined ||
+      earlier === "loading"
+    ) {
+      return;
+    }
+    setEarlier("loading");
+    try {
+      const page = await loadMobileWorkTurns(transport, threadId, {
+        before: String(oldest.requestId),
+      });
+      if (!guard.isSelected(identity)) return;
+      const held = runRef.current;
+      // A read that replaced the run while the page loaded makes the page foreign.
+      if (held === undefined || String(held.turns[0]?.turnId) !== String(oldest.turnId)) {
+        setEarlier("idle");
+        return;
+      }
+      const joined = prependWorkTurns(held, page);
+      runRef.current = joined;
+      setRun(joined);
+      setEarlier("idle");
+    } catch {
+      if (guard.isSelected(identity)) setEarlier("failed");
+    }
+  };
+
   return {
     thread,
     turns,
+    hasEarlier: run?.hasEarlier === true,
+    earlier,
+    loadEarlier,
     toolsChanged,
     live: (turns ?? []).some(
       (turn) =>

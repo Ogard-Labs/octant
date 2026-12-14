@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 type AppStateStatus = "active" | "background" | "inactive";
 
-const { appState, appStateListeners, applyChatAttemptFrame, subscribeMobileChatEvents } = vi.hoisted(
-  () => {
+const { appState, appStateListeners, applyChatAttemptFrame, subscribeMobileChatEvents } =
+  vi.hoisted(() => {
     const listeners = new Set<(next: AppStateStatus) => void>();
     const state: {
       currentState: AppStateStatus;
@@ -30,8 +30,7 @@ const { appState, appStateListeners, applyChatAttemptFrame, subscribeMobileChatE
       applyChatAttemptFrame: vi.fn(),
       subscribeMobileChatEvents: vi.fn(),
     };
-  },
-);
+  });
 
 function setAppState(next: AppStateStatus): void {
   appState.currentState = next;

@@ -70,7 +70,8 @@ it("keeps an offline sample thread connected when native responses cannot expose
   const loop = runChatEventLoop({
     transport,
     threadId: "40000000-0000-4000-8000-000000000001",
-    startSequence: 0,
+    view: await loadMobileChatThread(transport, "40000000-0000-4000-8000-000000000001"),
+    reread: (held) => Promise.resolve(held),
     signal: controller.signal,
     onView: () => undefined,
     onReconnecting: reconnecting,

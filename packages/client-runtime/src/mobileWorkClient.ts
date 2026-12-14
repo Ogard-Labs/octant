@@ -28,6 +28,7 @@ import {
   WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
   WorkCoordinatorView as WorkCoordinatorViewSchema,
   WorkThreadTranscript,
+  WorkThreadTranscriptWindow,
   type WorkTurnState,
   type ProjectSummary,
   WorkThreadBootstrap,
@@ -493,6 +494,51 @@ export async function loadMobileWorkTranscript(
     throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
   }
   return transcript;
+}
+
+/** How many Work turns the phone reads per window; the host answers at most 64. */
+export const MOBILE_WORK_WINDOW_TURNS = 30;
+
+/** One run of a Work thread's turns and whether the thread holds earlier ones. */
+export interface MobileWorkTurns {
+  readonly turns: ReadonlyArray<WorkTurnState>;
+  readonly hasEarlier: boolean;
+}
+
+/**
+ * A Work thread's newest window of turns, or the page before `before` (the
+ * request id of the oldest turn the phone holds). The transcript route lists
+ * every turn on the host and has no byte bound, so only a host without the
+ * window read, which answers 404, is read that way.
+ */
+export async function loadMobileWorkTurns(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  options: { readonly before?: string } = {},
+): Promise<MobileWorkTurns> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/work/turns/window/${encodeURIComponent(threadId)}`,
+    query: `?limit=${MOBILE_WORK_WINDOW_TURNS}${
+      options.before === undefined ? "" : `&before=${encodeURIComponent(options.before)}`
+    }`,
+  });
+  if (response.status === 404) {
+    if (options.before !== undefined) {
+      throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
+    }
+    const transcript = await loadMobileWorkTranscript(transport, threadId);
+    return { turns: transcript.turns, hasEarlier: false };
+  }
+  const window = await decodeJson(
+    response,
+    decodeHostAnswer(WorkThreadTranscriptWindow),
+    "Could not load the Work transcript from the host.",
+  );
+  if (String(window.threadId) !== threadId) {
+    throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
+  }
+  return { turns: window.turns, hasEarlier: window.hasEarlier };
 }
 
 /**

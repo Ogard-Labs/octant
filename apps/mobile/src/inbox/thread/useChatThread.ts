@@ -342,7 +342,8 @@ export function useChatThread(
   /** Put the page before the oldest turn on the phone above the turns it holds. */
   const loadEarlier = async () => {
     const oldest = view?.turns[0];
-    if (!enabled || transport === undefined || identity === undefined || oldest === undefined) return;
+    if (!enabled || transport === undefined || identity === undefined || oldest === undefined)
+      return;
     if (threadId === undefined || earlier === "loading") return;
     setEarlier("loading");
     try {

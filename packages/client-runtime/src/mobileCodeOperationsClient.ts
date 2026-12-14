@@ -1143,7 +1143,6 @@ export async function revokeMobileTerminalBrowserGrant(input: {
   }
 }
 
-
 /** What one read of a running Code operation's event frames found. */
 export type MobileCodeOperationFollow =
   | {
@@ -1186,7 +1185,8 @@ export async function followMobileCodeOperation(
     );
   }
   // The event schemas load with the first stream, not with the conversation read.
-  const { decodeCodeOperationStreamFrame } = await import("@octant/contracts/code-operation-events");
+  const { decodeCodeOperationStreamFrame } =
+    await import("@octant/contracts/code-operation-events");
   const frames: CodeOperationStreamFrame[] = [];
   let cursor = afterCursor;
   try {

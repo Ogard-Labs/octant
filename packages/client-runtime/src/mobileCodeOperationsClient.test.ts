@@ -1307,9 +1307,9 @@ describe("following a running Code turn", () => {
       },
     ]);
     expect(followed).toMatchObject({ status: "frames", cursor: 5 });
-    expect(followed.status === "frames" && followed.frames.map((frame) => frame.displayText)).toEqual(
-      ["Hel", "lo"],
-    );
+    expect(
+      followed.status === "frames" && followed.frames.map((frame) => frame.displayText),
+    ).toEqual(["Hel", "lo"]);
   });
 
   it("asks for the conversation again when the host cannot continue the replay", async () => {
@@ -1320,7 +1320,9 @@ describe("following a running Code turn", () => {
   });
 
   it("asks for the conversation again when a frame skips a cursor", async () => {
-    const { transport } = answering(() => new Response(`${frameLine(4, "a")}\n${frameLine(6, "b")}\n`));
+    const { transport } = answering(
+      () => new Response(`${frameLine(4, "a")}\n${frameLine(6, "b")}\n`),
+    );
     await expect(
       followMobileCodeOperation(transport, threadId, followedOperation, 3),
     ).resolves.toEqual({ status: "snapshot-required" });
@@ -1349,7 +1351,9 @@ describe("following a running Code turn", () => {
       }) as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    const page = await loadMobileCodeConversation(transport, threadId, { before: followedOperation });
+    const page = await loadMobileCodeConversation(transport, threadId, {
+      before: followedOperation,
+    });
 
     expect(queries).toEqual([`?limit=20&before=${followedOperation}`]);
     expect(page).toMatchObject({ hasEarlier: false, hasLater: true });

@@ -13,9 +13,42 @@ const asked = vi.hoisted(() => ({
   turns: [] as ReadonlyArray<Record<string, unknown>>,
   failing: false,
   knownText: [] as Array<ReadonlyMap<string, string> | undefined>,
+  // What the next page read answers instead of `turns`, with its bounds.
+  page: undefined as
+    | undefined
+    | {
+        readonly turns: ReadonlyArray<Record<string, unknown>>;
+        readonly hasEarlier: boolean;
+        readonly hasLater: boolean;
+      },
+  follows: [] as Array<{ readonly operationId: string; readonly cursor: number }>,
+  followAnswers: [] as Array<unknown>,
+  earlierReads: [] as Array<unknown>,
+  earlierPage: undefined as undefined | Record<string, unknown>,
+}));
+vi.mock("react-native", () => ({
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
+  loadMobileCodeConversation: async (_transport: unknown, _threadId: string, options: unknown) => {
+    asked.earlierReads.push(options);
+    return asked.earlierPage;
+  },
+  followMobileCodeOperation: async (
+    _transport: unknown,
+    _threadId: string,
+    operationId: string,
+    cursor: number,
+    signal: AbortSignal,
+  ) => {
+    asked.follows.push({ operationId, cursor });
+    const answer = asked.followAnswers.shift();
+    if (answer !== undefined) return answer;
+    // Nothing new: park until the follow is stopped, as a host with nothing to say waits.
+    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    return { status: "frames", frames: [], cursor };
+  },
   loadMobileCodeThread: async () => {
     asked.records += 1;
     return { id: "t1", executionPolicy: undefined, providerInstanceId: "p", modelId: "m" };
@@ -33,6 +66,12 @@ vi.mock("./codeConversationPage", () => ({
     asked.reads.push({ anchor, focus });
     asked.knownText.push(knownText);
     // A hit's page is an older one, anchored on that hit.
+    if (asked.page !== undefined) {
+      return {
+        loaded: { ...asked.page, text: new Map([["kept", "text"]]) },
+        anchoredAt: undefined,
+      };
+    }
     return {
       loaded: { turns: asked.turns, text: new Map([["kept", "text"]]) },
       anchoredAt: focus,
@@ -50,6 +89,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const guard = createSelectedThreadGuard();
 const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
 let refresh: ((options?: RefreshOptions) => Promise<unknown>) | undefined;
+let latest: ReturnType<typeof useCodeThread> | undefined;
 
 function Harness(props: {
   readonly focus: string | undefined;
@@ -70,6 +110,7 @@ function Harness(props: {
     props.focusNonce,
   );
   refresh = (options) => code.refresh(options);
+  latest = code;
   return null;
 }
 
@@ -155,4 +196,106 @@ it("reports whether a live read found the thread changed, unchanged or unreachab
   expect(outcomes).toEqual(["changed", "unchanged", "changed", "failed"]);
   expect(asked.knownText.at(-1)?.get("kept")).toBe("text");
   act(() => root.unmount());
+});
+
+function runningTurn(assistant: ReadonlyArray<string>) {
+  return {
+    operationId: "op-running",
+    status: "incomplete",
+    updatedAt: "1",
+    prompt: "Go",
+    assistant,
+    steps: [],
+  };
+}
+
+const providerContentFrame = (cursor: number, text: string) => ({
+  threadId: "t1",
+  operationId: "op-running",
+  cursor,
+  occurredAt: "2026-12-14T08:00:00.000Z",
+  event: { kind: "provider-content", channel: "message" },
+  displayText: text,
+});
+
+it("grows a running reply from operation frames without reading the conversation window again", async () => {
+  guard.select("host:t1");
+  asked.reads.length = 0;
+  asked.follows.length = 0;
+  asked.followAnswers.length = 0;
+  asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+  asked.followAnswers.push({
+    status: "frames",
+    frames: [providerContentFrame(1, "Hello wor")],
+    cursor: 1,
+  });
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  await act(async () => refresh?.());
+  expect(asked.reads.length).toBe(1);
+
+  await vi.waitFor(() => expect(latest?.turns?.at(-1)?.assistant).toEqual(["Hello wor"]));
+
+  expect(asked.reads.length).toBe(1);
+  expect(asked.follows[0]).toEqual({ operationId: "op-running", cursor: 0 });
+  // The frames stand in for the window reads of a running turn.
+  expect(latest?.rereads).toBe(false);
+  act(() => root.unmount());
+  asked.page = undefined;
+});
+
+it("reads the newest window again when the host cannot continue the operation replay", async () => {
+  guard.select("host:t1");
+  asked.reads.length = 0;
+  asked.follows.length = 0;
+  asked.followAnswers.length = 0;
+  asked.page = { turns: [runningTurn(["Hel"])], hasEarlier: false, hasLater: false };
+  asked.followAnswers.push({ status: "snapshot-required" });
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  await act(async () => refresh?.());
+
+  await vi.waitFor(() => expect(asked.reads.length).toBe(2));
+  act(() => root.unmount());
+  asked.page = undefined;
+});
+
+it("shows the earlier turns above the newest without moving the reader, and offers none when the thread holds no more", async () => {
+  guard.select("host:t1");
+  asked.reads.length = 0;
+  asked.followAnswers.length = 0;
+  asked.earlierReads.length = 0;
+  const done = (id: string) => ({
+    operationId: id,
+    status: "completed",
+    updatedAt: "1",
+    prompt: id,
+    assistant: [id],
+    steps: [],
+  });
+  asked.page = { turns: [done("c"), done("d")], hasEarlier: true, hasLater: false };
+  asked.earlierPage = {
+    turns: [done("a"), done("b")],
+    hasEarlier: false,
+    hasLater: true,
+    text: new Map(),
+  };
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  await act(async () => refresh?.());
+  expect(latest?.conversation?.hasEarlier).toBe(true);
+
+  await act(async () => latest?.loadEarlier());
+
+  expect(asked.earlierReads[0]).toMatchObject({ before: "c" });
+  expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["a", "b", "c", "d"]);
+  expect(latest?.conversation?.hasEarlier).toBe(false);
+
+  // A later read of the newest page keeps the earlier turns, and the same turns stay the same objects.
+  const before = latest?.turns;
+  await act(async () => refresh?.({ quiet: true, transcriptOnly: true }));
+  expect(latest?.turns?.map((turn) => turn.operationId)).toEqual(["a", "b", "c", "d"]);
+  expect(latest?.turns?.[0]).toBe(before?.[0]);
+  act(() => root.unmount());
+  asked.page = undefined;
 });

@@ -15,6 +15,7 @@ import {
   loadMobileWorkCoordinatorProposals,
   loadMobileWorkThread,
   loadMobileWorkTranscript,
+  loadMobileWorkTurns,
   promoteMobileScratchProject,
   resolveMobileWorkApproval,
   sendMobileWorkTurn,
@@ -467,6 +468,69 @@ describe("mobile work follow-through", () => {
       loadMobileWorkThread(port, "00000000-0000-4000-8000-000000000999"),
     ).rejects.toMatchObject({ category: "unavailable" });
     expect(paths.some((entry) => entry.includes("bootstrap"))).toBe(false);
+  });
+
+  it("opens a Work thread on its newest window and never reads the whole transcript", async () => {
+    const paths: string[] = [];
+    const turn = acceptedTurn({ prompt: "Newest ask", threadId, authority: thread.authority });
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async ({ path, query }: { path: string; query?: string }) => {
+        paths.push(`${path}${query ?? ""}`);
+        if (path === `/api/work/turns/window/${threadId}`) {
+          return Response.json({
+            version: 1,
+            threadId,
+            turns: [turn],
+            liveCursor: 4,
+            hasEarlier: true,
+            hasLater: false,
+          });
+        }
+        return new Response("missing", { status: 404 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const newest = await loadMobileWorkTurns(port, threadId);
+
+    expect(newest.turns.map((entry) => entry.prompt)).toEqual(["Newest ask"]);
+    expect(newest.hasEarlier).toBe(true);
+    expect(paths).toEqual([`/api/work/turns/window/${threadId}?limit=30`]);
+  });
+
+  it("reads the page before an earlier turn and falls back to the transcript on a host without windows", async () => {
+    const requestId = "40000000-0000-4000-8000-000000000001";
+    const queries: string[] = [];
+    const windowless: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async ({ path }: { path: string }) =>
+        path.startsWith("/api/work/turns/window/")
+          ? new Response("missing", { status: 404 })
+          : Response.json({
+              threadId,
+              turns: [acceptedTurn({ prompt: "Only ask", threadId, authority: thread.authority })],
+              liveCursor: 1,
+            })) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    await expect(loadMobileWorkTurns(windowless, threadId)).resolves.toMatchObject({
+      hasEarlier: false,
+    });
+    const paged: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async ({ query }: { query?: string }) => {
+        queries.push(query ?? "");
+        return Response.json({
+          version: 1,
+          threadId,
+          turns: [],
+          liveCursor: 1,
+          hasEarlier: false,
+          hasLater: true,
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    await loadMobileWorkTurns(paged, threadId, { before: requestId });
+    expect(queries).toEqual([`?limit=30&before=${requestId}`]);
   });
 
   it("reads a Work transcript whose answer carries fields this build does not know", async () => {

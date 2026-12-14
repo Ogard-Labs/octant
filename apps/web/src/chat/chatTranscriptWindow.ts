@@ -98,7 +98,6 @@ export function holdsTurn(view: ChatThreadView | undefined, turnId: string): boo
   return view?.turns.some((turn) => String(turn.id) === turnId) === true;
 }
 
-
 /**
  * What a shown run can place: the items made by the time its last turn last
  * changed. A detached run stops before turns that are not loaded, and

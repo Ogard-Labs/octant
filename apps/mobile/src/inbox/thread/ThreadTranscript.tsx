@@ -139,6 +139,8 @@ function TurnFiles(props: {
 
 const EMPTY_MODEL_OPTIONS: ReadonlyArray<MobileModelOption> = [];
 const EMPTY_PROVIDER_DIRECTORY: ReadonlyArray<MobileProviderDirectoryEntry> = [];
+// A fresh empty list on each render made the rows memo miss on every keystroke.
+const NO_ATTACHMENTS: ReadonlyArray<ChatAttachment> = [];
 
 /**
  * The transcript as rows, one per turn or message, so a list can draw only
@@ -327,7 +329,7 @@ export function useThreadTranscriptRows(
           }),
     [messages, view],
   );
-  const looseAttachments = attachmentsByMessage.get("") ?? [];
+  const looseAttachments = attachmentsByMessage.get("") ?? NO_ATTACHMENTS;
   const focusContentId =
     focusTurnId === undefined || view === undefined
       ? undefined
