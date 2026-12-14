@@ -342,6 +342,8 @@ export interface CodeOperationAuthorityPort {
     projectId: CodeThread["projectId"],
   ) => boolean;
   readonly readThread: (threadId: CodeOperationCommand["threadId"]) => CodeThread | undefined;
+  /** A pending or completed move holds writes while its owner can still read retained history. */
+  readonly readHistoryThread?: CodeOperationAuthorityPort["readThread"];
   readonly effectiveThread?: (windowId: WindowId, thread: CodeThread) => CodeThread;
   readonly readCheckout: (
     checkoutId: Extract<CodeOperationCommand, { readonly checkoutId: unknown }>["checkoutId"],
@@ -3767,6 +3769,11 @@ export class CodeOperationService {
     return pending;
   }
 
+  #historyThread(threadId: CodeThreadId) {
+    const { authority } = this.#options;
+    return (authority.readHistoryThread ?? authority.readThread)(threadId);
+  }
+
   async subscribe(
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -3774,7 +3781,7 @@ export class CodeOperationService {
     afterCursor: number,
     limit: number,
   ): Promise<ReadonlyArray<CodeOperationEventFrame>> {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || thread.id !== threadId)
       throw new CodeOperationServiceError("invalid");
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
@@ -4483,7 +4490,7 @@ export class CodeOperationService {
     operationId: CodeOperationId,
     contentId: CodeEvidenceReference["contentId"],
   ): Promise<{ readonly reference: CodeEvidenceReference; readonly text: string }> {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || thread.id !== threadId) {
       throw new CodeOperationServiceError("invalid");
     }
@@ -4521,7 +4528,7 @@ export class CodeOperationService {
       readonly text: string;
     }>
   > {
-    const thread = this.#options.authority.readThread(threadId);
+    const thread = this.#historyThread(threadId);
     if (thread === undefined || String(thread.id) !== String(threadId)) {
       throw new CodeOperationServiceError("invalid");
     }

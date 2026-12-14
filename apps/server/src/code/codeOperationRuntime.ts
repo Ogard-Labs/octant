@@ -1809,6 +1809,7 @@ export function createCodeOperationRuntime(
     Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>
   >();
   const authority: CodeOperationAuthorityPort = {
+    readHistoryThread: (threadId) => options.persistence.readCodeThread(threadId),
     readThread: (threadId) =>
       threadMoveHeld(options.persistence.journal, threadId)
         ? undefined
