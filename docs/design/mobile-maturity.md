@@ -159,8 +159,10 @@ These rules hold for every phase and are not reopened by any slice:
   replaced before a page is sealed. Asks, secret cards, credential requests,
   review guides and composer state are never part of a page. A page over 2 MiB
   is not kept. Pages are bound to the pairing. They are dropped with their
-  computer, when it is paired again or rejects the phone, and when it answers a
-  thread list without the thread. While the computer cannot be reached, a kept
+  computer, when it is paired again or rejects the phone, and when a complete
+  read of its current thread list no longer holds the thread, so a page of an
+  older settled or archived thread lasts only until the next complete read.
+  While the computer cannot be reached, a kept
   page is shown under "Saved <time>", read-only, and no action on it is
   offered. What the computer says once it answers replaces the kept page: a pull request
   detail it answers and refuses drops the saved page instead of standing in for

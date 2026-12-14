@@ -572,16 +572,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         setCursors((current) => pruneReadCursors(current, listed));
         if (keeps) {
           const pages = liveKeptPages();
+          // Saved pages go on the same answer as read marks: only a complete
+          // read says which threads are gone.
           for (const hostId of complete) {
-            // A computer that lists its threads and leaves one out has dropped it.
-            void pages.forgetThreadsNotListed(
-              hostId,
-              new Set(
-                result.rows
-                  .filter((row) => row.hostId === hostId)
-                  .map((row) => `${row.mode}:${row.threadId}`),
-              ),
-            );
+            const threads = new Set<string>();
+            for (const mode of ["chat", "work", "code"] as const)
+              for (const threadId of listed.get(`${hostId}:${mode}`) ?? [])
+                threads.add(`${mode}:${threadId}`);
+            void pages.forgetThreadsNotListed(hostId, threads);
+          }
+          for (const hostId of answered) {
             const transport = transports.find((entry) => entry.hostId === hostId);
             const asked = untracedAskedAt.get(hostId);
             if (

@@ -18,6 +18,12 @@ const phone = vi.hoisted(() => {
       reachable: true,
       /** Computers that cannot be reached while the others answer. */
       offline: [] as ReadonlyArray<string>,
+    } as {
+      rows: ReadonlyArray<unknown>;
+      reachable: boolean;
+      offline: ReadonlyArray<string>;
+      /** Computers that answer but refuse one of their lists, so the read is partial. */
+      partial?: ReadonlyArray<string>;
     },
     projects: [{ projectId: "travel", name: "Travel" }] as ReadonlyArray<unknown>,
     /** How often the list, each computer's Projects and its server Projects were read. */
@@ -153,6 +159,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
                   .map((entry) => ({ ...(entry as MobileInboxRow) }))
                   .filter((entry) => entry.hostId === hostId),
                 modes: "all",
+                ...(phone.inbox.partial?.includes(hostId) === true
+                  ? {
+                      failure: { hostId, category: "rejected", message: "A list was refused." },
+                    }
+                  : {}),
                 // Only the bounded list says what a computer holds back; the
                 // mode bootstraps list every thread.
                 ...(phone.older === undefined || options?.threadListHosts?.has(hostId) !== true
@@ -1106,6 +1117,44 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     await settled(() => expect(phone.files.has("drafts.v1.sealed")).toBe(false));
     expect([...phone.files.keys()].filter((name) => name.startsWith("page"))).toEqual([]);
     later.quit();
+  });
+
+  it("keeps a saved page through a failed or partial read, and drops it once a complete read no longer holds the thread", async () => {
+    pairedWith("key-1");
+    // The computer answers its Leave no trace list, without which no thread page is kept.
+    const untracedNothing: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async () => Response.json({ kind: "person-memory", untracedThreads: [] }),
+    };
+    phone.session = { ...(phone.session as object), transports: [untracedNothing] };
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    const saved = () => app.threads().keptPages?.threadPage(studio, "work", row.threadId);
+    await act(async () =>
+      app
+        .threads()
+        .keptPages?.noteThreadPage(studio, "work", row.threadId, { mode: "work", turns: [] }),
+    );
+    expect(await saved()).toBeDefined();
+    const readAgain = async () => {
+      await act(async () => app.threads().refresh());
+      // A page is dropped after the read lands, so this gives it time to go.
+      await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    };
+
+    phone.inbox = { rows: [], reachable: true, offline: [studio] };
+    await readAgain();
+    expect(await saved()).toBeDefined();
+
+    phone.inbox = { rows: [], reachable: true, offline: [], partial: [studio] };
+    await readAgain();
+    expect(await saved()).toBeDefined();
+
+    phone.inbox = { rows: [], reachable: true, offline: [] };
+    await readAgain();
+    await settled(async () => expect(await saved()).toBeUndefined());
+    app.quit();
   });
 
   it("keeps no drafts or pages for the demo", async () => {
