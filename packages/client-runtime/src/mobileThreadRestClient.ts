@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts";
 import {
   MobileInboxFailure,
+  readMobileThreadPage,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
@@ -14,17 +15,28 @@ import {
  * What the phone may do to a thread's place in the list, through the same
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
  * away or reopen it, and pin or unpin a Code thread (pinning is Code-only, as
- * on the desktop). The host checks authority and the thread's version.
+ * on the desktop). It may also rename, archive or restore a thread, and mark a
+ * Code thread done. A Work thread's Done needs its delivery target, which a
+ * row does not carry, so it is refused here and left to Settle. The host checks
+ * authority and the thread's version.
  */
 export type MobileThreadRestAction =
   | { readonly kind: "snooze"; readonly until: string }
   | { readonly kind: "wake" }
   | { readonly kind: "put-away" }
   | { readonly kind: "reopen" }
-  | { readonly kind: "pin"; readonly pinned: boolean };
+  | { readonly kind: "pin"; readonly pinned: boolean }
+  | { readonly kind: "rename"; readonly title: string }
+  | { readonly kind: "archive" }
+  | { readonly kind: "unarchive" }
+  | { readonly kind: "mark-done" };
 
 export type MobileThreadRestResult =
-  | { readonly status: "done" }
+  | {
+      readonly status: "done";
+      /** The thread's version after the command, when the host's answer names it. */
+      readonly version?: number;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 const PATHS: Readonly<Record<MobileInboxRow["mode"], string>> = {
@@ -38,6 +50,10 @@ function commandKind(
   mode: MobileInboxRow["mode"],
 ): string | undefined {
   if (action.kind === "pin") return mode === "code" ? "pin-code-thread" : undefined;
+  if (action.kind === "mark-done") return mode === "code" ? "mark-code-thread-done" : undefined;
+  if (action.kind === "rename") return `rename-${mode}-thread`;
+  if (action.kind === "archive" || action.kind === "unarchive")
+    return `change-${mode}-thread-lifecycle`;
   const verb =
     action.kind === "put-away"
       ? "complete"
@@ -56,12 +72,57 @@ export async function setMobileThreadRest(input: {
 }): Promise<MobileThreadRestResult> {
   const kind = commandKind(input.action, input.row.mode);
   if (kind === undefined) {
-    return { status: "refused", message: "Only a Code thread can be pinned." };
+    return {
+      status: "refused",
+      message:
+        input.action.kind === "pin"
+          ? "Only a Code thread can be pinned."
+          : "Only a Code thread can be marked done from the phone. Settle this one instead.",
+    };
   }
   return postThreadCommand(input.transport, input.row, {
     kind,
     ...(input.action.kind === "snooze" ? { until: input.action.until } : {}),
     ...(input.action.kind === "pin" ? { pinned: input.action.pinned } : {}),
+    ...(input.action.kind === "rename" ? { title: input.action.title } : {}),
+    ...(input.action.kind === "archive" ? { lifecycle: "archived" } : {}),
+    ...(input.action.kind === "unarchive" ? { lifecycle: "active" } : {}),
+  });
+}
+
+/**
+ * The way back from an archive. An archived thread has left the phone's list
+ * and its version moved on. When the archive's own answer named the new version
+ * the row carries it, and the thread is restored with it: the computer's thread
+ * list read is refused to a session that does not act as the host's person, and
+ * an older host has none, while the archive command itself works there. Without
+ * it the computer's archive is read for the thread as it stands now.
+ */
+export async function restoreArchivedMobileThread(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
+  readonly readArchive?: typeof readMobileThreadPage;
+}): Promise<MobileThreadRestResult> {
+  if (input.row.version !== undefined) {
+    return setMobileThreadRest({
+      transport: input.transport,
+      row: input.row,
+      action: { kind: "unarchive" },
+    });
+  }
+  const read = input.readArchive ?? readMobileThreadPage;
+  const page = await read(input.transport, { shelf: "archived" });
+  const held = page.rows.find(
+    (entry) =>
+      entry.mode === input.row.mode && String(entry.threadId) === String(input.row.threadId),
+  );
+  if (held === undefined) {
+    return { status: "refused", message: "This thread is no longer in the archive." };
+  }
+  return setMobileThreadRest({
+    transport: input.transport,
+    row: held,
+    action: { kind: "unarchive" },
   });
 }
 
@@ -151,16 +212,33 @@ async function postThreadCommand(
   } catch {
     throw new MobileInboxFailure("unavailable", "The host returned an invalid response.");
   }
+  const version = answeredVersion(body);
   if (row.mode === "work") {
     const result = decodeHostAnswer(WorkThreadCommandResult)(body);
     if ("message" in result && !("thread" in result)) {
       return { status: "refused", message: result.message };
     }
-    return { status: "done" };
+    return version === undefined ? { status: "done" } : { status: "done", version };
   }
   if (row.mode === "chat") decodeHostAnswer(ChatCommandResult)(body);
   else decodeHostAnswer(CodeCommandResult)(body);
-  return { status: "done" };
+  return version === undefined ? { status: "done" } : { status: "done", version };
+}
+
+/**
+ * The thread's version after a command, from the answer the host decoded: a
+ * lifecycle change names it, and a thread update carries the thread. Absent
+ * when the answer says neither, so a caller never trusts a stale one.
+ */
+function answeredVersion(body: unknown): number | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  if ("version" in body && typeof body.version === "number") return body.version;
+  if ("thread" in body && typeof body.thread === "object" && body.thread !== null) {
+    if ("version" in body.thread && typeof body.thread.version === "number") {
+      return body.thread.version;
+    }
+  }
+  return undefined;
 }
 
 async function refusalMessage(response: Response): Promise<string> {

@@ -834,6 +834,21 @@ describe("Claude Agent SDK port", () => {
     },
   );
 
+  test("binds the thread's runtime scratch into the launch it spawns", async () => {
+    const harness = makeHarness();
+    const runtimeScratch = { kind: "thread", folder: "/data/runtime-scratch/thread" } as const;
+
+    await Effect.runPromise(
+      Effect.scoped(harness.port.openQuery({ ...openInput, runtimeScratch })),
+    );
+    await Effect.runPromise(Effect.scoped(harness.port.openQuery(openInput)));
+
+    expect(harness.spawnConfinements[0]?.runtimeScratch).toEqual(runtimeScratch);
+    expect(harness.spawnConfinements[1]).not.toHaveProperty("runtimeScratch");
+    // The sandbox settings name no folder for it: no grant is added.
+    expect(JSON.stringify(harness.invocation?.options.sandbox)).not.toContain("runtime-scratch");
+  });
+
   test("uses the pinned permission mapping and allows controlled mode changes", async () => {
     const fullAccess = makeHarness([
       { ...safeRuntimeInitialization, permissionMode: "bypassPermissions" },
@@ -1376,6 +1391,7 @@ describe("Claude Agent SDK port", () => {
         customTitle: "",
         gitBranch: "fix/login",
         lastModified: 123,
+        fileSize: 2048,
         cwd: "/repo",
       },
       { sessionId: "session-2", summary: "Elsewhere", lastModified: 1, cwd: "/other" },
@@ -1389,6 +1405,7 @@ describe("Claude Agent SDK port", () => {
         lastModified: 123,
         title: "Fix the login test",
         gitBranch: "fix/login",
+        sizeBytes: 2048,
       },
     ]);
     await expect(

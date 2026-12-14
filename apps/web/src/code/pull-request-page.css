@@ -1894,3 +1894,32 @@
   object-fit: contain;
   border-radius: var(--oct-radius-sm);
 }
+
+.code-project-pull-requests__views {
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+}
+
+.code-project-pull-requests__view {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.code-project-pull-requests__view > :first-child {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.code-project-pull-requests__view-form {
+  display: grid;
+  gap: 8px;
+}
+
+.code-project-pull-requests__view-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

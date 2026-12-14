@@ -955,6 +955,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 <ProjectHooksSection
                   key={String(props.project.id)}
                   mode={props.project.type}
+                  {...(projectTerminalClient === undefined
+                    ? {}
+                    : {
+                        repository: {
+                          client: projectTerminalClient,
+                          projectId: props.project.id,
+                        },
+                      })}
                   saved={props.project.hooks}
                   disabled={archived || connectionStale}
                   onSave={async (hooks) =>

@@ -120,6 +120,28 @@ describe("search across modes", () => {
     }
   });
 
+  it("lists one thread's matches from its first turn to its last when asked, whatever kind of text matched", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Notes", now);
+      store.turn(ids.thread, operation(1), "First", []);
+      store.toolActivity(ids.thread, operation(1), 2, "Read", "needle.ts");
+      store.turn(ids.thread, operation(3), "Second", ["a needle in the reply"]);
+      store.turn(ids.thread, operation(4), "Third", []);
+      store.toolActivity(ids.thread, operation(4), 2, "Read", "needle.ts");
+      const anchors = (order?: "turn") =>
+        searchThreads(store.connection, "needle", [code(ids.thread)], 50, order).matches.map(
+          (match) => match.anchorId,
+        );
+
+      // Message matches come before tool matches, so turn order is not the default.
+      expect(anchors()).not.toEqual([operation(1), operation(3), operation(4)]);
+      expect(anchors("turn")).toEqual([operation(1), operation(3), operation(4)]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("finds a command's terminal output, keeps only its newest text, and follows a redraw", () => {
     const store = openStore();
     try {

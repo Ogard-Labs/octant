@@ -40,6 +40,16 @@ export const HostHealthSample = Schema.Struct({
   eventLoopLagWorstMs: NonNegativeInt,
   slowStatementCount: NonNegativeInt,
   slowStatementWorstMs: NonNegativeInt,
+  /**
+   * Milliseconds of event-loop stall split by what was running, since the
+   * previous sample. Absent on a sample written before the split existed.
+   * Numbers only: the statement or projection behind them is named in the
+   * host log, never here.
+   */
+  stallSqlMs: Schema.optional(NonNegativeInt),
+  stallProjectionMs: Schema.optional(NonNegativeInt),
+  stallGcMs: Schema.optional(NonNegativeInt),
+  stallUnattributedMs: Schema.optional(NonNegativeInt),
   latency: Schema.Array(HostHealthLatency).check(Schema.isMaxLength(16)),
 });
 export type HostHealthSample = typeof HostHealthSample.Type;

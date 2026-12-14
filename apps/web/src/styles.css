@@ -1604,9 +1604,11 @@ strong {
   column-gap: 12px;
 }
 
+/* Give the tools-only header an explicit end line. An absolutely positioned
+   header with an auto end reaches across the inspector and covers Close. */
 .workspace-pane:has(> .workspace-pane__environment > .floating-environment)
-  > :is(.workspace-pane__header, .workspace-pane__panel) {
-  grid-column: 1;
+  > :is(.workspace-pane__header, .workspace-pane__panel, .draft-environment__button) {
+  grid-column: 1 / 2;
 }
 
 .workspace-pane:has(> .workspace-pane__environment > .floating-environment)
@@ -2890,18 +2892,15 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   font-size: var(--oct-text-detail);
 }
 
-/* The provider rail down the leading edge, beside the search header, the model
-   list and the settings footer. The frame is one fixed size whatever it lists:
-   320px tall, and shorter only where the window leaves it less room, trimming
-   excessive blank space above the footer for small provider lists while keeping
-   the non-jumping fixed-frame guarantee. */
+/* One stable frame fits five models, the reveal action, seven reasoning
+   choices and the tier. Both axes yield to the space the window leaves. */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(380px, calc(100vw - 24px));
-  height: min(320px, calc(100dvh - 24px), var(--available-height, 320px));
+  width: min(456px, calc(100vw - 24px));
+  height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
   padding: 0;
   overflow: hidden;
 }
@@ -2921,7 +2920,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__settings {
   min-height: 0;
-  max-height: 200px;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(200px, calc(var(--available-height, 400px) * 0.48));
   overflow-y: auto;
   display: grid;
   padding: var(--oct-menu-inset);
@@ -3243,6 +3243,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 .composer-model-picker__models {
+  --oct-menu-row-h: 32px;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -3343,27 +3344,38 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   text-align: end;
 }
 
-/* "Show more" is the quiet last line of a long list, under the model names. */
+/* Keep the count visible even with a short viewport or additional options. */
+.composer-model-picker__models:has(> .composer-model-picker__more) {
+  scroll-padding-bottom: calc(var(--oct-menu-row-h) + var(--oct-menu-inset));
+}
+
+.composer-model-picker__models:has(.composer-model-picker__catalog-heading) {
+  scroll-padding-top: var(--oct-menu-row-h);
+}
+
 .composer-model-picker__more {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex: 0 0 auto;
   width: 100%;
   min-height: var(--oct-menu-row-h);
   align-items: center;
   justify-content: flex-start;
-  padding: 0 var(--oct-menu-row-inset) 0
-    calc(var(--oct-menu-row-inset) + 16px + var(--oct-menu-row-gap));
-  color: var(--octant-text-muted);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-detail);
+  gap: var(--oct-menu-row-gap);
+  padding: 0 var(--oct-menu-row-inset);
+  color: var(--octant-float-meta);
+  background: var(--octant-float);
+  font-size: var(--oct-text-xs);
 }
 
 .composer-model-picker__more:hover {
   color: var(--octant-text-primary);
-  background: var(--octant-control-hover);
+  background: var(--octant-float-hover);
 }
 .composer-model-picker__more:active {
-  background: var(--octant-control-pressed);
+  background: var(--octant-float-pressed);
 }
 
 .composer-model-picker__model-name {
@@ -3431,12 +3443,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   padding: var(--oct-space-3);
   color: var(--octant-text-muted);
   font-size: var(--oct-text-detail);
-}
-
-@media (max-width: 640px) {
-  .composer-model-picker__menu {
-    width: min(380px, calc(100vw - 24px));
-  }
 }
 
 .empty-start {

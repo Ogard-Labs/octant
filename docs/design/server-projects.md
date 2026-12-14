@@ -817,8 +817,9 @@ Project's connection, under the same levels, approvals, and journal.
   resolved to its real path on the server and refused there before any byte
   travels when it is outside the folder or protected
   ([Threads](#threads)). A listing names only real folders and files, never
-  a link, skips `.git` and `node_modules` as a local listing does, and leaves
-  out protected paths; it keeps the local listing's entry and depth
+  a link, skips `.git` and `node_modules` as a local listing does (the server's
+  `@` listing is not yet built from Git's own view over SSH, as a local
+  Git checkout's is), and leaves out protected paths; it keeps the local listing's entry and depth
   bounds. A file's identity is its real path on the server, and a save is
   refused as a conflict when the file's content changed since it was opened,
   compared by digest. Saving is the person's own action, so it asks no

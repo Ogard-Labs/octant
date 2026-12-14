@@ -1632,8 +1632,10 @@ What a person can do themselves:
 ## Runtime updates
 
 Octant tells the person when a newer release of a runtime exists and runs the
-runtime's own updater only when they click **Update CLI**. Discovery still never
-installs or updates anything.
+runtime's own updater only when they click **Update CLI** in Providers settings
+or under **Manage** in the first-run Providers step. First run reuses any
+available version information and makes no extra registry lookup. Discovery
+never installs or updates anything.
 
 - **Who may check.** The host, for an enabled instance whose CLI Octant can
   already update and whose official distribution is an npm package: Codex

@@ -31,4 +31,25 @@ describe("OpenInApplicationSettings", () => {
     await user.click(screen.getByRole("button", { name: "Move Finder up" }));
     expect(onChange).toHaveBeenLastCalledWith(["finder", "vscode"]);
   });
+
+  it("writes back an application a later release added when the person changes the list", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <OpenInApplicationSettings
+        applications={["future-editor", "vscode", "finder"]}
+        hostBridge={
+          {
+            listOpenInApplications: async () => [
+              { id: "vscode", label: "VS Code", available: true },
+              { id: "finder", label: "Finder", available: true },
+            ],
+          } as never
+        }
+        onChange={onChange}
+      />,
+    );
+    await user.click(await screen.findByRole("switch", { name: "VS Code" }));
+    expect(onChange).toHaveBeenCalledWith(["finder", "future-editor"]);
+  });
 });

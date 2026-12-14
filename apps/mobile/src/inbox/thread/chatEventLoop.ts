@@ -10,7 +10,7 @@ import {
 /** Failures in a row before the screen says it is reconnecting. */
 const RECONNECTING_AFTER_FAILURES = 2;
 
-async function waitForForeground(signal: AbortSignal): Promise<boolean> {
+export async function waitForForeground(signal: AbortSignal): Promise<boolean> {
   if (AppState.currentState === "active") return true;
   return new Promise((resolve) => {
     let settled = false;

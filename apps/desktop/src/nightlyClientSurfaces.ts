@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { homedir, release as systemRelease } from "node:os";
 import {
   app,
@@ -32,7 +31,7 @@ import { validateExternalBrowserUrl } from "./externalBrowserUrl";
 import { writeDiagnostic } from "./diagnosticLog";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
 import { centeredNativeWindowState } from "./nativeWindowState";
-import { detectOpenInApplications } from "./openInApplications";
+import { applicationExists, detectOpenInApplications } from "./openInApplications";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import { createWindowCapture } from "./windowCapture";
 import { MACOS_FULL_DISK_ACCESS_SETTINGS_URL, macAppBundlePath } from "./safariCookieImport";
@@ -256,7 +255,7 @@ export function installNightlyClientSurfaces(options: {
 
   register(DESKTOP_IPC_CHANNELS.listOpenInApplications, () =>
     detectOpenInApplications({
-      exists: existsSync,
+      exists: applicationExists,
       homeDirectory: homedir(),
       platform,
       ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),

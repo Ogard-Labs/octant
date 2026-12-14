@@ -15,7 +15,11 @@ import {
 } from "@octant/contracts";
 import { Deferred, Effect, Queue, Schema, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
+import type {
+  ProviderConnection,
+  ProviderDriver,
+  ProviderRuntimeScratch,
+} from "@octant/provider-sdk/driver";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { RecordExternalContentIngestion } from "../context/inheritedExternalContentMark";
 import {
@@ -2482,6 +2486,38 @@ describe("WorkTurnRuntime", () => {
         expect(calls.start).toHaveBeenCalledTimes(2);
       } finally {
         configureSandboxRestrictionsAuthority(undefined);
+        await keeper.close();
+      }
+    });
+
+    it("starts a new kept session when the thread's runtime scratch changes", async () => {
+      const keeper = new OutlivingSessions({
+        idleLimitMs: () => null,
+        startRuntimeTurn: async () => ({ status: "busy" }),
+      });
+      const { calls, driver } = runtimeWithTask();
+      const runtime = new WorkTurnRuntime({ timeoutMs: 5000, outlivingSessions: keeper });
+      const kept = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
+      const turn = (runtimeScratch: ProviderRuntimeScratch) =>
+        runtime.run({
+          command,
+          providerSessionId: ids.session as never,
+          projectRoot: "/tmp/work-project",
+          runtimeScratch,
+          driver,
+          signal: new AbortController().signal,
+        });
+      try {
+        expect(await turn(kept)).toMatchObject({ kind: "completed" });
+        expect(await turn(kept)).toMatchObject({ kind: "completed" });
+        expect(calls.acquire).toHaveBeenCalledOnce();
+        expect(calls.acquire).toHaveBeenLastCalledWith(
+          expect.objectContaining({ runtimeScratch: kept }),
+        );
+        // Marked Leave no trace: the kept process still writes into the old folder.
+        expect(await turn({ kind: "launch" })).toMatchObject({ kind: "completed" });
+        expect(calls.acquire).toHaveBeenCalledTimes(2);
+      } finally {
         await keeper.close();
       }
     });

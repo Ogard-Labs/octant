@@ -48,6 +48,12 @@ const MAX_SUBSCRIBERS = 32;
 const MAX_PENDING_FRAMES = 32;
 /** Bounded fallback when internal waits cannot claim one of the shared feed slots. */
 export const MACHINE_CHANGE_CAPACITY_FALLBACK_MS = 250;
+/**
+ * Paired devices that may follow the feed at once. They hold subscriber slots
+ * the host's own windows need, so a ninth is told the feed is busy and keeps
+ * its focus reads (maintainer decision, 2026-12-13).
+ */
+export const MAX_REMOTE_FOLLOWERS = 8;
 
 /** One bounded process-local invalidation feed shared by every product mode. */
 export class MachineChangeFeed {
@@ -57,6 +63,7 @@ export class MachineChangeFeed {
   readonly #maxFrames: number;
   readonly #epoch: string;
   #nextSequence = 1;
+  #remoteFollowers = 0;
   #closed = false;
 
   constructor(options: { readonly maxFrames?: number; readonly epoch?: string } = {}) {
@@ -66,6 +73,22 @@ export class MachineChangeFeed {
 
   head(): number {
     return this.#nextSequence - 1;
+  }
+
+  /**
+   * Claims one of the slots a paired device may follow the feed from. The
+   * returned release frees it once, however often it is called; no slot means
+   * the feed is busy.
+   */
+  reserveRemoteFollower(): (() => void) | undefined {
+    if (this.#remoteFollowers >= MAX_REMOTE_FOLLOWERS) return undefined;
+    this.#remoteFollowers += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.#remoteFollowers -= 1;
+    };
   }
 
   /** This process's identity; every frame carries it, and a cursor names it. */

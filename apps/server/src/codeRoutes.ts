@@ -104,6 +104,8 @@ import {
   decodeProjectTerminalResult,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
+  decodeCodeConversationTurnSteps,
+  decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   MAX_CODE_SEARCH_QUERY_LENGTH,
   decodeCodeFileChangeNotice,
@@ -183,6 +185,8 @@ import {
   type ProjectTerminalCommand,
   type CodeConversationPage,
   type CodeConversationWindow,
+  type CodeConversationTurnSteps,
+  type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
   type CodeFileChangeNotice,
   type CodeSearchResult,
@@ -348,6 +352,11 @@ export type CodeConversationWindowAnswer =
   | { readonly status: "ok"; readonly window: CodeConversationWindow }
   | { readonly status: "anchor-not-found" };
 
+/** A turn steps read's answer: the page, or the refusal of an operation that is not a turn of the thread. */
+export type CodeTurnStepsAnswer =
+  | { readonly status: "ok"; readonly steps: CodeConversationTurnSteps }
+  | { readonly status: "not-found" };
+
 export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
   readonly sessionNow?: () => number;
 };
@@ -429,6 +438,16 @@ export interface CodeRouteService {
     threadId: CodeThreadId,
     request: CodeConversationWindowRequest,
   ) => Promise<CodeConversationWindowAnswer> | CodeConversationWindowAnswer;
+  /**
+   * One page of a turn's kept steps past the conversation page's 64. An
+   * operation the thread does not hold as a turn answers 409 `stale`.
+   */
+  readonly turnSteps?: (
+    authenticatedWindowId: WindowId,
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    request: CodeConversationTurnStepsRequest,
+  ) => Promise<CodeTurnStepsAnswer> | CodeTurnStepsAnswer;
   readonly queryBoard?: (
     authenticatedWindowId: WindowId,
     query: CodeBoardQuery,
@@ -2019,6 +2038,29 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             { "cache-control": "no-store" },
           );
         }
+        case "operation-steps": {
+          if (request.method !== "GET" || dependencies.service.turnSteps === undefined) {
+            throw new CodeRouteRejected("Code turn steps are unavailable.", 503);
+          }
+          const threadId = decodePathThreadId(route.threadId);
+          const operationId = decodePathOperationId(route.operationId);
+          const read = await dependencies.service.turnSteps(
+            authenticatedWindowId,
+            threadId,
+            operationId,
+            decodeTurnStepsQuery(url),
+          );
+          if (read.status === "not-found") {
+            return failureResponse(
+              { category: "stale", message: "That Code turn is no longer in this thread." },
+              409,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCodeConversationTurnSteps(read.steps), 200, origin, {
+            "cache-control": "no-store",
+          });
+        }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);
           if (request.method === "GET") {
@@ -3389,6 +3431,7 @@ type MatchedRoute =
       threadId: string;
     }>
   | Readonly<{ kind: "operation-events"; threadId: string; operationId: string }>
+  | Readonly<{ kind: "operation-steps"; threadId: string; operationId: string }>
   | Readonly<{
       kind: "checkout-submodules" | "checkout-submodules-init";
       threadId: string;
@@ -3654,6 +3697,16 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
       operationId: operationEvents[2]!,
     };
   }
+  const operationSteps = /^\/api\/code\/threads\/([^/]+)\/operations\/([^/]+)\/steps$/.exec(
+    pathname,
+  );
+  if (operationSteps?.[1] !== undefined && operationSteps[2] !== undefined) {
+    return {
+      kind: "operation-steps",
+      threadId: operationSteps[1],
+      operationId: operationSteps[2],
+    };
+  }
   const operationContent =
     /^\/api\/code\/threads\/([^/]+)\/operations\/([^/]+)\/evidence\/([^/]+)$/.exec(pathname);
   if (operationContent !== null) {
@@ -3796,6 +3849,28 @@ function decodeConversationPageQuery(url: URL): {
  * client that asked for an earlier page must never be handed the newest one
  * in its place.
  */
+function decodeTurnStepsQuery(url: URL): CodeConversationTurnStepsRequest {
+  const after = url.searchParams.getAll("after");
+  const limit = url.searchParams.getAll("limit");
+  if (
+    [...url.searchParams.keys()].some((key) => key !== "after" && key !== "limit") ||
+    after.length > 1 ||
+    limit.length > 1 ||
+    !/^(0|[1-9][0-9]{0,3})$/.test(after[0] ?? "0") ||
+    !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "256")
+  ) {
+    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+  }
+  try {
+    return decodeCodeConversationTurnStepsRequest({
+      after: Number(after[0] ?? "0"),
+      limit: Number(limit[0] ?? "256"),
+    });
+  } catch {
+    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+  }
+}
+
 function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest {
   const anchors = ["before", "through"] as const;
   const limit = url.searchParams.getAll("limit");

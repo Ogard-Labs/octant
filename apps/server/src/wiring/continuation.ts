@@ -56,7 +56,11 @@ import type { HarnessWiring } from "./harness";
 import { createChatAgentResultDeliveryPort } from "../chat/chatAgentResultDeliveryPort";
 import { UsageResumeService } from "../usage/usageResumeService";
 import { ThreadWakeupService } from "../wakeups/threadWakeupService";
-import { createUsageResumePorts } from "../usage/usageResumePorts";
+import {
+  createUsageResumePorts,
+  type UsageResumePortDependencies,
+} from "../usage/usageResumePorts";
+import { UsageLimitHandoffContinuation } from "../usage/usageLimitHandoffContinuation";
 import { AgentRunDependencyScheduler } from "../agentRun/agentRunDependencyScheduler";
 import { AgentRunProviderSlotScheduler } from "../agentRun/agentRunProviderSlotScheduler";
 import { AgentResultDeliveryService } from "../agentRun/agentResultDeliveryService";
@@ -151,6 +155,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
     | "workTurnProjection"
     | "workTurnsCutOffByRestart"
     | "threadWakeups"
+    | "usageLimitHandoffContinuation"
   >;
 
 export function wireContinuation(deps: ContinuationDependencies) {
@@ -168,6 +173,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
     workTurnProjection,
     workTurnService,
     threadWakeups,
+    usageLimitHandoffContinuation,
     workThreadWakeupPort,
     codeThreadWakeupPort,
     hostDrain,
@@ -209,88 +215,89 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // Host-owned recovery for provider usage-limited stops: the journal record
     // is the opt-in, the projection rebuilds what is armed after a restart, and
     // every reset fires through the mode's ordinary turn admission.
+    const usageResumePortDeps: UsageResumePortDependencies = {
+      connection: persistence.connection,
+      journal: persistence.journal,
+      clock: () => new Date(),
+      uuid: randomUUID,
+      chat: {
+        readThread: (threadId) => persistence.readChatThread(threadId),
+        readThreadView: (threadId) => persistence.readChatThreadView(threadId),
+        execute: (input, executionContext) => chatService.execute(input, executionContext),
+        compacting: (threadId) =>
+          contextHarness.compactionRunning(
+            decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
+          ),
+      },
+      work: {
+        compacting: (threadId) =>
+          contextHarness.compactionRunning(
+            decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
+          ),
+        isEnabled: () =>
+          enabledModes(
+            persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          ).includes("work"),
+        readThread: (threadId) => workThreadProjection.read(threadId),
+        listTurns: (threadId) => workTurnProjection.listForThread(threadId),
+        startFirstTurn: (windowId, input, options) =>
+          workTurnService.startFirstTurn(windowId, input, options),
+        applySettled: (usageResumePayload, threadUpdate) => {
+          workThreadProjection.applyUsageResume({
+            eventName: USAGE_RESUME_SETTLED,
+            payload: usageResumePayload,
+          });
+          if (threadUpdate !== undefined) {
+            workThreadProjection.apply(threadUpdate);
+          }
+        },
+      },
+      code: {
+        readThread: (threadId) => persistence.readCodeThread(threadId),
+        compacting: (threadId) =>
+          contextHarness.compactionRunning(
+            decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+          ),
+        readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        ...(routeCodeService.readOperationContents === undefined
+          ? {}
+          : { readOperationContents: routeCodeService.readOperationContents }),
+        ...(routeCodeService.stageEvidence === undefined
+          ? {}
+          : { stageEvidence: routeCodeService.stageEvidence }),
+        ...(routeCodeService.executeOperation === undefined
+          ? {}
+          : (() => {
+              const execute = routeCodeService.executeOperation;
+              return {
+                executeOperation: (
+                  windowId: Parameters<typeof execute>[0],
+                  command: Parameters<typeof execute>[1],
+                  options?: Parameters<typeof execute>[2],
+                ) => execute(windowId, command, { ...options, coordinatorHostTurn: true }),
+              };
+            })()),
+      },
+      agentRun: {
+        readRun: (runId) => agentRunPersistence.getById(runId),
+        liveAuthority: agentRunParentAuthority,
+        resume: (runId, expectedVersion, liveAuthority) =>
+          agentRunOrchestration.resume(runId, expectedVersion, liveAuthority, {
+            resolveLiveAuthority: () => {
+              const run = agentRunPersistence.getById(runId);
+              return run === undefined ? undefined : agentRunParentAuthority(run);
+            },
+          }),
+        applySettled: (settled) => agentRunPersistence.applyUsageResumeSettled(settled),
+      },
+    };
     const usageResumeService = new UsageResumeService({
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       journal: persistence.journal,
       connection: persistence.connection,
       clock: () => new Date(),
       uuid: randomUUID,
-      ports: createUsageResumePorts({
-        connection: persistence.connection,
-        journal: persistence.journal,
-        clock: () => new Date(),
-        uuid: randomUUID,
-        chat: {
-          readThread: (threadId) => persistence.readChatThread(threadId),
-          readThreadView: (threadId) => persistence.readChatThreadView(threadId),
-          execute: (input, executionContext) => chatService.execute(input, executionContext),
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "chat-thread", aggregateId: threadId }),
-            ),
-        },
-        work: {
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: threadId }),
-            ),
-          isEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("work"),
-          readThread: (threadId) => workThreadProjection.read(threadId),
-          listTurns: (threadId) => workTurnProjection.listForThread(threadId),
-          startFirstTurn: (windowId, input, options) =>
-            workTurnService.startFirstTurn(windowId, input, options),
-          applySettled: (usageResumePayload, threadUpdate) => {
-            workThreadProjection.applyUsageResume({
-              eventName: USAGE_RESUME_SETTLED,
-              payload: usageResumePayload,
-            });
-            if (threadUpdate !== undefined) {
-              workThreadProjection.apply(threadUpdate);
-            }
-          },
-        },
-        code: {
-          readThread: (threadId) => persistence.readCodeThread(threadId),
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
-            ),
-          readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
-          ...(routeCodeService.readOperationContents === undefined
-            ? {}
-            : { readOperationContents: routeCodeService.readOperationContents }),
-          ...(routeCodeService.stageEvidence === undefined
-            ? {}
-            : { stageEvidence: routeCodeService.stageEvidence }),
-          ...(routeCodeService.executeOperation === undefined
-            ? {}
-            : (() => {
-                const execute = routeCodeService.executeOperation;
-                return {
-                  executeOperation: (
-                    windowId: Parameters<typeof execute>[0],
-                    command: Parameters<typeof execute>[1],
-                    options?: Parameters<typeof execute>[2],
-                  ) => execute(windowId, command, { ...options, coordinatorHostTurn: true }),
-                };
-              })()),
-        },
-        agentRun: {
-          readRun: (runId) => agentRunPersistence.getById(runId),
-          liveAuthority: agentRunParentAuthority,
-          resume: (runId, expectedVersion, liveAuthority) =>
-            agentRunOrchestration.resume(runId, expectedVersion, liveAuthority, {
-              resolveLiveAuthority: () => {
-                const run = agentRunPersistence.getById(runId);
-                return run === undefined ? undefined : agentRunParentAuthority(run);
-              },
-            }),
-          applySettled: (settled) => agentRunPersistence.applyUsageResumeSettled(settled),
-        },
-      }),
+      ports: createUsageResumePorts(usageResumePortDeps),
       onError: (message, error) => console.error(`[usage-resume] ${message}`, error),
     });
     const unsubscribeUsageResume = persistence.journal.subscribeCommitted((append) =>
@@ -305,6 +312,45 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     usageResumeService.start();
+    // "And continue there": a handoff the person asked to continue sends the
+    // stopped message once on the named account, through the same ports.
+    const handoffContinuation = new UsageLimitHandoffContinuation({
+      ports: usageResumePortDeps,
+      refusesNewTurns: () => hostDrain.refusal() !== undefined,
+      refusesUnattendedRuns: (providerInstanceId) =>
+        personalSignInRefusals(
+          persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+        )?.refusesUnattendedRuns,
+      record: (stop, continuation) => {
+        if (stop.mode === "chat") {
+          chatService.recordUsageLimitContinuation(
+            decodeChatThreadId(stop.threadId),
+            stop.stopId,
+            continuation,
+          );
+        } else if (stop.mode === "work") {
+          deps.workThreadService.recordUsageLimitContinuation(
+            decodeWorkThreadId(stop.threadId),
+            stop.stopId,
+            continuation,
+          );
+        } else if (deps.codeService instanceof CodeService) {
+          deps.codeService.recordUsageLimitContinuation(
+            decodeCodeThreadId(stop.threadId),
+            stop.stopId,
+            continuation,
+          );
+        }
+      },
+      clock: () => new Date(),
+      onError: (message, error) => console.error(`[usage-limit continuation] ${message}`, error),
+    });
+    usageLimitHandoffContinuation.continueAfter = (stop) => handoffContinuation.continueAfter(stop);
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        usageLimitHandoffContinuation.continueAfter = undefined;
+      }),
+    );
     // The person's usage-limit defaults: arm the resume or the snooze on
     // every usage-limited stop, whoever started the turn, through each mode's
     // ordinary command, as the host. The resume then fires through the

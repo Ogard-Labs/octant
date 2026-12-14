@@ -43,6 +43,9 @@ export function useDockToolCapabilities(
   const enabled = options.enabled !== false;
   const { agentRunClient, canvasClient, mode, planClient, projectId, shipClient, threadId } =
     options;
+  // Only Work and Code threads carry a plan; the host refuses the read for a
+  // Chat thread, which showed as a 403 in the console on every Chat open.
+  const planless = mode === "chat";
 
   useEffect(() => {
     let alive = true;
@@ -50,7 +53,7 @@ export function useDockToolCapabilities(
       setPlan({ ...(threadId === undefined ? {} : { threadId }), value: "unknown" });
       return;
     }
-    if (threadId === undefined || planClient === undefined) {
+    if (threadId === undefined || planClient === undefined || planless) {
       setPlan({ ...(threadId === undefined ? {} : { threadId }), value: false });
       return () => {
         alive = false;
@@ -75,7 +78,7 @@ export function useDockToolCapabilities(
       alive = false;
       unsubscribe?.();
     };
-  }, [enabled, planClient, threadId]);
+  }, [enabled, planClient, planless, threadId]);
 
   const [deliveryState, setDeliveryState] = useState<{
     readonly client: typeof shipClient;

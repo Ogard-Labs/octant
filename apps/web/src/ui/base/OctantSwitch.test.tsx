@@ -74,6 +74,8 @@ describe("OctantSwitch", () => {
     if (layer === null || layer === undefined)
       throw new Error("expected the disabled reason layer");
     await user.hover(layer);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent(reason);
+    expect(tooltip).toHaveAttribute("data-side", "left");
   });
 });

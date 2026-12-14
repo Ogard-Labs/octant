@@ -1,4 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
 
 export type AgentSection = "attention" | "working" | "review" | "read";
 
@@ -7,16 +8,9 @@ export function sectionForAgentRow(row: MobileInboxRow): AgentSection {
   if (row.reviewState === "changes-requested") return "attention";
   if (row.reviewState === "pending" || row.reviewState === "approved") return "review";
   const lower = row.status.toLowerCase();
-  if (
-    lower.includes("wait") ||
-    lower.includes("approval") ||
-    lower.includes("fail") ||
-    lower.includes("error") ||
-    lower.includes("interrupt") ||
-    lower.includes("block")
-  ) {
-    return "attention";
-  }
+  // The host's lifecycle values, matched whole: status text is never searched
+  // for words like "fail" (Failed comes only from the host's own fact).
+  if (lifecycleNeedsPerson(row.status)) return "attention";
   if (lower.includes("review") || lower.includes("merge") || lower.includes("check")) {
     return "review";
   }
@@ -52,4 +46,33 @@ export function searchHitsBesideList<
   return hits.filter(
     (hit) => hit.field !== "title" || !shown.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`),
   );
+}
+
+/**
+ * Whether a typed query lists the row: every word must match its title,
+ * branch, `#` and pull request number, Project name or computer label. The
+ * host's message search runs beside this, so a thread matched only in its
+ * transcript still shows as a hit.
+ */
+export function threadMatchesQuery(
+  row: MobileInboxRow,
+  query: string,
+  names: {
+    readonly projectName: (row: MobileInboxRow) => string | undefined;
+    readonly computerLabel: (hostId: string) => string;
+  },
+): boolean {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+  if (words.length === 0) return true;
+  const fields = [
+    row.title,
+    row.branch,
+    row.pullRequests === undefined ? undefined : `#${row.pullRequests.number}`,
+    names.projectName(row),
+    names.computerLabel(row.hostId),
+  ].map((field) => field?.toLowerCase() ?? "");
+  return words.every((word) => fields.some((field) => field.includes(word)));
 }

@@ -29,7 +29,7 @@ import {
   suggestCodeDeliveryOutcome,
 } from "@octant/domain";
 import { takenBranchNames } from "./takenBranchNames";
-import { fetchMobileServerProjects } from "./mobileServerProjectsClient";
+import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import {
   MobileInboxFailure,
   type MobileInboxRow,
@@ -165,8 +165,10 @@ export function listMobileCodeProjects(
     }));
 }
 
+/** `serverProjectsRead` is as for `fetchMobileWorkProjects`. */
 export async function fetchMobileCodeProjects(
   transport: MobileRemoteTransport,
+  serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
 ): Promise<ReadonlyArray<MobileCodeProjectOption>> {
   const [bootstrap, serverProjects] = await Promise.all([
     requireJson(
@@ -174,7 +176,7 @@ export async function fetchMobileCodeProjects(
       decodeHostAnswer(ProjectBootstrap),
       "Could not load Code projects from the host.",
     ),
-    fetchMobileServerProjects(transport),
+    serverProjectsRead ?? fetchMobileServerProjects(transport),
   ]);
   const unavailable = new Set(
     bootstrap.availability

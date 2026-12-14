@@ -30,6 +30,8 @@ import {
   resolveContainedPath,
 } from "./codePathConfinement";
 import { deriveCodeFileId } from "./codeFileIdentity";
+import { grepCheckout, readCheckoutCandidates } from "./checkoutCandidates";
+import { secretGuardRefusal } from "../process/secretGuard";
 
 /** The directories a search never descends into, for the listing's reasons. */
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
@@ -136,7 +138,9 @@ export class CodeSearchService {
       checkoutId: request.checkoutId,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
     };
-    await this.#walk(state, root.canonical, root.stat, "", 0);
+    if (!(await this.#searchGit(state, root.canonical))) {
+      await this.#walk(state, root.canonical, root.stat, "", 0);
+    }
     for (const folder of request.extraFolders ?? []) {
       if (this.#exhausted(state)) break;
       const extra = await this.#extraRoot(folder);
@@ -164,6 +168,80 @@ export class CodeSearchService {
     } catch {
       return failed("unavailable", "Code search result could not be encoded.");
     }
+  }
+
+  /**
+   * Search the checkout through Git's own view of it: files it tracks or leaves
+   * unignored, so ignored build output never spends the file budget. Returns
+   * false when Git cannot answer, and the caller walks the folder instead.
+   * Every match is still proved contained and is dropped when it is a symlink
+   * or a protected file, as the walk would never have read it.
+   */
+  async #searchGit(state: SearchState, canonicalRoot: string): Promise<boolean> {
+    const signal = state.signal ?? new AbortController().signal;
+    const consider = async (
+      path: string,
+      refuseLinks: boolean,
+    ): Promise<
+      | { readonly path: CodeRelativePath; readonly fileId: ReturnType<typeof deriveCodeFileId> }
+      | undefined
+    > => {
+      let relativePath: CodeRelativePath;
+      try {
+        relativePath = decodeCodeRelativePath(path);
+      } catch {
+        // A name the confined relative-path contract rejects is not offered,
+        // and the results say they are incomplete.
+        state.truncated = true;
+        return undefined;
+      }
+      const absolute = joinCodePath(canonicalRoot, path);
+      const resolved = await resolveContainedPath(this.#directory, canonicalRoot, absolute);
+      if (resolved === undefined || !resolved.stat.isFile) return undefined;
+      if (refuseLinks) {
+        // Only a content read refuses a linked final component; a contained
+        // link is still a file the person can name by path, as the walk offered.
+        const link = await this.#directory.lstat(absolute).catch(() => undefined);
+        if (link === undefined || link.isSymbolicLink) return undefined;
+      }
+      return {
+        path: relativePath,
+        fileId: deriveCodeFileId(String(state.threadId), String(state.checkoutId), path),
+      };
+    };
+
+    if (state.scope === "path") {
+      const candidates = await readCheckoutCandidates(canonicalRoot, signal);
+      if (candidates.status !== "listed") return false;
+      if (candidates.truncated) state.truncated = true;
+      for (const path of candidates.paths) {
+        if (this.#exhausted(state)) break;
+        if (!path.toLowerCase().includes(state.needle)) continue;
+        const found = await consider(path, false);
+        if (found === undefined) continue;
+        state.matches.push({ scope: "path", fileId: found.fileId, path: found.path });
+      }
+      return true;
+    }
+
+    const grep = await grepCheckout(canonicalRoot, state.needle, this.#maxMatches, signal);
+    if (grep.status !== "searched") return false;
+    if (grep.truncated) state.truncated = true;
+    for (const hit of grep.matches) {
+      if (this.#exhausted(state)) break;
+      if (secretGuardRefusal(joinCodePath(canonicalRoot, hit.path)) !== undefined) continue;
+      const found = await consider(hit.path, true);
+      if (found === undefined) continue;
+      state.matches.push({
+        scope: "content",
+        fileId: found.fileId,
+        path: found.path,
+        line: hit.line,
+        column: Math.max(0, hit.text.toLowerCase().indexOf(state.needle)) + 1,
+        preview: preview(hit.text),
+      });
+    }
+    return true;
   }
 
   async #extraRoot(

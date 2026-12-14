@@ -567,6 +567,11 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       outlineMarks={everyTurn}
       outlinePreview={outlinePreview}
       loadResultRow={props.transcriptWindow?.loadResultRow}
+      hostFind={{
+        mode: "chat",
+        threadId: String(props.view.thread.id),
+        loadedTurns: loadedTurnIds,
+      }}
       {...(props.afterTurn === undefined ? {} : { afterItem: props.afterTurn })}
       itemTag="li"
       // Showing a different run (a jump, or Jump to latest) starts the list
@@ -1245,6 +1250,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     props.attempt.toolSteps,
     props.attempt.toolStepsTruncated,
     props.attempt.reasoningMs,
+    props.attempt.toolStepsSkipped,
   );
   const workedFor = turnWorkedFor(
     props.attempt.outcome,

@@ -35,7 +35,10 @@ import { REMOTE_SERVER_PAGE_ACCESS_HEADER, type RemoteServerRelayHeader } from "
 import { clearRemotePageStorage, type PageStoragePort } from "./pairedComputers";
 import { listenForPortForward } from "./remotePortForwardListener";
 
-export type RemoteServerPageMode = "octant-browser" | "default-browser";
+export type RemoteServerPageMode =
+  | "octant-browser"
+  | "default-browser"
+  | { readonly previewId: string };
 
 /** What a window asks for after the host granted it a server. */
 export interface RemoteServerPageOpenRequest {
@@ -77,13 +80,24 @@ const HOST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export function validateRemoteServerPageOpenRequest(value: unknown): RemoteServerPageOpenRequest {
   if (typeof value !== "object" || value === null) throw invalidOpen();
   const record = value as Record<string, unknown>;
-  const { hostId, hostName, listenerOrigin, mode } = record;
+  const { hostId, hostName, listenerOrigin } = record;
   if (typeof hostId !== "string" || !HOST_ID_PATTERN.test(hostId)) throw invalidOpen();
   if (typeof hostName !== "string" || hostName.trim() === "" || hostName.length > 200) {
     throw invalidOpen();
   }
   if (typeof listenerOrigin !== "string" || !isHttpsOrigin(listenerOrigin)) throw invalidOpen();
-  if (mode !== "octant-browser" && mode !== "default-browser") throw invalidOpen();
+  const target = record.mode;
+  let mode: RemoteServerPageMode;
+  if (target === "octant-browser" || target === "default-browser") mode = target;
+  else if (
+    typeof target === "object" &&
+    target !== null &&
+    "previewId" in target &&
+    typeof target.previewId === "string" &&
+    HOST_ID_PATTERN.test(target.previewId)
+  )
+    mode = { previewId: target.previewId };
+  else throw invalidOpen();
   let grant: RemoteServerGrant;
   try {
     grant = decodeGrant(record.grant);
@@ -194,6 +208,7 @@ export interface RemoteServerPagesPorts {
   readonly showInOctantBrowser: (page: {
     readonly name: string;
     readonly pageOrigin: string;
+    readonly preview?: { readonly windowId: number; readonly previewId: string };
   }) => void;
   readonly openExternal: (url: string) => Promise<void>;
   /**
@@ -451,7 +466,7 @@ export function createRemoteServerPages(ports: RemoteServerPagesPorts): RemoteSe
         listenerOrigin: request.listenerOrigin,
         grant: request.grant,
       });
-      if (request.mode === "octant-browser") {
+      if (request.mode !== "default-browser") {
         // Recorded before the window shows, so no partition exists that a
         // later forget could not find.
         await exclusive(async () => {
@@ -472,7 +487,15 @@ export function createRemoteServerPages(ports: RemoteServerPagesPorts): RemoteSe
           await ports.writePageRecords(next);
           held.set(page.name, next[next.length - 1] as RemoteServerPageRecord);
         });
-        ports.showInOctantBrowser({ name: page.name, pageOrigin: page.pageOrigin });
+        if (ports.pairedTrust(request.listenerOrigin) === undefined)
+          return { kind: "refused", message: "Octant isn't paired with that computer." };
+        ports.showInOctantBrowser({
+          name: page.name,
+          pageOrigin: page.pageOrigin,
+          ...(typeof request.mode === "object"
+            ? { preview: { windowId, previewId: request.mode.previewId } }
+            : {}),
+        });
       } else {
         await ports.openExternal(page.claimUrl());
       }

@@ -1,6 +1,9 @@
-import type { MachineChangeClient } from "@octant/client-runtime/machine-change-client";
+import {
+  MachineChangeRefused,
+  type MachineChangeClient,
+} from "@octant/client-runtime/machine-change-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MACHINE_CHANGE_COALESCE_MS,
   useMachineChangeFeed,
@@ -151,6 +154,44 @@ describe("useMachineChangeFeed", () => {
     expect(result.current.chatNavigation).toBe(1);
     expect(result.current.imageJobs).toBe(1);
     expect(result.current.canvasChoiceAnswers).toBe(1);
+  });
+
+  it("opens no stream without a client", async () => {
+    const { result } = renderHook(() => useMachineChangeFeed(undefined));
+    await new Promise((settle) => setTimeout(settle, 20));
+    expect(result.current.codeNavigation).toBe(0);
+  });
+
+  it("stops retrying once the host refuses the feed", async () => {
+    const subscribe = vi.fn(async function* (): AsyncGenerator<never> {
+      throw new MachineChangeRefused();
+    });
+    renderHook(() => useMachineChangeFeed({ subscribe }));
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+    await new Promise((settle) => setTimeout(settle, 700));
+    expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("merges a burst into the window a paired device asks for", async () => {
+    const frames = Array.from({ length: 4 }, (_, index) => ({
+      kind: "changed" as const,
+      sequence: index + 1,
+      topics: ["code-navigation" as const],
+    }));
+    let delivered = false;
+    const client: MachineChangeClient = {
+      subscribe: async function* () {
+        if (delivered) return;
+        delivered = true;
+        for (const frame of frames) yield frame;
+      },
+    };
+    const { result } = renderHook(() => useMachineChangeFeed(client, { coalesceMs: 120 }));
+
+    await waitFor(() => expect(result.current.codeNavigation).toBe(1));
+    await new Promise((settle) => setTimeout(settle, 60));
+    expect(result.current.codeNavigation).toBe(1);
+    await waitFor(() => expect(result.current.codeNavigation).toBe(2));
   });
 });
 

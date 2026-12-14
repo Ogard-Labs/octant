@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { BrowserActionRequest, BrowserContextId } from "@octant/contracts";
 import { MAX_BROWSER_TABS_PER_CONTEXT } from "@octant/contracts";
+import { browserDownloadHoldRoot } from "@octant/host-runtime";
 import { createPlaywrightBrowserRuntime } from "./playwrightBrowserRuntime";
 
 const server = Bun.serve({
@@ -42,7 +46,9 @@ const server = Bun.serve({
   },
 });
 
-const runtime = createPlaywrightBrowserRuntime();
+/** A host of this run's own, so it empties no other host's held downloads. */
+const dataDirectory = join(tmpdir(), `octant-browser-runtime-smoke-${randomUUID()}`);
+const runtime = createPlaywrightBrowserRuntime(dataDirectory);
 const first = randomUUID() as BrowserContextId;
 const second = randomUUID() as BrowserContextId;
 const controller = new AbortController();
@@ -216,4 +222,8 @@ try {
 } finally {
   await runtime.closeAll();
   server.stop(true);
+  await rm(dirname(browserDownloadHoldRoot("headless", dataDirectory)), {
+    recursive: true,
+    force: true,
+  });
 }

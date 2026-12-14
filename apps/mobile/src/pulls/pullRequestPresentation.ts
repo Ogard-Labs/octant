@@ -119,7 +119,24 @@ export function reconcileHostPullRequestLists(input: {
   readonly incoming: ReadonlyArray<MobilePullRequestList>;
   readonly hostIds: ReadonlyArray<string>;
   readonly health: ReadonlyArray<MobileHostHealth>;
+  /** Pull requests saved on this phone, listed read-only for a computer out of reach before any list was read. */
+  readonly savedRows?: (hostId: string) => ReadonlyArray<CodeProjectPullRequestRow>;
 }): ReadonlyMap<string, HostPullRequestSnapshot> {
+  const savedSnapshot = (hostId: string): HostPullRequestSnapshot | undefined => {
+    const rows = input.savedRows?.(hostId) ?? [];
+    return rows.length === 0
+      ? undefined
+      : {
+          hostId,
+          state: "stale",
+          rows,
+          projects: [],
+          stale: true,
+          outOfReach: true,
+          truncated: false,
+          notice: MOBILE_COPY.pullRequestsHostSaved,
+        };
+  };
   const byHost = new Map<string, MobilePullRequestList>(
     input.incoming.map((entry) => [entry.hostId, entry] as const),
   );
@@ -138,16 +155,19 @@ export function reconcileHostPullRequestLists(input: {
           notice: MOBILE_COPY.pullRequestsHostStale,
         });
       } else if (healthStale) {
-        next.set(hostId, {
+        next.set(
           hostId,
-          state: "unavailable",
-          rows: [],
-          projects: [],
-          stale: true,
-          outOfReach: true,
-          truncated: false,
-          notice: MOBILE_COPY.pullRequestsHostStale,
-        });
+          savedSnapshot(hostId) ?? {
+            hostId,
+            state: "unavailable",
+            rows: [],
+            projects: [],
+            stale: true,
+            outOfReach: true,
+            truncated: false,
+            notice: MOBILE_COPY.pullRequestsHostStale,
+          },
+        );
       }
       continue;
     }
@@ -206,6 +226,7 @@ export function reconcileHostPullRequestLists(input: {
     // or a 503 from its pull request service, is the computer answering that it
     // failed: that notice names the real failure and stays in view.
     const outOfReach = list.reason === "unreachable";
+    const saved = outOfReach ? savedSnapshot(hostId) : undefined;
     if (prior !== undefined && prior.rows.length > 0) {
       next.set(hostId, {
         ...prior,
@@ -214,6 +235,8 @@ export function reconcileHostPullRequestLists(input: {
         outOfReach,
         notice: list.message,
       });
+    } else if (saved !== undefined) {
+      next.set(hostId, saved);
     } else {
       next.set(hostId, {
         hostId,

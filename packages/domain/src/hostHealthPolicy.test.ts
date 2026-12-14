@@ -100,4 +100,23 @@ describe("host health points", () => {
     expect(points.resolution).toBe("hour");
     expect(points.samples.length).toBeLessThanOrEqual(MAX_HOST_HEALTH_POINTS);
   });
+
+  it("sums the stall split of an hour and leaves it absent when no minute had one", () => {
+    const withSplit = hostHealthPoints(
+      [
+        sample(0, { stallSqlMs: 100, stallUnattributedMs: 20 }),
+        sample(1, { stallSqlMs: 50, stallGcMs: 10 }),
+      ],
+      "hour",
+    );
+    expect(withSplit.samples[0]).toMatchObject({
+      stallSqlMs: 150,
+      stallGcMs: 10,
+      stallUnattributedMs: 20,
+    });
+    expect(withSplit.samples[0]).not.toHaveProperty("stallProjectionMs");
+
+    const without = hostHealthPoints([sample(0), sample(1)], "hour");
+    expect(without.samples[0]).not.toHaveProperty("stallSqlMs");
+  });
 });

@@ -246,6 +246,21 @@ describe("window glass", () => {
     );
   });
 
+  it("keeps the desktop menus and widget gallery opaque without covering the composer", () => {
+    const css = read("styles/components.css");
+    const selector = css.slice(
+      css.indexOf(
+        'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])',
+      ),
+    );
+    const rule = selector.slice(0, selector.indexOf("}"));
+    expect(rule).toContain('[data-slot="dropdown-menu-content"]');
+    expect(rule).toContain('[data-slot="popover-content"]');
+    expect(rule).toContain(".home-gallery");
+    expect(rule).not.toContain(".chat-composer__shell");
+    expect(rule).toContain("background: var(--octant-float);");
+  });
+
   it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {
     // Keyed on the desktop window's mark, not the titlebar inset's, which drops
     // in macOS full screen; the window draws no backdrop filter there either.

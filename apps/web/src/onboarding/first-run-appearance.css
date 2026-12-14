@@ -1,0 +1,63 @@
+.first-run-appearance {
+  container: first-run-appearance / inline-size;
+  --oct-settings-control: 180px;
+  --oct-settings-control-height: 28px;
+}
+
+.first-run-appearance > .setgroup {
+  margin-block-start: var(--oct-space-2);
+}
+
+.first-run-appearance .setrow,
+.first-run-appearance__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.first-run-appearance .setrow-hint:empty {
+  display: none;
+}
+
+.first-run-appearance .octant-number-field__suffix {
+  flex: none;
+  white-space: nowrap;
+}
+
+.first-run-appearance .settings-font-picker {
+  max-width: 100%;
+}
+
+.first-run-appearance__footer {
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+/* The shell projects the current draft, including the system colour scheme
+   and the font actually available on this device. */
+.first-run-appearance__preview {
+  display: grid;
+  gap: var(--oct-settings-row-pad, var(--oct-space-3));
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+}
+
+.first-run-appearance__preview p {
+  margin: 0;
+  color: var(--oct-fg);
+  font: var(--octant-ui-font-weight) var(--octant-ui-font-size) / var(--oct-leading-body)
+    var(--oct-font-body);
+}
+
+@container first-run-appearance (width < 23rem) {
+  .first-run-appearance .setrow-control:has([role="radiogroup"]),
+  .first-run-appearance [role="radiogroup"] {
+    width: 100%;
+  }
+
+  .first-run-appearance [role="radiogroup"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

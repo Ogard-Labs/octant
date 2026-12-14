@@ -12,6 +12,7 @@ export type MobileKeyboardShortcutId =
   | "tab-inbox"
   | "stop-turn"
   | "toggle-inspector"
+  | "next-waiting-thread"
   | "send"
   | "return";
 
@@ -69,6 +70,7 @@ export function isMobileKeyboardShortcutId(value: unknown): value is MobileKeybo
     value === "tab-inbox" ||
     value === "stop-turn" ||
     value === "toggle-inspector" ||
+    value === "next-waiting-thread" ||
     value === "send" ||
     value === "return"
   );
