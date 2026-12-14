@@ -40,6 +40,11 @@ function hasTool(name: string): boolean {
 const canRunSwift = process.platform === "darwin" && hasTool("swiftc");
 const canRunKotlin = hasTool("kotlinc") && hasTool("java");
 const requireKotlin = process.env.OCTANT_REQUIRE_KOTLINC === "1";
+/**
+ * Each Kotlin case compiles its sources with `kotlinc` first. A cold compiler on
+ * a CI runner took longer than the default 30 seconds on 2026-12-14.
+ */
+const KOTLIN_COMPILE_TIMEOUT_MS = 120_000;
 
 describe("phone native direct v2 push parsers", () => {
   it.skipIf(!canRunSwift)(
@@ -344,6 +349,7 @@ describe("phone native direct v2 push parsers", () => {
 
       expect(run(["v=1", "ek=abc", "ct=def"])).toEqual({ status: "placeholder" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 
   it.skipIf(!canRunSwift)(
@@ -479,5 +485,6 @@ describe("phone native direct v2 push parsers", () => {
       ) as Record<string, unknown>;
       expect(forgotten).toEqual({ status: "dropped" });
     },
+    KOTLIN_COMPILE_TIMEOUT_MS,
   );
 });
