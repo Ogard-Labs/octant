@@ -1,3 +1,4 @@
+import { directSetup } from "./directSetup";
 import { directSignIn } from "./directSignIn";
 import {
   decodeEventActor,
@@ -756,6 +757,7 @@ export async function startHubTestHost(input: {
     fail: false,
   };
   const provision = new ProvisionService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -763,6 +765,7 @@ export async function startHubTestHost(input: {
     now: wakeNow,
   });
   const spokeProvision = new SpokeProvisionService({
+    links: () => direct,
     state,
     identity: () => identity,
     transport,
@@ -1221,6 +1224,7 @@ export async function startHubTestHost(input: {
     (await hubLinkRoutes(request, facts)) ??
     (await reminders.route(request, facts)) ??
     (await computerPush.route(request, facts)) ??
+    (await directSetup(request, facts, direct, provision, spokeProvision)) ??
     (await directSignIn(request, facts, direct, signIn, spokeSignIn)) ??
     (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??

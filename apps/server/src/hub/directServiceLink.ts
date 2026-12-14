@@ -1,4 +1,6 @@
 import type {
+  HubOfferDelivery,
+  HubMirrorRequest,
   HubSignInDelivery,
   HubSignInOutcomeReport,
   ComputerEndpoint,
@@ -28,7 +30,13 @@ export async function sendDirectMessage(
     readonly routes: PrivateComputerRoutes | undefined;
   },
   path: string,
-  message: DirectWakeRequest | DirectPushRequest | HubSignInDelivery | HubSignInOutcomeReport,
+  message:
+    | DirectWakeRequest
+    | DirectPushRequest
+    | HubSignInDelivery
+    | HubSignInOutcomeReport
+    | HubOfferDelivery
+    | HubMirrorRequest,
   maxResponseBytes: number,
   timeoutMs?: number,
 ) {

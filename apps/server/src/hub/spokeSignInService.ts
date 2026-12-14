@@ -1,4 +1,5 @@
-import { directSignInPath, type SetupPeer, type SetupLinks } from "./directSignIn";
+import type { SetupPeer, SetupLinks } from "./directComputerLinks";
+import { directSignInPath } from "./directSignIn";
 import { sendDirectMessage } from "./directServiceLink";
 // Hub-started sign-in from a spoke's side. The hub asks; this spoke's person
 // answers. A request is held only if the person ticked Sign-in for the hub, and

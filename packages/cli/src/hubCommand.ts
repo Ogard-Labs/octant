@@ -24,6 +24,14 @@ import type { HubBootService, HubBootServicePlan, ServiceCommandRunner } from ".
 import { renderTerminalQr } from "./terminalQr";
 
 export type HubCliCommand =
+  | { readonly action: "setup"; readonly mode: "status" | "on" | "off" }
+  | {
+      readonly action: "setup";
+      readonly mode: "offer";
+      readonly computerId: string;
+      readonly offer: OfferSource;
+    }
+  | { readonly action: "setup"; readonly mode: "withdraw"; readonly offerId: string }
   | { readonly action: "status" }
   | { readonly action: "enable"; readonly installService: boolean }
   | { readonly action: "disable"; readonly removeService: boolean }
@@ -196,6 +204,25 @@ export function resolvePublicCliCommand(
     ["public", ...positional],
     funnel ? rest : { ...rest, "own-front": true },
   );
+}
+
+export function resolveSetupCliCommand(
+  positional: readonly string[],
+  flags: Readonly<Record<string, string | boolean>>,
+): HubCliCommand | undefined {
+  const [mode, id, ...rest] = positional;
+  if (mode === "apply" || mode === "dismiss") return resolveHubCliCommand(positional, flags);
+  if (mode === "on" || mode === "off" || mode === "status")
+    return positional.length === 1 && Object.keys(flags).length === 0
+      ? { action: "setup", mode }
+      : undefined;
+  if (!id?.trim()) return;
+  if (mode === "withdraw" && rest.length === 0 && Object.keys(flags).length === 0)
+    return { action: "setup", mode, offerId: id };
+  if (mode !== "offer") return;
+  const parsed = resolveHubCliCommand(["offer", ...rest], flags);
+  if (parsed?.action === "offer")
+    return { action: "setup", mode, computerId: id, offer: parsed.offer };
 }
 
 export function resolveHubCliCommand(
@@ -589,6 +616,11 @@ export async function runHubCliCommand(input: Input): Promise<number> {
     return 1;
   }
   switch (command.action) {
+    case "setup":
+      if (command.mode === "status") return await printSetupStatus(input);
+      if (command.mode === "withdraw") return await runOfferWithdraw(input, command.offerId);
+      if (command.mode === "offer") return await runOffer(input, command.offer, command.computerId);
+      return await runProvision(input, command.mode === "on", true);
     case "status":
       return await runStatus(input);
     case "enable":
@@ -1100,15 +1132,56 @@ function standbyUrlLines(value: unknown): ReadonlyArray<string> {
   ];
 }
 
-async function runProvision(input: Input, enabled: boolean): Promise<number> {
-  const response = await post(input, "/api/desktop/hub/provision", { enabled });
+async function printSetupStatus(input: Input) {
+  const reply = await input.session.send({ path: "/api/desktop/hub/status", method: "GET" });
+  if (reply.status !== 200) return refusal(input, reply, "Octant could not read setup offers.");
+  const value = field(reply.body, "provision");
+  const spoke = field(value, "spoke");
+  const provision = provisionOf({ hub: field(value, "direct"), spoke });
+  if (!provision) {
+    input.stderr.write("This host does not support direct setup offers.\n");
+    return 1;
+  }
+  input.stdout.write(`Send setup offers ${provision.hub.enabled ? "on" : "off"}\n`);
+  const targets = field(value, "targets");
+  if (Array.isArray(targets))
+    for (const target of targets) {
+      const id = field(target, "memberId"),
+        name = field(target, "name");
+      if (typeof id === "string" && typeof name === "string")
+        input.stdout.write(`  ${id}  ${name}\n`);
+    }
+  for (const offer of provision.hub.offers) {
+    const delivery = offer.deliveries[0];
+    input.stdout.write(
+      `Sent  ${offer.offerId}  ${offer.kind}  ${delivery?.memberId ?? ""}  ${delivery?.result ?? "pending"}\n`,
+    );
+  }
+  for (const proposal of provision.spoke.proposals) {
+    if (proposal.from)
+      input.stdout.write(
+        `From ${proposal.from}  ${proposal.offerId}  ${proposal.kind}  until ${proposal.expiresAt}\n`,
+      );
+  }
+  return 0;
+}
+
+async function runProvision(input: Input, enabled: boolean, direct = false): Promise<number> {
+  const response = await post(input, "/api/desktop/hub/provision", {
+    enabled,
+    ...(direct ? { direct: true } : {}),
+  });
   if (!isOk(response, "changed")) {
     return refusal(input, response, "Octant refused to change offers.");
   }
   input.stdout.write(
-    enabled
-      ? "Offers are on. A spoke holds an offer only if its person ticked Provision in its hub grant, and applies it only when that person says so.\n"
-      : "Offers are off, and the hub forgot the offers it held.\n",
+    direct
+      ? enabled
+        ? "Setup offers are on. Choose a computer with `octant setup status`.\n"
+        : "Setup offers are off. This computer has removed its offers and mirrors.\n"
+      : enabled
+        ? "Offers are on. A spoke holds an offer only if its person ticked Provision in its hub grant, and applies it only when that person says so.\n"
+        : "Offers are off, and the hub forgot the offers it held.\n",
   );
   return 0;
 }
@@ -1151,13 +1224,31 @@ async function offerBody(
   }
 }
 
-async function runOffer(input: Input, source: OfferSource): Promise<number> {
+async function runOffer(input: Input, source: OfferSource, computerId?: string): Promise<number> {
   const body = await offerBody(input, source);
   if (body === undefined) return 1;
-  const response = await post(input, "/api/desktop/hub/provision/offers", body);
+  const response = await post(
+    input,
+    "/api/desktop/hub/provision/offers",
+    computerId ? { ...body, computerId } : body,
+  );
+  if (computerId && field(response.body, "kind") === "provision-service-off") {
+    input.stderr.write("Turn on setup offers with `octant setup on`.\n");
+    return 1;
+  }
   if (!isOk(response, "offered"))
     return refusal(input, response, "Octant refused to make that offer.");
   const delivered = field(response.body, "delivered");
+  if (computerId) {
+    if (delivered !== 1) {
+      input.stderr.write(
+        "Offer could not be delivered. Check the connection and permissions with `octant setup status`.\n",
+      );
+      return 1;
+    }
+    input.stdout.write(`Sent ${String(field(response.body, "offerId"))} to ${computerId}.\n`);
+    return 0;
+  }
   input.stdout.write(
     `Offered ${String(field(response.body, "offerId"))}. ${typeof delivered === "number" ? delivered : 0} spoke(s) hold it as a proposal; see \`octant hub status\` for the rest.\n`,
   );
@@ -1169,7 +1260,7 @@ async function runOfferWithdraw(input: Input, offerId: string): Promise<number> 
   if (!isOk(response, "withdrawn"))
     return refusal(input, response, "Octant refused to withdraw that offer.");
   input.stdout.write(
-    "The offer is withdrawn. Proposals a spoke already holds stay with its person.\n",
+    "The offer is withdrawn. Each computer keeps proposals it already received.\n",
   );
   return 0;
 }
@@ -1242,6 +1333,7 @@ function writeProposals(input: Input, status: HubStatusOutput): void {
     `Offers: applying on arrival ${spoke.autoApply.length === 0 ? "off for every kind" : spoke.autoApply.join(", ")}\n`,
   );
   for (const proposal of spoke.proposals) {
+    if (proposal.from) continue;
     input.stdout.write(`  ${proposal.offerId}  ${proposal.kind}  until ${proposal.expiresAt}\n`);
   }
 }
@@ -2056,6 +2148,7 @@ interface HubStatusOutput {
       readonly offering: boolean;
       readonly autoApply: ReadonlyArray<string>;
       readonly proposals: ReadonlyArray<{
+        readonly from?: string;
         readonly offerId: string;
         readonly kind: string;
         readonly expiresAt: string;
@@ -2205,10 +2298,11 @@ function provisionOf(value: unknown): HubStatusOutput["provision"] {
   }
   const proposals = rawProposals.flatMap((proposal: unknown) => {
     const offerId = field(proposal, "offerId");
+    const from = field(proposal, "from");
     const kind = field(field(proposal, "offer"), "kind");
     const expiresAt = field(proposal, "expiresAt");
     return typeof offerId === "string" && typeof kind === "string" && typeof expiresAt === "string"
-      ? [{ offerId, kind, expiresAt }]
+      ? [{ offerId, kind, expiresAt, ...(typeof from === "string" ? { from } : {}) }]
       : [];
   });
   return {

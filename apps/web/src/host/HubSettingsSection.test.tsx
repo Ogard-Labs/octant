@@ -1664,6 +1664,56 @@ describe("HubSettingsSection sign-in requests", () => {
     signIn: { hub: [], spoke },
   });
 
+  it("addresses direct offers to one computer and lets this computer decide what to apply", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: {
+        status: 200,
+        body: {
+          hub: { enabled: false },
+          spoke: { membership: "none" },
+          provision: {
+            hub: { enabled: false, offers: [] },
+            direct: { enabled: true, offers: [] },
+            targets: [{ memberId: "box", name: "Devbox" }],
+            spoke: {
+              direct: true,
+              offering: false,
+              autoApply: [],
+              proposals: [
+                {
+                  from: "Laptop",
+                  offerId: "proposal",
+                  offer: { kind: "update-channel", channel: "stable" },
+                  expiresAt: "2026-12-21",
+                },
+              ],
+            },
+          },
+        },
+      },
+      "provision-offer": { status: 200, body: { status: "offered", delivered: 1 } },
+      "provision-apply": { status: 200, body: { status: "applied" } },
+      provision: { status: 200, body: { status: "changed", enabled: false } },
+    });
+    await user.click(await screen.findByRole("button", { name: "Offer preview to Devbox" }));
+    expect(calls.find((c) => c.operation === "provision-offer")?.body).toEqual({
+      computerId: "box",
+      offer: { kind: "update-channel", channel: "preview" },
+    });
+    const list = screen.getByRole("list", { name: "Incoming setup offers" });
+    expect(list).toHaveTextContent("Laptop");
+    await user.click(within(list).getByRole("button", { name: "Apply" }));
+    expect(calls.find((c) => c.operation === "provision-apply")?.body).toEqual({
+      offerId: "proposal",
+    });
+    await user.click(screen.getByRole("switch", { name: "Send setup offers" }));
+    expect(calls.find((c) => c.operation === "provision")?.body).toEqual({
+      enabled: false,
+      direct: true,
+    });
+  });
+
   it("shows the computer asking and allows a separate direct request without a group", async () => {
     const user = userEvent.setup();
     const { calls } = renderHub({

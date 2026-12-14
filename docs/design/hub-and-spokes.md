@@ -1402,7 +1402,31 @@ item (maintainer decision, 2026-11-26): what a spoke's threads are doing and
 which provider accounts it holds are not needed to stand in, so a standby
 that is compromised or wrongly promoted learns neither.
 
-**Provisioning** offers are data with closed fields, never code paths, served
+**Direct setup offers** require an explicit offer grant on the sending
+computer and a matching receive grant on the destination. The sender also
+turns on Send setup offers in Settings or with `octant setup on`. Start with
+`octant setup status` to see eligible targets, sent offers and incoming
+proposals. Pick a computer in Settings for stable or preview, or use
+`octant setup offer <computer-id>` with the same five offer shapes below.
+Every direct offer names one computer. A group broadcast skips any computer
+with a direct decision, including a revoked one.
+
+The private signed setup route checks the immediate peer and current
+permission. The receiver sees the sender's name, reviews the proposal
+locally and uses Apply or Dismiss. The equivalent commands are
+`octant setup apply <id>` (add `--project <id>` for a routine) and
+`octant setup dismiss <id>`. An automatic action needs its own opt-in for
+that sender on that link. The three eligible kinds, local safeguards,
+expiration and inbox limit below also apply here. A changed grant invalidates
+its pending proposals. Even with Strict off, only the chosen computer under
+the original grant may fetch an offered feed. Check the local release
+signature and the receiving grant again before changing channel. Withdrawing
+an offer with `octant setup withdraw <id>` stops its mirror. Turning the
+switch off clears the outgoing offers and mirrors on this computer. Neither
+action retracts data already delivered. Keep sent and received state separate
+from membership across restarts.
+
+**Existing group provisioning** offers are data with closed fields, never code paths, served
 behind the hub's own window-only switch (`octant hub provision on|off`,
 Settings › Hub, off by default; turning it off forgets offers and stops any
 mirror). Only the hub offers (never a standing-in standby, peer, or guest),

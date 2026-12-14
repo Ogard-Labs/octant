@@ -622,6 +622,9 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   verifies the installed host against its private listener. The resulting
   identity is for maintenance. Client and worker access require their own
   explicit decisions.
+  Independent permissions cover requests to sign in locally and offers
+  of configuration to a named computer. The receiving computer keeps
+  control of its accounts and decides which offers to apply.
   A computer may choose one directly linked computer to send routine
   reminders and optionally wake it on the LAN. Routine definitions,
   execution and permissions stay with the computer that owns them.

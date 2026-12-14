@@ -6,7 +6,8 @@
 // address, or an account name, and starts nothing: the spoke's person decides,
 // and the provider's own sign-in runs on the spoke.
 
-import { directSignInPath, type SetupLinks } from "./directSignIn";
+import type { SetupLinks } from "./directComputerLinks";
+import { directSignInPath } from "./directSignIn";
 import { sendDirectMessage } from "./directServiceLink";
 import { randomUUID } from "node:crypto";
 import {

@@ -309,7 +309,12 @@ export function createHubAdministrationRouteHandler(
         failover: options.failover.status(),
         wake: { hub: options.wake.status(), spoke: options.spokeWake.status() },
         push: { hub: options.push.status(), spoke: { handing: options.spokePush.granted() } },
-        provision: { hub: options.provision.status(), spoke: options.spokeProvision.view() },
+        provision: {
+          targets: options.provision.targets(),
+          direct: options.provision.status(true),
+          hub: options.provision.status(),
+          spoke: options.spokeProvision.view(),
+        },
         signIn: {
           targets: options.signIn.targets(),
           hub: options.signIn.status(),
@@ -674,7 +679,9 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.provision: {
           const value = decodeHubProvisionSwitchRequest(parseJson(request, body.text));
-          return outcome(options.provision.setEnabled(value.enabled, WINDOW_PRINCIPAL));
+          return outcome(
+            options.provision.setEnabled(value.enabled, WINDOW_PRINCIPAL, value.direct),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.provisionOffer: {
           const value = decodeHubOfferRequest(parseJson(request, body.text));

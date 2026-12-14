@@ -463,6 +463,54 @@ function AccessFields({
           You decide on {computer.endpoint.name}. Only the outcome goes back to {peer.name}.
         </span>
       ) : null}
+      <label className="connections-map__node-select">
+        <OctantCheckbox
+          checked={!!access.receiveSetup && !!peerAccess.offerSetup}
+          onChange={(event) => {
+            if (event.currentTarget.checked)
+              onPairChange({ ...access, receiveSetup: true }, { ...peerAccess, offerSetup: true });
+            else {
+              const { receiveSetup: _receive, autoApplySetup: _auto, ...receiver } = access;
+              const { offerSetup: _offer, ...sender } = peerAccess;
+              onPairChange(receiver, sender);
+            }
+          }}
+        />
+        Allow {peer.name} to offer setup to {computer.endpoint.name}
+      </label>
+      {access.receiveSetup !== peerAccess.offerSetup ? (
+        <span className="connections-map__node-meta">
+          Setup offers need approval on both computers.
+        </span>
+      ) : access.receiveSetup ? (
+        <>
+          <span className="connections-map__node-meta">
+            Review each offer on {computer.endpoint.name} unless you choose an automatic action.
+            Endpoints and automations always ask.
+          </span>
+          {(
+            [
+              ["update-channel", "apply update channels"],
+              ["plugin", "install untrusted plugins"],
+              ["agent-profile", "add agent profiles"],
+            ] as const
+          ).map(([kind, action]) => (
+            <label key={kind} className="connections-map__node-select">
+              <OctantCheckbox
+                checked={access.autoApplySetup?.includes(kind) ?? false}
+                onChange={(event) => {
+                  const remaining = (access.autoApplySetup ?? []).filter((item) => item !== kind);
+                  onChange({
+                    ...access,
+                    autoApplySetup: event.currentTarget.checked ? [...remaining, kind] : remaining,
+                  });
+                }}
+              />
+              Automatically {action} from {peer.name}
+            </label>
+          ))}
+        </>
+      ) : null}
       {projects === "all" && (
         <label className="connections-map__node-select">
           <OctantCheckbox
@@ -625,6 +673,11 @@ export function SavedComputerLinks({
                       : undefined,
                   access.offerUsage ? "Share plan limits" : undefined,
                   access.useUsage ? "Read plan limits" : undefined,
+                  access.offerSetup ? "Offer setup to " + peer.name : undefined,
+                  access.receiveSetup ? "Receive setup from " + peer.name : undefined,
+                  access.autoApplySetup?.length
+                    ? "Automatically apply " + access.autoApplySetup.join(", ")
+                    : undefined,
                   access.requestSignIn ? "Ask " + peer.name + " to sign in" : undefined,
                   access.receiveSignIn ? "Review sign-in requests from " + peer.name : undefined,
                   access.offerPush ? "Send phone notifications for " + peer.name : undefined,
@@ -782,6 +835,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       (a.syncMemory && b.syncMemory) ||
       (a.useWake && a.useWake === b.offerWake) ||
       (b.useWake && b.useWake === a.offerWake) ||
+      (a.offerSetup && b.receiveSetup) ||
+      (b.offerSetup && a.receiveSetup) ||
       (a.requestSignIn && b.receiveSignIn) ||
       (b.requestSignIn && a.receiveSignIn) ||
       (a.usePush && b.offerPush) ||

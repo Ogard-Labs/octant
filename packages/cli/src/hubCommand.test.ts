@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHostRuntimePaths } from "@octant/host-runtime";
 import { readDiskEncryption } from "./diskEncryption";
 import {
+  resolveSetupCliCommand,
   resolvePublicCliCommand,
   resolveHubCliCommand,
   runHubCliCommand,
@@ -710,6 +711,44 @@ describe("octant hub offer", () => {
     expect(resolveHubCliCommand(["offer", "update-channel", "nightly"], {})).toBeUndefined();
     expect(resolveHubCliCommand(["offer", "secret", "x"], {})).toBeUndefined();
     expect(resolveHubCliCommand(["offer", "plugin", "a", "b"], {})).toBeUndefined();
+  });
+
+  it("only offers setup to a named computer and lists direct choices without a group", async () => {
+    expect(resolveSetupCliCommand(["offer", "update-channel", "preview"], {})).toBeUndefined();
+    expect(resolveSetupCliCommand(["enable"], {})).toBeUndefined();
+    const send = resolveSetupCliCommand(["offer", OFFER_ID, "update-channel", "preview"], {});
+    const show = resolveSetupCliCommand(["status"], {});
+    if (!send || !show) throw Error("missing setup commands");
+    const host = await fixture(
+      (req) =>
+        req.method === "GET"
+          ? ok({
+              provision: {
+                targets: [{ memberId: OFFER_ID, name: "Studio" }],
+                direct: { enabled: true, offers: [] },
+                spoke: {
+                  offering: false,
+                  proposals: [
+                    {
+                      from: "Laptop",
+                      offerId: OFFER_ID,
+                      offer: { kind: "plugin" },
+                      expiresAt: "tomorrow",
+                    },
+                  ],
+                },
+              },
+            })
+          : ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }),
+      { platform: "win32" },
+    );
+    expect(await host.run(send)).toBe(0);
+    expect(host.sent[0]).toMatchObject({
+      body: { computerId: OFFER_ID, offer: { kind: "update-channel", channel: "preview" } },
+    });
+    expect(await host.run(show)).toBe(0);
+    expect(host.text()).toContain("Studio");
+    expect(host.text()).toContain("Laptop");
   });
 
   it("sends an offer through the window-only route, with a mirrored feed read from its file", async () => {

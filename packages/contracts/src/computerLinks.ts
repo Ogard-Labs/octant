@@ -1,3 +1,4 @@
+import { HubAutoApplyKind } from "./hubProvision";
 import { Schema } from "effect";
 import { HubMemberId, PeerProjectScope } from "./hubAndSpokes";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -97,6 +98,9 @@ export const ComputerLinkAccess = Schema.Struct({
   syncMemory: Schema.optional(Schema.Boolean),
   offerWake: Schema.optional(ComputerWakeMode),
   useWake: Schema.optional(ComputerWakeMode),
+  offerSetup: Schema.optional(Schema.Literal(true)),
+  receiveSetup: Schema.optional(Schema.Literal(true)),
+  autoApplySetup: Schema.optional(Schema.Array(HubAutoApplyKind).check(Schema.isMaxLength(3))),
   requestSignIn: Schema.optional(Schema.Literal(true)),
   receiveSignIn: Schema.optional(Schema.Literal(true)),
   offerPush: Schema.optional(Schema.Literal(true)),

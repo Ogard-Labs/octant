@@ -1,3 +1,4 @@
+import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
 import { ownerApprovalContext } from "../hub/ownerApprovalFile";
@@ -863,6 +864,13 @@ export function wireRemote(deps: RemoteDependencies) {
             (await hubLinkRoutes(request, facts)) ??
             (await directWake.route(request, facts)) ??
             (await computerPush.route(request, facts)) ??
+            (await directSetup(
+              request,
+              facts,
+              directLinks,
+              provisionService,
+              spokeProvisionService,
+            )) ??
             (await directSignIn(request, facts, directLinks, signInService, spokeSignInService)) ??
             (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
@@ -1272,6 +1280,7 @@ export function wireRemote(deps: RemoteDependencies) {
     clock: () => new Date().toISOString(),
   });
   const provisionService = new ProvisionService({
+    links: () => directLinks,
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
@@ -1279,6 +1288,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const spokeProvisionService = new SpokeProvisionService({
+    links: () => directLinks,
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,

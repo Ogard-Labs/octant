@@ -384,6 +384,8 @@ interface ProposalOffer {
 
 /** Offers as this window sees them: the hub's offers and how each spoke took them, and this computer's proposals. */
 interface ProvisionView {
+  readonly targets: ReadonlyArray<Pick<Member, "memberId" | "name">>;
+  readonly direct: ProvisionView["hub"];
   readonly hub: {
     readonly enabled: boolean;
     readonly offers: ReadonlyArray<{
@@ -397,10 +399,12 @@ interface ProvisionView {
     }>;
   };
   readonly spoke: {
+    readonly direct: boolean;
     readonly offering: boolean;
     readonly autoApply: ReadonlyArray<string>;
     readonly proposals: ReadonlyArray<{
       readonly offerId: string;
+      readonly from?: string;
       readonly offer: ProposalOffer;
       readonly expiresAt: string;
     }>;
@@ -620,10 +624,13 @@ export function HubSettingsSection({
 
   const status = state.kind === "ready" ? state.status : undefined;
   const hubOn = status?.enabled === true;
-  const followSignIn = !!status?.signIn?.spoke.direct || !!status?.signIn?.targets.length;
+  const followRequests =
+    !!status?.provision?.spoke.direct ||
+    !!status?.signIn?.spoke.direct ||
+    !!status?.signIn?.targets.length;
   useEffect(() => {
-    if (!busy && followSignIn) return scheduleVisibleInterval(() => void refresh(false), 15000);
-  }, [busy, followSignIn, refresh]);
+    if (!busy && followRequests) return scheduleVisibleInterval(() => void refresh(false), 15000);
+  }, [busy, followRequests, refresh]);
 
   // Run an act and say plainly why the server refused it.
   const act = async (
@@ -886,32 +893,42 @@ export function HubSettingsSection({
     await refresh();
   };
 
-  const setOffers = async (on: boolean) => {
+  const setOffers = async (on: boolean, direct = false) => {
     const reply = await act(
       "provision",
-      { enabled: on },
+      { enabled: on, ...(direct ? { direct: true } : {}) },
       "changed",
       on ? "Octant could not turn on offers." : "Octant could not turn off offers.",
     );
     if (reply !== undefined) {
       setMessage(
-        on
-          ? "Offers are on. A computer holds an offer only if its person ticked Provision."
-          : "Offers are off. The hub forgot the offers it held.",
+        direct
+          ? on
+            ? "Setup offers are on."
+            : "Setup offers are off. Sent offers and their mirrors have been removed."
+          : on
+            ? "Offers are on. A computer holds an offer only if its person ticked Provision."
+            : "Offers are off. The hub forgot the offers it held.",
       );
     }
     await refresh();
   };
 
-  const offerChannel = async (channel: "stable" | "preview") => {
+  const offerChannel = async (channel: "stable" | "preview", computerId?: string) => {
     const reply = await act(
       "provision-offer",
-      { offer: { kind: "update-channel", channel } },
+      { offer: { kind: "update-channel", channel }, ...(computerId ? { computerId } : {}) },
       "offered",
       "Octant could not make that offer.",
     );
     if (reply !== undefined) {
-      setMessage(`Offered the ${channel} update channel. Each computer's person applies it.`);
+      setMessage(
+        computerId
+          ? field(reply.body, "delivered") === 1
+            ? "Offer received."
+            : "Offer could not be delivered. Check the connection and setup permissions."
+          : `Offered the ${channel} update channel. Each computer's person applies it.`,
+      );
     }
     await refresh();
   };
@@ -1391,6 +1408,95 @@ export function HubSettingsSection({
       (computer) =>
         !hubOn || !status.members.some((member) => member.memberId === computer.memberId),
     ) ?? [];
+  const setup = status?.provision;
+  const sentOffers = (offers: ProvisionView["hub"]["offers"], direct: boolean) =>
+    offers.length === 0 ? (
+      <SettingsState kind="empty">
+        {direct ? "No setup offers sent." : "The hub holds no offers."}
+      </SettingsState>
+    ) : (
+      <ul aria-label={direct ? "Sent setup offers" : "Offers the hub holds"} className="setgroup">
+        {offers.map((offer) => (
+          <li className="setrow" key={offer.offerId}>
+            <span className="setrow-label">
+              {offer.kind === "update-channel" ? "Update channel" : offer.kind}
+            </span>
+            <p className="setrow-hint">
+              {offer.deliveries.length === 0
+                ? "Not handed to any computer."
+                : offer.deliveries
+                    .map(
+                      (delivery) =>
+                        `${(direct ? setup?.targets.find((item) => item.memberId === delivery.memberId)?.name : undefined) ?? nameOf(delivery.memberId)} ${OFFER_RESULT_COPY[delivery.result] ?? delivery.result}`,
+                    )
+                    .join(" · ")}
+            </p>
+            <OctantButton
+              disabled={busy}
+              onClick={() => void withdrawOffer(offer.offerId)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Withdraw
+            </OctantButton>
+          </li>
+        ))}
+      </ul>
+    );
+  const proposals = (direct: boolean) => {
+    const pending = setup?.spoke.proposals.filter((item) => !!item.from === direct) ?? [];
+    return pending.length === 0 ? (
+      <SettingsState kind="empty">
+        {direct ? "No incoming setup offers." : "The hub has offered nothing."}
+      </SettingsState>
+    ) : (
+      <ul
+        aria-label={direct ? "Incoming setup offers" : "Proposals from the hub"}
+        className="setgroup"
+      >
+        {pending.map((proposal) => (
+          <li className="setrow" key={proposal.offerId}>
+            <span className="setrow-label">
+              {proposal.from ? `${proposal.from} · ` : null}
+              {proposalSummary(proposal.offer)}
+            </span>
+            <p className="setrow-hint">{`Lapses ${proposal.expiresAt}`}</p>
+            {proposal.offer.kind === "routine" ? (
+              <p className="setrow-hint">
+                Apply it with `octant {direct ? "setup" : "hub"} apply {proposal.offerId} --project
+                &lt;project-id&gt;`.
+              </p>
+            ) : null}
+            <div className="setrow-control">
+              <div className="row">
+                {proposal.offer.kind !== "routine" && (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void decideProposal(proposal.offerId, true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Apply
+                  </OctantButton>
+                )}
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => void decideProposal(proposal.offerId, false)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Dismiss
+                </OctantButton>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  };
   const inboxTitle =
     status?.signIn?.spoke.direct || status?.signIn?.spoke.requests.some((entry) => entry.from)
       ? "Incoming sign-in requests"
@@ -1399,6 +1505,59 @@ export function HubSettingsSection({
 
   return (
     <>
+      {setup && (setup.targets.length > 0 || setup.direct.enabled) ? (
+        <SettingsSection title="Setup offers">
+          <div className="setgroup">
+            <SettingRow
+              label="Send setup offers"
+              scope="host"
+              settingId="direct-setup-offers"
+              description="Offer configuration to one linked computer at a time. The receiving computer decides what to apply."
+              more="Turning this off removes your sent offers and stops serving their update feeds. Offers already received stay on the other computer."
+            >
+              <OctantSwitch
+                checked={setup.direct.enabled}
+                disabled={busy}
+                label="Send setup offers"
+                onCheckedChange={(on) => void setOffers(on, true)}
+              />
+            </SettingRow>
+          </div>
+          {setup.direct.enabled ? (
+            <>
+              {setup.targets.map((target) => (
+                <div className="setgroup" key={target.memberId}>
+                  <div className="setrow">
+                    <span className="setrow-label">{target.name}</span>
+                    <p className="setrow-hint">Offer an update channel</p>
+                    <div className="setrow-control">
+                      <div className="row">
+                        {(["stable", "preview"] as const).map((channel) => (
+                          <OctantButton
+                            key={channel}
+                            size="sm"
+                            type="button"
+                            variant="secondary"
+                            disabled={busy}
+                            aria-label={`Offer ${channel} to ${target.name}`}
+                            onClick={() => void offerChannel(channel, target.memberId)}
+                          >
+                            {channel === "stable" ? "Stable" : "Preview"}
+                          </OctantButton>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {sentOffers(setup.direct.offers, true)}
+            </>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+      {setup?.spoke.direct ? (
+        <SettingsSection title="Incoming setup offers">{proposals(true)}</SettingsSection>
+      ) : null}
       {targets.length ? (
         <SettingsSection title="Provider sign-in">
           <ul aria-label="Ask another computer to sign in" className="setgroup">
@@ -1966,36 +2125,7 @@ export function HubSettingsSection({
               <p className="settings-section-line">
                 Plugins, profiles, endpoints, and automations are offered with `octant hub offer`.
               </p>
-              {status.provision.hub.offers.length === 0 ? (
-                <SettingsState kind="empty">The hub holds no offers.</SettingsState>
-              ) : (
-                <ul aria-label="Offers the hub holds" className="setgroup">
-                  {status.provision.hub.offers.map((offer) => (
-                    <li className="setrow" key={offer.offerId}>
-                      <span className="setrow-label">{offer.kind}</span>
-                      <p className="setrow-hint">
-                        {offer.deliveries.length === 0
-                          ? "Not handed to any computer."
-                          : offer.deliveries
-                              .map(
-                                (delivery) =>
-                                  `${nameOf(delivery.memberId)} ${OFFER_RESULT_COPY[delivery.result] ?? delivery.result}`,
-                              )
-                              .join(" · ")}
-                      </p>
-                      <OctantButton
-                        disabled={busy}
-                        onClick={() => void withdrawOffer(offer.offerId)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Withdraw
-                      </OctantButton>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {sentOffers(status.provision.hub.offers, false)}
             </>
           )}
         </SettingsSection>
@@ -2311,43 +2441,7 @@ export function HubSettingsSection({
             {status?.provision?.spoke.offering !== true ? null : (
               <div className="settings-panel__stack">
                 <h4 className="settings-section-line">Offers from the hub</h4>
-                {status.provision.spoke.proposals.length === 0 ? (
-                  <SettingsState kind="empty">The hub has offered nothing.</SettingsState>
-                ) : (
-                  <ul aria-label="Proposals from the hub" className="setgroup">
-                    {status.provision.spoke.proposals.map((proposal) => (
-                      <li className="setrow" key={proposal.offerId}>
-                        <span className="setrow-label">{proposalSummary(proposal.offer)}</span>
-                        <p className="setrow-hint">{`Lapses ${proposal.expiresAt}`}</p>
-                        {proposal.offer.kind === "routine" ? (
-                          <p className="setrow-hint">
-                            Apply it with `octant hub apply {proposal.offerId} --project
-                            &lt;project-id&gt;`.
-                          </p>
-                        ) : (
-                          <OctantButton
-                            disabled={busy}
-                            onClick={() => void decideProposal(proposal.offerId, true)}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
-                          >
-                            Apply
-                          </OctantButton>
-                        )}
-                        <OctantButton
-                          disabled={busy}
-                          onClick={() => void decideProposal(proposal.offerId, false)}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
-                        >
-                          Dismiss
-                        </OctantButton>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {proposals(false)}
                 <div className="setgroup">
                   {AUTO_APPLY_KINDS.map((entry) => (
                     <SettingRow
@@ -2636,18 +2730,22 @@ function readPeerReadThreads(value: unknown): ReadonlyArray<PeerReadThreadsEntry
   return entries;
 }
 
-function readSignIn(value: unknown): SignInView | undefined {
-  const rawHub = field(value, "hub");
-  const accepting = field(field(value, "spoke"), "accepting");
-  const rawRequests = field(field(value, "spoke"), "requests");
+function readTargets(value: unknown) {
   const computers = field(value, "targets");
-  const targets = Array.isArray(computers)
+  return Array.isArray(computers)
     ? computers.flatMap((entry: unknown) => {
         const memberId = field(entry, "memberId");
         const name = field(entry, "name");
         return typeof memberId === "string" && typeof name === "string" ? [{ memberId, name }] : [];
       })
     : [];
+}
+
+function readSignIn(value: unknown): SignInView | undefined {
+  const rawHub = field(value, "hub");
+  const accepting = field(field(value, "spoke"), "accepting");
+  const rawRequests = field(field(value, "spoke"), "requests");
+  const targets = readTargets(value);
   if (!Array.isArray(rawHub) || typeof accepting !== "boolean" || !Array.isArray(rawRequests)) {
     return undefined;
   }
@@ -2707,35 +2805,49 @@ function readProvision(value: unknown): ProvisionView | undefined {
   ) {
     return undefined;
   }
-  const offers = rawOffers.flatMap((entry: unknown) => {
-    const offerId = field(entry, "offerId");
-    const kind = field(entry, "kind");
-    const rawDeliveries = field(entry, "deliveries");
-    if (typeof offerId !== "string" || typeof kind !== "string" || !Array.isArray(rawDeliveries)) {
-      return [];
-    }
-    const deliveries = rawDeliveries.flatMap((delivery: unknown) => {
-      const memberId = field(delivery, "memberId");
-      const result = field(delivery, "result");
-      const reason = field(delivery, "reason");
-      return typeof memberId === "string" && typeof result === "string"
-        ? [{ memberId, result, ...(typeof reason === "string" ? { reason } : {}) }]
-        : [];
+  const offers = (entries: ReadonlyArray<unknown>) =>
+    entries.flatMap((entry: unknown) => {
+      const offerId = field(entry, "offerId");
+      const kind = field(entry, "kind");
+      const rawDeliveries = field(entry, "deliveries");
+      if (
+        typeof offerId !== "string" ||
+        typeof kind !== "string" ||
+        !Array.isArray(rawDeliveries)
+      ) {
+        return [];
+      }
+      const deliveries = rawDeliveries.flatMap((delivery: unknown) => {
+        const memberId = field(delivery, "memberId");
+        const result = field(delivery, "result");
+        const reason = field(delivery, "reason");
+        return typeof memberId === "string" && typeof result === "string"
+          ? [{ memberId, result, ...(typeof reason === "string" ? { reason } : {}) }]
+          : [];
+      });
+      return [{ offerId, kind, deliveries }];
     });
-    return [{ offerId, kind, deliveries }];
-  });
   const proposals = rawProposals.flatMap((entry: unknown) => {
     const offerId = field(entry, "offerId");
     const expiresAt = field(entry, "expiresAt");
+    const from = field(entry, "from");
     const offer = readProposalOffer(field(entry, "offer"));
     return typeof offerId === "string" && typeof expiresAt === "string" && offer !== undefined
-      ? [{ offerId, offer, expiresAt }]
+      ? [{ offerId, offer, expiresAt, ...(typeof from === "string" ? { from } : {}) }]
       : [];
   });
   const autoApply = field(spoke, "autoApply");
+  const sent = field(value, "direct");
+  const directOffers = field(sent, "offers");
   return {
-    hub: { enabled, offers },
+    targets: readTargets(value),
+    direct: {
+      enabled: field(sent, "enabled") === true,
+      offers: offers(Array.isArray(directOffers) ? directOffers : []),
+    },
+    hub: { enabled, offers: offers(rawOffers) },
     spoke: {
+      direct: field(spoke, "direct") === true,
       offering,
       autoApply: Array.isArray(autoApply)
         ? autoApply.filter((kind): kind is string => typeof kind === "string")

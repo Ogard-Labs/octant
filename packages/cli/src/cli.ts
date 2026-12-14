@@ -19,6 +19,7 @@ import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
 import {
   resolveHubCliCommand,
+  resolveSetupCliCommand,
   resolvePublicCliCommand,
   runHubCliCommand,
   type HubCliCommand,
@@ -210,13 +211,13 @@ export async function runCli(
     return 0;
   }
   if (
-    ((args.command === "hub" || args.command === "public") &&
+    ((args.command === "hub" || args.command === "public" || args.command === "setup") &&
       args.positional.length === 0 &&
       args.flags.help === true &&
       Object.keys(args.flags).length === 1) ||
     (args.command === "help" && args.positional[0] === "hub")
   ) {
-    printUsage(identity, args.command !== "public");
+    printUsage(identity, args.command === "hub" || args.command === "help");
     return 0;
   }
   if (args.command === "--help" || args.command === "help") {
@@ -679,11 +680,13 @@ export async function runCli(
       }),
     );
   }
-  if (args.command === "hub" || args.command === "public") {
+  if (args.command === "hub" || args.command === "public" || args.command === "setup") {
     const command =
-      args.command === "public"
-        ? resolvePublicCliCommand(args.positional, args.flags)
-        : resolveHubCliCommand(args.positional, args.flags);
+      args.command === "setup"
+        ? resolveSetupCliCommand(args.positional, args.flags)
+        : args.command === "public"
+          ? resolvePublicCliCommand(args.positional, args.flags)
+          : resolveHubCliCommand(args.positional, args.flags);
     if (command === undefined) {
       printUsage(context.identity, args.command === "hub");
       return 1;
@@ -1089,6 +1092,14 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "auth status | pause | resume" },
   { octant: "status [--hostname <host>] [--port <port>]" },
   { octant: "mcp" },
+  { octant: "setup on|off|status" },
+  {
+    octant:
+      "setup offer <computer-id> update-channel stable|preview|candidate [--mirror <signed-feed.json>]",
+  },
+  { octant: "setup offer <computer-id> plugin <catalog-id> <entry-id> <sha256:digest>" },
+  { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
+  { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

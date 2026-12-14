@@ -182,6 +182,8 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     access.syncMemory ||
     access.offerWake ||
     access.useWake ||
+    access.offerSetup ||
+    access.receiveSetup ||
     access.requestSignIn ||
     access.receiveSignIn ||
     access.offerPush ||
@@ -191,6 +193,7 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     (access.projects === "all" ||
       access.projects.length > 0 ||
       (access.incoming === "off" && independent)) &&
+    (!access.autoApplySetup || access.receiveSetup) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || access.projects === "all") &&
     (!access.usePullRequests || access.outgoing) &&
@@ -668,7 +671,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
   return {
     senders,
-    setupComputers(grant: "requestSignIn" | "receiveSignIn") {
+    setupComputers(grant: "requestSignIn" | "receiveSignIn" | "offerSetup" | "receiveSetup") {
       return Array.from(links.keys(), (id) => active(id)).flatMap((record) =>
         record?.access?.[grant] ? [{ memberId: record.peer.id, name: record.peer.name }] : [],
       );
@@ -676,7 +679,16 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     setupPeer(id: string) {
       const record = active(id);
       const link = links.get(id);
-      if (!link || !record?.access || !(record.access.requestSignIn || record.access.receiveSignIn))
+      if (
+        !link ||
+        !record?.access ||
+        !(
+          record.access.requestSignIn ||
+          record.access.receiveSignIn ||
+          record.access.offerSetup ||
+          record.access.receiveSetup
+        )
+      )
         return;
       return {
         peer: record.peer,
@@ -750,3 +762,5 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   };
 }
 export type DirectComputerLinks = ReturnType<typeof createDirectComputerLinks>;
+export type SetupPeer = NonNullable<ReturnType<DirectComputerLinks["setupPeer"]>>;
+export type SetupLinks = () => Pick<DirectComputerLinks, "setupPeer" | "has" | "setupComputers">;

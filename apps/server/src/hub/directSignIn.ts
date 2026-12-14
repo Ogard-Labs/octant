@@ -11,8 +11,6 @@ import type { SignInService } from "./signInService";
 import type { SpokeSignInService } from "./spokeSignInService";
 
 export const directSignInPath = "/api/computers/sign-in";
-export type SetupPeer = NonNullable<ReturnType<DirectComputerLinks["setupPeer"]>>;
-export type SetupLinks = () => Pick<DirectComputerLinks, "setupPeer" | "has" | "setupComputers">;
 const memberId = Schema.decodeUnknownSync(HubMemberId);
 
 export async function directSignIn(
