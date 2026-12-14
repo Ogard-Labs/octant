@@ -12,7 +12,12 @@ import { join } from "node:path";
  */
 export const HOST_START_PROGRESS_FILE = "octant-start-progress.json";
 
-export type HostStartPhase = "migrating" | "verifying" | "catching-up";
+export type HostStartPhase =
+  | "backing-up"
+  | "migrating"
+  | "verifying"
+  | "catching-up"
+  | "rebuilding";
 
 export interface HostStartProgress {
   readonly phase: HostStartPhase;

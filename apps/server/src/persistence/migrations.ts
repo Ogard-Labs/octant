@@ -3248,6 +3248,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
+  onApplied?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3262,6 +3263,7 @@ export function applyMigrations(
     INSERT INTO schema_migrations (version, name, checksum, applied_at)
     VALUES (?, ?, ?, ?)
   `);
+  const pending = orderedMigrations.filter((migration) => !appliedByVersion.has(migration.version));
 
   for (const migration of orderedMigrations) {
     if (appliedByVersion.has(migration.version)) {
@@ -3278,6 +3280,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
+    onApplied?.(appliedVersions.length, pending.length);
   }
 
   return {

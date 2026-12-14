@@ -904,6 +904,22 @@ describe("PersistenceLive", () => {
       expect(readHostStartProgressToken(directory)).toBeUndefined();
     });
 
+    it("leaves no progress record behind when the start is refused during migration", async () => {
+      const directory = temporaryDirectory();
+      const seeded = seedVerifiedJournal(directory);
+      seeded
+        .prepare(
+          "INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
+        )
+        .run(999_999, "from_a_newer_build", "0", now);
+      seeded.close();
+
+      const result = await startupResult(directory);
+
+      expect(Result.isFailure(result)).toBe(true);
+      expect(readHostStartProgressToken(directory)).toBeUndefined();
+    });
+
     it("skips the full scan on the start after a migrating start", async () => {
       const directory = temporaryDirectory();
       seedVerifiedJournal(directory).close();

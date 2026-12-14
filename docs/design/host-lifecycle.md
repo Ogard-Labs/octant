@@ -101,10 +101,13 @@ it does not add a process-exit guarantee for managed tools.
 The desktop waits for the host it spawned to open its store while the host
 shows start-up progress (maintainer decision, 2026-12-13): it stops the host
 after 60 seconds without progress, and in any case after 15 minutes. The host
-writes the progress record (`octant-start-progress.json`: phase `migrating`,
-`verifying` or `catching-up`, done of total, time) beside its host-info
-receipt at most twice a second, from inside the synchronous scans, and removes
-it once the store is open; the desktop watches the same directory as the
+writes the progress record (`octant-start-progress.json`: phase `backing-up`,
+`migrating`, `verifying`, `catching-up` or `rebuilding`, done of total, time)
+beside its host-info receipt at most twice a second, from inside the
+synchronous scans, and removes it once the store is open or the start is
+refused. It moves between migrations, between projection batches and during a
+rebuild; a single migration, one `VACUUM INTO` backup or one very large batch
+still reports nothing until it ends, so the 60 seconds apply to each of those; the desktop watches the same directory as the
 receipt, so no polling is added. Without a record (an older host, or a
 Windows host) the plain 60 seconds apply. A host that exits first ends the
 wait at once with its last error output. The host migrates (taking a verified

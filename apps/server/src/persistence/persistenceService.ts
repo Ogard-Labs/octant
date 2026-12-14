@@ -480,14 +480,23 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
   const startProgress =
     windows === undefined ? createHostStartProgressWriter(store.directory) : undefined;
   startProgress?.report("migrating", 0, 0);
-  const migration = migrateStoreWithBackup({
-    databasePath: store.databasePath,
-    dataDirectory: store.directory,
-    migrations: MIGRATIONS,
-    clock,
-    openConnection,
-    ...(windows === undefined ? {} : { windowsFiles: windows.files }),
-  });
+  let migration: ReturnType<typeof migrateStoreWithBackup>;
+  try {
+    migration = migrateStoreWithBackup({
+      databasePath: store.databasePath,
+      dataDirectory: store.directory,
+      migrations: MIGRATIONS,
+      clock,
+      openConnection,
+      onProgress: (phase, done, total) => startProgress?.report(phase, done, total),
+      ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+    });
+  } catch (error) {
+    // The record promises a start that is working; a refused start must not
+    // leave it behind for the next desktop to read as progress.
+    startProgress?.clear();
+    throw error;
+  }
   const connection = migration.connection;
 
   try {
@@ -541,18 +550,31 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     let projectionsRebuilt = false;
     const rebuildProjectionsOnce = () => {
       projectionsRebuilt = true;
-      rebuildAll({ connection, journal, projections, clock });
+      const rebuildHead = journal.headSequence();
+      startProgress?.report("rebuilding", 0, rebuildHead);
+      rebuildAll({
+        connection,
+        journal,
+        projections,
+        clock,
+        onProgress: (sequence) => startProgress?.report("rebuilding", sequence, rebuildHead),
+      });
       console.warn("Octant rebuilt its projections from the journal at startup.");
     };
     try {
       const allProjections = projections.all();
-      let caughtUp = 0;
+      const catchUpHead = journal.headSequence();
+      startProgress?.report("catching-up", 0, catchUpHead);
       for (const projection of allProjections) {
-        startProgress?.report("catching-up", caughtUp, allProjections.length);
-        caughtUp += 1;
         const startedAt = performance.now();
         try {
-          catchUpProjection({ connection, journal, projection, clock });
+          catchUpProjection({
+            connection,
+            journal,
+            projection,
+            clock,
+            onProgress: (sequence) => startProgress?.report("catching-up", sequence, catchUpHead),
+          });
         } catch (error) {
           // A derived view that cannot apply an event stays quarantined and
           // held behind it, as it does when an append hits the same failure;
@@ -626,13 +648,18 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       reconciledAt: clock(),
     });
 
+    // quick_check only for a start that has no trusted watermark to lean on (a
+    // new build's first start, or a migrating one). A start that trusted a
+    // watermark and then found its tail suspicious falls back to the full
+    // check, so index damage cannot pass into a projection rebuild.
+    const startIntegrityCheck = statusVerifiedThrough === 0 ? "quick" : "full";
     let status = databaseStatus({
       connection,
       journal,
       projections,
       compatibility,
       verifiedThrough: statusVerifiedThrough,
-      integrityCheck: "quick",
+      integrityCheck: startIntegrityCheck,
     });
     // Lagging, inconsistent or quarantined projections over a journal that
     // decodes and passes the integrity check are rebuilt from it. A previously
@@ -651,7 +678,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
           journal,
           projections,
           compatibility,
-          integrityCheck: "quick",
+          integrityCheck: startIntegrityCheck,
         }),
       )
     ) {
@@ -662,7 +689,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         projections,
         compatibility,
         verifiedThrough: statusVerifiedThrough,
-        integrityCheck: "quick",
+        integrityCheck: startIntegrityCheck,
       });
     } else if (status.heldDerivedViews !== undefined && status.integrity === "ok") {
       // A held view that catch-up brought to the head (a fixed build applied
@@ -687,7 +714,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
           projections,
           compatibility,
           verifiedThrough: statusVerifiedThrough,
-          integrityCheck: "quick",
+          integrityCheck: startIntegrityCheck,
         });
       }
     }

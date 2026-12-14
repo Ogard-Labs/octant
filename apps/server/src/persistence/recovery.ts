@@ -100,6 +100,8 @@ export interface RecoveryInput {
 export interface RebuildInput extends RecoveryInput {
   readonly journal: Journal;
   readonly clock: () => string;
+  /** The journal sequence a rebuild has reached; see `ReplayInput.onProgress`. */
+  readonly onProgress?: (sequence: number) => void;
 }
 
 export interface RebuildResult {
@@ -491,6 +493,7 @@ export function rebuildAll(input: RebuildInput): RebuildResult {
     journal: input.journal,
     projections: authoritative,
     clock: input.clock,
+    ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
   });
   const rebuilt = authoritative.map((projection) => projection.name);
   const held: Array<string> = [];
@@ -502,6 +505,7 @@ export function rebuildAll(input: RebuildInput): RebuildResult {
         journal: input.journal,
         projection,
         clock: input.clock,
+        ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
       });
       rebuilt.push(projection.name);
     } catch (error) {

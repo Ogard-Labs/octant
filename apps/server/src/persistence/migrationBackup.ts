@@ -29,6 +29,8 @@ export interface MigrateStoreWithBackupInput {
   readonly migrations: ReadonlyArray<Migration>;
   readonly clock: () => string;
   readonly openConnection?: (path: string) => SqliteConnection;
+  /** Lets a start show the desktop it is still working through a long upgrade. */
+  readonly onProgress?: (phase: "backing-up" | "migrating", done: number, total: number) => void;
 }
 
 export interface MigrateStoreWithBackupResult {
@@ -89,6 +91,7 @@ export function migrateStoreWithBackup(
     return { connection, status, outcome: "up-to-date", backupProtected: false };
   }
 
+  input.onProgress?.("backing-up", 0, 0);
   try {
     // Backup files are always real on-disk SQLite databases, so their
     // verification uses the default opener rather than the injected primary
@@ -108,7 +111,9 @@ export function migrateStoreWithBackup(
 
   let status: MigrationStatus;
   try {
-    status = applyMigrations(connection, input.migrations, input.clock);
+    status = applyMigrations(connection, input.migrations, input.clock, (done, total) =>
+      input.onProgress?.("migrating", done, total),
+    );
   } catch (error) {
     connection.close();
     if (refusesWithoutModifying(error)) {
