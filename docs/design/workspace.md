@@ -3481,6 +3481,20 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   there carries its folder; choosing it opens the file in the editor by the
   folder's path joined to the match's.
 
+  In a Git checkout the host takes the candidates from Git's own view, the
+  files Git tracks plus the untracked files it does not ignore (`git ls-files
+--cached --others --exclude-standard`), so ignored build output and nested
+  managed worktrees never spend the `@file` listing or the search budgets.
+  Content search is run there by `git grep` in a child process, literal and
+  case-insensitive, stopped at the match cap and labelled incomplete when it
+  stops; a match whose file is a link or a protected file is dropped. The Code
+  picker shows the host's ranked checkout hits, not only the loaded Files
+  listing. The `@file` picker lists an extra folder the same way when it is a Git
+  checkout; Code search walks each extra folder. A folder that is not a Git
+  checkout keeps the bounded directory walk. The `@file` listing keeps only
+  files that resolve inside the folder, so a submodule or an escaping link is
+  not offered. The Files tree still lists ignored folders, drawn muted.
+
 ## Zen assistant tool
 
 Zen's assistant arranges the Zen space in front of its window through one

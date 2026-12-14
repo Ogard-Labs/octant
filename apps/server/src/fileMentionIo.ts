@@ -13,10 +13,13 @@ import {
   resolveContainedPath,
 } from "./code/codePathConfinement";
 import { decodeFileMentionPath, type FileMentionCandidate } from "@octant/contracts";
+import { readCheckoutCandidates } from "./code/checkoutCandidates";
 
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
 const MAX_LISTING_ENTRIES = 1_000;
 const MAX_LISTING_DEPTH = 12;
+/** Files checked for containment at once, so a 100,000-name listing never opens that many handles together. */
+const CONTAINMENT_BATCH = 64;
 
 export type FileMentionLocation =
   | {
@@ -173,6 +176,13 @@ export function createFileMentionIo(
       if (classifyPathContainment(canonicalRoot, canonicalRoot) === "escapes-root") return [];
       const root = await resolveContainedPath(directory, canonicalRoot, canonicalRoot);
       if (root === undefined || !root.stat.isDirectory) return [];
+      // In a Git checkout, Git's own view names the files: ignored build
+      // output and nested worktrees no longer spend the 1,000-entry budget
+      // that real source files then fell past.
+      const candidates = await readCheckoutCandidates(root.canonical, new AbortController().signal);
+      if (candidates.status === "listed") {
+        return candidateEntries(await containedFiles(directory, root.canonical, candidates.paths));
+      }
       const entries: FileMentionCandidate[] = [];
       await walk({
         directory,
@@ -187,6 +197,63 @@ export function createFileMentionIo(
       return entries;
     },
   };
+}
+
+/**
+ * Git names submodules, links that leave the checkout and files missing from
+ * disk as plain paths; the walk offered only contained regular files, and so
+ * does this.
+ */
+async function containedFiles(
+  directory: CodeDirectoryPort,
+  canonicalRoot: string,
+  paths: ReadonlyArray<string>,
+): Promise<ReadonlyArray<string>> {
+  const kept: string[] = [];
+  for (let start = 0; start < paths.length; start += CONTAINMENT_BATCH) {
+    const batch = paths.slice(start, start + CONTAINMENT_BATCH);
+    const checked = await Promise.all(
+      batch.map(async (name) => {
+        const resolved = await resolveContainedPath(
+          directory,
+          canonicalRoot,
+          joinCodePath(canonicalRoot, name),
+        );
+        return resolved?.stat.isFile === true;
+      }),
+    );
+    batch.forEach((name, index) => {
+      if (checked[index] === true) kept.push(name);
+    });
+  }
+  return kept;
+}
+
+/** Files as Git names them, plus the folders their paths pass through. */
+function candidateEntries(paths: ReadonlyArray<string>): ReadonlyArray<FileMentionCandidate> {
+  const folders = new Set<string>();
+  const files: FileMentionCandidate[] = [];
+  for (const name of paths) {
+    let path: FileMentionCandidate["path"];
+    try {
+      path = decodeFileMentionPath(name);
+    } catch {
+      continue;
+    }
+    files.push({ path, kind: "file" });
+    for (let slash = name.indexOf("/"); slash !== -1; slash = name.indexOf("/", slash + 1)) {
+      folders.add(name.slice(0, slash));
+    }
+  }
+  const entries: FileMentionCandidate[] = [];
+  for (const folder of folders) {
+    try {
+      entries.push({ path: decodeFileMentionPath(folder), kind: "directory" });
+    } catch {
+      continue;
+    }
+  }
+  return [...entries, ...files];
 }
 
 async function canonicalizeMentionRoot(
