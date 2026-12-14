@@ -1,3 +1,6 @@
+import type { OctantMode } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   WorkThreadFailure as WorkThreadFailureSchema,
   decodeWorkBoardQuery,
@@ -122,6 +125,11 @@ export interface WorkThreadRouteService {
 }
 
 export interface WorkThreadRouteDependencies {
+  /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and devices.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
   readonly service: WorkThreadRouteService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxJsonBodySize?: number;
@@ -228,13 +236,35 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       );
     }
 
+    const readStateRows = <T extends { readonly threadId: string }>(rows: ReadonlyArray<T>) =>
+      withReadStateForRequest(
+        request,
+        rows,
+        (row) => String(row.threadId),
+        dependencies.readPositions?.("work"),
+      );
+    const withWorkReadState = <
+      T extends {
+        readonly runtime: ReadonlyArray<{ readonly threadId: string }>;
+        readonly activity?: ReadonlyArray<{ readonly threadId: string }> | undefined;
+      },
+    >(
+      answer: T,
+    ): T => ({
+      ...answer,
+      runtime: readStateRows(answer.runtime),
+      ...(answer.activity === undefined ? {} : { activity: readStateRows(answer.activity) }),
+    });
+
     try {
       if (isBootstrap) {
         if (request.method !== "GET" || url.search !== "") {
           throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
         }
         return jsonResponse(
-          decodeWorkThreadBootstrap(await dependencies.service.bootstrap(authenticatedWindowId)),
+          decodeWorkThreadBootstrap(
+            withWorkReadState(await dependencies.service.bootstrap(authenticatedWindowId)),
+          ),
           200,
           origin,
         );
@@ -300,7 +330,9 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
           throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
         }
         return jsonResponse(
-          decodeWorkThreadNavigation(await dependencies.service.navigation(authenticatedWindowId)),
+          decodeWorkThreadNavigation(
+            withWorkReadState(await dependencies.service.navigation(authenticatedWindowId)),
+          ),
           200,
           origin,
         );

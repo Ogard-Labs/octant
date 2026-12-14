@@ -1,3 +1,6 @@
+import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
@@ -729,6 +732,11 @@ export interface CodeRouteService {
 
 export interface CodeRouteDependencies {
   /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and devices.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  /**
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers its approval or question, before the turn takes it.
    */
@@ -1007,6 +1015,18 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       return hubActRefusal(scope, projectId, action);
     };
 
+    const withCodeReadState = <T extends { readonly activity: ReadonlyArray<CodeThreadActivity> }>(
+      answer: T,
+    ): T => ({
+      ...answer,
+      activity: withReadStateForRequest(
+        request,
+        answer.activity,
+        (entry) => String(entry.threadId),
+        dependencies.readPositions?.("code"),
+      ),
+    });
+
     try {
       switch (route.kind) {
         case "settings":
@@ -1015,7 +1035,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "bootstrap":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
-            await dependencies.service.bootstrap(authenticatedWindowId),
+            withCodeReadState(await dependencies.service.bootstrap(authenticatedWindowId)),
             200,
             origin,
           );
@@ -1043,7 +1063,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "navigation":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
-            await dependencies.service.navigation(authenticatedWindowId),
+            withCodeReadState(await dependencies.service.navigation(authenticatedWindowId)),
             200,
             origin,
           );

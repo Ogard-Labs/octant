@@ -115,6 +115,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "serviceOffers"
     | "routineProposalService"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
   > &
   Pick<BrowserWiring, "browserToolApprovalService"> &
   Pick<WorkRequestStateWiring, "workRequestService"> &

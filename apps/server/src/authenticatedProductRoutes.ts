@@ -3,6 +3,7 @@ import {
   PAIRED_THREAD_SECRETS_PATH,
   THREAD_SECRETS_PATH,
 } from "./threadSecrets/threadSecretRoutes";
+import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
 import { authorizePrincipalAction } from "@octant/domain";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { removeImageMetadata } from "./attachments/imageMetadataRemoval";
@@ -393,6 +394,11 @@ export function classifyProductAction(request: Request): string | undefined {
   // no action here: a device the host's own person paired takes them as a
   // local window does, and every other device session stays denied.
   if (path.startsWith("/api/diagnostics/")) return undefined;
+  // Moving the person's own read position records what they looked at and
+  // changes no thread; the route itself refuses a device its person did not pair.
+  if (path === THREAD_READ_POSITIONS_PATH) {
+    return method === "POST" ? "thread.read-position.move" : undefined;
+  }
   if (path === "/api/threads/export") {
     // A thread export is a read of a thread the caller can already Open.
     // The service re-checks that Open and clamps to that one thread, so a

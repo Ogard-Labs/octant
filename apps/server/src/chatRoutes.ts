@@ -1,8 +1,11 @@
+import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   type ChatAttempt,
+  type OctantMode,
   type ChatTurn,
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
@@ -97,6 +100,11 @@ export interface ChatRouteDependencies {
   readonly homeDirectory?: string;
   /** Window-scoped process-local staging for read-only cited host files opened from Chat replies. */
   readonly citedHostContent?: CitedHostContentStore;
+  /**
+   * How far the host's own person has read each thread. Rows go out with it
+   * only to that person's windows and devices.
+   */
+  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
 }
 
 /* Bun closes a response that has sent nothing for 10 seconds, so an idle
@@ -289,7 +297,20 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        return jsonResponse(dependencies.service.navigation(navigationRead), 200, origin);
+        const navigation = dependencies.service.navigation(navigationRead);
+        return jsonResponse(
+          {
+            ...navigation,
+            threads: withReadStateForRequest(
+              request,
+              navigation.threads,
+              (thread) => String(thread.id),
+              dependencies.readPositions?.("chat"),
+            ),
+          },
+          200,
+          origin,
+        );
       }
       if (isSearch) {
         if (request.method !== "GET") {

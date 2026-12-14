@@ -176,6 +176,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "agentRunPersistence"
     | "codeSessionAuthority"
     | "windowAuthorityStore"
+    | "threadReadPositionService"
     | "onWindowRevoked"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"

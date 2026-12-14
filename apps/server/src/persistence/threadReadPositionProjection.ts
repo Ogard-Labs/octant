@@ -48,9 +48,8 @@ export class ThreadReadPositionProjection implements Projection {
   apply(connection: SqliteConnection, event: EventEnvelope): void {
     const isReadThrough = event.eventName === THREAD_READ_POSITION_EVENT_NAMES.readThrough;
     if (!isReadThrough && event.eventName !== THREAD_READ_POSITION_EVENT_NAMES.markedUnread) return;
-    const payload = isReadThrough
-      ? decodeThreadReadThrough(event.payload)
-      : decodeThreadMarkedUnread(event.payload);
+    const moved = isReadThrough ? decodeThreadReadThrough(event.payload) : undefined;
+    const payload = moved ?? decodeThreadMarkedUnread(event.payload);
     if (
       event.aggregateType !== THREAD_READ_POSITION_AGGREGATE_TYPE ||
       String(event.aggregateId) !== payload.threadId
@@ -64,9 +63,9 @@ export class ThreadReadPositionProjection implements Projection {
         ? NO_THREAD_READ
         : { readThrough: row.read_through, markedUnread: row.marked_unread === 1 };
     const next =
-      "sequence" in payload
-        ? applyThreadReadThrough(current, payload.sequence)
-        : applyThreadMarkedUnread(current);
+      moved === undefined
+        ? applyThreadMarkedUnread(current)
+        : applyThreadReadThrough(current, moved.sequence);
     if (next === "unchanged") return;
     statements.upsert.run(
       payload.threadId,

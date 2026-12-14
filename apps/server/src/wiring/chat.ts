@@ -153,6 +153,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "isRestrictedDeviceScope"
     | "liveTurns"
     | "machineChangeFeed"
+    | "threadReadPositionService"
     | "onWindowRevoked"
     | "windowAuthorityStore"
     | "personMemoryAccess"
@@ -277,6 +278,7 @@ export function wireChat(deps: ChatDependencies) {
     linearIssueContextService,
     liveTurns,
     machineChangeFeed,
+    threadReadPositionService,
     nativeHarnessComposition,
     nativeHarnessHooks,
     options,
@@ -1244,6 +1246,7 @@ export function wireChat(deps: ChatDependencies) {
       hubActScope: deps.hubActScopeSlot.current,
       resolveStrict: deps.resolveThreadStrict,
       citedHostContent: chatCitedHostContent,
+      readPositions: (mode) => threadReadPositionService.positions(mode),
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
     // delegates every thread it produces to the mode that owns the authority

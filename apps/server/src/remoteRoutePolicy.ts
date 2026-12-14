@@ -2,6 +2,7 @@ import {
   PERSON_MEMORY_SYNC_MAX_BYTES,
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";
+import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
 import { AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
@@ -2147,6 +2148,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       maxBodyBytes: 16 * 1_024,
     }),
   ),
+  // How far the host's person has read their threads. Any access level may
+  // post it; the route refuses every device its person did not pair.
+  {
+    kind: "exact" as const,
+    path: THREAD_READ_POSITIONS_PATH,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 32 * 1_024,
+  },
   // Provider tooling management, for a device the host's own person paired.
   ...[
     "/api/provider-tooling/list",
