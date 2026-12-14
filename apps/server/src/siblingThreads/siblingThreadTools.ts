@@ -1122,12 +1122,14 @@ export function threadsToolDefinition(
   return {
     name: SIBLING_THREADS_TOOL_NAME,
     description: lifecycleExtended
-      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call operation help for detailed usage and arguments.`
+      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage.`
       : [
           `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}.`,
           ...(reading || messaging
             ? [
-                "Every operation names a thread by the reference list returns, <thread id>@<project id> (or <thread id>@<project id>@<member id> for read/wait on another hub computer).",
+                offers.has("move")
+                  ? "Use references from list, <thread id>@<project id> or <thread id>@<project id>@<member id> for remote read/wait. Move always refers to this thread."
+                  : "Every operation names a thread by the reference list returns, <thread id>@<project id> (or <thread id>@<project id>@<member id> for remote read/wait).",
               ]
             : []),
           ...operations
@@ -1152,7 +1154,7 @@ export function threadsToolDefinition(
               reference: {
                 type: "string",
                 maxLength: 160,
-                description: "A reference list returned. Required for read and wait.",
+                description: "Reference from list for read or wait.",
               },
               timeoutMs: {
                 type: "integer",
