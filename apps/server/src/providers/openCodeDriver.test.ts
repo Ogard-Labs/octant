@@ -40,7 +40,10 @@ import type { OpenCodeEvent } from "./openCodeEventMapper";
 import { NO_OPENCODE_OWN_SETUP, type OpenCodeOwnSetup } from "./openCodeOwnSetup";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 import {
+  createOwnOpenCodeProfile,
+  createPrivateOpenCodeProfile,
   makeOpenCodeProcessLive,
+  openCodeHoldsBackgroundCompactionOff,
   type OpenCodeProcessPort,
   type OpenCodeProcessStartInput,
 } from "./openCodeProcess";
@@ -1127,6 +1130,194 @@ describe("OpenCode driver", () => {
       "compacted automatic",
       "usage kept",
     ]);
+  });
+
+  it("starts Octant's OpenCode server with background preparation off when the switch is off, and leaves an external server alone", async () => {
+    const startWith = (fixture: ReturnType<typeof driverFixture>, backgroundCompaction: boolean) =>
+      Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* fixture.driver.acquire({
+              instanceId,
+              projectRoot: "/tmp/project",
+            });
+            yield* connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              backgroundCompaction,
+            });
+          }),
+        ),
+      );
+    for (const backgroundCompaction of [false, true]) {
+      const own = driverFixture();
+      await startWith(own, backgroundCompaction);
+      expect(own.processInputs[0]?.backgroundCompaction).toBe(backgroundCompaction);
+    }
+    // Octant never changes how an external server compacts.
+    const external = driverFixture({ external: true });
+    await startWith(external, false);
+    expect(external.processInputs[0]).not.toHaveProperty("backgroundCompaction");
+    const externalProbe = await Effect.runPromise(
+      Effect.scoped(external.driver.probe({ instanceId })),
+    );
+    expect(externalProbe.capabilities.backgroundCompaction).toBe("unsupported");
+
+    // The launch turns it off only for a release that reads the key, and only
+    // while the switch is off; on, OpenCode keeps its own setting.
+    expect(openCodeHoldsBackgroundCompactionOff(false, "opencode v2.3.1")).toBe(true);
+    expect(openCodeHoldsBackgroundCompactionOff(undefined, "opencode v2.5.1")).toBe(true);
+    expect(openCodeHoldsBackgroundCompactionOff(true, "opencode v2.5.1")).toBe(false);
+    expect(openCodeHoldsBackgroundCompactionOff(false, "opencode v2.3.0")).toBe(false);
+
+    // Octant's private configuration carries the key, as does the inline
+    // document of a launch on the person's own configuration.
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-opencode-background-")));
+    try {
+      const posture = [{ action: "*", resource: "*", effect: "ask" }] as const;
+      const privateProfile = createPrivateOpenCodeProfile(
+        { content: "{}" },
+        { HOME: root },
+        () => root,
+        posture,
+        false,
+        undefined,
+        false,
+        false,
+        false,
+        true,
+      );
+      const configPath = privateProfile.environment.OPENCODE_CONFIG ?? "";
+      expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({
+        compaction: { background: false },
+      });
+      privateProfile.cleanup();
+      const ownProfile = createOwnOpenCodeProfile(
+        { HOME: root },
+        posture,
+        "darwin",
+        false,
+        false,
+        false,
+        false,
+        true,
+      );
+      expect(JSON.parse(ownProfile?.environment.OPENCODE_CONFIG_CONTENT ?? "")).toMatchObject({
+        compaction: { background: false },
+      });
+      const switchedOn = createOwnOpenCodeProfile({ HOME: root }, posture, "darwin");
+      expect(JSON.parse(switchedOn?.environment.OPENCODE_CONFIG_CONTENT ?? "")).not.toHaveProperty(
+        "compaction",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the person's own inline OpenCode config when it adds the compaction key", () => {
+    const posture = [{ action: "*", resource: "*", effect: "ask" }] as const;
+    // JSONC, as OpenCode accepts it: comments and trailing commas.
+    const inline = `{
+      // the person's own
+      "share": "disabled",
+      "compaction": { "auto": true, "keep": { "tokens": 20000 }, },
+    }`;
+    const off = createOwnOpenCodeProfile(
+      { OPENCODE_CONFIG_CONTENT: inline },
+      posture,
+      "darwin",
+      false,
+      false,
+      false,
+      false,
+      true,
+    );
+    expect(JSON.parse(off?.environment.OPENCODE_CONFIG_CONTENT ?? "")).toEqual({
+      share: "disabled",
+      compaction: { auto: true, keep: { tokens: 20000 }, background: false },
+      permissions: posture,
+    });
+    const on = createOwnOpenCodeProfile({ OPENCODE_CONFIG_CONTENT: inline }, posture, "darwin");
+    expect(JSON.parse(on?.environment.OPENCODE_CONFIG_CONTENT ?? "")).toEqual({
+      share: "disabled",
+      compaction: { auto: true, keep: { tokens: 20000 } },
+      permissions: posture,
+    });
+  });
+
+  it("journals OpenCode's own background summary as a runtime compaction and counts its tokens once", async () => {
+    const step = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 }, cost: 0.1 };
+    // OpenCode 2.5.1 (`session/compaction.ts`): a summary prepared in the
+    // background is billed internally as it finishes (`session.usage.recorded`,
+    // which never reaches clients), and the compaction that later uses it is
+    // announced like any automatic one, its `ended` event carrying the
+    // summary's whole cost.
+    const fixture = driverFixture({
+      events: [
+        stepEndedEvent("provider-session", "message-1", step),
+        {
+          type: "session.usage.recorded",
+          properties: {
+            sessionID: "provider-session",
+            source: "compaction",
+            cost: 0.4,
+            tokens: { input: 200, output: 40, reasoning: 0, cache: { read: 0, write: 0 } },
+          },
+        } as unknown as Event,
+        {
+          type: "session.compaction.started",
+          properties: { sessionID: "provider-session", reason: "auto" },
+        } as unknown as Event,
+        {
+          type: "session.next.compaction.ended",
+          properties: {
+            sessionID: "provider-session",
+            reason: "auto",
+            text: "summary",
+            cost: 0.4,
+            tokens: { input: 200, output: 40, reasoning: 0, cache: { read: 0, write: 0 } },
+          },
+        } as unknown as Event,
+        { type: "session.compacted", properties: { sessionID: "provider-session" } } as Event,
+        stepEndedEvent("provider-session", "message-2", step),
+        idleEvent("provider-session"),
+      ],
+    });
+    const output = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* fixture.driver.acquire({
+            instanceId,
+            projectRoot: "/tmp/project",
+          });
+          const stream = yield* connection.subscribe;
+          const collector = yield* Effect.forkChild(
+            Stream.runCollect(
+              stream.pipe(
+                Stream.filter((event) => event.sessionId === sessionId),
+                Stream.takeUntil((event) => event.kind === "completed"),
+              ),
+            ),
+          );
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          return yield* Fiber.join(collector);
+        }),
+      ),
+    );
+    const events = Array.from(output);
+    expect(
+      events.flatMap((event) =>
+        event.kind === "context-compacted"
+          ? [`compacted ${event.trigger}`]
+          : event.kind === "usage"
+            ? [`usage ${event.inputTokens}/${event.outputTokens}`]
+            : [],
+      ),
+    ).toEqual(["usage 10/5", "compacted automatic", "usage 210/45", "usage 220/50"]);
+    const last = events.filter((event) => event.kind === "usage").at(-1);
+    expect(last).toMatchObject({ costUsd: expect.closeTo(0.6, 10) });
   });
 
   it("rejects a second start for the same session", async () => {
@@ -6015,6 +6206,8 @@ function driverFixture(
     >;
     readonly protectedPaths?: { belowFullAccess: string[]; atFullAccess: string[] };
     readonly platform?: NodeJS.Platform;
+    /** The driver reaches a server Octant did not start. */
+    readonly external?: true;
   } = {},
 ) {
   const calls: string[] = [];
@@ -6214,6 +6407,7 @@ function driverFixture(
       instanceId,
       binaryPath: "/opt/homebrew/bin/opencode",
       ...(options.platform === undefined ? {} : { platform: options.platform }),
+      ...(options.external === undefined ? {} : { external: true }),
       process: {
         start: (input) => {
           processInputs.push(input);

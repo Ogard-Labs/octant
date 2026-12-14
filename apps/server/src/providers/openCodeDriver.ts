@@ -87,6 +87,7 @@ import {
 import {
   openCodeChatPlanJailStartsProcesses,
   openCodeServesGoals,
+  openCodeServesBackgroundCompaction,
   openCodeServesNativeRoutes,
   openCodeServesOwnConfiguration,
   openCodeServesSteering,
@@ -801,6 +802,10 @@ function openCodeCapabilities(
     userQuestions: "supported",
     fileChanges: native ? "supported" : "unsupported",
     sessionCompaction: { chat: compaction, work: compaction, code: compaction },
+    // A server Octant starts takes the Background compaction switch from the
+    // release that reads `compaction.background`; an external one overrides
+    // this as unsupported.
+    backgroundCompaction: openCodeServesBackgroundCompaction(version) ? "supported" : "unavailable",
     appManagedTools: reported.appManagedTools,
     // On a host whose Chat and Plan jail starts no process the launch refuses
     // both (`openCodeRefusesTurnHere`).
@@ -2257,6 +2262,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                 capabilities: {
                   ...available,
                   sessionRollback: "unsupported",
+                  backgroundCompaction: "unsupported",
                   sessionCompaction: { ...available.sessionCompaction, chat: "unavailable" },
                   turnModes: {
                     chat: "unsupported",
@@ -3044,6 +3050,7 @@ function makeConnection(
       readonly blockedTools: ReadonlyArray<string> | undefined;
       readonly ownChannels: ProviderOwnChannels | undefined;
       readonly tools: ReadonlyArray<ProviderToolDefinition>;
+      readonly backgroundCompaction: boolean | undefined;
     }): string => {
       const protectedForLaunch = openCodeProtectedPathsFor(
         options.protectedPaths?.() ?? NO_PROTECTED_PATHS,
@@ -3075,6 +3082,7 @@ function makeConnection(
         platform,
         threadDecidesPersistence,
         toolsCatalogKey: JSON.stringify(input.tools),
+        backgroundCompaction: input.backgroundCompaction === true,
       });
     };
     const closeParkedRuntime = async (parked: RetainedOpenCodeRuntime): Promise<void> => {
@@ -3185,6 +3193,7 @@ function makeConnection(
       blockedTools: ReadonlyArray<string> | undefined,
       ownChannels: ProviderOwnChannels | undefined,
       compatibility: string,
+      backgroundCompaction: boolean | undefined,
     ): Effect.Effect<OpenCodeClientPort, ProviderFailure> =>
       Effect.tryPromise({
         try: async () => {
@@ -3279,6 +3288,11 @@ function makeConnection(
                   ),
                   ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
                   ...(loopbackPorts.length === 0 ? {} : { loopbackPorts }),
+                  // Only a server Octant starts takes the switch; an external
+                  // one compacts as its owner configured it.
+                  ...(options.external === true
+                    ? {}
+                    : { backgroundCompaction: backgroundCompaction === true }),
                   onProcessStarted: (process) =>
                     options.runtimeRegistry.trackProcess(options.instanceId, process),
                 })
@@ -3867,7 +3881,9 @@ function makeConnection(
                   blockedTools: input.blockedTools,
                   ownChannels: input.ownChannels,
                   tools: input.tools ?? [],
+                  backgroundCompaction: input.backgroundCompaction,
                 }),
+                input.backgroundCompaction,
               ),
             ),
             Effect.flatMap((runtimeClient) => {
@@ -4001,6 +4017,7 @@ function makeConnection(
                 blockedTools: input.blockedTools,
                 ownChannels: input.ownChannels,
                 tools,
+                backgroundCompaction: input.backgroundCompaction,
               });
               const state = newSessionState(
                 input.sessionId,
@@ -4070,6 +4087,7 @@ function makeConnection(
                     input.blockedTools,
                     input.ownChannels,
                     resumeCompatibility,
+                    input.backgroundCompaction,
                   ),
                 ),
                 Effect.flatMap((runtimeClient) => {
@@ -5146,6 +5164,42 @@ function mapAndOffer(
     });
     state.nextSequence += 1;
   }
+  // What the compaction itself spent, its summary request and any summary
+  // OpenCode prepared in the background for it, rides only on `ended`
+  // (`session.usage.recorded`, which bills it internally, is bookkeeping
+  // that never reaches clients). Counted here, once per compaction, into the
+  // prompt's running totals; a background summary OpenCode discards is never
+  // announced, so Octant cannot count it.
+  if (event.type === "session.next.compaction.ended") {
+    const properties = asRecord(Reflect.get(event, "properties"));
+    const tokens = asRecord(properties?.tokens);
+    const spent =
+      tokens === undefined
+        ? undefined
+        : openCodeUsage(
+            {
+              input: tokens.input,
+              output: tokens.output,
+              reasoning: tokens.reasoning,
+              cache: asRecord(tokens.cache),
+            },
+            properties?.cost,
+          );
+    if (spent !== undefined) {
+      state.usageTotals = addedUsage(state.usageTotals, spent);
+      offer({
+        kind: "usage",
+        ...state.usageTotals,
+        promptRetention: "kept",
+        instanceId,
+        sessionId: state.sessionId,
+        sequence: state.nextSequence,
+        correlationId: state.correlationId,
+        occurredAt: clock() as UtcTimestamp,
+      });
+      state.nextSequence += 1;
+    }
+  }
   noteAssistantMessage(state, event);
   let mapped: ReadonlyArray<ProviderRuntimeEvent>;
   try {
@@ -5220,23 +5274,7 @@ function mapAndOffer(
     // report as the logical turn's figure, so make each report cumulative
     // across the prompt's tool loop while keeping the same provider session.
     if (normalized.kind === "usage") {
-      const prior = state.usageTotals ?? {
-        inputTokens: 0,
-        outputTokens: 0,
-        reasoningTokens: 0,
-        cacheReadInputTokens: 0,
-        cacheWriteInputTokens: 0,
-        costUsd: 0,
-      };
-      state.usageTotals = {
-        inputTokens: prior.inputTokens + normalized.inputTokens,
-        outputTokens: prior.outputTokens + normalized.outputTokens,
-        reasoningTokens: prior.reasoningTokens + (normalized.reasoningTokens ?? 0),
-        cacheReadInputTokens: prior.cacheReadInputTokens + (normalized.cacheReadInputTokens ?? 0),
-        cacheWriteInputTokens:
-          prior.cacheWriteInputTokens + (normalized.cacheWriteInputTokens ?? 0),
-        costUsd: prior.costUsd + (normalized.costUsd ?? 0),
-      };
+      state.usageTotals = addedUsage(state.usageTotals, normalized);
       normalized = {
         ...normalized,
         ...state.usageTotals,
@@ -5315,6 +5353,34 @@ function mapAndOffer(
     state.nextSequence = normalized.sequence + 1;
     offer(normalized);
   }
+}
+
+/**
+ * A prompt's running usage with one more report added. OpenCode settles usage
+ * once per model step and once per compaction; consumers keep the latest
+ * report as the logical turn's figure, so each report Octant passes on is the
+ * prompt's total so far.
+ */
+function addedUsage(
+  prior: OpenCodeUsageTotals | undefined,
+  report: TurnUsage,
+): OpenCodeUsageTotals {
+  const total = prior ?? {
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    costUsd: 0,
+  };
+  return {
+    inputTokens: total.inputTokens + report.inputTokens,
+    outputTokens: total.outputTokens + report.outputTokens,
+    reasoningTokens: total.reasoningTokens + (report.reasoningTokens ?? 0),
+    cacheReadInputTokens: total.cacheReadInputTokens + (report.cacheReadInputTokens ?? 0),
+    cacheWriteInputTokens: total.cacheWriteInputTokens + (report.cacheWriteInputTokens ?? 0),
+    costUsd: total.costUsd + (report.costUsd ?? 0),
+  };
 }
 
 /** The action an approval names when OpenCode's permission request named none. */

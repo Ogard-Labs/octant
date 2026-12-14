@@ -241,6 +241,7 @@ describe("openCodeRetainedPostureKey", () => {
     platform: "darwin",
     threadDecidesPersistence: false,
     toolsCatalogKey: "[]",
+    backgroundCompaction: false,
   };
 
   it("changes whenever any confinement, folder, mode, setup, or tool-catalog input changes", () => {
@@ -256,6 +257,7 @@ describe("openCodeRetainedPostureKey", () => {
       { mode: "work" },
       { executionPolicy: "plan" },
       { fullAccessSandbox: true },
+      { backgroundCompaction: true },
       {
         sandboxPolicy: decodeSandboxPolicySelection({
           policy: {

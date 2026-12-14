@@ -2165,6 +2165,7 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       readonly ownToolServersOff?: true;
       readonly ownChannels?: { readonly telemetry: boolean; readonly selfUpdate: boolean };
       readonly executionPolicy?: "plan";
+      readonly backgroundCompaction?: true;
       /** The release the launch reports; the one read for own configuration by default. */
       readonly release?: string;
     }) => {
@@ -2224,7 +2225,14 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
         models: "1",
         "host-switch": "<unset>",
       });
-      expect(JSON.parse(recorded.content ?? "")).toEqual({ permissions: posture });
+      // With the Background compaction switch off, OpenCode's own background
+      // preparation is off too; on, its own setting stands.
+      expect(JSON.parse(recorded.content ?? "")).toEqual({
+        compaction: { background: false },
+        permissions: posture,
+      });
+      const switchedOn = await launch({ strict: false, ...ownSetup, backgroundCompaction: true });
+      expect(JSON.parse(switchedOn.recorded.content ?? "")).toEqual({ permissions: posture });
     });
 
     it("reads the person's own configuration with their tool servers switched off by policy when those are off", async () => {
@@ -2236,6 +2244,7 @@ exec env OCTANT_FAKE_OPENCODE_MODE=ready '${fakeCliPath}' "$@"
       expect(server.ownConfiguration).toBe(true);
       expect(recorded.config).toBe("<unset>");
       expect(JSON.parse(recorded.content ?? "")).toEqual({
+        compaction: { background: false },
         permissions: posture,
         policies: [
           { action: "mcp.use", resource: "*", effect: "deny" },

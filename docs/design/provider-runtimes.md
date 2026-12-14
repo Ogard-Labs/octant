@@ -871,6 +871,26 @@ shapes, never from a model run, so no before-and-after figure is reported.
 A session carried on to another of the instance's models needs no further
 work: every prompt names the thread's model (`modelSwitch`).
 
+From 2.3.1 OpenCode prepares a compaction's summary in the background by
+default (2.3.0 named it `precompute` and kept it off) and reads
+`compaction.background` from each configuration document, the last winning
+(`config/plugin/compaction.ts` at v2.3.1; the installed 2.5.1 binary reads the
+same key). With the person's Background compaction switch off, a server
+Octant starts on such a release sets it `false`: in Octant's private
+configuration, or merged into the inline `OPENCODE_CONFIG_CONTENT` of a launch
+on the person's own configuration beside their other keys, JSONC included.
+Inline text that does not parse is replaced by Octant's rules, as before. With
+the switch on OpenCode's own setting stands. A running server keeps the value
+it started with, and a parked one is reused only by a session with the same
+switch. An external server is never changed (`backgroundCompaction:
+unsupported`). A compaction that uses a prepared summary is announced like any
+automatic one (`session.compaction.started`, then `ended`), and is journaled
+as an automatic `context-compacted`. Its `ended` event carries the cost and
+tokens of every summary call it used, the background ones included, and that
+figure is added once to the prompt's running usage; `session.usage.recorded`
+repeats it inside OpenCode and stays bookkeeping. A prepared summary OpenCode
+discards is billed by it but never announced, so Octant cannot count it.
+
 OpenCode's own slash commands are listed and run from 2.0.22, the first
 release whose server was read for them (read again at 2.2.0). `GET
 /api/command` (with `location[directory]` set to the Project root) answers
