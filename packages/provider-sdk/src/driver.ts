@@ -294,6 +294,14 @@ export interface ProviderSessionStart {
   readonly nativeSetup?: ProviderNativeSetup;
   /** The person's compaction point for this session; absent leaves the runtime its own. */
   readonly compactionPoint?: ProviderCompactionPoint;
+  /**
+   * The person's Background compaction switch, read as the session starts. A
+   * driver that reports the `backgroundCompaction` capability lets its runtime
+   * prepare a compaction's summary ahead of time when this is true, and keeps
+   * that preparation off when it is false or absent, for this session or
+   * launch only (never in the person's own configuration files).
+   */
+  readonly backgroundCompaction?: boolean;
   /** The host's schedule for this session's thread; see {@link ProviderWakeupSchedule}. */
   readonly wakeups?: ProviderWakeupSchedule;
   /**
@@ -467,6 +475,8 @@ export interface ProviderSessionResume {
   readonly nativeSetup?: ProviderNativeSetup;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly compactionPoint?: ProviderCompactionPoint;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly backgroundCompaction?: boolean;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly wakeups?: ProviderWakeupSchedule;
   /** As on {@link ProviderSessionStart}; restated on every resume. */

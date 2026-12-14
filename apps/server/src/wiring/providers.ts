@@ -205,7 +205,11 @@ import { HeldTurnContextFile, heldTurnContext } from "../providers/heldTurnConte
 import { ProviderAvailabilityMarks } from "../providers/providerAvailabilityMarks";
 import { ProviderRuntimeUsageLimitsStore } from "../providers/providerRuntimeUsageLimitsStore";
 import { attachProviderRuntimeUsageLimits } from "../providers/providerRuntimeUsageLimitsDriver";
-import { compactionPointFor, withCompactionPoint } from "../providers/compactionPointDriver";
+import {
+  compactionPointFor,
+  withBackgroundCompaction,
+  withCompactionPoint,
+} from "../providers/compactionPointDriver";
 import { withBlockedTools } from "../providers/blockedToolsDriver";
 import { BlockedToolsService } from "../providers/blockedToolsService";
 import { createBlockedToolsRouteHandler } from "../blockedToolsRoutes";
@@ -411,6 +415,8 @@ export interface ConfiguredProviderDriverOptions {
    * none. Read at every session start and resume.
    */
   readonly compactionShare?: (keeper: "octant" | "runtime") => number | null;
+  /** The person's Background compaction switch from Settings, read at every session start and resume. */
+  readonly backgroundCompaction?: () => boolean;
   readonly permissionPersistence: () => PermissionPersistence;
   /** The person's runtime-turn count from Settings, read when a runtime starts a turn itself. */
   readonly runtimeTurnsPerTurn?: () => number;
@@ -685,6 +691,9 @@ export function makeConfiguredProviderDriver(
         REPORTED_MODEL_WINDOWS.set(windowKey(modelId), contextWindow);
       },
     );
+  }
+  if (options.backgroundCompaction !== undefined) {
+    driver = withBackgroundCompaction(driver, options.backgroundCompaction);
   }
   // The person's blocked tools ride on every launch of a provider that can
   // keep them out; a provider not offered in Settings never gets a list.
@@ -2816,6 +2825,8 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? settings.autoCompactOctantWindowPercent
           : settings.autoCompactRuntimeWindowPercent;
       },
+      backgroundCompaction: () =>
+        persistence.readShellSettings()?.settings.backgroundCompaction === true,
       openCodeProcess,
       codexProcess,
       acpProcess,
