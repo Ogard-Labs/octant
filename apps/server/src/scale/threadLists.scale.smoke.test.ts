@@ -15,6 +15,12 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // OCTANT_SCALE_BUDGET_RECORD=1 rewrites the file from a measured run, for the
 // maintainer to review, and OCTANT_SCALE_BUDGET_REPORT=1 prints the statements
 // each read repeats most.
+//
+// Budgets raised since the first recorded values (maintainer decision,
+// 2026-12-14: raised to the measured cost of Work read positions and read-state
+// sync), each set to exactly its measured value:
+// - work-bootstrap bytes: 642,048 -> 714,779 (each Work thread's latest turn
+//   position in the bootstrap's activity list).
 const BUDGET_PATH = join(import.meta.dirname, "../../../../scripts/scale-budget.json");
 const RECORD = process.env.OCTANT_SCALE_BUDGET_RECORD === "1";
 const BYTE_HEADROOM = 1.1;

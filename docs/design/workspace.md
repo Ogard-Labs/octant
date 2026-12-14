@@ -3019,6 +3019,14 @@ maintainer raises a budget; a change that exceeds one fails until the
 maintainer approves the new value (maintainer decision, 2026-12-13). The first
 values were recorded from a measured run, and the maintainer approved them
 (maintainer decision, 2026-12-14).
+Budgets raised since then are set to exactly their measured value (maintainer
+decision, 2026-12-14: raised to the measured cost of Work read positions and
+read-state sync):
+
+| Read           | Measure | Old     | New     | Why                                                          |
+| -------------- | ------- | ------- | ------- | ------------------------------------------------------------ |
+| work-bootstrap | bytes   | 642,048 | 714,779 | each Work thread's latest turn position in its activity list |
+
 They record the current cost, including the per-thread statements the Code and
 Work navigation reads still run; a change that lowers a measure may lower the
 budget in the same change.
