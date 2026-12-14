@@ -739,11 +739,21 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     }),
     windowAuthorityStore,
   });
+  const archivedWorkThreads = workThreadServiceWithWorkflows.archivedThreads?.bind(
+    workThreadServiceWithWorkflows,
+  );
+  const readWorkThread = workThreadServiceWithWorkflows.thread?.bind(
+    workThreadServiceWithWorkflows,
+  );
   const workThreadRoutes = createWorkThreadRouteHandler({
     hubActScope: hubActScopeSlot.current,
     service: {
       bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),
       navigation: (windowId) => workThreadServiceWithWorkflows.navigation(windowId),
+      // Without this the route answers 503 in the real app: the hook exposes the
+      // read, but only a service that names it here reaches the route.
+      ...(archivedWorkThreads === undefined ? {} : { archivedThreads: archivedWorkThreads }),
+      ...(readWorkThread === undefined ? {} : { thread: readWorkThread }),
       execute: (windowId, command, context) =>
         workThreadServiceWithWorkflows.execute(windowId, command, context),
       readCoordinator: (windowId, projectId) =>
