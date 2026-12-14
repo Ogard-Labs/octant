@@ -19,11 +19,14 @@ interface MoveState {
 }
 
 type Complete = Extract<PersonalMoveResult, { status: "complete" }>;
-type ContinueChat = (
-  threadId: string,
-  next: NonNullable<Complete["nextChat"]>,
-  signal: AbortSignal,
-) => Promise<boolean>;
+type ContinueMove = {
+  readonly mode: "chat" | "work";
+  readonly send: (
+    threadId: string,
+    next: NonNullable<Complete["nextChat"]>,
+    signal: AbortSignal,
+  ) => Promise<boolean>;
+};
 
 export function usePersonalMove(
   threadId: string,
@@ -33,13 +36,19 @@ export function usePersonalMove(
   const [state, setState] = useState<MoveState>();
   const active = useRef<AbortController | undefined>(undefined);
   const run = useCallback(
-    async (action: MoveAction, continueChat?: ContinueChat) => {
+    async (action: MoveAction, continuation?: ContinueMove) => {
       if (!baseUrl || !windowCapability || active.current) return;
       const request = new AbortController();
       active.current = request;
       const command: PersonalMoveCommand =
-        action.kind === "confirm" && continueChat
-          ? { ...action, threadId, continueChat: true }
+        action.kind === "confirm" && continuation
+          ? {
+              ...action,
+              threadId,
+              ...(continuation.mode === "work"
+                ? { continueWork: true as const }
+                : { continueChat: true as const }),
+            }
           : { ...action, threadId };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
       let result;
@@ -54,17 +63,14 @@ export function usePersonalMove(
         );
         if (
           !request.signal.aborted &&
-          continueChat &&
+          continuation &&
           action.kind === "confirm" &&
           result?.status === "complete" &&
-          result.nextChat &&
           result.destination === action.destination
         ) {
-          accepted = await continueChat(
-            result.destinationThreadId,
-            result.nextChat,
-            request.signal,
-          );
+          const next = continuation.mode === "work" ? result.nextWork : result.nextChat;
+          if (next && !(result.nextChat && result.nextWork))
+            accepted = await continuation.send(result.destinationThreadId, next, request.signal);
         }
       } catch {
         // A lost response is ambiguous. Only a new inspection can settle it.
@@ -77,7 +83,7 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           result: reply,
-          ...(continueChat
+          ...(continuation
             ? { continuation: accepted ? ("accepted" as const) : ("unconfirmed" as const) }
             : previous?.continuation && action.kind !== "preview"
               ? { continuation: previous.continuation }
@@ -93,7 +99,7 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           history: previous?.history,
-          ...(continueChat ? { continuation: "unconfirmed" as const } : {}),
+          ...(continuation ? { continuation: "unconfirmed" as const } : {}),
           ...(previous?.result === undefined ? {} : { result: previous.result }),
           uncertain:
             previous?.uncertain === true ||

@@ -230,18 +230,44 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
   }
 });
 
-it.each(["sent", "missing", "refused"] as const)(
-  "continues Chat only with fresh activation and explicit consent (%s)",
-  async (outcome) => {
+it.each([
+  ["chat", "sent"],
+  ["chat", "missing"],
+  ["chat", "refused"],
+  ["work", "sent"],
+  ["work", "missing"],
+  ["work", "refused"],
+  ["work", "ambiguous"],
+  ["work", "stale"],
+] as const)(
+  "continues %s only with fresh activation and explicit consent (%s)",
+  async (mode, outcome) => {
     const destination = "88888888-8888-4888-8888-888888888888";
     const destinationThreadId = "99999999-9999-4999-8999-999999999999";
-    const nextChat = { submissionId: "77777777-7777-4777-8777-777777777777", expectedVersion: 5 };
+    const project = {
+      name: "Design",
+      projectId: THREAD.threadId,
+      bindingRevisionId: destination,
+      version: 2,
+      providerVersion: 3,
+    };
+    const next = { submissionId: "77777777-7777-4777-8777-777777777777", expectedVersion: 5 };
     const review = "a".repeat(64);
     const commands: unknown[] = [];
     remote.ready = true;
-    remote.send
-      .mockReset()
-      .mockResolvedValue(new Response(null, { status: outcome === "refused" ? 403 : 200 }));
+    remote.send.mockReset().mockResolvedValue(
+      Response.json(
+        {
+          kind: outcome === "ambiguous" ? "ambiguous" : "accepted",
+          turn: {
+            threadId: destinationThreadId,
+            requestId: next.submissionId,
+            turnId: next.submissionId,
+          },
+        },
+        { status: outcome === "refused" ? 403 : outcome === "stale" ? 409 : 200 },
+      ),
+    );
     vi.stubGlobal("fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
       commands.push(request);
@@ -260,6 +286,18 @@ it.each(["sent", "missing", "refused"] as const)(
           model: "example-model",
           turns: 3,
           bytes: 80,
+          ...(mode === "work"
+            ? {
+                work: {
+                  source: {
+                    nameDigest: "a".repeat(64),
+                    bindingDigest: "b".repeat(64),
+                    plan: false,
+                  },
+                  project,
+                },
+              }
+            : {}),
           review,
         });
       return Response.json({
@@ -267,7 +305,7 @@ it.each(["sent", "missing", "refused"] as const)(
         destination,
         destinationThreadId,
         name: "Devbox",
-        ...(outcome === "missing" ? {} : { nextChat }),
+        ...(outcome === "missing" ? {} : mode === "work" ? { nextWork: next } : { nextChat: next }),
       });
     });
     function Computer() {
@@ -280,7 +318,7 @@ it.each(["sent", "missing", "refused"] as const)(
         <ThreadMoveComputerCard
           hostName="Laptop"
           isThisComputer
-          thread={{ ...THREAD, mode: "chat" }}
+          thread={{ ...THREAD, mode }}
           threadTitle="Release notes"
           transfer={transfer}
         />
@@ -308,18 +346,42 @@ it.each(["sent", "missing", "refused"] as const)(
         threadId: THREAD.threadId,
         review,
         destination,
-        continueChat: true,
+        ...(mode === "work" ? { continueWork: true } : { continueChat: true }),
       });
       expect(remote.send).toHaveBeenCalledTimes(outcome === "missing" ? 0 : 1);
       if (outcome !== "missing") {
         const request = remote.send.mock.calls[0]?.[0];
-        expect(request.path).toBe("/api/chat/commands");
-        expect(JSON.parse(request.body)).toEqual({
-          kind: "send-chat-turn",
-          threadId: destinationThreadId,
-          ...nextChat,
-          prompt: "Review the draft",
-        });
+        expect(request.path).toBe(mode === "work" ? "/api/work/turns" : "/api/chat/commands");
+        expect(JSON.parse(request.body)).toEqual(
+          mode === "work"
+            ? {
+                kind: "start-work-thread-turn",
+                threadId: destinationThreadId,
+                requestId: next.submissionId,
+                turnId: next.submissionId,
+                prompt: "Review the draft",
+                expectedFirstTurn: {
+                  threadVersion: next.expectedVersion,
+                  projectVersion: project.version,
+                  providerVersion: project.providerVersion,
+                },
+                authority: {
+                  hostId: "local",
+                  projectId: project.projectId,
+                  bindingRevisionId: project.bindingRevisionId,
+                  workingDirectory: ".",
+                  confinementPosture: "project-root-confined",
+                  providerInstanceId: destination,
+                  modelId: "example-model",
+                },
+              }
+            : {
+                kind: "send-chat-turn",
+                threadId: destinationThreadId,
+                ...next,
+                prompt: "Review the draft",
+              },
+        );
       }
     } finally {
       remote.ready = false;

@@ -437,6 +437,10 @@ export interface WorkTurnServiceDependencies {
       modelId: WorkThread["modelId"],
     ) => ProviderModel | undefined;
     readonly journal: {
+      readonly latestAggregateEvent?: (input: {
+        readonly aggregateType: string;
+        readonly aggregateId: string;
+      }) => { readonly aggregateVersion: number } | undefined;
       append: (request: {
         readonly aggregate: {
           readonly aggregateType: string;
@@ -1888,6 +1892,31 @@ export class WorkTurnService {
     };
   }
 
+  // A Work turn has its own aggregate. Even an unchanged thread version
+  // can have an intervening turn, including a turn since rewound.
+  #requireFirstTurn(command: StartWorkThreadTurnCommand, thread: WorkThread | undefined) {
+    const expected = command.expectedFirstTurn;
+    if (!expected) return;
+    if (
+      thread?.version !== expected.threadVersion ||
+      this.#persistence.journal.latestAggregateEvent?.({
+        aggregateType: "work-thread",
+        aggregateId: command.threadId,
+      })?.aggregateVersion !== expected.threadVersion ||
+      this.#persistence.readProject(command.authority.projectId)?.version !==
+        expected.projectVersion ||
+      this.#persistence.readProviderInstance(command.authority.providerInstanceId)?.version !==
+        expected.providerVersion ||
+      this.#projection.latestForThread(command.threadId) !== undefined ||
+      this.#projection.rewoundSinceLatest(command.threadId) ||
+      this.#moveHeld?.(command.threadId)
+    )
+      throw this.#failure(
+        "stale",
+        "The Work thread, Project or provider changed. Review the thread before sending.",
+      );
+  }
+
   async #admitTurn(
     authenticatedWindowId: WindowId,
     command: StartWorkThreadTurnCommand,
@@ -1972,6 +2001,7 @@ export class WorkTurnService {
     if (!accessible) {
       throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
     }
+    this.#requireFirstTurn(command, thread);
     if (server?.status === "refused") throw this.#failure("unavailable", server.message);
     // A person's Done mark locks the thread for every turn: a typed message,
     // a queued follow-up, a usage-limit continuation, a child's result, a
@@ -2929,6 +2959,10 @@ export class WorkTurnService {
         }
         throw this.#failure("unauthorized", "Work turn admission is no longer current.");
       }
+
+      // From this check through spend admission and journal append there is
+      // no await. A competing turn cannot claim the first send in between.
+      this.#requireFirstTurn(command, thread);
 
       // A drain that began while the turn was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.

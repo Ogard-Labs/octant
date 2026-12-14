@@ -196,7 +196,11 @@ async function host(db: PersistenceService, root: string) {
   };
 }
 
-it("moves text-only Work once, refusing file edits and a Git destination before locking the source", async () => {
+it("moves text-only Work once, refusing file edits and a Git destination before locking the source", () =>
+  moveWork(true));
+it("offers one first Work message only on the fresh activation receipt", () => moveWork(false));
+
+async function moveWork(loseReceipt: boolean) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
   try {
     await database(join(root, "a"), (a) =>
@@ -252,14 +256,16 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
             send: async () => undefined,
           });
         let lost = false;
+        let moveId: string | undefined;
         const send = async (_id: string, request: PersonalMoveRequest) => {
+          if (request.kind === "activate") moveId = request.move.moveId;
           const reply = decodePersonalMoveReply(
             await receiver().receive(
               source.id,
               decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
             ),
           );
-          if (reply.status === "active" && !lost) {
+          if (loseReceipt && reply.status === "active" && !lost) {
             lost = true;
             return undefined;
           }
@@ -291,11 +297,21 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
           work: { project: { projectId: target.projectId, name: "Design" } },
         });
         if (result.status !== "preview") throw new Error("Expected Work preview");
-        expect(await run({ ...preview, kind: "confirm", review: result.review })).toMatchObject({
-          status: "pending",
-          canCancel: false,
-        });
-        expect(lost).toBe(true);
+        const command = {
+          ...preview,
+          kind: "confirm",
+          review: result.review,
+          continueWork: true,
+        } as const;
+        expect(await run({ ...command, continueChat: true })).toMatchObject({ status: "refused" });
+        const receipt = await run(command);
+        if (loseReceipt) expect(receipt).toMatchObject({ status: "pending", canCancel: false });
+        else
+          expect(receipt).toMatchObject({
+            status: "complete",
+            nextWork: { submissionId: moveId, expectedVersion: 1 },
+          });
+        expect(lost).toBe(loseReceipt);
         expect(target.projection.list()).toHaveLength(1);
         await expect(
           source.service.execute(source.windowId, {
@@ -305,7 +321,11 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
             title: "Later",
           }),
         ).rejects.toThrow();
-        expect(await run({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+        const recovered = await run({ kind: "retry", threadId });
+        expect(recovered).toMatchObject({ status: "complete" });
+        expect(recovered).not.toHaveProperty("nextWork");
+        expect(await run(command)).not.toHaveProperty("nextWork");
+        expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextWork");
         expect(target.projection.list()).toHaveLength(1);
         const [moved] = target.projection.list();
         if (!moved) throw new Error("Expected a thread");
@@ -358,4 +378,4 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}

@@ -198,6 +198,18 @@ which includes up to 12,000 characters of recent conversation as outside
 content. The source keeps its read-only history under the same
 [ownership and retry rules](journal-and-replay.md#personal-thread-ownership).
 
+With a ready direct pairing, **Move and pause** remains the default. For
+**Move and continue** the person types one message and confirms the provider,
+model and possible charge. Only a fresh activation receipt lets the window
+send that message through the destination's ordinary authenticated Work
+turn route. The move carries neither the message nor permission to spend.
+The move id identifies both the request and the turn. To prevent an
+unintended provider run even with Strict off, the host rechecks access,
+the reviewed thread, Project and provider versions and the absence of any
+prior turn before charging or journaling. A duplicate returns the original
+turn. A missing or ambiguous receipt leaves the move intact. Check the
+destination before sending again. Recovery never sends the message.
+
 ## Work, Code, and Chat authority
 
 SSH to the person's own machines goes through the thread's shell, in Work

@@ -161,6 +161,7 @@ export const PersonalMoveCommand = Schema.Union([
     ...destination,
     review: moveDigest,
     continueChat: Schema.optional(Schema.Literal(true)),
+    continueWork: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
   Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
@@ -210,6 +211,10 @@ const priorConversation = {
     ),
   ),
 };
+const firstMessage = Schema.Struct({
+  expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
+  submissionId: GuidString,
+});
 export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
@@ -242,12 +247,8 @@ export const PersonalMoveResult = Schema.Union([
     name: bounded(256),
     ...destination,
     destinationThreadId: GuidString,
-    nextChat: Schema.optional(
-      Schema.Struct({
-        expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
-        submissionId: GuidString,
-      }),
-    ),
+    nextChat: Schema.optional(firstMessage),
+    nextWork: Schema.optional(firstMessage),
   }),
 ]);
 export type PersonalMoveResult = typeof PersonalMoveResult.Type;
@@ -371,6 +372,7 @@ export const PersonalMoveReply = Schema.Union([
     destinationThreadId: GuidString,
     digest: moveDigest,
     newChatVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    newWorkVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   }),
 ]);
 export type PersonalMoveReply = typeof PersonalMoveReply.Type;

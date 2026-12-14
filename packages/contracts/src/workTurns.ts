@@ -382,6 +382,14 @@ export type WorkTurnState = typeof WorkTurnState.Type;
 
 export const StartWorkThreadTurnCommand = Schema.Struct({
   kind: Schema.Literal("start-work-thread-turn"),
+  /** Send only as the first turn on the reviewed thread, Project and provider. */
+  expectedFirstTurn: Schema.optional(
+    Schema.Struct({
+      threadVersion: PositiveInt,
+      projectVersion: PositiveInt,
+      providerVersion: PositiveInt,
+    }),
+  ),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   /**

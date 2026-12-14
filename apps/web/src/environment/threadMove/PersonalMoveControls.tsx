@@ -105,7 +105,9 @@ export function PersonalMoveControls({
             preview={result}
             transfer={transfer}
             back={back}
-            stack={mode === "chat" ? federation : undefined}
+            stack={
+              mode === "code" || (mode === "work") !== Boolean(result.work) ? undefined : federation
+            }
           />
         </>
       ) : null}
@@ -158,7 +160,7 @@ export function PersonalMoveControls({
   );
 }
 
-function directChat(stack: HostFederationStack | undefined, id: string) {
+function directTransport(stack: HostFederationStack | undefined, id: string) {
   if (
     !stack?.lifecycle
       .list()
@@ -189,23 +191,71 @@ function ConfirmMove({
   const [prompt, setPrompt] = useState("");
   const { busy, run } = transfer;
   const { destination, review } = preview;
-  const ready = !preview.work && !preview.code && !!directChat(stack, destination);
+  const maxLength = preview.work ? 200_000 : 1_000_000;
+  const ready = !preview.code && !!directTransport(stack, destination);
   function confirm() {
     const action = { kind: "confirm" as const, destination, review };
     if (!continuing) return void run(action);
     const instruction = prompt.trim();
-    if (!ready || !instruction) return;
-    void run(action, async (threadId, next, signal) => {
-      const transport = directChat(stack, destination);
-      if (!transport || signal.aborted) return false;
-      const response = await transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/chat/commands",
-        signal,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "send-chat-turn", threadId, ...next, prompt: instruction }),
-      });
-      return response.ok;
+    if (!ready || !instruction || instruction.length > maxLength) return;
+    void run(action, {
+      mode: preview.work ? "work" : "chat",
+      send: async (threadId, next, signal) => {
+        const transport = directTransport(stack, destination);
+        if (!transport || signal.aborted) return false;
+        const response = await transport.authenticatedFetch({
+          method: "POST",
+          path: preview.work ? "/api/work/turns" : "/api/chat/commands",
+          signal,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            preview.work
+              ? {
+                  kind: "start-work-thread-turn",
+                  threadId,
+                  requestId: next.submissionId,
+                  turnId: next.submissionId,
+                  prompt: instruction,
+                  expectedFirstTurn: {
+                    threadVersion: next.expectedVersion,
+                    projectVersion: preview.work.project.version,
+                    providerVersion: preview.work.project.providerVersion,
+                  },
+                  authority: {
+                    hostId: "local",
+                    projectId: preview.work.project.projectId,
+                    bindingRevisionId: preview.work.project.bindingRevisionId,
+                    workingDirectory: ".",
+                    confinementPosture: "project-root-confined",
+                    providerInstanceId: preview.provider,
+                    modelId: preview.model,
+                  },
+                }
+              : { kind: "send-chat-turn", threadId, ...next, prompt: instruction },
+          ),
+        });
+        if (!response.ok || !preview.work) return response.ok;
+        const receipt: unknown = await response.json();
+        if (
+          !receipt ||
+          typeof receipt !== "object" ||
+          !("kind" in receipt) ||
+          receipt.kind !== "accepted" ||
+          !("turn" in receipt)
+        )
+          return false;
+        const { turn } = receipt;
+        return (
+          !!turn &&
+          typeof turn === "object" &&
+          "threadId" in turn &&
+          turn.threadId === threadId &&
+          "requestId" in turn &&
+          turn.requestId === next.submissionId &&
+          "turnId" in turn &&
+          turn.turnId === next.submissionId
+        );
+      },
     });
   }
   return (
@@ -231,7 +281,7 @@ function ConfirmMove({
             placeholder="Next message"
             disabled={busy}
             value={prompt}
-            maxLength={1000000}
+            maxLength={maxLength}
             rows={3}
             onChange={(event) => setPrompt(event.target.value)}
           />

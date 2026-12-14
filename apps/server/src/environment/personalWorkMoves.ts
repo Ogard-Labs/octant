@@ -307,7 +307,7 @@ export function personalWorkMoves(options: {
       commit: (write: () => void) => void,
     ) {
       if (!move.work || !current(move) || !authorized()) throw new Error("Work move changed.");
-      await service.execute(
+      const created = await service.execute(
         ROUTINE_HOST_SCOPE_ID,
         workMoveCommand(move, destinationThreadId, conversation.title),
         {
@@ -318,6 +318,19 @@ export function personalWorkMoves(options: {
           commitPersonalMove: commit,
         },
       );
+      if (
+        "kind" in created &&
+        created.kind === "thread-created" &&
+        current(move) &&
+        authorized() &&
+        created.thread.strict === true &&
+        created.thread.access === (move.work.source.plan ? "plan" : "ask-first") &&
+        created.thread.providerInstanceId === move.provider &&
+        created.thread.modelId === move.model &&
+        !turnProjection.listForThread(created.thread.id).length
+      )
+        return created.thread.version;
+      return undefined;
     },
   };
 }

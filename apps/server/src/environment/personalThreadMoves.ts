@@ -465,6 +465,7 @@ export class PersonalThreadMoves {
             bytes,
           };
         if (command.continueChat && (snapshot.checkout || snapshot.work)) return unavailable;
+        if (command.continueWork && (!snapshot.work || snapshot.checkout)) return unavailable;
         if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
         const move = { ...selection, moveId: randomUUID() };
@@ -553,19 +554,26 @@ export class PersonalThreadMoves {
           // No retry, duplicate confirmation or status read may send it again.
           if (
             command.kind === "confirm" &&
-            command.continueChat &&
-            reply.newChatVersion &&
-            !move.work &&
             !move.code &&
             this.#options.permissionVersion(destination) === move.sendVersion
-          )
-            return {
-              status: "complete",
+          ) {
+            const completed = {
+              status: "complete" as const,
               destination,
               destinationThreadId,
               name: this.#name(destination),
-              nextChat: { expectedVersion: reply.newChatVersion, submissionId: moveId },
             };
+            if (command.continueChat && !move.work && reply.newChatVersion)
+              return {
+                ...completed,
+                nextChat: { expectedVersion: reply.newChatVersion, submissionId: moveId },
+              };
+            if (command.continueWork && move.work && reply.newWorkVersion)
+              return {
+                ...completed,
+                nextWork: { expectedVersion: reply.newWorkVersion, submissionId: moveId },
+              };
+          }
         }
       }
       return this.#status(this.#out(threadId));
@@ -739,10 +747,23 @@ export class PersonalThreadMoves {
           this.#record(false, head, { phase: "active", move, destinationThreadId }, remoteActor);
         });
       let newChatVersion: number | undefined;
+      let newWorkVersion: number | undefined;
       if (move.code || move.work) {
         const projectMode = move.code ? code : work;
         if (!projectMode) return denied;
-        await projectMode.activate(move, destinationThreadId, conversation, ready, commit);
+        const created = await projectMode.activate(
+          move,
+          destinationThreadId,
+          conversation,
+          ready,
+          commit,
+        );
+        if (
+          move.work &&
+          typeof created === "number" &&
+          this.#options.permissionVersion(sender) === move.receiveVersion
+        )
+          newWorkVersion = created;
       } else {
         // A remote attempt is history only. Even if the computers use identical
         // provider IDs, no destination driver can resume a source session.
@@ -774,7 +795,12 @@ export class PersonalThreadMoves {
           newChatVersion = created.version;
       }
       if (moveHead(journal, INCOMING_MOVE, moveId)?.record.phase !== "active") return denied;
-      return { status: "active", ...receipt, ...(newChatVersion ? { newChatVersion } : {}) };
+      return {
+        status: "active",
+        ...receipt,
+        ...(newChatVersion ? { newChatVersion } : {}),
+        ...(newWorkVersion ? { newWorkVersion } : {}),
+      };
     } catch {
       return denied;
     }
