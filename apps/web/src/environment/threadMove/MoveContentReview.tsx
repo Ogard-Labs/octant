@@ -47,7 +47,11 @@ export function MoveContentReview({
           needed.
         </span>
       )}
-      {projectChoice ? <span>Project ID · {projectChoice.projectId.slice(0, 8)}</span> : null}
+      {projectChoice ? (
+        <span>
+          {work?.source.scratch ? "Folder" : "Project"} ID · {projectChoice.projectId.slice(0, 8)}
+        </span>
+      ) : null}
       {attachments?.length ? (
         <>
           <span>
@@ -70,9 +74,10 @@ export function MoveContentReview({
       ) : null}
       {work ? (
         <span>
-          {work.project.name} · Work · Strict on · {work.source.plan ? "Plan" : "Ask first"}.
-          Project files stay here. The next message includes up to 12,000 characters of recent
-          history.
+          {work.source.scratch ? "No Project · New scratch folder" : work.project.name} · Work ·
+          Strict on · {work.source.plan ? "Plan" : "Ask first"}.{" "}
+          {work.source.scratch ? "The original folder stays here." : "Project files stay here."} The
+          next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
       {code ? (

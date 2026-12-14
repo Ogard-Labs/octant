@@ -54,40 +54,61 @@ function database<T>(dataDirectory: string, run: (db: PersistenceService) => Pro
   );
 }
 
-async function host(db: PersistenceService, root: string) {
+async function host(db: PersistenceService, root: string, scratch = false) {
   const windowId = decodeWindowId(randomUUID());
   const id = randomUUID();
   const bindingReceiptStore = new BindingReceiptStore();
   const projects = new ProjectService({
     persistence: db,
     bindingReceiptStore,
+    scratchFolders: {
+      prepare: async () => ({ status: "ready", root, insideGitRepository: false }),
+      make: async () => {
+        await mkdir(root);
+        return { status: "made", path: root };
+      },
+    },
     projectRootPort: { validate: async (_type, path) => ({ canonicalRoot: path }) },
     clock,
     uuid: randomUUID,
   });
-  async function addProject(folder: string) {
+  async function addProject(folder: string, ownFolder = false) {
     const projectId = decodeProjectId(randomUUID());
-    await mkdir(folder);
-    const { receiptId } = bindingReceiptStore.issue({
-      projectType: "work",
-      windowId,
-      canonicalBinding: { canonicalRoot: folder },
-      now: Date.now(),
-    });
-    await projects.executeProject(windowId, {
-      kind: "create-work-project",
-      projectId,
-      expectedVersion: 0,
-      name: "Design",
-      receiptId,
-      hostId: "local",
-    });
+    if (ownFolder) {
+      await projects.executeProject(
+        windowId,
+        {
+          kind: "create-scratch-project",
+          projectId,
+          expectedVersion: 0,
+          hostId: "local",
+          title: "Design",
+        },
+        actor,
+      );
+    } else {
+      await mkdir(folder);
+      const { receiptId } = bindingReceiptStore.issue({
+        projectType: "work",
+        windowId,
+        canonicalBinding: { canonicalRoot: folder },
+        now: Date.now(),
+      });
+      await projects.executeProject(windowId, {
+        kind: "create-work-project",
+        projectId,
+        expectedVersion: 0,
+        name: "Design",
+        receiptId,
+        hostId: "local",
+      });
+    }
     const project = db.readProject(projectId);
     const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
     if (!revision) throw new Error("Expected a Work Project.");
     return { projectId, bindingRevisionId: revision.revisionId };
   }
-  const initial = await addProject(root);
+  const initial = await addProject(root, scratch);
   const provider = decodeProviderInstance({
     id: randomUUID(),
     displayName: "Personal",
@@ -208,17 +229,22 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
 it("offers one first Work message only on the fresh activation receipt", () => moveWork(false));
 
 it("requires a fresh review of the chosen non-Git Work Project and never switches to a sibling", () =>
-  moveWork(true, true));
+  moveWork(true, "choose"));
 
 it("waits for the selected phone, refusing changed work, a denial, expiry or revocation before sending any content", () =>
-  moveWork(false, false, true));
-async function moveWork(loseReceipt: boolean, choose = false, requirePhone = false) {
+  moveWork(false, "phone"));
+it("moves No project work only into the selected empty scratch folder and refuses a named Project", () =>
+  moveWork(false, "scratch"));
+async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "scratch") {
+  const choose = scenario === "choose";
+  const requirePhone = scenario === "phone";
+  const scratch = scenario === "scratch";
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
   try {
     await database(join(root, "a"), (a) =>
       database(join(root, "b"), async (b) => {
-        const source = await host(a, join(root, "source"));
-        const target = await host(b, join(root, "target"));
+        const source = await host(a, join(root, "source"), scratch);
+        const target = await host(b, join(root, "target"), scratch);
         const threadId = decodeWorkThreadId(randomUUID());
         const authority = {
           hostId: "local",
@@ -353,15 +379,32 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
         source.setIssuePending(true);
         expect(await run(preview)).toMatchObject({ status: "refused" });
         source.setIssuePending(false);
-        const git = join(root, "target", ".git");
-        await mkdir(git);
-        expect(await run(preview)).toMatchObject({ status: "refused" });
-        expect(threadMoveHeld(a.journal, threadId)).toBe(false);
-        await rm(git, { recursive: true });
         const projectChoice = {
           projectId: target.projectId,
           bindingRevisionId: target.bindingRevisionId,
         };
+        if (scratch) {
+          const ordinary = await target.addProject(join(root, "unrelated"));
+          expect(await run(preview)).toEqual({
+            status: "scratch",
+            destination: target.id,
+            name: "Desktop",
+          });
+          expect(await run({ ...preview, projectChoice: ordinary })).toMatchObject({
+            status: "refused",
+          });
+          const other = join(root, "source", "private");
+          await mkdir(other);
+          expect(await run({ ...preview, projectChoice })).toMatchObject({ status: "refused" });
+          await rm(other, { recursive: true });
+        }
+        const git = join(root, "target", scratch ? "occupied" : ".git");
+        await mkdir(git);
+        expect(await run(scratch ? { ...preview, projectChoice } : preview)).toMatchObject({
+          status: "refused",
+        });
+        expect(threadMoveHeld(a.journal, threadId)).toBe(false);
+        await rm(git, { recursive: true });
         if (choose) {
           const other = await target.addProject(join(root, "private-sibling"));
           const projects = await run(preview);
@@ -385,7 +428,7 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
           ).toMatchObject({ status: "refused" });
           expect(threadMoveHeld(a.journal, threadId)).toBe(false);
         }
-        const result = await run(choose ? { ...preview, projectChoice } : preview);
+        const result = await run(choose || scratch ? { ...preview, projectChoice } : preview);
         expect(result).toMatchObject({
           status: "preview",
           turns: 1,
@@ -395,7 +438,7 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
         if (result.status !== "preview") throw new Error("Expected Work preview");
         const command = {
           ...preview,
-          ...(choose ? { projectChoice } : {}),
+          ...(choose || scratch ? { projectChoice } : {}),
           kind: "confirm",
           review: result.review,
           ...(!choose ? { continueWork: true as const } : {}),

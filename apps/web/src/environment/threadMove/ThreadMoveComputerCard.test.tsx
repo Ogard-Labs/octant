@@ -252,6 +252,83 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
   }
 });
 
+it("creates a No project folder only on request and reviews the returned binding before moving", async () => {
+  const destination = remote.hosts[0]?.hostId;
+  const bindingRevisionId = "30000000-0000-4000-8000-000000000001";
+  const time = "2026-08-05T20:00:00.000Z";
+  const binding = { canonicalRoot: "/tmp/scratch" };
+  let projectId = "";
+  remote.ready = true;
+  remote.send.mockReset().mockImplementation(async ({ body, path }) => {
+    const command = JSON.parse(body);
+    expect(path).toBe("/api/projects/commands");
+    expect(command).toMatchObject({
+      kind: "create-scratch-project",
+      hostId: "local",
+      expectedVersion: 0,
+    });
+    projectId = command.projectId;
+    return Response.json({
+      kind: "scratch-project-created",
+      project: {
+        id: projectId,
+        name: command.title,
+        version: 1,
+        origin: "scratch",
+        lifecycle: "active",
+        type: "work",
+        pinned: false,
+        rank: "0/1",
+        createdAt: time,
+        updatedAt: time,
+        binding,
+        bindingHistory: [
+          {
+            revisionId: bindingRevisionId,
+            revision: 1,
+            currentBinding: binding,
+            actor: { kind: "local-user", actorId: destination },
+            changedAt: time,
+          },
+        ],
+      },
+    });
+  });
+  const run = vi.fn();
+  try {
+    render(
+      <ThreadMoveComputerCard
+        hostName="Laptop"
+        isThisComputer
+        thread={{ ...THREAD, mode: "work" }}
+        threadTitle="Private title"
+        transfer={{
+          busy: false,
+          uncertain: false,
+          notice: undefined,
+          readAttachment: vi.fn(),
+          run,
+          result: { status: "scratch", destination: destination ?? "", name: "Devbox" },
+        }}
+      />,
+    );
+    expect(remote.send).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Create folder on Devbox" }));
+    await vi.waitFor(() =>
+      expect(run).toHaveBeenCalledWith({
+        kind: "preview",
+        destination,
+        projectChoice: { projectId, bindingRevisionId },
+      }),
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(remote.send.mock.calls[0]?.[0]?.body).not.toContain("Private title");
+  } finally {
+    remote.ready = false;
+    remote.send.mockReset();
+  }
+});
+
 it("reads a moved file only after opening its message attachment", async () => {
   const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     const request = JSON.parse(String(init?.body));

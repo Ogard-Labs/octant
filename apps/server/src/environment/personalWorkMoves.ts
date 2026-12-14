@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, realpath, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   THREAD_TERMINAL_SESSION_AGGREGATE,
@@ -57,7 +57,7 @@ async function plainFolder(root: string) {
 function compatible(project: WorkProject) {
   return (
     project.lifecycle === "active" &&
-    !project.origin &&
+    (!project.origin || project.origin === "scratch") &&
     !projectExtraFolderRoots(project).length &&
     shareableProjectName(project.name)
   );
@@ -120,7 +120,10 @@ export function personalWorkMoves(options: {
   const { persistence, projection, turnProjection, service, busy } = options;
   const history = personalMoveHistory(persistence);
   function match(source: MoveWorkSource, project: WorkProject) {
-    if (!compatible(project) || digest(project.name) !== source.nameDigest) return;
+    if (!compatible(project)) return;
+    if (source.scratch) {
+      if (project.origin !== "scratch" || project.version !== 1) return;
+    } else if (project.origin || digest(project.name) !== source.nameDigest) return;
     const revision = project.bindingHistory.at(-1);
     const settings = projection.settings();
     const model = settings?.defaultModelId;
@@ -130,11 +133,16 @@ export function personalWorkMoves(options: {
     if (!revision || !model || !provider?.enabled) return;
     return { project, revision, provider, model };
   }
-  function current(move: PersonalMove) {
+  function current(move: PersonalMove, createdId?: string) {
     if (!move.work) return false;
     const { project } = move.work;
     const bound = persistence.readProject(decodeProjectId(project.projectId));
     if (bound?.type !== "work") return false;
+    if (
+      move.work.source.scratch &&
+      projection.list().some((t) => t.projectId === bound.id && t.id !== createdId)
+    )
+      return false;
     const target = match(move.work.source, bound);
     return Boolean(
       target &&
@@ -173,6 +181,7 @@ export function personalWorkMoves(options: {
     authorized: (id: string, windowId: WindowId) =>
       service.authorizeMove(windowId, decodeWorkThreadId(id)),
     async target(source: MoveWorkSource, choice?: MoveProjectChoice) {
+      if (source.scratch && !choice) return;
       const matches = [];
       for (const project of persistence.readProjects()) {
         if (project.type !== "work" || (choice && project.id !== choice.projectId)) continue;
@@ -181,7 +190,15 @@ export function personalWorkMoves(options: {
           continue;
         try {
           await service.admitsMoveProject(project.id, candidate.provider.id, candidate.model);
-          if (await plainFolder(project.binding.canonicalRoot)) matches.push(candidate);
+          const root = project.binding.canonicalRoot;
+          if (!(await plainFolder(root))) continue;
+          if (
+            source.scratch &&
+            (projection.list().some((t) => t.projectId === project.id) ||
+              (await readdir(root)).length)
+          )
+            continue;
+          matches.push(candidate);
         } catch {
           // An unavailable folder or a refused Project is never offered.
           continue;
@@ -245,6 +262,12 @@ export function personalWorkMoves(options: {
         !(await plainFolder(project.binding.canonicalRoot))
       )
         return { error: "Choose a Work thread in a single local folder outside Git." } as const;
+      const scratch = project.origin === "scratch";
+      if (scratch && (await readdir(project.binding.canonicalRoot)).length)
+        return {
+          error:
+            "This scratch folder contains files. Keep working here or turn it into a Project and account for the files first.",
+        } as const;
       const exported = await options.exporter.exportThread(windowId, "local-window", {
         mode: "work",
         threadId: id,
@@ -310,7 +333,8 @@ export function personalWorkMoves(options: {
         revision: source.version,
         conversation: decodeMovedConversation({ title: source.title, turns, ...files.content }),
         work: {
-          nameDigest: digest(project.name),
+          ...(scratch ? { scratch: true as const } : {}),
+          nameDigest: digest(scratch ? "No Project" : project.name),
           bindingDigest: digest(
             JSON.stringify([project.id, project.version, source.bindingRevisionId]),
           ),
@@ -340,7 +364,7 @@ export function personalWorkMoves(options: {
       if (
         "kind" in created &&
         created.kind === "thread-created" &&
-        current(move) &&
+        current(move, destinationThreadId) &&
         authorized() &&
         created.thread.strict === true &&
         created.thread.access === (move.work.source.plan ? "plan" : "ask-first") &&

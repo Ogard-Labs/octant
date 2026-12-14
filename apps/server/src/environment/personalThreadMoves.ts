@@ -130,6 +130,7 @@ const reviewOf = ({
         : []),
       ...(work
         ? [
+            ...(work.source.scratch ? ["scratch"] : []),
             work.source.nameDigest,
             work.source.bindingDigest,
             work.source.plan,
@@ -714,6 +715,12 @@ export class PersonalThreadMoves {
           }
         }
         if (!authorized()) return unavailable;
+        if (snapshot.work?.scratch && !projectChoice)
+          return command.kind === "preview" && peer?.status === "scratch"
+            ? { status: "scratch", destination, name: this.#name(destination) }
+            : refuse(
+                "Check that the other computer can receive a thread with its own scratch folder.",
+              );
         const { newFiles } = snapshot;
         if (command.kind === "confirm" && newFiles && !command.selectedUntracked)
           return refuse("Review the working files and choose which new files to take.");
@@ -722,7 +729,7 @@ export class PersonalThreadMoves {
           peer?.status === "projects" &&
           command.kind === "preview" &&
           !projectChoice &&
-          (snapshot.work || snapshot.checkout)
+          ((snapshot.work && !snapshot.work.scratch) || snapshot.checkout)
         )
           return {
             status: "projects",
@@ -773,7 +780,11 @@ export class PersonalThreadMoves {
             match.bindingRevisionId !== projectChoice.bindingRevisionId ||
             (snapshot.checkout && !("versions" in match && match.versions))
           )
-            return refuse("The chosen Project is unavailable or changed. Review the move again.");
+            return refuse(
+              snapshot.work?.scratch
+                ? "The chosen scratch folder changed or is unavailable. Review the move again."
+                : "The chosen Project is unavailable or changed. Review the move again.",
+            );
         }
         if (
           peer?.status !== "ready" ||
@@ -1130,6 +1141,8 @@ export class PersonalThreadMoves {
             ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
             ...(request.withImages ? { canReceiveImages: true as const } : {}),
           };
+        if (request.work?.scratch && !request.projectChoice)
+          return work ? { status: "scratch" } : denied;
         const target = request.work
           ? await work?.target(request.work, request.projectChoice)
           : request.checkout
@@ -1270,7 +1283,7 @@ export class PersonalThreadMoves {
           return (
             permitted(sender, "receive") &&
             move.destination === self() &&
-            work?.current(move) === true
+            work?.current(move, destinationThreadId) === true
           );
         if (move.code)
           return (

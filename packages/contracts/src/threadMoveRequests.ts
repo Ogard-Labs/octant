@@ -267,6 +267,7 @@ const MoveProject = Schema.Struct({
 });
 export type MoveProject = typeof MoveProject.Type;
 const MoveWorkSource = Schema.Struct({
+  scratch: Schema.optional(Schema.Literal(true)),
   nameDigest: moveDigest,
   bindingDigest: moveDigest,
   plan: Schema.Boolean,
@@ -364,6 +365,7 @@ export const PersonalMoveResult = Schema.Union([
   }),
   Schema.Struct({ status: Schema.Literal("handover-started"), threadId: GuidString }),
   Schema.Struct({ ...projectMatches, ...destination, name: bounded(256) }),
+  Schema.Struct({ status: Schema.Literal("scratch"), ...destination, name: bounded(256) }),
   Schema.Struct({
     status: Schema.Literal("available"),
     computers: Schema.Array(computer),
@@ -656,6 +658,7 @@ export const PersonalMoveReply = Schema.Union([
     ),
   }),
   Schema.Struct(projectMatches),
+  Schema.Struct({ status: Schema.Literal("scratch") }),
   Schema.Struct({
     status: Schema.Literal("ready"),
     phoneRequired: Schema.optional(Schema.Literal(true)),

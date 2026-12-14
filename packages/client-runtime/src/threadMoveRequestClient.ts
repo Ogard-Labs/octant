@@ -259,3 +259,22 @@ export async function submitMovedCodeMessage(input: {
     (started.state === "running" || started.state === "waiting" || started.state === "completed")
   );
 }
+
+// Use the same owner-authorized Project command as a new No project
+// thread. Even a cancelled review must not disclose its title.
+export async function createMoveScratchFolder(transport: FederatedRemoteTransport) {
+  const { createMobileScratchProject } = await import("./mobileWorkClient");
+  const projectId = globalThis.crypto.randomUUID();
+  const result = await createMobileScratchProject(transport, {
+    projectId,
+    title: "Moved conversation",
+  });
+  if (
+    result.status !== "created" ||
+    result.warning ||
+    result.project.origin !== "scratch" ||
+    result.project.projectId !== projectId
+  )
+    return;
+  return { projectId, bindingRevisionId: result.project.bindingRevisionId };
+}

@@ -88,7 +88,7 @@ export function PersonalMoveControls({
           <GitHandover transfer={transfer} target={transfer.handover} back={back} />
         </Suspense>
       )}
-      {result.status === "projects" ? (
+      {result.status === "projects" || (mode === "work" && result.status === "scratch") ? (
         <>
           <MoveProjectPicker
             result={result}
@@ -228,22 +228,6 @@ function SetupProject({
       Add Project to {name}…
     </OctantButton>
   );
-}
-
-function directTransport(stack: HostFederationStack | undefined, id: string) {
-  if (
-    !stack?.lifecycle
-      .list()
-      ?.some(
-        (entry) =>
-          entry.kind === "remote" &&
-          entry.hostId === id &&
-          entry.through !== "hub" &&
-          entry.state === "ready",
-      )
-  )
-    return;
-  return stack.transports.remoteTransportFor(id);
 }
 
 function ConfirmMove({

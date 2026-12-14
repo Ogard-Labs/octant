@@ -118,7 +118,10 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         ...(result.projectChoice ? { projectChoice: result.projectChoice } : {}),
         ...(result.selectedUntracked ? { selectedUntracked: result.selectedUntracked } : {}),
       });
-    } else if (result?.status !== "projects" || result.destination !== destination)
+    } else if (
+      (result?.status !== "projects" && result?.status !== "scratch") ||
+      result.destination !== destination
+    )
       review.push({ kind: "preview", threadId, destination });
   }
 
@@ -159,7 +162,9 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           ...(result.schedulesChanged ? { schedulesChanged: true } : {}),
         });
       } else if (
-        (result?.status === "preview" || result?.status === "projects") &&
+        (result?.status === "preview" ||
+          result?.status === "projects" ||
+          result?.status === "scratch") &&
         (kind === "preview" || kind === "confirm") &&
         result.destination === command.destination
       ) {
@@ -290,7 +295,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
               {current?.threadId === threadId &&
               !(current.kind === "preview" && result?.status === "preview") ? (
                 <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
-              ) : result?.status === "projects" ? (
+              ) : result?.status === "projects" ||
+                (mode === "Work" && result?.status === "scratch") ? (
                 <MoveProjectPicker
                   result={result}
                   disabled={busy}
