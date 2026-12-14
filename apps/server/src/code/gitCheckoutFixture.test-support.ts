@@ -6,12 +6,17 @@ import { dirname, join } from "node:path";
 /** A real Git checkout in a temporary folder, for tests of what Git itself reports. */
 export async function createGitCheckout(
   files: Readonly<Record<string, string>>,
-  options: { readonly tracked?: ReadonlyArray<string> } = {},
+  options: {
+    readonly tracked?: ReadonlyArray<string>;
+    /** The checkout's own Git config, as a person or another tool may have set it. */
+    readonly config?: Readonly<Record<string, string>>;
+  } = {},
 ): Promise<{ readonly root: string; readonly remove: () => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), "octant-git-checkout-"));
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, ...args], { stdio: "ignore", env: gitEnvironment() });
   git("init", "-q");
+  for (const [key, value] of Object.entries(options.config ?? {})) git("config", key, value);
   // Written together: thousands of sequential file writes outlast a test's
   // timeout on a busy machine.
   await Promise.all(

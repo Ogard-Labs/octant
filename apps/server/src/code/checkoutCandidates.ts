@@ -14,6 +14,13 @@ const LIST_TIME_LIMIT_MS = 30_000;
 /** How long one content search may run before it stops and says so. */
 const GREP_TIME_LIMIT_MS = 20_000;
 
+/**
+ * How much of one matching line is kept. The preview shows 240 characters and
+ * the rest only places the column, while one line of a minified file can run
+ * to megabytes that would otherwise sit whole in the host's memory.
+ */
+export const MAX_CHECKOUT_GREP_TEXT_LENGTH = 4_096;
+
 export type CheckoutCandidates =
   | {
       readonly status: "listed";
@@ -172,6 +179,11 @@ export async function grepCheckout(
         "-I",
         "-F",
         "-i",
+        // The checkout's own config can turn on color, a column field or
+        // top-relative names, and the reader below would misread each one.
+        "--no-color",
+        "--no-column",
+        "--no-full-name",
         "--untracked",
         "--exclude-standard",
         "--no-recurse-submodules",
@@ -187,7 +199,6 @@ export async function grepCheckout(
       },
     );
     const matches: CheckoutGrepMatch[] = [];
-    let pending = "";
     let stoppedEarly = false;
     let settled = false;
     const stop = () => {
@@ -209,24 +220,39 @@ export async function grepCheckout(
     const timer = setTimeout(stop, GREP_TIME_LIMIT_MS);
     signal.addEventListener("abort", stop, { once: true });
     child.stdout.setEncoding("utf8");
+    // One record is `path NUL line NUL text LF`. The text is kept up to its
+    // bound and the rest of the line is passed over until the LF, so a line of
+    // megabytes is neither held whole nor scanned again with each chunk.
+    let header = "";
+    let separators = 0;
+    let text = "";
     child.stdout.on("data", (chunk: string) => {
       if (stoppedEarly) return;
-      pending += chunk;
-      // One record is `path NUL line NUL text LF`.
-      for (;;) {
-        const first = pending.indexOf("\0");
-        const second = first === -1 ? -1 : pending.indexOf("\0", first + 1);
-        const end = second === -1 ? -1 : pending.indexOf("\n", second + 1);
-        if (end === -1) return;
-        const line = Number(pending.slice(first + 1, second));
-        if (Number.isInteger(line)) {
-          matches.push({
-            path: pending.slice(0, first),
-            line,
-            text: pending.slice(second + 1, end),
-          });
+      let at = 0;
+      while (at < chunk.length) {
+        if (separators < 2) {
+          const separator = chunk.indexOf("\0", at);
+          if (separator === -1) {
+            header += chunk.slice(at);
+            return;
+          }
+          header += chunk.slice(at, separator + 1);
+          separators += 1;
+          at = separator + 1;
+          continue;
         }
-        pending = pending.slice(end + 1);
+        const lineEnd = chunk.indexOf("\n", at);
+        const textEnd = lineEnd === -1 ? chunk.length : lineEnd;
+        const room = MAX_CHECKOUT_GREP_TEXT_LENGTH - text.length;
+        if (room > 0) text += chunk.slice(at, Math.min(textEnd, at + room));
+        if (lineEnd === -1) return;
+        at = lineEnd + 1;
+        const first = header.indexOf("\0");
+        const line = Number(header.slice(first + 1, -1));
+        if (Number.isInteger(line)) matches.push({ path: header.slice(0, first), line, text });
+        header = "";
+        separators = 0;
+        text = "";
         // The match past the cap is what proves the results are incomplete.
         if (matches.length > maxMatches) {
           matches.pop();

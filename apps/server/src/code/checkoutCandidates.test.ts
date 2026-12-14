@@ -4,8 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { grepCheckout, readCheckoutCandidates } from "./checkoutCandidates";
-import { createGitCheckout } from "./gitCheckoutFixture.testing";
+import {
+  grepCheckout,
+  MAX_CHECKOUT_GREP_TEXT_LENGTH,
+  readCheckoutCandidates,
+} from "./checkoutCandidates";
+import { createGitCheckout } from "./gitCheckoutFixture.test-support";
 
 const removals: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -108,6 +112,47 @@ describe("grepCheckout", () => {
     if (result.status !== "searched") return;
     expect(result.matches).toHaveLength(200);
     expect(result.matches[0]).toEqual({ path: "big.txt", line: 1, text: "needle" });
+  });
+
+  it("reads matches the same way whatever grep settings the checkout itself has", async () => {
+    // Color, a column field and top-relative names each change Git's output.
+    const made = await createGitCheckout(
+      { "sub/a.txt": "alpha Needle beta\n" },
+      {
+        tracked: ["sub/a.txt"],
+        config: { "color.grep": "always", "grep.column": "true", "grep.fullName": "true" },
+      },
+    );
+    removals.push(made.remove);
+
+    const result = await grepCheckout(
+      join(made.root, "sub"),
+      "needle",
+      200,
+      new AbortController().signal,
+    );
+
+    expect(result).toEqual({
+      status: "searched",
+      matches: [{ path: "a.txt", line: 1, text: "alpha Needle beta" }],
+      truncated: false,
+    });
+  });
+
+  it("keeps a bounded start of a matching line that runs to megabytes and reads the next line whole", async () => {
+    const huge = `needle ${"x".repeat(4 * 1024 * 1024)}`;
+    const root = await checkout({ "min.js": `${huge}\nneedle two\n` }, ["min.js"]);
+
+    const result = await grepCheckout(root, "needle", 200, new AbortController().signal);
+
+    expect(result).toMatchObject({ status: "searched", truncated: false });
+    if (result.status !== "searched") return;
+    expect(result.matches.map(({ path, line }) => ({ path, line }))).toEqual([
+      { path: "min.js", line: 1 },
+      { path: "min.js", line: 2 },
+    ]);
+    expect(result.matches[0]?.text).toBe(huge.slice(0, MAX_CHECKOUT_GREP_TEXT_LENGTH));
+    expect(result.matches[1]?.text).toBe("needle two");
   });
 
   it("matches literally and without regard to case, in untracked files too", async () => {
