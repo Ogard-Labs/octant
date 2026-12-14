@@ -33,11 +33,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   type ToggleEvent,
 } from "react";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
@@ -132,6 +134,7 @@ function TruncatedNote(props: {
   readonly activity: TurnActivity;
   readonly allSteps: AllStepsState | undefined;
   readonly onShowAll: (() => void) | undefined;
+  readonly showAllRef: Ref<HTMLButtonElement>;
 }) {
   const openSettings = useContext(ToolStepSettingsContext);
   const { activity } = props;
@@ -140,16 +143,29 @@ function TruncatedNote(props: {
     activity.skippedSteps === undefined
       ? "Earliest steps kept"
       : `${kept} of ${kept + activity.skippedSteps} steps kept`;
+  // The link stays while it reads: unmounting it, or `disabled`, drops a
+  // keyboard user's focus to the page body.
+  const loading = props.allSteps?.status === "loading";
   return (
     <p className="turn-activity__truncated">
       {text}
-      {props.onShowAll === undefined || props.allSteps?.status === "loading" ? null : (
-        <OctantButton onClick={props.onShowAll} size="sm" type="button" variant="link">
+      {props.onShowAll === undefined ? null : (
+        <OctantButton
+          aria-disabled={loading || undefined}
+          onClick={loading ? undefined : props.onShowAll}
+          ref={props.showAllRef}
+          size="sm"
+          type="button"
+          variant="link"
+        >
           Show all steps
         </OctantButton>
       )}
-      {props.allSteps?.status === "loading" ? " · Loading steps" : null}
-      {props.allSteps?.status === "unavailable" ? " · Could not load the steps" : null}
+      {/* Mounted before it has words, or a screen reader may not announce them. */}
+      <span role="status">
+        {loading ? " · Loading steps" : null}
+        {props.allSteps?.status === "unavailable" ? " · Could not load the steps" : null}
+      </span>
       {openSettings === undefined ? null : (
         <OctantButton onClick={openSettings} size="sm" type="button" variant="link">
           Keep more in Settings
@@ -370,15 +386,33 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const [allSteps, setAllSteps] = useState<AllStepsState>();
   const loadAllStepsRef = useRef(props.loadAllSteps);
   loadAllStepsRef.current = props.loadAllSteps;
+  const showAllRef = useRef<HTMLButtonElement>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const focusStepsRef = useRef(false);
   const showAllSteps = useCallback(() => {
     const load = loadAllStepsRef.current;
     if (load === undefined) return;
     setAllSteps({ status: "loading" });
     load().then(
-      (activity) => setAllSteps({ status: "read", activity }),
+      (activity) => {
+        // The link goes away with this read. Only focus still on it is moved;
+        // a person who has gone elsewhere meanwhile stays there.
+        focusStepsRef.current = document.activeElement === showAllRef.current;
+        setAllSteps({ status: "read", activity });
+      },
       () => setAllSteps({ status: "unavailable" }),
     );
   }, []);
+  useLayoutEffect(() => {
+    if (allSteps?.status !== "read" || !focusStepsRef.current) return;
+    focusStepsRef.current = false;
+    stepsRef.current?.focus({ preventScroll: true });
+  }, [allSteps]);
+  // What the keyboard lands on once the steps replace the link that read them.
+  const stepsTarget =
+    allSteps?.status === "read"
+      ? ({ "aria-label": "Steps", role: "group", tabIndex: -1 } as const)
+      : {};
   // The full read replaces the page's first steps once it arrives.
   const activity = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const { running } = props;
@@ -608,7 +642,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       return null;
     }
     return (
-      <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
+      <div
+        className="turn-activity"
+        ref={stepsRef}
+        {...stepsTarget}
+        {...(running ? { "data-live": "true" } : {})}
+      >
         {workedFor === undefined ? null : <p className="turn-activity__worked-for">{workedFor}</p>}
         {offerHidden || offerHide ? (
           <OctantButton
@@ -627,7 +666,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           </OctantButton>
         ) : null}
         {activity.truncated === true && quiet.open ? (
-          <TruncatedNote activity={activity} allSteps={allSteps} onShowAll={offerAllSteps} />
+          <TruncatedNote
+            activity={activity}
+            allSteps={allSteps}
+            onShowAll={offerAllSteps}
+            showAllRef={showAllRef}
+          />
         ) : null}
         {thinking}
         {quiet.rows.map((row) => renderDisclosure(row, true))}
@@ -723,9 +767,19 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   }
 
   return (
-    <div className="turn-activity" {...(running ? { "data-live": "true" } : {})}>
+    <div
+      className="turn-activity"
+      ref={stepsRef}
+      {...stepsTarget}
+      {...(running ? { "data-live": "true" } : {})}
+    >
       {activity.truncated === true ? (
-        <TruncatedNote activity={activity} allSteps={allSteps} onShowAll={offerAllSteps} />
+        <TruncatedNote
+          activity={activity}
+          allSteps={allSteps}
+          onShowAll={offerAllSteps}
+          showAllRef={showAllRef}
+        />
       ) : null}
       {thinkingDisclosure}
       {runs === undefined

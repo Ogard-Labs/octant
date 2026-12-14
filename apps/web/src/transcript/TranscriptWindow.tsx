@@ -189,7 +189,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const [trailSize, setTrailSize] = useState(0);
   const [findActive, setFindActive] = useState(false);
   const [findQuery, setFindQuery] = useState("");
-  const [findIndex, setFindIndex] = useState(0);
+  // Undefined until the person steps or a seeded Find places it.
+  const [findIndex, setFindIndex] = useState<number>();
   const [findRevealRequest, setFindRevealRequest] = useState(0);
   const measuredRowsRef = useRef(new WeakSet<HTMLElement>());
   const initiallyOpenDisclosuresRef = useRef(new WeakSet<HTMLDetailsElement>());
@@ -270,7 +271,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const hostMatchCount = olderHostTurns.length;
   const findPending = find.pending || hostTurns.pending;
   const findCount = hostMatchCount + find.matches.total + newerHostTurns.length;
-  const currentFindIndex = Math.min(findIndex, Math.max(0, findCount - 1));
+  // Untouched, the current match is the first in the loaded run, which is the
+  // one on screen; with none there, the first match in the thread.
+  const currentFindIndex = Math.min(
+    findIndex ?? (find.matches.total > 0 ? hostMatchCount : 0),
+    Math.max(0, findCount - 1),
+  );
   // The current match among the loaded rows; outside the loaded rows while it is a host one.
   const loadedFindIndex = currentFindIndex - hostMatchCount;
   const findRow = find.matches.rows.find(
@@ -783,6 +789,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const returnTo = findReturnFocusRef.current;
     findReturnFocusRef.current = null;
     flushSync(() => setFindActive(false));
+    setFindIndex(undefined);
     // Back to what the person was on; the transcript itself when that is gone.
     if (returnTo !== null && returnTo.isConnected && returnTo !== document.body) {
       returnTo.focus();
@@ -855,6 +862,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
 
   useLayoutEffect(() => {
     setFindActive(false);
+    setFindIndex(undefined);
   }, [restoreKey]);
 
   // A search hit that opens this thread at a turn also asks Find for the words
@@ -876,7 +884,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     appliedFindSeedRef.current = request;
     seedFromRowRef.current = seedRowIndex;
     setFindQuery(findSeed);
-    setFindIndex(0);
+    setFindIndex(undefined);
     setFindActive(true);
   }, [findSeed, props.revealKey, seedRowIndex]);
   useLayoutEffect(() => {
@@ -1153,7 +1161,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
               onQueryChange={(query) => {
                 revealAfterQueryRef.current = true;
                 setFindQuery(query);
-                setFindIndex(0);
+                setFindIndex(undefined);
               }}
               onStep={stepFind}
               ref={findInputRef}

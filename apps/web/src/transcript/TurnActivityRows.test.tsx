@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -1529,5 +1529,65 @@ describe("a turn that kept only its earliest steps", () => {
     await waitFor(() => expect(screen.getAllByText("Bash")).toHaveLength(300));
     expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
     expect(screen.queryByText(/Earliest steps kept/)).toBeNull();
+  });
+
+  it("keeps the keyboard on Show all steps while it reads and after a failure, then on the steps", async () => {
+    const reads: Array<{ resolve: (activity: TurnActivity) => void; reject: () => void }> = [];
+    const loadAllSteps = vi.fn(
+      () =>
+        new Promise<TurnActivity>((resolve, reject) => {
+          reads.push({ resolve, reject: () => reject(new Error("refused")) });
+        }),
+    );
+    render(
+      <TurnActivityRows
+        activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+        loadAllSteps={loadAllSteps}
+        running={false}
+      />,
+    );
+    const user = userEvent.setup();
+    const link = screen.getByRole("button", { name: "Show all steps" });
+    link.focus();
+    await user.keyboard("{Enter}");
+
+    expect(document.activeElement).toBe(link);
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading steps");
+    await user.keyboard("{Enter}");
+    expect(loadAllSteps).toHaveBeenCalledTimes(1);
+
+    await act(async () => reads[0]?.reject());
+    expect(document.activeElement).toBe(link);
+    expect(link).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("status")).toHaveTextContent("Could not load the steps");
+
+    await user.keyboard("{Enter}");
+    expect(loadAllSteps).toHaveBeenCalledTimes(2);
+    await act(async () => reads[1]?.resolve({ rows: toolRows(300), reasoning: "" }));
+    expect(screen.queryByRole("button", { name: "Show all steps" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Steps" }));
+  });
+
+  it("leaves focus where the person moved it while the steps were being read", async () => {
+    let finish: ((activity: TurnActivity) => void) | undefined;
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <TurnActivityRows
+          activity={{ rows: toolRows(64), reasoning: "", truncated: true }}
+          loadAllSteps={() =>
+            new Promise<TurnActivity>((resolve) => {
+              finish = resolve;
+            })
+          }
+          running={false}
+        />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+    await act(async () => finish?.({ rows: toolRows(300), reasoning: "" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });
