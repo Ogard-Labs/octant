@@ -590,14 +590,16 @@ The `next-waiting-thread` keybinding (Mod+Shift+J by default) and the palette
 command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
-reason, in this order: approval, question, finished turn not yet looked at;
-within a reason, in the order the signals are listed. The jump goes to the entry
+reason, in this order: approval, question, failed turn, finished turn not yet
+looked at; within a reason, in the order the signals are listed. The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
-the command is absent from the palette. A failed turn is not in the order: the
-thread listing reports a failed latest turn, which raises a notification (see
-[Desktop notifications](#desktop-notifications)) but is not in the jump order,
-and a status is never inferred from silence.
+the command is absent from the palette. A failed turn is in the order after
+the threads that ask a question (maintainer decision, 2026-12-13): a thread
+whose row reads Failed ([Sidebar thread status](#sidebar-thread-status)) is
+visited from the host's report that its latest turn failed, until a later turn
+replaces it or the thread rests, and a status is never inferred from silence.
+A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
@@ -829,15 +831,15 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs attention),
-`limited` (Limited), `woke` (Snooze ended), `unread` (Ready for review), and
-`waiting` (Waiting). A row draws each as a word and its mark at the end of its
+`limited` (Limited), `failed` (Turn failed), `woke` (Snooze ended), `unread`
+(Ready for review), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
 first line, in the state's colour, with the time after it, and says it nowhere
 else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
 word ended the second line and the time the first): Working
 with a spinner, Permission or Input for Needs you (a shield, or a question
 mark; a wait on the person is not a failure, so the alert mark is kept for
-Limited), Limited, Ready with a check mark for Ready for review, Waiting and
-Snooze ended. The time after the word is the age since the turn started,
+Limited), Limited, Failed with a crossed circle, Ready with a check mark for
+Ready for review, Waiting and Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Ready the plain
 age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says Ready for review and, for a wait on the person, Permission or Input.
@@ -882,14 +884,26 @@ cannot rank the same facts differently.
   waiting on the person unless a request or a child also waits, so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. A side task's
   receipt still reads such a child as needing the person.
+- **Failed** says the host reported that the thread's latest turn failed and no
+  retry or later turn has replaced it (maintainer decision, 2026-12-13: rows
+  read Failed until a later turn replaces it, not only while unread). The row
+  draws a crossed circle in the danger tone with the word "Failed", its tooltip
+  and accessible name "Turn failed". It ranks after Limited, which already
+  takes precedence over a failure in the stop notice, and above Snooze ended
+  and Ready for review. A running turn reads Working and a question reads Needs
+  you, so a failure behind them shows again when they end. A snoozed or settled
+  thread says where it rests instead, as Limited does. The renderer reads only
+  the host's `latestTurnFailed` and never infers a failure from text. A
+  server-evaluated folder rule does not offer Failed, because the host's rule
+  facts do not carry it.
 - Nothing to report is the absence of a status (`undefined`), not a word: no
   "Idle" mark, filter value, or sort rank exists. The Status arrangement's
   **Idle** heading only gathers the threads no heading above it holds; it is
   not one of the words, and its headings are phrased as what the person does next rather
   than as the status labels.
-- Only facts the sidebar already carries are statuses. A failed run or blocked
-  check is not inferred from silence; adding a status is a wire change that
-  requires the sidebar to carry the fact first. This vocabulary answers what is
+- Only facts the sidebar already carries are statuses. A blocked check is not
+  inferred from silence; adding a status is a wire change that requires the
+  sidebar to carry the fact first. This vocabulary answers what is
   happening now and is narrower than the board's delivery states.
 - A folded Project reports its strongest status and how many threads reached
   it, each thread counted once at its own strongest status. The report is the
@@ -897,7 +911,7 @@ cannot rank the same facts differently.
   width to the row's hover controls rather than widening the row, and obeys
   the Status row property.
 - A saved view's status filter keeps a thread whose strongest status is
-  selected, from the same five words, Limited included. An empty or absent list means every status; a saved word this build
+  selected, from the same words, Limited and Failed included. An empty or absent list means every status; a saved word this build
   does not know is dropped rather than refusing the view, and dropping every
   word means no constraint.
 - Ordering by status puts the Project with the strongest status first, then

@@ -288,7 +288,7 @@ never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three lines (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
-Needs you, Limited, Ready, Waiting or Snooze ended). Needs you matches the
+Needs you, Limited, Failed, Ready, Waiting or Snooze ended). Needs you matches the
 thread and group heading. Its glyph, tooltip and accessible name distinguish
 Permission from Input. The short age stays in
 the meta ink (how long a turn has run, "9m"; how long it has waited on the

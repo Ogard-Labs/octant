@@ -170,7 +170,9 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
           <span className="thread-folder-dialog__label">Thread status</span>
           <div className="thread-folder-dialog__checklist">
             {/* Client-local unread state is never persisted on the server, so server-evaluated rules offer only authoritative host statuses. */}
-            {SIDEBAR_THREAD_STATUS_ORDER.filter((status) => status !== "unread").map((status) => (
+            {SIDEBAR_THREAD_STATUS_ORDER.filter(
+              (status) => status !== "unread" && status !== "failed",
+            ).map((status) => (
               <label className="thread-folder-dialog__check-item" key={status}>
                 <OctantCheckbox
                   checked={statuses.includes(status)}

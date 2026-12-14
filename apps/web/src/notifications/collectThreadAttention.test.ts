@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
-import { collectThreadAttentionSignals, collectThreadStops } from "./collectThreadAttention";
+import {
+  collectFailedThreads,
+  collectThreadAttentionSignals,
+  collectThreadStops,
+} from "./collectThreadAttention";
 
 describe("collecting thread attention", () => {
   it("reads a finished Chat turn as unread and a durable question as a follow-up", () => {
@@ -584,5 +588,38 @@ describe("collecting thread stops", () => {
       })),
     };
     expect(collectThreadAttentionSignals(stopped)).toEqual(collectThreadAttentionSignals(quiet));
+  });
+});
+
+describe("collecting the threads whose row reads Failed", () => {
+  const now = Date.parse("2026-12-07T12:00:00.000Z");
+
+  it("lists a failed thread that is read, and leaves out one that is running, asking, limited or resting", () => {
+    const failed = { latestTurnFailed: true as const };
+    expect(
+      collectFailedThreads(
+        {
+          chatThreads: [
+            { threadId: "read", title: "Read", ...failed },
+            { threadId: "running", title: "Running", activity: "working", ...failed },
+            { threadId: "asking", title: "Asking", activity: "attention", ...failed },
+            { threadId: "limited", title: "Limited", limited: {}, ...failed },
+            {
+              threadId: "settled",
+              title: "Settled",
+              completedAt: "2026-12-06T10:00:00.000Z",
+              ...failed,
+            },
+            { threadId: "fine", title: "Fine" },
+          ],
+          workThreads: [{ threadId: "work", title: "Work", projectId: "project-1", ...failed }],
+          codeThreads: [],
+        },
+        now,
+      ),
+    ).toEqual([
+      { threadId: "read", title: "Read", source: "chat" },
+      { threadId: "work", title: "Work", source: "work", projectId: "project-1" },
+    ]);
   });
 });

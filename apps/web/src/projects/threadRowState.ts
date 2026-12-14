@@ -107,6 +107,8 @@ export function threadRowState(props: {
   readonly unread: boolean;
   readonly woke: boolean;
   readonly followUp?: boolean;
+  /** The host says the latest turn failed; the row says so until a later turn replaces it. */
+  readonly failed?: boolean | undefined;
   readonly startedAt?: string | undefined;
   readonly limited?: ThreadUsageLimited | undefined;
   readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;

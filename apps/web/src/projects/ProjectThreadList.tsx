@@ -827,6 +827,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         waitingSince: props.thread.waitingSince,
         awaitingKind: props.thread.awaitingKind,
         limited: props.thread.limited,
+        failed: props.thread.latestTurnFailed === true,
         shelf: props.thread.shelf,
         updatedAt: props.thread.updatedAt,
         now,

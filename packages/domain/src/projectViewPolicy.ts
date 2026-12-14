@@ -70,6 +70,7 @@ function threadStatusFacts(thread: ProjectViewThreadLike): SidebarThreadStatusIn
     attention: thread.status?.attention ?? false,
     limited: thread.status?.limited ?? false,
     waiting: thread.status?.waiting ?? false,
+    failed: thread.status?.failed ?? false,
     woke: thread.status?.woke ?? false,
     unread: thread.status?.unread ?? false,
   };

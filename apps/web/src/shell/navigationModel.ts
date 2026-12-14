@@ -187,7 +187,8 @@ export interface ChatThreadNavigationItem {
   readonly limited?: ThreadUsageLimited;
   /**
    * The host says the latest turn failed and no retry or later turn has
-   * replaced it. It raises a notification only; the row draws no word for it.
+   * replaced it. The row says Failed until a later turn replaces it, unless a
+   * stronger state or a rest holds it.
    */
   readonly latestTurnFailed?: true;
   /**
@@ -355,6 +356,8 @@ export function sidebarThreadStatusInput(row: {
   readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
   readonly now?: number | undefined;
   readonly waitingSince?: string | undefined;
+  /** The host's own report that the latest turn failed; never inferred. */
+  readonly failed?: boolean | undefined;
 }): SidebarThreadStatusInput {
   return {
     working: row.activity === "working",
@@ -364,6 +367,8 @@ export function sidebarThreadStatusInput(row: {
     // return to.
     waiting:
       row.waitingSince !== undefined && row.activity !== "working" && row.activity !== "attention",
+    // A thread that rests says where it rests instead, as Limited does.
+    failed: row.failed === true && row.shelf === undefined,
     woke: row.woke,
     unread: row.unread,
   };
@@ -382,6 +387,7 @@ export function threadRowStatusInput(
     unread: thread.unread === true,
     woke: thread.woke === true,
     waitingSince: thread.waitingSince,
+    failed: thread.latestTurnFailed === true,
   });
 }
 

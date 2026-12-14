@@ -351,6 +351,7 @@ import {
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
 import {
+  collectFailedThreads,
   collectThreadAttentionSignals,
   collectThreadStops,
 } from "./notifications/collectThreadAttention";
@@ -3812,7 +3813,16 @@ function LaunchedShell(
   );
   // The jump reads the signals the sidebar and Inbox already render, so it
   // opens exactly the threads they mark as waiting.
-  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId);
+  const failedThreads = useMemo(
+    () =>
+      collectFailedThreads({
+        chatThreads: chatController.navigation,
+        workThreads: workNavigation.navigation,
+        codeThreads: codeController.navigation,
+      }),
+    [chatController.navigation, workNavigation.navigation, codeController.navigation],
+  );
+  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId, failedThreads);
   // True when it moved to another thread: with nothing waiting, or only the
   // open thread, a send that goes on to the next thread stays where it is.
   const jumpToNextWaiting = (): boolean => {
