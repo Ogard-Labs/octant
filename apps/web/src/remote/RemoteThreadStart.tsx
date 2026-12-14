@@ -137,7 +137,11 @@ function RemoteSessionHandoffPicker(props: {
 const PLAIN_FOLDER_BASE_BRANCH = "development";
 
 /** The mode's Projects a thread can start in now: active, and their folder reachable. */
-function useStartableProjects(client: ProjectClient, mode: "work" | "code") {
+function useStartableProjects(
+  client: ProjectClient,
+  mode: "work" | "code",
+  requested?: RemoteCodeThreadStartProps["selectProjectRequest"],
+) {
   const controller = useProjectController({ activeMode: mode, client });
   const projects = controller.projects.filter(
     (project) =>
@@ -145,9 +149,17 @@ function useStartableProjects(client: ProjectClient, mode: "work" | "code") {
       project.lifecycle === "active" &&
       controller.availabilityByProject.get(project.id)?.status === "available",
   );
-  const [chosenId, setChosenId] = useState<string>();
-  const chosen = projects.find((project) => String(project.id) === chosenId) ?? projects[0];
-  return { projects, chosen, choose: setChosenId, controller };
+  const [selection, setSelection] = useState<{ projectId: string; sequence: number | undefined }>();
+  // A draft already aimed at one Project must never land on another while
+  // refreshing the list or when that Project stops being available.
+  const chosenId =
+    selection?.sequence === requested?.sequence ? selection?.projectId : requested?.projectId;
+  const chosen =
+    chosenId === undefined
+      ? projects[0]
+      : projects.find((project) => String(project.id) === chosenId);
+  const choose = (projectId: string) => setSelection({ projectId, sequence: requested?.sequence });
+  return { projects, chosen, choose, controller };
 }
 
 function ProjectChoice(props: {
@@ -157,7 +169,7 @@ function ProjectChoice(props: {
   readonly onChoose: (projectId: string) => void;
 }) {
   // One Project needs no choosing; the thread says where it lives once open.
-  if (props.projects.length < 2) return null;
+  if (props.projects.length < 2 && props.chosen !== undefined) return null;
   return (
     <OctantSelectField
       aria-label="Project for the new thread"
@@ -342,7 +354,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     chosen,
     choose,
     controller: projectActions,
-  } = useStartableProjects(props.projectClient, "code");
+  } = useStartableProjects(props.projectClient, "code", props.selectProjectRequest);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -369,7 +381,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   const { folderBrowse, onCloneFromThisComputer, selectProjectRequest } = props;
   useEffect(() => {
     if (selectProjectRequest === undefined) return;
-    void projectActions.refreshAvailability().then(() => choose(selectProjectRequest.projectId));
+    void projectActions.refreshAvailability();
   }, [selectProjectRequest?.sequence]);
   const canCloneHere = props.actsAsHostPerson !== false && onCloneFromThisComputer !== undefined;
   if (projects.length === 0 && folderBrowse === undefined && !canCloneHere) return null;
@@ -687,6 +699,11 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       }}
     >
       <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
+      {chosen === undefined ? (
+        <OctantAlert tone="warning">
+          The selected Project is unavailable. Choose another to start this thread.
+        </OctantAlert>
+      ) : null}
       {newProject}
       {props.terminalSessionClient === undefined || chosen === undefined ? null : (
         <RemoteSessionHandoffPicker
@@ -717,7 +734,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
         value={prompt}
       />
       <OctantButton
-        disabled={!props.connected || busy || prompt.trim().length === 0}
+        disabled={!props.connected || busy || chosen === undefined || prompt.trim().length === 0}
         size="sm"
         type="submit"
         variant="secondary"

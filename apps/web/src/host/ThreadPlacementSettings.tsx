@@ -1,0 +1,155 @@
+import { useContext, useState } from "react";
+import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { OctantButton } from "../ui/base/OctantButton";
+import { placements } from "./threadPlacement";
+import { canLinkProjects, ThreadPlacementContext } from "./useThreadPlacement";
+
+export function ThreadPlacementSettings() {
+  const placement = useContext(ThreadPlacementContext);
+  const [selected, setSelected] = useState<string>();
+  if (!placement) return null;
+  const { preferences, computers, projects, remoteProjects, save, error } = placement;
+  const { enabled, links } = preferences;
+  const project = projects.find((item) => item.id === selected) ?? projects[0];
+  const remotes = computers.filter((host) => host.kind === "remote");
+  const obsolete = links.filter(
+    (link) =>
+      !remotes.some((host) => host.hostId === link.hostId) ||
+      !projects.some((item) => item.id === link.projectId),
+  );
+  return (
+    <SettingsSection
+      title="Load balancing"
+      description="Start new Code threads on a linked computer based on free CPU, memory and recent availability."
+    >
+      <SettingRow
+        settingId="placement-enabled"
+        label="Choose automatically"
+        scope="app"
+        description="Only for the Projects you link here. Each computer keeps its own permissions and provider."
+      >
+        <OctantSwitch
+          label="Choose automatically"
+          checked={enabled}
+          onCheckedChange={(value) => save({ ...preferences, enabled: value })}
+        />
+      </SettingRow>
+      {error !== undefined ? <SettingsState kind="error">{error}</SettingsState> : null}
+      {enabled ? (
+        <>
+          {computers.map((host) => (
+            <SettingRow
+              key={host.hostId}
+              settingId={`placement-${host.hostId}`}
+              scope="app"
+              label={host.displayName}
+              description={
+                host.state === "ready" ? undefined : "Unavailable computers are skipped."
+              }
+            >
+              <OctantSelectField
+                aria-label={`Preference for ${host.displayName}`}
+                value={preferences.computers[host.hostId] ?? "normal"}
+                options={placements}
+                onValueChange={(id) => {
+                  const choice = placements.find((option) => option.id === id);
+                  if (choice)
+                    save({
+                      ...preferences,
+                      computers: { ...preferences.computers, [host.hostId]: choice.id },
+                    });
+                }}
+              />
+            </SettingRow>
+          ))}
+          {project && remotes.length > 0 ? (
+            <>
+              <SettingRow
+                settingId="placement-project"
+                scope="app"
+                label="Link a Code Project"
+                description="Choose a Project on this computer, then match it to a Project on each other computer."
+              >
+                <OctantSelectField
+                  aria-label="Project on this computer"
+                  value={project.id}
+                  options={projects.map((item) => ({ id: item.id, label: item.name }))}
+                  onValueChange={setSelected}
+                />
+              </SettingRow>
+              {remotes.map((host) => {
+                const hostId = String(host.hostId);
+                const projectId = String(project.id);
+                const match = links.find(
+                  (link) => link.hostId === hostId && link.projectId === projectId,
+                );
+                const options = remoteProjects.flatMap((remote) =>
+                  remote.hostId === hostId &&
+                  host.state === "ready" &&
+                  remote.project.type === "code" &&
+                  remote.project.lifecycle === "active" &&
+                  canLinkProjects(project, remote.project)
+                    ? [{ id: String(remote.project.id), label: remote.project.name }]
+                    : [],
+                );
+                if (match && !options.some((option) => option.id === match.linkedProjectId)) {
+                  options.push({ id: match.linkedProjectId, label: "Linked Project unavailable" });
+                }
+                return (
+                  <SettingRow
+                    key={hostId}
+                    settingId={`placement-link-${hostId}`}
+                    scope="app"
+                    label={`${project.name} on ${host.displayName}`}
+                  >
+                    <OctantSelectField
+                      aria-label={`Linked Project on ${host.displayName}`}
+                      value={match?.linkedProjectId ?? ""}
+                      options={[{ id: "", label: "Not linked" }, ...options]}
+                      disabled={options.length === 0}
+                      onValueChange={(linkedProjectId) => {
+                        const kept = links.filter(
+                          (link) => link.hostId !== hostId || link.projectId !== projectId,
+                        );
+                        save({
+                          ...preferences,
+                          links: linkedProjectId
+                            ? [...kept, { hostId, projectId, linkedProjectId }]
+                            : kept,
+                        });
+                      }}
+                    />
+                  </SettingRow>
+                );
+              })}
+            </>
+          ) : (
+            <SettingsState kind="empty">
+              Pair a computer and add a Code Project to link Projects.
+            </SettingsState>
+          )}
+          {obsolete.length > 0 ? (
+            <SettingRow
+              settingId="placement-forget"
+              label="Missing computers or Projects"
+              scope="app"
+            >
+              <OctantButton
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() =>
+                  save({ ...preferences, links: links.filter((item) => !obsolete.includes(item)) })
+                }
+              >
+                Remove unused links
+              </OctantButton>
+            </SettingRow>
+          ) : null}
+        </>
+      ) : null}
+    </SettingsSection>
+  );
+}

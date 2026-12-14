@@ -33,6 +33,7 @@ export async function readyPairedBridge(
   sent: URL[],
   options: {
     readonly actsAsHostPerson?: boolean;
+    readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
     readonly wrapFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
     readonly handleProductRequest?: (request: {
       readonly method: string;
@@ -74,6 +75,7 @@ export async function readyPairedBridge(
     ...(options.actsAsHostPerson === undefined
       ? {}
       : { actsAsHostPerson: options.actsAsHostPerson }),
+    ...(options.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
   });
   const store = createInMemoryDeviceKeyStore();
   const keyPair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [

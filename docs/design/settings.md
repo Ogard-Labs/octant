@@ -255,7 +255,21 @@ one, and under Strict it always waits for your card." Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 
-**Hub settings** sit on Settings › Remote access. On the hub, **Member
+**Connections** in Settings › Remote access lists each computer's direct
+pairing separately from any background access between computers. Review
+each direction, Project scope, expiry and thread moves before saving. A
+saved link can be revoked here without reconnecting to the other computer.
+
+**Load balancing** is off by default in each desktop client. For ordinary
+new Code drafts the person may link specific local and remote Projects and
+choose Preferred, Normal, Less often or Manual only per computer. Only
+currently ready, authorized, matching Projects qualify. Use fresh free CPU
+and memory measurements and locally observed availability. A manual choice
+wins. Explain the chosen computer or ask for a destination if none qualify.
+Keep the draft bound to that computer and Project. A lost session or missing
+Project cannot redirect a send. Existing threads never move automatically.
+
+**Hub settings** remain available to existing members in Settings › Remote access. On the hub, **Member
 windows** holds the checklist **Projects a member's window may work in**,
 this computer's Projects by name, the same checklist a member's Act item
 shows, with **Save the Projects**; it is the hub's own Act list, read at each

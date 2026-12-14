@@ -55,6 +55,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { HubSettingsSection } from "./HubSettingsSection";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
+import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
@@ -1227,6 +1228,7 @@ export function RemoteAccessSettingsSection({
           }
         />
       )}
+      {pairedComputers === undefined ? null : <ThreadPlacementSettings />}
       {hub === undefined ? null : (
         <HubSettingsSection
           hub={hub}
