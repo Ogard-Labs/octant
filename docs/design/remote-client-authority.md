@@ -316,7 +316,8 @@
     Undo, Revoke or End access, and Dismiss as the host offers them (a revoke
     asks first and is confirmed on the phone), and shows nothing to any other
     session.
-  - **What a person-paired device does.** As a local window does, with no
+  - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
+    \1 As a local window does, with no
     owner unlock: sets a thread, a Project, or the default to Full access and
     starts a Work or Code thread there (not yet one with No project: making or
     promoting a [scratch folder](workspace.md#scratch-folders) is a local

@@ -566,10 +566,7 @@
   a slower read of the conversation cannot take a shown message away. Reading
   on every `code-navigation` notice was rejected because most of those say
   nothing about the open thread; a new operation event or frame was rejected
-  because an older client cannot decode it. A paired browser's Code surface
-  subscribes to no change feed, so it takes the messages in on the running
-  turn's own poll (within about two seconds) and on its five-second list
-  refresh. Each such read costs the host the two turns' fold, the thread's
+  because an older client cannot decode it. A browser the host says acts as its person follows the change feed and re-reads Code navigation and the steered messages on their notices, with a thirty-second recovery read while visible (maintainer decision, 2026-12-13). Any other paired browser subscribes to no change feed, so it takes the messages in on the running turn's own poll (within about two seconds) and on its five-second list refresh, which stops while the tab is hidden. Each such read costs the host the two turns' fold, the thread's
   steered-message records and, on a thread with earlier turns, one usage row
   per earlier turn, so one queue change costs a window one read per open Code
   thread whose running turn it follows; a turn found through a read is polled

@@ -164,8 +164,7 @@
     octet-stream and server-sent events: a Simulator's frames, a terminal's
     output, a Browser page, a file watch) pass with no total-bytes cap unless
     their route declares a budget, each bounded per frame by its route and
-    ended when the device stops reading; an ordinary answer keeps the
-    listener's 8 MiB. The cap had cut a Simulator's live view after about
+    ended when the device stops reading; an ordinary answer keeps the listener's 32 MiB (raised from 8 MiB; maintainer decision, 2026-12-13). The listener passes an answer through in chunks and holds no copy, but a route builds its answer whole before sending, and that body stays in memory until a slow device has read it. With 32 admitted requests, 32 MiB bounds ordinary answers in flight to paired devices at 1 GiB. 64 MiB was rejected because 2 GiB is more than a small always-on host (an 8 GiB Mac mini, a small Linux server) should give to answers. The bounded thread list keeps everyday answers far below the cap; the cap is a ceiling, not a target. The cap had cut a Simulator's live view after about
     eight seconds and a terminal after 8 MiB of output (maintainer request,
     2026-11-30).
   - **WebSockets.** The relay route is the only one that switches a
