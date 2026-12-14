@@ -880,6 +880,26 @@ describe("PersistenceLive", () => {
       }
     });
 
+    it("skips the full scan on the start after a migrating start", async () => {
+      const directory = temporaryDirectory();
+      seedVerifiedJournal(directory).close();
+      await startupDecodeCount(directory);
+      const later: Migration = {
+        version: 9998,
+        name: "fixture_watermark_after_migration",
+        sql: "CREATE TABLE fixture_watermark_after_migration (id INTEGER PRIMARY KEY) STRICT;",
+      };
+      const migrations = MIGRATIONS as Array<Migration>;
+      migrations.push(later);
+      try {
+        expect(await startupDecodeCount(directory)).toBeGreaterThan(0);
+        expect(watermarkRow(directory)).toMatchObject({ verified_through: 3 });
+        expect(await startupDecodeCount(directory)).toBe(0);
+      } finally {
+        migrations.splice(migrations.indexOf(later), 1);
+      }
+    });
+
     it("finds a bad row appended after the watermark", async () => {
       const directory = temporaryDirectory();
       seedVerifiedJournal(directory).close();

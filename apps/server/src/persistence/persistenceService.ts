@@ -493,14 +493,21 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
-    // source run or an unreadable build computes nothing and scans everything.
-    const fingerprint =
-      migration.status.appliedVersions.length > 0
-        ? undefined
-        : fingerprintFor(options.buildIdentity ?? defaultBuildIdentity, runtime.events, connection);
+    // source run or an unreadable build scans everything. The fingerprint is
+    // taken after the migrations, so a migrating start still records the
+    // watermark once its scan has proved the journal; without that, the start
+    // after every nightly update that migrated paid a second full scan.
+    const migratedThisStart = migration.status.appliedVersions.length > 0;
+    const fingerprint = fingerprintFor(
+      options.buildIdentity ?? defaultBuildIdentity,
+      runtime.events,
+      connection,
+    );
     const scannedHead = journal.headSequence();
     const verifiedThrough =
-      fingerprint === undefined ? 0 : readJournalWatermark(connection, fingerprint, scannedHead);
+      fingerprint === undefined || migratedThisStart
+        ? 0
+        : readJournalWatermark(connection, fingerprint, scannedHead);
     const compatibility = journal.inspectCompatibility(100, verifiedThrough);
     if (!compatibility.compatible) {
       clearJournalWatermark(connection);
