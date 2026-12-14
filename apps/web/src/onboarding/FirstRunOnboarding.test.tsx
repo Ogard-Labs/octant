@@ -2,6 +2,7 @@ import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
   decodeDiscoveredProviderFolderId,
   decodeProjectId,
+  decodeProviderInstanceId,
   type DiscoveredProviderFolderGroup,
   type DiscoveredProviderFolderId,
   type DiscoverySnapshot,
@@ -1387,6 +1388,66 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     });
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
     expect(await screen.findByText(/2\.5 MB/)).toBeVisible();
+  });
+
+  it("clears selected sessions and retry messages when the last account is unchecked", async () => {
+    const user = userEvent.setup();
+    const { client, list, importSessions } = fakeClient();
+    list.mockResolvedValueOnce({
+      ...listed,
+      accounts: [
+        ...listed.accounts,
+        {
+          providerInstanceId: decodeProviderInstanceId("22222222-2222-4222-8222-222222222222"),
+          displayName: "Work",
+          driverKind: "codex",
+        },
+      ],
+    });
+    importSessions.mockResolvedValueOnce({
+      kind: "first-run-sessions-refused",
+      message: "Refresh the session list.",
+    });
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Read Work" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+    await user.click(screen.getByRole("button", { name: "Import 1 session" }));
+    expect(await screen.findByText("Refresh the session list.")).toBeVisible();
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(screen.getByText("No sessions to bring in for this scope.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    expect(screen.queryByText("Refresh the session list.")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("checkbox", { name: "Read Ollama" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).not.toBeChecked();
+  });
+
+  it("allows import only once a refreshed list confirms the selection", async () => {
+    const user = userEvent.setup();
+    const { client, list } = fakeClient();
+    mount({ ...readyHandoff(), sessionImport: client });
+    await openHandoff(user);
+    await user.click(screen.getByText("Bring in past sessions (optional)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Fix the login" }));
+
+    const pending = Promise.withResolvers<FirstRunSessionList>();
+    list.mockReturnValueOnce(pending.promise);
+    await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
+    expect(screen.getByText("Looking for sessions…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+    pending.resolve({ kind: "first-run-sessions-refused", message: "Could not list sessions." });
+    expect(await screen.findByText("Could not list sessions.")).toBeVisible();
+    expect(screen.getByText("0 sessions selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import selected" })).toBeDisabled();
+
+    await user.click(screen.getByRole("radio", { name: "All time" }));
+    expect(await screen.findByRole("checkbox", { name: "Fix the login" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Import 1 session" })).toBeEnabled();
   });
 
   it("asks again with the range the person picks", async () => {

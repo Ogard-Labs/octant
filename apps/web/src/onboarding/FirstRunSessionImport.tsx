@@ -107,15 +107,16 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
   useEffect(() => {
     if (!open) return;
+    setNotice(undefined);
     const scope = scopeRef.current;
     const accountIds = nonEmpty(scope.scopedAccountIds);
     if (accountIds === undefined && scope.accountsSeen.length > 0) {
       setListing({ status: "ready", accounts: scope.accountsSeen, projects: [] });
+      setSelected(new Set());
       return;
     }
     const controller = new AbortController();
     setListing({ status: "loading" });
-    setNotice(undefined);
     const bound = boundRef.current
       ? Promise.resolve(true)
       : client.bindProject(project.id, project.name);
@@ -284,6 +285,8 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
     });
   }
 
+  // Keep choices across a refresh, but only offer sessions confirmed by the current list.
+  const selectedCount = listing.status === "ready" ? selected.size : 0;
   const totalListed =
     listing.status === "ready"
       ? listing.projects.reduce((sum, project) => sum + project.sessions.length, 0)
@@ -481,7 +484,7 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
 
       <div className="first-run__discovered-footer">
         <p className="first-run__caveat" role="status">
-          {importing ? "Bringing in sessions…" : `${countLabel(selected.size, "session")} selected`}
+          {importing ? "Bringing in sessions…" : `${countLabel(selectedCount, "session")} selected`}
         </p>
         {importing ? (
           <OctantButton
@@ -493,14 +496,14 @@ export function FirstRunSessionImport(props: FirstRunSessionImportProps) {
           </OctantButton>
         ) : null}
         <OctantButton
-          disabled={importing || selected.size === 0}
+          disabled={importing || selectedCount === 0}
           onClick={() => void bringIn()}
           type="button"
           variant="secondary"
         >
-          {selected.size === 0
+          {selectedCount === 0
             ? "Import selected"
-            : `Import ${countLabel(selected.size, "session")}`}
+            : `Import ${countLabel(selectedCount, "session")}`}
         </OctantButton>
       </div>
       {notice === undefined ? null : (

@@ -89,7 +89,11 @@ all** on a thread.
   provider account, last activity and branch. Nothing is ticked at first. The
   Project has **Select all** and **Select none**, the count of selected
   sessions updates as the person ticks, and **Import N sessions** brings in
-  exactly those. A listing is capped at 200 sessions per Project and says when
+  exactly those. Clearing the last account clears the selection and any prior
+  import result. While a listing is pending or has failed, the count is zero
+  and import is disabled. A successful refresh keeps only selections still
+  listed for the same Project and account.
+  A listing is capped at 200 sessions per Project and says when
   more match. An account with no Code model for its provider is named as
   unavailable rather than listed, with its reason shown even when it is the only
   account. A session's size is shown when its provider's list reports one
