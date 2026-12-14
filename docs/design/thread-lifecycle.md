@@ -251,8 +251,10 @@ preparation. Leave the original folder and documents on the source.
 
 Require an empty, unused destination at preparation. On activation use
 exclusive confined creates and verify the result before activating the
-thread. A retry may reuse byte-identical prepared documents. A conflicting
-file stays untouched and blocks activation until resolved. The durable
+thread. A retry may reuse byte-identical prepared documents and empty
+parent folders of those documents left by an interrupted write. Any
+unrelated folder or conflicting file stays untouched and blocks activation
+until resolved. The durable
 preparation remains recoverable. Keep copies in the destination folder
 out of the conversation and provider context.
 

@@ -73,14 +73,18 @@ export function validScratchDocuments(root: string, files: ReadonlyArray<MovedFi
   return true;
 }
 
-export async function scratchDocuments(root: string) {
+export function scratchDocuments(root: string) {
+  return scanDocuments(root);
+}
+
+async function scanDocuments(root: string, preparedFolders?: ReadonlySet<string>) {
   const files: MovedFile[] = [];
   let bytes = 0;
   async function scan(folder: string): Promise<boolean> {
     const directory = join(root, folder);
     if ((await realpath(directory)) !== directory) return false;
     const entries = await readdir(directory);
-    if (folder && !entries.length) return false;
+    if (folder && !entries.length && !preparedFolders?.has(folder)) return false;
     for (const entry of entries.sort()) {
       const path = folder ? folder + "/" + entry : entry;
       if (!allowed(root, path)) return false;
@@ -124,7 +128,14 @@ export async function restoreScratchDocuments(
   if (identity?.canonicalPath !== root || !validScratchDocuments(root, files)) return false;
   const expected = new Map(files.map((file) => [file.path, file.unstaged]));
   const matches = (file: MovedFile) => expected.get(file.path) === file.unstaged;
-  const before = await scratchDocuments(root);
+  // An interrupted exclusive create may have made only the parent directories.
+  // Only recovery can accept them. The final inventory must still be complete.
+  const preparedFolders = new Set<string>();
+  for (const { path } of files) {
+    for (let slash = path.indexOf("/"); slash >= 0; slash = path.indexOf("/", slash + 1))
+      preparedFolders.add(path.slice(0, slash));
+  }
+  const before = await scanDocuments(root, preparedFolders);
   if (!before?.files.every(matches)) return false;
   const copied = new Set(before.files.map((file) => file.path));
   for (const file of files) {

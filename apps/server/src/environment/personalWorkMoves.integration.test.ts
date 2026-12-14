@@ -557,6 +557,13 @@ async function moveWork(loseReceipt: boolean, scenario?: "choose" | "phone" | "s
           );
           await rm(join(root, "target", "agenda.md"));
           await writeFile(join(root, "target", "agenda.md"), "Revised draft");
+          // A crash can leave the reviewed directory in place before its first file.
+          await mkdir(join(root, "target", "Notes"));
+          const unexpected = join(root, "target", "Notes", "unrelated");
+          await mkdir(unexpected);
+          expect(await run({ kind: "retry", threadId })).toMatchObject({ status: "pending" });
+          expect(target.projection.list()).toHaveLength(0);
+          await rm(unexpected, { recursive: true });
           expect(await run({ kind: "retry", threadId })).toMatchObject({
             status: "pending",
             canCancel: false,
