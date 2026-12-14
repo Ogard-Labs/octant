@@ -151,6 +151,7 @@ describe("compaction divider in a transcript", () => {
       starting: false,
       stateUnknown: false,
       compact: vi.fn(async () => undefined),
+      compactFirst: vi.fn(async () => ({ kind: "started" as const })),
     };
     return render(
       <ComposerContextMeterProvider
@@ -220,6 +221,22 @@ describe("compaction divider in a transcript", () => {
     ]);
   });
 
+  it("says the person compacted on return, and how long ago the cache expired", async () => {
+    const returned = receipt({
+      id: "60000000-0000-4000-8000-000000000005",
+      trigger: "requested",
+      completedAt: "2026-07-18T11:30:00.000Z",
+      cause: { kind: "returned", cacheExpiredMinutes: 125 },
+    });
+    renderPanes(clientFor(new Map([[String(subject.aggregateId), [returned]]])));
+
+    const pane = within(screen.getByRole("region", { name: "Active pane" }));
+    const dividers = await pane.findAllByRole("separator");
+    expect(dividers.map((divider) => divider.textContent)).toEqual([
+      "Compacted when you returned · cache expired 2 h ago · 41.2K freed",
+    ]);
+  });
+
   it("shows each pane the compactions of its own thread, active or not", async () => {
     renderPanes(
       clientFor(
@@ -260,6 +277,7 @@ describe("compaction divider in a transcript", () => {
             starting: false,
             stateUnknown: false,
             compact: vi.fn(async () => undefined),
+            compactFirst: vi.fn(async () => ({ kind: "started" as const })),
           },
           client,
           names: { provider: () => "Codex", model: () => undefined },

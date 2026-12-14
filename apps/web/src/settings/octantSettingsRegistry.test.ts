@@ -198,9 +198,16 @@ describe("octantSettingsRegistry", () => {
   // held one to three each (counted 2026-11-25).
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
     const ONE_TOOL = new Set(["keybindings", "usage"]);
+    // General holds one more until the compaction rows are regrouped: the
+    // maintainer placed "Claude threads after the cache expires" there on
+    // 2026-12-14, with the regrouping to follow.
+    const CAP: Readonly<Record<string, number>> = { general: 31 };
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
-      .filter((section) => section.settings.length < 4 || section.settings.length > 30)
+      .filter(
+        (section) =>
+          section.settings.length < 4 || section.settings.length > (CAP[section.id] ?? 30),
+      )
       .map((section) => `${section.label}: ${section.settings.length}`);
     expect(outside).toEqual([]);
   });

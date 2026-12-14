@@ -148,18 +148,31 @@ export function compactionResultLine(
   record: ContextCompactionRecord,
   names: CompactionNames,
 ): string {
+  // One the person chose when they returned is theirs, not a rule's.
+  const byRule =
+    record.status !== "completed" && record.cause !== undefined && record.cause.kind !== "returned";
   if (record.status === "running") {
-    return record.cause === undefined ? "Compacting…" : "Compacting automatically…";
+    return byRule ? "Compacting automatically…" : "Compacting…";
   }
   if (record.status === "failed") {
     const reason = failureClause(record.reason, executorName(record.executor, names));
-    const verb = record.cause === undefined ? "Couldn't compact" : "Couldn't compact automatically";
+    const verb = byRule ? "Couldn't compact automatically" : "Couldn't compact";
     return record.sessionMayHaveChanged
       ? `${verb}: ${reason}. The session may have changed; the next reply shows what it holds.`
       : `${verb}: ${reason}.`;
   }
   const { receipt } = record;
   const freed = receipt.tokensFreed;
+  if (receipt.cause?.kind === "returned") {
+    // "Compacted when you returned · cache expired 2 h ago · 41.2K freed"
+    return [
+      "Compacted when you returned",
+      `cache expired ${minutesAgo(receipt.cause.cacheExpiredMinutes)} ago`,
+      ...(freed.kind === "unknown"
+        ? []
+        : [freed.tokens === 0 ? "nothing freed" : `${compactTokenCount(freed.tokens)} freed`]),
+    ].join(" · ");
+  }
   if (receipt.cause !== undefined) {
     // A rule the person set: say which rule and how full the window was, so
     // a compaction they did not ask for this time is never a mystery.
@@ -213,8 +226,15 @@ function causeClause(cause: ContextCompactionCause): string {
   if (cause.kind === "limit-near") {
     return `${providerLimitWindowLabel(cause.window)} ${String(cause.usedPercent)}%`;
   }
-  const hours = Math.floor(cause.idleMinutes / 60);
-  return hours < 2 ? `idle ${String(cause.idleMinutes)} min` : `idle ${String(hours)} h`;
+  if (cause.kind === "returned")
+    return `cache expired ${minutesAgo(cause.cacheExpiredMinutes)} ago`;
+  return `idle ${minutesAgo(cause.idleMinutes)}`;
+}
+
+/** "31 min", and from two hours "2 h". */
+function minutesAgo(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return hours < 2 ? `${String(minutes)} min` : `${String(hours)} h`;
 }
 
 /**

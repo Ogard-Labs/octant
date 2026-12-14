@@ -49,6 +49,7 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
+import { resolveClaudeQuietCompaction } from "@octant/domain/context-compaction";
 import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
@@ -1357,7 +1358,7 @@ function ActiveSectionContent({
               <div className="setgroup">
                 <SettingRow
                   description="Summarizes long threads while recent prompts may still be cached."
-                  more="Uses a model request shortly before the estimated deadline, or after a turn when the next scheduled run falls beyond it. Octant estimates one hour for subscriptions and five minutes for other accounts."
+                  more="Uses a model request after a turn when the next scheduled run falls beyond the estimated deadline. Octant estimates one hour for subscriptions and five minutes for other accounts. What happens once the cache has expired is under General, Compaction."
                   focused={focusedSetting === settingId("claude-cache-compaction")}
                   label="Compact Claude threads"
                   scope="host"
@@ -1367,26 +1368,13 @@ function ActiveSectionContent({
                     aria-label="Compact Claude threads"
                     id="claude-cache-compaction"
                     onValueChange={(value) =>
-                      props.onSettingsChange({
-                        claudeCacheCompaction: value === "expiry" || value === "both",
-                        claudeScheduleCompaction: value === "schedule" || value === "both",
-                      })
+                      props.onSettingsChange({ claudeScheduleCompaction: value === "schedule" })
                     }
                     options={[
                       { id: "off", label: "Off" },
-                      { id: "expiry", label: "Before cache expiry" },
                       { id: "schedule", label: "Between scheduled runs" },
-                      { id: "both", label: "Both" },
                     ]}
-                    value={
-                      props.settings.claudeCacheCompaction
-                        ? props.settings.claudeScheduleCompaction
-                          ? "both"
-                          : "expiry"
-                        : props.settings.claudeScheduleCompaction
-                          ? "schedule"
-                          : "off"
-                    }
+                    value={props.settings.claudeScheduleCompaction ? "schedule" : "off"}
                   />
                 </SettingRow>
                 <SettingRow
@@ -2991,6 +2979,33 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
             <AutoCompactIdleSelect
               minutes={props.settings.autoCompactIdleMinutes}
               onChange={(minutes) => props.onSettingsChange({ autoCompactIdleMinutes: minutes })}
+            />
+          </SettingRow>
+          <SettingRow
+            description="What happens to a Claude Code thread once its prompt cache has probably expired."
+            more="When you return, the composer offers to compact before your message, and you can keep the full history instead. Before the cache expires compacts quiet threads shortly before the deadline, whether or not you come back. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            focused={focusedSetting === settingId("claude-quiet-compaction")}
+            label="Claude threads after the cache expires"
+            scope="host"
+            settingId="claude-quiet-compaction"
+          >
+            <OctantSelectField
+              aria-label="Claude threads after the cache expires"
+              id="claude-quiet-compaction"
+              onValueChange={(value) => {
+                if (
+                  value === "when-you-return" ||
+                  value === "before-cache-expiry" ||
+                  value === "never"
+                )
+                  props.onSettingsChange({ claudeQuietCompaction: value });
+              }}
+              options={[
+                { id: "when-you-return", label: "When you return" },
+                { id: "before-cache-expiry", label: "Before the cache expires" },
+                { id: "never", label: "Never" },
+              ]}
+              value={resolveClaudeQuietCompaction(props.settings)}
             />
           </SettingRow>
           <SettingRow

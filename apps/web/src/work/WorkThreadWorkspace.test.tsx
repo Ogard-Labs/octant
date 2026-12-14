@@ -1269,6 +1269,7 @@ describe("WorkThreadWorkspace", () => {
             starting: false,
             stateUnknown: false,
             compact: vi.fn(async () => undefined),
+            compactFirst: vi.fn(async () => ({ kind: "started" as const })),
           },
           names: { provider: () => undefined, model: () => undefined },
         }}

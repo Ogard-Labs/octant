@@ -2,6 +2,8 @@ import type { ContextEntryId, ProviderInstanceId, ProviderModelId } from "@octan
 import { describe, expect, it } from "vitest";
 import {
   resolveClaudeQuietCompaction,
+  decideReturnCompactionOffer,
+  returnCompactionMinTokens,
   ContextCompactionRejected,
   decideContextLengthRecovery,
   decideSessionCompaction,
@@ -709,5 +711,54 @@ describe("a Claude thread whose cache has expired", () => {
     expect(
       resolveClaudeQuietCompaction({ claudeCacheCompaction: true, claudeQuietCompaction: "never" }),
     ).toBe("never");
+  });
+});
+
+describe("offering to compact when the person returns", () => {
+  const hour = 60 * 60_000;
+  const facts = {
+    rule: "when-you-return" as const,
+    cacheExpiresAt: 10 * hour,
+    now: 12 * hour,
+    compactedSinceLastTurn: false,
+    runtimeKeepsSession: true,
+    tokens: 160_000,
+    contextWindow: 1_000_000,
+  };
+
+  it("offers to compact a large Claude thread once its cache has probably expired", () => {
+    expect(decideReturnCompactionOffer(facts)).toEqual({
+      kind: "offer",
+      cacheExpiresAt: 10 * hour,
+    });
+    // Half a 200K window is the bar, not 150,000.
+    expect(
+      decideReturnCompactionOffer({ ...facts, tokens: 100_000, contextWindow: 200_000 }),
+    ).toEqual({ kind: "offer", cacheExpiresAt: 10 * hour });
+  });
+
+  it("does not offer for a small thread, one compacted since its last turn, or one whose cache is still warm", () => {
+    expect(decideReturnCompactionOffer({ ...facts, tokens: 149_999 })).toBeUndefined();
+    expect(
+      decideReturnCompactionOffer({ ...facts, tokens: 99_999, contextWindow: 200_000 }),
+    ).toBeUndefined();
+    expect(decideReturnCompactionOffer({ ...facts, compactedSinceLastTurn: true })).toBeUndefined();
+    expect(decideReturnCompactionOffer({ ...facts, now: 9 * hour })).toEqual({
+      kind: "later",
+      cacheExpiresAt: 10 * hour,
+    });
+  });
+
+  it("does not offer when the person chose another rule, no deadline is known, or no runtime keeps the session", () => {
+    expect(decideReturnCompactionOffer({ ...facts, rule: "never" })).toBeUndefined();
+    expect(decideReturnCompactionOffer({ ...facts, rule: "before-cache-expiry" })).toBeUndefined();
+    expect(decideReturnCompactionOffer({ ...facts, cacheExpiresAt: undefined })).toBeUndefined();
+    expect(decideReturnCompactionOffer({ ...facts, runtimeKeepsSession: false })).toBeUndefined();
+  });
+
+  it("never asks a thread to hold less than the idle rule's floor", () => {
+    expect(returnCompactionMinTokens(30_000)).toBe(20_000);
+    expect(returnCompactionMinTokens(undefined)).toBe(150_000);
+    expect(returnCompactionMinTokens(200_000)).toBe(100_000);
   });
 });

@@ -14,20 +14,61 @@ DESIGN.md owns the Settings controls.
 
 ## Claude prompt cache
 
-Settings → Providers & Models → Claude Code → **Compact Claude threads**
-offers two rules, separately or together with **Both**. **Off** is the
-default. A compaction spends a model request. Neither rule changes the
-provider's own compaction settings.
+A Claude Code thread's prompt cache gets two settings. **Claude threads after
+the cache expires** (Settings → General → Compaction) chooses what happens once
+the cache has probably expired: **When you return** (the default), **Before
+the cache expires**, or **Never** (`claudeQuietCompaction`). **Compact Claude
+threads** under Providers & Models → Claude Code stays Off or **Between
+scheduled runs** (`claudeScheduleCompaction`). A compaction spends a model
+request. Neither setting changes the provider's own compaction settings, and
+the idle rule (**Compact quiet threads**) stays a separate rule for every
+runtime.
+
+An older record keeps its meaning: with no `claudeQuietCompaction`, the
+earlier **Before cache expiry** switch (`claudeCacheCompaction` on) reads as
+**Before the cache expires**, and anything else as **When you return**
+(`resolveClaudeQuietCompaction`). Picking a choice writes
+`claudeQuietCompaction`, which wins over the switch.
 
 After a successful Claude turn reports a positive cache read or write, use the
 end of the turn to estimate a deadline of one hour for a subscription and five
 minutes for an API key or gateway. These are estimates. The runtime reports
 neither an exact expiry time nor whether another request will hit the cache.
+The host keeps each thread's last turn end and that estimate in memory while
+it runs; a turn that reports no cache use forgets it.
 
-- **Before cache expiry** uses the quiet-thread sweep. It acts in the
-  final two minutes before the deadline. A sleeping computer that misses the
-  window leaves the thread alone. An independently configured idle rule still
-  applies.
+- **When you return** offers, in the thread's composer, to compact before the
+  person's next message. The host offers it (`returnOffer` on the per-thread
+  compaction state, decided by `decideReturnCompactionOffer`) when all of these
+  hold: the thread's estimated deadline has passed; no compaction has run or
+  started since its last turn; the window holds at least the smaller of
+  150,000 tokens and half the model's window, and never under 20,000
+  (`IDLE_COMPACTION_MIN_TOKENS`); the thread's runtime keeps its session on the
+  account that ran that turn; and the person could compact it now. The state
+  carries the deadline itself, so a window that read it earlier shows the
+  offer when the deadline passes, without reading again.
+  - The notice reads "The cache for this thread has expired. Compacting first
+    makes this message and the ones after it cheaper." with **Compact first**
+    (chosen) and **Keep full history**. The person can switch until they send;
+    the choice applies to that send only. Nothing compacts until they send.
+  - **Compact first** sends `compact-session` with `occasion: "returned"`
+    through the requested path; the choice stands in for the confirm. The
+    server judges the offer again and records the cause
+    `{ "kind": "returned", "cacheExpiredMinutes": 125 }` only while it still
+    holds; otherwise it is an ordinary requested compaction. The message then
+    goes into the thread's queue, which the host holds while a compaction runs
+    and releases when it ends. If the compaction is refused, the message is
+    sent at once; if it fails, the queue releases it. Either way the notice says
+    why and that the message went with the full history.
+  - **Keep full history** sends at once, as without the offer.
+  - The divider reads "Compacted when you returned · cache expired 2 h ago ·
+    41.2K freed".
+  - Paired phones show no compaction state, so the offer is in the host's
+    windows only.
+- **Before the cache expires** uses the quiet-thread sweep. It acts in the
+  final two minutes before the deadline, whether or not the person comes
+  back. A sleeping computer that misses the window leaves the thread alone. An
+  independently configured idle rule still applies.
 - **Between scheduled runs** acts as the turn settles when the next
   timed continuation in this thread falls at or beyond the deadline. Look at
   the earliest enabled same-thread scheduled run or pending timed wake-up.
@@ -36,12 +77,14 @@ neither an exact expiry time nor whether another request will hit the cache.
   for this compaction.
   Usage-limit and window-fill compactions take precedence.
 
-Both rules require at least 20,000 tokens, the same account and a session kept
-by the runtime. They share the quiet spell's compaction id, go through the same
-authority and spend checks as a requested compaction, preserve the originating
-Code window, and record the reason in the journal and timeline. An intervening
-compaction supersedes the cache attempt. The host never restarts missed
-cache timers or queues new user messages for these rules.
+The two background rules require at least 20,000 tokens, the same account and
+a session kept by the runtime. They share the quiet spell's compaction id, go
+through the same authority and spend checks as a requested compaction,
+preserve the originating Code window, and record the reason in the journal and
+timeline. An intervening compaction supersedes the cache attempt. The host
+never restarts missed cache timers or queues new user messages for these
+rules; only the person's own **Compact first** puts a message behind a
+compaction.
 
 ## 1. Requirements
 

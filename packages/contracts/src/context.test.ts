@@ -3,6 +3,7 @@ import {
   AGENT_RUN_TURN_REQUEST_SHAPE,
   decodeCapacityReservation,
   decodeContextCapacityReservationUpdated,
+  decodeContextCompactionRequested,
   decodeContextEntry,
   decodeContextManifest,
   decodeContextManifestCreated,
@@ -73,6 +74,33 @@ const entry = {
 } as const;
 
 describe("context contracts", () => {
+  it("records a compaction chosen on return beside the older causes, which decode unchanged", () => {
+    const requested = {
+      compactionId: "60000000-0000-4000-8000-000000000001",
+      subject: { aggregateType: "code-thread", aggregateId: ids.aggregate },
+      executor: {
+        kind: "runtime",
+        driverKind: "claude",
+        providerInstanceId: "70000000-0000-4000-8000-000000000001",
+      },
+      requestedBy: "local-window",
+      requestedAt: "2026-12-14T10:00:00.000Z",
+    };
+    expect(decodeContextCompactionRequested(requested)).toEqual(requested);
+    const idle = { kind: "idle", idleMinutes: 31, thresholdMinutes: 30 };
+    expect(decodeContextCompactionRequested({ ...requested, cause: idle }).cause).toEqual(idle);
+    const returned = { kind: "returned", cacheExpiredMinutes: 120 };
+    expect(decodeContextCompactionRequested({ ...requested, cause: returned }).cause).toEqual(
+      returned,
+    );
+    expect(() =>
+      decodeContextCompactionRequested({
+        ...requested,
+        cause: { kind: "returned", cacheExpiredMinutes: -1 },
+      }),
+    ).toThrow();
+  });
+
   it("keeps unknown token usage non-numeric and rejects excess fields", () => {
     expect(decodeTokenMeasurement(knownTokens)).toEqual(knownTokens);
     expect(decodeTokenMeasurement({ kind: "unknown", accuracy: "unknown" })).toEqual({

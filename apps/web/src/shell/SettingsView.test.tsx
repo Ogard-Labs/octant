@@ -345,6 +345,28 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactIdleMinutes: 30 });
   });
 
+  it("offers to compact a Claude thread when the person returns by default, and saves the choice they pick", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings();
+    const rule = screen.getByRole("combobox", { name: "Claude threads after the cache expires" });
+    expect(rule).toHaveTextContent("When you return");
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Before the cache expires" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({
+      claudeQuietCompaction: "before-cache-expiry",
+    });
+    await user.click(rule);
+    await user.click(await screen.findByRole("option", { name: "Never" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeQuietCompaction: "never" });
+  });
+
+  it("shows an older record's Before cache expiry switch as that choice", () => {
+    renderSettings({ settings: { ...defaultShellSettings(), claudeCacheCompaction: true } });
+    expect(
+      screen.getByRole("combobox", { name: "Claude threads after the cache expires" }),
+    ).toHaveTextContent("Before the cache expires");
+  });
+
   it("leaves the limit rule off by default and turns it on at the share the person picks", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
@@ -1029,7 +1051,7 @@ describe("SettingsView", () => {
     await waitFor(() => expect(discoveryController.scan).toHaveBeenCalledTimes(1));
   });
 
-  it("keeps Chrome and both cache rules off until the person picks them", async () => {
+  it("keeps Chrome and the scheduled-run cache rule off until the person picks them", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
       providerController: providerControllerFixture(),
@@ -1042,18 +1064,11 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeChrome: true });
     const picker = screen.getByRole("combobox", { name: "Compact Claude threads" });
     expect(picker).toHaveTextContent("Off");
-    for (const [name, expiry, schedule] of [
-      ["Before cache expiry", true, false],
-      ["Between scheduled runs", false, true],
-      ["Both", true, true],
-    ] as const) {
-      await user.click(picker);
-      await user.click(await screen.findByRole("option", { name }));
-      expect(props.onSettingsChange).toHaveBeenCalledWith({
-        claudeCacheCompaction: expiry,
-        claudeScheduleCompaction: schedule,
-      });
-    }
+    await user.click(picker);
+    // What happens once the cache has expired moved to General, Compaction.
+    expect(screen.queryByRole("option", { name: "Before cache expiry" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Between scheduled runs" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ claudeScheduleCompaction: true });
   });
 
   it("cuts a silent turn off after 30 minutes by default and saves the limit or Off the person picks", async () => {

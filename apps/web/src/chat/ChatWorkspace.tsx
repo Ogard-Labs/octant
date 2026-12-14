@@ -176,6 +176,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { useComposerReturnCompaction } from "../context/composerContextMeterScope";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
@@ -800,6 +801,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     { readonly threadId: string; readonly ids: ReadonlySet<string> } | undefined
   >(undefined);
   const queueSnapshot = messageQueue.snapshot;
+  const returnCompaction = useComposerReturnCompaction();
   const refreshOpenThread = props.controller.refreshOpenThread;
   useEffect(() => {
     if (queueSnapshot === undefined) return;
@@ -2590,7 +2592,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               void changeResearch({ enabled: view.thread.researchEnabled, routing })
             }
             onSend={async (draft, opposite) => {
-              if (!queueFollowUp) return await submitTurn(draft);
+              // "Compact first" on a thread whose cache has expired: the
+              // message waits in the queue, which the host holds until the
+              // compaction ends.
+              if (
+                !queueFollowUp &&
+                (await returnCompaction.beforeSend(
+                  messageQueue.available && !messageQueue.busy && !messageQueue.uncertain,
+                )) !== "compacting"
+              )
+                return await submitTurn(draft);
               if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain)
                 return false;
               const retireStashRecovery = stashSubmission.current?.();

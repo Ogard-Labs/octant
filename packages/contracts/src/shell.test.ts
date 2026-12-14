@@ -248,6 +248,19 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("reads an older settings record's cache rule as the choice it meant", () => {
+    // Written before the three-way choice existed: only the switch is there,
+    // and it decodes unchanged so `resolveClaudeQuietCompaction` can read it.
+    const older = decodeShellSettings({ ...settings, claudeCacheCompaction: true });
+    expect(older.claudeCacheCompaction).toBe(true);
+    expect(older.claudeQuietCompaction).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, claudeQuietCompaction: "when-you-return" })
+        .claudeQuietCompaction,
+    ).toBe("when-you-return");
+    expect(() => decodeShellSettings({ ...settings, claudeQuietCompaction: "always" })).toThrow();
+  });
+
   it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
     const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
     expect(decodeShellSettings(saved)).toMatchObject({

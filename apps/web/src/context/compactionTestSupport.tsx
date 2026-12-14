@@ -31,6 +31,7 @@ export function CompactingThread(props: { readonly children: ReactNode }) {
     starting: false,
     stateUnknown: false,
     compact: vi.fn(async () => undefined),
+    compactFirst: vi.fn(async () => ({ kind: "started" as const })),
   };
   return (
     <ComposerContextMeterProvider

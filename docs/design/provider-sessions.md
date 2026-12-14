@@ -332,7 +332,13 @@ server checks it before any side effect:
   its subject. The subject's mode must be enabled.
 - It needs no tool approval. It reads only the thread's own conversation, sends
   it to the provider and model the thread already uses, and writes no files and
-  runs no commands. The confirm dialog is the person's consent.
+  runs no commands. The confirm dialog is the person's consent, or their
+  **Compact first** when the composer offered to compact a Claude Code thread
+  whose prompt cache had expired. That request carries `occasion: "returned"`;
+  the server judges the offer again and, while it holds, records the cause
+  `returned` with the minutes since the estimated deadline on the request and
+  the receipt. It is still a requested compaction
+  ([Claude prompt cache](automatic-compaction.md#claude-prompt-cache)).
 - The thread's provider must pass the rule a turn on that thread passes before
   it sends anything. For Work that is the Project's provider policy, judged by
   the same function a Work turn uses (`isProviderAllowedByProjectPolicy`): an

@@ -36,6 +36,7 @@ import { automaticCompactionId } from "./automaticCompaction";
 import { makeProviderCapacityScheduler } from "./contextRuntime";
 import {
   SessionCompactionService,
+  type SessionCompactionOptions,
   type SessionCompactionStart,
   type SessionCompactionThread,
   type SessionCompactionTurnRefusal,
@@ -966,6 +967,91 @@ describe("compacting a session on request", () => {
 });
 
 describe("compacting a session a runtime keeps", () => {
+  describe("when the person returns after the prompt cache expired", () => {
+    const codeSubject = decodeContextSubjectRef({
+      aggregateType: "code-thread",
+      aggregateId: threadId,
+    });
+    const lastTurnEnded = "2026-07-18T18:00:00.000Z";
+    // Two hours after a subscription turn: its one-hour cache expired an hour ago.
+    const returnedAt = Date.parse(lastTurnEnded) + 2 * 60 * 60_000;
+    function returnWorld(rule: "when-you-return" | "before-cache-expiry" | "never") {
+      const world = createRuntimeWorld(
+        { answer: { kind: "compacted", tokensBefore: 160_000, tokensAfter: 40_000 } },
+        "code-thread",
+        () => conversation,
+        {
+          claudeQuietCompaction: () => rule,
+          promptCacheAfterLastTurn: () => ({
+            endedAt: lastTurnEnded,
+            cache: { providerInstanceId, minutes: 60 },
+          }),
+          clock: () => returnedAt,
+        },
+      );
+      world.state.occupancy = { tokens: 160_000, observedAt: lastTurnEnded };
+      return world;
+    }
+
+    it("offers to compact a large thread whose cache has probably expired", () => {
+      const world = returnWorld("when-you-return");
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toEqual({
+        cacheExpiresAt: "2026-07-18T19:00:00.000Z",
+      });
+      // Not while a turn runs, when compacting would be refused anyway.
+      world.state.turnRunning = true;
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.close();
+    });
+
+    it("offers nothing under another rule, for a small thread, or after a compaction", async () => {
+      const other = returnWorld("before-cache-expiry");
+      expect(other.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      other.close();
+      const world = returnWorld("when-you-return");
+      world.state.occupancy = { tokens: 40_000, observedAt: lastTurnEnded };
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.state.occupancy = { tokens: 160_000, observedAt: lastTurnEnded };
+      world.service.start(command(codeSubject), "local-window", windowId);
+      await world.service.settled();
+      expect(world.service.state(codeSubject, "local-window").returnOffer).toBeUndefined();
+      world.close();
+    });
+
+    it("records the compaction the person chose when they returned, with how long ago the cache expired", async () => {
+      const world = returnWorld("when-you-return");
+      expect(
+        world.service.start(
+          { ...command(codeSubject), occasion: "returned" },
+          "local-window",
+          windowId,
+        ),
+      ).toMatchObject({ kind: "compaction-started", compactionId });
+      await world.service.settled();
+      const record = world.harness.latestCompaction(codeSubject);
+      if (record?.status !== "completed") throw new Error("The compaction completed");
+      expect(record.receipt).toMatchObject({
+        trigger: "requested",
+        cause: { kind: "returned", cacheExpiredMinutes: 60 },
+      });
+      world.close();
+    });
+
+    it("compacts as an ordinary request when the offer the person answered no longer holds", async () => {
+      const world = returnWorld("never");
+      world.service.start(
+        { ...command(codeSubject), occasion: "returned" },
+        "local-window",
+        windowId,
+      );
+      await world.service.settled();
+      const record = world.harness.latestCompaction(codeSubject);
+      if (record?.status !== "completed") throw new Error("The compaction completed");
+      expect(record.receipt.cause).toBeUndefined();
+      world.close();
+    });
+  });
+
   it("asks the runtime to compact the resumed session and journals the receipt it reports", async () => {
     const world = createRuntimeWorld({
       answer: { kind: "compacted", tokensBefore: 900, tokensAfter: 300 },
@@ -2324,6 +2410,7 @@ function createRuntimeWorld(
   runtimeOptions: FakeRuntimeOptions = {},
   kind: "chat-thread" | "code-thread" = "chat-thread",
   readConversation: () => ReadonlyArray<SessionConversationMessage> = () => conversation,
+  serviceOptions: Partial<SessionCompactionOptions> = {},
 ) {
   const fixture = createFixture();
   const runtime = fakeRuntime(runtimeOptions);
@@ -2392,6 +2479,7 @@ function createRuntimeWorld(
     runtimeTimeoutMs: 50,
     runtimeShutdownTimeoutMs: 50,
     runtimeSettleGraceMs: 50,
+    ...serviceOptions,
   });
   return {
     fixture,

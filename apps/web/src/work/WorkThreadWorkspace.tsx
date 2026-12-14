@@ -35,7 +35,10 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import {
+  useComposerCompacting,
+  useComposerReturnCompaction,
+} from "../context/composerContextMeterScope";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import {
   decodeWorkAttachmentId,
@@ -2169,6 +2172,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     },
   });
   const compacting = useComposerCompacting();
+  const returnCompaction = useComposerReturnCompaction();
   const canSubmit =
     trimmed.length > 0 &&
     !compacting &&
@@ -3146,7 +3150,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const submit = useCallback(
     async (opposite = false): Promise<boolean> => {
       if (!canSubmit || preparingQueue.current) return false;
-      if (queueFollowUp) {
+      // "Compact first" on a thread whose cache has expired: the message waits
+      // in the queue, which the host holds until the compaction ends.
+      const compactFirst =
+        !queueFollowUp &&
+        props.turnClient !== undefined &&
+        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+      if (queueFollowUp || compactFirst) {
         preparingQueue.current = true;
         try {
           // The choice is for messages sent while a turn runs; one queued on
@@ -3205,6 +3215,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       props.turnClient,
       sendWorkTurn,
       queueFollowUp,
+      returnCompaction,
+      messageQueue.available,
       trimmed,
       turnRunning,
       turnSendPreference,

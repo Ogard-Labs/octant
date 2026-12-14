@@ -41,7 +41,10 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
-import { useComposerCompacting } from "../context/composerContextMeterScope";
+import {
+  useComposerCompacting,
+  useComposerReturnCompaction,
+} from "../context/composerContextMeterScope";
 import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import {
@@ -726,6 +729,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       .catch(() => undefined);
   }, [codeClient, draft, props.threadId]);
   const compacting = useComposerCompacting();
+  const returnCompaction = useComposerReturnCompaction();
   // A Code turn keeps the operation id its sender chose, which is how a turn
   // an outside agent sent is named for that agent. A fork's inherited turns,
   // however many forks back, are named under the thread that ran them.
@@ -1889,7 +1893,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     setSendNotice(undefined);
     setImageSaveMessage(undefined);
     const originThreadKey = String(props.threadId);
-    if (queueFollowUp) {
+    // "Compact first" on a thread whose cache has expired: the message waits
+    // in the queue, which the host holds until the compaction ends.
+    const compactFirst =
+      !queueFollowUp &&
+      (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
+    if (queueFollowUp || compactFirst) {
       let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);

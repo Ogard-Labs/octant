@@ -518,6 +518,74 @@ export function resolveClaudeQuietCompaction(settings: {
   return settings.claudeCacheCompaction === true ? "before-cache-expiry" : "when-you-return";
 }
 
+/** The most a thread must hold before the return offer, whatever its window. */
+export const RETURN_COMPACTION_MAX_THRESHOLD_TOKENS = 150_000;
+
+export interface ReturnCompactionFacts {
+  /** The person's resolved rule (`resolveClaudeQuietCompaction`). */
+  readonly rule: ClaudeQuietCompaction;
+  /**
+   * When the thread's prompt cache is estimated to expire, in epoch
+   * milliseconds: the end of its last turn plus the account's cache time.
+   * Undefined when that turn reported no cache use, so no deadline is known.
+   */
+  readonly cacheExpiresAt: number | undefined;
+  readonly now: number;
+  /** A compaction ran, or is running, since the thread's last turn ended. */
+  readonly compactedSinceLastTurn: boolean;
+  /** Whether a runtime keeps the thread's session, so compacting it is the runtime's. */
+  readonly runtimeKeepsSession: boolean;
+  /** What the window held at the thread's latest report. */
+  readonly tokens: number;
+  /** The model's window, when known. */
+  readonly contextWindow: number | undefined;
+}
+
+export type ReturnCompactionOffer =
+  /** The cache has probably expired: offer to compact before the person's next message. */
+  | { readonly kind: "offer"; readonly cacheExpiresAt: number }
+  /** Everything holds but the deadline, which is still ahead. */
+  | { readonly kind: "later"; readonly cacheExpiresAt: number };
+
+/**
+ * The fewest tokens a thread must hold for the return offer: the smaller of
+ * 150,000 and half the model's window, and never under the idle rule's floor.
+ * Below it, the next turn's cache miss costs less than the compaction's own
+ * read of the window.
+ */
+export function returnCompactionMinTokens(contextWindow: number | undefined): number {
+  const half =
+    contextWindow === undefined ? RETURN_COMPACTION_MAX_THRESHOLD_TOKENS : contextWindow / 2;
+  return Math.max(
+    IDLE_COMPACTION_MIN_TOKENS,
+    Math.min(RETURN_COMPACTION_MAX_THRESHOLD_TOKENS, Math.floor(half)),
+  );
+}
+
+/**
+ * Whether to offer, when the person comes back to a thread, to compact it
+ * before their message. Only a thread whose prompt cache deadline Octant
+ * estimated qualifies; a compaction since its last turn, a small window, or
+ * a runtime that does not keep the session rule it out.
+ */
+export function decideReturnCompactionOffer(
+  facts: ReturnCompactionFacts,
+): ReturnCompactionOffer | undefined {
+  const { cacheExpiresAt } = facts;
+  if (
+    facts.rule !== "when-you-return" ||
+    cacheExpiresAt === undefined ||
+    !Number.isFinite(cacheExpiresAt) ||
+    facts.compactedSinceLastTurn ||
+    !facts.runtimeKeepsSession ||
+    facts.tokens < returnCompactionMinTokens(facts.contextWindow)
+  )
+    return undefined;
+  return facts.now >= cacheExpiresAt
+    ? { kind: "offer", cacheExpiresAt }
+    : { kind: "later", cacheExpiresAt };
+}
+
 export interface IdleFacts {
   /** The person's rule, in minutes; `null` means never. */
   readonly thresholdMinutes: number | null;
