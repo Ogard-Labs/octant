@@ -3192,6 +3192,21 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 131,
+    name: "create_thread_read_position_projection",
+    sql: `
+      CREATE TABLE thread_read_position_projection (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        read_through INTEGER NOT NULL CHECK(read_through >= 0),
+        marked_unread INTEGER NOT NULL CHECK(marked_unread IN (0, 1)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version >= 1)
+      ) STRICT;
+      CREATE INDEX thread_read_position_projection_mode_idx
+        ON thread_read_position_projection (mode);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

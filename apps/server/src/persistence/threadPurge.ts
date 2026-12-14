@@ -14,6 +14,7 @@ import {
   type ProjectId,
   type ThreadRetentionThreadId,
 } from "@octant/contracts";
+import { THREAD_READ_POSITION_AGGREGATE_TYPE } from "@octant/contracts/thread-read-positions";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
 import { PROJECT_PLAYBOOKS_AGGREGATE_TYPE } from "@octant/contracts/playbook";
 import {
@@ -492,6 +493,7 @@ function collectOwnedAggregates(
   add(TOOL_EGRESS_THREAD_AGGREGATE, threadId);
   add(TURN_METRICS_AGGREGATE_TYPE, threadId);
   add(THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE, threadId);
+  add(THREAD_READ_POSITION_AGGREGATE_TYPE, threadId);
   // A side task's reports carry its replies and name only the parent they are
   // owed to, so the child's are taken by the aggregate's id.
   add(THREAD_SIDE_TASK_REPORTS_AGGREGATE_TYPE, threadId);
