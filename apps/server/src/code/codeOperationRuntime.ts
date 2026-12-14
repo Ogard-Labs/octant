@@ -10221,6 +10221,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         checkoutId: String(active.thread.checkoutId),
         checkoutRoot: active.checkoutRoot,
         from: source.checkpoint.worktree,
+        ...(source.checkpoint.head === undefined ? {} : { startHead: source.checkpoint.head }),
         includeDiff: true,
         captureCurrent: authorized,
         resolveExecutionPolicy: () =>
@@ -10255,13 +10256,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       changedFiles: turnChangedFiles(result.changes) ?? { files: [], total: 0, truncated: false },
       capturedAt: this.#options.clock(),
       final,
+      ...(result.incoming === undefined ? {} : { incoming: result.incoming }),
     });
     if (!current()) return identityCurrent() ? "unavailable" : undefined;
+    const incomingNote =
+      result.incoming === undefined
+        ? ""
+        : ` ${result.incoming.excluded ? "Leaves out" : "Includes"} ${result.incoming.commits} ${result.incoming.commits === 1 ? "commit" : "commits"} pulled in during this turn.`;
     this.#publishReview(active, {
       status: "ready",
       capture,
-      explanation:
-        "Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.",
+      explanation: `Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.${incomingNote}`,
     });
     if (final) active.reviewFinalCaptured = true;
   }
@@ -10394,10 +10399,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         const started = replay.frames.find(
           (frame) => frame.event.kind === "conversation-turn-started",
         );
-        const from =
+        const startCheckpoint =
           started?.event.kind === "conversation-turn-started"
-            ? started.event.checkpoint?.worktree
+            ? started.event.checkpoint
             : undefined;
+        const from = startCheckpoint?.worktree;
         if (from === undefined) return;
         const resolveExecutionPolicy = () =>
           this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
@@ -10406,6 +10412,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           checkoutId: String(active.thread.checkoutId),
           checkoutRoot: active.checkoutRoot,
           from,
+          ...(startCheckpoint?.head === undefined ? {} : { startHead: startCheckpoint.head }),
           executionPolicy: resolveExecutionPolicy(),
           resolveExecutionPolicy,
         });

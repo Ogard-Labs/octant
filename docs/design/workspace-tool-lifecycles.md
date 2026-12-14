@@ -122,6 +122,10 @@ did not record a checkout say so; a rebind never retargets their files. Review
 shows its current captured comparison for an unversioned receipt. A receipt with a
 retained turn capture opens that exact version instead; it never substitutes
 today’s Working tree for missing captured evidence.
+A turn's explanation line says "Leaves out N commits pulled in during this turn" when
+upstream commits came in and their files are left out, and "Includes N commits
+pulled in during this turn" when the whole comparison is kept
+([Turn changes](code-worktrees.md#turn-changes-and-checkout-records)).
 Changed-file receipts and Review cover the checkout only, not extra Project folders.
 
 A running local Code turn can publish versioned comparisons from the durable

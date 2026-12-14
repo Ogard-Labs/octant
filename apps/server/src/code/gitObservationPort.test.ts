@@ -452,6 +452,65 @@ describe("GitObservationPort", () => {
     ).toEqual({ status: "ready", changes: [] });
   });
 
+  it("leaves out the files a merge from upstream brought in and keeps the agent's own commit", async () => {
+    const upstream = createRepository();
+    const work = join(temporaryDirectory(), "work");
+    execFileSync("git", ["clone", "--quiet", upstream, work]);
+    git(work, "config", "user.name", "Octant Test");
+    git(work, "config", "user.email", "test@octant.local");
+    git(work, "checkout", "--quiet", "-b", "feature", "--track", "origin/main");
+    const startHead = gitOutput(work, "rev-parse", "HEAD").trim();
+    const from = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    writeFileSync(join(work, "agent.txt"), "agent\n");
+    git(work, "add", "--", "agent.txt");
+    git(work, "commit", "-m", "agent change");
+    writeFileSync(join(upstream, "incoming.txt"), "from upstream\n");
+    git(upstream, "add", "--", "incoming.txt");
+    git(upstream, "commit", "-m", "upstream change");
+    git(work, "fetch", "--quiet", "origin");
+    git(work, "merge", "--quiet", "--no-edit", "origin/main");
+    const to = gitOutput(work, "rev-parse", "HEAD^{tree}").trim();
+
+    const port = new GitObservationPort(confinedOptions());
+    const incoming = await port.readIncoming({ checkoutRoot: work, startHead, from, to });
+    expect(incoming).toMatchObject({ status: "found", commits: 1 });
+    if (incoming.status !== "found") return;
+    expect([...incoming.exclude]).toEqual(["incoming.txt"]);
+
+    const changes = await port.readTreeChanges({
+      checkoutRoot: work,
+      from,
+      to,
+      exclude: incoming.exclude,
+    });
+    expect(changes).toEqual({
+      status: "ready",
+      changes: [{ path: "agent.txt", insertions: 1, deletions: 0, binary: false }],
+    });
+    const patch = await port.readTreeDiff({
+      checkoutRoot: work,
+      from,
+      to,
+      exclude: incoming.exclude,
+    });
+    expect(patch).toMatchObject({ status: "ready", paths: ["agent.txt"] });
+    if (patch.status === "ready") {
+      expect(patch.diff.text).toContain("agent.txt");
+      expect(patch.diff.text).not.toContain("incoming.txt");
+    }
+  });
+
+  it("reports nothing incoming when HEAD did not move", async () => {
+    const repository = createRepository();
+    const head = gitOutput(repository, "rev-parse", "HEAD").trim();
+    const tree = gitOutput(repository, "rev-parse", "HEAD^{tree}").trim();
+    const port = new GitObservationPort(confinedOptions());
+    expect(
+      await port.readIncoming({ checkoutRoot: repository, startHead: head, from: tree, to: tree }),
+    ).toEqual({ status: "none" });
+  });
+
   it("refuses a change list for anything that is not plainly a Git object id", async () => {
     const repository = createRepository();
     const tree = gitOutput(repository, "rev-parse", "HEAD^{tree}").trim();

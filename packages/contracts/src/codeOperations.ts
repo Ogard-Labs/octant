@@ -982,6 +982,19 @@ export const CodeTurnReviewCapture = Schema.Struct({
   changedFiles: CodeTurnChangedFiles,
   capturedAt: UtcTimestamp,
   final: Schema.Boolean,
+  /**
+   * Commits the checkout received from upstream while the turn ran (a merge,
+   * rebase or pull). `excluded` says their files are left out of this
+   * comparison; false means the turn also edited every one of them, so the
+   * whole comparison is kept and labelled.
+   */
+  incoming: Schema.optional(
+    Schema.Struct({
+      head: GitObjectId,
+      commits: PositiveInt,
+      excluded: Schema.Boolean,
+    }),
+  ),
 });
 export type CodeTurnReviewCapture = typeof CodeTurnReviewCapture.Type;
 export const CodeTurnReviewPreview = Schema.Struct({

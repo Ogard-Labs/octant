@@ -604,9 +604,112 @@ export class GitObservationPort {
     }
   }
 
+  /**
+   * The files a turn only received from upstream, so its review can leave them
+   * out. `startHead` is the checkout's HEAD when the turn began, `from` its
+   * starting worktree tree and `to` the tree being compared.
+   *
+   * When HEAD moved and the branch's upstream (or the remote's default branch)
+   * gained commits that HEAD now holds, those commits came in by a merge, a
+   * rebase or a pull rather than from the agent. A path is left out only when
+   * upstream changed it, the checkout held upstream's older version when the turn
+   * began, and it now holds upstream's newer version exactly: every difference
+   * on that path is the incoming change. A path the person or the agent also
+   * edited stays, with the incoming part in its diff. Nothing is written: only
+   * trees and commits Git already holds are read, so there is no object to keep.
+   * A commit the agent wrote is not reachable from upstream and so never counts.
+   */
+  async readIncoming(
+    input: {
+      readonly checkoutRoot: string;
+      readonly startHead: string;
+      readonly from: string;
+      readonly to: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitIncomingResult> {
+    if (
+      !GIT_OBJECT_ID.test(input.startHead) ||
+      !GIT_OBJECT_ID.test(input.from) ||
+      !GIT_OBJECT_ID.test(input.to)
+    ) {
+      return { status: "none" };
+    }
+    let checkoutRoot: string;
+    try {
+      checkoutRoot = await this.#dependencies.realpath(input.checkoutRoot);
+    } catch {
+      return { status: "none" };
+    }
+    const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
+    const oid = async (...args: readonly string[]): Promise<string | undefined> => {
+      const result = await run(args);
+      const text = result.stdout.trim();
+      return result.exitCode === 0 && GIT_OBJECT_ID.test(text) ? text : undefined;
+    };
+    try {
+      const head = await oid("rev-parse", "--verify", "--end-of-options", "HEAD^{commit}");
+      if (head === undefined || head === input.startHead) return { status: "none" };
+      const upstreams: string[] = [];
+      const tracked = await run([
+        "rev-parse",
+        "--abbrev-ref",
+        "--symbolic-full-name",
+        "--end-of-options",
+        "@{upstream}",
+      ]);
+      if (tracked.exitCode === 0 && validRevision(tracked.stdout.trim())) {
+        upstreams.push(tracked.stdout.trim());
+      }
+      const remoteDefault = await run([
+        "symbolic-ref",
+        "--quiet",
+        "--short",
+        "refs/remotes/origin/HEAD",
+      ]);
+      if (remoteDefault.exitCode === 0 && validRevision(remoteDefault.stdout.trim())) {
+        upstreams.push(remoteDefault.stdout.trim());
+      }
+      for (const upstream of upstreams) {
+        const before = await oid("merge-base", "--end-of-options", input.startHead, upstream);
+        const now = await oid("merge-base", "--end-of-options", head, upstream);
+        if (before === undefined || now === undefined || before === now) continue;
+        // Only upstream moving forward is incoming; a rewound one is not.
+        const forward = await run(["merge-base", "--is-ancestor", before, now]);
+        if (forward.exitCode !== 0) continue;
+        const counted = await run(["rev-list", "--count", `${input.startHead}..${now}`]);
+        const commits = Number.parseInt(counted.stdout.trim(), 10);
+        if (counted.exitCode !== 0 || !Number.isSafeInteger(commits) || commits < 1) continue;
+        const names = (result: CommandResult) =>
+          result.exitCode === 0
+            ? new Set(result.stdout.split("\0").filter((path) => path !== ""))
+            : undefined;
+        const diffNames = async (left: string, right: string) =>
+          names(
+            await run(["diff-tree", "-r", "--name-only", "-z", "--no-renames", left, right, "--"]),
+          );
+        const incoming = await diffNames(before, now);
+        const edited = await diffNames(input.from, before);
+        const since = await diffNames(now, input.to);
+        if (incoming === undefined || edited === undefined || since === undefined) continue;
+        const left = [...incoming].filter((path) => !edited.has(path) && !since.has(path));
+        return { status: "found", head: now, commits, exclude: new Set(left) };
+      }
+      return { status: "none" };
+    } catch {
+      return { status: "none" };
+    }
+  }
+
   /** Reads immutable trees without invoking external diff programs or text conversion. */
   async readTreeDiff(
-    input: { readonly checkoutRoot: string; readonly from: string; readonly to: string },
+    input: {
+      readonly checkoutRoot: string;
+      readonly from: string;
+      readonly to: string;
+      /** Paths whose change is left out of the patch, as `readIncoming` named them. */
+      readonly exclude?: ReadonlySet<string>;
+    },
     signal?: AbortSignal,
   ): Promise<GitScopedDiffResult> {
     const changes = await this.readTreeChanges(input, signal);
@@ -634,7 +737,9 @@ export class GitObservationPort {
       return {
         status: "ready",
         paths: changes.changes.map((change) => change.path),
-        diff: boundUtf8(result.stdout, this.#maxDiffBytes),
+        // Dropped before the bound, so a large pulled-in change cannot use up the
+        // patch's budget and push the person's own files out of it.
+        diff: boundUtf8(withoutPaths(result.stdout, input.exclude), this.#maxDiffBytes),
       };
     } catch {
       return { status: "unavailable" };
@@ -651,7 +756,13 @@ export class GitObservationPort {
    * about intent the host has no business making.
    */
   async readTreeChanges(
-    input: { readonly checkoutRoot: string; readonly from: string; readonly to: string },
+    input: {
+      readonly checkoutRoot: string;
+      readonly from: string;
+      readonly to: string;
+      /** Paths left out of the answer, as `readIncoming` named them. */
+      readonly exclude?: ReadonlySet<string>;
+    },
     signal?: AbortSignal,
   ): Promise<GitTreeChangesResult> {
     // Object ids reach a command line, so anything that is not plainly one is
@@ -684,7 +795,15 @@ export class GitObservationPort {
       );
       if (result.exitCode !== 0) return { status: "unavailable" };
       const changes = parseTreeNumstat(result.stdout);
-      return changes === undefined ? { status: "unavailable" } : { status: "ready", changes };
+      if (changes === undefined) return { status: "unavailable" };
+      const exclude = input.exclude;
+      return {
+        status: "ready",
+        changes:
+          exclude === undefined || exclude.size === 0
+            ? changes
+            : changes.filter((change) => !exclude.has(change.path)),
+      };
     } catch {
       return { status: "unavailable" };
     }
@@ -1210,6 +1329,52 @@ export interface GitTreeChange {
   readonly deletions: number;
   /** Git counts no lines in a binary file and prints `-` for both. */
   readonly binary: boolean;
+}
+
+/**
+ * What a turn received from upstream while it ran. `exclude` holds the paths
+ * whose whole difference from the starting tree is that incoming change; it is
+ * empty when every incoming path was also edited, which the caller reports as
+ * included rather than left out.
+ */
+export type GitIncomingResult =
+  | { readonly status: "none" }
+  | {
+      readonly status: "found";
+      readonly head: string;
+      readonly commits: number;
+      readonly exclude: ReadonlySet<string>;
+    };
+
+/**
+ * The patch without the blocks of the named paths. A path Git quotes (a name
+ * with a control or non-ASCII character) never matches, so it stays rather
+ * than a block being guessed at.
+ */
+export function withoutPaths(patch: string, exclude: ReadonlySet<string> | undefined): string {
+  if (exclude === undefined || exclude.size === 0) return patch;
+  const header = "diff --git ";
+  const kept: string[] = [];
+  let start = 0;
+  while (start < patch.length) {
+    const next = patch.indexOf(`\n${header}`, start + 1);
+    const end = next === -1 ? patch.length : next + 1;
+    const block = patch.slice(start, end);
+    start = end;
+    if (!block.startsWith(header)) {
+      kept.push(block);
+      continue;
+    }
+    const line = block.slice(
+      header.length,
+      block.indexOf("\n") === -1 ? undefined : block.indexOf("\n"),
+    );
+    const length = (line.length - 5) / 2;
+    const path = Number.isInteger(length) && length > 0 ? line.slice(2, 2 + length) : undefined;
+    if (path !== undefined && line === `a/${path} b/${path}` && exclude.has(path)) continue;
+    kept.push(block);
+  }
+  return kept.join("");
 }
 
 export type GitTreeChangesResult =
