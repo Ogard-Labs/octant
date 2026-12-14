@@ -7973,6 +7973,8 @@ function LaunchedShell(
       markChatThreadRead: chatController.markThreadRead,
       markCodeFollowUp: codeController.markFollowUp,
       markCodeThreadRead: codeController.markThreadRead,
+      markWorkThreadRead: workNavigation.markThreadRead,
+      markWorkThreadUnread: workNavigation.markThreadUnread,
       mergeProjectPullRequest,
       moveCodeThread: (threadId, projectId, options) => {
         // A follow-up started through the thread's own slot is scoped in

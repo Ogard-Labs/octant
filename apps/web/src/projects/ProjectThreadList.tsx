@@ -1012,14 +1012,28 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     overscan: THREAD_ROW_OVERSCAN,
     rangeExtractor: (range) => {
       const indexes = defaultRangeExtractor(range);
+      if (!virtualized) return indexes;
       const pinned = new Set(indexes);
+      // Next and previous thread read the rows that are drawn. The open row's
+      // neighbours and this list's first and last row stay mounted, so a step
+      // from a row far down a long list still finds the row below it, and one
+      // off either end reaches the next list; unmounted, the step skipped past
+      // them to another Project or wrapped round.
+      const last = threads.length - 1;
       for (const id of [renamingThreadId, props.activeThreadId]) {
         if (id === undefined) continue;
         const index = threads.findIndex(
           (thread) => (thread.navigationId ?? thread.threadId) === id,
         );
-        if (index >= 0) pinned.add(index);
+        if (index < 0) continue;
+        pinned.add(index);
+        if (id === props.activeThreadId) {
+          pinned.add(Math.max(0, index - 1));
+          pinned.add(Math.min(last, index + 1));
+        }
       }
+      pinned.add(0);
+      pinned.add(last);
       if (pinned.size === indexes.length) return indexes;
       return [...pinned].sort((left, right) => left - right);
     },

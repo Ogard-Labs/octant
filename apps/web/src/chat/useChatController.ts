@@ -1026,6 +1026,14 @@ export function useChatController(options: ChatControllerOptions) {
             // fresh snapshot afterwards, without multiplying decodes of the
             // coordinator's shared response or starving a long-running turn.
             applyNavigation(next.threads);
+            // A first look at this host starts with nothing to review: its
+            // threads already read as read. The store ignores this once the
+            // host has a baseline.
+            if (next.threads.length > 0) {
+              readCursorStore.seedBaseline(
+                Math.max(...next.threads.map((thread) => thread.lastSequence)),
+              );
+            }
           } catch {
             // Retain the last authoritative facts; a later notice or tick retries.
           }
@@ -1056,7 +1064,7 @@ export function useChatController(options: ChatControllerOptions) {
       document.removeEventListener("visibilitychange", visible);
       stop?.();
     };
-  }, [applyNavigation, client, navigationReady, navigationRefreshMs]);
+  }, [applyNavigation, client, navigationReady, navigationRefreshMs, readCursorStore]);
 
   useEffect(() => {
     if (options.changeRevision === undefined || options.changeRevision <= 0 || !navigationReady)

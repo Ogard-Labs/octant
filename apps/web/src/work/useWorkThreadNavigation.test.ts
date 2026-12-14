@@ -489,4 +489,23 @@ describe("Work threads' read state", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
     unmount();
   });
+  it("reads a finished Work thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
+    const store = createWorkReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap(reading(9)));
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    act(() => result.current.markThreadRead(String(threadId)));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+
+    act(() => result.current.markThreadUnread(String(threadId)));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
 });

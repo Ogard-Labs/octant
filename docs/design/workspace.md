@@ -1231,7 +1231,7 @@ thread is sent its own row's ordinary command with its own version, one after
 another, so the host decides per thread and a refusal stays per thread. One
 notice reports the outcome ("Settled 14 · 2 refused", the refused threads listed
 with the host's reasons), and one **Undo** sends the inverse command to the
-threads the host accepted, in the order they were chosen, restoring a pin after
+threads the host accepted, in the order the sidebar draws them, restoring a pin after
 its thread's reopen. A refused inverse stops that thread's remaining steps, and
 its sentence shows. When the host refuses every thread there is no Undo.
 
@@ -1287,8 +1287,8 @@ entries are capped at 5,000 per host and mode, the longest-standing dropped
 first. A client that held the earlier unscoped record takes its smallest
 cursor as the baseline: no thread it showed as read turns unread, and one the
 record had dropped reads as it did (unread) above the baseline, read below it.
-Chat has no list read that carries journal positions, so a Chat baseline comes
-only from that earlier record.
+Chat's navigation read carries each thread's journal position, so a Chat
+client with no earlier record takes its baseline from the first such read.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives

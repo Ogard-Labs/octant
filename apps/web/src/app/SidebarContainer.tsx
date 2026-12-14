@@ -108,6 +108,8 @@ export interface SidebarContainerProps {
     | "markCodeFollowUp"
     | "markCodeThreadDone"
     | "markCodeThreadRead"
+    | "markWorkThreadRead"
+    | "markWorkThreadUnread"
     | "moveProject"
     | "openCanvas"
     | "noteHandedOffDocument"
@@ -555,6 +557,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           autoSettle,
         })),
+      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
+      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "set-work-thread-restart-continuation",
@@ -832,6 +836,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             waitingSince: item.waitingSince,
             awaitingKind: item.awaitingKind,
             limited: item.limited,
+            failed: item.latestTurnFailed === true,
             shelf: item.shelf,
             updatedAt: item.updatedAt,
           }).state;

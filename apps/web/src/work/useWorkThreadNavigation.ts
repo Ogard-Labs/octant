@@ -330,6 +330,30 @@ export function useWorkThreadNavigation(
     });
   }, []);
 
+  // The row menu's and the Review page's Mark as read: the user's own gesture,
+  // so the freshest position this window holds is what they declare seen.
+  const markThreadRead = useCallback(
+    (threadId: string) => {
+      readStore?.mark(threadId, positions.get(threadId) ?? 0);
+    },
+    [positions, readStore],
+  );
+  const markThreadUnread = useCallback(
+    (threadId: string) => {
+      readStore?.unmark(threadId);
+    },
+    [readStore],
+  );
+
   // One identity while nothing in it moved; see useRetainedRecord.
-  return useRetainedRecord({ applyThread, bootstrap, errorMessage, navigation, refresh, status });
+  return useRetainedRecord({
+    applyThread,
+    bootstrap,
+    errorMessage,
+    markThreadRead,
+    markThreadUnread,
+    navigation,
+    refresh,
+    status,
+  });
 }
