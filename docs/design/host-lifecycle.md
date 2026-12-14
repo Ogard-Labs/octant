@@ -100,7 +100,8 @@ it does not add a process-exit guarantee for managed tools.
 
 The desktop waits up to 60 seconds for the host it spawned to open its store;
 a host that exits first ends the wait at once with its last error output. The
-host backs up and replays its journal before it listens, and on a loaded
+host migrates (taking a verified backup first when a migration is pending),
+checks and catches up its journal before it listens, and on a loaded
 machine (load average above 60) a large journal outlasted the former 15
 seconds, so each launch stopped the host mid-start and showed a failure. A
 start-up that cannot proceed writes its reason to stderr and releases the

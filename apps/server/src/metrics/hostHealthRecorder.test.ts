@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { stallAttribution } from "../stallAttribution";
 import { HostHealthRecorder } from "./hostHealthRecorder";
 
 const directories: string[] = [];
@@ -77,6 +78,28 @@ describe("the host health recorder", () => {
       slowStatementWorstMs: 45,
       latency: [{ key: "rpc", count: 3, p50Ms: 4, p95Ms: 9, maxMs: 12 }],
     });
+  });
+
+  it("stores the stall split as numbers only, never the statement or route behind it", () => {
+    const path = scratch();
+    let now = Date.parse("2026-11-07T10:00:00.000Z");
+    const health = recorder(path, () => new Date(now).toISOString());
+    stallAttribution.recordSpan(
+      "sql",
+      0,
+      200,
+      "SELECT secret_column FROM private_table WHERE x = ?",
+    );
+    stallAttribution.recordSpan("route", 0, 200, "GET /api/chat/threads/:id");
+    stallAttribution.attribute(0, 250);
+    now += 60_000;
+    const sample = health.sample();
+
+    expect(sample?.stallSqlMs).toBeGreaterThanOrEqual(200);
+    expect(sample?.stallUnattributedMs).toBeGreaterThanOrEqual(50);
+    const stored = JSON.stringify(health.read({}).samples);
+    expect(stored).not.toContain("secret_column");
+    expect(stored).not.toContain("/api/chat");
   });
 
   it("counts a restart inside the range when the previous process was last sampled before it", () => {
