@@ -3021,6 +3021,22 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
               percent={props.settings.autoCompactLimitPercent}
             />
           </SettingRow>
+          <SettingRow
+            description="Prepares a compaction's summary ahead, so the thread is not held while it compacts."
+            more="A summary prepared for a thread that never compacts still spends tokens."
+            focused={focusedSetting === settingId("background-compaction")}
+            label="Background compaction"
+            scope="host"
+            settingId="background-compaction"
+          >
+            <OctantSwitch
+              checked={props.settings.backgroundCompaction === true}
+              label="Background compaction"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ backgroundCompaction: checked })
+              }
+            />
+          </SettingRow>
         </div>
       </SettingsSection>
       <DesktopNotificationSettings

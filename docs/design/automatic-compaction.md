@@ -87,6 +87,38 @@ before its compaction starts. A message the person sends while one runs
 waits in the queue, as
 [Compacting a session by a rule](#compacting-a-session-by-a-rule) says.
 
+## Background compaction
+
+Settings → General → Compaction → **Background compaction** (setting
+`backgroundCompaction`, off by default; an older record without it reads off)
+lets a runtime prepare a compaction's summary before the compaction is due, so
+the thread is not held while it compacts. A summary prepared for a thread that
+never compacts still spends tokens, which is why it is off. The host hands the
+switch to every session start and resume (`withBackgroundCompaction`, beside
+the compaction point; a one-request session gets none), and a runtime acts on
+it only where its driver reports `backgroundCompaction`. Nothing is written to
+the person's own runtime files.
+
+- **Codex** (0.177.4 and later; `unavailable` before): on, the thread config
+  carries `features.async_compaction = true` and
+  `suppress_unstable_features_warning = true` on start and every resume. Off,
+  nothing is sent, and the feature keeps Codex's default, off. Codex prepares
+  only where its backend offers remote compaction; elsewhere the flag changes
+  nothing.
+- **OpenCode** (2.3.1 and later, which prepare by default; `unavailable`
+  before): off, Octant starts its own server with `compaction.background:
+false`; on, OpenCode's own setting stands. An external server is never
+  changed and reports `unsupported`. A compaction that uses a background
+  summary is journaled as an automatic runtime compaction, and its cost is
+  counted once ([OpenCode](provider-runtimes.md#opencode)).
+- **Claude Code** prepares its own summary in the background whatever the
+  switch says (its own `precomputeCompactionEnabled`, on by default except on
+  an Enterprise plan); Octant leaves it alone and reports no capability. Its
+  notes say a window set "below the billing boundary" compacts without a
+  background summary. The 2.1.346 binary names no figure for that boundary
+  (its compaction logic is compiled), so the window Octant hands
+  (`claudeAutoCompactWindow`) is not yet held above it.
+
 ## 1. Requirements
 
 ### Sources

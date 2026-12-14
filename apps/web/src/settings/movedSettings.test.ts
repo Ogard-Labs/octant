@@ -57,6 +57,7 @@ const PAGES_BEFORE_THE_REGROUPING: Readonly<
     "auto-compact-runtime",
     "auto-compact-idle",
     "auto-compact-limit",
+    "background-compaction",
     "app-update-automatic-checks",
     "app-update-ring",
     "app-update-nightly",
