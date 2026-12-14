@@ -500,12 +500,17 @@ contextWindow }`, optional on `ProviderSessionStart` and
   request whose estimate (four characters a token, as the endpoints estimate
   fit) passes the point summarizes the earlier turns first, as a request that
   would otherwise be trimmed does. Once per turn, as before.
-- **Settings**: under **Compact runtime threads**, the runtimes' own settings
-  read from `~/.claude.json`, `~/.claude/settings.json` and
-  `~/.codex/config.toml` (Claude Code's switch, its `DISABLE_AUTO_COMPACT`, its
-  window; Codex's limit), through the existing route that lists other tools'
-  servers (local-window only today) (`kind: "compaction-defaults"`). Nothing is
-  written.
+- **Settings**: under **Compact runtime threads**, the runtimes' own settings,
+  through the existing route that lists other tools' servers (local-window only
+  today) (`kind: "compaction-defaults"`). Claude Code is read per enabled
+  account, from the folder that account's launch uses (an added, API-key or
+  gateway account's own folder; the person's sign-in from their
+  `CLAUDE_CONFIG_DIR`, else `~/.claude` and `~/.claude.json`): its switch,
+  `DISABLE_AUTO_COMPACT`, its window (the settings file's
+  `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` over `autoCompactWindow` and the
+  per-model `modelSettings.<model>.autoCompactWindow`),
+  `precomputeCompactionEnabled` (background summary) and `idleCompaction`.
+  Codex's limit is read from `~/.codex/config.toml`. Nothing is written.
 
 A share set in Octant overrides the runtime's own setting in the sessions
 Octant starts, whether it is earlier or later than theirs: the maintainer asked
@@ -541,7 +546,7 @@ rule; files that cannot be read show the runtimes' defaults.
 | FR-7 for Code threads                                                                           | `codeSessionConversation.test.ts`; `sessionCompaction.test.ts` "writes a handover summary for a Code thread…"; `codeOperationRuntime.test.ts` "leads a provider switch with the limit rule's summary…"                                                                                                                                                                                       | Pass   | This change |
 | FR-6 to FR-8 on a real runtime                                                                  | Not run: needs a live provider near its account limit                                                                                                                                                                                                                                                                                                                                        | Open   | —           |
 | FR-3: a session carries the point; Claude Code gets its window, Codex its limit                 | `compactionPointDriver.test.ts` (3); `codexDriver.test.ts` "hands the person's compaction point to the thread's own config…"                                                                                                                                                                                                                                                                 | Pass   | This change |
-| FR-3: Settings shows each runtime's own setting, read and not written                           | `agentToolingDiscovery.test.ts` "what the person's own runtime files say about compacting" (3); `runtimeCompactionDefaults.test.ts` (2)                                                                                                                                                                                                                                                      | Pass   | This change |
+| FR-3: Settings shows each runtime's own setting, read and not written                           | `agentToolingDiscovery.test.ts` "what the person's own runtime files say about compacting"; `providerToolingAccount.test.ts`; `runtimeCompactionDefaults.test.ts`; `SettingsView.test.tsx` "shows each Claude account's own compaction settings…"                                                                                                                                            | Pass   | This change |
 | FR-4: Octant Harness summarizes earlier turns once a step passes the point                      | `nativeHarnessLoop.test.ts` "summarizes earlier turns inside a turn once its request passes the person's point"                                                                                                                                                                                                                                                                              | Pass   | This change |
 | FR-3 live, Claude runtime (Haiku 5.5, API key, 2026-11-08)                                      | First run failed: the catalogue names models by alias, so no window and no point, and with a window override the threshold landed at 58% (the reserve is 33,000, not 13,000). Both fixed in #2285; not re-run live                                                                                                                                                                           | Open   | #2285       |
 | Manual Compact session live: Claude runtime and Codex Chat (API keys, 2026-11-08)               | Both completed: Claude 18,840 → 4,895 tokens; Codex 11,955 → pending the next report                                                                                                                                                                                                                                                                                                         | Pass   | —           |

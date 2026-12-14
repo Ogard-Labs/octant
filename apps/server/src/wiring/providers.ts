@@ -285,6 +285,8 @@ import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegist
 import { createConnectorPackageInstaller } from "../extensions/connectorPackageInstall";
 import { UserAddedMcpServerStore } from "../extensions/userAddedMcpServers";
 import { AgentToolingDiscovery } from "../extensions/agentToolingDiscovery";
+import { snapshotClaudeHostEnvironment } from "../providers/claudeAccountDirectory";
+import { claudeSettingsFolders } from "../providers/providerToolingAccount";
 import { McpServerSignIn } from "../extensions/mcpServerSignIn";
 import { listMcpServerConnections, transportOf } from "../extensions/mcpServerConnections";
 import {
@@ -1356,6 +1358,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           ),
       env: process.env,
       parseToml: (text) => Bun.TOML.parse(text),
+      claudeFolders: async () =>
+        claudeSettingsFolders(
+          persistence.readProviderInstances(),
+          await snapshotClaudeHostEnvironment(),
+          homedir(),
+        ),
     });
     const extensionPackageResolver =
       options.extensionPackageResolver ??

@@ -335,6 +335,42 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactOctantWindowPercent: null });
   });
 
+  it("shows each Claude account's own compaction settings under the runtime share", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      extensionClient: {
+        runtimeCompactionDefaults: async () => ({
+          claude: { autoCompact: true },
+          claudeAccounts: [
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000001",
+              name: "Personal",
+              autoCompact: false,
+              idleCompaction: false,
+            },
+            {
+              providerInstanceId: "71000000-0000-4000-8000-000000000002",
+              name: "Work",
+              autoCompact: true,
+              autoCompactWindow: 180_000,
+              modelWindows: [{ model: "claude-opus-4-6", window: 233_000 }],
+              backgroundSummary: false,
+            },
+          ],
+          codex: {},
+        }),
+      } as never,
+    });
+
+    await user.click(screen.getByLabelText("More about Compact runtime threads"));
+
+    expect(
+      await screen.findByText(
+        /Your own settings: Personal has auto-compact off, idle compaction off; Work compacts by itself at 147K, claude-opus-4-6 at 200K, background summary off; Codex at its model's own limit\./,
+      ),
+    ).toBeVisible();
+  });
+
   it("leaves quiet threads alone by default and compacts them after the time the person picks", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
