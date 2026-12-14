@@ -290,6 +290,8 @@ describe("CodeOperationRuntime", () => {
             payload: {
               phase: "preparing",
               move: {
+                sendVersion: 1,
+                receiveVersion: 1,
                 threadId,
                 source: randomUUID(),
                 destination: randomUUID(),

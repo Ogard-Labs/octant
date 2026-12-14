@@ -2586,8 +2586,11 @@ original window's authority again across network waits.
 
 A review names the recipient and its enabled provider and model, counts
 the active turns and bytes, and describes what stays here. Confirmation binds
-both computers, the thread id and revision, the conversation digest and the
-target provider and model. A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
+both computers, both permission versions, the thread id and revision,
+the conversation digest and the target provider and model. Replacing either
+grant invalidates a preview. After release, retry under current permission
+can only reconcile the original transfer.
+A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
 also binds the checkout, Project and binding revision. An edited conversation
 or changed configuration requires a new review. The receiving host cannot start work as a side effect.
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and

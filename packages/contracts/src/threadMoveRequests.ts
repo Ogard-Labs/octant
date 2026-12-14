@@ -253,8 +253,11 @@ export const decodeMovedConversation = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const permissionVersion = Schema.Int.check(Schema.isGreaterThan(0));
 const transfer = {
   moveId: GuidString,
+  sendVersion: permissionVersion,
+  receiveVersion: permissionVersion,
   ...codeTarget,
   source: GuidString,
   ...source,
@@ -306,6 +309,7 @@ export const decodePersonalMoveRequest = Schema.decodeUnknownSync(
 export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
+    receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
     providerName: bounded(256),
     ...provider,

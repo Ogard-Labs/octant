@@ -340,6 +340,7 @@ it("moves Code once across two local clones, even if the destination receipt is 
           if (peer !== target.id) throw new Error("Wrong destination.");
           const receiver = new PersonalThreadMoves({
             ...target.options,
+            permissionVersion: () => 2,
             targets: () => [],
             permitted: (sender, direction) => sender === source.id && direction === "receive",
             send: async () => undefined,
@@ -359,6 +360,7 @@ it("moves Code once across two local clones, even if the destination receipt is 
         const sender = () =>
           new PersonalThreadMoves({
             ...source.options,
+            permissionVersion: () => 1,
             targets: () => [{ memberId: target.id, name: "Devbox" }],
             permitted: (peer, direction) => peer === target.id && direction === "send",
             send,

@@ -40,6 +40,7 @@ interface MoveOptions {
   readonly self: () => string;
   readonly targets: () => ReadonlyArray<{ readonly memberId: string; readonly name: string }>;
   readonly permitted: (memberId: string, direction: "send" | "receive") => boolean;
+  readonly permissionVersion: (memberId: string) => number;
   readonly send: (
     memberId: string,
     request: PersonalMoveRequest,
@@ -60,6 +61,8 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 const reviewOf = ({
   source,
   destination,
+  sendVersion,
+  receiveVersion,
   threadId,
   revision,
   digest: sum,
@@ -71,6 +74,8 @@ const reviewOf = ({
     JSON.stringify([
       source,
       destination,
+      sendVersion,
+      receiveVersion,
       threadId,
       revision,
       sum,
@@ -319,6 +324,7 @@ export class PersonalThreadMoves {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
         const { destination } = command;
         if (!this.#canSend(destination)) return unavailable;
+        const sendVersion = this.#options.permissionVersion(destination);
         const snapshot = await this.#snapshot(threadId, windowId);
         if ("error" in snapshot) return refuse(snapshot.error);
         if (!current() || !this.#canSend(destination)) return unavailable;
@@ -329,6 +335,7 @@ export class PersonalThreadMoves {
         if (
           !current() ||
           !this.#canSend(destination) ||
+          this.#options.permissionVersion(destination) !== sendVersion ||
           peer?.status !== "ready" ||
           Boolean(peer.project) !== Boolean(snapshot.checkout)
         )
@@ -347,6 +354,8 @@ export class PersonalThreadMoves {
           ...target,
           source: self(),
           destination,
+          sendVersion,
+          receiveVersion: peer.receiveVersion,
           threadId,
           revision,
           digest: sum,
@@ -392,12 +401,14 @@ export class PersonalThreadMoves {
       }
       if (command.kind === "cancel") return this.#status(head);
       if (head?.record.phase === "preparing") {
+        const unchanged = () =>
+          allowed() && this.#options.permissionVersion(destination) === move.sendVersion;
         const before = await this.#snapshot(threadId, windowId);
         if (
           "error" in before ||
           before.revision !== move.revision ||
           before.digest !== move.digest ||
-          !allowed() ||
+          !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
           !sameCheckout(before.checkout, move.code?.checkout)
         )
@@ -411,7 +422,7 @@ export class PersonalThreadMoves {
           peer?.status !== "prepared" ||
           peer.moveId !== moveId ||
           peer.digest !== move.digest ||
-          !allowed()
+          !unchanged()
         )
           return this.#status(this.#out(threadId));
         const after = await this.#snapshot(threadId, windowId);
@@ -419,7 +430,7 @@ export class PersonalThreadMoves {
           "error" in after ||
           after.revision !== move.revision ||
           after.digest !== move.digest ||
-          !allowed() ||
+          !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
           !sameCheckout(after.checkout, move.code?.checkout)
         )
@@ -467,9 +478,15 @@ export class PersonalThreadMoves {
       if (sender === self() || !permitted(sender, "receive")) return denied;
       const code = this.#options.code;
       if (request.kind === "check") {
-        if (!request.checkout) return { status: "ready", ...chat.providerForMove() };
+        const receiveVersion = this.#options.permissionVersion(sender);
+        if (!request.checkout)
+          return { status: "ready", receiveVersion, ...chat.providerForMove() };
         const target = await code?.target(request.checkout);
-        return target && permitted(sender, "receive") ? { status: "ready", ...target } : denied;
+        return target &&
+          permitted(sender, "receive") &&
+          this.#options.permissionVersion(sender) === receiveVersion
+          ? { status: "ready", receiveVersion, ...target }
+          : denied;
       }
       const { move } = request;
       const { moveId } = move;
@@ -508,6 +525,13 @@ export class PersonalThreadMoves {
           return denied;
       }
       const ready = () => {
+        // Activation reconciles an already released source. A new preparation
+        // still needs the exact permission that the person reviewed.
+        if (
+          request.kind === "prepare" &&
+          this.#options.permissionVersion(sender) !== move.receiveVersion
+        )
+          return false;
         if (move.code)
           return (
             permitted(sender, "receive") &&

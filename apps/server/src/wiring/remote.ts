@@ -2113,6 +2113,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const personalMoves = new PersonalThreadMoves({
     ...movesTransport,
+    permissionVersion: directLinks.permissionVersion,
     persistence,
     chat: deps.chatService,
     ...(deps.codeService instanceof CodeService

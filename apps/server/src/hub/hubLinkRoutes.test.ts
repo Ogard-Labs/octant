@@ -1079,6 +1079,7 @@ it("admits a signed move only on its own private route and after explicit permis
     createHubMemberSenders({ hub: host.hub, spoke: host.spoke, now: Date.now });
   const receive = vi.fn(async () => ({
     status: "ready" as const,
+    receiveVersion: 3,
     provider: randomUUID(),
     providerName: "Local provider",
     model: "model-a",

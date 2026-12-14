@@ -17150,12 +17150,21 @@ describe("moving a personal conversation", () => {
     const actor = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const source = "88000000-0000-4000-8000-000000000001";
     const destination = "88000000-0000-4000-8000-000000000002";
-    const access = { send: true, receive: true, lost: "", busy: false, startWorkOnCheck: false };
+    const access = {
+      send: true,
+      receive: true,
+      lost: "",
+      busy: false,
+      startWorkOnCheck: false,
+      localVersion: 1,
+      remoteVersion: 1,
+    };
     const receiver = () =>
       new PersonalThreadMoves({
         persistence: box.persistence,
         chat: box.service,
         self: () => destination,
+        permissionVersion: () => access.remoteVersion,
         targets: () => [],
         permitted: (id, direction) => id === source && direction === "receive" && access.receive,
         send: async () => undefined,
@@ -17166,6 +17175,7 @@ describe("moving a personal conversation", () => {
         persistence: laptop.persistence,
         chat: laptop.service,
         self: () => source,
+        permissionVersion: () => access.localVersion,
         targets: () => [{ memberId: destination, name: "Devbox" }],
         permitted: (id, direction) => id === destination && direction === "send" && access.send,
         send: async (id, request) => {
@@ -17204,6 +17214,18 @@ describe("moving a personal conversation", () => {
     };
     return { laptop, box, access, threadId, command, preview, confirm, send };
   }
+
+  it("requires a new preview after either computer replaces its permission", async () => {
+    const { access, threadId, command, confirm, box, send } = await pair();
+    for (const side of ["localVersion", "remoteVersion"] as const) {
+      const review = await confirm();
+      access[side] += 2;
+      expect(await command(review)).toMatchObject({ status: "refused" });
+      expect(await command({ kind: "inspect", threadId })).toMatchObject({ status: "available" });
+    }
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    await send();
+  });
 
   it("keeps the source writable if new work begins while checking the destination", async () => {
     const { access, threadId, command, confirm, send } = await pair();

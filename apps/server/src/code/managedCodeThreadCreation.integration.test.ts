@@ -2217,6 +2217,8 @@ it("binds a moved conversation to one managed worktree and frames its history on
   const command = managedMoveCommand(
     {
       moveId: host.uuid(),
+      sendVersion: 1,
+      receiveVersion: 1,
       source: host.uuid(),
       destination: host.uuid(),
       threadId: sourceThreadId,
