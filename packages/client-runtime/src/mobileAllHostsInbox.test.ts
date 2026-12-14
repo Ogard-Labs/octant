@@ -6,7 +6,11 @@ import {
   decodeCodeBoardView,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
-import { listAllHostsMobileInbox, type MobileRemoteTransport } from "./mobileInboxClient";
+import {
+  listAllHostsMobileInbox,
+  readMobileThreadPage,
+  type MobileRemoteTransport,
+} from "./mobileInboxClient";
 
 const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
@@ -679,5 +683,137 @@ describe("listAllHostsMobileInbox", () => {
 
   it("returns empty when no transports are connected", async () => {
     await expect(listAllHostsMobileInbox([])).resolves.toEqual({ rows: [], failures: [] });
+  });
+
+  describe("from a computer that offers the thread list", () => {
+    const codeId = "10000000-0000-4000-8000-0000000000a1";
+    const archivedWorkId = "00000000-0000-4000-8000-0000000000a2";
+    const resetsAt = "2026-08-05T15:00:00.000Z";
+    const page = {
+      version: 1,
+      shelf: "current",
+      rows: [
+        {
+          mode: "code",
+          threadId: codeId,
+          title: "Code listed",
+          lifecycle: "active",
+          updatedAt: later,
+          version: 4,
+          projectId: workThreadFields.projectId,
+          providerInstanceId: workThreadFields.providerInstanceId,
+          executing: true,
+          lastSequence: 12,
+          latestTurnFailed: true,
+          limited: { resetsAt },
+          waitingSince: now,
+          reviewState: "approved",
+          branch: "feature/phone",
+          pullRequestSummaries: { items: [], hiddenCount: 0 },
+          linkedPullRequest: {
+            kind: "linked",
+            freshness: "fresh",
+            number: 41,
+            url: "https://github.com/octocat/octant/pull/41",
+            baseRepository: "octocat/octant",
+            baseBranch: "development",
+            headBranch: "feature/phone",
+            state: "open",
+            matchesDeliveryBranch: true,
+          },
+        },
+      ],
+      olderSettled: { count: 7, before: "AAAA_BBBB" },
+    };
+    const asks = {
+      requests: [
+        {
+          mode: "work",
+          kind: "lead-question",
+          projectId: workThreadFields.projectId,
+          threadId: archivedWorkId,
+          threadTitle: "Archived but asking",
+          requestedAt: now,
+          text: "Which layout?",
+        },
+      ],
+      truncated: false,
+      asks: [],
+    };
+    const host = (listAnswer: () => Response) =>
+      ({
+        hostId: "studio",
+        authenticatedFetch: vi.fn(async ({ path }: { path: string }) => {
+          if (path === "/api/thread-list") return listAnswer();
+          if (path === "/api/pending-requests") return Response.json(asks);
+          return new Response("missing", { status: 404 });
+        }) as MobileRemoteTransport["authenticatedFetch"],
+      }) satisfies MobileRemoteTransport;
+    const pathsOf = (transport: MobileRemoteTransport) =>
+      vi.mocked(transport.authenticatedFetch).mock.calls.map(([request]) => request.path);
+
+    it("is read with one list request and its waiting asks, without the mode bootstraps or the board", async () => {
+      const transport = host(() => Response.json(page));
+      const result = await listAllHostsMobileInbox([transport], {
+        threadListHosts: new Set(["studio"]),
+      });
+
+      expect(pathsOf(transport).sort()).toEqual(["/api/pending-requests", "/api/thread-list"]);
+      expect(result.failures).toEqual([]);
+      expect(result.rows.find((row) => row.threadId === codeId)).toMatchObject({
+        mode: "code",
+        live: "working",
+        lastSequence: 12,
+        latestTurnFailed: true,
+        limited: { resetsAt },
+        waitingSince: now,
+        reviewState: "approved",
+        branch: "feature/phone",
+        pullRequests: { number: 41, count: 1, state: "open" },
+        version: 4,
+      });
+      // An ask on a thread the list leaves out is still listed.
+      expect(result.rows.find((row) => row.threadId === archivedWorkId)).toMatchObject({
+        live: "needs-input",
+        waitingAsk: { label: "Question" },
+      });
+      expect(result.olderSettled).toEqual([{ hostId: "studio", count: 7, before: "AAAA_BBBB" }]);
+    });
+
+    it("is read through its bootstraps, and not asked for the list again, when it answers 404", async () => {
+      const transport = host(() => new Response("missing", { status: 404 }));
+      const options = { threadListHosts: new Set(["studio"]) };
+      await listAllHostsMobileInbox([transport], options);
+      expect(pathsOf(transport)).toContain("/api/thread-list");
+      expect(pathsOf(transport)).toContain("/api/chat/bootstrap");
+
+      vi.mocked(transport.authenticatedFetch).mockClear();
+      await listAllHostsMobileInbox([transport], options);
+      expect(pathsOf(transport)).not.toContain("/api/thread-list");
+      expect(pathsOf(transport)).toContain("/api/chat/bootstrap");
+    });
+
+    it("is read through its bootstraps when its session does not act as the person", async () => {
+      const transport = host(() => Response.json(page));
+      await listAllHostsMobileInbox([transport], { threadListHosts: new Set() });
+      expect(pathsOf(transport)).not.toContain("/api/thread-list");
+      expect(pathsOf(transport)).toContain("/api/chat/bootstrap");
+    });
+
+    it("pages older settled and archived threads on request", async () => {
+      const transport = host(() =>
+        Response.json({
+          version: 1,
+          shelf: "settled",
+          rows: [{ ...page.rows[0], completedAt: now }],
+          next: { before: "CCCC_DDDD" },
+        }),
+      );
+      const older = await readMobileThreadPage(transport, { shelf: "settled", before: "AAAA_BBBB" });
+      expect(older.rows).toHaveLength(1);
+      expect(older.next).toBe("CCCC_DDDD");
+      const call = vi.mocked(transport.authenticatedFetch).mock.calls[0]?.[0];
+      expect(call?.query).toBe("shelf=settled&before=AAAA_BBBB");
+    });
   });
 });
