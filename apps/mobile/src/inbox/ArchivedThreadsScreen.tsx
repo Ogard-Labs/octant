@@ -17,6 +17,12 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { ThreadGroup } from "./ThreadGroup";
 
+/** Whether a computer's archive is this phone's to read, as far as it has said. */
+type ArchiveReach =
+  | { readonly kind: "person"; readonly transport: MobileRemoteTransport }
+  | { readonly kind: "narrower" }
+  | { readonly kind: "unanswered" };
+
 /**
  * The threads each computer has archived, newest first, a page at a time. They
  * are read on request and never kept: the archive is the computer's to hold.
@@ -42,14 +48,20 @@ export function ArchivedThreadsScreen(props: {
 
   // A computer the phone has not heard from, such as one just paired, says
   // here whether the phone acts as its person; until then it showed an empty
-  // archive.
-  const personComputer = useCallback(
-    async (transport: MobileRemoteTransport): Promise<MobileRemoteTransport | undefined> => {
+  // archive. One that does not answer could not be read: skipping it said
+  // nothing was archived and offered no Try again.
+  const reachOf = useCallback(
+    async (transport: MobileRemoteTransport): Promise<ArchiveReach> => {
       const known = standing.current(transport.hostId);
-      if (known !== undefined) return known.actsAsHostPerson ? transport : undefined;
+      if (known !== undefined) {
+        return known.actsAsHostPerson ? { kind: "person", transport } : { kind: "narrower" };
+      }
       const answer = await askRemoteSessionStanding(transport);
-      if (answer.answered) noteStanding(transport.hostId, answer.standing);
-      return answer.standing.actsAsHostPerson ? transport : undefined;
+      if (!answer.answered) return { kind: "unanswered" };
+      noteStanding(transport.hostId, answer.standing);
+      return answer.standing.actsAsHostPerson
+        ? { kind: "person", transport }
+        : { kind: "narrower" };
     },
     [noteStanding],
   );
@@ -60,11 +72,10 @@ export function ArchivedThreadsScreen(props: {
       // The first read asks every person computer; "Load more" asks only the
       // computers that still hold a further page, so one whose archive ended
       // or whose first read failed is not read from the start again.
+      const reaches = from === undefined ? await Promise.all(transports.map(reachOf)) : [];
       const asked =
         from === undefined
-          ? (await Promise.all(transports.map(personComputer))).filter(
-              (transport): transport is MobileRemoteTransport => transport !== undefined,
-            )
+          ? reaches.flatMap((reach) => (reach.kind === "person" ? [reach.transport] : []))
           : transports.filter((transport) => from.has(String(transport.hostId)));
       if (signal.aborted) return;
       const pages = await Promise.all(
@@ -87,7 +98,10 @@ export function ArchivedThreadsScreen(props: {
         }),
       );
       if (signal.aborted) return;
-      setUnread(pages.some((entry) => entry === undefined));
+      setUnread(
+        reaches.some((reach) => reach.kind === "unanswered") ||
+          pages.some((entry) => entry === undefined),
+      );
       setRows((current) => {
         const keyOf = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
         const seen = new Set(current.map(keyOf));
@@ -107,7 +121,7 @@ export function ArchivedThreadsScreen(props: {
       });
       setLoading(false);
     },
-    [personComputer, transports],
+    [reachOf, transports],
   );
 
   const [attempt, setAttempt] = useState(0);

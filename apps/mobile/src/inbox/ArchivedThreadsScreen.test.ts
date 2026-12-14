@@ -14,6 +14,8 @@ const paired = vi.hoisted(() => ({
   notHeardFrom: new Set<string>(),
   /** What the screen noted each computer said, as `hostId:actsAsHostPerson`. */
   noted: [] as string[],
+  /** Computers that answer nothing, as one asleep does. */
+  asleep: new Set<string>(),
 }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
@@ -55,6 +57,7 @@ afterEach(() => {
   paired.actingAsPerson.clear();
   paired.notHeardFrom.clear();
   paired.noted = [];
+  paired.asleep.clear();
 });
 
 const studio = "11111111-1111-4111-8111-111111111111";
@@ -95,6 +98,7 @@ function computer(
     authenticatedFetch: async (input) => {
       // Joined as the transport joins them, so a query without its "?" shows.
       reads.push(`${input.method} ${input.path}${input.query ?? ""}`);
+      if (paired.asleep.has(hostId)) throw new TypeError("Network request failed");
       if (input.path === "/api/remote/auth/device") {
         return new Response(
           JSON.stringify({
@@ -220,6 +224,35 @@ describe("the Archived screen", () => {
     await settle();
 
     expect(studioReads).toEqual([firstRead, firstRead]);
+    expect(shownTitles(host)).toEqual(["Studio thread 20"]);
+    expect(host.textContent).not.toContain(MOBILE_COPY.archivedUnread);
+  });
+
+  it("says the archive could not be read when a computer it has not heard from does not answer, and asks it again on Try again", async () => {
+    const studioReads = computer(
+      studio,
+      { "": { titles: ["Studio thread 20"] } },
+      { actsAsPerson: true, heardFrom: false },
+    );
+    paired.asleep.add(studio);
+
+    const host = await openArchived();
+
+    expect(host.textContent).toContain(MOBILE_COPY.archivedUnread);
+    expect(host.textContent).not.toContain(MOBILE_COPY.archivedNone);
+    expect(paired.noted).toEqual([]);
+
+    paired.asleep.delete(studio);
+    const tryAgain = host.querySelector<HTMLElement>('[data-testid="mobile-archived-try-again"]');
+    if (tryAgain === null) throw new Error(`There is no "${MOBILE_COPY.archivedTryAgain}".`);
+    await act(async () => tryAgain.click());
+    await settle();
+
+    expect(studioReads).toEqual([
+      "GET /api/remote/auth/device",
+      "GET /api/remote/auth/device",
+      firstRead,
+    ]);
     expect(shownTitles(host)).toEqual(["Studio thread 20"]);
     expect(host.textContent).not.toContain(MOBILE_COPY.archivedUnread);
   });
