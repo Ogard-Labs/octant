@@ -704,7 +704,9 @@ export function SettingsView(props: SettingsViewProps) {
                 >
                   <ArrowLeft aria-hidden="true" className="icon" size={16} />
                   <span>Back to app</span>
-                  <kbd aria-hidden="true">Esc</kbd>
+                  <OctantKbd className="ms-auto" decorative form="bare">
+                    Esc
+                  </OctantKbd>
                 </OctantButton>
               </footer>
             )}

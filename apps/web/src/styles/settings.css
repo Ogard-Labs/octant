@@ -197,13 +197,6 @@
 }
 
 /* "Back to app" borrows the .setnav-item recipe; it only needs its slot. */
-.settings-view__back > kbd {
-  margin-inline-start: auto;
-  color: var(--oct-muted);
-  font: inherit;
-  font-size: var(--oct-text-xs);
-}
-
 .settings-view__back {
   min-height: 32px;
   width: 100%;
