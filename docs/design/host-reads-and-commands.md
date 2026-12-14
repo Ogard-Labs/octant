@@ -60,7 +60,9 @@ cursor on the live cadence: the host answers at once with at most 100 frames and
 the provider text inline (the route does not park), so the reply grows from the
 frames and the conversation window is read again only when a frame changed
 something the frames do not carry (a tool step, an approval, changed files),
-when the turn ends, when the host answers 409 (the replay cannot continue), and
+when a reply frame arrives without its text (the reply then stops growing from
+frames for that turn, since what follows no longer extends the whole reply, and
+each later reply frame asks for a read), when the turn ends, when the host answers 409 (the replay cannot continue), and
 on returning to the foreground; a host without the route is read on the window
 cadence as before. A Work turn is read on the window cadence, newest window
 only, with the turns the phone already shows kept when they read the same
@@ -249,9 +251,12 @@ walks them as before.
 The phone opens a Chat, Work or Code thread on its newest window and offers
 **Load earlier messages** above the oldest turn it shows, which reads the page
 `before` that turn and puts it above the turns held, so the reader stays where
-they were; a newest read that follows joins onto the earlier pages already
-loaded when its first turn is one of them, and otherwise replaces them
-(maintainer decision, 2026-12-13). Chat asks 30 turns through its window route
+they were; a newest read that follows joins onto the earlier pages loaded by
+the time it arrives (a page that lands while it is read stays) when its first
+turn is one of them, and otherwise replaces them (maintainer decision,
+2026-12-13). A message search hit in a turn older than the newest window reads
+earlier pages until that turn is held (Code reads the page `through` it
+instead), so the hit still lands on its turn. Chat asks 30 turns through its window route
 (a host without one answers 404 and the phone reads the whole thread), Work
 asks 30 through `/api/work/turns/window/:threadId` (a host without it is read
 through the whole transcript, which has no Load earlier), and Code asks 20.
