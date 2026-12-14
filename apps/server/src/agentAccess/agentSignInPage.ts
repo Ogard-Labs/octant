@@ -16,6 +16,7 @@ p{margin:.5rem 0}
 .address{font-family:ui-monospace,monospace;word-break:break-all}
 .warning{border:2px solid #c2410c;border-radius:.5rem;padding:.5rem .75rem}
 .error{color:#b91c1c;font-weight:600}
+@media (prefers-color-scheme:dark){.error{color:#fca5a5}}
 label{display:block;margin-top:1rem;font-weight:600}
 input[type=text]{font:1.25rem ui-monospace,monospace;letter-spacing:.1em;width:100%;box-sizing:border-box;padding:.5rem;margin-top:.25rem;text-transform:uppercase}
 .actions{display:flex;gap:.5rem;margin-top:1rem}
