@@ -1,0 +1,169 @@
+import { AppState } from "react-native";
+import {
+  MachineChangeBusy,
+  MachineChangeRefused,
+  PAIRED_DEVICE_CHANGE_COALESCE_MS,
+  type MachineChangeClient,
+  type MobileInboxMode,
+} from "@octant/client-runtime";
+import type { MachineChangeFrame, MachineChangeTopic } from "@octant/contracts/machine-changes";
+import { waitForForeground } from "./thread/chatEventLoop";
+
+/**
+ * What a computer's change notices say to re-read: some modes' thread lists,
+ * all of them, and its Project names. A notice that names none of these is not
+ * a change here.
+ */
+export interface HostChange {
+  readonly modes: "all" | ReadonlySet<MobileInboxMode>;
+  readonly projects: boolean;
+}
+
+const NAVIGATION_MODES: Readonly<Partial<Record<MachineChangeTopic, MobileInboxMode>>> = {
+  "chat-navigation": "chat",
+  "work-navigation": "work",
+  "code-navigation": "code",
+};
+
+function changeOf(frame: MachineChangeFrame): HostChange | undefined {
+  if (frame.kind === "snapshot-required") return { modes: "all", projects: true };
+  // An approval or question moves a thread's mark in every mode, and the asks
+  // are read with the list, so the whole computer is read again.
+  if (frame.topics.includes("tool-approvals")) {
+    return { modes: "all", projects: frame.topics.includes("projects") };
+  }
+  const modes = new Set<MobileInboxMode>();
+  for (const topic of frame.topics) {
+    const mode = NAVIGATION_MODES[topic];
+    if (mode !== undefined) modes.add(mode);
+  }
+  const projects = frame.topics.includes("projects");
+  return modes.size === 0 && !projects ? undefined : { modes, projects };
+}
+
+function merge(held: HostChange, next: HostChange): HostChange {
+  return {
+    modes:
+      held.modes === "all" || next.modes === "all"
+        ? "all"
+        : new Set([...held.modes, ...next.modes]),
+    projects: held.projects || next.projects,
+  };
+}
+
+/**
+ * Delivers the first change at once and merges the ones that follow into one
+ * trailing change at the end of the window, so a computer streaming Chat text
+ * is read at most once per window instead of once per delta (maintainer
+ * decision, 2026-12-13).
+ */
+export function createHostChangeCoalescer(
+  flush: (change: HostChange) => void,
+  windowMs: number = PAIRED_DEVICE_CHANGE_COALESCE_MS,
+) {
+  let held: HostChange | undefined;
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    hold = undefined;
+    if (held === undefined) return;
+    const change = held;
+    held = undefined;
+    flush(change);
+    hold = setTimeout(release, windowMs);
+  };
+  return {
+    push(change: HostChange) {
+      if (hold === undefined) {
+        flush(change);
+        hold = setTimeout(release, windowMs);
+        return;
+      }
+      held = held === undefined ? change : merge(held, change);
+    },
+    stop() {
+      if (hold !== undefined) clearTimeout(hold);
+      hold = undefined;
+      held = undefined;
+    },
+  };
+}
+
+function sleep(signal: AbortSignal, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
+const FIRST_RETRY_MS = 1_000;
+const LONGEST_RETRY_MS = 30_000;
+
+/**
+ * Holds one change stream to one computer while the app is in the foreground,
+ * and reports what its notices say. It ends only when `signal` aborts or the
+ * computer refuses the session; a dropped stream is reopened after a jittered,
+ * doubling wait, and a busy computer is left for the time it names.
+ */
+export async function followHostChanges(input: {
+  readonly client: MachineChangeClient;
+  readonly signal: AbortSignal;
+  /** The computer accepted the stream: its notices are now heard. */
+  readonly onOpen: () => void;
+  /** The stream is not open: a read of this computer cannot be skipped. */
+  readonly onDrop: () => void;
+  readonly onChange: (change: HostChange) => void;
+  /** The computer will not let this session follow; it is read by focus and pull until that changes. */
+  readonly onRefused: () => void;
+  readonly random?: () => number;
+}): Promise<void> {
+  const { signal } = input;
+  const random = input.random ?? Math.random;
+  let cursor = 0;
+  let epoch: string | undefined;
+  let retryMs = FIRST_RETRY_MS;
+  while (!signal.aborted) {
+    if (!(await waitForForeground(signal))) return;
+    const attempt = new AbortController();
+    const forward = () => attempt.abort();
+    signal.addEventListener("abort", forward, { once: true });
+    // Leaving the foreground ends the stream; the loop waits for the return.
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next !== "active") attempt.abort();
+    });
+    let received = false;
+    let wait = 0;
+    try {
+      for await (const frame of input.client.subscribe(cursor, attempt.signal, epoch, input.onOpen)) {
+        received = true;
+        cursor = frame.sequence;
+        epoch = frame.epoch;
+        const change = changeOf(frame);
+        if (change !== undefined) input.onChange(change);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof MachineChangeRefused) {
+        input.onDrop();
+        input.onRefused();
+        return;
+      }
+      if (error instanceof MachineChangeBusy) wait = error.retryAfterMs;
+    } finally {
+      appState.remove();
+      signal.removeEventListener("abort", forward);
+    }
+    input.onDrop();
+    if (signal.aborted) return;
+    if (AppState.currentState !== "active") continue;
+    if (wait === 0) {
+      retryMs = received ? FIRST_RETRY_MS : Math.min(retryMs * 2, LONGEST_RETRY_MS);
+      wait = Math.round(retryMs / 2 + random() * (retryMs / 2));
+    }
+    await sleep(signal, wait);
+  }
+}
