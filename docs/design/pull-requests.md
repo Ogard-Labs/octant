@@ -4,6 +4,26 @@
 
 ## Git and pull requests
 
+### Sharing a pull request between personal computers
+
+Each direction of a direct link can name one connected Code Project, its
+forge, repository and signed-in account. Both computers start at Off.
+The person enables **Offer** on the computer with the repository and **Use**
+on the other. Apply the narrower choice. Read returns the title, number,
+state and revision. **Read and act** additionally permits an explicit
+review comment when the receiving host granted Full access to that Project.
+The action names the account and computer. Merge, approval and other
+protected operations keep their existing review flows.
+
+Only the requesting host's local owner window initiates the signed request.
+The acting computer checks the direct link, Project, repository, account
+and exact revision. Submit the comment for the reviewed commit. A change or
+lost reply during submission leaves the outcome unconfirmed. Read again
+before deciding whether to retry. No automatic retry, forwarded device
+session, credentials, local paths or raw forge response crosses the link.
+
+### Local actions
+
 **Git and pull requests.** A Code thread may push its own branch and open,
 update, and stack pull requests from it, and merge them unless the person turned
 the Project's Agents may merge switch off (maintainer decisions, 2026-10-31 and

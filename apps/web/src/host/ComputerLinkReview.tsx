@@ -13,6 +13,11 @@ import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import {
+  ComputerPullRequestSharing,
+  narrowSharing,
+  SharedPullRequest,
+} from "./ComputerPullRequestSharing";
 import { useHostFederationStack, type HostFederationStack } from "./useHostFederationLifecycle";
 
 interface ReviewProps {
@@ -48,7 +53,7 @@ async function request(
   const body = reply.body;
   if (
     reply.status !== 200 ||
-    (command.kind !== "inspect" &&
+    ((command.kind === "approve" || command.kind === "revoke") &&
       !(body && typeof body === "object" && "status" in body && body.status === "saved"))
   ) {
     const reason =
@@ -270,6 +275,10 @@ export function SavedComputerLinks({
                   access.outgoing ? "Outgoing link" : undefined,
                   access.sendMoves ? "Send moves" : undefined,
                   access.receiveMoves ? "Accept moves" : undefined,
+                  access.offerPullRequests
+                    ? "Offer PR " +
+                      (access.offerPullRequests.level === "act" ? "read and act" : "read")
+                    : undefined,
                   access.expiresAt
                     ? "Until " + new Date(access.expiresAt).toLocaleString()
                     : "No expiry",
@@ -277,6 +286,15 @@ export function SavedComputerLinks({
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {access.usePullRequests && (
+                <SharedPullRequest
+                  key={link.version}
+                  hub={hub}
+                  peer={peer}
+                  version={link.version}
+                  grant={access.usePullRequests}
+                />
+              )}
             </div>
             <OctantButton
               size="sm"
@@ -423,13 +441,39 @@ export function ComputerLinkReview({ from, to, hub, onChanged }: ReviewProps) {
         computer={right}
         peer={left.endpoint}
         access={b}
-        onChange={(value) => setReview({ ...review, b: value })}
+        onChange={(value) => {
+          const [offering, using] = narrowSharing(value, a);
+          setReview({ ...review, b: offering, a: using });
+        }}
+      />
+      <ComputerPullRequestSharing
+        key={JSON.stringify([right.endpoint.id, b.projects, b.incoming])}
+        from={left.endpoint.name}
+        to={right.endpoint.name}
+        projects={right.projects}
+        offering={b}
+        using={a}
+        lookup={(projectId) => request(stack, hub, to, { kind: "pull-request-scope", projectId })}
+        onChange={(offering, using) => setReview({ ...review, b: offering, a: using })}
       />
       <AccessFields
         computer={left}
         peer={right.endpoint}
         access={a}
-        onChange={(value) => setReview({ ...review, a: value })}
+        onChange={(value) => {
+          const [offering, using] = narrowSharing(value, b);
+          setReview({ ...review, a: offering, b: using });
+        }}
+      />
+      <ComputerPullRequestSharing
+        key={JSON.stringify([left.endpoint.id, a.projects, a.incoming])}
+        from={right.endpoint.name}
+        to={left.endpoint.name}
+        projects={left.projects}
+        offering={a}
+        using={b}
+        lookup={(projectId) => request(stack, hub, from, { kind: "pull-request-scope", projectId })}
+        onChange={(offering, using) => setReview({ ...review, a: offering, b: using })}
       />
       <div className="connections-map__actions">
         <OctantButton

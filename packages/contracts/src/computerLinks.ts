@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { HubMemberId, PeerProjectScope } from "./hubAndSpokes";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { ProjectId } from "./projects";
+import { ConnectedGitHubRepository, ProjectId } from "./projects";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -17,18 +17,78 @@ export const ComputerEndpoint = Schema.Struct({
 });
 export type ComputerEndpoint = typeof ComputerEndpoint.Type;
 
+export const ComputerPullRequestScope = Schema.Struct({
+  projectId: ProjectId,
+  repository: ConnectedGitHubRepository,
+  account: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+});
+export type ComputerPullRequestScope = typeof ComputerPullRequestScope.Type;
+export const decodeComputerPullRequestScope = Schema.decodeUnknownSync(
+  ComputerPullRequestScope,
+  STRICT_DECODE_OPTIONS,
+);
+const pullRequestGrant = Schema.Struct({
+  ...ComputerPullRequestScope.fields,
+  level: Schema.Literals(["read", "act"]),
+});
+const pullRequestNumber = Schema.Int.check(Schema.isGreaterThan(0));
+const commit = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/));
+const pullRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("read"), number: pullRequestNumber }),
+  Schema.Struct({
+    kind: Schema.Literal("review-comment"),
+    number: pullRequestNumber,
+    headSha: commit,
+    providerVersion: version,
+    body: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4096)),
+  }),
+]);
+const signedPullRequest = Schema.Struct({ grant: pullRequestGrant, request: pullRequest });
+export const decodeSignedPullRequest = Schema.decodeUnknownSync(
+  signedPullRequest,
+  STRICT_DECODE_OPTIONS,
+);
+const sharedPullRequestResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("read"),
+    number: pullRequestNumber,
+    title: Schema.String.check(Schema.isMaxLength(512)),
+    state: Schema.Literals(["open", "closed", "merged"]),
+    headSha: commit,
+    providerVersion: version,
+    canComment: Schema.Boolean,
+  }),
+  Schema.Struct({ status: Schema.Literal("done") }),
+  Schema.Struct({ status: Schema.Literal("refused") }),
+]);
+export type SharedPullRequestResult = typeof sharedPullRequestResult.Type;
+export const decodeSharedPullRequestResult = Schema.decodeUnknownSync(
+  sharedPullRequestResult,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const ComputerLinkAccess = Schema.Struct({
   incoming: Schema.Literals(["off", "view", "ask", "full"]),
   outgoing: Schema.Boolean,
   projects: PeerProjectScope,
   sendMoves: Schema.Boolean,
   receiveMoves: Schema.Boolean,
+  /** Omission keeps access off independently at either end of the link. */
+  offerPullRequests: Schema.optional(pullRequestGrant),
+  usePullRequests: Schema.optional(pullRequestGrant),
   expiresAt: Schema.optional(UtcTimestamp),
 });
 export type ComputerLinkAccess = typeof ComputerLinkAccess.Type;
 
 export const ComputerLinkCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("inspect") }),
+  Schema.Struct({ kind: Schema.Literal("pull-request-scope"), projectId: ProjectId }),
+  Schema.Struct({
+    kind: Schema.Literal("pull-request"),
+    id: HubMemberId,
+    expectedVersion: version,
+    request: pullRequest,
+  }),
   Schema.Struct({ kind: Schema.Literal("revoke"), id: HubMemberId, expectedVersion: version }),
   Schema.Struct({
     kind: Schema.Literal("approve"),

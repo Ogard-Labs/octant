@@ -299,6 +299,13 @@ describe("device administration from a paired device", () => {
     const limited = setup({ deviceAccessLevel: () => undefined });
     expect((await limited.handle(fromDevice(path, inspect, "host-person")))?.status).toBe(401);
     expect((await handle(fromDevice(path, { kind: "approve" }, "host-person")))?.status).toBe(400);
+    const forwarded = {
+      kind: "pull-request",
+      id: ticketId,
+      expectedVersion: 1,
+      request: { kind: "read", number: 5 },
+    };
+    expect((await handle(fromDevice(path, forwarded, "host-person")))?.status).toBe(401);
     expect(computerLinks.change).not.toHaveBeenCalled();
     const revoke = { kind: "revoke", id: ticketId, expectedVersion: 1 };
     expect((await handle(fromDevice(path, revoke, "host-person")))?.status).toBe(200);

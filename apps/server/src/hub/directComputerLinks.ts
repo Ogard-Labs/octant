@@ -128,6 +128,12 @@ function validAccess(access: ComputerLinkAccess, now: number) {
     (access.projects === "all" || access.projects.length > 0) &&
     (!access.sendMoves || access.outgoing) &&
     (!access.receiveMoves || (access.incoming !== "off" && access.projects === "all")) &&
+    (!access.usePullRequests || access.outgoing) &&
+    (!access.offerPullRequests ||
+      (access.incoming !== "off" &&
+        (access.offerPullRequests.level === "read" || access.incoming === "full") &&
+        (access.projects === "all" ||
+          access.projects.includes(access.offerPullRequests.projectId)))) &&
     (!access.expiresAt || Date.parse(access.expiresAt) > now)
   );
 }
@@ -198,7 +204,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
   }
 
   async function change(
-    command: Exclude<ComputerLinkCommand, { kind: "inspect" }>,
+    command: Extract<ComputerLinkCommand, { kind: "approve" | "revoke" }>,
     actor: EventActor,
     current: () => boolean,
   ) {

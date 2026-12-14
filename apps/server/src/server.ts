@@ -3744,6 +3744,8 @@ export function startOctantServer(
       heldSecretValues,
       pushSenderService,
       codeProjectAccess,
+      ghPullRequestActions,
+      projectPullRequestService,
       credentialBroker,
       credentialResolver,
       externalContentIngestionStore,

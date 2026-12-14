@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeComputerLinkCommand, type EventActor } from "@octant/contracts";
 import type { DirectComputerLinks } from "../hub/directComputerLinks";
+import type { SharedPullRequests } from "../hub/sharedPullRequests";
 import {
   isDeviceAccessLevel,
   type DeviceAccessLevel,
@@ -104,6 +105,7 @@ export interface LocalDeviceAdministrationPort {
 
 export interface LocalDeviceAdministrationRouteOptions {
   readonly computerLinks?: Pick<DirectComputerLinks, "inventory" | "change">;
+  readonly sharedPullRequests?: Pick<SharedPullRequests, "scope" | "execute">;
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly control:
@@ -280,6 +282,23 @@ export function createLocalDeviceAdministrationRouteHandler(
         return failure("invalid", 400);
       }
       if (command.kind === "inspect") return Response.json(links.inventory());
+      if (command.kind === "pull-request-scope") {
+        const scope = await options.sharedPullRequests?.scope(command.projectId, request.signal);
+        if (!current()) return failure("unauthorized", 401);
+        return scope ? Response.json(scope) : failure("unavailable", 503);
+      }
+      if (command.kind === "pull-request") {
+        // Only an owned desktop window can ask its host to contact a peer.
+        if (asking || !current()) return failure("unauthorized", 401);
+        if (!control || control.remoteAccessPaused() || !options.sharedPullRequests)
+          return failure("unavailable", 503);
+        const result = await options.sharedPullRequests.execute(
+          command,
+          request.signal,
+          () => current() && !control.remoteAccessPaused(),
+        );
+        return Response.json(result);
+      }
       if (command.kind === "approve" && (!control || control.remoteAccessPaused()))
         return failure("unavailable", 503);
       const result = await links.change(command, changedBy, current);

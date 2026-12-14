@@ -164,6 +164,7 @@ import {
 } from "../environment/computerLinkRequests";
 import { createHubMemberSenders } from "../hub/memberSenders";
 import { createDirectComputerLinks } from "../hub/directComputerLinks";
+import { createSharedPullRequests } from "../hub/sharedPullRequests";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
 import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
 import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
@@ -330,7 +331,14 @@ export type RemoteDependencies = {
   > &
   Pick<IntegrationsWiring, "agentMessageService" | "githubAdmittedHosts" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
-  Pick<CodeWiring, "codeAttachments" | "codeProjectAccess" | "workAttachments"> &
+  Pick<
+    CodeWiring,
+    | "codeAttachments"
+    | "codeProjectAccess"
+    | "workAttachments"
+    | "ghPullRequestActions"
+    | "projectPullRequestService"
+  > &
   Pick<
     ProvidersWiring,
     | "chatAttachmentStore"
@@ -848,6 +856,7 @@ export function wireRemote(deps: RemoteDependencies) {
           services.hubLink ??
           (async (request, facts) =>
             (await hubLinkRoutes(request, facts)) ??
+            (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
             (await personMemorySync.route(request, facts)) ??
             (await peerCredentialRoutes(request)) ??
@@ -1955,6 +1964,23 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   const hubMemberSenders = directLinks.senders;
+  const actions = deps.ghPullRequestActions;
+  const sharedPullRequests = createSharedPullRequests({
+    links: directLinks,
+    transport: hubTransport,
+    identity: resolveHubIdentity,
+    journal: persistence.journal,
+    forge:
+      actions === undefined
+        ? undefined
+        : {
+            resolveRepository: (id) => deps.projectPullRequestService.resolveRepository(id),
+            observeViewerLogin: (id, signal) =>
+              deps.projectPullRequestService.observeViewerLogin(id, signal),
+            summary: (target, signal) => actions.summary(target, signal),
+            review: (target, signal) => actions.review(target, signal),
+          },
+  });
   const personMemorySync = createPersonMemorySyncTransport({
     senders: legacySenders,
     identity: resolveHubIdentity,
@@ -2653,6 +2679,7 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({
     computerLinks: directLinks,
+    sharedPullRequests,
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     control: () => currentRemoteGateway?.localDeviceAdministration(),

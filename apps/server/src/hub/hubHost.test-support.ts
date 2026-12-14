@@ -93,6 +93,11 @@ import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubServ
 import { createHubMemberSenders } from "./memberSenders";
 import { createDirectComputerLinks, type DirectComputerLinks } from "./directComputerLinks";
 import {
+  createSharedPullRequests,
+  type SharedPullRequestForge,
+  type SharedPullRequests,
+} from "./sharedPullRequests";
+import {
   createPeerThreadActionsJournal,
   type PeerThreadActionsJournal,
 } from "./peerThreadActionsJournal";
@@ -219,6 +224,7 @@ export class HubTestNetwork {
 
 export interface HubTestHost {
   readonly direct: DirectComputerLinks;
+  readonly sharing: SharedPullRequests;
   readonly reopenLinks: () => DirectComputerLinks;
   readonly hostId: string;
   readonly origin: string;
@@ -389,6 +395,7 @@ export async function startHubTestHost(input: {
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
+  readonly sharedForge?: SharedPullRequestForge;
   /** What this host does when another member's agent acts on a thread here. */
   readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
   /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
@@ -1061,6 +1068,13 @@ export async function startHubTestHost(input: {
       hold: input.peerThreadsHoldMember ?? (async () => {}),
     });
   const direct = reopenLinks();
+  const sharing = createSharedPullRequests({
+    links: direct,
+    transport,
+    identity: () => identity,
+    journal,
+    forge: input.sharedForge,
+  });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
     connection,
@@ -1142,6 +1156,7 @@ export async function startHubTestHost(input: {
   };
   const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
+    (await sharing.route(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
     (await memoryRoute?.(request, facts)) ??
     (await peerCredentialRoutes(request)) ??
@@ -1305,6 +1320,7 @@ export async function startHubTestHost(input: {
     records,
     grantRecords,
     direct,
+    sharing,
     reopenLinks,
     remoteThreads,
     peerThreadActions,
