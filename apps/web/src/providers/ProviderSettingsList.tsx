@@ -29,7 +29,7 @@ import {
 import { CircleCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProviderToolVerification } from "./ProviderToolVerification";
-import { AccountSignIn } from "./AccountSignIn";
+import { AccountSignIn, signsInWithOwnCli } from "./AccountSignIn";
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
 import { ClaudeCodeModeSetting } from "./ClaudeCodeModeSetting";
 import {
@@ -813,19 +813,6 @@ interface ProviderRowProps {
   readonly hiddenModels: ReadonlyArray<HiddenProviderModelRef>;
   readonly onHiddenModelsChange: ProviderSettingsViewProps["onHiddenModelsChange"];
   readonly startSignIn: boolean;
-}
-
-/**
- * A Claude Code subscription account or a Codex account: the host signs it in
- * with the account's own CLI command. API-key Claude accounts have no sign-in.
- */
-function signsInWithOwnCli(instance: ProviderInstance): boolean {
-  if (instance.driverKind === "codex") return true;
-  return (
-    instance.driverKind === "claude" &&
-    "authentication" in instance.configuration &&
-    instance.configuration.authentication === "subscription"
-  );
 }
 
 function latestVersionProp(

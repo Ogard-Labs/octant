@@ -83,7 +83,7 @@ function statText(summary: TurnMetricsSummary, key: string): string {
 }
 
 describe("usage thread rows", () => {
-  it("shows the same cache, speed, first token, and cost as the composer for the same thread", async () => {
+  it("uses the same readings as Thread info without repeating column headings", async () => {
     const summary = composerFixture();
     const client: UsageClient = {
       query: vi.fn(async () => queryResponse(summary)),
@@ -96,9 +96,11 @@ describe("usage thread rows", () => {
     render(<UsageDashboard client={client} />);
 
     const table = await screen.findByRole("table", { name: "Usage by thread" });
-    expect(within(table).getByText(statText(summary, "cache"))).toBeInTheDocument();
+    expect(screen.getByText(/\+ → Thread info → Turn details/)).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: "Input cache hit" })).toBeVisible();
+    expect(within(table).getByText("99.5%")).toBeVisible();
     expect(within(table).getByText(statText(summary, "speed"))).toBeInTheDocument();
-    expect(within(table).getByText(statText(summary, "first-token"))).toBeInTheDocument();
+    expect(within(table).getByText("0.9 s")).toBeVisible();
     expect(within(table).getByText(statText(summary, "cost"))).toBeInTheDocument();
     expect(statText(summary, "cache")).toBe("cache 99.5%");
     expect(statText(summary, "speed").startsWith("~")).toBe(true);
@@ -135,7 +137,9 @@ describe("usage thread rows", () => {
     });
     render(<UsageThreadMetrics summary={summary} />);
     const table = screen.getByRole("table", { name: "Usage by thread" });
-    expect(within(table).queryByRole("columnheader", { name: "Cache" })).not.toBeInTheDocument();
+    expect(
+      within(table).queryByRole("columnheader", { name: "Input cache hit" }),
+    ).not.toBeInTheDocument();
     expect(within(table).queryByRole("columnheader", { name: "Speed" })).not.toBeInTheDocument();
     expect(
       within(table).queryByRole("columnheader", { name: "First token" }),
@@ -166,7 +170,7 @@ describe("usage thread rows", () => {
     render(<UsageWorkspace client={undefined} usageQuery={{ query }} />);
     const table = await screen.findByRole("table", { name: "Usage by thread" });
     await waitFor(() => expect(query).toHaveBeenCalled());
-    expect(within(table).getByText(statText(summary, "cache"))).toBeInTheDocument();
+    expect(within(table).getByText("99.5%")).toBeInTheDocument();
     expect(within(table).getByText(statText(summary, "speed"))).toBeInTheDocument();
   });
 });

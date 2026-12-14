@@ -484,7 +484,8 @@ transparent desktop window can skip that blur.
 | Person's message (bubble)                                                              | card colour, no hairline                                                                                                                             | ink 4%, no blur                                                                                               | card colour; strong border under increased contrast                   |
 | Card that asks (approval, question, sign-in, proposal)                                 | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
 | Composer notice                                                                        | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
-| Menu, popover, select, combobox, hover card, palette, toast, tour card                 | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
+| Menu, popover, select, combobox, palette, typeahead, widget gallery                    | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
+| Hover card, toast, tour card                                                           | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
 | Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                     | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
 | Tooltip                                                                                | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
 
@@ -539,8 +540,9 @@ transparent desktop window can skip that blur.
   else (maintainer request, 2026-12-09).
 - **Why floats are dense on glass.** A frosted menu works over an opaque
   window because the blur hides the page under it. On a translucent window it
-  cannot, so at 66% the text behind a menu would read through it. At 96% the
-  secondary ink keeps at least 4.5:1 over the least favourable desktop in
+  cannot. Even at 96% a large start heading shows through the permission
+  choices. Desktop menus and pickers therefore use the opaque theme float.
+  Other dense floats keep 96%, where the secondary ink keeps at least 4.5:1 over the least favourable desktop in
   each built-in theme. An SVG
   backdrop frost with a solid flood under it was tried for strong glass
   (maintainer request, 2026-11-29) and is not drawn either: in the packaged
@@ -573,12 +575,11 @@ transparent desktop window can skip that blur.
   there, with Glass on or off and in full screen
   (`html[data-octant-desktop-window="true"]`, set wherever the desktop host
   runs the renderer; the titlebar inset's `data-octant-native-host` drops in
-  full screen and keys only the inset). In the desktop app every float
-  (menu, popover, select, combobox, hover card, palette, toast, notice, card
-  that asks, tour card, and a dialog outside the Mac window, which softens the
-  window behind it instead, below) is the dense 96% float with no blur whether
-  Glass is on or off, except the composer's notices under Glass with no ground
-  (above). The [composer](#composer-row) lets the background and fading
+  full screen and keys only the inset). Desktop menus, popovers, selects, comboboxes,
+  typeaheads, the palette and the widget gallery use the opaque float with
+  or without Glass. Hover cards, toasts and tour cards keep the dense 96%
+  float without blur. Composer notices follow their own rule above.
+  The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's
   message bubble uses 84% `--octant-card`. Glass cards and
   Zen's panes over a ground they cannot draw themselves keep the dense 96%
@@ -1987,7 +1988,7 @@ is costly to render mounts only while open.
 
 - **Purpose.** A select for forms and filters.
 - **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
-  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`,
+  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
   `className`, `triggerClassName`; parts Root, Group, GroupLabel, Item, Popup,
   Portal, Positioner, Trigger, Value. The empty value is `octant-select:empty`.
 - **Tokens.** Trigger 28px with the field paint, 8px gap, 14px, a 12px chevron
@@ -2068,16 +2069,23 @@ is costly to render mounts only while open.
 - **Purpose.** An on/off setting that saves at once.
 - **Anatomy.** `checked`, `onCheckedChange`, `label`, `describedBy`,
   `disabled`, `disabledReason`.
-- **Tokens.** A 38 by 22px round track in the control fill with a 1px
-  strong-divider edge; a 16px round thumb in the page colour travelling over
-  `--oct-motion-base`; on, the track and edge take `--oct-accent` (Cobalt blue
+- **Tokens.** A 38 by 22px round track with a 1px strong-divider edge.
+  Off mixes 28% of that edge into the control fill. The 16px round thumb
+  uses solid `--octant-text-strong` with no inner outline or shadow.
+  It travels over `--oct-motion-base`. On, the track and edge take `--oct-accent` (Cobalt blue
   by default under Colour style, or the person's chosen accent swatch; neutral
   primary ink under Mono and Increased contrast) with the thumb in
   `--oct-accent-on`.
-- **States.** Unchecked under keyboard focus takes the control hover fill;
-  checked takes `--oct-focus-edge-on-accent`; unfocused desktop windows step
-  `--oct-accent` and `--oct-accent-on` back to neutral automatically; disabled
-  names its reason. Glass: the track is ink 15% and the off thumb ink 62%.
+- **States.** Keyboard focus mixes the same edge into the control hover fill
+  when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
+  windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
+  Disabled switches dim once and keep their saved position. When checked,
+  they use the theme's secondary text colour for the track and edge and
+  the workspace colour for the thumb. The reason stays in the accessible
+  description and opens beside the switch on hover. It prefers the left
+  and wraps in narrow windows to keep the next control visible.
+  On glass, the off track uses 15%
+  strong ink and the thumb stays solid.
   Forced colours draw the thumb in `CanvasText`, and on, the track in
   `Highlight` with a `HighlightText` thumb: the forced fills otherwise left
   the same empty outline on and off.

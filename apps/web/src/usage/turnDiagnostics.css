@@ -23,13 +23,21 @@
   gap: var(--oct-space-2);
 }
 
-/*
- * One shrinkable column. Without it the page's single grid track grows to the
- * widest table's content, and embedded in Settings at phone width the whole
- * view spilled past the screen instead of the tables scrolling inside.
- */
-.turn-diagnostics {
-  grid-template-columns: minmax(0, 1fr);
+.turn-diagnostics__models :is(th, td):not(:first-child) {
+  text-align: end;
+}
+
+.turn-diagnostics__models th[scope="row"] {
+  white-space: normal;
+  min-width: 128px;
+  max-width: 200px;
+  font-weight: var(--oct-weight-medium);
+}
+
+.turn-diagnostics__models th[scope="row"] > span {
+  display: block;
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
 }
 
 .host-health__grid {
@@ -87,24 +95,48 @@
   border-radius: 2px 2px 0 0;
 }
 
-/* Sections size to the page column, never to their widest content. */
-.turn-diagnostics .surface-section {
-  min-width: 0;
+.diagnostics-dashboard__metrics {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--oct-space-2);
 }
 
 .diagnostics-dashboard__kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: var(--oct-space-2);
-  min-width: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
 }
 
-.diagnostics-dashboard__kpi {
+.diagnostics-dashboard__metrics .canvas-block__metric {
   min-width: 0;
-  padding: var(--oct-space-3);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+  gap: var(--oct-space-1);
+}
+
+.diagnostics-dashboard__more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  column-gap: var(--oct-space-4);
+  margin-top: var(--oct-space-2);
+}
+
+.diagnostics-dashboard__more .canvas-block__metric {
+  padding: var(--oct-space-3) 0;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--oct-hairline);
+  border-radius: 0;
+}
+
+.diagnostics-dashboard__more .cmetric-value {
+  font-size: var(--oct-text-lg);
+}
+
+@container (max-width: 660px) {
+  .diagnostics-dashboard__kpis {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(132px, 42%)), 1fr));
+  }
 }
 
 .diagnostics-dashboard__pair {

@@ -1,4 +1,8 @@
-import { FirstTaskCapabilities, type FirstTaskCapabilitiesProps } from "./FirstTaskCapabilities";
+import {
+  FirstRunComputerUse,
+  FirstTaskCapabilities,
+  type FirstTaskCapabilitiesProps,
+} from "./FirstTaskCapabilities";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
@@ -20,7 +24,7 @@ import {
 import { FirstRunModeStep } from "./FirstRunModeStep";
 import { FirstRunModelStep } from "./FirstRunModelStep";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
-import { FirstRunProviderStep } from "./FirstRunProviderStep";
+import { FirstRunProviderStep, type FirstRunProviderSetup } from "./FirstRunProviderStep";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { ProviderCliInstallDriverKind } from "@octant/contracts";
 import {
@@ -78,7 +82,8 @@ export interface FirstRunOnboardingProps {
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
-  /** Lets a missing Claude Code or Codex be installed from its row. */
+  readonly providerSetup?: FirstRunProviderSetup | undefined;
+  /** Lets a missing runtime be installed from its row. */
   readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
@@ -470,7 +475,24 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           )}
           {handoffOpen ? (
             <FirstRunReadinessStep
-              resumeComputerUse={props.capabilities?.computerUse?.setupPending === true}
+              computerUse={
+                props.capabilities === undefined ? null : (
+                  <FirstRunComputerUse
+                    {...props.capabilities}
+                    {...(props.capabilities.onSettingsChange === undefined
+                      ? {}
+                      : {
+                          onSettingsChange: (patch: Partial<ShellSettings>) => {
+                            const write = Promise.resolve()
+                              .then(() => props.capabilities?.onSettingsChange?.(patch))
+                              .then((saved) => saved === true);
+                            track(write);
+                            return write;
+                          },
+                        })}
+                  />
+                )
+              }
               {...(mode !== "code" ||
               handoff.project === undefined ||
               props.sessionImport === undefined
@@ -504,17 +526,6 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               {capabilitiesDismissed || props.capabilities === undefined ? null : (
                 <FirstTaskCapabilities
                   {...props.capabilities}
-                  {...(props.capabilities.onSettingsChange === undefined
-                    ? {}
-                    : {
-                        onSettingsChange: (patch: Partial<ShellSettings>) => {
-                          const write = Promise.resolve()
-                            .then(() => props.capabilities?.onSettingsChange?.(patch))
-                            .then((saved) => saved === true);
-                          track(write);
-                          return write;
-                        },
-                      })}
                   browser={(() => {
                     const model = handoff.model;
                     const group = modeGroups.find(
@@ -540,6 +551,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
           {handoffOpen || step !== "providers" ? null : (
             <FirstRunProviderStep
+              setup={props.providerSetup}
               onOpenProviderSettings={leaveForProviderSettings}
               onRescan={props.onRescan}
               readiness={props.readiness}

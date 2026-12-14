@@ -106,6 +106,7 @@ function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
 }
 
 export interface HomeTileProps {
+  readonly overview?: boolean;
   /** The placement's widget id: kept on the tile, so a test or a scene can find it. */
   readonly id: string;
   readonly size: HomeWidgetSize;
@@ -192,6 +193,14 @@ export function HomeTile(props: HomeTileProps) {
   const Glyph = props.glyph === undefined ? undefined : HEAD_GLYPHS[props.glyph];
   const { arrange } = props;
   const arrangeName = props.name ?? props.id;
+  // Settings and the source Canvas remain useful without any list rows.
+  const seeAll = props.view?.piece === "list" && state !== "ready" ? undefined : props.seeAll;
+  const count =
+    reading.status === "ready" &&
+    props.view?.piece === "list" &&
+    (reading.rows.length > 0 || reading.empty === undefined)
+      ? reading.rows.length
+      : undefined;
   return (
     <section
       aria-busy={state === "loading" ? "true" : undefined}
@@ -219,7 +228,7 @@ export function HomeTile(props: HomeTileProps) {
         ) : (
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
-        <h2 className="home-tile__name" id={nameId}>
+        <h2 className="home-tile__name" id={nameId} title={props.name}>
           {props.name === undefined ? (
             <>
               <span className="sr-only">A plugin's widget</span>
@@ -234,33 +243,23 @@ export function HomeTile(props: HomeTileProps) {
             </>
           )}
         </h2>
-        {/* While arranging, the head's end holds the sizes and Remove; a Small
-            tile's name read "Workin…" beside them with the count still there. */}
-        <span
-          className="home-tile__count"
-          data-has-count={
-            reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
-              ? "true"
-              : undefined
-          }
-          hidden={arrange !== undefined}
-        >
-          {reading.status === "ready" && props.view?.piece === "list"
-            ? String(reading.rows.length)
-            : ""}
-        </span>
+        {arrange === undefined && count !== undefined ? (
+          <span className="home-tile__count" data-has-count={count > 0 ? "true" : undefined}>
+            {count}
+          </span>
+        ) : null}
         {arrange !== undefined ? (
           <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
-        ) : props.seeAll === undefined ? null : (
+        ) : seeAll === undefined ? null : (
           <OctantButton
             aria-label={`See all of ${props.name ?? "this widget"}`}
             className="home-tile__see-all window-no-drag"
-            onClick={props.seeAll.onSelect}
+            onClick={seeAll.onSelect}
             size="sm"
             type="button"
             variant="link"
           >
-            {props.seeAll.label}
+            {seeAll.label}
           </OctantButton>
         )}
       </header>
@@ -294,6 +293,7 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
     if (state === "empty") return sentence;
     return (
       <HomeFiguresPiece
+        overview={props.overview === true}
         figures={
           reading.status === "ready"
             ? shownFigures(view.figures, reading.figures ?? [], props.size)
@@ -344,7 +344,20 @@ function placeholderFigures(
  * narrow and side by side where it is wide (a container query on the tile,
  * never its size's name).
  */
-function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> }) {
+function HomeFiguresPiece(props: {
+  readonly figures: ReadonlyArray<DrawnFigure>;
+  readonly overview: boolean;
+}) {
+  const noteId = useId();
+  // The overview can grow to hold one full explanation. Fixed board tiles
+  // need the compact notes to keep their two rows of figures in bounds.
+  const missing = props.figures.flatMap((figure) =>
+    figure.kind === "count" && figure.value === "—" && figure.note ? [figure.note] : [],
+  );
+  const shared =
+    props.overview && missing.length > 1 && missing.every((note) => note === missing[0])
+      ? missing[0]
+      : undefined;
   const counts = props.figures.every((figure) => figure.kind === "count");
   return (
     <div
@@ -352,10 +365,25 @@ function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> 
       data-count={String(props.figures.length)}
       data-piece={counts ? "counts" : "meters"}
     >
+      {shared === undefined ? null : (
+        <span className="home-figures__note oct-meta" id={noteId}>
+          {shared}
+        </span>
+      )}
       {props.figures.map((figure) => {
         switch (figure.kind) {
           case "count":
-            return <HomeCount count={figure} key={figure.figure} />;
+            return (
+              <HomeCount
+                count={figure}
+                key={figure.figure}
+                sharedNoteId={
+                  shared !== undefined && figure.value === "—" && figure.note === shared
+                    ? noteId
+                    : undefined
+                }
+              />
+            );
           case "meter":
             return <HomeMeter key={figure.id} meter={figure} />;
           case "meter-bars":
@@ -376,12 +404,16 @@ function HomeFiguresPiece(props: { readonly figures: ReadonlyArray<DrawnFigure> 
  * A value not yet known, and its line, are placeholder bars at their size. A value
  * with records behind it opens them.
  */
-function HomeCount(props: { readonly count: HomeCountFact }) {
+function HomeCount(props: {
+  readonly count: HomeCountFact;
+  readonly sharedNoteId: string | undefined;
+}) {
   const { count } = props;
   const caption = HOME_COUNT_CAPTIONS[count.figure];
   return (
     <div
       aria-label={caption}
+      aria-describedby={props.sharedNoteId}
       className="home-figure"
       role="group"
       {...(count.source === undefined ? {} : { title: `${caption} · ${count.source}` })}
@@ -405,18 +437,20 @@ function HomeCount(props: { readonly count: HomeCountFact }) {
           </OctantButton>
         )}
       </span>
-      <span className="oct-meta home-figure__note" title={count.note}>
-        {count.note === undefined ? (
-          <span aria-hidden="true" className="skeleton home-figure__bar-note" />
-        ) : count.shortNote !== undefined ? (
-          <>
-            <span aria-hidden="true">{count.shortNote}</span>
-            <span className="sr-only">{count.note}</span>
-          </>
-        ) : (
-          count.note
-        )}
-      </span>
+      {props.sharedNoteId !== undefined ? null : (
+        <span className="oct-meta home-figure__note" title={count.note}>
+          {count.note === undefined ? (
+            <span aria-hidden="true" className="skeleton home-figure__bar-note" />
+          ) : count.shortNote !== undefined ? (
+            <>
+              <span aria-hidden="true">{count.shortNote}</span>
+              <span className="sr-only">{count.note}</span>
+            </>
+          ) : (
+            count.note
+          )}
+        </span>
+      )}
     </div>
   );
 }

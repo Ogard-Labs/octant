@@ -19,6 +19,7 @@ import type {
   UsageQueryFilter,
 } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
+import { formatCacheHit } from "@octant/domain";
 import { Copy, RefreshCw } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -311,7 +312,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           actions={actions}
           {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
           detail={filtered ? `Filtered · ${zoneWords}` : `Every provider and mode · ${zoneWords}`}
-          title="Diagnostics"
+          title="Turn health"
         />
       )}
 
@@ -532,24 +533,22 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
   return (
     <SurfaceSection label="Benchmarks by model">
       <p className="usage-workspace__note">
-        Typical is the median turn (p50) and slow is the 95th percentile. Speed is output tokens
-        over the time spent writing them, with tool time taken out. A figure no turn measured reads
-        as unavailable.
+        Each pair shows the median (p50) and 95th percentile (p95). Higher speed means faster
+        output, excluding time in tools. Input cache hit is the share of input served from cache.
       </p>
       <div className="usage-table-scroll">
-        <table aria-label="Benchmarks by model" className="usage-table">
+        <table aria-label="Benchmarks by model" className="usage-table turn-diagnostics__models">
           <thead>
             <tr>
               <th scope="col">Model</th>
-              <th scope="col">Provider</th>
+              <th scope="col">Speed p50 / p95</th>
+              <th scope="col">First token p50 / p95</th>
+              <th scope="col">Input cache hit</th>
+              <th scope="col">Turn p50 / p95</th>
               <th scope="col">Turns</th>
               <th scope="col">Failed</th>
               <th scope="col">Tool failures</th>
               <th scope="col">Retries</th>
-              <th scope="col">First token p50 / p95</th>
-              <th scope="col">Speed p50 / p95</th>
-              <th scope="col">Turn p50 / p95</th>
-              <th scope="col">Cache read</th>
               <th scope="col">Likely misses</th>
               <th scope="col">Cost</th>
             </tr>
@@ -557,22 +556,24 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
           <tbody>
             {report.models.map((row) => (
               <tr key={`${String(row.providerInstanceId)}/${String(row.modelId)}`}>
-                <th scope="row">{String(row.modelId)}</th>
-                <td>
+                <th scope="row">
+                  {String(row.modelId)}
                   <UsageName id={String(row.providerInstanceId)} kind="provider" />
+                </th>
+                <td>{pair(row.decodeTokensPerSecond, rate)}</td>
+                <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
+                <td>
+                  {row.cache === undefined ||
+                  row.cache.inputTokens === 0 ||
+                  row.cache.readTokens > row.cache.inputTokens
+                    ? "Not reported"
+                    : formatCacheHit(row.cache.readTokens / row.cache.inputTokens)}
                 </td>
+                <td>{pair(row.wallMs, milliseconds)}</td>
                 <td>{row.turns}</td>
                 <td>{countAndShare(row.stopReasons.failed, row.turns)}</td>
                 <td>{countAndShare(row.toolFailures, row.toolCalls, "calls")}</td>
                 <td>{row.retries}</td>
-                <td>{pair(row.timeToFirstTokenMs, milliseconds)}</td>
-                <td>{pair(row.decodeTokensPerSecond, rate)}</td>
-                <td>{pair(row.wallMs, milliseconds)}</td>
-                <td>
-                  {row.cache === undefined || row.cache.inputTokens === 0
-                    ? "Not reported"
-                    : percent(Math.min(1, row.cache.readTokens / row.cache.inputTokens))}
-                </td>
                 <td>{row.likelyCacheMisses}</td>
                 <td>{row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}</td>
               </tr>

@@ -1195,22 +1195,24 @@ report, past the ten newest other offers (the fifty newest starts are kept).
 
 ## Turn figures and plan usage
 
-A thread's turn figures sit at the top of its Thread info panel, not under the
-composer: with the row of controls and the line of figures under the box, plus a
-card, the composer read as four stacked layers. A thread's composer
-carries no plan usage and no strip of figures, so the box holds only the message
-and its controls. The figures are one compact block of the 12px meta step in the meta
-ink, separated by middle dots, with no hue on any number and no fill: the
-thread's turns, input and output tokens, thinking tokens when the provider
-reported them (part of the output), the cache hit, speed, first token, and cost.
-The turn count never stands alone. The block wraps rather than scrolling, and a
-figure that is approximate carries a leading tilde and a dotted underline that
-explains it on hover; a figure the provider did not report is absent, never
-zero. Its Turn details link, like Turn details in the context meter's popover,
-opens the per-turn detail dialog, a plain definition list of tokens, timing, and
-cost with Previous and Next turn controls. There is no hide control and no
-setting: the panel is closed until asked for, so the figures cost the page
-nothing.
+In an existing thread, the composer's **+ → Thread info** opens a panel
+above the writing surface. The active thread's turn count and cost lead.
+Estimates carry “est.” and explain their basis on hover. **Speed**, **Cache hit**
+and **First token** sit in aligned columns with quiet 12px labels above the
+values. A quieter line below shows input, output and any thinking tokens, which
+count towards the output. The columns and token counts wrap on narrow screens.
+Only reported or derived figures appear. The turn count never stands alone.
+A leading tilde marks approximate speed, and a dotted underline marks each
+value with an explanation on hover. The composer stays clear for the message
+and its controls.
+
+**Turn details** opens from the row below these figures or from the context
+meter's popover. It shows the latest turn's model and time, exact token counts,
+timing and cost when available. The title and turn position stay visible while
+the detail scrolls. When several turns are available, Previous and Next turn
+move through them from the top of each detail. Thread totals follow the turn
+when the thread covers more than one turn. A single turn already shows those
+figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
@@ -1622,7 +1624,8 @@ The search, rail and footer use the popup divider. Sticky catalog headings
 stay opaque in the same popup colour. Headings, catalog names and model
 names line up 12px from the edge of the content column.
 
-A row is the menu's 28px row (44px with the account under the model): mixed
+Model rows are 32px tall, matching the settings below. Rows with the account
+under the model take 44px. Mixed
 lists (search, Favorites, Recent, Octant Harness) lead each row with its
 provider's mark and name the account under the model; single-provider lists
 omit the repeated provider icon so model names scan cleanly. The chosen model
@@ -1635,22 +1638,23 @@ provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
 rail to the next or previous provider, Octant included and Favorites and Recent
 left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
 picker from anywhere in the window, and `Mod+Shift+E` opens it with the
-keyboard on the Reasoning row (on the list when the model declares no levels;
+keyboard on the selected reasoning level or its menu (on the list when the model declares no levels;
 [Reserved keybindings](workspace-presentation.md#reserved-keybindings)). **Raise the effort
-level** and **Lower the effort level** move the Reasoning row one level without
+level** and **Lower the effort level** change the effort by one level without
 opening the picker, through the command a pick sends, and do nothing at either
 end or for a model without levels; they ship with no chord. Typing a letter
 anywhere in the picker goes to the search field, the arrows walk the rail and
 the rows (Up from the first row returns to the search field), and Enter
-chooses. A provider with more than five models shows the first five and a quiet
-"Show more" line (a search shows every match, and the chosen model is never
-left behind the fold); the list scrolls inside the frame with a soft bottom
-fade while more rows remain below the fold.
+chooses. Long lists initially show five models, extending through the chosen
+model if necessary. A sticky **Show 6 more models** action reports the actual
+number remaining. Activating it focuses the first new model and scrolls only
+as far as necessary to expose it. Searching shows every match. The bottom edge
+of an expanded list fades over the last 12px while more rows remain below.
 
-The popup is one fixed frame, 380px wide and 320px tall, shorter only where the
-window leaves it less room. It is the same size whatever it lists: a provider
-with three models leaves little dead space under them, a longer list scrolls inside the
-frame, and the rail scrolls on its own, so opening the picker, changing
+The popup keeps a 456px by 352px frame where space permits, fitting five
+single-line models, the reveal action, one strip of levels and a tier setting.
+Both dimensions yield to the window. A long list and the rail scroll
+independently, so opening the picker, changing
 provider, searching and choosing a model or a setting never resize it and the
 rail's items and the trigger stay where they are. It opens 4px above its trigger
 on follow-up composers and below on start screens. Both align to the trigger's
@@ -1664,15 +1668,16 @@ The footer holds a 32px row per menu or switch, and a model with no
 settings has no footer; a setting the model lacks has no row and no sentence in
 its place. A row is the setting's name on the leading edge and its value and a
 chevron on the trailing edge, and opens a menu of that setting's choices with a
-check on the chosen one; every choice is in that menu without scrolling.
+check on the chosen one. The menu aligns to the value at the trailing edge
+and shifts if the window would clip it.
 Reasoning renders inline in the footer as a compact segmented control named by
 the provider ("Reasoning", "Effort", "Thinking"), listing **Default** then the
 levels the model declares from least to most. The label sits above a full-width
-control. Six choices fit on one line at the default size, wrapping into two
-balanced lines in a narrow frame. Seven choices use two lines. All remain one
-keyboard group and each choice takes one click. **Default** asks for no level.
-The provider runs at its own default and both the segmented control and the
-composer's trigger say that one word. A chosen value shows at once without snapping back while it saves. When a model offers a
+control. All levels stay on one line in one keyboard group, including seven
+choices at the default size. When the actual labels and font need more width
+than the strip has, a single menu row shows the current level and opens the
+same choices. **Default** leaves the level to the provider. The picker and the
+composer trigger both show that word. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other

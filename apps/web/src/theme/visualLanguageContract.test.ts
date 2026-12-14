@@ -1339,6 +1339,28 @@ describe("the public-block visual language", () => {
     expect(chat).not.toMatch(/\.chat-transcript__parts > \.thinking\s*\{\s*max-width/);
   });
 
+  it("draws a solid thumb on the off track without a second outline, including on glass", () => {
+    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    const bridge = readFileSync(join(webRoot, "styles/octant-bridge.css"), "utf8");
+    const thumb =
+      system.match(
+        /\.octant-switch\[data-slot="switch"\]\s*>\s*\[data-slot="switch-thumb"\]\s*\{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(thumb).toMatch(/background:\s*var\(--octant-text-strong\)/);
+    expect(thumb).toMatch(/box-shadow:\s*none/);
+    expect(bridge).not.toMatch(/\[data-slot="switch-thumb"\]\s*\{[^}]*transparent/);
+  });
+
+  it("distinguishes a saved but unavailable choice from an active switch", () => {
+    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    const disabled =
+      system.match(
+        /\.octant-switch\[data-slot="switch"\]\[data-checked\]\[data-disabled\]\s*\{[^}]+\}/,
+      )?.[0] ?? "";
+    expect(disabled).toContain("--oct-accent: var(--octant-text-secondary)");
+    expect(disabled).toContain("--oct-accent-on: var(--octant-workspace)");
+  });
+
   it("does not add a switch-specific focus ring after its reset", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const track = system.match(/\.octant-switch\[data-slot="switch"\]\s*\{[^}]+\}/)?.[0] ?? "";
@@ -1407,6 +1429,9 @@ describe("the public-block visual language", () => {
     for (const { path, source } of recipes) {
       expect(source, path).not.toMatch(/(?:disabled|data-disabled):opacity-\d/);
     }
+    // The visible switch is a span. Only the hidden input matches :disabled.
+    const switchRecipe = readFileSync(join(webRoot, "ui/shadcn/switch.tsx"), "utf8");
+    expect(switchRecipe).toContain("data-disabled:opacity-(--oct-disabled-opacity)");
     // A select's chevron is not dimmed while the select is enabled.
     const select = readFileSync(join(webRoot, "ui/shadcn/select.tsx"), "utf8");
     expect(select).not.toMatch(/text-muted-foreground opacity-/);

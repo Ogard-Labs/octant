@@ -1,7 +1,6 @@
 import "../styles/provider-settings.css";
 import type { VideoProviderConfiguration } from "./configuration/configurationValues";
 import {
-  ACP_AGENT_KINDS,
   type AcpAgentConfiguration,
   type AgentEligibleModelRef,
   type HiddenProviderModelRef,
@@ -42,8 +41,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
 import type { ProviderKeyHost } from "./providerKeyHost";
-import type { ProviderCreateProviderType } from "./ProviderSettingsConfiguration";
-import { AddProviderWizard } from "./wizard/AddProviderWizard";
+import { AddProviderWizard, GENERAL_PROVIDER_TYPES } from "./wizard/AddProviderWizard";
 import { ProviderSettingsList } from "./ProviderSettingsList";
 import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 import type {
@@ -342,20 +340,6 @@ function keepUnlistedProviderOrder(
   const retained = (stored ?? []).filter((id) => !visible.has(id));
   return retained.length === 0 ? visibleOrder : [...visibleOrder, ...retained];
 }
-
-/**
- * Agent runtimes Octant drives: ACP agents, CLIs, the Agent SDK, and RPC
- * runtimes. Model endpoints Octant calls over HTTP itself are added under
- * Octant Harness › Model endpoints, and image profiles under Image generation.
- */
-const GENERAL_PROVIDER_TYPES: ReadonlyArray<ProviderCreateProviderType> = [
-  "opencode",
-  "codex",
-  "claude",
-  "pi",
-  "oh-my-pi",
-  ...ACP_AGENT_KINDS,
-];
 
 /** The wizard is open: from a card (with its provider) or from "Add provider manually". */
 interface AddWizardRequest {

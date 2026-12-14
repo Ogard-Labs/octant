@@ -208,6 +208,7 @@ describe("FirstRunOnboarding", () => {
     expect(memory.read).not.toHaveBeenCalled();
     await openHandoff(user);
     expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
+    expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByText(/Octant can remember preferences/)).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Start a thread" })).toBeVisible();
     await user.click(screen.getByText("Memory and optional capabilities"));
@@ -222,6 +223,7 @@ describe("FirstRunOnboarding", () => {
     expect(view.controller.complete).not.toHaveBeenCalled();
     expect(view.controller.skip).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Explore capabilities")).toBeNull();
+    expect(screen.getByLabelText("Computer use status")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Your first thread" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
@@ -255,6 +257,47 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.queryByRole("switch", { name: "Check for updates automatically" })).toBeNull();
+  });
+
+  it("offers Computer use directly and asks macOS only after the user starts setup and the host saves it", async () => {
+    const user = userEvent.setup();
+    const write = Promise.withResolvers<boolean>();
+    const onSettingsChange = vi.fn(() => write.promise);
+    const requestComputerUsePermissions = vi.fn();
+    mount({
+      ...readyHandoff(),
+      capabilities: {
+        helpers: { current: vi.fn().mockRejectedValue(new Error("unavailable")) },
+        memory: { read: vi.fn().mockRejectedValue(new Error("unavailable")) },
+        computerUse: { enabled: false, automaticUpdates: true },
+        onSettingsChange,
+        bridge: {
+          getComputerUseStatus: async () => ({
+            supported: true,
+            enabled: false,
+            automaticUpdates: true,
+            permissions: { accessibility: false, screenRecording: false },
+            driver: "stopped",
+            activeSessions: 0,
+            update: "idle",
+          }),
+          requestComputerUsePermissions,
+        },
+      },
+    });
+    await openHandoff(user);
+    expect(screen.getByLabelText("Computer use status")).toHaveTextContent("Off");
+    await user.click(screen.getByRole("button", { name: "Show setup for Computer use" }));
+    expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(requestComputerUsePermissions).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Set up Computer use" }));
+    expect(onSettingsChange).toHaveBeenCalledExactlyOnceWith({
+      computerUse: { enabled: true, automaticUpdates: true, setupPending: true },
+    });
+    expect(requestComputerUsePermissions).not.toHaveBeenCalled();
+    await act(async () => write.resolve(true));
+    await waitFor(() => expect(requestComputerUsePermissions).toHaveBeenCalledOnce());
   });
 
   it("waits for a Computer use setup choice before recording the onboarding outcome", async () => {
@@ -301,6 +344,7 @@ describe("FirstRunOnboarding", () => {
     });
     expect(screen.getByRole("heading", { name: "Your first thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up Computer use" })).toBeVisible();
+    expect(screen.getByLabelText("Explore capabilities")).not.toBeVisible();
     expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });

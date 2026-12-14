@@ -8,7 +8,7 @@ import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHand
 export interface FirstRunReadinessStepProps {
   readonly handoff: FirstRunHandoff;
   readonly children: ReactNode;
-  readonly resumeComputerUse: boolean;
+  readonly computerUse: ReactNode;
   /** The optional step that brings in past provider sessions; absent hides it. */
   readonly sessionImport?: ReactNode;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
@@ -116,6 +116,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </ul>
       </section>
 
+      {props.computerUse}
+
       {props.updateChecks === undefined ? null : (
         <section aria-label="Updates" className="settings-card-section settings-card-section--open">
           <h2>Updates</h2>
@@ -142,7 +144,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
 
       <OctantCollapsible
         className="first-run__optional"
-        open={props.resumeComputerUse}
         summary={props.children === null ? "Memory" : "Memory and optional capabilities"}
       >
         <p className="first-run__caveat" role="note">

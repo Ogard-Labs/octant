@@ -9,11 +9,6 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import type { useThreadStatsScope } from "./threadStatsScope";
 import "./threadStatsDetail.css";
 
-/**
- * One turn at a time: tokens, timing, and cost, with the whole thread's
- * figures beneath. Opened from the quiet line or from the context meter, so it
- * is there whether or not the line is shown. The app mounts it once.
- */
 export function ThreadStatsDetail(props: {
   readonly onClose: () => void;
   readonly summary: NonNullable<ReturnType<typeof useThreadStatsScope>["summary"]>;
@@ -43,48 +38,54 @@ export function ThreadStatsDetail(props: {
           </h2>
           {turn === undefined ? null : (
             <div className="thread-stats-detail__nav">
-              <OctantButton
-                aria-label="Previous turn"
-                disabled={index <= 0}
-                onClick={() => setIndex((current) => current - 1)}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <ChevronLeft aria-hidden="true" size={16} />
-              </OctantButton>
+              {turns.length > 1 ? (
+                <OctantButton
+                  aria-label="Previous turn"
+                  disabled={index <= 0}
+                  onClick={() => setIndex((current) => current - 1)}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ChevronLeft aria-hidden="true" size={16} />
+                </OctantButton>
+              ) : null}
               <span aria-live="polite" className="thread-stats-detail__position">
                 Turn {position} of {turnCount}
               </span>
-              <OctantButton
-                aria-label="Next turn"
-                disabled={index >= turns.length - 1}
-                onClick={() => setIndex((current) => current + 1)}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <ChevronRight aria-hidden="true" size={16} />
-              </OctantButton>
+              {turns.length > 1 ? (
+                <OctantButton
+                  aria-label="Next turn"
+                  disabled={index >= turns.length - 1}
+                  onClick={() => setIndex((current) => current + 1)}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ChevronRight aria-hidden="true" size={16} />
+                </OctantButton>
+              ) : null}
             </div>
           )}
         </header>
-        {turn === undefined ? null : <TurnSections turn={turn} />}
-        {stats.length === 0 ? null : (
-          <section aria-label="Whole thread" className="thread-stats-detail__section">
-            <h3>Whole thread</h3>
-            <ul className="thread-stats-detail__totals">
-              {stats.map((stat) => (
-                <li key={stat.key}>
-                  {stat.label}
-                  {stat.hint === undefined ? null : (
-                    <span className="thread-stats-detail__hint">{stat.hint}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <div className="thread-stats-detail__body" key={position}>
+          {turn === undefined ? null : <TurnSections turn={turn} />}
+          {stats.length === 0 || (turnCount === 1 && turn !== undefined) ? null : (
+            <section aria-label="Whole thread" className="thread-stats-detail__section">
+              <h3>Whole thread</h3>
+              <ul className="thread-stats-detail__totals">
+                {stats.map((stat) => (
+                  <li key={stat.key}>
+                    {stat.label}
+                    {stat.hint === undefined ? null : (
+                      <span className="thread-stats-detail__hint">{stat.hint}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       </div>
     </OctantDialog>
   );
