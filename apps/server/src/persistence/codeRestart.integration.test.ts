@@ -307,6 +307,7 @@ describe("Code persistence restart", () => {
       { projection_name: "contexts", reason: "unsupported-event-version" },
       { projection_name: "desktop-leases", reason: "unsupported-event-version" },
       { projection_name: "diagnostics-exports", reason: "unsupported-event-version" },
+      { projection_name: "extension-new-thread-offers", reason: "unsupported-event-version" },
       { projection_name: "extension-project-pins", reason: "unsupported-event-version" },
       { projection_name: "extension-tool-grants", reason: "unsupported-event-version" },
       { projection_name: "extensions", reason: "unsupported-event-version" },

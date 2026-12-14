@@ -398,6 +398,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "verifyModelToolsOnFirstUse"
     | "resolveSelectedExtensions"
     | "pinnedExtensionIds"
+    | "newThreadOfferIds"
   > &
   Pick<
     BrowserWiring,
@@ -766,6 +767,7 @@ export function wireWork(deps: WorkDependencies) {
       });
     };
     const workThreadService = new WorkThreadService({
+      newThreadOfferIds: deps.newThreadOfferIds,
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())

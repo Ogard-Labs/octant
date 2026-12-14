@@ -145,7 +145,9 @@
   host policy on every call) so routine Octant updates and posture changes do
   not block saved Codex threads (maintainer decision, 2026-12-09). Adding or
   changing a connector, contributed plugin, or other non-built-in tool refuses
-  continuation. Chat and Work refuse before accepting the draft. Code parks the
+  continuation. A thread copies the connectors marked **Offer in every new
+  thread** when it is created, so marking or unmarking one later never changes
+  a saved thread's tool set and never asks for this choice by itself. Chat and Work refuse before accepting the draft. Code parks the
   recorded, unsent turn and restores the draft. **Continue with updated tools**
   appears as a single composer notice card directly above the composer box
   (never inside it and never full-bleed at the top of the pane) and explicitly
@@ -828,6 +830,37 @@ Project on a server only a pinned connector reached over an address rides
 along; any other pinned part is skipped (next paragraph). Chat
 has no Project and no pins.
 
+**Offer in every new thread.** The connector detail in Library carries one
+switch under Agent access, off by default (maintainer decision, 2026-12-14).
+When it is on, every Chat, Work and Code thread created afterwards, including
+a Chat branch or a Work or Code fork, starts with that connector as if the
+person had named it with `@`. The mark is journaled as its own aggregate per
+connector (`extension.new-thread-offer-changed@1`) and projected like pins.
+The creating service copies the marked ids into the thread
+(`offeredExtensionIds`, inside the thread's own `thread-created` event), and
+every later turn reads that copy rather than the marks, so turning the switch
+on or off never changes a thread that already started; a thread journaled
+before marks existed has none. Each turn places the copied ids as pins are
+placed, against the same catalog and only while every component is effective,
+so a disabled, removed or signed-out connector is skipped rather than failing
+the turn; a connector pinned and marked is offered once, and one named with
+`@` keeps exactly the components chosen. A Work or Code thread whose model
+cannot carry Octant's tools starts without its marked connectors rather than
+refusing every turn because of them. A moved Chat thread starts with none.
+The mark grants nothing: Agent access and approvals decide every call as they
+do for `@`, and a connector whose Agent access is Off is not offered at all
+(nor is a pin of it). Only a local window or a device the host's own person
+paired changes the mark, through the Agent access route; every device that
+reads the extension snapshot sees the marked ids (`newThreadOffers`) and shows
+the switch disabled. Uninstalling the connector forgets its mark, so a
+reinstall starts unmarked; disabling it, withdrawing trust, signing out or
+setting Agent access Off keeps the mark, and turns skip it until it is usable
+again. _Rationale:_ the choice is captured at creation so a running thread's
+tools stay what its provider session started with, which is what keeps a saved
+Codex thread from asking to continue with updated tools; a connector that was
+not usable at creation and becomes usable later joins at that later turn, as a
+pin or catalog change does.
+
 **Connectors on a server.** A Work or Code thread in a Project on a server
 may use connectors reached over an address (hosted MCP servers), named with
 `@` or pinned (maintainer decision, 2026-12-14). The host tells them apart by
@@ -961,7 +994,8 @@ Connectors or Server Connections holds one choice for the installed route.
 by the connection's credential and scopes and the task's own authority.
 **Ask** requests approval per call, including at Full access. **Off** removes
 the connector from managed tool discovery, closes its sessions and withdraws
-pending approval. An in-flight write may have completed and needs checking
+pending approval; a connector set to Off is never offered by a Project pin or
+by **Offer in every new thread**. An in-flight write may have completed and needs checking
 before any retry. Plan, Strict, Project bounds, and service approval still
 apply. A host-owned routine or limited remote device cannot inherit the
 interactive Allow. Unsaved choices use the existing tool approval policy.
@@ -1360,8 +1394,9 @@ sign-in, and carries the same sign-in control
 ([Thread view](thread-view.md#server-sign-in)). The host decides which
 servers those are (`/api/extensions/connections`, `thread-sign-in`) from the
 thread's mode and id, the selections the next turn would carry, and the `@` names
-its draft could not select: the Project's pins (Work and Code), those selections
-and those names, each put through the checks the turn itself makes against the
+its draft could not select: the Project's pins (Work and Code), the connectors
+the thread was created with because they were marked for every new thread, those
+selections and those names, each put through the checks the turn itself makes against the
 thread's own activation. It reads the listing of those servers alone, and
 says, for each one it names, which of the draft's refused names are that
 server's, so the composer selects only those again once it is signed in. It does

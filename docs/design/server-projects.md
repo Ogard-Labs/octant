@@ -275,7 +275,9 @@ checks never change registry/configuration or journal state.
   may keep it in its own session history there. Connectors that run a program
   on this computer, skills, and other plugin parts stay refused: a named one
   refuses the turn, saying which kinds are refused and why, and a pinned one
-  is skipped. The host decides, from the installed server entry (an address,
+  is skipped, as is one the thread was created with because the person marked
+  it **Offer in every new thread** ([Connectors](connectors.md)): a mark never
+  makes a server turn fail. The host decides, from the installed server entry (an address,
   not a command); the composer's `@` list only mirrors it, showing the others
   as unavailable. _Rationale:_ a hosted service is the same service from
   either machine, so the old reason, that it acts on this host, does not hold

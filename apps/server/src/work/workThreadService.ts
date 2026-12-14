@@ -53,6 +53,7 @@ import {
   type WorkTranscriptSearch,
   type ImportedSessionHistory,
   type WorkThreadNavigationRuntime,
+  type ToolExtensionId,
 } from "@octant/contracts";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
@@ -293,6 +294,12 @@ export interface WorkThreadServiceDependencies {
    */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
   readonly serverProjects?: ServerWorkProjectThreads;
+  /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a fork copies them as they stand, and its turns read only that
+   * copy, so a later change never alters a thread that already started.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /** Reads the thread's latest finished receipt so Done attaches fresh proof. */
   readonly readLatestFinishedReceipt?: (threadId: string) => ThreadFinishedReceipt | undefined;
   /** The person's Settings choice to put a thread away once it is marked Done; absent is off. */
@@ -386,6 +393,7 @@ export class WorkThreadService {
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #recordExternalContentIngestion: RecordExternalContentIngestion | undefined;
   readonly #serverProjects: ServerWorkProjectThreads | undefined;
+  readonly #newThreadOfferIds: (() => ReadonlyArray<ToolExtensionId>) | undefined;
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
     | undefined;
@@ -420,6 +428,7 @@ export class WorkThreadService {
     this.#onWorkingDirectoryChanged = dependencies.onWorkingDirectoryChanged;
     this.#recordExternalContentIngestion = dependencies.recordExternalContentIngestion;
     this.#serverProjects = dependencies.serverProjects;
+    this.#newThreadOfferIds = dependencies.newThreadOfferIds;
     if (dependencies.observeRuntime !== undefined) {
       this.#observeRuntime = dependencies.observeRuntime;
     }
@@ -1361,6 +1370,7 @@ export class WorkThreadService {
           ...(executionContext?.coordinatorThreadId === undefined
             ? {}
             : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+          ...this.#offeredAtCreation(),
           version: 1,
           createdAt: decodeTimestamp(this.#clock()),
           updatedAt: decodeTimestamp(this.#clock()),
@@ -2309,6 +2319,8 @@ export class WorkThreadService {
         : {}),
       ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
       ...(command.strict === undefined ? {} : { strict: command.strict }),
+      // A server thread's turns place only the hosted connectors among these.
+      ...this.#offeredAtCreation(),
       version: 1,
       createdAt: decodeTimestamp(this.#clock()),
       updatedAt: decodeTimestamp(this.#clock()),
@@ -2337,6 +2349,12 @@ export class WorkThreadService {
     }
     this.#projection.apply({ kind: "thread-created", thread: created });
     return { kind: "thread-created", thread: created };
+  }
+
+  /** The marks a thread copies when it is created; empty adds nothing. */
+  #offeredAtCreation(): { readonly offeredExtensionIds?: ReadonlyArray<ToolExtensionId> } {
+    const offered = this.#newThreadOfferIds?.() ?? [];
+    return offered.length === 0 ? {} : { offeredExtensionIds: offered };
   }
 
   #requireInitialSandbox(thread: WorkThread): void {
@@ -2845,6 +2863,9 @@ export class WorkThreadService {
         throughRequestId: command.throughRequestId,
         carriedTurnCount: carried.length,
       },
+      // The fork starts a provider session of its own, so it takes the marks
+      // as they stand now, as any new thread does.
+      ...this.#offeredAtCreation(),
       version: 1,
       createdAt: now,
       updatedAt: now,

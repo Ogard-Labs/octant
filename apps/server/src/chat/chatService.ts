@@ -146,6 +146,7 @@ import {
   type UsageResumeRecord,
   type UsageResumeThreadState,
   type WindowId,
+  type ToolExtensionId,
 } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import {
@@ -911,6 +912,12 @@ export interface ChatServiceOptions {
   }) => AppManagedToolSet | undefined;
   readonly resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
   /**
+   * The connectors the person marked to be offered in every new thread. A new
+   * thread or a branch keeps the list it was created with, so a later change
+   * to the marks never alters a running thread's tools.
+   */
+  readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
    * turn without tools.
@@ -1412,6 +1419,7 @@ export class ChatService {
   readonly #describeImages?: ChatServiceOptions["describeImages"];
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
+  readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
   readonly #resolveHostRunTools?: ChatServiceOptions["resolveHostRunTools"];
@@ -1512,6 +1520,8 @@ export class ChatService {
     if (options.resolveExtensionSelectionContext !== undefined) {
       this.#resolveExtensionSelectionContext = options.resolveExtensionSelectionContext;
     }
+    if (options.newThreadOfferIds !== undefined)
+      this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
     if (options.resolveComputerUseTools !== undefined)
       this.#resolveComputerUseTools = options.resolveComputerUseTools;
@@ -2947,6 +2957,7 @@ export class ChatService {
       researchEnabled: settings.defaultResearchEnabled,
       researchRouting: settings.defaultResearchRouting,
       personalityInstructions: settings.defaultPersonalityInstructions,
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     await this.#scratchStore.acquire(thread.id);
@@ -3632,8 +3643,11 @@ export class ChatService {
       // a CLI, credentials, or network.  Preparation reuses these approved
       // facts after route resolution rather than resolving them twice.
       // With no selections there is nothing to check.
+      // A thread created with marked connectors resolves them on every send,
+      // even when the person names none with @.
       const resolvedExtensions =
-        command.extensionSelections === undefined || command.extensionSelections.length === 0
+        (command.extensionSelections === undefined || command.extensionSelections.length === 0) &&
+        (thread.offeredExtensionIds?.length ?? 0) === 0
           ? undefined
           : await this.#resolveExtensionContext(
               thread,
@@ -4591,6 +4605,9 @@ export class ChatService {
         omittedAttachmentCount,
         branchedAt: timestamp,
       },
+      // A branch starts a provider session of its own, so it takes the marks
+      // as they stand now, as any new thread does.
+      offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
       createdAt: timestamp,
     });
     const settled = decodeChatThread({
@@ -7228,8 +7245,11 @@ export class ChatService {
         message: "Selected extension context is unavailable.",
       });
     }
+    // The connectors the thread was created with are resolved from the thread
+    // itself on every phase, so a retry or resume offers what the send did.
+    const offered = (thread.offeredExtensionIds?.length ?? 0) > 0;
     const resolved =
-      other.length === 0 || this.#resolveExtensionSelectionContext === undefined
+      (other.length === 0 && !offered) || this.#resolveExtensionSelectionContext === undefined
         ? { selections: other, entries: [] }
         : await this.#resolveExtensionSelectionContext({
             phase,

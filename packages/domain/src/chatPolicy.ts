@@ -99,6 +99,8 @@ export interface CreateChatThreadInput {
   /** Option values already validated against the selected model's options. */
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly branchedFrom?: ChatThreadBranchOrigin;
+  /** The connectors marked for every new thread when this one is created. */
+  readonly offeredExtensionIds?: ChatThread["offeredExtensionIds"];
   readonly createdAt: UtcTimestamp;
 }
 
@@ -120,6 +122,9 @@ export function createChatThread(input: CreateChatThreadInput): ChatThread {
       ? {}
       : { modelOptionValues: input.modelOptionValues }),
     ...(input.branchedFrom === undefined ? {} : { branchedFrom: input.branchedFrom }),
+    ...(input.offeredExtensionIds === undefined || input.offeredExtensionIds.length === 0
+      ? {}
+      : { offeredExtensionIds: input.offeredExtensionIds }),
     version: 1 as AggregateVersion,
     createdAt: input.createdAt,
     updatedAt: input.createdAt,

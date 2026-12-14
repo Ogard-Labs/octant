@@ -2209,7 +2209,12 @@ export class WorkTurnService {
     // A thread on a server is offered only connectors reached over an
     // address; the resolver refuses a named selection of anything else and
     // skips such a pin. Their calls run from this computer, as the Harness does.
-    if (selections.length > 0 || pinnedExtensionIds.length > 0) {
+    // The connectors the thread was created with ride on the thread itself.
+    if (
+      selections.length > 0 ||
+      pinnedExtensionIds.length > 0 ||
+      (thread?.offeredExtensionIds?.length ?? 0) > 0
+    ) {
       const resolved =
         thread === undefined
           ? undefined

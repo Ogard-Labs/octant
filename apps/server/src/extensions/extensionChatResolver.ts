@@ -15,6 +15,7 @@ import type {
 import type {
   ExtensionComponent,
   ExtensionEffectiveState,
+  ExtensionSelection,
   ExtensionProviderFamily,
   SourceQualifiedSkillId,
 } from "@octant/contracts/extensions";
@@ -203,6 +204,15 @@ export function createExtensionChatResolver(options: {
   readonly providerFamily: (thread: ChatThread) => ExtensionProviderFamily;
   readonly materialLoader: ExtensionMaterialLoaderPort;
   readonly toolExecution: ExtensionToolExecutionPort;
+  /**
+   * Whether the person set this connection's Agent access to Off. A connector
+   * the thread was created with because it was marked for every new thread is
+   * then not offered. Absent, nothing counts as Off here.
+   */
+  readonly connectorOff?: (target: {
+    readonly extensionId: string;
+    readonly componentId: string;
+  }) => Promise<boolean>;
 }): ChatExtensionSelectionContextResolver {
   return async ({ phase, thread, selections, windowId }) => {
     const snapshot = options.snapshot();
@@ -218,9 +228,36 @@ export function createExtensionChatResolver(options: {
     const reconciled = await options.reconcileEffectiveState?.(effectiveSnapshot);
     if (reconciled !== undefined) effectiveSnapshot = reconciled;
     const catalogs = buildCatalogs(snapshot, effectiveSnapshot, subject);
+    // The connectors the thread was created with join the person's own
+    // selections, once, while they are effective and Agent access is not Off;
+    // one that is not is left out rather than failing the turn.
+    const offered = pinnedSelections(
+      (thread.offeredExtensionIds ?? []).map(String),
+      selections,
+      catalogs.addressing,
+      `offer:${String(thread.id)}`,
+    );
+    const off = new Set<string>();
+    if (options.connectorOff !== undefined) {
+      for (const selection of offered) {
+        if (selection.kind !== "plugin") continue;
+        const turnedOff = await options
+          .connectorOff({
+            extensionId: String(selection.extensionId),
+            componentId: String(selection.componentId),
+          })
+          .catch(() => true);
+        if (turnedOff) off.add(String(selection.extensionId));
+      }
+    }
     const composed = await composeSelectedExtensionCapabilities({
       phase,
-      selections,
+      selections: [
+        ...selections,
+        ...offered.filter(
+          (selection) => selection.kind !== "plugin" || !off.has(String(selection.extensionId)),
+        ),
+      ],
       addressingCatalog: catalogs.addressing,
       authoritativeCatalogEpoch: effectiveSnapshot.catalogEpoch,
       capabilityCatalog: catalogs.capabilities,
@@ -504,4 +541,47 @@ function contextEntryId(value: string): string {
     17,
     20,
   )}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * The selections a standing choice adds to a turn, beside the ones it names
+ * itself: a Project's pins (`pin:<projectId>`) or the connectors a thread was
+ * created with because they were marked for every new thread
+ * (`offer:<threadId>`).
+ */
+export function pinnedSelections(
+  pinnedExtensionIds: ReadonlyArray<string>,
+  explicit: ReadonlyArray<ExtensionSelection>,
+  catalog: ExtensionAddressingCatalog,
+  originReference: string,
+): ReadonlyArray<ExtensionSelection> {
+  const named = new Set(
+    explicit.flatMap((selection) =>
+      selection.kind === "plugin" ? [String(selection.extensionId)] : [],
+    ),
+  );
+  // A pin means the whole plugin, so it becomes one selection per component,
+  // the way a person naming each would; a plugin the person named this turn
+  // keeps exactly the components they chose.
+  return pinnedExtensionIds.flatMap((extensionId) => {
+    if (named.has(extensionId)) return [];
+    const plugin = catalog.plugins.find((entry) => String(entry.extensionId) === extensionId);
+    if (
+      plugin === undefined ||
+      plugin.components.length === 0 ||
+      plugin.components.some((component) => component.effectiveState.kind !== "effective")
+    ) {
+      return [];
+    }
+    return plugin.components.map((component) => ({
+      kind: "plugin" as const,
+      extensionId: plugin.extensionId,
+      packageId: plugin.packageId,
+      componentId: component.componentId,
+      packageVersion: plugin.packageVersion,
+      packageDigest: plugin.packageDigest,
+      catalogEpoch: catalog.epoch,
+      origin: { kind: "turn" as const, reference: originReference },
+    }));
+  });
 }

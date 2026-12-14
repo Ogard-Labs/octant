@@ -8,6 +8,7 @@ import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   buildCatalogs,
+  pinnedSelections,
   type ExtensionSelectionSubject,
   type ExtensionMaterialLoaderPort,
   type ExtensionToolExecutionPort,
@@ -55,6 +56,11 @@ export type McpServerTransport = "stdio" | "streamable-http" | "unknown";
 
 export type SelectedExtensionResolver = (input: {
   readonly mode: "work" | "code";
+  /**
+   * The connectors in its `offeredExtensionIds`, captured when it was created
+   * because the person had marked them for every new thread, are placed the
+   * way pins are.
+   */
   readonly thread: WorkThread | CodeThread;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   /**
@@ -125,6 +131,15 @@ export function createSelectedExtensionResolver(options: {
     readonly componentId: string;
     readonly displayName: string;
   }) => Promise<McpServerTransport>;
+  /**
+   * Whether the person set this connection's Agent access to Off. A pin or a
+   * mark for every new thread is then not offered at all, rather than offered
+   * with every call refused. Absent, nothing counts as Off here.
+   */
+  readonly connectorOff?: (target: {
+    readonly extensionId: string;
+    readonly componentId: string;
+  }) => Promise<boolean>;
 }): SelectedExtensionResolver {
   // A server thread's turn reaches only MCP servers the host calls over an
   // address: the call runs from this computer with its sign-in and approvals,
@@ -224,14 +239,40 @@ export function createSelectedExtensionResolver(options: {
         pinnedExtensionIds ?? [],
         scopedSelections,
         catalogs.addressing,
-        String(thread.projectId),
+        `pin:${String(thread.projectId)}`,
       );
-      const placedPins: ExtensionSelection[] = [];
-      for (const selection of pinned) {
-        if (onServer !== true || (await reachedOverAddress(snapshot, selection)))
-          placedPins.push(selection);
+      // A connector both pinned and marked is offered once, as its pin.
+      const offered = pinnedSelections(
+        (thread.offeredExtensionIds ?? []).map(String),
+        [...scopedSelections, ...pinned],
+        catalogs.addressing,
+        `offer:${String(thread.id)}`,
+      );
+      // A mark is the person's choice for every thread, whatever its model. A
+      // thread whose provider cannot carry Octant's tools starts without the
+      // marked connectors rather than refusing every turn because of them.
+      const carriesTools = options.carriesAppManagedTools?.(thread) === true;
+      const standing = [...pinned, ...(carriesTools ? offered : [])];
+      const off = new Set<string>();
+      if (options.connectorOff !== undefined) {
+        for (const selection of standing) {
+          if (selection.kind !== "plugin") continue;
+          const turnedOff = await options
+            .connectorOff({
+              extensionId: String(selection.extensionId),
+              componentId: String(selection.componentId),
+            })
+            .catch(() => true);
+          if (turnedOff) off.add(String(selection.extensionId));
+        }
       }
-      scopedSelections = [...scopedSelections, ...placedPins];
+      const placedStanding: ExtensionSelection[] = [];
+      for (const selection of standing) {
+        if (selection.kind === "plugin" && off.has(String(selection.extensionId))) continue;
+        if (onServer !== true || (await reachedOverAddress(snapshot, selection)))
+          placedStanding.push(selection);
+      }
+      scopedSelections = [...scopedSelections, ...placedStanding];
       if (scopedSelections.length === 0) return { kind: "resolved", context: [] };
       const codeBindings = new Map<string, CodeToolSet>();
       for (const selection of scopedSelections) {
@@ -426,44 +467,6 @@ export function draftAddressing(
     providerInstanceId: thread.providerInstanceId,
     modelId: thread.modelId,
   }).addressing;
-}
-
-/** The selections a Project's pins add to a turn, beside the ones it names itself. */
-export function pinnedSelections(
-  pinnedExtensionIds: ReadonlyArray<string>,
-  explicit: ReadonlyArray<ExtensionSelection>,
-  catalog: ExtensionAddressingCatalog,
-  projectId: string,
-): ReadonlyArray<ExtensionSelection> {
-  const named = new Set(
-    explicit.flatMap((selection) =>
-      selection.kind === "plugin" ? [String(selection.extensionId)] : [],
-    ),
-  );
-  // A pin means the whole plugin, so it becomes one selection per component,
-  // the way a person naming each would; a plugin the person named this turn
-  // keeps exactly the components they chose.
-  return pinnedExtensionIds.flatMap((extensionId) => {
-    if (named.has(extensionId)) return [];
-    const plugin = catalog.plugins.find((entry) => String(entry.extensionId) === extensionId);
-    if (
-      plugin === undefined ||
-      plugin.components.length === 0 ||
-      plugin.components.some((component) => component.effectiveState.kind !== "effective")
-    ) {
-      return [];
-    }
-    return plugin.components.map((component) => ({
-      kind: "plugin" as const,
-      extensionId: plugin.extensionId,
-      packageId: plugin.packageId,
-      componentId: component.componentId,
-      packageVersion: plugin.packageVersion,
-      packageDigest: plugin.packageDigest,
-      catalogEpoch: catalog.epoch,
-      origin: { kind: "turn" as const, reference: `pin:${projectId}` },
-    }));
-  });
 }
 
 /** A refusal the reader returns instead of throwing; its message is for the model. */

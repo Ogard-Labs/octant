@@ -69,6 +69,7 @@ function fixture(
     readonly mode?: OctantMode;
     readonly linear?: typeof on;
     readonly pins?: ReadonlyArray<string>;
+    readonly offers?: ReadonlyArray<string>;
     readonly thread?: Partial<ThreadMcpSignInThread> | null;
     readonly threadAllowed?: boolean;
     readonly states?: Record<string, "needs-sign-in" | "connected" | "ready">;
@@ -118,6 +119,7 @@ function fixture(
             modelId: "model-a" as never,
             providerFamily,
             pinnedExtensionIds: options.pins ?? [],
+            offeredExtensionIds: options.offers ?? [],
             ...options.thread,
           },
     connections: connections as never,
@@ -175,6 +177,14 @@ describe("servers a thread's next turn needs signed in", () => {
     const test = fixture({ pins: [docs] });
     await expect(test.read()).resolves.toEqual(["docs"]);
   });
+
+  it.each(["chat", "work", "code"] as const)(
+    "names a server a %s thread was created with because it was marked for every new thread",
+    async (mode) => {
+      const test = fixture({ mode, offers: [docs] });
+      await expect(test.read()).resolves.toEqual(["docs"]);
+    },
+  );
 
   it("says nothing, and reads no connection, in a thread that uses no server", async () => {
     const test = fixture();

@@ -23,6 +23,7 @@ import { ProviderNativeSessionId } from "./providerNativeSession";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { BrowserProfileChoice } from "./projectBrowser";
+import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import { FinishedReceiptId } from "./finishedReceipt";
 import { AutoReviewer } from "./shield";
@@ -191,6 +192,13 @@ export const WorkThread = Schema.Struct({
   documentDelivery: Schema.optional(ThreadDocumentDelivery),
   /** A person's default for this task's new Browser pages; a profile choice grants no access. */
   browserTaskProfile: Schema.optional(BrowserProfileChoice),
+  /**
+   * The connectors the person had marked to be offered in every new thread
+   * when this thread was created. Each turn offers them, beside the turn's own
+   * selections, while they stay effective and Agent access is not Off; a later
+   * change to the marks leaves this thread alone. Absent means none.
+   */
+  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
   /** Present on a fork: the thread and turn its carried conversation came from. */
   forkedFrom: Schema.optional(WorkThreadForkOrigin),
   /**

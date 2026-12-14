@@ -31,6 +31,19 @@ interface ConnectorAccessStoreOptions {
     readonly id: ProviderInstanceId;
     readonly label: string;
   }>;
+  /**
+   * The person's mark to offer a connector in every new thread. It sits
+   * beside Agent access because the same people may change it, and it grants
+   * nothing: Agent access still decides every call.
+   */
+  readonly newThreadOffers?: {
+    readonly offered: (extensionId: string) => boolean;
+    readonly set: (
+      extensionId: string,
+      offered: boolean,
+      actor: EventActor,
+    ) => "recorded" | "refused";
+  };
 }
 
 /** The only persisted facts are the choice and the digest of the connection the owner saw. */
@@ -100,7 +113,15 @@ export class ConnectorAccessStore {
       return { kind: "refused", message: "This catalog connection is unavailable." };
     const { binding } = connection;
     const stored = this.#choices.get(key(request));
-    if (request.kind === "read") return this.#view(stored, binding);
+    if (request.kind === "read") return this.#view(request, stored, binding);
+    if (request.kind === "set-new-thread-offer") {
+      const offers = this.#options.newThreadOffers;
+      if (offers === undefined)
+        return { kind: "refused", message: "Offering a connector in new threads is unavailable." };
+      if (offers.set(request.extensionId, request.offered, actor) === "refused")
+        return { kind: "refused", message: "This connector cannot be offered in new threads." };
+      return this.#view(request, stored, binding);
+    }
     if (request.revision !== this.#revision || request.binding !== binding)
       return {
         kind: "refused",
@@ -109,7 +130,7 @@ export class ConnectorAccessStore {
     if (request.kind === "set" && request.mode === "allow" && binding === undefined)
       return { kind: "refused", message: "Connect to an account or route before allowing access." };
     if (request.kind === "set" && stored?.mode === request.mode && stored.binding === binding)
-      return this.#view(stored, binding);
+      return this.#view(request, stored, binding);
     const previousChoice = stored?.binding === binding ? stored : undefined;
     let providerDestinations = previousChoice?.providerDestinations ?? [];
     let providerAskDestinations = previousChoice?.providerAskDestinations ?? [];
@@ -127,7 +148,7 @@ export class ConnectorAccessStore {
         return { kind: "refused", message: "This provider is unavailable." };
       const providerId = String(request.providerInstanceId);
       if (providerMode(previousChoice, providerId) === request.mode)
-        return this.#view(stored, binding);
+        return this.#view(request, stored, binding);
       const allowed = providerDestinations.filter((id) => String(id) !== providerId);
       const asked = providerAskDestinations.filter((id) => String(id) !== providerId);
       if (request.mode === "allow") allowed.push(request.providerInstanceId);
@@ -178,13 +199,15 @@ export class ConnectorAccessStore {
     this.#revision += 1;
     this.#choices.set(key(changed), changed);
     if (request.kind === "set") await retire(changed);
-    return this.#view(this.#choices.get(key(changed)), binding);
+    return this.#view(request, this.#choices.get(key(changed)), binding);
   }
 
   #view(
+    target: ConnectorAccessTarget,
     stored: ConnectorAccessChanged | undefined,
     binding: string | undefined,
   ): ConnectorAccessView {
+    const offers = this.#options.newThreadOffers;
     const destinations = binding === undefined ? undefined : this.#options.providerDestinations?.();
     return {
       kind: "access",
@@ -193,6 +216,7 @@ export class ConnectorAccessStore {
       revision: this.#revision,
       needsConfirmation:
         stored?.mode === "allow" && (binding === undefined || stored.binding !== binding),
+      ...(offers === undefined ? {} : { offeredInNewThreads: offers.offered(target.extensionId) }),
       ...(destinations === undefined
         ? {}
         : {

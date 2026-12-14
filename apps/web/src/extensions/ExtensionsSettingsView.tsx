@@ -1272,6 +1272,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           installing={installing}
           items={libraryItems}
           localHost={props.client.toolGrantsAvailable}
+          {...(snapshot.newThreadOffers === undefined
+            ? {}
+            : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
           onConnected={() => {
             setDiscoveredRevision((revision) => revision + 1);
             void reload();

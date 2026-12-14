@@ -826,6 +826,8 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      newThreadOfferIds,
+      connectorOff,
       reviewedModelManifest,
       managedWorktreeService,
       managedWorktreeSetService,
@@ -1151,6 +1153,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       hubActScopeSlot,
@@ -1771,6 +1774,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      newThreadOfferIds,
+      connectorOff,
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
@@ -2049,6 +2054,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      newThreadOfferIds,
       workThreadActionsSlot,
       codeThreadActionsFor,
       structuredOutputs,

@@ -100,7 +100,8 @@ describe("the library view", () => {
           : input.kind === "set"
             ? input.mode
             : ("allow" as const),
-      revision: input.kind === "read" ? 1 : input.revision + 1,
+      revision:
+        input.kind === "read" || input.kind === "set-new-thread-offer" ? 1 : input.revision + 1,
       binding,
       needsConfirmation: false,
       destinations: [
@@ -150,6 +151,84 @@ describe("the library view", () => {
         },
       ],
     ]);
+  });
+
+  function githubItem(extensionId: string, componentId: string): LibraryItem {
+    const available = buildLibrary({ snapshot: undefined }).find(
+      (item) => item.connectorId === "github",
+    );
+    if (available === undefined) throw new Error("Expected GitHub in the catalog");
+    return {
+      ...available,
+      id: `package:${extensionId}`,
+      packageRef: { extensionId, stateVersion: 1, trusted: true, desired: true },
+      mcpComponentId: componentId,
+    };
+  }
+
+  it("offers a connector in every new thread from its detail, below Agent access", async () => {
+    const user = userEvent.setup();
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const componentId = "mcp-github";
+    const item = githubItem(extensionId, componentId);
+    let offered = false;
+    let mode: "allow" | "ask" | "off" = "ask";
+    const access = vi.fn(async (input: ConnectorAccessRequest) => {
+      if (input.kind === "set-new-thread-offer") offered = input.offered;
+      if (input.kind === "set") mode = input.mode;
+      return {
+        kind: "access" as const,
+        mode,
+        revision: 1,
+        needsConfirmation: false,
+        offeredInNewThreads: offered,
+      };
+    });
+    renderLibrary({
+      items: [item],
+      initialDetailId: item.id,
+      connectClient: {
+        addUserMcpServer,
+        mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" as const })),
+        connectorAccess: access,
+      },
+      localHost: true,
+    });
+    const region = within(screen.getByRole("region", { name: "Agent access" }));
+    const offer = await region.findByRole("switch", { name: "Offer in every new thread" });
+    expect(offer).not.toBeChecked();
+    expect(
+      region.getByText(
+        "New threads start with this connector, without @. Running threads keep their tools. Agent access still applies.",
+      ),
+    ).toBeVisible();
+    await user.click(offer);
+    expect(access).toHaveBeenLastCalledWith({
+      kind: "set-new-thread-offer",
+      extensionId,
+      componentId,
+      offered: true,
+    });
+    expect(await region.findByRole("switch", { name: "Offer in every new thread" })).toBeChecked();
+    await user.click(region.getByRole("button", { name: "Off" }));
+    expect(await region.findByText("Agent access is Off, so it is not offered.")).toBeVisible();
+  });
+
+  it("shows the mark disabled on a device that cannot change it", async () => {
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const item = githubItem(extensionId, "mcp-github");
+    renderLibrary({
+      items: [item],
+      initialDetailId: item.id,
+      connectClient: { addUserMcpServer, mcpServerSignIn: vi.fn() } as never,
+      newThreadOffers: [extensionId],
+    });
+    const offer = await screen.findByRole("switch", { name: "Offer in every new thread" });
+    expect(offer).toBeChecked();
+    expect(offer).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText("Only the computer's own window or a device you paired can change this."),
+    ).toBeVisible();
   });
 
   it("removes legacy Asana only on request and offers the v2 setup in the same detail", async () => {

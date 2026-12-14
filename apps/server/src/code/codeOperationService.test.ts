@@ -3292,6 +3292,27 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start).toHaveBeenCalledOnce();
   });
 
+  it("offers the connectors a Code thread was created with on a turn that names none", async () => {
+    const tools = {
+      definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+      execute: async () => ({ result: "framed notes" }),
+    };
+    const resolveSelectedExtensions = vi.fn<
+      NonNullable<CodeOperationServiceOptions["resolveSelectedExtensions"]>
+    >(async () => ({ kind: "resolved", context: [], tools }));
+    const offered = decodeCodeThread({
+      ...thread(),
+      offeredExtensionIds: ["94000000-0000-4000-8000-000000000011"],
+    });
+    const fixture = providerTurnFixture({ resolveSelectedExtensions, thread: offered });
+    const result = await fixture.service.execute(ids.window, startProviderTurn);
+    expect(result.kind).toBe("provider-turn-state");
+    expect(resolveSelectedExtensions).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "code", selections: [], thread: offered }),
+    );
+    expect(fixture.turns.start.mock.calls[0]?.[0].extensionTools).toBe(tools);
+  });
+
   it("offers a hosted connector to a thread in a server Project and refuses a command connector there", async () => {
     const tools = {
       definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],

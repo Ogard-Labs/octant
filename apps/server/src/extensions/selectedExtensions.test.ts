@@ -339,7 +339,17 @@ describe("selected MCP servers in Work and Code", () => {
   const commandExtensionId = "94000000-0000-4000-8000-000000000021";
   const commandPackageId = "94000000-0000-4000-8000-000000000022";
 
-  function mcpFixture(mode: "work" | "code", options: { readonly carriesTools?: boolean } = {}) {
+  function mcpFixture(
+    mode: "work" | "code",
+    options: {
+      readonly carriesTools?: boolean;
+      readonly notesState?: { readonly kind: string; readonly reason?: string };
+      readonly connectorOff?: (target: {
+        readonly extensionId: string;
+        readonly componentId: string;
+      }) => Promise<boolean>;
+    } = {},
+  ) {
     const commandPackageState = {
       extensionId: commandExtensionId,
       packageId: commandPackageId,
@@ -389,7 +399,7 @@ describe("selected MCP servers in Work and Code", () => {
             displayName: "Notes server",
             declaredCapabilities: ["mcp"],
           },
-          effectiveState: { kind: "effective" },
+          effectiveState: options.notesState ?? { kind: "effective" },
         },
       ],
       diagnostics: [],
@@ -442,6 +452,7 @@ describe("selected MCP servers in Work and Code", () => {
       // Notes is reached over an address; Files starts a program here.
       mcpServerTransport: async ({ componentId }) =>
         componentId === "notes-server" ? "streamable-http" : "stdio",
+      ...(options.connectorOff === undefined ? {} : { connectorOff: options.connectorOff }),
     });
     const selection = Schema.decodeUnknownSync(ExtensionSelection)({
       kind: "plugin",
@@ -774,6 +785,115 @@ describe("selected MCP servers in Work and Code", () => {
         onServer: true,
         windowId,
       }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+  });
+
+  // A thread started after the person marked Notes for every new thread.
+  const offeredThread = decodeWorkThread({ ...thread, offeredExtensionIds: [extensionId] });
+
+  it.each(["work", "code"] as const)(
+    "offers a marked connector in a new %s thread beside the Project's pins, once",
+    async (mode) => {
+      const test = mcpFixture(mode);
+      const offeredOnly = await test.resolve({
+        mode,
+        thread: offeredThread,
+        selections: [],
+        windowId,
+      });
+      if (offeredOnly.kind !== "resolved" || offeredOnly.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(offeredOnly)}`);
+      }
+      expect(offeredOnly.tools.definitions.map((definition) => definition.name)).toEqual([
+        "notes_search",
+      ]);
+      // Pinned, marked and named with @ at once still makes one selection.
+      const everywhere = await test.resolve({
+        mode,
+        thread: offeredThread,
+        selections: [test.selection],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      });
+      if (everywhere.kind !== "resolved" || everywhere.tools === undefined) {
+        throw new Error(`Expected tools, got ${JSON.stringify(everywhere)}`);
+      }
+      expect(everywhere.tools.definitions.map((definition) => definition.name)).toEqual([
+        "notes_search",
+      ]);
+    },
+  );
+
+  it("a connector with Agent access Off is not offered even when marked, and the turn still runs", async () => {
+    const connectorOff = vi.fn(
+      async ({ componentId }: { readonly componentId: string }) => componentId === "notes-server",
+    );
+    const test = mcpFixture("work", { connectorOff });
+    await expect(
+      test.resolve({
+        mode: "work",
+        thread: offeredThread,
+        selections: [],
+        pinnedExtensionIds: [extensionId],
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+    expect(connectorOff).toHaveBeenCalledWith({ extensionId, componentId: "notes-server" });
+    // Named with @, Off still answers each call; the selection itself stands.
+    const named = await test.resolve({
+      mode: "work",
+      thread: offeredThread,
+      selections: [test.selection],
+      windowId,
+    });
+    expect(named.kind).toBe("resolved");
+  });
+
+  it.each([
+    ["disabled", { kind: "blocked", reason: "disabled" }],
+    ["needs sign-in", { kind: "blocked", reason: "mcp-authentication-required" }],
+  ] as const)(
+    "a marked connector that is %s is skipped rather than failing the turn",
+    async (_label, notesState) => {
+      const test = mcpFixture("code", { notesState });
+      await expect(
+        test.resolve({ mode: "code", thread: offeredThread, selections: [], windowId }),
+      ).resolves.toEqual({ kind: "resolved", context: [] });
+    },
+  );
+
+  it("a server Project thread is never offered a command connector, and its turn is not refused because of a mark", async () => {
+    const test = mcpFixture("work");
+    const both = decodeWorkThread({
+      ...thread,
+      offeredExtensionIds: [extensionId, commandExtensionId],
+    });
+    const result = await test.resolve({
+      mode: "work",
+      thread: both,
+      selections: [],
+      onServer: true,
+      windowId,
+    });
+    if (result.kind !== "resolved" || result.tools === undefined) {
+      throw new Error(`Expected tools, got ${JSON.stringify(result)}`);
+    }
+    expect(result.tools.definitions.map((definition) => definition.name)).toEqual(["notes_search"]);
+    await expect(
+      test.resolve({
+        mode: "work",
+        thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+        selections: [],
+        onServer: true,
+        windowId,
+      }),
+    ).resolves.toEqual({ kind: "resolved", context: [] });
+  });
+
+  it("skips a marked connector when the provider cannot carry Octant's tools", async () => {
+    const test = mcpFixture("work", { carriesTools: false });
+    await expect(
+      test.resolve({ mode: "work", thread: offeredThread, selections: [], windowId }),
     ).resolves.toEqual({ kind: "resolved", context: [] });
   });
 

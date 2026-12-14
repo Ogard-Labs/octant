@@ -8063,7 +8063,12 @@ export class CodeOperationService {
     const pinnedExtensionIds = this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? [];
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
-    if (selections.length > 0 || pinnedExtensionIds.length > 0) {
+    // The connectors the thread was created with ride on the thread itself.
+    if (
+      selections.length > 0 ||
+      pinnedExtensionIds.length > 0 ||
+      (thread.offeredExtensionIds?.length ?? 0) > 0
+    ) {
       const resolved = await this.#options
         .resolveSelectedExtensions?.({
           mode: "code",

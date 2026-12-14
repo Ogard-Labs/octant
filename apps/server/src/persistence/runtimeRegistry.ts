@@ -265,6 +265,8 @@ import {
   ExtensionToolGrantRevoked,
   EXTENSION_PROJECT_PIN_EVENT_NAMES,
   ExtensionProjectPinChanged,
+  EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
+  ExtensionNewThreadOfferChanged,
   BUNDLED_PLUGIN_SWITCH_EVENT_NAMES,
   BundledPluginSwitched,
   ProductFeedbackCaptured,
@@ -524,6 +526,7 @@ import { ThemeProjection } from "./themeProjection";
 import { ExtensionProjection, EXTENSION_LIFECYCLE_EVENT } from "./extensionProjection";
 import { ExtensionToolGrantProjection } from "./extensionToolGrantProjection";
 import { ExtensionProjectPinProjection } from "./extensionProjectPinProjection";
+import { ExtensionNewThreadOfferProjection } from "./extensionNewThreadOfferProjection";
 import { BundledPluginSwitchProjection } from "./bundledPluginSwitchProjection";
 import { ThreadNativeSetupProjection } from "./threadNativeSetupProjection";
 import {
@@ -1057,6 +1060,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)
+    .register(EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES.changed, 1, ExtensionNewThreadOfferChanged)
     .register(BUNDLED_PLUGIN_SWITCH_EVENT_NAMES.switched, 1, BundledPluginSwitched)
     .register(THREAD_NATIVE_SETUP_EVENT_NAMES.changed, 1, ThreadNativeSetupChanged)
     .register(REMOTE_ACCESS_EVENT_NAMES.hostIdentityInitialized, 1, HostIdentityInitializedV1)
@@ -1277,6 +1281,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new ExtensionProjection())
       .register(new ExtensionToolGrantProjection())
       .register(new ExtensionProjectPinProjection())
+      .register(new ExtensionNewThreadOfferProjection())
       .register(new BundledPluginSwitchProjection())
       .register(new ThreadNativeSetupProjection())
       .register(new RemoteAccessProjection())

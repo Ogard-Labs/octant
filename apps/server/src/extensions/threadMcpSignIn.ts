@@ -19,8 +19,12 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { Schema } from "effect";
-import { buildCatalogs, type ExtensionSelectionSubject } from "./extensionChatResolver";
-import { draftAddressing, pinnedSelections, rebindDraftSelections } from "./selectedExtensions";
+import {
+  buildCatalogs,
+  pinnedSelections,
+  type ExtensionSelectionSubject,
+} from "./extensionChatResolver";
+import { draftAddressing, rebindDraftSelections } from "./selectedExtensions";
 
 const decodeProviderFamily = Schema.decodeUnknownSync(ExtensionProviderFamily);
 
@@ -37,6 +41,8 @@ export interface ThreadMcpSignInThread {
   readonly modelId: ExtensionSelectionSubject["modelId"];
   readonly providerFamily: ExtensionProviderFamily;
   readonly pinnedExtensionIds: ReadonlyArray<string>;
+  /** The connectors the thread was created with because they were marked for every new thread. */
+  readonly offeredExtensionIds: ReadonlyArray<string>;
   /**
    * The thread works in a Project on a server, whose turns carry only
    * connectors reached over an address.
@@ -75,11 +81,13 @@ export function createThreadMcpSignInThreads(records: {
         modelId: thread.modelId,
         providerFamily: decodeProviderFamily(driverKind),
         pinnedExtensionIds,
+        offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
       };
     };
     if (mode === "chat") {
       const thread = records.readChatThread(decodeChatThreadId(threadId));
-      // Chat has no Project pins; each turn names its own servers.
+      // Chat has no Project pins; each turn names its own servers beside the
+      // ones the thread was created with.
       return thread === undefined ? undefined : runsAs(thread, []);
     }
     const thread =
@@ -100,7 +108,8 @@ export function createThreadMcpSignInThreads(records: {
  * Which servers the thread's next turn would get but cannot use until someone
  * signs in. A server counts only through the checks that turn makes: the
  * Project's pins and the selections the turn would carry, against the thread's
- * own activation. It connects nothing: the turn also drops a server whose
+ * own activation, and the connectors the thread was created with because they
+were marked for every new thread. It connects nothing: the turn also drops a server whose
  * connection failed, and a missing sign-in is what makes it fail, so asking
  * the sessions would hide every server this read exists to name.
  */
@@ -161,15 +170,22 @@ export function createThreadMcpSignInReader(options: {
       }
       return [resolved.selection];
     });
+    const pinned = pinnedSelections(
+      thread.pinnedExtensionIds,
+      carried,
+      addressing,
+      `pin:${String(thread.projectId)}`,
+    );
     const used = new Set(
       [
         ...carried,
         ...named,
+        ...pinned,
         ...pinnedSelections(
-          thread.pinnedExtensionIds,
-          carried,
+          thread.offeredExtensionIds,
+          [...carried, ...pinned],
           addressing,
-          String(thread.projectId),
+          `offer:${threadId}`,
         ),
       ].flatMap((selection) =>
         selection.kind === "plugin" ? [`${selection.extensionId}/${selection.componentId}`] : [],
