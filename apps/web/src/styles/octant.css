@@ -5855,7 +5855,11 @@ html[data-octant-reduced-motion="true"] .callout {
   margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
 }
 /* At the panel's own width a refusal longer than one line wrapped whole
-   under its icon, leaving the icon alone on the first line. */
+   under its icon, leaving the icon alone on the first line; kept beside the
+   sentence, the icon then sat centred between its two lines. */
+.thread-info__panel > .callout.thread-info__report {
+  align-items: flex-start;
+}
 .thread-info__panel > .thread-info__report > .callout__body {
   flex-basis: 0;
 }
