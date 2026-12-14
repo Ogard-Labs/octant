@@ -271,7 +271,11 @@ import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { BrowserWiring } from "./browser";
 import type { FoundationsWiring } from "./foundations";
-import { type AgentRunsWiring, authorizeAgentRunParentThread } from "./agentRuns";
+import {
+  type AgentRunsWiring,
+  authorizeAgentRunParentThread,
+  devicePartOfAgentRunParent,
+} from "./agentRuns";
 import type { HarnessWiring } from "./harness";
 import type { HarnessStateWiring } from "./harnessState";
 import type { IntegrationsWiring } from "./integrations";
@@ -2419,6 +2423,21 @@ export function wireRemote(deps: RemoteDependencies) {
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     transfer: personalMoves,
     proposals: personalMoves,
+    requestMove: (thread, id) =>
+      movePhones().some((row) => row.device_id === id) &&
+      devicePartOfAgentRunParent({
+        persistence,
+        workThreadProjection,
+        parentThreadId: thread.threadId,
+      })?.mode === thread.mode &&
+      (thread.mode === "chat"
+        ? deps.chatService.listsActiveThread(thread.threadId)
+        : peerThreadActionsJournal.startedBy(thread.threadId) === undefined) &&
+      personalMoves.propose({
+        thread,
+        reason: "You requested a move from a paired device.",
+        fromDevice: true,
+      }),
     phones: moveApprovals,
     received: (windowId) =>
       receivedMoves({
@@ -2432,7 +2451,6 @@ export function wireRemote(deps: RemoteDependencies) {
     windowAuthorityStore,
     links: computerLinks,
     authorizeThread: ({ thread, windowId }) =>
-      thread.mode !== "chat" &&
       authorizeAgentRunParentThread({
         persistence,
         workThreadProjection,

@@ -1291,6 +1291,16 @@
   Computer use or the Apple workbench, names the Mac, which tells a reader
   nothing the capability does not.
 
+## Requesting a move from mobile
+
+**Request a move…** in the Chat, Work or Code menu puts a suggestion on the
+source computer. Only a current, directly paired Full device can ask.
+The host matches mode and thread against its own records and checks any
+Project is active. A phone has no desktop layout. Opening the thread at
+the source reveals **Review move** and **Keep here**. This request sends
+no destination, input, permission or instruction. All approval and release
+checks remain with the source and destination.
+
 ## Move confirmation on a paired phone
 
 A full device paired directly by the receiving host's person may read and

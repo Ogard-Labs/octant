@@ -1604,17 +1604,24 @@ function threadAsksFor(
       />
     );
   // Environment opens for the active pane only.
-  const moveCards =
-    !ownHost || surface.kind === "chat-thread" ? null : (
-      <ThreadMoveRequestCards
-        onReviewMove={active ? props.onReviewMove : undefined}
-        serverUrl={props.projectServerUrl ?? globalThis.location.origin}
-        thread={{ mode: surface.kind === "work-thread" ? "work" : "code", threadId }}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-      />
-    );
+  const moveCards = !ownHost ? null : (
+    <ThreadMoveRequestCards
+      onReviewMove={active ? props.onReviewMove : undefined}
+      serverUrl={props.projectServerUrl ?? globalThis.location.origin}
+      thread={{
+        mode:
+          surface.kind === "chat-thread"
+            ? "chat"
+            : surface.kind === "work-thread"
+              ? "work"
+              : "code",
+        threadId,
+      }}
+      {...(props.projectWindowCapability === undefined
+        ? {}
+        : { windowCapability: props.projectWindowCapability })}
+    />
+  );
   if (harness === null && workerRequests === null && childRequests === null && moveCards === null) {
     return null;
   }

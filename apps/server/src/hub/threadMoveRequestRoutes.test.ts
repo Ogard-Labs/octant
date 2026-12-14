@@ -94,9 +94,15 @@ it("only accepts phone decisions from the currently admitted full device", async
   const windowId = decodeWindowId(deviceId);
   const list = vi.fn(() => []);
   const answer = vi.fn(() => true);
+  const threadId = randomUUID();
+  const deviceRequest = vi.fn(
+    (thread: { readonly threadId: string }) => thread.threadId === threadId,
+  );
   const route = createThreadMoveRequestRouteHandler({
     windowAuthorityStore: store,
     phones: { list, answer },
+    requestMove: deviceRequest,
+    // A mobile session has no desktop layout. Its directly paired device is checked separately.
     authorizeThread: () => false,
   });
   const requestId = randomUUID();
@@ -104,10 +110,13 @@ it("only accepts phone decisions from the currently admitted full device", async
     approved: boolean,
     admittedBy: "host-person" | "hub-roster",
     accessLevel: "read-only" | "full" = "full",
+    command?: object,
   ) => {
     const request = new Request(
-      "http://127.0.0.1/api/thread-move-requests/phone",
-      approved ? { method: "POST", body: JSON.stringify({ requestId, approve: true }) } : {},
+      "http://127.0.0.1/api/thread-move-requests/" + (command ? "commands" : "phone"),
+      approved
+        ? { method: "POST", body: JSON.stringify(command ?? { requestId, approve: true }) }
+        : {},
     );
     bindPrincipalRouteContext(request, {
       scopeId: windowId,
@@ -134,6 +143,23 @@ it("only accepts phone decisions from the currently admitted full device", async
   expect(list).toHaveBeenCalledWith(deviceId);
   expect((await send(true, "host-person"))?.status).toBe(200);
   expect(answer).toHaveBeenCalledExactlyOnceWith(deviceId, requestId, true);
+  const thread = { mode: "chat", threadId };
+  const ask = { kind: "request-move", thread };
+  const request = (body: object) => send(true, "host-person", "full", body);
+  expect((await request({ ...ask, continueChat: true }))?.status).toBe(400);
+  expect(
+    await (await request({ ...ask, thread: { ...thread, threadId: randomUUID() } }))?.json(),
+  ).toMatchObject({ status: "refused" });
+  expect(await (await send(true, "host-person", "read-only", ask))?.json()).toMatchObject({
+    status: "refused",
+  });
+  expect(await (await send(true, "hub-roster", "full", ask))?.json()).toMatchObject({
+    status: "refused",
+  });
+  expect(deviceRequest).toHaveBeenCalledTimes(1);
+  deviceRequest.mockClear();
+  expect(await (await request(ask))?.json()).toMatchObject({ status: "answered" });
+  expect(deviceRequest).toHaveBeenCalledExactlyOnceWith(thread, deviceId);
 });
 
 it("keeps transfer commands on an authenticated window and rejects unreviewed extra fields", async () => {

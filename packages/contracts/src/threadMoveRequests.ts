@@ -98,6 +98,7 @@ export type PendingComputerLinkRequest = typeof PendingComputerLinkRequest.Type;
 export const MoveSuggestion = Schema.Struct({
   requestId: GuidString,
   reason: bounded(512),
+  fromDevice: Schema.optional(Schema.Literal(true)),
   name: Schema.optional(bounded(256)),
 });
 export type MoveSuggestion = typeof MoveSuggestion.Type;
@@ -114,6 +115,7 @@ export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
  * since the agent asked), that they declined, or that linking failed.
  */
 export const ThreadMoveRequestCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("request-move"), thread: MovedThreadReference }),
   Schema.Struct({
     kind: Schema.Literal("dismiss-move"),
     thread: MovedThreadReference,

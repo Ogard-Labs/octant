@@ -481,7 +481,7 @@ export class PersonalThreadMoves {
   readonly #proposals = new Map<
     string,
     {
-      readonly mode: "work" | "code";
+      readonly mode: MovedThreadReference["mode"];
       readonly card: MoveSuggestion;
       readonly target?: { readonly id: string; readonly version: number };
     }
@@ -491,13 +491,15 @@ export class PersonalThreadMoves {
     thread,
     reason,
     memberId,
+    fromDevice,
   }: {
+    readonly fromDevice?: true;
     readonly thread: MovedThreadReference;
     readonly reason: string;
     readonly memberId?: string;
   }) {
     const { mode, threadId } = thread;
-    if (mode === "chat" || !this.#options[mode]?.owns(threadId)) return false;
+    if (mode === "chat" ? !fromDevice : !this.#options[mode]?.owns(threadId)) return false;
     const head = this.#out(threadId);
     if (head && head.record.phase !== "cancelled") return false;
     if (memberId && !this.#canSend(memberId)) return false;
@@ -509,6 +511,7 @@ export class PersonalThreadMoves {
       card: {
         requestId: randomUUID(),
         reason,
+        ...(fromDevice ? { fromDevice } : {}),
         ...(target
           ? { name: this.#name(target.id).slice(0, 256).trim() || "another computer" }
           : {}),

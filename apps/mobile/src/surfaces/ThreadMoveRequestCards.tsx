@@ -140,7 +140,7 @@ export function IncomingMoveCards({
         transport.authenticatedFetch({
           method: "POST",
           path: MOVE_PHONE_PATH,
-          headers: { "content-type": "application/json" },
+          contentType: "application/json",
           body: JSON.stringify({ requestId, approve }),
         });
       const result = approve

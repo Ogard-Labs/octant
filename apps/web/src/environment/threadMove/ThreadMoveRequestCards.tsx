@@ -88,7 +88,12 @@ export function ThreadMoveRequestCards(props: {
           label="Move a thread"
           summary={`Move this thread to ${move.name ?? "another computer"}?`}
           detail="Finish or stop this turn, then choose a computer in Environment. You’ll review the move before anything leaves here."
-          context={<AskWell label="Why the agent asks" text={move.reason} />}
+          context={
+            <AskWell
+              label={move.fromDevice ? "Requested on a paired device" : "Why the agent asks"}
+              text={move.reason}
+            />
+          }
           error={error}
           actions={
             <>
