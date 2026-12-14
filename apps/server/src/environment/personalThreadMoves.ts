@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
+  MAX_CHAT_TURN_ATTACHMENTS,
+  decodeChatAttachmentId,
   decodeEventActor,
   decodeChatThreadId,
   decodeContextManifestId,
@@ -15,6 +17,7 @@ import {
   PERSONAL_MOVE_CONTENT_BYTES,
   PERSONAL_MOVE_INLINE_BYTES,
   type MovedConversation,
+  type MovedAttachment,
   type MoveCheckout,
   type MoveWorkSource,
   type PersonalMove,
@@ -24,7 +27,12 @@ import {
   type PersonalMoveRequest,
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { isBootstrapSensitiveIgnoredPath } from "@octant/domain/repository-bootstrap-policy";
+import {
+  MAX_CHAT_ATTACHMENT_BYTES,
+  sanitizeChatAttachmentDisplayName,
+} from "../chat/chatAttachmentStore";
+import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import type { ChatService } from "../chat/chatService";
 import {
@@ -42,7 +50,14 @@ import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves"
 import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
 import { workMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
 import { MoveParts, sendMovePreparation } from "./moveParts";
+
+export type PersonalMoveActivity = (threadId: string) => {
+  readonly projectTerminal: boolean;
+  readonly blocking: "debugger" | "provider" | undefined;
+};
+
 interface MoveOptions {
+  readonly activity?: PersonalMoveActivity;
   readonly work?: ReturnType<typeof personalWorkMoves>;
   readonly code?: ReturnType<typeof personalCodeMoves>;
   readonly persistence: Pick<
@@ -51,7 +66,7 @@ interface MoveOptions {
   >;
   readonly chat: Pick<
     ChatService,
-    "idleForMove" | "providerForMove" | "read" | "importMovedThread"
+    "idleForMove" | "providerForMove" | "read" | "importMovedThread" | "readAttachmentWithMetadata"
   >;
   readonly self: () => string;
   readonly targets: () => ReadonlyArray<{ readonly memberId: string; readonly name: string }>;
@@ -130,6 +145,20 @@ const reviewOf = ({
     ]),
   );
 
+function transferableAttachment({ name, mediaType, text }: MovedAttachment) {
+  return (
+    (mediaType.startsWith("text/") ||
+      mediaType === "application/json" ||
+      mediaType === "application/xml" ||
+      mediaType === "application/yaml") &&
+    !text.includes("\0") &&
+    Buffer.byteLength(text) <= MAX_CHAT_ATTACHMENT_BYTES &&
+    Buffer.from(text).toString("utf8") === text &&
+    !isBootstrapSensitiveIgnoredPath(name) &&
+    sanitizeChatAttachmentDisplayName(name) === name
+  );
+}
+
 // Check each text independently. JSON escaping must not hide a key or local path.
 function portable(value: MovedConversation) {
   const safe = (text: string) =>
@@ -138,7 +167,23 @@ function portable(value: MovedConversation) {
     ) &&
     redactHostSecrets(text) === text &&
     redactSecretsAndPrivateKeys(text) === text;
+  const attachments = value.attachments ?? [];
+  const used = new Set<number>();
+  for (const turn of value.turns) {
+    const indexes = turn.attachmentIndexes;
+    if (!indexes) continue;
+    if (indexes.length > MAX_CHAT_TURN_ATTACHMENTS || new Set(indexes).size !== indexes.length)
+      return false;
+    for (const index of indexes) {
+      if (!attachments[index]) return false;
+      used.add(index);
+    }
+  }
   return (
+    used.size === attachments.length &&
+    attachments.every(
+      (file) => transferableAttachment(file) && safe(file.name) && safe(file.text),
+    ) &&
     safe(value.title) &&
     (!value.commits ||
       value.commits.every(
@@ -252,7 +297,7 @@ export class PersonalThreadMoves {
     );
   }
   #stillIdle(threadId: string, revision: number) {
-    if (this.#pendingWork(threadId)) return false;
+    if (this.#pendingWork(threadId) || this.#options.activity?.(threadId).blocking) return false;
     const { chat, code, work } = this.#options;
     if (work?.owns(threadId)) return work.idle(threadId, revision);
     return code?.owns(threadId)
@@ -267,6 +312,14 @@ export class PersonalThreadMoves {
     base?: string,
   ) {
     const { code, work } = this.#options;
+    const blocking = this.#options.activity?.(threadId).blocking;
+    if (blocking === "debugger")
+      return { error: "End the debug session before moving this thread." } as const;
+    if (blocking === "provider")
+      return {
+        error:
+          "Wait for the provider’s turn and background tasks to finish before moving this thread.",
+      } as const;
     if (this.#pendingWork(threadId))
       return {
         error: "Finish pending work and queued messages before moving this conversation.",
@@ -286,7 +339,7 @@ export class PersonalThreadMoves {
         ? await code.snapshot(threadId, windowId, selection, base)
         : work?.owns(threadId) && windowId
           ? await work.snapshot(threadId, windowId)
-          : this.#chatSnapshot(threadId);
+          : await this.#chatSnapshot(threadId);
     if ("error" in input) return { error: input.error } as const;
     const { conversation, revision } = input;
     const checkout = input.checkout;
@@ -317,7 +370,7 @@ export class PersonalThreadMoves {
       upstream: input.upstream,
     };
   }
-  #chatSnapshot(threadId: string) {
+  async #chatSnapshot(threadId: string) {
     const { chat } = this.#options;
     const view = chat.read(decodeChatThreadId(threadId));
     const { thread } = view;
@@ -335,25 +388,76 @@ export class PersonalThreadMoves {
       } as const;
     if (
       thread.projectId ||
-      view.attachments.length ||
       view.citations.length ||
       view.workItems.length ||
       view.followUp ||
+      turns.some((t) => t.originalInputs?.length || t.attempts.some((a) => a.researchRef))
+    )
+      return {
+        error: "Move a Chat without a Project, linked inputs, research, citations or to-dos.",
+      } as const;
+    const referenced = new Set(view.turns.flatMap((turn) => turn.attachmentIds));
+    if (view.attachments.some((file) => file.status !== "purged" && !referenced.has(file.id)))
+      return { error: "Send or remove outstanding attachments before moving this Chat." } as const;
+    // A previous text-only handoff deliberately excluded older inputs.
+    // Never let a fresh provider session silently regain them.
+    const firstWithFiles = turns.findIndex((turn) => turn.attachmentIds.length > 0);
+    if (
+      firstWithFiles >= 0 &&
       turns.some(
-        (t) =>
-          t.attachmentIds.length ||
-          t.originalInputs?.length ||
-          t.attempts.some((a) => a.researchRef),
+        (turn, index) =>
+          index > firstWithFiles &&
+          (chatTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1))?.inputReceipt?.policy ===
+            "text-only",
       )
     )
       return {
-        error:
-          "Only text conversations without a Project, attachments, citations or to-dos can move yet.",
+        error: "This Chat has a text-only continuation. Its earlier attachments must stay here.",
       } as const;
+    const attachments: MovedAttachment[] = [];
+    const indexes = new Map<string, number>();
+    const byTurn = new Map<string, readonly number[]>();
+    let remaining = PERSONAL_MOVE_CONTENT_BYTES;
+    for (const turn of turns) {
+      if (!turn.attachmentIds.length) continue;
+      const selected: number[] = [];
+      try {
+        for (const id of turn.attachmentIds) {
+          const prior = indexes.get(id);
+          if (prior !== undefined) {
+            selected.push(prior);
+            continue;
+          }
+          const { metadata, bytes } = await chat.readAttachmentWithMetadata(thread.id, id);
+          remaining -= bytes.byteLength;
+          if (remaining < 0)
+            return {
+              error: "The attachments exceed the 64 MiB move limit. This Chat stays here.",
+            } as const;
+          const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+          const attachment = { name: metadata.displayName, mediaType: metadata.mediaType, text };
+          if (!transferableAttachment(attachment))
+            return {
+              error: "Only ordinary UTF-8 text attachments can move. This Chat stays here.",
+            } as const;
+          selected.push(attachments.length);
+          indexes.set(id, attachments.length);
+          attachments.push(attachment);
+        }
+      } catch {
+        return {
+          error:
+            "An attachment is unavailable or cannot be read as UTF-8 text. This Chat stays here.",
+        } as const;
+      }
+      byTurn.set(turn.id, selected);
+    }
     const text = new Map(view.contents.map((c) => [c.contentId, c.body]));
     const conversation = decodeMovedConversation({
       title: thread.title,
+      ...(attachments.length ? { attachments } : {}),
       turns: turns.map((t) => ({
+        ...(byTurn.has(t.id) ? { attachmentIndexes: byTurn.get(t.id) } : {}),
         userText: text.get(t.userMessageRef.contentId),
         createdAt: t.createdAt,
         attempts: t.attempts.map((a) => ({
@@ -389,6 +493,12 @@ export class PersonalThreadMoves {
     if (receipt?.phase === "active" && receipt.destinationThreadId === threadId)
       return receipt.move.source;
   }
+  #terminalChanged(record: PersonalMoveRecord) {
+    return (
+      Boolean(this.#options.activity?.(record.move.threadId).projectTerminal) !==
+      Boolean(record.sourceProjectTerminal)
+    );
+  }
   #status(head: Head | undefined): PersonalMoveResult {
     if (!head || head.record.phase === "cancelled")
       return {
@@ -404,6 +514,9 @@ export class PersonalThreadMoves {
       name,
       destination: move.destination,
       canCancel: phase === "preparing" || phase === "cancelling",
+      ...(phase === "preparing" && this.#terminalChanged(head.record)
+        ? { projectTerminalChanged: true as const }
+        : {}),
       ...(phase === "preparing" &&
       this.#sourceSchedules(move.threadId)?.digest !== head.record.sourceScheduleDigest
         ? { schedulesChanged: true as const }
@@ -479,9 +592,18 @@ export class PersonalThreadMoves {
           current() &&
           this.#canSend(destination) &&
           this.#options.permissionVersion(destination) === sendVersion;
+        const attachmentReview = initial.conversation.turns.flatMap(
+          (turn, index) =>
+            turn.attachmentIndexes?.map((fileIndex) => {
+              const file = initial.conversation.attachments?.[fileIndex];
+              if (!file) throw Error("Missing reviewed attachment.");
+              return { turn: index + 1, name: file.name, bytes: Buffer.byteLength(file.text) };
+            }) ?? [],
+        );
         const check = (findBase = false) =>
           send(destination, {
             kind: "check",
+            ...(attachmentReview.length ? { withAttachments: true as const } : {}),
             ...chosen,
             ...(findBase ? { findBase: true as const } : {}),
             bytes: snapshot.bytes,
@@ -544,6 +666,10 @@ export class PersonalThreadMoves {
           (snapshot.checkout || peer.reason === "storage")
         )
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
+        if (attachmentReview.length && (peer?.status !== "ready" || !peer.canReceiveAttachments))
+          return refuse(
+            "The destination couldn’t confirm attachment support. Check its connection and version. This Chat stays here.",
+          );
         if (withUntracked && (peer?.status !== "ready" || !peer.canReceiveUntracked))
           return refuse(
             "The destination could not confirm support for new files. Check its connection and version or review the move without those files.",
@@ -595,9 +721,18 @@ export class PersonalThreadMoves {
           model,
         };
         const schedules = this.#sourceSchedules(threadId);
+        const terminal = this.#options.activity?.(threadId).projectTerminal === true;
+        const localActivity = terminal ? { sourceProjectTerminal: true as const } : {};
         const review =
-          newFiles || schedules
-            ? digest(JSON.stringify([reviewOf(selection), newFiles?.resume, schedules?.digest]))
+          newFiles || schedules || terminal
+            ? digest(
+                JSON.stringify([
+                  reviewOf(selection),
+                  newFiles?.resume,
+                  schedules?.digest,
+                  ...(terminal ? ["project-terminal"] : []),
+                ]),
+              )
             : reviewOf(selection);
         const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
         const tracked = conversation.files?.filter((file) => !file.untracked);
@@ -614,6 +749,7 @@ export class PersonalThreadMoves {
             provider,
             model,
             turns: conversation.turns.length,
+            ...(attachmentReview.length ? { attachmentReview } : {}),
             ...(conversation.commits
               ? {
                   commitReview: conversation.commits.map(({ raw, files }) => ({
@@ -628,6 +764,7 @@ export class PersonalThreadMoves {
                 }
               : {}),
             ...newFiles?.review,
+            ...localActivity,
             ...(schedules ? { sourceSchedules: schedules.counts } : {}),
             estimatedDestinationBytes: snapshot.estimatedDestinationBytes,
             ...(tracked?.length
@@ -643,7 +780,8 @@ export class PersonalThreadMoves {
             bytes,
           };
         if (command.continueCode && !canContinueCode) return unavailable;
-        if (command.continueChat && (snapshot.checkout || snapshot.work)) return unavailable;
+        if (command.continueChat && (snapshot.checkout || snapshot.work || attachmentReview.length))
+          return unavailable;
         if (command.continueWork && (!snapshot.work || snapshot.checkout)) return unavailable;
         if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
@@ -660,6 +798,7 @@ export class PersonalThreadMoves {
               phase: "preparing",
               move,
               ...(newFiles ? { newFiles: newFiles.resume } : {}),
+              ...localActivity,
               ...(schedules ? { sourceScheduleDigest: schedules.digest } : {}),
             },
             actor,
@@ -698,6 +837,7 @@ export class PersonalThreadMoves {
           "error" in before ||
           before.revision !== move.revision ||
           before.digest !== move.digest ||
+          this.#terminalChanged(head.record) ||
           this.#sourceSchedules(threadId)?.digest !== head.record.sourceScheduleDigest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
@@ -729,6 +869,7 @@ export class PersonalThreadMoves {
           "error" in after ||
           after.revision !== move.revision ||
           after.digest !== move.digest ||
+          this.#terminalChanged(head.record) ||
           this.#sourceSchedules(threadId)?.digest !== head.record.sourceScheduleDigest ||
           !unchanged() ||
           !this.#stillIdle(threadId, move.revision) ||
@@ -817,6 +958,7 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
+        if (request.withAttachments && (request.work || request.checkout)) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
         if ((request.withFiles || request.offerCodeContinuation) && !request.checkout)
@@ -835,7 +977,12 @@ export class PersonalThreadMoves {
           return authorized() ? { status: "refused", reason: "storage" } : denied;
         if (!authorized()) return denied;
         if (!request.work && !request.checkout)
-          return { status: "ready", receiveVersion, ...chat.providerForMove() };
+          return {
+            status: "ready",
+            receiveVersion,
+            ...chat.providerForMove(),
+            ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
+          };
         const target = request.work
           ? await work?.target(request.work, request.projectChoice)
           : request.checkout
@@ -972,6 +1119,7 @@ export class PersonalThreadMoves {
       if (request.kind === "prepare") {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
+        if ((move.code || move.work) && request.conversation.attachments) return denied;
         if (
           (request.conversation.files ||
             request.conversation.commits ||
@@ -1082,6 +1230,12 @@ export class PersonalThreadMoves {
         // A remote attempt is history only. Even if the computers use identical
         // provider IDs, no destination driver can resume a source session.
         const origin = decodeProviderInstanceId(randomUUID());
+        const attachments = conversation.attachments?.map(({ name, mediaType, text }) => ({
+          attachmentId: decodeChatAttachmentId(randomUUID()),
+          displayName: name,
+          mediaType,
+          bytes: Buffer.from(text),
+        }));
         const created = await chat.importMovedThread(
           {
             moveId,
@@ -1089,7 +1243,17 @@ export class PersonalThreadMoves {
             title: conversation.title,
             externalContentIngested: true,
             turns: conversation.turns.map((t) => ({
-              ...t,
+              ...(t.attachmentIndexes
+                ? {
+                    attachments: t.attachmentIndexes.map((index) => {
+                      const file = attachments?.[index];
+                      if (!file) throw Error("Missing prepared attachment.");
+                      return file;
+                    }),
+                  }
+                : {}),
+              userText: t.userText,
+              createdAt: t.createdAt,
               attempts: t.attempts.map((a) => ({
                 ...a,
                 modelId: decodeProviderModelId(a.modelId),
@@ -1102,6 +1266,7 @@ export class PersonalThreadMoves {
           commit,
         );
         if (
+          !conversation.attachments &&
           created.providerInstanceId === move.provider &&
           created.modelId === move.model &&
           this.#options.permissionVersion(sender) === move.receiveVersion

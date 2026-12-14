@@ -10,6 +10,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
 import { WorkAccess } from "./workThreads";
+import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
@@ -262,9 +263,19 @@ export const PersonalMoveResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("preview"),
     canContinueCode: Schema.optional(Schema.Literal(true)),
+    attachmentReview: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          turn: Schema.Int.check(Schema.isGreaterThan(0)),
+          name: bounded(255),
+          bytes: Schema.Int.check(Schema.isGreaterThan(0)),
+        }),
+      ),
+    ),
     commitReview: Schema.optional(
       Schema.Array(Schema.Struct({ subject: bounded(512), paths: Schema.Array(bounded(1024)) })),
     ),
+    sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
     sourceSchedules: Schema.optional(
       Schema.Struct({
         routines: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -304,6 +315,7 @@ export const PersonalMoveResult = Schema.Union([
     ...destination,
     name: bounded(256),
     canCancel: Schema.Boolean,
+    projectTerminalChanged: Schema.optional(Schema.Literal(true)),
     schedulesChanged: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
@@ -345,13 +357,25 @@ const movedCommit = Schema.Struct({
   files: Schema.Array(movedFile),
 });
 export type MovedCommit = typeof movedCommit.Type;
+const movedAttachment = Schema.Struct({
+  name: bounded(255),
+  mediaType: AnyAttachmentMediaType,
+  text: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES)),
+});
+export type MovedAttachment = typeof movedAttachment.Type;
 export const MovedConversation = Schema.Struct({
+  attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
   commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),
   files: Schema.optional(Schema.Array(movedFile).check(Schema.isMinLength(1))),
   title: bounded(512),
   turns: Schema.Array(
     Schema.Struct({
       userText: messageText,
+      attachmentIndexes: Schema.optional(
+        Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+          Schema.isMinLength(1),
+        ),
+      ),
       createdAt: UtcTimestamp,
       attempts: Schema.Array(
         Schema.Struct({
@@ -394,6 +418,7 @@ export const PersonalMoveRecord = Schema.Struct({
       selected: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     }),
   ),
+  sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
   sourceScheduleDigest: Schema.optional(moveDigest),
   restoredInventory: Schema.optional(moveDigest),
   codeStart: Schema.optional(Schema.Struct(codeStart)),
@@ -418,6 +443,7 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
 export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("check"),
+    withAttachments: Schema.optional(Schema.Literal(true)),
     withFiles: Schema.optional(Schema.Literal(true)),
     withUntracked: Schema.optional(Schema.Literal(true)),
     ...choice,
@@ -492,6 +518,7 @@ export const PersonalMoveReply = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
     canReceiveUntracked: Schema.optional(Schema.Literal(true)),
+    canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canContinueCode: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),

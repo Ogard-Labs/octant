@@ -17,7 +17,8 @@ afterward. The private listener sends receipts after durable commit.
 1. Preparing blocks source mutations including late journal and queue writes.
    Keep only a digest of the related source schedule revisions and armed
    completion waits. Check it again before release, including after restart.
-   No schedule data is sent to the destination.
+   Also retain the reviewed presence of a running Project terminal.
+   The schedule and terminal checks stay local.
    With untracked files the source records a digest of the ordered local
    inventory and the selected positions. On retry, resolve positions only
    after checking that digest. Neither file names nor file bodies enter
@@ -31,6 +32,11 @@ afterward. The private listener sends receipts after durable commit.
    or revocation. A pending move must never be treated as safe to shut down.
 3. Activation commits the new thread, its outside-content mark, the receipt
    and either staging removal (Chat) or history binding (Work and Code) together.
+   A Chat with text files stages each original once and binds its turn
+   references by position. Serialize activation for the destination thread
+   so an overlapping retry cannot purge the first import. Finalize files
+   under fresh local IDs before journaling the turns and file metadata.
+   Reused files belong to the thread with references on every sending turn.
    When a Code move includes files or commits, staging holds the reviewed
    history and file layers until the
    destination verifies the restored worktree and index. The activation

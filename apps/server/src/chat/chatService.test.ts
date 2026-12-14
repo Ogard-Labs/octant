@@ -17164,6 +17164,8 @@ describe("moving a personal conversation", () => {
       lost: "",
       busy: false,
       startWorkOnCheck: false,
+      olderPeer: false,
+      concurrentActivation: false,
       missingStorage: false,
       localVersion: 1,
       remoteVersion: 1,
@@ -17191,6 +17193,15 @@ describe("moving a personal conversation", () => {
         permitted: (id, direction) => id === destination && direction === "send" && access.send,
         send: async (id, request) => {
           expect(id).toBe(destination);
+          if (request.kind === "check" && access.olderPeer && request.withAttachments)
+            return undefined;
+          if (request.kind === "activate" && access.concurrentActivation) {
+            const replies = await Promise.all([
+              receiver().receive(source, request),
+              receiver().receive(source, request),
+            ]);
+            return replies.find((r) => r.status === "active");
+          }
           const result = await receiver().receive(source, request);
           if (request.kind === "check" && access.startWorkOnCheck) access.busy = true;
           return access.lost === request.kind ? undefined : result;
@@ -17204,13 +17215,14 @@ describe("moving a personal conversation", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
     const threadId = created.thread.id;
-    const send = () =>
+    const send = (attachmentId?: ReturnType<typeof decodeChatAttachmentId>) =>
       laptop.service.execute(
         {
           kind: "send-chat-turn",
           threadId,
           expectedVersion: laptop.service.read(threadId).thread.version,
           prompt: "Summarize our work",
+          ...(attachmentId ? { attachmentIds: [attachmentId] } : {}),
         },
         { windowId: decodeWindowId("84000000-0000-4000-8000-0000000000ff") },
       );
@@ -17270,6 +17282,102 @@ describe("moving a personal conversation", () => {
       received,
     };
   }
+
+  it("reviews sent text attachments locally and keeps them on the right Chat turn through concurrent activation and a move back", async () => {
+    const { laptop, box, access, threadId, send, preview, confirm, command, source, returning } =
+      await pair();
+    const bytes = Buffer.from("\uFEFFHøst\r\nDo not show this body in the preview.");
+    const original = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "note.txt",
+      mediaType: "text/plain",
+      bytes,
+    });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    await send(original.id);
+    await send(original.id);
+    access.olderPeer = true;
+    expect(await preview()).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/attachment/i),
+    });
+    access.olderPeer = false;
+    const reviewed = await preview();
+    expect(reviewed).toMatchObject({
+      status: "preview",
+      attachmentReview: [2, 3].map((turn) => ({ name: "note.txt", turn, bytes: bytes.length })),
+    });
+    expect(JSON.stringify(reviewed)).not.toContain("Do not show");
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+      status: "refused",
+    });
+    access.concurrentActivation = true;
+    const result = await command(await confirm());
+    if (result.status !== "complete") throw Error(JSON.stringify(result));
+    const id = decodeChatThreadId(result.destinationThreadId);
+    const view = box.service.read(id);
+    expect(view.attachments).toHaveLength(1);
+    const copy = view.attachments[0];
+    if (!copy) throw Error("Missing attachment.");
+    expect(copy.id).not.toBe(original.id);
+    expect(view.turns.map((t) => t.attachmentIds)).toEqual([[], [copy.id], [copy.id]]);
+    expect(Buffer.from(await box.service.readAttachment(id, copy.id))).toEqual(bytes);
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, original.id))).toEqual(bytes);
+    const back = returning(true);
+    const review = await back({ kind: "preview", threadId: id, destination: source });
+    if (review.status !== "preview") throw Error(JSON.stringify(review));
+    const returned = await back({
+      kind: "confirm",
+      threadId: id,
+      destination: source,
+      review: review.review,
+    });
+    if (returned.status !== "complete") throw Error(JSON.stringify(returned));
+    const arrived = decodeChatThreadId(returned.destinationThreadId);
+    const saved = laptop.service.read(arrived).attachments[0];
+    if (!saved) throw Error("Missing returned attachment.");
+    expect(Buffer.from(await laptop.service.readAttachment(arrived, saved.id))).toEqual(bytes);
+  });
+  it("holds the entire move for private attachment text or a changed attachment after review", async () => {
+    const { laptop, box, threadId, send, preview, confirm, command } = await pair();
+    const original = await laptop.service.uploadAttachment({
+      threadId,
+      attachmentId: decodeChatAttachmentId(ids.attachment),
+      displayName: "notes.md",
+      mediaType: "text/markdown",
+      bytes: Buffer.from("Public notes"),
+    });
+    await send(original.id);
+    const action = await confirm();
+    const read = laptop.service.readAttachmentWithMetadata.bind(laptop.service);
+    const actual = await read(threadId, original.id);
+    const next = vi.spyOn(laptop.service, "readAttachmentWithMetadata");
+    next.mockResolvedValueOnce({ ...actual, bytes: Buffer.from("Edited notes") });
+    expect(await command(action)).toMatchObject({ status: "refused" });
+    next.mockResolvedValueOnce({ ...actual, bytes: Buffer.from("/Users/owner/private") });
+    expect(await preview()).toMatchObject({ status: "refused" });
+    next.mockRejectedValueOnce(new Error("Missing bytes"));
+    expect(await preview()).toMatchObject({ status: "refused" });
+    const view = laptop.service.read(threadId);
+    const turn = view.turns.at(-1);
+    if (!turn) throw Error("Missing sent turn");
+    await laptop.service.execute({
+      kind: "rewind-chat-thread",
+      threadId,
+      expectedVersion: view.thread.version,
+      turnId: turn.id,
+    });
+    const rewound = await preview();
+    expect(rewound).toMatchObject({ status: "preview", turns: 1 });
+    expect(rewound).not.toHaveProperty("attachmentReview");
+    expect(Buffer.from(await laptop.service.readAttachment(threadId, original.id))).toEqual(
+      Buffer.from(actual.bytes),
+    );
+    expect(box.persistence.readChatThreads()).toHaveLength(0);
+    expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)).toBeUndefined();
+  });
 
   it("keeps schedules private and requires a fresh review if the source follow-ups change", async () => {
     const { laptop, box, access, threadId, preview, confirm, command } = await pair();

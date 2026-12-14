@@ -2606,6 +2606,18 @@ No move transfers a schedule or redirects an existing wait. If those
 definitions change before release, require a fresh review to prevent
 unnoticed loss of future work. A pending preparation can be cancelled.
 
+Before moving Work or Code, check for ongoing provider tasks and a Code
+debug session. Wait for those to finish to prevent competing work, even
+with Strict off. Show when a Project terminal or development server stays
+on the source. A change in that warning before release needs a new review.
+No terminal details or process state travel to the destination.
+
+For [Chat with files](thread-lifecycle.md#moving-a-personal-chat),
+the readiness request asks whether the destination accepts text attachments.
+Names and contents stay local until confirmation. The receiving computer
+checks the verified text and turn references before acknowledging preparation.
+Work and Code cannot receive Chat attachments.
+
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger
 conversations and reviewed text changes use signed, ordered 2 MiB parts on the
 same route. The listener's per-request limit stays unchanged. Each part

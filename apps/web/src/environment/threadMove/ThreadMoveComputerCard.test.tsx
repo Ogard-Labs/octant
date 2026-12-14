@@ -192,6 +192,14 @@ it.each(["chat", "code", "work"] as const)(
           model: "example-model",
           turns: 4,
           bytes: 1280,
+          ...(mode === "chat"
+            ? {
+                attachmentReview: [
+                  { turn: 1, name: "draft.txt", bytes: 140 },
+                  { turn: 3, name: "draft.txt", bytes: 380 },
+                ],
+              }
+            : {}),
           ...(mode === "work"
             ? {
                 work: {
@@ -214,6 +222,7 @@ it.each(["chat", "code", "work"] as const)(
             ? {
                 estimatedDestinationBytes: 227 * 1024 * 1024,
                 sourceSchedules: { routines: 2, followUps: 1, inThread: 1, watching: 1 },
+                sourceProjectTerminal: true,
                 workingChanges: [
                   { path: "src/title.ts", staged: true, unstaged: true, deleted: false },
                   { path: "old names.txt", staged: true, unstaged: false, deleted: true },
@@ -264,6 +273,13 @@ it.each(["chat", "code", "work"] as const)(
         }),
       );
       expect(await screen.findByText(/My provider.*example-model/)).toBeVisible();
+      if (mode === "chat") {
+        expect(screen.getByText(/copies.*attachments.*Devbox.*originals stay here/i)).toBeVisible();
+        const attachments = screen.getByRole("list", { name: "Attachments to copy" });
+        expect(attachments).toHaveTextContent("Turn 1 · draft.txt · 140 B");
+        expect(attachments).toHaveTextContent("Turn 3 · draft.txt · 380 B");
+        expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
+      }
       if (mode === "work")
         expect(screen.getByText(/Design.*Work.*Strict on.*Ask first/)).toBeVisible();
       if (mode === "code") {
@@ -271,6 +287,7 @@ it.each(["chat", "code", "work"] as const)(
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
         expect(screen.getByText(/Estimated space on Devbox.*227\.0 MB/)).toBeVisible();
         expect(screen.getByText(/2 routines.*1 follow-up.*stay here/i)).toBeVisible();
+        expect(screen.getByText(/Project terminal.*stays here/i)).toBeVisible();
         expect(screen.getByText(/can’t post to the read-only original/i)).toBeVisible();
         expect(screen.getByText(/watching the original/i)).toBeVisible();
         const files = screen.getByRole("list", { name: "Tracked changes" });
@@ -498,6 +515,7 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
 });
 
 it.each([
+  ["chat", "files"],
   ["chat", "sent"],
   ["chat", "missing"],
   ["chat", "refused"],
@@ -553,6 +571,9 @@ it.each([
           model: "example-model",
           turns: 3,
           bytes: 80,
+          ...(outcome === "files"
+            ? { attachmentReview: [{ turn: 1, name: "notes.txt", bytes: 14 }] }
+            : {}),
           ...(mode === "work"
             ? {
                 work: {
@@ -595,6 +616,12 @@ it.each([
       const user = userEvent.setup();
       render(<Computer />);
       await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+      if (outcome === "files") {
+        expect(await screen.findByText(/checks.*model.*files/i)).toBeVisible();
+        expect(screen.queryByRole("checkbox", { name: "Continue with one message" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Move conversation" })).toBeEnabled();
+        return;
+      }
       expect(await screen.findByRole("button", { name: "Move and pause" })).toBeEnabled();
       await user.click(screen.getByRole("checkbox", { name: "Continue with one message" }));
       expect(screen.getByText(/may incur charges/i)).toBeVisible();

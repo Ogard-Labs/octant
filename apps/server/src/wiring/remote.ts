@@ -162,7 +162,7 @@ import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { personalWorkMoves } from "../environment/personalWorkMoves";
 import { personalCodeMoves } from "../environment/personalCodeMoves";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
-import { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
 import {
@@ -303,6 +303,7 @@ const CERTIFICATE_CHECK_MS = 24 * 60 * 60 * 1_000;
 const STARTUP_CERTIFICATE_CHECK_MS = 60 * 1_000;
 
 export type RemoteDependencies = {
+  readonly personalMoveActivity: PersonalMoveActivity;
   readonly onSecretStoreLinkChange?: () => void;
   /** Bound here once the agent access service exists; the product chain asks it. */
   readonly agentGrantRouteSlot: { readonly bind: (routes: AgentGrantRoutes) => void };
@@ -2115,6 +2116,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const personalMoves = new PersonalThreadMoves({
     ...movesTransport,
+    activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
     work: personalWorkMoves({
       persistence,

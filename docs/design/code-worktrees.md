@@ -14,14 +14,16 @@ the move. No checkout path, repository address, file content, provider
 session or standing approval travels in the checkout description.
 
 To avoid competing writers or lost context, refuse active work, waiting
-approvals, live terminals, pending saves, missing evidence, attachments,
+approvals, live thread terminals, debug sessions, provider tasks, pending
+saves, missing evidence, attachments,
 artifacts, unsupported edits, detached heads, unresolved matches
 and stale reviews. A Project conversation, coordinator, worker, profile,
 fork, alternate folder or linked checkout also stays here because a new
 checkout cannot recreate those dependencies or restrictions. These checks
 apply with Strict off. The source rechecks its branch and conversation
 before release. The destination validates managed creation before accepting
-the text and rechecks the Project before activation.
+the text and rechecks the Project before activation. A shared Project
+terminal stays on the source and is disclosed in the move review.
 
 Preflight reads Git metadata, the index, commit and working status locally
 without fetching, invoking checkout filters or refreshing the index. It blocks

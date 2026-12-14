@@ -122,7 +122,9 @@ export function PersonalMoveControls({
       ) : null}
       {result.status === "pending" ? (
         <>
-          {result.schedulesChanged ? (
+          {result.projectTerminalChanged ? (
+            <span>Project terminal activity changed. Cancel the move and review it again.</span>
+          ) : result.schedulesChanged ? (
             <span>Schedules changed. Cancel the move and review it again.</span>
           ) : (
             <span>
@@ -142,7 +144,7 @@ export function PersonalMoveControls({
             ) : null}
             <OctantButton
               size="sm"
-              disabled={busy || result.schedulesChanged}
+              disabled={busy || result.schedulesChanged || result.projectTerminalChanged}
               onClick={() => void run({ kind: "retry" })}
             >
               Retry
@@ -216,6 +218,7 @@ function ConfirmMove({
     ? new TextEncoder().encode(instruction).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
     : instruction.length > maxLength;
   const ready =
+    !preview.attachmentReview?.length &&
     (!preview.code || (preview.canContinueCode && preview.code.project.versions)) &&
     !!directTransport(stack, destination);
   function confirm() {

@@ -4766,6 +4766,15 @@ export class ChatService {
     input: MovedChatThreadImport,
     commit: (write: () => void) => void = (write) => write(),
   ): Promise<ChatThread> {
+    // Activation can be retried while files are staging. A losing import
+    // must see the winning thread before it can stage or purge its files.
+    return this.#withThreadAdmission(input.threadId, () => this.#importMovedThread(input, commit));
+  }
+
+  async #importMovedThread(
+    input: MovedChatThreadImport,
+    commit: (write: () => void) => void,
+  ): Promise<ChatThread> {
     this.#assertReady();
     if (input.projectId !== undefined) this.#assertActiveChatProject(input.projectId);
     const threadId = input.threadId;
@@ -4774,13 +4783,14 @@ export class ChatService {
     const timestamp = decodeTimestamp(this.#clock());
     const copiedContent: PreparedChatContent[] = [];
     const turns: ChatTurn[] = [];
-    const carried: Array<{
-      readonly turnId?: ChatTurn["id"];
-      readonly moved: MovedChatAttachment;
-    }> = (input.unsentAttachments ?? []).map((moved) => ({ moved }));
+    const carried = new Map<MovedChatAttachment, ChatTurn["id"] | undefined>();
+    for (const file of input.unsentAttachments ?? []) carried.set(file, undefined);
     for (const moved of input.turns) {
       const turnId = this.#uuid() as ChatTurn["id"];
-      for (const attachment of moved.attachments ?? []) carried.push({ turnId, moved: attachment });
+      // A file used in multiple turns has no single owning turn. Store
+      // it once and make it available in every transcript window.
+      for (const file of moved.attachments ?? [])
+        carried.set(file, carried.has(file) ? undefined : turnId);
       const userMessage = this.#prepareContent(threadId, "user", moved.userText);
       copiedContent.push(userMessage);
       const attempts = moved.attempts.map((attempt) => {
@@ -4819,7 +4829,7 @@ export class ChatService {
     // it is not, so no attachment exists here without the thread naming it.
     const attachments: ChatAttachment[] = [];
     try {
-      for (const { turnId, moved } of carried) {
+      for (const [moved, turnId] of carried) {
         const finalized = await this.#attachmentStore.finalize(
           await this.#attachmentStore.stage({
             chatThreadId: threadId,

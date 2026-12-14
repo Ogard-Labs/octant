@@ -20,6 +20,7 @@ export function MoveContentReview({
   readonly onReview: (review: Review) => void;
 }) {
   const { projectChoice, work, code, turns, bytes, sourceSchedules } = result;
+  const attachments = result.attachmentReview;
   const changes = code && result.workingChanges;
   const commits = code?.checkout.commits;
   const [showCommits, setShowCommits] = useState(false);
@@ -40,7 +41,30 @@ export function MoveContentReview({
   return (
     <>
       {sourceSchedules && <SourceSchedules {...sourceSchedules} />}
+      {result.sourceProjectTerminal && (
+        <span>
+          A Project terminal or development server stays here. Restart it on {result.name} if
+          needed.
+        </span>
+      )}
       {projectChoice ? <span>Project ID · {projectChoice.projectId.slice(0, 8)}</span> : null}
+      {attachments?.length ? (
+        <>
+          <span>
+            Octant copies text attachments with their messages to {result.name}. The originals stay
+            here. The conversation pauses there. Octant checks whether the model can use the files
+            when you send your next message.
+          </span>
+          <ul aria-label="Attachments to copy" className="move-thread__list">
+            {attachments.map(({ turn, name, bytes }, index) => (
+              <li key={index}>
+                Turn {turn} · <bdi className="whitespace-pre-wrap">{name}</bdi> ·{" "}
+                {formatBytes(bytes)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {work ? (
         <span>
           {work.project.name} · Work · Strict on · {work.source.plan ? "Plan" : "Ask first"}. Files
@@ -135,7 +159,9 @@ export function MoveContentReview({
         {bytes >= 1024 * 1024
           ? formatBytes(bytes) + " to transfer"
           : bytes.toLocaleString() +
-            (commits || changes?.length || selected.size ? " bytes total" : " bytes of text")}
+            (attachments?.length || commits || changes?.length || selected.size
+              ? " bytes total"
+              : " bytes of text")}
       </span>
       {result.estimatedDestinationBytes !== undefined && (
         <span>

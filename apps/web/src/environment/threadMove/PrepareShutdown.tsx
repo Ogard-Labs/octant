@@ -151,6 +151,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           name: result.name,
           destination: result.destination,
           canCancel: result.canCancel,
+          ...(result.projectTerminalChanged ? { projectTerminalChanged: true } : {}),
           ...(result.schedulesChanged ? { schedulesChanged: true } : {}),
         });
       } else if (
@@ -313,7 +314,11 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                 <span>{result.message}</span>
               ) : result?.status === "pending" ? (
                 <>
-                  {result.schedulesChanged ? (
+                  {result.projectTerminalChanged ? (
+                    <span>
+                      Project terminal activity changed. Cancel the move and review it again.
+                    </span>
+                  ) : result.schedulesChanged ? (
                     <span>Schedules changed. Cancel the move and review it again.</span>
                   ) : (
                     <span>Waiting for {result.name}.</span>
@@ -322,7 +327,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                     <OctantButton
                       variant="outline"
                       size="sm"
-                      disabled={busy || result.schedulesChanged}
+                      disabled={busy || result.schedulesChanged || result.projectTerminalChanged}
                       onClick={() => void run([{ kind: "retry", threadId }])}
                     >
                       Retry

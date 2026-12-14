@@ -293,6 +293,7 @@ async function host(
       providerForMove: vi.fn(),
       read: vi.fn(),
       importMovedThread: vi.fn(),
+      readAttachmentWithMetadata: vi.fn(),
     },
     persistence,
     self: () => id,

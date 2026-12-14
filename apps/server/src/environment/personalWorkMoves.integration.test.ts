@@ -182,6 +182,7 @@ async function host(db: PersistenceService, root: string) {
       idleForMove: vi.fn(),
       providerForMove: vi.fn(),
       importMovedThread: vi.fn(),
+      readAttachmentWithMetadata: vi.fn(),
     },
   };
   return {

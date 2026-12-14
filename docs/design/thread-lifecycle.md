@@ -153,7 +153,7 @@ An active, idle Chat without a Project may move to another approved computer.
 A hidden thread, outstanding child, queued message, unfinished attempt,
 completion, snooze or usage recovery blocks the move to prevent competing
 writers or an unintended restart. The transfer carries the title and
-active user and assistant text. A Project, attachment, research reference,
+active user and assistant text and eligible sent files. A Project, research reference,
 citation, to-do or saved thread follow-up blocks the move to prevent losing
 required context. Separately scheduled automations, including scheduled
 follow-ups, stay on the source and appear in the
@@ -163,11 +163,24 @@ Material exceeding the
 key-shaped text and detected private paths stay here to prevent incomplete
 delivery or disclosure. These checks apply regardless of Strict.
 
+Review the name, byte count and turn of each sent text attachment. Only
+ordinary UTF-8 text, JSON, XML and YAML within Chat and signed transfer
+limits can travel. Keep exact bytes and ordering, including line endings
+and any byte order mark. A file referenced twice travels once. Rewound
+turns and their files stay here. Refuse the move for a missing file, a
+pending upload, an unsent or unsupported file, an admitted external input,
+or a file excluded by a later text-only continuation. This prevents data
+loss or disclosure even with Strict off. Confirm destination support
+before sending any files. Recheck the reviewed digest before release.
+
 The destination journals new Chat turns with fresh local identifiers, marks
 the history as outside content and uses its own settings. No source account,
 session, approval, tool execution, ambient memory or process state moves.
 The next user message takes the normal bounded conversation handoff path.
-With a ready direct pairing to the destination, a Chat review offers
+A Chat with files always pauses after the move. The normal next-turn
+check handles model input support and limits before any provider call.
+The ability to receive a file alone cannot authorize sending it to a model.
+With a ready direct pairing to the destination, a file-free Chat review offers
 **Move and pause** by default. **Move and continue** requires a nonempty
 message and shows the destination, provider, model and possible charge.
 Only the window that confirmed a fresh activation may submit that message.
