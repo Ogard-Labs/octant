@@ -127,6 +127,10 @@ function answerProduct(
   return (input: ProductRequest): Response => {
     seen.push(input);
     const { method, path, body } = input;
+    // The feed is refused so the test counts how many streams a browser asks for.
+    if (method === "GET" && path === "/api/machine/changes") {
+      return Response.json({ category: "unauthorized" }, { status: 403 });
+    }
     if (withBoundProjects && method === "GET" && path === "/api/projects/bootstrap") {
       return Response.json({
         active: [
@@ -787,6 +791,33 @@ describe("RemoteShellView", () => {
       ),
     );
   });
+
+  it("opens one change feed for a browser the host's own person paired and none for a read-only browser", async () => {
+    const feedRequests = (seen: ProductRequest[]) =>
+      seen.filter((request) => request.path === "/api/machine/changes").length;
+
+    const person: ProductRequest[] = [];
+    const personBridge = (await readyBridge(person, false, true)).bridge;
+    const personView = render(<RemoteShellView bridge={personBridge} onReset={() => undefined} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Active work" }));
+    await screen.findByRole("region", { name: "Waiting (1)" }, { timeout: 10_000 });
+    await waitFor(() => expect(feedRequests(person)).toBe(1), { timeout: 10_000 });
+    // The workspace, active work and change notices share that one stream, and
+    // a refused one is not asked for again.
+    await new Promise((settle) => setTimeout(settle, 800));
+    expect(feedRequests(person)).toBe(1);
+    personView.unmount();
+
+    const restricted: ProductRequest[] = [];
+    const restrictedBridge = (await readyBridge(restricted, false, false, false, false, "read-only"))
+      .bridge;
+    render(<RemoteShellView bridge={restrictedBridge} onReset={() => undefined} />);
+    await user.click(await screen.findByRole("button", { name: "Active work" }));
+    await screen.findByRole("region", { name: "Active work" });
+    await new Promise((settle) => setTimeout(settle, 800));
+    expect(feedRequests(restricted)).toBe(0);
+  }, 30_000);
 
   it("keeps the open thread's workspace mounted when active work opens it again", async () => {
     const user = userEvent.setup();
