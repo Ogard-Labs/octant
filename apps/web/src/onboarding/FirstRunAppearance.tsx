@@ -45,7 +45,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
       ) : (
         <SettingsPageScope.Provider value="app">
           <div className="setgroup">
-            <SettingRow label="Theme" scope="app" settingId="first-run-theme">
+            <SettingRow label="Theme" scope="app" settingId="appearance.scheme.mode">
               <OctantRadioGroup<ThemeMode>
                 appearance="segmented"
                 aria-label="Theme mode"
@@ -63,7 +63,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
                 </OctantRadioGroupItem>
               </OctantRadioGroup>
             </SettingRow>
-            <SettingRow label="UI font" scope="app" settingId="first-run-font">
+            <SettingRow label="UI font" scope="app" settingId="appearance.typography.ui.family">
               <FontFamilyPicker
                 label="UI font"
                 onChange={(family) => changeFont({ family })}
@@ -71,7 +71,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
                 value={draft.typography.ui.family}
               />
             </SettingRow>
-            <SettingRow label="Font size" scope="app" settingId="first-run-font-size">
+            <SettingRow label="Font size" scope="app" settingId="appearance.typography.ui.size">
               <OctantNumberStepper
                 field
                 label="Font size"
@@ -82,7 +82,7 @@ export function FirstRunAppearance({ theme, onImport, track }: FirstRunAppearanc
                 value={draft.typography.ui.size}
               />
             </SettingRow>
-            <SettingRow label="Density" scope="app" settingId="first-run-density">
+            <SettingRow label="Density" scope="app" settingId="appearance.density">
               <OctantRadioGroup<ThemeDensity>
                 appearance="segmented"
                 aria-label="Density"
