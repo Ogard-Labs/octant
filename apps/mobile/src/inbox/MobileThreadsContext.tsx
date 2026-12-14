@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import {
   askRemoteSessionStanding,
   createMachineChangeClient,
@@ -23,6 +24,9 @@ import {
   normalizeMobileProviderDirectory,
   readMobileHostInbox,
   readMobileThreadPage,
+  readMobileUntracedThreads,
+  readMobileGoneThreads,
+  type MobileUntracedThreadsRead,
   sortMobileInboxRows,
   type MobileHostRead,
   type MobileInboxHostFailure,
@@ -37,6 +41,9 @@ import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { createKeptDraftsStore } from "./keptDraftsStore";
+import { KeptPagesStore } from "./keptPagesStore";
+import type { KeptPages } from "./keptPages";
 import { keptThreadsText, restoreKeptThreads, type KeptPairing } from "./keptThreads";
 import {
   forgetHosts,
@@ -88,7 +95,12 @@ export interface MobileThreads extends MobileThreadActions {
   /** The thread Undo would take back. */
   readonly undoable: MobileInboxRow | undefined;
   readonly clearUndo: () => void;
-  /** What was being written in a thread, kept while the app runs. */
+  /**
+   * The transcript and pull request pages last read, sealed on the phone so
+   * they can be read while a computer is out of reach. Absent for the demo.
+   */
+  readonly keptPages: KeptPages | undefined;
+  /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
@@ -164,6 +176,89 @@ export const sealedThreads = () =>
     keyName: "octant.threads.key.v1",
     storage: createExpoSecureStringStorage(),
   }));
+// Unsent drafts, sealed under a key of their own and bound to the pairing.
+let keptDrafts: ReturnType<typeof createKeptDraftsStore> | undefined;
+const liveKeptDrafts = () =>
+  (keptDrafts ??= createKeptDraftsStore({
+    sealed: createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("drafts.v1.sealed"),
+      keyName: "octant.drafts.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+    drafts: liveThreadDrafts,
+    untraced: readUntraced,
+  }));
+// Pages last read, each sealed in a slot under a key of its own, which is
+// deleted with the page. The slots lie in the app's cache, which the system
+// may clear, and the index lists them.
+let keptPages: KeptPagesStore | undefined;
+// The transports now, for the store to ask a computer which threads leave no trace.
+let transportsNow: ReadonlyArray<MobileRemoteTransport> = [];
+const readUntraced = async (hostId: string): Promise<MobileUntracedThreadsRead> => {
+  const transport = transportsNow.find((entry) => entry.hostId === hostId);
+  return transport === undefined ? { status: "unavailable" } : readMobileUntracedThreads(transport);
+};
+const liveKeptPages = () =>
+  (keptPages ??= new KeptPagesStore({
+    index: createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("pages.v1.sealed"),
+      keyName: "octant.pages.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+    slot: (kind, slot) =>
+      createSealedText({
+        crypto: globalThis.crypto,
+        file: sealedFile(`page-${kind}-${String(slot)}.v1.sealed`, "cache"),
+        keyName: `octant.pages.${kind}.${String(slot)}.key.v1`,
+        storage: createExpoSecureStringStorage(),
+      }),
+    untraced: readUntraced,
+    now: Date.now,
+  }));
+// A thread asked about before was older, not gone, or its computer did not
+// answer. Asking again sooner would read a whole Work or Code list each time.
+const GONE_ASKED_AGAIN_MS = 10 * 60_000;
+const goneAskedAt = new Map<string, number>();
+/**
+ * Drops the drafts of threads deleted or purged elsewhere. The list is bounded,
+ * so a thread that left it may only be older: its computer is asked.
+ */
+async function forgetGoneDrafts(
+  transport: MobileRemoteTransport,
+  rows: ReadonlyArray<MobileInboxRow>,
+  covers: (mode: string) => boolean = () => true,
+): Promise<void> {
+  await liveKeptDrafts().restored;
+  const listed = new Set(
+    rows
+      .filter((row) => row.hostId === transport.hostId)
+      .map((row) => `${row.mode}:${row.threadId}`),
+  );
+  const marker = `:${transport.hostId}:`;
+  const asked = liveThreadDrafts.entries().flatMap(({ thread }) => {
+    const at = thread.indexOf(marker);
+    // The New thread page's key names no mode and no thread.
+    const [mode, threadId] = at < 0 ? [] : thread.slice(at + marker.length).split(":");
+    if (mode !== "chat" && mode !== "work" && mode !== "code") return [];
+    if (threadId === undefined || !covers(mode) || listed.has(`${mode}:${threadId}`)) return [];
+    if (Date.now() - (goneAskedAt.get(thread) ?? -GONE_ASKED_AGAIN_MS) < GONE_ASKED_AGAIN_MS)
+      return [];
+    goneAskedAt.set(thread, Date.now());
+    return [{ thread, mode, threadId } as const];
+  });
+  if (asked.length === 0) return;
+  const gone = await readMobileGoneThreads(transport, asked);
+  const dropped = new Set(
+    asked
+      .filter((entry) => gone.has(`${entry.mode}:${entry.threadId}`))
+      .map((entry) => entry.thread),
+  );
+  if (dropped.size > 0) liveThreadDrafts.keepOnly((thread) => !dropped.has(thread));
+}
+const UNTRACED_ASKED_AGAIN_MS = 60_000;
+const untracedAskedAt = new Map<string, number>();
 // What the sealed list was last read or written as, this run: undefined while
 // it has not been read yet.
 const KEPT_READ_AGAIN_MS = 5_000;
@@ -216,6 +311,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { transports, hosts, hostsLoaded, hostsError, health, environment } = useMobileSession();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
+  useEffect(() => {
+    transportsNow = transports;
+  }, [transports]);
   const [held, setHeld] = useState<ReadonlyArray<MobileInboxRow>>(() => (keeps ? lastRows : []));
   // Every change goes through the rows already held, so a thread that has not
   // moved keeps its object and nothing downstream redraws or rewrites for it.
@@ -513,6 +611,33 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         );
         const listed = listedThreadsByHostMode(fresh, complete);
         setCursors((current) => pruneReadCursors(current, listed));
+        if (keeps) {
+          const pages = liveKeptPages();
+          // Saved pages go on the same answer as read marks: only a complete
+          // read says which threads are gone.
+          for (const hostId of complete) {
+            const threads = new Set<string>();
+            for (const mode of ["chat", "work", "code"] as const)
+              for (const threadId of listed.get(`${hostId}:${mode}`) ?? [])
+                threads.add(`${mode}:${threadId}`);
+            void pages.forgetThreadsNotListed(hostId, threads);
+            const transport = transports.find((entry) => entry.hostId === hostId);
+            if (transport !== undefined) void forgetGoneDrafts(transport, result.rows);
+          }
+          for (const hostId of answered) {
+            const transport = transports.find((entry) => entry.hostId === hostId);
+            const asked = untracedAskedAt.get(hostId);
+            if (
+              transport === undefined ||
+              (asked !== undefined && Date.now() - asked < UNTRACED_ASKED_AGAIN_MS)
+            )
+              continue;
+            untracedAskedAt.set(hostId, Date.now());
+            void readMobileUntracedThreads(transport).then((read) =>
+              pages.noteUntraced(hostId, read),
+            );
+          }
+        }
         lastRead.current = Date.now();
         if (readProjects) setProjectsEpoch((current) => current + 1);
       } catch (cause) {
@@ -528,7 +653,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         reads.current -= 1;
       }
     },
-    [hostGuard, noteOlder, readThrough, requestGuard, setRows, transports],
+    [hostGuard, keeps, noteOlder, readThrough, requestGuard, setRows, transports],
   );
   const refresh = useCallback(() => load(true), [load]);
   // One computer read on its own, for the modes its change notices named. It
@@ -565,6 +690,13 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         if (read.failure === undefined) readFrom.current.set(hostId, startedAt);
         noteOlder(read);
         readThrough(read.rows, false);
+        // A followed computer tells of a deletion here, not through a whole load.
+        if (keeps && read.failure === undefined)
+          void forgetGoneDrafts(
+            transport,
+            read.rows,
+            (mode) => read.modes === "all" || [...read.modes].some((covered) => covered === mode),
+          );
         // Only the modes this read covers are replaced: a narrowed read of
         // Code leaves the computer's Chat and Work rows as they were.
         const covers = (row: MobileInboxRow) => read.modes === "all" || read.modes.has(row.mode);
@@ -595,7 +727,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         clearTimeout(timer);
       }
     },
-    [hostGuard, noteOlder, readThrough, setRows, transports],
+    [hostGuard, keeps, noteOlder, readThrough, setRows, transports],
   );
   const refreshIfStale = useCallback(async () => {
     const at = lastRead.current;
@@ -847,6 +979,22 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             })),
     [health, hosts, hostsError, hostsLoaded, keeps],
   );
+  // Drafts follow the pairings: one taken off the phone, paired again or
+  // rejected has its drafts left out of the next write.
+  useEffect(() => {
+    if (!keeps) return;
+    liveKeptDrafts().setPairings(pairings);
+    liveKeptPages().setPairings(pairings);
+  }, [keeps, pairings]);
+  // iOS gives an app that leaves the front a few seconds, so words typed a
+  // moment ago are written at once.
+  useEffect(() => {
+    if (!keeps) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background" || state === "inactive") void liveKeptDrafts().flush();
+    });
+    return () => subscription.remove();
+  }, [keeps]);
   const pairingsNow = useRef(pairings);
   useEffect(() => {
     pairingsNow.current = pairings;
@@ -1082,6 +1230,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       loading,
       reading,
       drafts,
+      keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
       clearUndo,
       projects: pickerProjects,
@@ -1093,6 +1242,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       drafts,
       error,
       failures,
+      keeps,
       loading,
       olderSettled,
       pickerProjects,

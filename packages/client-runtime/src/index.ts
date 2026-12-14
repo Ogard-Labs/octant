@@ -153,6 +153,8 @@ export * from "./mobileThreadSecretsClient";
 export * from "./mobileCredentialRequestsClient";
 export * from "./pairedCredentialRequestsClient";
 export * from "./mobileAgentProposalClient";
+export * from "./mobileUntracedThreadsClient";
+export * from "./mobileGoneThreadsClient";
 export * from "./mobileConnectorSignInClient";
 export * from "./zenClient";
 export * from "./workspacePresetClient";

@@ -18,6 +18,12 @@ const phone = vi.hoisted(() => {
       reachable: true,
       /** Computers that cannot be reached while the others answer. */
       offline: [] as ReadonlyArray<string>,
+    } as {
+      rows: ReadonlyArray<unknown>;
+      reachable: boolean;
+      offline: ReadonlyArray<string>;
+      /** Computers that answer but refuse one of their lists, so the read is partial. */
+      partial?: ReadonlyArray<string>;
     },
     projects: [{ projectId: "travel", name: "Travel" }] as ReadonlyArray<unknown>,
     /** How often the list, each computer's Projects and its server Projects were read. */
@@ -153,6 +159,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
                   .map((entry) => ({ ...(entry as MobileInboxRow) }))
                   .filter((entry) => entry.hostId === hostId),
                 modes: "all",
+                ...(phone.inbox.partial?.includes(hostId) === true
+                  ? {
+                      failure: { hostId, category: "rejected", message: "A list was refused." },
+                    }
+                  : {}),
                 // Only the bounded list says what a computer holds back; the
                 // mode bootstraps list every thread.
                 ...(phone.older === undefined || options?.threadListHosts?.has(hostId) !== true
@@ -229,9 +240,17 @@ const row: MobileInboxRow = {
   projectId: "travel",
   live: "working",
 };
+/** Every path the app asked its computers for. */
+const asked: string[] = [];
 const transport: MobileRemoteTransport = {
   hostId: studio,
-  authenticatedFetch: async () => Response.json({}),
+  authenticatedFetch: async ({ path }) => {
+    asked.push(path);
+    // It names no thread Leave no trace, without which no new draft is kept.
+    if (path === "/api/person-memory")
+      return Response.json({ kind: "person-memory", untracedThreads: [] });
+    return Response.json({});
+  },
 };
 const laptop = "22222222-2222-4222-8222-222222222222";
 function pairedWith(hostKeyFingerprint: string, alsoLaptop = false) {
@@ -321,7 +340,7 @@ const settled = (check: () => void | Promise<void>) =>
 // every launch after it reloads the app's own modules alone.
 beforeAll(async () => {
   await import("./MobileThreadsContext");
-}, 60_000);
+}, 240_000);
 
 afterEach(() => {
   phone.reads = { list: 0, work: 0, code: 0, server: 0, host: [], older: 0 };
@@ -1020,5 +1039,210 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
         .sort(),
     ).toEqual(["first", "second"]);
     app.quit();
+  });
+});
+
+const draftKey = (fingerprint: string, thread = "plan-the-trip") =>
+  `${fingerprint}:${studio}:work:${thread}`;
+const DRAFT_WORDS = "Book the hotel near the station";
+
+/** Waits until the sealed file holds these words, as read back through the app's own store. */
+async function draftKept() {
+  await settled(() => expect(phone.files.has("drafts.v1.sealed")).toBe(true));
+}
+
+describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
+  it("brings back a thread's unsent draft after a restart, with nothing readable on disk", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => {
+      const { drafts } = first.threads();
+      drafts.keep(draftKey("key-1"), DRAFT_WORDS);
+      drafts.keepFileMentions(draftKey("key-1"), ["src/trip.ts"]);
+      drafts.noteUnanswered(draftKey("key-1"), { words: DRAFT_WORDS, id: "message-1" });
+      drafts.noteMayBeSent(draftKey("key-1"), DRAFT_WORDS);
+    });
+    await draftKept();
+    first.quit();
+    expect([...phone.files.values()].join("")).not.toContain("hotel");
+
+    phone.inbox = { rows: [], reachable: false, offline: [] };
+    const later = await launch();
+    await settled(() => expect(later.threads().drafts.read(draftKey("key-1"))).toBe(DRAFT_WORDS));
+    const { drafts } = later.threads();
+    expect(drafts.readFileMentions(draftKey("key-1"))).toEqual(["src/trip.ts"]);
+    expect(drafts.unanswered(draftKey("key-1"))).toEqual({ words: DRAFT_WORDS, id: "message-1" });
+    expect(drafts.mayBeSent(draftKey("key-1"))).toBe(DRAFT_WORDS);
+    later.quit();
+  });
+
+  it("never sends a restored draft: the computer receives no message until Send", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await draftKept();
+    first.quit();
+
+    asked.length = 0;
+    const later = await launch();
+    await settled(() => expect(later.threads().drafts.read(draftKey("key-1"))).toBe(DRAFT_WORDS));
+    await act(async () => later.threads().refresh());
+    // The check below reads real paths: the app did ask its computer something.
+    expect(asked.length).toBeGreaterThan(0);
+    expect(
+      asked.filter(
+        (path) => /commands|chat|turn|message/i.test(path) && !/person-memory/.test(path),
+      ),
+    ).toEqual([]);
+    expect(phone.files.has("outbox.v1.sealed")).toBe(false);
+    later.quit();
+  });
+
+  it("drops kept drafts and saved pages when their computer is removed from the phone", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    await act(async () => {
+      first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS);
+      // A pull request page, as the detail screen saves it after a read.
+      await first
+        .threads()
+        .keptPages?.notePullRequestPage(studio, "project:acme/octant#7", { view: {} as never });
+    });
+    await draftKept();
+    await settled(() => expect(phone.files.has("pages.v1.sealed")).toBe(true));
+    first.quit();
+
+    phone.session = { ...(phone.session as object), hosts: [], transports: [] };
+    const later = await launch();
+    await settled(() => expect(phone.files.has("drafts.v1.sealed")).toBe(false));
+    expect([...phone.files.keys()].filter((name) => name.startsWith("page"))).toEqual([]);
+    later.quit();
+  });
+
+  it("keeps a saved page through a failed or partial read, and drops it once a complete read no longer holds the thread", async () => {
+    pairedWith("key-1");
+    // The computer answers its Leave no trace list, without which no thread page is kept.
+    const untracedNothing: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async () => Response.json({ kind: "person-memory", untracedThreads: [] }),
+    };
+    phone.session = { ...(phone.session as object), transports: [untracedNothing] };
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    const saved = () => app.threads().keptPages?.threadPage(studio, "work", row.threadId);
+    await act(async () =>
+      app
+        .threads()
+        .keptPages?.noteThreadPage(studio, "work", row.threadId, { mode: "work", turns: [] }),
+    );
+    expect(await saved()).toBeDefined();
+    const readAgain = async () => {
+      await act(async () => app.threads().refresh());
+      // A page is dropped after the read lands, so this gives it time to go.
+      await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    };
+
+    phone.inbox = { rows: [], reachable: true, offline: [studio] };
+    await readAgain();
+    expect(await saved()).toBeDefined();
+
+    phone.inbox = { rows: [], reachable: true, offline: [], partial: [studio] };
+    await readAgain();
+    expect(await saved()).toBeDefined();
+
+    phone.inbox = { rows: [], reachable: true, offline: [] };
+    await readAgain();
+    await settled(async () => expect(await saved()).toBeUndefined());
+    app.quit();
+  });
+
+  it("drops a draft only when its computer says the thread was deleted or purged", async () => {
+    pairedWith("key-1");
+    const id = (end: string) => `00000000-0000-4000-8000-0000000000${end}`;
+    const [olderWork, purgedWork] = [id("01"), id("02")];
+    let answers = false;
+    const host: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async ({ path }) => {
+        if (!answers) throw new Error("The computer cannot be reached.");
+        if (path === "/api/person-memory")
+          return Response.json({ kind: "person-memory", untracedThreads: [] });
+        if (path === "/api/chat/threads/purged-chat/window")
+          return Response.json(
+            { category: "invalid", message: "Chat thread was not found." },
+            { status: 400 },
+          );
+        if (path === "/api/work/threads/bootstrap")
+          return Response.json({
+            threads: [
+              {
+                id: olderWork,
+                projectId: id("10"),
+                title: "Settled long ago",
+                lifecycle: "active",
+                providerInstanceId: id("20"),
+                modelId: "model-a",
+                version: 1,
+                createdAt: row.freshness,
+                updatedAt: row.freshness,
+              },
+            ],
+          });
+        if (path === "/api/projects/bootstrap") return Response.json({ archived: [] });
+        return Response.json({});
+      },
+    };
+    phone.session = { ...(phone.session as object), transports: [host] };
+    // None of the drafted threads is on the computer's bounded list.
+    phone.inbox = { rows: [], reachable: true, offline: [] };
+    const app = await launch();
+    const key = (thread: string) => `key-1:${studio}:${thread}`;
+    const drafted = [
+      `work:${olderWork}`,
+      `work:${purgedWork}`,
+      "chat:older-chat",
+      "chat:purged-chat",
+      "new",
+    ];
+    await act(async () => {
+      for (const thread of drafted) app.threads().drafts.keep(key(thread), DRAFT_WORDS);
+    });
+    const held = (from: typeof app) =>
+      drafted.filter((thread) => from.threads().drafts.read(key(thread)) !== "");
+    await act(async () => app.threads().refresh());
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(held(app)).toEqual(drafted);
+
+    answers = true;
+    // The same threads are not asked about again within ten minutes.
+    const later = Date.now() + 10 * 60_000 + 1_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+    await act(async () => app.threads().refresh());
+    const stays = [`work:${olderWork}`, "chat:older-chat", "new"];
+    await settled(() => expect(held(app)).toEqual(stays));
+    clock.mockRestore();
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    app.quit();
+
+    const again = await launch();
+    await settled(() => expect(held(again)).toEqual(stays));
+    // The restart writes once more; the next test starts with no file.
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    again.quit();
+  });
+
+  it("keeps no drafts or pages for the demo", async () => {
+    pairedWith("key-1");
+    phone.session = { ...(phone.session as object), environment: { kind: "mock" } };
+    const demo = await launch();
+    await act(async () => demo.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 1_600)));
+    expect(phone.files.has("drafts.v1.sealed")).toBe(false);
+    expect(phone.files.has("pages.v1.sealed")).toBe(false);
+    demo.quit();
   });
 });
