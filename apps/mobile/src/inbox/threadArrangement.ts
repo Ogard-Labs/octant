@@ -218,6 +218,12 @@ export type ThreadListItem =
       readonly row: MobileInboxRow;
       /** The last of its group, or just above the selected row, which draws its own edge. */
       readonly last: boolean;
+    }
+  | {
+      /** Ends an unfolded Settled shelf: loads the next older page from each computer that has one. */
+      readonly kind: "older-settled";
+      readonly key: "older-settled";
+      readonly count: number;
     };
 
 export const threadRowKey = (row: MobileInboxRow): string =>
@@ -231,6 +237,8 @@ export const threadRowKey = (row: MobileInboxRow): string =>
 export function flattenThreadGroups(
   groups: ReadonlyArray<ThreadListGroup>,
   selectedKey?: string | undefined,
+  /** How many settled threads the computers hold back; the Settled shelf offers them. */
+  olderSettled = 0,
 ): ReadonlyArray<ThreadListItem> {
   const items: ThreadListItem[] = [];
   for (const group of groups) {
@@ -256,6 +264,9 @@ export function flattenThreadGroups(
           next === undefined || (selectedKey !== undefined && threadRowKey(next) === selectedKey),
       });
     });
+    if (group.id === "settled" && olderSettled > 0) {
+      items.push({ kind: "older-settled", key: "older-settled", count: olderSettled });
+    }
   }
   return items;
 }

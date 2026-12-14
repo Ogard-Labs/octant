@@ -2916,7 +2916,8 @@ export function useCodeController(options: CodeControllerOptions) {
         if (cancelled || !mounted.current) return;
         applyNavigationRefresh(next, read);
         void refreshWorktreeStanding();
-        // A paired browser has no change feed to hear a queue change from.
+        // Only a browser without the change feed relies on this read to hear a
+        // queue change; one that follows it re-reads on the queue's own notice.
         void readSteeredMessages();
       } catch {
         // A refresh that fails leaves the last list on screen; the stream and

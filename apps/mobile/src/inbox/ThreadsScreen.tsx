@@ -20,7 +20,8 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { useMobileThreads } from "./MobileThreadsContext";
+import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadUndo } from "./ThreadUndo";
@@ -62,6 +63,8 @@ export function ThreadsScreen(props: {
   readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
+  readonly onOpenArchived?: (() => void) | undefined;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
   readonly embeddedInSidebar?: boolean | undefined;
   /** Key of the thread currently open in the stage (`hostId:mode:threadId`). */
@@ -70,8 +73,18 @@ export function ThreadsScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { environment, health, transports, hosts, inboxHostFilter, setInboxHostFilter } =
     useMobileSession();
-  const { rows, loading, refreshIfStale, projects, projectFor, projectName, isScratchProject } =
-    useMobileThreads();
+  const {
+    rows,
+    loading,
+    refreshIfStale,
+    projects,
+    projectFor,
+    projectName,
+    isScratchProject,
+    olderSettled,
+  } = useMobileThreads();
+  const { loadOlderSettled } = useMobileThreadActions();
+  useFollowThreadList();
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, project, folded }, keep] = usePlaceList(livePlaceListState.threads);
@@ -148,8 +161,9 @@ export function ThreadsScreen(props: {
           foldable: SHELVES.has(group.id),
         })),
         props.selectedKey,
+        olderSettled,
       ),
-    [folded, groups, props.arrangement, props.selectedKey],
+    [folded, groups, olderSettled, props.arrangement, props.selectedKey],
   );
   const toggleGroup = useCallback(
     (groupId: string) => {
@@ -393,6 +407,19 @@ export function ThreadsScreen(props: {
         inset={embedded}
         items={listItems}
         onOpen={props.onOpenThread}
+        footer={
+          props.onOpenArchived === undefined ? undefined : (
+            <ListRow
+              accessory="chevron"
+              icon="folder-outline"
+              label={MOBILE_COPY.archivedThreads}
+              last
+              onPress={props.onOpenArchived}
+              testID="mobile-threads-open-archived"
+            />
+          )
+        }
+        onShowOlderSettled={() => void loadOlderSettled()}
         onToggleGroup={toggleGroup}
         kept={livePlaceListState.threads}
         selectedKey={props.selectedKey}

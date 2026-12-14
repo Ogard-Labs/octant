@@ -1,0 +1,67 @@
+import { decodeThreadListFailure, THREAD_LIST_PATH } from "@octant/contracts/thread-list";
+import type { ThreadListPage } from "@octant/contracts/thread-list";
+import type { WindowId } from "@octant/contracts";
+import { createLocalWindowReadRoute } from "./localWindowReadRoute";
+import {
+  decodeThreadListCursor,
+  type ThreadListMode,
+  type ThreadListQuery,
+} from "./threadList/threadListService";
+import type { WindowAuthorityStore } from "./windowAuthorityStore";
+
+const MODE_NAMES: ReadonlyArray<ThreadListMode> = ["chat", "work", "code"];
+
+/**
+ * The one query this read takes. Each key appears once; `before` resumes a
+ * settled or archived page and means nothing on the current shelf, so it is
+ * refused there rather than ignored.
+ */
+export function parseThreadListQuery(params: URLSearchParams): ThreadListQuery | undefined {
+  const keys = [...params.keys()];
+  if (new Set(keys).size !== keys.length) return undefined;
+  if (keys.some((key) => key !== "shelf" && key !== "before" && key !== "modes")) return undefined;
+  const shelf = params.get("shelf") ?? "current";
+  if (shelf !== "current" && shelf !== "settled" && shelf !== "archived") return undefined;
+  const before = params.get("before") ?? undefined;
+  if (before !== undefined) {
+    if (shelf === "current") return undefined;
+    if (!/^[A-Za-z0-9_-]{1,400}$/.test(before) || decodeThreadListCursor(before) === undefined) {
+      return undefined;
+    }
+  }
+  const named = params.get("modes");
+  const modes = named === null ? MODE_NAMES : named.split(",");
+  const chosen = MODE_NAMES.filter((mode) => modes.includes(mode));
+  if (chosen.length === 0 || chosen.length !== modes.length) return undefined;
+  return { shelf, modes: chosen, ...(before === undefined ? {} : { before }) };
+}
+
+export interface ThreadListRouteDependencies {
+  readonly service: {
+    readonly read: (windowId: WindowId, query: ThreadListQuery) => Promise<ThreadListPage>;
+  };
+  readonly windowAuthorityStore: WindowAuthorityStore;
+  readonly now?: () => number;
+}
+
+/**
+ * `GET /api/thread-list`: one computer's threads across Chat, Work and Code,
+ * bounded, for the host's own person at a local window or on a device they
+ * paired at Full. A narrower device keeps the modes' own reads.
+ */
+export function createThreadListRouteHandler(dependencies: ThreadListRouteDependencies) {
+  return createLocalWindowReadRoute({
+    path: THREAD_LIST_PATH,
+    noun: "Thread list",
+    plural: "Thread lists",
+    acceptsQuery: (query) => parseThreadListQuery(query) !== undefined,
+    read: async (windowId, _reader, request) => {
+      const query = parseThreadListQuery(new URL(request.url).searchParams);
+      if (query === undefined) throw new Error("The thread list query was already checked.");
+      return dependencies.service.read(windowId, query);
+    },
+    decodeFailure: decodeThreadListFailure,
+    windowAuthorityStore: dependencies.windowAuthorityStore,
+    ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+  });
+}

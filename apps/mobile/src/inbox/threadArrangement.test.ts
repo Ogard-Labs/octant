@@ -180,4 +180,21 @@ describe("flattening grouped threads into one virtualized list", () => {
       ["Earlier", ["old"]],
     ]);
   });
+
+  it("ends an unfolded Settled shelf with the older threads the computers hold back, and a folded one with nothing more", () => {
+    const groups = [group("a", "A", ["t1"]), group("settled", "Settled", ["t2"])];
+    expect(flattenThreadGroups(groups, undefined, 7).at(-1)).toEqual({
+      kind: "older-settled",
+      key: "older-settled",
+      count: 7,
+    });
+    expect(flattenThreadGroups(groups, undefined, 0).at(-1)).toMatchObject({ kind: "row" });
+    expect(flattenThreadGroups(groups).at(-1)).toMatchObject({ kind: "row" });
+    const folded = [group("a", "A", ["t1"]), group("settled", "Settled", ["t2"], true)];
+    expect(flattenThreadGroups(folded, undefined, 7).at(-1)).toMatchObject({ kind: "heading" });
+    // No Settled shelf, no older threads to offer.
+    expect(flattenThreadGroups([group("a", "A", ["t1"])], undefined, 7).at(-1)).toMatchObject({
+      kind: "row",
+    });
+  });
 });

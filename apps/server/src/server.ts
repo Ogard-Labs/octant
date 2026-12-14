@@ -2746,6 +2746,7 @@ export function startOctantServer(
       workOverviewRoutes,
       workPromotionRoutes,
       workRequestRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
@@ -3683,6 +3684,7 @@ export function startOctantServer(
       workRequestRoutes,
       workResearchRoutes,
       workspacePresetRoutes,
+      threadListRoutes,
       threadSearchRoutes,
       workThreadRoutes,
       workTurnRoutes,

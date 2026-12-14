@@ -174,6 +174,7 @@ export type RoutesDependencies = {
     | "workOverviewRoutes"
     | "workPromotionRoutes"
     | "workRequestRoutes"
+    | "threadListRoutes"
     | "threadSearchRoutes"
     | "workThreadRoutes"
   > &
@@ -319,6 +320,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     workRequestRoutes,
     workResearchRoutes,
     workspacePresetRoutes,
+    threadListRoutes,
     threadSearchRoutes,
     workThreadRoutes,
     workTurnRoutes,
@@ -459,6 +461,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["work"], handle: workRequestRoutes },
     { segments: ["pending-requests"], handle: pendingRequestRoutes },
     { segments: ["fleet-activity"], handle: fleetActivityRoutes },
+    { segments: ["thread-list"], handle: threadListRoutes },
     { segments: ["active-work"], handle: activeWorkRoutes },
     { segments: ["theme"], handle: sidebarBackgroundRoutes },
     { segments: ["zen"], handle: zenBackgroundRoutes },

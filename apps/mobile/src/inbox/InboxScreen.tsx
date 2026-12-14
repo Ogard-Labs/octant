@@ -15,6 +15,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { useFollowThreadList } from "./useFollowThreadList";
 import {
   buildRecentNotificationsSnapshot,
   fetchAllHostsRecentNotifications,
@@ -40,6 +41,7 @@ export function InboxScreen(props: {
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
   const { rows, loading, refreshIfStale } = useMobileThreads();
+  useFollowThreadList();
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, filter }, keep] = usePlaceList(livePlaceListState.inbox);
   const [recentHostInputs, setRecentHostInputs] = useState<

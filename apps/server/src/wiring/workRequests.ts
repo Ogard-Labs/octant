@@ -41,6 +41,8 @@ import { createActiveWorkRouteHandler } from "../activeWork/activeWorkRoutes";
 import { activeWorkProject, chatActiveWork, workActiveWork } from "../activeWork/activeWorkRow";
 import { ActiveWorkService } from "../activeWork/activeWorkService";
 import { createFleetActivityRouteHandler } from "../fleetActivityRoutes";
+import { createThreadListRouteHandler } from "../threadListRoutes";
+import { ThreadListService } from "../threadList/threadListService";
 import {
   FleetActivityService,
   runningThreadsFromNavigation,
@@ -585,6 +587,20 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     },
     windowAuthorityStore,
   });
+  // The phone's one-read list: the modes' own listing reads, composed once.
+  const threadListRoutes = createThreadListRouteHandler({
+    service: new ThreadListService({
+      now: Date.now,
+      chat: {
+        listSearchableThreads: () => chatService.listSearchableThreads(),
+        navigation: () => chatService.navigation(),
+        navigationRows: () => chatService.navigationRows(),
+      },
+      work: workThreadService,
+      code: routeCodeService,
+    }),
+    windowAuthorityStore,
+  });
   const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
     const activity = observeWorkThreadRuntime(threadId) ?? {
       executing: false,
@@ -857,6 +873,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workOverviewRoutes,
     workPromotionRoutes,
     workRequestRoutes,
+    threadListRoutes,
     threadSearchRoutes,
     workThreadRoutes,
   };
