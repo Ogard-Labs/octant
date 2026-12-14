@@ -98,7 +98,7 @@ import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
-import { shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
+import { MOBILE_PLACES, shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
 import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
@@ -199,10 +199,21 @@ function PadOpenThreadView(props: {
   );
 }
 
+/** What the stage shows at its root, as the back button of a page over it names it. */
+function stageTitle(place: MobilePlaceId): string {
+  return MOBILE_PLACES.find((entry) => entry.id === place)?.label ?? MOBILE_COPY.overviewTitle;
+}
+
 function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "stageRoot">) {
   const stage = useContext(PadStageContext);
   const { colors } = useTheme();
   const { setInboxHostFilter } = useMobileSession();
+  // A page pushed over the stage names it on its back button. Untitled, the
+  // route's own name was spoken: "stageRoot, back".
+  const activePlace = stage?.activePlace;
+  useEffect(() => {
+    if (activePlace !== undefined) navigation.setOptions({ title: stageTitle(activePlace) });
+  }, [activePlace, navigation]);
   if (stage === undefined) return null;
   const topInset = stage.stageBar.topInset ?? 0;
   const floatingCorner = (

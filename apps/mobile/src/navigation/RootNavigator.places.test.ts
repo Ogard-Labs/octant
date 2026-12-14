@@ -383,6 +383,11 @@ describe("the phone's navigation", () => {
       ).not.toBeNull();
       await press("mobile-threads-open-archived");
       expect(seen("mobile-archived-threads")).toBeDefined();
+      // Its back button names the place it returns to, not the stage's route.
+      const backLabels = [...container.querySelectorAll<HTMLElement>("[aria-label]")]
+        .map((element) => element.getAttribute("aria-label") ?? "")
+        .filter((label) => /back$/i.test(label));
+      expect(backLabels).toEqual(["Threads, back"]);
     } finally {
       resize(width);
     }
