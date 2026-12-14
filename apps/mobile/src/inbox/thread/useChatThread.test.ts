@@ -135,6 +135,27 @@ it("pages earlier until a search hit's turn older than the newest window is on t
   act(() => root.unmount());
 });
 
+it("stops paging toward a search hit when an earlier page brings no turns", async () => {
+  const join = newestWindowJoinedOnto(view("e", "f"), true);
+  runtimeMocks.loadMobileChatTail.mockImplementation(
+    async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
+  );
+  // A host that answers an empty earlier page while still saying earlier turns exist.
+  runtimeMocks.loadMobileEarlierChatTurns.mockImplementation(async () => ({
+    page: view(),
+    hasEarlier: true,
+  }));
+  const { root, latest, mount } = render("a");
+  await mount();
+
+  await act(async () => latest.current?.refresh());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  expect(runtimeMocks.loadMobileEarlierChatTurns).toHaveBeenCalledTimes(1);
+  expect(latest.current?.view?.turns.map((turn) => turn.id)).toEqual(["e", "f"]);
+  act(() => root.unmount());
+});
+
 it("keeps a page loaded with Load earlier while a newest-window read from the stream was in flight", async () => {
   runtimeMocks.loadMobileChatTail.mockImplementationOnce(async () => ({
     view: view("c", "d"),

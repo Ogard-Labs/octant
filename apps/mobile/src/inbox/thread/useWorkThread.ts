@@ -236,15 +236,27 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   };
 
   // Each page that lands changes the run, which asks for the next page until
-  // the hit's turn is held, the thread has no earlier turns, or a read fails.
+  // the hit's turn is held, the thread has no earlier turns, a read fails, or
+  // a page brings no turns. Without that last stop, a host that answered an
+  // empty page while still reporting earlier turns would be asked forever.
   const loadEarlierRef = useRef(loadEarlier);
   loadEarlierRef.current = loadEarlier;
+  const focusPagedAtRef = useRef<{ readonly key: string; readonly held: number } | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (focusTurnId === undefined || run === undefined || !run.hasEarlier) return;
     if (earlier !== "idle") return;
-    if (run.turns.some((turn) => String(turn.turnId) === focusTurnId)) return;
+    if (run.turns.some((turn) => String(turn.turnId) === focusTurnId)) {
+      focusPagedAtRef.current = undefined;
+      return;
+    }
+    const key = `${String(threadId)}:${focusTurnId}`;
+    const pagedAt = focusPagedAtRef.current;
+    if (pagedAt !== undefined && pagedAt.key === key && run.turns.length <= pagedAt.held) return;
+    focusPagedAtRef.current = { key, held: run.turns.length };
     void loadEarlierRef.current();
-  }, [earlier, focusTurnId, run]);
+  }, [earlier, focusTurnId, run, threadId]);
 
   return {
     thread,

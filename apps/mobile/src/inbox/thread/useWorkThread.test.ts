@@ -225,3 +225,46 @@ it("pages earlier until a search hit's turn older than the newest window is on t
 
   act(() => root.unmount());
 });
+
+it("stops paging toward a search hit when an earlier page brings no turns", async () => {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:work-1");
+  let latest: ReturnType<typeof useWorkThread> | undefined;
+
+  function Harness() {
+    latest = useWorkThread(
+      {
+        transport,
+        target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
+        guard,
+        ui: { setBusy: () => undefined, setError: () => undefined },
+        gate: { allowProductMutations: true, message: "" },
+        prompt: "",
+        typedScope: "thread:host:work-1",
+        setPrompt: () => undefined,
+      },
+      "a",
+    );
+    return null;
+  }
+
+  const turn = (id: string) => ({ ...fakeTurn("completed"), turnId: id, requestId: `req-${id}` });
+  runtimeMocks.loadMobileWorkThread.mockResolvedValue(fakeThread(1, "provider-a"));
+  // A host that answers an empty earlier page while still saying earlier turns exist.
+  runtimeMocks.loadMobileWorkTurns.mockImplementation(
+    async (_transport: unknown, _threadId: string, options?: { readonly before?: string }) =>
+      options?.before === undefined
+        ? { hasEarlier: true, turns: [turn("e"), turn("f")] }
+        : { hasEarlier: true, turns: [] },
+  );
+
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness)));
+  await act(async () => latest?.refresh());
+  await act(async () => vi.runAllTimersAsync());
+
+  expect(runtimeMocks.loadMobileWorkTurns).toHaveBeenCalledTimes(2);
+  expect(latest?.turns?.map((entry) => String(entry.turnId))).toEqual(["e", "f"]);
+
+  act(() => root.unmount());
+});

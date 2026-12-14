@@ -384,15 +384,27 @@ export function useChatThread(
   };
 
   // Each page that lands changes the view, which asks for the next page until
-  // the hit's turn is held, the thread has no earlier turns, or a read fails.
+  // the hit's turn is held, the thread has no earlier turns, a read fails, or
+  // a page brings no turns. Without that last stop, a host that answered an
+  // empty page while still reporting earlier turns would be asked forever.
   const loadEarlierRef = useRef(loadEarlier);
   loadEarlierRef.current = loadEarlier;
+  const focusPagedAtRef = useRef<{ readonly key: string; readonly held: number } | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (focusTurnId === undefined || view === undefined || !hasEarlier) return;
     if (earlier !== "idle") return;
-    if (view.turns.some((turn) => String(turn.id) === focusTurnId)) return;
+    if (view.turns.some((turn) => String(turn.id) === focusTurnId)) {
+      focusPagedAtRef.current = undefined;
+      return;
+    }
+    const key = `${String(threadId)}:${focusTurnId}`;
+    const pagedAt = focusPagedAtRef.current;
+    if (pagedAt !== undefined && pagedAt.key === key && view.turns.length <= pagedAt.held) return;
+    focusPagedAtRef.current = { key, held: view.turns.length };
     void loadEarlierRef.current();
-  }, [earlier, focusTurnId, hasEarlier, view]);
+  }, [earlier, focusTurnId, hasEarlier, threadId, view]);
 
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;
