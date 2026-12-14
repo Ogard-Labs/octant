@@ -185,9 +185,8 @@ function runtimeFacts(
     ...(report.limited === undefined
       ? {}
       : {
-          limited: {
-            ...(report.limited.resetsAt === undefined ? {} : { resetsAt: report.limited.resetsAt }),
-          },
+          limited:
+            report.limited.resetsAt === undefined ? {} : { resetsAt: report.limited.resetsAt },
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
   };
@@ -642,7 +641,7 @@ export async function fetchMobileThreadList(
   const response = await transport.authenticatedFetch({
     method: "GET",
     path: THREAD_LIST_PATH,
-    ...(query.size === 0 ? {} : { query: query.toString() }),
+    ...(query.size === 0 ? {} : { query: `?${query.toString()}` }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   if (response.status === 404) return { kind: "absent" };

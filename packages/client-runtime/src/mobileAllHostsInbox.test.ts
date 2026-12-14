@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts";
 import {
   listAllHostsMobileInbox,
+  readMobileHostInbox,
   readMobileThreadPage,
   type MobileHostRead,
   type MobileRemoteTransport,
@@ -744,11 +745,16 @@ describe("listAllHostsMobileInbox", () => {
     const host = (listAnswer: () => Response) =>
       ({
         hostId: "studio",
-        authenticatedFetch: vi.fn(async ({ path }: { path: string }) => {
-          if (path === "/api/thread-list") return listAnswer();
-          if (path === "/api/pending-requests") return Response.json(asks);
-          return new Response("missing", { status: 404 });
-        }) as MobileRemoteTransport["authenticatedFetch"],
+        // A computer reads the path and query as the transport joins them, so a
+        // query sent without its "?" names a route it does not have.
+        authenticatedFetch: vi.fn(
+          async ({ path, query }: { readonly path: string; readonly query?: string }) => {
+            const route = new URL(`${path}${query ?? ""}`, "https://computer.example").pathname;
+            if (route === "/api/thread-list") return listAnswer();
+            if (route === "/api/pending-requests") return Response.json(asks);
+            return new Response("missing", { status: 404 });
+          },
+        ) as MobileRemoteTransport["authenticatedFetch"],
       }) satisfies MobileRemoteTransport;
     const pathsOf = (transport: MobileRemoteTransport) =>
       vi.mocked(transport.authenticatedFetch).mock.calls.map(([request]) => request.path);
@@ -783,6 +789,22 @@ describe("listAllHostsMobileInbox", () => {
       expect(answers).toMatchObject([
         { hostId: "studio", modes: "all", olderSettled: { count: 7, before: "AAAA_BBBB" } },
       ]);
+    });
+
+    it("asks for only the modes a change names, and stays on the list", async () => {
+      const transport = host(() => Response.json(page));
+      const read = await readMobileHostInbox(transport, {
+        threadList: true,
+        modes: new Set(["chat"]),
+      });
+
+      const listCall = vi
+        .mocked(transport.authenticatedFetch)
+        .mock.calls.map(([request]) => request)
+        .find((request) => request.path === "/api/thread-list");
+      expect(`${listCall?.path}${listCall?.query ?? ""}`).toBe("/api/thread-list?modes=chat");
+      expect(read.failure).toBeUndefined();
+      expect(pathsOf(transport)).not.toContain("/api/chat/bootstrap");
     });
 
     it("is read through its bootstraps, and not asked for the list again, when it answers 404", async () => {
@@ -821,7 +843,8 @@ describe("listAllHostsMobileInbox", () => {
       expect(older.rows).toHaveLength(1);
       expect(older.next).toBe("CCCC_DDDD");
       const call = vi.mocked(transport.authenticatedFetch).mock.calls[0]?.[0];
-      expect(call?.query).toBe("shelf=settled&before=AAAA_BBBB");
+      // The transport joins the query onto the path as it is given.
+      expect(`${call?.path}${call?.query}`).toBe("/api/thread-list?shelf=settled&before=AAAA_BBBB");
     });
   });
 });
