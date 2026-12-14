@@ -30,8 +30,18 @@ export type HubFetchInit = {
 
 export type HubFetch = (url: string, init?: HubFetchInit) => Promise<Response>;
 
-/** A fetch that reaches one listener origin, held to its certificate pin. */
-export type HubTransport = (target: { readonly origin: string; readonly pin: string }) => HubFetch;
+export interface HubTransportTarget {
+  readonly origin: string;
+  readonly pin: string;
+  /** Every additional origin has already proven the same identity and pin. */
+  readonly routes?: ReadonlyArray<string>;
+  readonly current?: () => boolean;
+}
+
+export type HubTransport = (target: HubTransportTarget) => HubFetch;
+
+/** The TCP dial failed before any TLS or application traffic. */
+export class HubDialFailed extends Error {}
 
 /** The network a connection uses; only tests replace it. */
 export interface HubNetwork {
@@ -93,10 +103,11 @@ async function dialWithin(
   address: string,
   port: number,
   signal: AbortSignal | undefined,
+  dialTimeout: number,
 ): Promise<Socket> {
   signal?.throwIfAborted();
   const giveUp = new AbortController();
-  const timer = setTimeout(() => giveUp.abort(new Error("dial timed out")), DIAL_TIMEOUT_MS);
+  const timer = setTimeout(() => giveUp.abort(new Error("dial timed out")), dialTimeout);
   const onAbort = () => giveUp.abort(signal?.reason);
   signal?.addEventListener("abort", onAbort, { once: true });
   const dialled = network.dial(address, port, giveUp.signal);
@@ -110,7 +121,8 @@ async function dialWithin(
       (socket) => socket.destroy(),
       () => undefined,
     );
-    throw error;
+    signal?.throwIfAborted();
+    throw new HubDialFailed(error instanceof Error ? error.message : "Network unavailable");
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
@@ -130,6 +142,7 @@ export async function openPinnedSocket(
   target: { readonly origin: string; readonly pin: string },
   network: HubNetwork = SYSTEM_NETWORK,
   signal?: AbortSignal,
+  dialTimeout = DIAL_TIMEOUT_MS,
 ): Promise<TLSSocket> {
   const url = new URL(target.origin);
   const expectedDigest = digestFromListenerPin(target.pin);
@@ -143,7 +156,7 @@ export async function openPinnedSocket(
   if (first === undefined || !addresses.every(isPrivateAddress)) {
     throw new HubTransportRefused("not-private");
   }
-  const tcp = await dialWithin(network, first, Number(url.port || 443), signal);
+  const tcp = await dialWithin(network, first, Number(url.port || 443), signal, dialTimeout);
   if (tcp.remoteAddress !== undefined && !isPrivateAddress(tcp.remoteAddress)) {
     tcp.destroy();
     throw new HubTransportRefused("not-private");
@@ -185,13 +198,41 @@ export async function openPinnedSocket(
   return secure;
 }
 
+async function openRoute(target: HubTransportTarget, network: HubNetwork, signal?: AbortSignal) {
+  const rank = (origin: string) =>
+    classifyRemoteListenerAddress(new URL(origin).hostname.replace(/^\[|\]$/g, "")) ===
+    "lan-private"
+      ? 0
+      : 1;
+  const origins = [target.origin, ...(target.routes ?? [])].sort((a, b) => rank(a) - rank(b));
+  for (const [index, origin] of origins.entries()) {
+    signal?.throwIfAborted();
+    if (target.current?.() === false) throw new Error("The computer link changed.");
+    try {
+      const secure = await openPinnedSocket(
+        { origin, pin: target.pin },
+        network,
+        signal,
+        index + 1 < origins.length ? 1000 : undefined,
+      );
+      return { secure, host: new URL(origin).host };
+    } catch (error) {
+      // Never try another route after a TLS refusal or an ambiguous write.
+      if (!(error instanceof HubDialFailed) || index + 1 === origins.length) throw error;
+    }
+  }
+  throw new Error("No private listener.");
+}
+
 export function createPinnedHubTransport(network: HubNetwork = SYSTEM_NETWORK): HubTransport {
-  return ({ origin, pin }) =>
+  return (target) =>
     async (input, init = {}) => {
       const url = new URL(input);
-      if (url.origin !== origin) throw new HubTransportRefused("wrong-origin");
-      const secure = await openPinnedSocket({ origin, pin }, network, init.signal);
+      if (url.origin !== target.origin) throw new HubTransportRefused("wrong-origin");
+      const { secure, host } = await openRoute(target, network, init.signal);
       return await new Promise<Response>((resolve, reject) => {
+        init.signal?.throwIfAborted();
+        if (target.current?.() === false) throw new Error("The computer link changed.");
         const body = init.body === undefined ? undefined : Buffer.from(init.body, "utf8");
         const outgoing = httpRequest(
           {
@@ -201,7 +242,7 @@ export function createPinnedHubTransport(network: HubNetwork = SYSTEM_NETWORK): 
             path: `${url.pathname}${url.search}`,
             headers: {
               ...init.headers,
-              host: url.host,
+              host,
               connection: "close",
               ...(body === undefined ? {} : { "content-length": String(body.byteLength) }),
             },

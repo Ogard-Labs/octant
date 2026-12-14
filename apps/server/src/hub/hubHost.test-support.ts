@@ -350,6 +350,9 @@ export async function startHubTestHost(input: {
   readonly network: HubTestNetwork;
   readonly cleanups: Array<() => Promise<void> | void>;
   readonly listenerStatus?: Partial<PrivateListenerHostStatus>;
+  /** Additional served LAN addresses, all on this host's private listener. */
+  readonly lanAddresses?: ReadonlyArray<string>;
+  readonly directTransport?: (transport: HubTransport) => HubTransport;
   /**
    * The relay address this host names as hub; absent, it works it out from
    * its own state as a real hub does. A test names its loopback entrance here.
@@ -450,9 +453,8 @@ export async function startHubTestHost(input: {
       },
     ],
   });
-  const certificate = createSelfMadeListenerCertificateStore({ dataDirectory: directory }).ensure(
-    input.address,
-  );
+  const certificates = createSelfMadeListenerCertificateStore({ dataDirectory: directory });
+  const certificate = certificates.ensure(input.address);
   if (certificate.status !== "ready") throw new Error(certificate.code);
   const requests: string[] = [];
   let gatewayFetch:
@@ -509,6 +511,14 @@ export async function startHubTestHost(input: {
     certificateReady: true,
     certificateSource: "self-made",
     tlsPin: certificate.tlsPin,
+    addresses:
+      input.lanAddresses?.map((address) => ({
+        address,
+        origin: `https://${address}:${listenerPort}`,
+        addressClass: "lan-private" as const,
+        primary: false,
+        serving: "served" as const,
+      })) ?? [],
     ...input.listenerStatus,
   };
 
@@ -1062,7 +1072,7 @@ export async function startHubTestHost(input: {
       connection,
       identity: () => identity,
       listener: () => listener,
-      transport,
+      transport: input.directTransport?.(transport) ?? transport,
       now: input.now ?? Date.now,
       legacy: memberSenders,
       hold: input.peerThreadsHoldMember ?? (async () => {}),
@@ -1123,7 +1133,7 @@ export async function startHubTestHost(input: {
   const remoteThreads = createRemoteThreadsClient({
     senders: direct.senders,
     identity: () => identity,
-    transport,
+    transport: input.directTransport?.(transport) ?? transport,
     now: input.now ?? Date.now,
     ...(input.remoteThreadsActTimeoutMs === undefined
       ? {}
@@ -1162,7 +1172,18 @@ export async function startHubTestHost(input: {
     (await peerCredentialRoutes(request)) ??
     hubOwnerRoutes(request);
 
+  const lan = new Map<string, typeof gatewayFetch>();
   const serve: Serve = (serveOptions) => {
+    if (input.lanAddresses?.includes(serveOptions.hostname)) {
+      const url = new URL(`https://${serveOptions.hostname}:${serveOptions.port}`);
+      lan.set(url.host, serveOptions.fetch as typeof gatewayFetch);
+      return {
+        url,
+        stop: vi.fn(async () => {
+          lan.delete(url.host);
+        }),
+      };
+    }
     gatewayFetch = serveOptions.fetch as typeof gatewayFetch;
     return { url: new URL(origin), stop: vi.fn(async () => {}) };
   };
@@ -1197,6 +1218,20 @@ export async function startHubTestHost(input: {
       config: { listener: { hostname, port: listenerPort, origin, tls } },
     });
     await started.start();
+    if (input.lanAddresses)
+      await started.setRoutes(
+        input.lanAddresses.map((name) => {
+          const route = certificates.ensureRoute(name);
+          if (route.status !== "ready" || route.tlsPin !== certificate.tlsPin)
+            throw new Error("Missing route certificate");
+          return {
+            hostname: name,
+            port: listenerPort,
+            tls: route.tls,
+            origin: `https://${name}:${listenerPort}`,
+          };
+        }),
+      );
     return started;
   };
   gateway = await startGateway(input.address, certificate.tls);
@@ -1216,14 +1251,16 @@ export async function startHubTestHost(input: {
           if (typeof value === "string") headers.set(name, value);
         }
         const body = chunks.length === 0 ? undefined : Buffer.concat(chunks);
-        const request = new Request(`${origin}${incoming.url}`, {
+        const alternate = incoming.headers.host ? lan.get(incoming.headers.host) : undefined;
+        const target = alternate ? "https://" + incoming.headers.host : origin;
+        const request = new Request(`${target}${incoming.url}`, {
           method: incoming.method ?? "GET",
           headers,
           ...(body === undefined ? {} : { body }),
         });
         void (async () => {
           if (gatewayFetch === undefined) throw new Error("The gateway is not serving.");
-          const response = await gatewayFetch(request, tailscaleFacts);
+          const response = await (alternate ?? gatewayFetch)(request, tailscaleFacts);
           outgoing.writeHead(response.status, Object.fromEntries(response.headers));
           outgoing.end(Buffer.from(await response.arrayBuffer()));
         })();
@@ -1262,6 +1299,7 @@ export async function startHubTestHost(input: {
     if (address === null || typeof address === "string") throw new Error("No listener port.");
     networkPort = address.port;
     input.network.register(input.address, networkPort);
+    for (const name of input.lanAddresses ?? []) input.network.register(name, networkPort);
     server = testServer;
     input.cleanups.push(
       () =>

@@ -89,7 +89,12 @@ export function createSharedPullRequests(options: {
     const signing = options.identity().signing;
     const sent = await sendHubLinkRequest({
       transport: options.transport,
-      target: { origin: link.peer.origin, pin: listenerPinFromDigest(link.peer.pin) },
+      target: {
+        origin: link.peer.origin,
+        pin: listenerPinFromDigest(link.peer.pin),
+        ...(target.routes ? { routes: target.routes } : {}),
+        current: () => current() && target.current?.() === true,
+      },
       signHostPayload: signing.signHostPayload,
       senderMemberId: target.self,
       recipientMemberId: command.id,

@@ -168,7 +168,12 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     const identity = options.identity();
     const sent = await sendHubLinkRequest({
       transport: options.transport,
-      target: { origin, pin: listenerPinFromDigest(resolved.member.listenerPin) },
+      target: {
+        origin,
+        pin: listenerPinFromDigest(resolved.member.listenerPin),
+        ...(resolved.routes ? { routes: resolved.routes } : {}),
+        ...(resolved.current ? { current: resolved.current } : {}),
+      },
       signHostPayload: identity.signing.signHostPayload,
       senderMemberId: String(resolved.self),
       recipientMemberId: String(resolved.member.memberId),

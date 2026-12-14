@@ -23,6 +23,17 @@ participates in a group. Existing introductions still check for revocation.
   key fingerprint, private HTTPS origin, pinned certificate and signed
   challenge before saving. A changed key requires a fresh pairing. No device
   key travels to the other host.
+- The review shows served private addresses for the same listener. Limit
+  one decision to the primary and seven alternatives to bound the outbound
+  connections a single request can cause. Each address must separately answer
+  a fresh signed challenge with that exact origin, host ID, key and pin.
+  Skip unreachable addresses. A failed identity check stops approval.
+  Only proven routes survive a restart. Review again to add a new address.
+  Older reviews use just the primary address.
+- Prefer the local network for a signed request. Try another verified
+  private path only if the TCP connection fails. Check the grant before
+  each dial and again after TLS. A changed certificate, lost permission
+  or lost reply stops the request. Never resend an action on another path.
 - Each receiving host admits **View only**, **Work with approval** or
   **Full access** for all Projects or a selection. The initial review offers
   View only in one direction. The requester and destination both cap work.

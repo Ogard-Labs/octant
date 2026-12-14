@@ -38,7 +38,7 @@ async function request(
   hub: HubAdministrationBridge | undefined,
   node: LinkComputer,
   command: ComputerLinkCommand,
-) {
+): Promise<unknown> {
   let reply;
   if (node.kind === "this-computer") {
     if (!hub) throw new Error("Open this computer’s desktop app to manage links.");
@@ -52,7 +52,16 @@ async function request(
       body: JSON.stringify(command),
       headers: { "content-type": "application/json" },
     });
-    reply = { status: response.status, body: (await response.json()) as unknown };
+    reply = {
+      status: response.status,
+      body:
+        response.status === 400 && command.kind === "inspect" && command.includeRoutes
+          ? undefined
+          : ((await response.json()) as unknown),
+    };
+  }
+  if (reply.status === 400 && command.kind === "inspect" && command.includeRoutes) {
+    return request(stack, hub, node, { kind: "inspect" });
   }
   const body = reply.body;
   if (
@@ -182,7 +191,8 @@ function AccessFields({
       )}
       <div className="connections-map__actions">
         <span className="connections-map__node-meta">
-          {computer.endpoint.name} · {computer.endpoint.origin} ·{" "}
+          {computer.endpoint.name} ·{" "}
+          {[computer.endpoint.origin, ...(computer.endpoint.routes ?? [])].join(" · ")} ·{" "}
           {computer.endpoint.fingerprint.slice(0, 12)}
         </span>
         <OctantSelectField
@@ -386,7 +396,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
     let closed = false;
     async function inspect(node: LinkComputer) {
       const inventory = decodeComputerLinkInventory(
-        await request(stack, hub, node, { kind: "inspect" }),
+        await request(stack, hub, node, { kind: "inspect", includeRoutes: true }),
       );
       const endpoint = inventory.endpoint;
       if (!endpoint) throw new Error("Enable private access on " + node.displayName + " first.");
@@ -405,9 +415,17 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
           left.links.some((l) => l.peer.id === right.endpoint.id && l.access) ||
           right.links.some((l) => l.peer.id === left.endpoint.id && l.access);
         const target = editing(right, left.endpoint, existing || moves ? "off" : "view");
+        // Older peers strictly decode the approval. Both sides must support
+        // multiple addresses before the review can offer them.
+        const multi = left.endpoint.routes !== undefined && right.endpoint.routes !== undefined;
+        const reviewed = (computer: ReviewedComputer) => {
+          if (multi) return computer;
+          const { routes: _routes, ...endpoint } = computer.endpoint;
+          return { ...computer, endpoint };
+        };
         setReview({
-          left,
-          right,
+          left: reviewed(left),
+          right: reviewed(right),
           a: editing(left, right.endpoint, "off"),
           b: moves && target.projects === "all" ? { ...target, receiveMoves: true } : target,
         });

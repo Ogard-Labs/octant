@@ -292,6 +292,102 @@ function makeAskerService(
 }
 
 describe("standalone computers", () => {
+  it("uses proven private routes for one link and never resends after a lost response or changed permission", async () => {
+    const network = new HubTestNetwork();
+    const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+    const lan = "192.168.0.2";
+    const unreachable = "192.168.0.3";
+    network.stop(unreachable);
+    let loseReply = false;
+    let beforeSend: (() => Promise<void>) | undefined;
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.1",
+      network,
+      cleanups,
+      directTransport: (transport) => (target) => async (url, init) => {
+        if (init?.method === "POST") await beforeSend?.();
+        const response = await transport(target)(url, init);
+        if (init?.method === "POST" && loseReply) throw new Error("Lost reply");
+        return response;
+      },
+    });
+    const studio = await startHubTestHost({
+      name: "Studio",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      lanAddresses: [lan, unreachable],
+      peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
+    });
+    const a = laptop.direct.endpoint();
+    const b = studio.direct.endpoint();
+    if (!a || !b) throw new Error("Missing listener");
+    expect(b.routes).toEqual(["https://192.168.0.2:8443", "https://192.168.0.3:8443"]);
+    for (const [host, peer] of [
+      [laptop, b],
+      [studio, a],
+    ] as const) {
+      const command = decodeComputerLinkCommand({
+        kind: "approve",
+        peer,
+        expectedVersion: 0,
+        access: {
+          incoming: host === studio ? "view" : "off",
+          outgoing: host === laptop,
+          projects: [grantedProjectId],
+          sendMoves: false,
+          receiveMoves: false,
+        },
+      });
+      if (command.kind !== "approve") throw new Error("Missing approval");
+      expect(await host.direct.change(command, actor, () => true)).toMatchObject({
+        status: "saved",
+      });
+    }
+    expect(laptop.reopenLinks().inventory().links[0]?.peer.routes).toEqual([
+      "https://192.168.0.2:8443",
+    ]);
+    expect(laptop.direct.inventory(false).links[0]?.peer).not.toHaveProperty("routes");
+    network.stop(lan);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(studio.address);
+    network.start(lan);
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("listed");
+    expect(network.dialled.at(-1)).toBe(lan);
+    const posts = () => studio.requests.filter((request) => request.startsWith("POST ")).length;
+    const before = posts();
+    loseReply = true;
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    loseReply = false;
+    expect(posts()).toBe(before + 1);
+
+    // A different machine now holds the same LAN address. Its certificate
+    // must stop the request even though the other private path is online.
+    await startHubTestHost({ name: "Other", address: lan, network, cleanups });
+    const access = laptop.direct.inventory().links[0]?.access;
+    if (!access) throw new Error("Missing permission");
+    expect(
+      await laptop.direct.change(
+        { kind: "approve", peer: b, expectedVersion: 1, access },
+        actor,
+        () => true,
+      ),
+    ).toMatchObject({ status: "refused" });
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    expect(network.dialled.at(-1)).toBe(lan);
+    network.stop(lan);
+    beforeSend = async () => {
+      await laptop.direct.change(
+        { kind: "revoke", id: b.id, expectedVersion: 1 },
+        actor,
+        () => true,
+      );
+    };
+    expect((await laptop.remoteThreads.list(b.id)).status).toBe("refused");
+    expect(posts()).toBe(before + 1);
+  });
+
   it("remembers successful use at both ends and ends access at the earlier of the idle and fixed deadlines", async () => {
     const network = new HubTestNetwork();
     const start = Date.now();

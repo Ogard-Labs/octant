@@ -6,7 +6,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { verifySignature } from "./hubCrypto";
-import type { HubTransport } from "./pinnedHubTransport";
+import type { HubTransport, HubTransportTarget } from "./pinnedHubTransport";
 
 export const HUB_LINK_HEADER = "x-octant-hub-link";
 
@@ -151,7 +151,7 @@ export type HubLinkAnswer =
  */
 export async function sendHubLinkRequest(input: {
   readonly transport: HubTransport;
-  readonly target: { readonly origin: string; readonly pin: string };
+  readonly target: HubTransportTarget;
   readonly signHostPayload: (payload: string) => string;
   readonly senderMemberId: string;
   readonly recipientMemberId: string;

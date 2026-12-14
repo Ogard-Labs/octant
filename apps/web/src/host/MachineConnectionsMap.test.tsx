@@ -173,6 +173,7 @@ describe("MachineConnectionsMap", () => {
         name: "Laptop",
         id: "11111111-1111-4111-8111-111111111111",
         origin: "https://192.168.0.1:13774",
+        routes: [],
         pin: "a".repeat(64),
         fingerprint: "b".repeat(64),
       };
@@ -180,6 +181,7 @@ describe("MachineConnectionsMap", () => {
         name: "Studio",
         id,
         origin: "https://192.168.0.2:13774",
+        routes: ["https://100.64.0.2:13774"],
         pin: "c".repeat(64),
         fingerprint: "d".repeat(64),
       };
@@ -199,7 +201,7 @@ describe("MachineConnectionsMap", () => {
         hubAdministrationRequest: async (operation, body) => {
           if (operation === "status") return { status: 200, body: {} };
           expect(operation).toBe("computer-links");
-          if (JSON.stringify(body) === JSON.stringify({ kind: "inspect" }))
+          if (body && typeof body === "object" && "kind" in body && body.kind === "inspect")
             return { status: 200, body: { endpoint: laptop, links: [], projects: [] } };
           writes.push(body);
           return { status: 200, body: { status: "saved", version: 1 } };
@@ -210,8 +212,14 @@ describe("MachineConnectionsMap", () => {
         authenticatedFetch: async (input) => {
           expect(input.path).toBe("/api/remote/devices/computer-links");
           const body = JSON.parse(String(input.body));
-          if (body.kind === "inspect")
+          if (body.kind === "inspect") {
+            if (entry === "Move") {
+              if (body.includeRoutes) return new Response(null, { status: 400 });
+              const { routes: _routes, ...legacy } = studio;
+              return Response.json({ endpoint: legacy, links: [], projects: [] });
+            }
             return Response.json({ endpoint: studio, links: [], projects: [] });
+          }
           writes.push(body);
           return Response.json({ status: "refused", message: "Access changed." }, { status: 409 });
         },
@@ -238,6 +246,7 @@ describe("MachineConnectionsMap", () => {
         expect(writes).toEqual([]);
         await user.click(await screen.findByRole("button", { name: "Approve link" }));
         expect(await screen.findByText(/Access changed/)).toBeVisible();
+        for (const write of writes) expect(write).not.toHaveProperty("peer.routes");
         expect(writes).toMatchObject([
           { access: { incoming: "off", outgoing: true, sendMoves: true } },
           { access: { incoming: "off", outgoing: false, receiveMoves: true } },
@@ -247,6 +256,7 @@ describe("MachineConnectionsMap", () => {
       await user.click(screen.getByRole("button", { name: "List" }));
       await user.click(screen.getByRole("button", { name: "Link This computer with Studio" }));
       const approve = await screen.findByRole("button", { name: "Approve link" });
+      expect(screen.getByText(/100\.64\.0\.2:13774/)).toBeVisible();
       await chooseSelectFieldOption(
         user,
         screen.getByRole("combobox", { name: "Inactivity limit on Studio" }),

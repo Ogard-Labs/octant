@@ -64,6 +64,7 @@ export interface HubMemberSenders {
   readonly canMoveThreads?: (memberId: string, direction: "send" | "receive") => boolean;
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly target: (memberId: string) => MemberTarget & {
+    readonly routes?: ReadonlyArray<string>;
     readonly current?: () => boolean;
     readonly used?: () => void;
   };

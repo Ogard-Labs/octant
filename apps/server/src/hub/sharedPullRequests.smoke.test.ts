@@ -63,6 +63,7 @@ it("reads and comments on the approved revision only through two matching direct
     name: "Studio",
     address: "100.64.0.2",
     sharedForge: forge,
+    lanAddresses: ["192.168.0.3"],
   });
   const studio = other.direct.endpoint();
   if (!studio) throw new Error("Studio unavailable");
@@ -157,7 +158,9 @@ it("reads and comments on the approved revision only through two matching direct
   account = "fixture-user";
   whileReading = undefined;
   expect(review).not.toHaveBeenCalled();
+  network.stop(other.address);
   expect(await run("review-comment")).toEqual({ status: "done" });
+  network.start(other.address);
   expect(review).toHaveBeenCalledWith(
     {
       host: "github.com",

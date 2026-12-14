@@ -284,7 +284,8 @@ export function createLocalDeviceAdministrationRouteHandler(
       } catch {
         return failure("invalid", 400);
       }
-      if (command.kind === "inspect") return Response.json(links.inventory());
+      if (command.kind === "inspect")
+        return Response.json(links.inventory(command.includeRoutes === true));
       if (command.kind === "list-threads" || command.kind === "read-thread") {
         // A paired device must connect to the computer it wants to read directly.
         if (asking) return failure("unauthorized", 401);

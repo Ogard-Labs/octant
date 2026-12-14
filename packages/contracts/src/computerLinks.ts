@@ -8,11 +8,19 @@ import { RemoteSiblingThreadReference } from "./siblingThreads";
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
+export const MAX_COMPUTER_LINK_ALTERNATES = 7;
+
 /** Public fields of a host, read over an existing owner connection. */
 export const ComputerEndpoint = Schema.Struct({
   id: HubMemberId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   origin: Schema.String.check(Schema.isMaxLength(320)),
+  /** Additional private origins. Absent for single-address protocol clients. */
+  routes: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(320))).check(
+      Schema.isMaxLength(MAX_COMPUTER_LINK_ALTERNATES),
+    ),
+  ),
   pin: digest,
   fingerprint: digest,
 });
@@ -84,7 +92,10 @@ export const ComputerLinkAccess = Schema.Struct({
 export type ComputerLinkAccess = typeof ComputerLinkAccess.Type;
 
 export const ComputerLinkCommand = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("inspect") }),
+  Schema.Struct({
+    kind: Schema.Literal("inspect"),
+    includeRoutes: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({
     kind: Schema.Literal("list-threads"),
     id: HubMemberId,

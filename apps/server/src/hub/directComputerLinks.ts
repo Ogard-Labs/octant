@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   COMPUTER_LINK_CHANGED,
   COMPUTER_LINK_USED,
+  MAX_COMPUTER_LINK_ALTERNATES,
   HubMemberId,
   decodeComputerLinkChanged,
   decodeComputerLinkUsed,
@@ -35,7 +36,7 @@ import { HubLinkVerifier } from "./hubLink";
 import { helloIsProven } from "./hubPairing";
 import type { HubHostIdentity } from "./hubService";
 import type { HubMemberSenders } from "./memberSenders";
-import type { HubTransport } from "./pinnedHubTransport";
+import { HubDialFailed, type HubTransport } from "./pinnedHubTransport";
 import { originIsPrivate, readPrivateListener } from "./privateListenerReading";
 
 const memberId = Schema.decodeUnknownSync(HubMemberId);
@@ -115,25 +116,51 @@ function incomingGrant(change: ComputerLinkChanged) {
   return { grant, member };
 }
 
-async function provesIdentity(peer: ComputerEndpoint, options: DirectLinkOptions) {
-  if (!originIsPrivate(peer.origin)) return false;
-  const nonce = randomBytes(32).toString("base64url");
-  const url = new URL("/api/remote/hello", peer.origin);
-  url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, nonce);
-  try {
-    const fetch = options.transport({ origin: peer.origin, pin: listenerPinFromDigest(peer.pin) });
-    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) return false;
-    const hello = decodeHostAnswer(HostHelloV1)(await response.json());
-    return (
-      String(hello.hostId) === peer.id &&
-      hello.remoteOrigin === peer.origin &&
-      hello.hostKeyFingerprint === peer.fingerprint &&
-      helloIsProven(hello, nonce, options.now())
-    );
-  } catch {
-    return false;
+async function proveRoutes(
+  peer: ComputerEndpoint,
+  options: DirectLinkOptions,
+  current: () => boolean,
+): Promise<ComputerEndpoint | undefined> {
+  const candidates = [peer.origin, ...(peer.routes ?? [])];
+  if (
+    !candidates.every(originIsPrivate) ||
+    new Set(candidates).size !== candidates.length ||
+    candidates.some((origin) => new URL(origin).port !== new URL(peer.origin).port)
+  )
+    return undefined;
+  const proven: string[] = [];
+  for (const origin of candidates) {
+    if (!current()) return undefined;
+    const nonce = randomBytes(32).toString("base64url");
+    const url = new URL("/api/remote/hello", origin);
+    url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, nonce);
+    const signal = AbortSignal.timeout(candidates.length === 1 ? 10000 : 2000);
+    try {
+      const fetch = options.transport({ origin, pin: listenerPinFromDigest(peer.pin), current });
+      const response = await fetch(url.toString(), { signal });
+      if (!response.ok) return undefined;
+      const hello = decodeHostAnswer(HostHelloV1)(await response.json());
+      if (
+        String(hello.hostId) !== peer.id ||
+        hello.remoteOrigin !== origin ||
+        hello.hostKeyFingerprint !== peer.fingerprint ||
+        !helloIsProven(hello, nonce, options.now())
+      )
+        return undefined;
+      proven.push(origin);
+    } catch (error) {
+      // The host may advertise a LAN we cannot reach. Only unavailability
+      // can be skipped. A different pin, key or signed origin stops approval.
+      if (!(error instanceof HubDialFailed) && error !== signal.reason) return undefined;
+    }
   }
+  const [origin, ...routes] = proven;
+  if (!origin) return undefined;
+  return peer.routes ? { ...peer, origin, routes } : peer;
+}
+
+function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerEndpoint {
+  return peer;
 }
 
 function validAccess(access: ComputerLinkAccess, now: number) {
@@ -192,12 +219,21 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     });
   }
 
-  function endpoint(): ComputerEndpoint | null {
-    const listener = readPrivateListener(options.listener());
+  function endpoint(includeRoutes = true): ComputerEndpoint | null {
+    const status = options.listener();
+    const listener = readPrivateListener(status);
     if (listener.status !== "private") return null;
     const local = identity();
+    const routes = (status.addresses ?? []).flatMap(({ origin, serving }) =>
+      serving === "served" && origin && origin !== listener.origin && originIsPrivate(origin)
+        ? [origin]
+        : [],
+    );
     return {
       id: memberId(local.hostId),
+      ...(includeRoutes
+        ? { routes: Array.from(new Set(routes)).slice(0, MAX_COMPUTER_LINK_ALTERNATES) }
+        : {}),
       name: local.displayName,
       origin: listener.origin,
       pin: listener.pinDigest,
@@ -273,12 +309,12 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     const entry = active(id);
     return entry && incomingGrant(entry);
   }
-  function inventory(): ComputerLinkInventory {
+  function inventory(includeRoutes = true): ComputerLinkInventory {
     return {
-      endpoint: endpoint(),
+      endpoint: endpoint(includeRoutes),
       projects: options.projects?.() ?? [],
       links: Array.from(links, ([id, { change, version, lastUsedAt }]) => ({
-        peer: change.peer,
+        peer: includeRoutes ? change.peer : singleOrigin(change.peer),
         access: active(id)?.access ?? null,
         version,
         ...(lastUsedAt ? { lastUsedAt } : {}),
@@ -297,7 +333,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     if (!current() || command.expectedVersion !== (previous?.version ?? 0))
       return refuse("The link changed. Review the computers again.");
     const local = identity();
-    const peer = command.kind === "approve" ? command.peer : previous?.change.peer;
+    let peer = command.kind === "approve" ? command.peer : previous?.change.peer;
     if (
       !peer ||
       peer.id === String(local.hostId) ||
@@ -309,8 +345,8 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
         return refuse("Check the private listener and the selected access.");
       if (previous && previous.change.peer.fingerprint !== peer.fingerprint)
         return refuse("The computer identity changed. Pair it again.");
-      if (!(await provesIdentity(peer, options)))
-        return refuse("Could not verify the computer at its private address.");
+      peer = await proveRoutes(peer, options, () => current() && links.get(id) === previous);
+      if (!peer) return refuse("Could not verify the computer at its private address.");
       if (!endpoint() || !validAccess(command.access, now()))
         return refuse("Review this link again.");
     }
@@ -411,6 +447,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
             status: "member",
             self: record.localId,
             member: memberFor(record.peer),
+            ...(record.peer.routes ? { routes: record.peer.routes } : {}),
             current: () => active(id) === record,
             used: () => used(id, record),
           }
