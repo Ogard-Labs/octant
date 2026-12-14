@@ -48,9 +48,9 @@ export function sidebarOverlaysStage(width: number, taken: number): boolean {
 /** Narrowest stage that holds two threads side by side. */
 export const BESIDE_MIN_WIDTH = 760;
 
-/** The list column's width: wide enough for a row, never more than it needs. */
+/** Keep about a third for the list, with room for both filters even on a narrow screen. */
 export function listColumnWidth(width: number): number {
-  return Math.round(Math.min(380, Math.max(300, width * 0.38)));
+  return Math.round(Math.min(380, Math.max(300, width * 0.32)));
 }
 
 /** The trailing inspector column's width when shown beside the open thread. */

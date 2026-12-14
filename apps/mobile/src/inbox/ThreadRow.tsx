@@ -74,8 +74,8 @@ function holdForSystemMenu(): void {}
  * One thread in any list, at one of two heights. A thread still in play is a
  * full row: its Project's letters, its title with its age in a column of its
  * own at the end, under it the state in words before the computer and mode,
- * its pull requests and, when the person's computers offer more than one
- * provider, its provider's mark, and a Code thread's branch on a third line.
+ * its provider's mark when there is more than one provider, and a Code
+ * thread's branch and pull requests together on the last line.
  * A settled thread is one slim line, title and age: at one height for every
  * thread, a shelf of settled ones took the room of the few that need the
  * person, and the age stood where a waiting thread's state stands, so the eye
@@ -86,9 +86,8 @@ function holdForSystemMenu(): void {}
  * Working beside a spinner at full contrast; only a settled one steps back.
  * A thread with turns the person has not read carries a dot at its leading edge.
  *
- * In the iPad sidebar (`inset`) the row is rounded and leads with the state's
- * glyph where it has one, its second line naming the Project as well, so the
- * Project needs no badge of its own there.
+ * The sidebar keeps the same Project mark when a turn starts or finishes.
+ * The state belongs with its word, leaving the title and age easy to scan.
  */
 export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
@@ -169,14 +168,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        inset: { paddingHorizontal: space.sm, paddingVertical: 1 },
         row: {
           minHeight: slim ? 44 : 60,
           flexDirection: "row",
           alignItems: slim && !large ? "center" : "flex-start",
           paddingLeft: inset ? 10 : space.md,
-          ...(inset
-            ? { marginHorizontal: space.sm, marginVertical: 1, borderRadius: radii.sm }
-            : null),
+          borderRadius: inset ? radii.sm : 0,
         },
         selected: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
@@ -216,6 +214,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         },
         quiet: { opacity: 0.6 },
         line: { flexDirection: "row", alignItems: "center", gap: space.sm },
+        titleLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
         lines: { alignItems: "flex-start", gap: 3 },
         title: slim
           ? { flex: 1, color: colors.textSecondary, fontSize: typography.rowLabel.fontSize }
@@ -228,6 +227,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         // A column of its own: every row's age ends on one edge, in figures
         // of one width.
         age: {
+          marginTop: slim || large ? 0 : 2,
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
           fontVariant: ["tabular-nums"],
@@ -246,7 +246,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
         // row below out of sight (iPhone 18 Pro Simulator, iOS 27.2).
         branchLine: { flexDirection: "row", alignItems: "center", gap: 5 },
         branch: {
-          flexShrink: 1,
+          flex: 1,
           color: colors.textTertiary,
           fontFamily: fonts.mono,
           fontSize: typography.meta.fontSize,
@@ -278,8 +278,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
         ? "Worker"
         : undefined;
   const place = `${hostLabel(row.hostId)} · ${threadModeLabel(row.mode)}`;
-  const sidebarPlace =
-    project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
   const branch = row.branch === undefined ? undefined : formatScreenshotSafeLabel(row.branch);
   const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
   const pullRequests = row.pullRequests;
@@ -325,8 +323,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
     ) : stateGlyphName === undefined ? null : (
       <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={glyph(15)} />
     );
-  // In the sidebar the state's glyph leads the row in place of the badge.
-  const glyphLeads = inset && stateGlyph !== null;
   // A quiet thread's only state is its age, which has its own column.
   const named = state.kind !== "idle" && state.kind !== "settled";
   const age =
@@ -348,7 +344,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
         </Text>
       </View>
     );
-  return (
+  // A pull request beside the state squeezed the computer down to "Studio M…"
+  // even with a short name in a 300-point sidebar.
+  const pullRequestOnBranch = branch !== undefined && !slim && !large;
+  const content = (
     <ThreadRowSwipe
       leading={leading}
       surfaceColor={inset ? colors.sidebar : undefined}
@@ -398,9 +397,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 testID={`mobile-thread-row-unread-${row.mode}-${row.threadId}`}
               />
             ) : null}
-            {glyphLeads ? (
-              <View style={styles.badge}>{stateGlyph}</View>
-            ) : picture !== undefined ? (
+            {picture !== undefined ? (
               <View style={[styles.badge, slim ? styles.quiet : null]}>
                 <Image
                   accessibilityIgnoresInvertColors
@@ -428,12 +425,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
               </View>
             )}
             <PointerHover effect="hover" radius={radii.sm} style={styles.body}>
-              <View style={styles.line}>
+              <View style={slim ? styles.line : styles.titleLine}>
                 {row.pinned === true ? (
                   <Icon color={colors.textTertiary} name="pin" size={glyph(13)} />
                 ) : null}
                 <Text
-                  numberOfLines={large ? 3 : 1}
+                  numberOfLines={large ? 3 : slim ? 1 : 2}
                   style={styles.title}
                   testID={`mobile-thread-row-title-${row.mode}-${row.threadId}`}
                 >
@@ -447,7 +444,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   <View style={large ? styles.aboutAlone : styles.about}>
                     {named ? (
                       <>
-                        {glyphLeads ? null : stateGlyph}
+                        {stateGlyph}
                         <Text
                           numberOfLines={1}
                           style={[styles.stateWord, { color: ink }]}
@@ -456,14 +453,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
                           {state.word}
                         </Text>
                       </>
-                    ) : inset ? null : (
+                    ) : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}
                     {large ? age : null}
                     {slim ? null : (
                       <Text numberOfLines={large ? 2 : 1} style={styles.placeText}>
                         {named && !large ? "· " : ""}
-                        {inset ? sidebarPlace : place}
+                        {place}
                       </Text>
                     )}
                     {roleLabel === undefined || slim ? null : (
@@ -475,7 +472,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                       </View>
                     )}
                   </View>
-                  {pullRequestChipView}
+                  {pullRequestOnBranch ? null : pullRequestChipView}
                   {provider === undefined || slim ? null : (
                     <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
@@ -491,6 +488,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   >
                     {branch}
                   </Text>
+                  {pullRequestOnBranch ? pullRequestChipView : null}
                 </View>
               )}
             </PointerHover>
@@ -513,4 +511,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       ) : null}
     </ThreadRowSwipe>
   );
+  // The native menu measures its child before applying the child's margins.
+  // Inset the menu itself so measuring and drawing wrap the same titles.
+  return inset ? <View style={styles.inset}>{content}</View> : content;
 });

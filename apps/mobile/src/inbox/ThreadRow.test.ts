@@ -48,7 +48,7 @@ const row = (fields: Partial<MobileInboxRow>): MobileInboxRow => ({
 
 let mounted: { readonly root: ReturnType<typeof createRoot>; readonly host: HTMLElement } | null =
   null;
-async function draw(shown: MobileInboxRow): Promise<HTMLElement> {
+async function draw(shown: MobileInboxRow, inset = false): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -58,7 +58,7 @@ async function draw(shown: MobileInboxRow): Promise<HTMLElement> {
       createElement(
         ThemeProvider,
         null,
-        createElement(ThreadRow, { row: shown, last: true, onOpen: () => undefined }),
+        createElement(ThreadRow, { row: shown, inset, last: true, onOpen: () => undefined }),
       ),
     );
   });
@@ -90,6 +90,17 @@ it("shows a quiet thread's age in the same column, with no state beside its plac
   expect(byId(host, "mobile-thread-row-state-code-t")).toBeNull();
   expect(host.textContent).toContain("Studio Mac · Code");
   expect(host.textContent).toContain("11m");
+});
+
+it("keeps the Project visible in the sidebar while the thread is working", async () => {
+  const host = await draw(row({ live: "working" }), true);
+  expect(host.textContent).toContain("OC");
+  expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Working");
+  expect(host.textContent).toContain("Studio Mac · Code");
+  expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Octant, Studio Mac · Code",
+  );
 });
 
 it("shows a settled thread as one line: its title and how long ago it settled", async () => {

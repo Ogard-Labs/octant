@@ -1,10 +1,6 @@
-import { useMemo } from "react";
-import { Pressable, StyleSheet } from "react-native";
-import { Text } from "../../ui/Text";
-import { radii, typography, useTheme } from "../../../design-system";
+import { Platform } from "react-native";
 import { MOBILE_COPY } from "../../copy";
-import { ComposerSurface } from "../../ui/ComposerSurface";
-import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
 
 /**
  * Offered at the foot of the transcript while the reader has scrolled away
@@ -14,40 +10,14 @@ import { Icon } from "../../ui/Icon";
  * but the thumb.
  */
 export function JumpToLatest(props: { readonly onPress: () => void }) {
-  const { colors } = useTheme();
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        target: { minHeight: 44, justifyContent: "center" },
-        content: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          paddingHorizontal: 14,
-          paddingVertical: 8,
-        },
-        label: {
-          color: colors.textPrimary,
-          fontSize: typography.caption.fontSize,
-          fontWeight: "500",
-        },
-      }),
-    [colors],
-  );
   return (
-    <Pressable
+    <IconButton
       accessibilityLabel={MOBILE_COPY.threadJumpToLatest}
-      accessibilityRole="button"
+      iconSize={18}
+      name="chevron-down"
       onPress={props.onPress}
-      style={({ pressed }) => [styles.target, pressed ? { opacity: 0.6 } : null]}
+      size={Platform.OS === "android" ? 48 : 44}
       testID="mobile-thread-jump-to-latest"
-    >
-      <ComposerSurface contentStyle={styles.content} radius={radii.pill}>
-        <Icon color={colors.accent} name="arrow-down" size={14} />
-        <Text maxFontSizeMultiplier={1.6} style={styles.label}>
-          {MOBILE_COPY.threadJumpToLatest}
-        </Text>
-      </ComposerSurface>
-    </Pressable>
+    />
   );
 }

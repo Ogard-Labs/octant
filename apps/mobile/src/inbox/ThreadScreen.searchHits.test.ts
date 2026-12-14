@@ -50,10 +50,13 @@ vi.mock("@legendapp/list/react-native", () => ({
     props: {
       readonly data: ReadonlyArray<{ readonly key: string; readonly node: ReactNode }>;
       readonly ListHeaderComponent?: ReactNode;
+      readonly onScroll?: () => void;
     },
     ref,
   ) {
     useImperativeHandle(ref, () => ({
+      getState: () => ({ isWithinMaintainScrollAtEndThreshold: false }),
+      anchorVisibleContent: () => undefined,
       scrollToEnd: () => {
         harness.scrollToEndCalls += 1;
       },
@@ -62,7 +65,11 @@ vi.mock("@legendapp/list/react-native", () => ({
       },
     }));
     harness.shownSurface = "chat";
-    return createElement("div", { "data-testid": "mock-legend-list" }, props.ListHeaderComponent);
+    return createElement(
+      "div",
+      { "data-testid": "mock-legend-list", onScroll: props.onScroll },
+      props.ListHeaderComponent,
+    );
   }),
 }));
 
@@ -526,6 +533,21 @@ it.each(["chat", "work", "code"] as const)(
     }
   },
 );
+
+it("offers a named icon to return to the newest reply while reading earlier turns", async () => {
+  await renderThread({ mode: "chat" });
+  const jump = () =>
+    container.querySelector<HTMLElement>('[data-testid="mobile-thread-jump-to-latest"]');
+  expect(jump()).toBeNull();
+  await act(async () => {
+    container.querySelector('[data-testid="mock-legend-list"]')?.dispatchEvent(new Event("scroll"));
+  });
+  expect(jump()?.getAttribute("aria-label")).toBe("Jump to latest");
+  expect(jump()?.textContent).not.toContain("Jump to latest");
+  await act(async () => jump()?.click());
+  expect(harness.scrollToEndCalls).toBe(1);
+  expect(jump()).toBeNull();
+});
 
 describe("iPad column search-hit invariants across Chat, Work, and Code", () => {
   for (const [mode, hitA, hitB] of [
