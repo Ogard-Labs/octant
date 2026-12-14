@@ -99,6 +99,11 @@ export interface FrameTap {
   readonly toWorker?: (text: string) => void | Promise<void>;
   /** Worker to host, chunk by chunk; the returned text is what the host reads. */
   readonly fromWorker?: (text: string) => string;
+  /**
+   * The host-side process each launch started. It leads its own process
+   * group; under Bubblewrap the script sees only its namespace's ids.
+   */
+  readonly started?: (pid: number) => void;
 }
 
 /**
@@ -114,6 +119,7 @@ export function tappedProcessPort(
     receipts: inner.receipts,
     start: async (input) => {
       const handle = await inner.start(input);
+      tap.started?.(handle.pid);
       const stdin = handle.stdin;
       const stdout = handle.stdout;
       if (stdin === undefined || stdout === undefined) return handle;

@@ -611,10 +611,10 @@ activation of one run, then exits.
   `/private/etc/hosts` and `/private/etc/ssl` are denied for this kind. On Linux
   (Bubblewrap): read-only system folders (`/bin`, `/sbin`, `/usr`, `/lib`,
   `/lib64`, `/etc`, `/opt`, `/sys`), the `root` folder and the runtime's folder,
-  with `/etc/hosts` and `/etc/ssl` masked and private, read-only `/tmp` and
-  `/var/tmp`. A script cannot read the Project, the home folder, Octant's data,
-  other temporary files or `/etc/hosts`; it cannot write outside scratch,
-  connect, or start a process. The process test measures this on both systems.
+  with `/etc/hosts` covered by an empty file, `/etc/ssl` by an empty folder,
+  and private, read-only `/tmp` and `/var/tmp`. A script cannot read the
+  Project, the home folder, Octant's data, other temporary files or the host's
+  `/etc/hosts`; it cannot write outside scratch, connect, or start a process. The process test measures this on both systems.
 - **Environment.** Exactly `PATH=/usr/bin:/bin`, `LANG=en_US.UTF-8`, `HOME` and
   `TMPDIR` (both the scratch folder) and `ELECTRON_RUN_AS_NODE=1`.
 - **The script's world.** The source is TypeScript that erases to JavaScript
@@ -632,8 +632,9 @@ activation of one run, then exits.
 - **Memory.** `--max-old-space-size=256` bounds each worker's heap. The active
   run setting counts runs, not memory. Each live activation and each describe is
   one process, and a run with an open host step has none. The replay benchmark
-  records the worker's peak resident memory: on macOS (arm64), a worker that
-  replayed 1,000 steps of 64 KiB values peaked at about 94 MiB.
+  records the worker's peak resident memory: a worker that replayed 1,000 steps
+  of 64 KiB values peaked at about 94 MiB on macOS (arm64) and 139 MiB on hosted
+  Linux (x64).
 - **Framing.** Messages are JSON, cut into lines of at most 64 KiB (marker and
   newline included). Each line starts with `+` when more of the message follows
   or `=` on its last line, and no line splits a surrogate pair. A message is at
@@ -741,7 +742,11 @@ order is a protocol break (`worker-failed`).
   issued fails the run as `foreign-ref`. In a replayed call, any difference in the
   arguments, a ref included, is `args-changed`.
 - **Cost.** Each activation replays the journaled prefix, so total work grows with
-  the number of activations times the prefix length.
+  the number of activations times the prefix length. The benchmark
+  (`scriptedWorkflowReplay.benchmark.test.ts`) replays a run with an activation
+  after every step: the last activation of a 1,000-step run took 595 ms on
+  macOS and 1,437 ms on hosted Linux, within the 2-second bound on both, so the
+  step limit's maximum is 1,000.
 
 ## Queueing and limits
 

@@ -547,8 +547,10 @@ workflow({ async run() {} });`,
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
+    const launched: number[] = [];
     const h = harness({
       tap: {
+        started: (pid) => launched.push(pid),
         toWorker: (text) => {
           if (holdOpen && text.includes('"type":"open"')) {
             holdOpen = false;
@@ -561,22 +563,15 @@ workflow({ async run() {} });`,
     h.receiver.plan({ reply: "the agent's answer" });
     const runId = await startRun(
       h,
-      `${REAL_PROCESS}
-    console.log("pid " + p.pid);
-    const result = await w.agent("a", { brief: "work" });
+      `const result = await w.agent("a", { brief: "work" });
     return result;`,
     );
     await vi.waitFor(() => expect(h.receiver.turns.size).toBe(1), { timeout: 30_000 });
-    let pid = 0;
-    await vi.waitFor(
-      () => {
-        const line = h.host.workers?.log(runId).find((entry) => entry.startsWith("pid "));
-        pid = Number(line?.slice(4));
-        expect(pid).toBeGreaterThan(0);
-      },
-      { timeout: 30_000 },
-    );
-    process.kill(pid, "SIGKILL");
+    const [pid] = launched;
+    if (pid === undefined) throw new Error("expected a launched worker");
+    // The whole group: on Linux the launched process is Bubblewrap, whose
+    // sandboxed child dies with it.
+    process.kill(-pid, "SIGKILL");
     const [first] = activationIds(h);
     if (first === undefined) throw new Error("expected a started activation");
     await vi.waitFor(() => expect(h.host.workers?.running(first)).toBe(false), { timeout: 30_000 });

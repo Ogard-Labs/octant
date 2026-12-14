@@ -194,8 +194,9 @@ withWorker("the workflow worker under real OS confinement", () => {
       home: seed(join(homeFolder, "canary.txt"), "home canary"),
       tmp: seed(`/tmp/octant-workflow-canary-${process.pid}.txt`, "tmp canary"),
       varTmp: seed(`/var/tmp/octant-workflow-canary-${process.pid}.txt`, "var tmp canary"),
-      hosts: "/etc/hosts",
     };
+    // The host's own hosts file has content, so an empty read is the mask's.
+    expect(readFileSync("/etc/hosts").length).toBeGreaterThan(0);
     sharedFiles.push(targets.tmp, targets.varTmp);
     const source = `${PREAMBLE}
 workflow({
@@ -206,6 +207,11 @@ workflow({
       outcome[name] = attempt(() => fs.readFileSync(path));
     }
     outcome.ownBootstrap = attempt(() => fs.readFileSync(proc.argv[1]));
+    // Seatbelt refuses the hosts file; Bubblewrap covers it with an empty one.
+    outcome.hosts = attempt(() => {
+      if (fs.readFileSync("/etc/hosts").length > 0) throw { code: "HOST-CONTENT" };
+    });
+    if (outcome.hosts === "allowed") outcome.hosts = "EMPTY";
     console.log("reads:" + JSON.stringify(outcome));
   },
 });`;
@@ -219,9 +225,12 @@ workflow({
     // The control: the worker reads its own staged bootstrap, so the refusals
     // below are the profile's and not a broken probe.
     expect(reads["ownBootstrap"]).toBe("allowed");
-    for (const name of ["project", "octantData", "secret", "home", "tmp", "varTmp", "hosts"]) {
+    for (const name of ["project", "octantData", "secret", "home", "tmp", "varTmp"]) {
       expect(reads[name], `${name}: ${reads[name]}`).toMatch(/^(EPERM|EACCES|ENOENT)$/);
     }
+    expect(reads["hosts"]).toMatch(
+      process.platform === "darwin" ? /^(EPERM|EACCES)$/ : /^(EMPTY|ENOENT)$/,
+    );
   });
 
   it("cannot write outside its scratch folder, connect, start or fork a process, or see an unlisted environment variable", async () => {
