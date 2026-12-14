@@ -925,8 +925,12 @@ export function wireWork(deps: WorkDependencies) {
           input.callerAccess?.() ??
           workTurnService.runningTurnAccess(String(thread.id)) ??
           thread.access,
-        executeThreadCommand: async (windowId, command) => {
-          await workThreadServiceWithWorkflows.execute(windowId, command);
+        executeThreadCommand: async (windowId, command, context) => {
+          await workThreadServiceWithWorkflows.execute(
+            windowId,
+            command,
+            context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+          );
         },
         createThread: async (windowId, thread) => {
           const project = persistence.readProject(thread.projectId);

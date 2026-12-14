@@ -1,5 +1,9 @@
 import type { CodeThread, CodeThreadId } from "@octant/contracts";
-import type { MergedPullRequest, MergedThreadPutAwayOutcome } from "./codeService";
+import {
+  recordCoversPullRequest,
+  type MergedPullRequest,
+  type MergedThreadPutAwayOutcome,
+} from "./codeService";
 import type {
   CodeThreadOwnPullRequest,
   CodeThreadMetadataService,
@@ -182,7 +186,13 @@ export class MergedThreadPutAway {
       const recorded = thread.putAwayForPullRequests ?? [];
       // Only a merge the thread was never put away for counts, whatever its
       // number: pull request numbers order creation, not merging.
-      if (!merges.some((merge) => !recorded.some((known) => same(known, merge)))) return false;
+      if (
+        !merges.some(
+          (merge) => !recorded.some((known) => recordCoversPullRequest(known, merge, same)),
+        )
+      ) {
+        return false;
+      }
       if (this.#options.decisionPending(thread)) return false;
       return this.#options.putAway(thread.id, merges, same).status === "put-away";
     } catch {

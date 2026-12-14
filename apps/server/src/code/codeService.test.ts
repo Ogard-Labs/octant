@@ -8544,6 +8544,15 @@ describe("completing and snoozing a Code thread", () => {
     };
     expect(afterLaterMerge.events[0]?.payload.thread.putAwayForPullRequests).toEqual([pr41, pr42]);
 
+    // A pull request that was closed, taken back and then reopened and merged
+    // is a new reason to settle: the closed record does not cover the merge.
+    const reopened = serviceFixture({
+      threads: [thread({ putAwayForPullRequests: [{ ...pr42, outcome: "closed" }] })],
+    });
+    expect(reopened.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
+      status: "put-away",
+    });
+
     const running = serviceFixture();
     running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
     expect(running.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({

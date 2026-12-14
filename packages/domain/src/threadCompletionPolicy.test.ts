@@ -348,6 +348,15 @@ describe("effectiveThreadSettleRules", () => {
     });
   });
 
+  it("leaves a finished report from settling a thread once that rule is off, while Mark done and a merge still do", () => {
+    expect(
+      effectiveThreadSettleRules({
+        putAwayThreadsWhenDone: true,
+        threadSettleRules: { whenFinishedReport: false },
+      }),
+    ).toMatchObject({ markedDone: true, finishedReport: false, merge: true });
+  });
+
   it("lets one rule be turned off without changing the others", () => {
     const rules = effectiveThreadSettleRules({
       putAwayThreadsWhenDone: true,
@@ -410,27 +419,23 @@ describe("effectiveInactiveSettleDays", () => {
   const stored = { putAwayThreadsWhenDone: true };
 
   it("settles nothing for being quiet in a store saved before the rule, and follows a stored choice", () => {
-    expect(effectiveInactiveSettleDays(stored, true)).toBeNull();
+    expect(effectiveInactiveSettleDays(stored)).toBeNull();
     expect(
-      effectiveInactiveSettleDays(
-        { ...stored, threadSettleRules: { afterInactiveDays: 14 } },
-        true,
-      ),
+      effectiveInactiveSettleDays({ ...stored, threadSettleRules: { afterInactiveDays: 14 } }),
     ).toBe(14);
   });
 
-  it("gives a new store the default week, and a store that already holds threads without saved settings none", () => {
+  it("gives a store that has saved nothing the default week", () => {
     expect(DEFAULT_SETTLE_AFTER_INACTIVE_DAYS).toBe(7);
-    expect(effectiveInactiveSettleDays(undefined, false)).toBe(7);
-    expect(effectiveInactiveSettleDays(undefined, true)).toBeNull();
+    expect(effectiveInactiveSettleDays(undefined)).toBe(7);
   });
 
   it("settles nothing while the main switch is off, whatever the rule says", () => {
     expect(
-      effectiveInactiveSettleDays(
-        { putAwayThreadsWhenDone: false, threadSettleRules: { afterInactiveDays: 7 } },
-        false,
-      ),
+      effectiveInactiveSettleDays({
+        putAwayThreadsWhenDone: false,
+        threadSettleRules: { afterInactiveDays: 7 },
+      }),
     ).toBeNull();
   });
 });

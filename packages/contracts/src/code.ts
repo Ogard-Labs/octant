@@ -1383,8 +1383,6 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("complete-code-thread"),
     ...CodeThreadCommandFields,
-    /** Set when an agent's organize action ran this Settle; absent means the person. */
-    settledBy: Schema.optional(Schema.Literal("agent")),
   }) /** Choose whether the host may settle this thread on its own. `default` lifts Never. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-auto-settle"),

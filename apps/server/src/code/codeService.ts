@@ -939,6 +939,12 @@ export interface CodeServiceExecutionContext {
    * command carries it.
    */
   readonly usageResumeOrigin?: "default";
+  /**
+   * Who a Complete is recorded as: set only by the host when an agent's
+   * organize action runs it. No wire command carries it, so a window or phone
+   * cannot record its own Settle as an agent's.
+   */
+  readonly settledBy?: "agent";
 }
 
 export interface CodeServiceOptions {
@@ -1411,6 +1417,19 @@ export interface MergedPullRequest {
   readonly number: number;
   /** `closed` for a pull request closed without merging; absent means merged. */
   readonly outcome?: "closed" | undefined;
+}
+
+/**
+ * Whether a recorded entry already accounts for an observed one. A record made
+ * because a pull request closed does not cover its later merge: the person
+ * can reopen and merge it after taking the thread back.
+ */
+export function recordCoversPullRequest(
+  known: MergedPullRequest,
+  observed: MergedPullRequest,
+  same: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
+): boolean {
+  return same(known, observed) && (known.outcome !== "closed" || observed.outcome === "closed");
 }
 
 /** What putting a thread away for its merged pull request did. */
@@ -4685,7 +4704,7 @@ export class CodeService {
                   {
                     ...withoutPinned(withoutRest(current)),
                     completedAt: updatedAt,
-                    settledBy: command.settledBy ?? "person",
+                    settledBy: executionContext?.settledBy ?? "person",
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
@@ -5137,7 +5156,7 @@ export class CodeService {
     if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
     const recorded = current.putAwayForPullRequests ?? [];
     const unrecorded = merges.filter(
-      (merge) => !recorded.some((known) => samePullRequest(known, merge)),
+      (merge) => !recorded.some((known) => recordCoversPullRequest(known, merge, samePullRequest)),
     );
     if (unrecorded.length === 0) return { status: "skipped", reason: "already-put-away" };
     const alreadyPutAway = current.completedAt !== undefined;
@@ -5164,7 +5183,10 @@ export class CodeService {
       // new on the next pass.
       putAwayForPullRequests: [
         ...merges,
-        ...recorded.filter((known) => !merges.some((merge) => samePullRequest(known, merge))),
+        ...recorded.filter(
+          (known) =>
+            !merges.some((merge) => recordCoversPullRequest(known, merge, samePullRequest)),
+        ),
       ]
         .slice(0, 32)
         .map((merge) => ({

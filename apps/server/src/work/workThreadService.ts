@@ -334,6 +334,11 @@ export interface ServerWorkProjectThreads {
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface WorkThreadExecutionContext {
+  /**
+   * Who a Complete is recorded as: set only by the host when an agent's
+   * organize action runs it. No wire command carries it.
+   */
+  readonly settledBy?: "agent";
   /** Final Browser CAS and journal write run without yielding; never decoded from HTTP. */
   readonly commitBrowserProfile?: (persist: () => void) => boolean;
   /**
@@ -2106,7 +2111,7 @@ export class WorkThreadService {
                 {
                   ...withoutThreadRest(current),
                   completedAt: updatedAt,
-                  settledBy: command.settledBy ?? "person",
+                  settledBy: executionContext?.settledBy ?? "person",
                   version: command.expectedVersion + 1,
                   updatedAt,
                 }

@@ -75,7 +75,12 @@ export interface WorkThreadLifecycleDeps {
   /** The level the thread's running turn holds now, or its own when none runs. */
   readonly accessOf: (thread: WorkThread) => WorkAccess;
   /** One Work thread command, as the window; throws when the host refuses it. */
-  readonly executeThreadCommand: (windowId: WindowId, command: WorkThreadCommand) => Promise<void>;
+  readonly executeThreadCommand: (
+    windowId: WindowId,
+    command: WorkThreadCommand,
+    /** Host-only: who a Settle is recorded as, never read from the command. */
+    context?: { readonly settledBy?: "agent" },
+  ) => Promise<void>;
   /** Creates a Work thread in the caller's Project as the window; false when refused. */
   readonly createThread: (
     windowId: WindowId,
@@ -381,9 +386,10 @@ export function createWorkThreadLifecyclePort(
     windowId: WindowId,
     command: WorkThreadCommand,
     failure: string,
+    context?: { readonly settledBy?: "agent" },
   ): Promise<ThreadLifecycleToolOutcome | undefined> => {
     try {
-      await deps.executeThreadCommand(windowId, command);
+      await deps.executeThreadCommand(windowId, command, context);
       return undefined;
     } catch (error) {
       return fail(failure, error instanceof Error ? error.message : "The host refused the action.");
@@ -668,7 +674,7 @@ export function createWorkThreadLifecyclePort(
           : input.action === "unsnooze"
             ? { kind: "wake-work-thread", ...fields }
             : input.action === "settle"
-              ? { kind: "complete-work-thread", ...fields, settledBy: "agent" }
+              ? { kind: "complete-work-thread", ...fields }
               : input.action === "unsettle"
                 ? { kind: "reopen-work-thread", ...fields }
                 : {
@@ -676,7 +682,12 @@ export function createWorkThreadLifecyclePort(
                     ...fields,
                     lifecycle: input.action === "archive" ? "archived" : "active",
                   };
-      const refused = await runCommand(input.windowId, command, "organize-failed");
+      const refused = await runCommand(
+        input.windowId,
+        command,
+        "organize-failed",
+        input.action === "settle" ? { settledBy: "agent" } : undefined,
+      );
       if (refused !== undefined) return refused;
       return ok({
         status: "organized",

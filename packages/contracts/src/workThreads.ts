@@ -306,8 +306,6 @@ export type ChangeWorkThreadLifecycleCommand = typeof ChangeWorkThreadLifecycleC
 export const CompleteWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("complete-work-thread"),
   ...WorkThreadCommandFields,
-  /** Set when an agent's organize action ran this Settle; absent means the person. */
-  settledBy: Schema.optional(Schema.Literal("agent")),
 });
 export type CompleteWorkThreadCommand = typeof CompleteWorkThreadCommand.Type;
 /** Choose whether the host may settle this thread on its own. `default` lifts Never. */

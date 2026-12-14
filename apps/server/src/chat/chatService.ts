@@ -3310,7 +3310,7 @@ export class ChatService {
       next = {
         ...withoutThreadRest(current),
         completedAt: timestamp,
-        settledBy: command.settledBy ?? "person",
+        settledBy: "person",
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };

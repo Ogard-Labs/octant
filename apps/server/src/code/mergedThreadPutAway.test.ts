@@ -379,6 +379,22 @@ describe("merged thread put-away", () => {
     expect(putAway).not.toHaveBeenCalled();
   });
 
+  it("settles for a merge of a pull request the thread was earlier put away for only because it closed", async () => {
+    const closedPullRequest = {
+      baseRepository: "acme/app",
+      number: 43,
+      outcome: "closed" as const,
+    };
+    const { pass, putAway } = fixture({
+      threads: [codeThread("reopened", { putAwayForPullRequests: [closedPullRequest] })],
+      evidence: { reopened: { linkedPullRequest: { ...merged, number: 43 } } },
+      closed: true,
+    });
+
+    expect(await pass.pass()).toEqual(["reopened"]);
+    expect(putAway).toHaveBeenCalledTimes(1);
+  });
+
   it("reads nothing while both pull request rules are off", async () => {
     const { pass, putAway, project } = fixture({
       threads: [codeThread("merged")],

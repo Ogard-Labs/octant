@@ -1608,8 +1608,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
                   providerRuntimeRegistry.observedState(instanceId),
                 ),
-              executeCodeCommand: async (targetWindowId, command) =>
-                await codeService.execute(targetWindowId, command),
+              executeCodeCommand: async (targetWindowId, command, _signal, context) =>
+                await codeService.execute(
+                  targetWindowId,
+                  command,
+                  undefined,
+                  context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+                ),
               executeCodeOperation: async (targetWindowId, command) => {
                 const execute = boardRouteCodeService.executeOperation;
                 if (execute === undefined) {

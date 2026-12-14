@@ -102,6 +102,8 @@ export interface CodeThreadLifecycleDeps {
     windowId: WindowId,
     command: CodeCommand,
     signal?: AbortSignal,
+    /** Host-only: who a Settle is recorded as, never read from the command. */
+    context?: { readonly settledBy?: "agent" },
   ) => Promise<CodeCommandResult>;
   readonly executeCodeOperation: (
     windowId: WindowId,
@@ -828,7 +830,6 @@ export function createCodeThreadLifecyclePort(
                     kind: "complete-code-thread",
                     threadId: target.id,
                     expectedVersion: target.version,
-                    settledBy: "agent",
                   }
                 : input.action === "unsettle"
                   ? {
@@ -846,7 +847,12 @@ export function createCodeThreadLifecyclePort(
                     : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
-        await deps.executeCodeCommand(input.windowId, command, signal);
+        await deps.executeCodeCommand(
+          input.windowId,
+          command,
+          signal,
+          input.action === "settle" ? { settledBy: "agent" } : undefined,
+        );
       } catch (error) {
         return fail("organize-failed", error instanceof Error ? error.message : "Failed.");
       }
