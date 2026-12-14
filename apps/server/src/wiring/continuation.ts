@@ -1,4 +1,5 @@
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
@@ -293,6 +294,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
       },
     };
     const usageResumeService = new UsageResumeService({
+      ownedTurn: (aggregateType, record) =>
+        aggregateType === "work-thread" &&
+        scriptedWorkflowTurnOwner(
+          persistence.scriptedWorkflowProjection,
+          { mode: "work", turnId: record.turnId },
+          record.threadId,
+        ).status === "owned",
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       journal: persistence.journal,
       connection: persistence.connection,
@@ -357,6 +365,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // ordinary command, as the host. The resume then fires through the
     // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
+      ownedTurn: (stop) =>
+        stop.mode === "work" &&
+        scriptedWorkflowTurnOwner(
+          persistence.scriptedWorkflowProjection,
+          { mode: "work", turnId: stop.turnId },
+          stop.threadId,
+        ).status === "owned",
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -902,6 +917,16 @@ function startRestartContinuation(
         work: deps.workTurnService,
         goalLoops: deps.goalLoopService,
         readThread: (threadId) => deps.workThreadProjection.read(threadId),
+        ownsTurn: (cut) =>
+          scriptedWorkflowTurnOwner(
+            deps.persistence.scriptedWorkflowProjection,
+            {
+              mode: "work",
+              requestId: String(cut.requestId),
+              turnId: String(cut.settlement.turnId),
+            },
+            String(cut.threadId),
+          ).status === "owned",
         enabled: () => deps.workThreadProjection.settings()?.restartContinuation !== false,
         modeEnabled: () =>
           enabledModes(
@@ -1096,6 +1121,12 @@ export interface WorkRestartContinuationDependencies {
   /** Why the cut-off turn must wait for a tool call nobody saw finish. */
   readonly uncertainToolCall: (turn: CutOffTurn) => string | undefined;
   readonly releaseQueue: (threadId: string) => Promise<void>;
+  /**
+   * A workflow claimed the cut-off turn. Its run continues it: Work's restart
+   * settlement already recorded the cut-off, and nothing more happens here,
+   * no continuation attempt, no harness lift.
+   */
+  readonly ownsTurn?: (turn: WorkTurnCutOffByRestart) => boolean;
 }
 
 /**
@@ -1152,7 +1183,9 @@ export async function continueWorkTurns(deps: WorkRestartContinuationDependencie
     goalLoops.holdAfterRestart(threadId);
     held.push(reason);
   }
-  const cutOff = deps.cutOff.filter((cut) => !crashHeld.has(String(cut.threadId)));
+  const cutOff = deps.cutOff.filter(
+    (cut) => !crashHeld.has(String(cut.threadId)) && deps.ownsTurn?.(cut) !== true,
+  );
   const recovered = await continueCutOffWorkTurns({ ...deps, cutOff });
   const decided = new Set(cutOff.map((cut) => String(cut.threadId)));
   for (const entry of recovered.held) goalLoops.holdAfterRestart(entry.threadId);

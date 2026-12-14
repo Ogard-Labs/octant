@@ -1,5 +1,6 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
@@ -791,6 +792,14 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       newThreadOfferIds: deps.newThreadOfferIds,
       moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+      workflowOwnerOfTurn: (threadId, turnId) => {
+        const owner = scriptedWorkflowTurnOwner(
+          persistence.scriptedWorkflowProjection,
+          { mode: "work", turnId },
+          threadId,
+        );
+        return owner.status === "owned" ? owner.workflow : undefined;
+      },
       readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
       putAwayWhenDone: () =>
         effectiveThreadSettleRules(

@@ -8899,6 +8899,58 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(continuations(host)).toHaveLength(0);
   });
 
+  it("neither continues nor holds a cut-off turn a workflow owns, and still continues another thread's", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const [ownedCut] = before.projection.markInterruptedOnRestart(restartedAt);
+    const accepted = before.projection.lookup(ids.request);
+    if (ownedCut === undefined || accepted === undefined) throw new Error("Expected a cut turn.");
+    const otherThreadId = decodeWorkThreadId("72000000-0000-4000-8000-000000000014");
+    const otherCut = {
+      ...ownedCut,
+      threadId: otherThreadId,
+      requestId: decodeWorkTurnRequestId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+    };
+    const startFirstTurn = vi.fn<WorkTurnService["startFirstTurn"]>(async () => ({
+      kind: "accepted",
+      turn: accepted,
+    }));
+    const liftHarnessRecovery = vi.fn(async (_threadId: string) => ({ kind: "none" as const }));
+
+    const recovery = await continueWorkTurns({
+      cutOff: [ownedCut, otherCut],
+      quitByPerson: false,
+      ownsTurn: (cut) => cut.threadId === ids.thread,
+      work: {
+        startFirstTurn,
+        restartContinuationReadiness: (_thread, cut) => ({
+          kind: "owed",
+          continuationOf: String(cut.requestId),
+          optedOut: false,
+        }),
+      },
+      goalLoops: noGoalLoops,
+      readThread: (threadId) => ({ ...thread(), id: threadId }),
+      enabled: () => true,
+      modeEnabled: () => true,
+      connection,
+      liftHarnessRecovery,
+      uncertainToolCall: () => undefined,
+      releaseQueue: async () => {},
+    });
+
+    expect(recovery).toEqual({
+      continued: [{ mode: "work", threadId: String(otherThreadId) }],
+      held: [],
+    });
+    expect(startFirstTurn).toHaveBeenCalledOnce();
+    expect(startFirstTurn.mock.calls[0]?.[1]).toMatchObject({ threadId: otherThreadId });
+    expect(liftHarnessRecovery).toHaveBeenCalledExactlyOnceWith(String(otherThreadId));
+    const attempts = createCodeRestartContinuationAttempts(connection);
+    expect(attempts.read(String(ids.thread))).toBeUndefined();
+    expect(attempts.read(String(otherThreadId))).toBeDefined();
+  });
+
   it("continues a cut-off turn whose only unfinished tool call reads", async () => {
     const connection = await hostStore();
     const before = await runningTurn();

@@ -119,6 +119,8 @@ export function storedUsageLimitDefaultRecords(
 }
 
 export interface UsageLimitDefaultsOptions {
+  /** A workflow claimed the stopped turn; its run decides what follows. */
+  readonly ownedTurn?: (stop: UsageLimitStop) => boolean;
   readonly settings: () => {
     readonly resumeAtReset: boolean;
     readonly snoozeUntilReset: boolean;
@@ -241,6 +243,8 @@ export class UsageLimitDefaults {
     if (!settings.resumeAtReset && !settings.snoozeUntilReset) return none;
     const key = stopKey(stop);
     if (this.#armed.has(key)) return none;
+    // A workflow's turn is continued by its run alone: no record, no timer.
+    if (this.#options.ownedTurn?.(stop) === true) return none;
     if (!this.#qualifies(stop)) return none;
     this.#armed.note(key, stop.threadId);
     let resumed = false;
@@ -278,6 +282,16 @@ export class UsageLimitDefaults {
       }
     }
     return false;
+  }
+
+  /**
+   * Whether this stop's reset is one a continuation may wait for: not a
+   * billing limit, a known reset still ahead, not left to an account
+   * handoff, and a provider that takes host continuations. A workflow offers
+   * Continue at reset by this same rule.
+   */
+  resetValid(stop: UsageLimitStop): boolean {
+    return this.#qualifies(stop) && this.#mayResume(stop);
   }
 
   #qualifies(stop: UsageLimitStop): boolean {
