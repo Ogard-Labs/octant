@@ -27,6 +27,7 @@ import {
   type WorkTurnStartOptions,
 } from "../work/workTurnService";
 import {
+  scriptedWorkflowAttemptThreadId,
   scriptedWorkflowThreadLinkId,
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
@@ -74,6 +75,8 @@ export interface ScriptedWorkflowWorkReceiver {
   }) => Promise<void>;
   /** A turn runs or is being started on the thread now. */
   readonly threadBusy: (threadId: string) => boolean;
+  /** A purge of the thread is recorded and the thread is gone. */
+  readonly threadPurged?: (threadId: string) => boolean;
   readonly bindingRevisionOf: (projectId: string) => string | undefined;
   /** The usage-limit defaults' rule for a reset a continuation may wait for. */
   readonly resetValid: (stop: {
@@ -564,6 +567,14 @@ export function createScriptedWorkflowWorkLaunchPort(
       if (read.status === "read-failed") return { status: "read-failed" };
       const threadId = linkedThread(claim);
       if (read.status === "absent") {
+        // The purge erased the link with the thread, so the run's own steps
+        // name the thread whose purge record is read.
+        const attemptThread =
+          threadId ??
+          scriptedWorkflowAttemptThreadId(store.projection, claim.runId, claim.seq, claim.attempt);
+        if (attemptThread !== undefined && work.threadPurged?.(attemptThread) === true) {
+          return { status: "thread-missing", known: threadId !== undefined, purged: true };
+        }
         if (threadId !== undefined && work.readThread(threadId) === undefined) {
           return { status: "thread-missing", known: true, purged: false };
         }
@@ -612,5 +623,7 @@ export function createScriptedWorkflowWorkLaunchPort(
     },
 
     threadIdle: (threadId) => !work.threadBusy(threadId),
+    threadExists: (threadId) => work.readThread(threadId) !== undefined,
+    threadPurged: (threadId) => work.threadPurged?.(threadId) === true,
   };
 }

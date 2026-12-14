@@ -90,7 +90,7 @@ function commitColumn(
     }
     case "erasure":
       // A purge holds the barrier over its Project and cancels with cause `erasure`.
-      h.host.ownership.beginErasure(PROJECT_ID);
+      h.host.ownership.raiseBarrier({ kind: "project", projectId: PROJECT_ID });
       h.store.appendRun(h.run(runId), [
         { name: "cancel-requested", payload: { cause: "erasure" } },
       ]);
@@ -575,7 +575,8 @@ describe("a run that has already ended", () => {
       await h.settle(runId);
       expect(h.receiver.runningTurns()).toHaveLength(1);
 
-      if (column === "erasure") h.host.ownership.beginErasure(PROJECT_ID);
+      if (column === "erasure")
+        h.host.ownership.raiseBarrier({ kind: "project", projectId: PROJECT_ID });
       h.store.appendRun(h.run(runId), [
         {
           name: "cancel-requested",

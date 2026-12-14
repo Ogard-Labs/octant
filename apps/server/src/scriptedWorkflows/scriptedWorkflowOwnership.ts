@@ -6,11 +6,13 @@ import type {
 import {
   firstScriptedWorkflowFenceCause,
   hasScriptedWorkflowDeadlinePassed,
-  isScriptedWorkflowDrainObligation,
   openScriptedWorkflowStep,
   type ScriptedWorkflowFoldedRun,
 } from "@octant/domain/scripted-workflow-policy";
-import type { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
+import {
+  scriptedWorkflowAttemptThreadId,
+  type ScriptedWorkflowEventStore,
+} from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
 
 /** One claim of one slot of one attempt of one step. */
@@ -123,6 +125,11 @@ export function scriptedWorkflowTurnOwner(
   return { status: "not-owned" };
 }
 
+/** What a purge erases: one thread, with the runs it owns, or a whole Project. */
+export type ScriptedWorkflowErasureScope =
+  | { readonly kind: "thread"; readonly threadId: string }
+  | { readonly kind: "project"; readonly projectId: string };
+
 export interface ScriptedWorkflowOwnershipOptions {
   readonly store: ScriptedWorkflowEventStore;
   readonly policy: ScriptedWorkflowPolicy;
@@ -137,7 +144,9 @@ export interface ScriptedWorkflowOwnershipOptions {
 export class ScriptedWorkflowOwnership {
   readonly #store: ScriptedWorkflowEventStore;
   readonly #policy: ScriptedWorkflowPolicy;
-  readonly #erasing = new Set<string>();
+  /** Barriers held over Projects and threads, counted: two purges may hold one at once. */
+  readonly #erasingProjects = new Map<string, number>();
+  readonly #erasingThreads = new Map<string, number>();
 
   constructor(options: ScriptedWorkflowOwnershipOptions) {
     this.#store = options.store;
@@ -156,37 +165,69 @@ export class ScriptedWorkflowOwnership {
     return scriptedWorkflowTurnOwner(this.#store.projection, identity, threadId).status;
   }
 
-  /** A purge holds the barrier over its Project while it cancels and drains, so no claim lands meanwhile. */
-  beginErasure(projectId: string): void {
-    this.#erasing.add(projectId);
-  }
-
-  endErasure(projectId: string): void {
-    this.#erasing.delete(projectId);
+  /**
+   * Raises the erasure barrier over a scope, in memory only, so a crash lifts
+   * it. Until the returned release runs, the scope refuses every start,
+   * claim and worker message, and the fence answers `erasing`. Releasing
+   * twice releases once.
+   */
+  raiseBarrier(scope: ScriptedWorkflowErasureScope): () => void {
+    const held = scope.kind === "project" ? this.#erasingProjects : this.#erasingThreads;
+    const key = scope.kind === "project" ? scope.projectId : scope.threadId;
+    held.set(key, (held.get(key) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const count = (held.get(key) ?? 1) - 1;
+      if (count <= 0) held.delete(key);
+      else held.set(key, count);
+    };
   }
 
   isErasing(projectId: string): boolean {
-    return this.#erasing.has(projectId);
+    return this.#erasingProjects.has(projectId);
+  }
+
+  isThreadErasing(threadId: string): boolean {
+    return this.#erasingThreads.has(threadId);
   }
 
   /**
-   * What a purge waits on before it erases a Project's runs: every drain
-   * obligation (a claim whose turn may still run) of those runs.
+   * A start in this Project, from this owner thread, lands inside a barrier.
+   * A run started there now would be created under the purge's feet.
    */
-  quiesceState(
-    projectId: string,
-  ): { readonly status: "quiet" } | { readonly status: "draining"; readonly obligations: number } {
-    let obligations = 0;
-    for (const runId of this.#store.projection.runIds()) {
-      const run = this.#store.readRun(runId);
-      if (run === undefined || String(run.started.projectId) !== projectId) continue;
-      for (const step of run.steps) {
-        for (const attempt of step.attempts) {
-          obligations += attempt.claims.filter(isScriptedWorkflowDrainObligation).length;
-        }
-      }
+  refusesStart(projectId: string, ownerThreadId?: string): boolean {
+    return (
+      this.isErasing(projectId) ||
+      (ownerThreadId !== undefined && this.isThreadErasing(ownerThreadId))
+    );
+  }
+
+  /** The run's Project, or the thread that owns its tree, is being erased. */
+  erasingRun(run: ScriptedWorkflowFoldedRun): boolean {
+    if (this.isErasing(String(run.started.projectId))) return true;
+    let current: ScriptedWorkflowFoldedRun | undefined = run;
+    for (let depth = 0; current !== undefined && depth <= 17; depth += 1) {
+      const owner = current.started.ownerThreadId;
+      if (owner !== undefined && this.isThreadErasing(String(owner))) return true;
+      const parentId: string | undefined =
+        current.started.parentRunId === undefined ? undefined : String(current.started.parentRunId);
+      current = parentId === undefined ? undefined : this.#store.readRun(parentId);
     }
-    return obligations === 0 ? { status: "quiet" } : { status: "draining", obligations };
+    return false;
+  }
+
+  /** The thread this attempt runs on is being erased, though its run is outside the purge. */
+  attemptThreadErasing(run: ScriptedWorkflowFoldedRun, seq: number, attempt: number): boolean {
+    if (this.#erasingThreads.size === 0) return false;
+    const threadId = scriptedWorkflowAttemptThreadId(
+      this.#store.projection,
+      run.runId,
+      seq,
+      attempt,
+    );
+    return threadId !== undefined && this.isThreadErasing(threadId);
   }
 
   /**
@@ -254,7 +295,7 @@ export class ScriptedWorkflowOwnership {
         definition.active &&
         definition.epoch === run.authorizationEpoch,
       switchedOn: this.#policy.switchedOn(),
-      erasing: this.isErasing(String(run.started.projectId)),
+      erasing: this.erasingRun(run) || this.attemptThreadErasing(run, claim.seq, claim.attempt),
       ...(run.outsideContent
         ? { ingestionRecorded: this.#policy.ingestionRecorded?.(run, claim) ?? false }
         : {}),

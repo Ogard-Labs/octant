@@ -369,13 +369,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // ordinary command, as the host. The resume then fires through the
     // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
+      // A turn a purge released from its run is the person's, with every
+      // automatic action off: the stop is offered to the person, never armed.
       ownedTurn: (stop) =>
         stop.mode === "work" &&
         scriptedWorkflowTurnOwner(
           persistence.scriptedWorkflowProjection,
           { mode: "work", turnId: stop.turnId },
           stop.threadId,
-        ).status === "owned",
+        ).status !== "not-owned",
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -929,6 +931,8 @@ function startRestartContinuation(deps: ContinuationDependencies): {
         work: deps.workTurnService,
         goalLoops: deps.goalLoopService,
         readThread: (threadId) => deps.workThreadProjection.read(threadId),
+        // A released turn's cut-off is recorded and offered to the person;
+        // nothing continues it on its own.
         ownsTurn: (cut) =>
           scriptedWorkflowTurnOwner(
             deps.persistence.scriptedWorkflowProjection,
@@ -938,7 +942,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
               turnId: String(cut.settlement.turnId),
             },
             String(cut.threadId),
-          ).status === "owned",
+          ).status !== "not-owned",
         enabled: () => deps.workThreadProjection.settings()?.restartContinuation !== false,
         modeEnabled: () =>
           enabledModes(

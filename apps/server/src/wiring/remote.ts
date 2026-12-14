@@ -6,6 +6,7 @@ import { RemotePortForwardService } from "../remote/remotePortForwardService";
 import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
 import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
+import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
@@ -324,6 +325,8 @@ export type RemoteDependencies = {
     readonly bind: (routes: ReadonlyArray<PairedDeviceRoutes>) => void;
   };
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
+  /** The workflow engine, when one is attached: a purge quiets its runs before removal. */
+  readonly scriptedWorkflows?: Pick<ScriptedWorkflowAttachment, "quiesce">;
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
   Pick<
     HarnessWiring,
@@ -3093,6 +3096,14 @@ export function wireRemote(deps: RemoteDependencies) {
     forgetWorkThread: (threadId) => {
       workThreadProjection.forget(threadId as never);
     },
+    ...(deps.scriptedWorkflows?.quiesce === undefined
+      ? {}
+      : { quiesceWorkflows: deps.scriptedWorkflows.quiesce }),
+    // Workflow records live only in memory between starts, so the live view
+    // forgets what the purge erased; a read then agrees with a rebuild.
+    forgetErasedAggregates: (aggregates) => {
+      persistence.scriptedWorkflowProjection.forgetAggregates(aggregates);
+    },
     // A purged thread's own Reply detail level goes with it. The purge has
     // already happened; a settings write that loses a race is left to the
     // 500-entry bound rather than failing the purge.
@@ -3155,7 +3166,7 @@ export function wireRemote(deps: RemoteDependencies) {
       debugConfigurationApprovals.forgetProject(decodeProjectId(projectId));
       void debugService.endProject(decodeProjectId(projectId)).catch(() => undefined);
     },
-    purgeThreadArtifacts: async ({ mode, threadId }) => {
+    purgeThreadArtifacts: async ({ mode, threadId, beforeRemoval: quietWorkflows }) => {
       const purgedCheckoutId =
         mode === "code"
           ? persistence.readCodeThread(decodeCodeThreadId(String(threadId)))?.checkoutId
@@ -3165,6 +3176,8 @@ export function wireRemote(deps: RemoteDependencies) {
       // whole: its queue, its debug session and its remote children included.
       const kept = await purgeThreadArtifacts({
         beforeRemoval: async () => {
+          // Workflow runs go quiet first: nothing they start lands after this.
+          await quietWorkflows();
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
           if (mode === "code") await debugService.endThread(decodeCodeThreadId(String(threadId)));

@@ -100,6 +100,7 @@ import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
+import { readThreadPurgeTombstone } from "./persistence/threadRetentionProjection";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
@@ -2509,6 +2510,19 @@ export function startOctantServer(
         threads: workThreadService,
         turns: workTurnService,
         readThread: (threadId) => workThreadProjection.read(threadId),
+        purgeRecorded: (threadId) => {
+          try {
+            return (
+              readThreadPurgeTombstone(
+                persistence.connection,
+                "work",
+                decodeThreadRetentionThreadId(threadId),
+              ) !== undefined
+            );
+          } catch {
+            return false;
+          }
+        },
         turnsOnThread: (threadId) => workTurnProjection.listForThread(threadId),
         liftRestartRecovery,
         readProject: (projectId) => persistence.readProject(projectId),
@@ -3812,6 +3826,9 @@ export function startOctantServer(
                   : undefined,
         };
       },
+      ...(scriptedWorkflowAttachment === undefined
+        ? {}
+        : { scriptedWorkflows: scriptedWorkflowAttachment }),
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       codeThreadActionsFor,
       workThreadActionsSlot,

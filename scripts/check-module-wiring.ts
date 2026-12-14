@@ -117,10 +117,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   ],
   // ── Reached only through another island, so an island with it ──
   [
-    "apps/server/src/scriptedWorkflows/scriptedWorkflowRedaction.ts",
-    "Workflow output and reply redaction whose only caller is scriptedWorkflowAgentLaunchPort.ts. Remove once the host wiring constructs the run driver.",
-  ],
-  [
     "packages/domain/src/auditPolicy.ts",
     "Audit redaction assertions whose only consumer is evaluateEscapeSuite.ts. Remove once a product runner reaches the escape suite or the suite is retired.",
   ],
