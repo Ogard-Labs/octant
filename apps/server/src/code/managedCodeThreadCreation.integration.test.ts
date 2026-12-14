@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { managedMoveCommand } from "../environment/personalCodeMoves";
+import { personalMoveHistory } from "../environment/personalMoveHistory";
+import { writeChatContent } from "../persistence/chatProjection";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2182,4 +2186,79 @@ describe("which Code threads came from Octant", () => {
     };
     expect(provenance([record([imported])], [left]).awaitsOwnWorktree(imported)).toBe(false);
   });
+});
+
+it("binds a moved conversation to one managed worktree and frames its history once on the next turn", async () => {
+  const host = markingHost();
+  const { codeService, git } = forkingHarness(host);
+  const body = JSON.stringify({
+    title: "A moved thread",
+    turns: [
+      {
+        userText: "Continue these edits",
+        createdAt: now,
+        attempts: [
+          { modelId: "model-a", responses: ["Updated the notes."], createdAt: now, updatedAt: now },
+        ],
+      },
+    ],
+  });
+  const digest = createHash("sha256").update(body).digest("hex");
+  const contentId = host.uuid();
+  writeChatContent(host.connection, {
+    contentId,
+    threadId,
+    role: "user",
+    body,
+    digest,
+    byteLength: Buffer.byteLength(body),
+  });
+  const history = personalMoveHistory(host);
+  const command = managedMoveCommand(
+    {
+      moveId: host.uuid(),
+      sendVersion: 1,
+      receiveVersion: 1,
+      source: host.uuid(),
+      destination: host.uuid(),
+      threadId: sourceThreadId,
+      revision: 1,
+      digest,
+      provider: managedCommand.providerInstanceId,
+      model: managedCommand.modelId,
+      code: {
+        checkout: {
+          repository: "f".repeat(64),
+          head: recordedRevision,
+          branch: "development",
+          plan: false,
+        },
+        project: { projectId, bindingRevisionId, name: "Workspace" },
+      },
+    },
+    threadId,
+    "A moved thread",
+  );
+  const created = await codeService.execute(windowId, command, undefined, {
+    inheritedMark: { sourceLabel: "moved-thread", contentReference: "moved-thread-" + threadId },
+    commitPersonalMove: (write) =>
+      host.journal.transaction(() => {
+        write();
+        history.record(threadId, contentId, digest);
+      }),
+  });
+  expect(created).toMatchObject({
+    kind: "managed-thread-created",
+    thread: { strict: true, executionPolicy: "approval-gated" },
+  });
+  expect(git.fetchRemote).not.toHaveBeenCalled();
+  expect(host.marked(threadId)).toBe(true);
+  expect(history.peek(threadId)?.text).toContain("Continue these edits");
+  history.consume(threadId);
+  const reloaded = personalMoveHistory(host);
+  expect(reloaded.peek(threadId)).toBeUndefined();
+  expect(reloaded.entries(threadId)).toEqual([
+    { role: "user", text: "Continue these edits" },
+    { role: "assistant", text: "Updated the notes." },
+  ]);
 });

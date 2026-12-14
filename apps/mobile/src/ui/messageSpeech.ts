@@ -9,7 +9,9 @@ const QUOTE_MARK = /^\s*>\s?/;
 /**
  * A message's words as a screen reader should hear them: the markup a reply
  * is written in (fences, heading and list marks, bold, code ticks, link
- * targets) is left out, and every word is kept.
+ * targets) is left out, and every word is kept. Paragraphs stay apart by one
+ * blank line, because read aloud cuts a long reply where a paragraph ends
+ * first; with the blank lines dropped, every cut fell mid-paragraph.
  */
 export function spokenMessage(text: string): string {
   return text
@@ -25,8 +27,9 @@ export function spokenMessage(text: string): string {
         .replace(/`([^`]*)`/g, "$1")
         .trim(),
     )
-    .filter((line) => line.length > 0)
-    .join("\n");
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /**

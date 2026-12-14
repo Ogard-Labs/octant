@@ -198,6 +198,7 @@ const SERVER_THREAD_STAYS_IN_FOLDER =
   "A thread in a Project on a server works in that Project's folder there, so it cannot move to another folder or Project.";
 
 export interface WorkThreadServiceDependencies {
+  readonly moveHeld?: (threadId: string) => boolean;
   readonly persistence: {
     readonly status: () => {
       readonly state: string;
@@ -356,6 +357,8 @@ export interface ServerWorkProjectThreads {
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface WorkThreadExecutionContext {
+  /** The receiver binds the new thread, retained content and receipt in the same transaction. */
+  readonly commitPersonalMove?: (write: () => void) => void;
   /**
    * Who a Complete is recorded as: set only by the host when an agent's
    * organize action runs it. No wire command carries it.
@@ -396,6 +399,7 @@ export class WorkThreadServiceError extends Error {
 }
 
 export class WorkThreadService {
+  readonly #moveHeld: WorkThreadServiceDependencies["moveHeld"];
   readonly #persistence: WorkThreadServiceDependencies["persistence"];
   readonly #projects: WorkThreadServiceDependencies["projects"];
   readonly #projection: WorkThreadProjection;
@@ -428,6 +432,7 @@ export class WorkThreadService {
   readonly #coordinatorThreadIds: WorkThreadServiceDependencies["coordinatorThreadIds"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
+    this.#moveHeld = dependencies.moveHeld;
     this.#readLatestFinishedReceipt = dependencies.readLatestFinishedReceipt;
     this.#putAwayWhenDone = dependencies.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = dependencies.unfinishedWork;
@@ -1213,7 +1218,7 @@ export class WorkThreadService {
     }
     // The read above awaited the runtime; a person's change meanwhile wins.
     const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version) {
+    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
       return { status: "skipped", reason: "busy" };
     }
     const updatedAt = decodeTimestamp(this.#clock());
@@ -1282,7 +1287,7 @@ export class WorkThreadService {
     // The read above awaited the runtime; a person's change or a turn
     // meanwhile wins.
     const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version) {
+    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
       return { status: "skipped", reason: "busy" };
     }
     if (
@@ -1328,6 +1333,15 @@ export class WorkThreadService {
     const actor = executionContext?.actor ?? localPerson();
     try {
       const command = decodeWorkThreadCommand(input);
+      if (
+        "threadId" in command &&
+        typeof command.threadId === "string" &&
+        this.#moveHeld?.(command.threadId)
+      )
+        throw this.#failure(
+          "unavailable",
+          "This thread is moving or has moved to another computer.",
+        );
       if (command.kind === "update-work-settings") {
         const current = this.#currentSettings();
         if (current.version !== command.expectedVersion) {
@@ -1416,6 +1430,8 @@ export class WorkThreadService {
         }
         const serverBinding = this.#serverProjects?.bindingRevisionId(command.projectId);
         if (serverBinding !== undefined) {
+          if (executionContext?.commitPersonalMove)
+            throw this.#failure("unauthorized", "Work moves require a local Project.");
           return await this.#createServerThread(
             authenticatedWindowId,
             command,
@@ -1460,6 +1476,7 @@ export class WorkThreadService {
               modelsFor: command.providerInstanceId,
             },
           },
+          executionContext?.commitPersonalMove === undefined,
         );
         const latestBinding = project.bindingHistory.at(-1);
         if (
@@ -1586,32 +1603,36 @@ export class WorkThreadService {
         this.#requireInitialSandbox(created);
         // A follow-up from a marked thread carries text an agent wrote there,
         // so the thread starts marked, in one journal unit with its creation.
-        const journaled = journalWithInheritedMark({
-          journal: this.#persistence.journal,
-          record: this.#recordExternalContentIngestion,
-          threadId: String(created.id),
-          mark: inheritedMark ?? terminalSession?.mark,
-          correlationId: () => this.#uuid(),
-          journalThread: () => {
-            this.#append(
-              created.id,
-              0,
-              "work.thread-created@1",
-              { kind: "thread-created", thread: created },
-              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-            );
-            if (terminalSession !== undefined) {
-              this.#terminalSessions?.journalImported(
-                String(created.id),
-                terminalSession,
-                isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
+        const bind = () => {
+          const journaled = journalWithInheritedMark({
+            journal: this.#persistence.journal,
+            record: this.#recordExternalContentIngestion,
+            threadId: String(created.id),
+            mark: inheritedMark ?? terminalSession?.mark,
+            correlationId: () => this.#uuid(),
+            journalThread: () => {
+              this.#append(
+                created.id,
+                0,
+                "work.thread-created@1",
+                { kind: "thread-created", thread: created },
+                isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
               );
-            }
-          },
-        });
-        if (journaled.status === "refused") {
-          throw this.#failure("unavailable", INHERITED_MARK_REFUSAL);
-        }
+              if (terminalSession !== undefined) {
+                this.#terminalSessions?.journalImported(
+                  String(created.id),
+                  terminalSession,
+                  isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
+                );
+              }
+            },
+          });
+          if (journaled.status === "refused") {
+            throw this.#failure("unavailable", INHERITED_MARK_REFUSAL);
+          }
+        };
+        if (executionContext?.commitPersonalMove) executionContext.commitPersonalMove(bind);
+        else bind();
         this.#projection.apply({ kind: "thread-created", thread: created });
         if (preparedIssue.status === "ready" && command.issueContext !== undefined) {
           try {
@@ -2695,6 +2716,46 @@ export class WorkThreadService {
     return reminders;
   }
 
+  idleForMove(threadId: WorkThreadId) {
+    return (
+      !this.#issueContext?.peekFramedForFirstTurn(threadId) &&
+      !this.#linearIssueContext?.peekFramedForFirstTurn(threadId) &&
+      !this.#coordinatorThreadIds?.().includes(threadId) &&
+      !this.#runningTerminalCounts?.().get(threadId) &&
+      !this.#runningSubagentCounts?.().get(threadId) &&
+      !this.#unfinishedWork?.(threadId) &&
+      !this.#openFollowUps?.(threadId)
+    );
+  }
+
+  async authorizeMove(windowId: WindowId, threadId: WorkThreadId) {
+    const source = await this.read(windowId, threadId);
+    if (!source) throw this.#failure("unauthorized", "Work thread is unavailable.");
+    await this.#requireAccessibleActiveWorkProject(windowId, source.projectId);
+  }
+
+  async admitsMoveProject(
+    projectId: ProjectId,
+    providerInstanceId: WorkThread["providerInstanceId"],
+    modelId: ProviderModelId,
+  ) {
+    const project = await this.#requireAccessibleActiveWorkProject(
+      ROUTINE_HOST_SCOPE_ID,
+      projectId,
+    );
+    const scope = decodeThreadWorkingDirectory(".");
+    await this.#workingDirectories.resolve(project.binding.canonicalRoot, scope);
+    // The host may inspect an already verified model. A move never sends it a test prompt.
+    await this.#requireProviderModel(
+      providerInstanceId,
+      modelId,
+      project,
+      undefined,
+      undefined,
+      false,
+    );
+  }
+
   async #requireProviderModel(
     providerInstanceId: WorkThread["providerInstanceId"],
     modelId: ProviderModelId,
@@ -2706,6 +2767,7 @@ export class WorkThreadService {
     project: Project | undefined,
     modelOptionValues?: ProviderModelOptionValues,
     selection?: ProjectModelSelection,
+    verifyTools = true,
   ): Promise<void> {
     const provider = this.#persistence.readProviderInstance(providerInstanceId);
     if (provider === undefined || !provider.enabled) {
@@ -2741,7 +2803,8 @@ export class WorkThreadService {
     // tools, so the host verifies a direct-endpoint model itself before the
     // probe below reads the record. A check that fails leaves the model
     // unverified and the selection refused, as it was before.
-    await this.#verifyModelToolsOnFirstUse?.(providerInstanceId, modelId).catch(() => undefined);
+    if (verifyTools)
+      await this.#verifyModelToolsOnFirstUse?.(providerInstanceId, modelId).catch(() => undefined);
     let probe: ProviderProbeResult;
     try {
       probe = await this.#probeProvider(providerInstanceId, selection);

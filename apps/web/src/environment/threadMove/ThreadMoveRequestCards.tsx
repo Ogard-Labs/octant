@@ -30,6 +30,7 @@ export function ThreadMoveRequestCards(props: {
   readonly serverUrl: string;
   readonly windowCapability?: string;
   readonly thread: MovedThreadReference;
+  readonly onReviewMove?: (() => void) | undefined;
   /** For a test; otherwise built from the host's address. */
   readonly client?: ThreadMoveRequestClient;
 }) {
@@ -77,66 +78,108 @@ export function ThreadMoveRequestCards(props: {
   };
 
   const link = read?.link;
-  if (link === undefined) return null;
+  const move = read?.move;
+  if (!move && !link) return null;
   return (
-    <OctantApprovalCard
-      actions={
-        <>
-          <AskAnswer
-            disabled={busy}
-            onClick={() =>
-              void answer({
-                kind: "link-answer",
-                thread: props.thread,
-                requestId: link.requestId,
-                answer: "declined",
-              })
-            }
-            tone="way-out"
-          >
-            Decline
-          </AskAnswer>
-          <AskAnswer
-            disabled={busy}
-            onClick={() =>
-              void answer({
-                kind: "link-answer",
-                thread: props.thread,
-                requestId: link.requestId,
-                answer: "failed",
-              })
-            }
-            tone="way-out"
-          >
-            It did not link
-          </AskAnswer>
-          {link.joined.map((computer) => (
-            <AskAnswer
-              disabled={busy}
-              key={computer.memberId}
-              onClick={() =>
-                void answer({
-                  kind: "link-answer",
-                  thread: props.thread,
-                  requestId: link.requestId,
-                  answer: "linked",
-                  memberId: computer.memberId,
-                })
-              }
-              tone="proceed"
-            >
-              {`Linked ${computer.name}`}
-            </AskAnswer>
-          ))}
-        </>
-      }
-      context={<AskWell label="Why the agent asks" text={link.reason} />}
-      detail={linkDetail(link)}
-      error={error}
-      kind="proposal"
-      label="Link a computer"
-      summary={`The agent asks you to link ${link.memberName ?? link.name}.`}
-    />
+    <>
+      {move && (
+        <OctantApprovalCard
+          kind="proposal"
+          label="Move a thread"
+          summary={`Move this thread to ${move.name ?? "another computer"}?`}
+          detail="Finish or stop this turn, then choose a computer in Environment. You’ll review the move before anything leaves here."
+          context={
+            <AskWell
+              label={move.fromDevice ? "Requested on a paired device" : "Why the agent asks"}
+              text={move.reason}
+            />
+          }
+          error={error}
+          actions={
+            <>
+              <AskAnswer
+                disabled={busy}
+                tone="way-out"
+                onClick={() =>
+                  void answer({
+                    kind: "dismiss-move",
+                    thread: props.thread,
+                    requestId: move.requestId,
+                  })
+                }
+              >
+                Keep here
+              </AskAnswer>
+              {props.onReviewMove && (
+                <AskAnswer disabled={busy} tone="proceed" onClick={props.onReviewMove}>
+                  Review move
+                </AskAnswer>
+              )}
+            </>
+          }
+        />
+      )}
+      {link && (
+        <OctantApprovalCard
+          actions={
+            <>
+              <AskAnswer
+                disabled={busy}
+                onClick={() =>
+                  void answer({
+                    kind: "link-answer",
+                    thread: props.thread,
+                    requestId: link.requestId,
+                    answer: "declined",
+                  })
+                }
+                tone="way-out"
+              >
+                Decline
+              </AskAnswer>
+              <AskAnswer
+                disabled={busy}
+                onClick={() =>
+                  void answer({
+                    kind: "link-answer",
+                    thread: props.thread,
+                    requestId: link.requestId,
+                    answer: "failed",
+                  })
+                }
+                tone="way-out"
+              >
+                It did not link
+              </AskAnswer>
+              {link.joined.map((computer) => (
+                <AskAnswer
+                  disabled={busy}
+                  key={computer.memberId}
+                  onClick={() =>
+                    void answer({
+                      kind: "link-answer",
+                      thread: props.thread,
+                      requestId: link.requestId,
+                      answer: "linked",
+                      memberId: computer.memberId,
+                    })
+                  }
+                  tone="proceed"
+                >
+                  {`Linked ${computer.name}`}
+                </AskAnswer>
+              ))}
+            </>
+          }
+          context={<AskWell label="Why the agent asks" text={link.reason} />}
+          detail={linkDetail(link)}
+          error={error}
+          kind="proposal"
+          label="Link a computer"
+          summary={`The agent asks you to link ${link.memberName ?? link.name}.`}
+        />
+      )}
+    </>
   );
 }
 

@@ -40,6 +40,9 @@ const CodeWorkspace = lazy(() =>
 );
 
 export default function CodeWorkspaceTab(props: {
+  readonly transfer?:
+    | import("../environment/threadMove/usePersonalMove").PersonalMoveControl
+    | undefined;
   readonly controller: CodeController;
   readonly revealOperationId?: CodeWorkspaceProps["revealOperationId"];
   readonly onTurnRevealed?: () => void;
@@ -211,6 +214,7 @@ export default function CodeWorkspaceTab(props: {
     >
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         <CodeWorkspace
+          transfer={props.transfer}
           {...(props.revealOperationId === undefined
             ? {}
             : { revealOperationId: props.revealOperationId })}

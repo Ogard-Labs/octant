@@ -1,3 +1,4 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -1564,6 +1565,7 @@ export function wireCode(deps: CodeDependencies) {
       const codeService =
         options.codeService ??
         new CodeService({
+          moveHeld: (id) => threadMoveHeld(persistence.journal, id),
           ...projectReportsReader(persistence.connection),
           newThreadOfferIds: deps.newThreadOfferIds,
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),

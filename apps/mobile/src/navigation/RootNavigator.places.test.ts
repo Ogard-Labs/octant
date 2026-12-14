@@ -65,6 +65,7 @@ vi.mock("@legendapp/list/react-native", () => ({
 // Its native views have no browser build the test can load.
 vi.mock("react-native-screens", () => ({}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../../design-system", async () => ({

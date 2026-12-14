@@ -144,7 +144,7 @@ export interface SplitWorkspaceProps {
    * menu above Close pane, such as a Code thread's coordinator items. Answers
    * nothing for a surface with no thread items.
    */
-  readonly threadMenuItems?: (surface: WorkspaceTab) => React.ReactNode;
+  readonly threadMenuItems?: (surface: WorkspaceTab, active: boolean) => React.ReactNode;
   /**
    * Controls a surface's own thread puts in the pane's header, beside its
    * title: a coordinator's Workers button, or a worker's way back to its
@@ -1217,7 +1217,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
               onClose={() => props.onClosePane(pane.paneId)}
               onFocus={() => props.onFocus(pane.paneId)}
               onSplit={(orientation) => props.onSplitPane(pane.paneId, orientation, "after")}
-              threadItems={props.threadMenuItems?.(surface)}
+              threadItems={props.threadMenuItems?.(surface, active)}
               title={title}
             />
           </OctantContextMenuRoot>

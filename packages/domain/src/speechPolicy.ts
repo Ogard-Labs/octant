@@ -1,5 +1,6 @@
 import {
   MAX_VOICE_DICTIONARY_TERMS,
+  SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS,
   type OpenAiCompatibleProviderInstance,
   type ProviderInstance,
   type ProviderModelId,
@@ -202,16 +203,22 @@ function transcriptionStatusOf(
     : { status: "unavailable", reason, settingsTarget: VOICE_TRANSCRIPTION_TARGET };
 }
 
+/** What every paired device other than the host person's own is told about read-aloud. */
+export const PAIRED_READ_ALOUD_REASON =
+  "Read-aloud needs a device this computer's person paired at Full access.";
+
 /**
  * What a paired device is told. An on-device engine serves only the host's own
  * windows, so with one chosen a device has no transcription; otherwise
- * transcription is the host's own answer. Read aloud stays with the computer,
- * so synthesis is always `unavailable` there, whatever Settings holds, and the
- * phone never offers a control the host refuses.
+ * transcription is the host's own answer. Read-aloud is the computer's own
+ * answer only for a device the host's own person paired at Full; every other
+ * device is told it is unavailable, so the phone never offers a control the
+ * host refuses.
  */
 export function pairedDeviceSpeechStatusOf(
   settings: VoiceSettings,
   instances: ReadonlyArray<ProviderInstance>,
+  access: { readonly actsAsHostPerson: boolean },
 ): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
   return {
     transcription:
@@ -222,11 +229,13 @@ export function pairedDeviceSpeechStatusOf(
             reason: LOCAL_SPEECH_PAIRED_REASON,
             settingsTarget: VOICE_TRANSCRIPTION_TARGET,
           },
-    synthesis: {
-      status: "unavailable",
-      reason: "Read-aloud is available only on the computer itself.",
-      settingsTarget: VOICE_SYNTHESIS_TARGET,
-    },
+    synthesis: access.actsAsHostPerson
+      ? speechStatusOf(settings, instances).synthesis
+      : {
+          status: "unavailable",
+          reason: PAIRED_READ_ALOUD_REASON,
+          settingsTarget: VOICE_SYNTHESIS_TARGET,
+        },
   };
 }
 
@@ -272,6 +281,88 @@ export function admitRemoteTranscription(input: {
     };
   }
   return { kind: "admit", recent: [...recent, input.now] };
+}
+
+/**
+ * A paired device's share of the host owner's synthesis endpoint under Strict:
+ * 120,000 characters in any rolling hour, about two hours of speech an hour.
+ * Outside Strict there is none: the device acts as the person, whose own
+ * windows have no budget.
+ */
+export const REMOTE_SYNTHESIS_BUDGET = { maxCharacters: 120_000, windowMs: 60 * 60_000 } as const;
+
+export type RemoteSynthesisEntry = { readonly at: number; readonly characters: number };
+
+export type RemoteSynthesisAdmission =
+  | { readonly kind: "admit"; readonly recent: ReadonlyArray<RemoteSynthesisEntry> }
+  | {
+      readonly kind: "over-budget";
+      readonly recent: ReadonlyArray<RemoteSynthesisEntry>;
+      readonly retryAfterMs: number;
+    };
+
+/** `recent` holds the device's admitted requests (ms, characters) still inside the window. */
+export function admitRemoteSynthesis(input: {
+  readonly recent: ReadonlyArray<RemoteSynthesisEntry>;
+  readonly characters: number;
+  readonly now: number;
+}): RemoteSynthesisAdmission {
+  const { maxCharacters, windowMs } = REMOTE_SYNTHESIS_BUDGET;
+  const recent = input.recent.filter((entry) => entry.at > input.now - windowMs);
+  let spent = recent.reduce((total, entry) => total + entry.characters, 0);
+  if (spent + input.characters <= maxCharacters) {
+    return { kind: "admit", recent: [...recent, { at: input.now, characters: input.characters }] };
+  }
+  // The earliest moment enough of the oldest entries have aged out.
+  let freesAt = input.now + windowMs;
+  for (const entry of recent) {
+    spent -= entry.characters;
+    freesAt = entry.at + windowMs;
+    if (spent + input.characters <= maxCharacters) break;
+  }
+  return { kind: "over-budget", recent, retryAfterMs: Math.max(1, freesAt - input.now) };
+}
+
+/**
+ * Cuts text into pieces one synthesis request accepts. A cut prefers a
+ * paragraph end, then a sentence end, then any whitespace, and only then
+ * falls back to a hard cut that never splits a surrogate pair.
+ */
+export function readAloudPieces(
+  text: string,
+  maxCharacters: number = SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS,
+): ReadonlyArray<string> {
+  const pieces: Array<string> = [];
+  let rest = text.trim();
+  while (rest.length > maxCharacters) {
+    const window = rest.slice(0, maxCharacters);
+    const paragraph = window.lastIndexOf("\n\n");
+    const sentence = lastSentenceEnd(window);
+    const space = lastWhitespace(window);
+    let cut = paragraph > 0 ? paragraph : sentence > 0 ? sentence : space;
+    if (cut <= 0) {
+      const last = window.charCodeAt(maxCharacters - 1);
+      cut = last >= 0xd800 && last <= 0xdbff ? maxCharacters - 1 : maxCharacters;
+    }
+    const piece = rest.slice(0, cut).trim();
+    if (piece.length > 0) pieces.push(piece);
+    rest = rest.slice(cut).trim();
+  }
+  if (rest.length > 0) pieces.push(rest);
+  return pieces;
+}
+
+function lastSentenceEnd(window: string): number {
+  let cut = -1;
+  for (const match of window.matchAll(/[.!?](?=\s)/g)) cut = match.index + 1;
+  return cut;
+}
+
+function lastWhitespace(window: string): number {
+  for (let index = window.length - 1; index > 0; index -= 1) {
+    if (/\s/.test(window.charAt(index))) return index;
+  }
+  return -1;
 }
 
 /** The longest term Voice keeps, matching the contract's bound. */

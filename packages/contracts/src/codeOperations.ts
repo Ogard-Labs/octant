@@ -1319,6 +1319,8 @@ export const CodePullRequestLineNotesSource = Schema.Struct({
 export type CodePullRequestLineNotesSource = typeof CodePullRequestLineNotesSource.Type;
 
 const StartProviderTurn = Schema.Struct({
+  /** First message confirmed during a personal move. The operation id identifies the move. */
+  expectedFirstTurn: Schema.optional(Schema.Struct({ threadVersion: PositiveInt })),
   kind: Schema.Literal("start-provider-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),

@@ -612,6 +612,23 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
+- **Move a personal conversation.** A local window may transfer an idle
+  [personal Chat, Work or Code conversation](design/hub-and-spokes.md#moving-a-personal-conversation)
+  between two of the person's own computers with a direct move grant.
+  Review supported sent text and image attachments, Chat research,
+  scratch documents and self-contained Canvas histories before moving.
+  Code moves may include reviewed linear text commits, tracked text edits
+  and individually selected new text files on a shared base. The recipient
+  restores the index and working files separately in a fresh managed checkout.
+  A durable source release precedes activation. The destination uses its
+  own provider and pauses by default. Moves with message attachments
+  always pause. For eligible moves the person can confirm one message
+  during review. Their paired window sends it separately after activation
+  under its ordinary turn permissions.
+  A refused Code move can instead lead to a separately approved
+  [Git handover](design/code-worktrees.md#git-handover). This publishes
+  a branch and note and keeps the original thread independent. Historical
+  cross-member moves remain retired.
 - **Independent computers.** The person's directly paired clients may use
   several computers at once. Each computer keeps its own identity, data,
   providers and permissions. The person reviews an additional link for work

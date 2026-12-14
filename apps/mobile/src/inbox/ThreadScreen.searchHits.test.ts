@@ -22,6 +22,7 @@ const harness = vi.hoisted(() => {
     scrollToEndCalls: 0,
     scrollToIndexCalls: [] as Array<number>,
     onToggleInspector: undefined as undefined | (() => void),
+    requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
@@ -73,6 +74,9 @@ vi.mock("../navigation/ScreenHeader", () => ({
   ScreenHeader: (props: {
     readonly actions?: ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>;
   }) => {
+    harness.requestMove = props.actions?.find(
+      (action) => action.testID === "mobile-request-move",
+    )?.onPress;
     harness.onToggleInspector = props.actions?.find(
       (action) => action.testID === "mobile-thread-inspector-toggle",
     )?.onPress;
@@ -497,6 +501,31 @@ async function renderThread(props: {
     );
   });
 }
+
+it.each(["chat", "work", "code"] as const)(
+  "requests a review of the selected %s thread without authorizing a move",
+  async (mode) => {
+    const send = stableFixtures.transport.authenticatedFetch;
+    send.mockImplementation(async () => Response.json({ status: "answered" }));
+    try {
+      await renderThread({ mode });
+      expect(harness.requestMove).toBeTypeOf("function");
+      await act(async () => harness.requestMove?.());
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/thread-move-requests/commands",
+          body: JSON.stringify({
+            kind: "request-move",
+            thread: { mode, threadId: ROWS[mode].threadId },
+          }),
+        }),
+      );
+    } finally {
+      send.mockReset();
+    }
+  },
+);
 
 describe("iPad column search-hit invariants across Chat, Work, and Code", () => {
   for (const [mode, hitA, hitB] of [

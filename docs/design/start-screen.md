@@ -752,17 +752,23 @@ gathered.
 
 #### Handovers
 
-**Handovers** lists the handovers other computers told this one about, each
-continued from its row into a Code thread on the branch
-([Hubs and spokes: Handover](hub-and-spokes.md)). A row is the title over where
-it came from, with **Continue** at its end; with more than one eligible
-Project, Continue opens a menu of them, so choosing one never adds a line to
-the row, and a refusal takes the line under the title. A notice reaches no
-open page, so the list is read again now and then, when the window comes to the
-front, and on Refresh. See all opens every handover in a dialog over Home,
-since Home is the only place one is continued and the tile holds only its
-slots. Only the desktop app can continue a handover; anywhere else the tile
-says "Handovers continue in the desktop app." and offers no See all.
+**Handovers** offers incoming [Git handovers](code-worktrees.md#git-handover)
+on desktop before recent moves. Name the source, repository and branch.
+Match the saved notice to local Code Projects without a network fetch.
+**Continue** requires an explicit Project choice and confirmation to fetch
+the branch and open a separate paused thread. A retry opens the same
+thread. Hide the offer once continued or if its receiving grant changes.
+
+The tile also shows recent [received threads](hub-and-spokes.md#moving-a-personal-conversation)
+on this computer. Each row names the source computer and opens the existing
+local thread without starting a turn. The desktop window reads up to 32
+active receipts from the latest 64 incoming events and displays the ones in
+its current Chat and Work or Code navigation. Require a current receive grant
+and the window's current Project access. Omit hidden, completed, snoozed,
+purged and subsequently moved threads. Refresh on request, on a workspace
+change, when the window becomes visible and each minute while visible.
+**See all** opens the matching rows over Home. Outside the desktop app,
+show "Handovers continue in the desktop app." and omit **See all**.
 
 #### Local servers
 

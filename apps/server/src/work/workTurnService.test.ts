@@ -4224,6 +4224,77 @@ describe("WorkTurnService", () => {
     );
   });
 
+  const firstMessage = {
+    ...startCommand(),
+    turnId: ids.request,
+    expectedFirstTurn: { threadVersion: 1, projectVersion: 1, providerVersion: 1 },
+  };
+
+  it("accepts the same first message once and refuses another send after the thread has advanced", async () => {
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Done",
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+    await expect(fixture.service.startFirstTurn(ids.window, firstMessage)).resolves.toMatchObject({
+      kind: "accepted",
+    });
+    await fixture.waitForIdle();
+    await expect(fixture.service.startFirstTurn(ids.window, firstMessage)).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { requestId: ids.request, turnId: ids.request },
+    });
+    const another = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...firstMessage,
+        requestId: another,
+        turnId: another,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["threadVersion", "projectVersion", "providerVersion"] as const)(
+    "refuses the first message when %s has changed since review",
+    async (field) => {
+      const fixture = serviceFixture();
+      await expect(
+        fixture.service.startFirstTurn(ids.window, {
+          ...firstMessage,
+          expectedFirstTurn: { ...firstMessage.expectedFirstTurn, [field]: 2 },
+        }),
+      ).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      expect(fixture.acquireInputs).toHaveLength(0);
+    },
+  );
+
+  it.each(["stale", "unauthorized"] as const)(
+    "rechecks the first message after folder preparation (%s)",
+    async (category) => {
+      const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+        kind: "completed",
+        response: "Should not run",
+      });
+      const fixture = serviceFixture({ turnRuntime: { run } });
+      let current = true;
+      fixture.workingDirectories.resolve.mockImplementation(async (root) => {
+        if (category === "unauthorized") current = false;
+        else
+          fixture.persistence.journal.latestAggregateEvent.mockReturnValue({ aggregateVersion: 2 });
+        return root;
+      });
+      await expect(
+        fixture.service.startFirstTurn(ids.window, firstMessage, {
+          admissionCurrent: () => current,
+        }),
+      ).rejects.toMatchObject({ failure: { category } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   it("preserves draft semantics by rejecting a stale binding without creating a turn", async () => {
     const fixture = serviceFixture({
       project: {
@@ -8052,6 +8123,7 @@ function serviceFixture(
       }),
     ),
     journal: {
+      latestAggregateEvent: vi.fn(() => ({ aggregateVersion: 1 })),
       append: vi.fn(),
     },
   };
