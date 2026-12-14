@@ -575,6 +575,10 @@ export const MOBILE_COPY = {
   pullRequestsRefreshing: "Refreshing pull requests…",
   pullRequestsStale: "GitHub was not reached on the last read. Pull down to try again.",
   pullRequestsHostStale: "This computer is out of reach. Showing its last pull requests read-only.",
+  pullRequestsHostSaved:
+    "This computer is out of reach. Showing pull requests saved on this phone, read-only.",
+  /** Over a thread or pull request drawn from the page last read, while its computer is out of reach. */
+  savedPage: (when: string) => `Saved ${when}. Read-only until this computer answers.`,
   pullRequestsOutOfReach: (count: number): string =>
     count === 1
       ? "1 computer out of reach · showing its last pull requests"

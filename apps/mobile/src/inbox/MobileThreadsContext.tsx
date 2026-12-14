@@ -24,6 +24,7 @@ import {
   normalizeMobileProviderDirectory,
   readMobileHostInbox,
   readMobileThreadPage,
+  readMobileUntracedThreads,
   sortMobileInboxRows,
   type MobileHostRead,
   type MobileInboxHostFailure,
@@ -39,6 +40,8 @@ import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { createKeptDraftsStore } from "./keptDraftsStore";
+import { KeptPagesStore } from "./keptPagesStore";
+import type { KeptPages } from "./keptPages";
 import { keptThreadsText, restoreKeptThreads, type KeptPairing } from "./keptThreads";
 import {
   forgetHosts,
@@ -90,6 +93,11 @@ export interface MobileThreads extends MobileThreadActions {
   /** The thread Undo would take back. */
   readonly undoable: MobileInboxRow | undefined;
   readonly clearUndo: () => void;
+  /**
+   * The transcript and pull request pages last read, sealed on the phone so
+   * they can be read while a computer is out of reach. Absent for the demo.
+   */
+  readonly keptPages: KeptPages | undefined;
   /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
@@ -178,6 +186,37 @@ const liveKeptDrafts = () =>
     }),
     drafts: liveThreadDrafts,
   }));
+// Pages last read, each sealed in a slot under a key of its own, which is
+// deleted with the page. The slots lie in the app's cache, which the system
+// may clear, and the index lists them.
+let keptPages: KeptPagesStore | undefined;
+// The transports now, for the store to ask a computer which threads leave no trace.
+let transportsNow: ReadonlyArray<MobileRemoteTransport> = [];
+const liveKeptPages = () =>
+  (keptPages ??= new KeptPagesStore({
+    index: createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("pages.v1.sealed"),
+      keyName: "octant.pages.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+    slot: (kind, slot) =>
+      createSealedText({
+        crypto: globalThis.crypto,
+        file: sealedFile(`page-${kind}-${String(slot)}.v1.sealed`, "cache"),
+        keyName: `octant.pages.${kind}.${String(slot)}.key.v1`,
+        storage: createExpoSecureStringStorage(),
+      }),
+    untraced: async (hostId) => {
+      const transport = transportsNow.find((entry) => entry.hostId === hostId);
+      return transport === undefined
+        ? { status: "unavailable" }
+        : readMobileUntracedThreads(transport);
+    },
+    now: Date.now,
+  }));
+const UNTRACED_ASKED_AGAIN_MS = 60_000;
+const untracedAskedAt = new Map<string, number>();
 // What the sealed list was last read or written as, this run: undefined while
 // it has not been read yet.
 const KEPT_READ_AGAIN_MS = 5_000;
@@ -230,6 +269,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { transports, hosts, hostsLoaded, hostsError, health, environment } = useMobileSession();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
+  useEffect(() => {
+    transportsNow = transports;
+  }, [transports]);
   const [held, setHeld] = useState<ReadonlyArray<MobileInboxRow>>(() => (keeps ? lastRows : []));
   // Every change goes through the rows already held, so a thread that has not
   // moved keeps its object and nothing downstream redraws or rewrites for it.
@@ -527,6 +569,31 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         );
         const listed = listedThreadsByHostMode(fresh, complete);
         setCursors((current) => pruneReadCursors(current, listed));
+        if (keeps) {
+          const pages = liveKeptPages();
+          for (const hostId of complete) {
+            // A computer that lists its threads and leaves one out has dropped it.
+            void pages.forgetThreadsNotListed(
+              hostId,
+              new Set(
+                result.rows
+                  .filter((row) => row.hostId === hostId)
+                  .map((row) => `${row.mode}:${row.threadId}`),
+              ),
+            );
+            const transport = transports.find((entry) => entry.hostId === hostId);
+            const asked = untracedAskedAt.get(hostId);
+            if (
+              transport === undefined ||
+              (asked !== undefined && Date.now() - asked < UNTRACED_ASKED_AGAIN_MS)
+            )
+              continue;
+            untracedAskedAt.set(hostId, Date.now());
+            void readMobileUntracedThreads(transport).then((read) =>
+              pages.noteUntraced(hostId, read),
+            );
+          }
+        }
         lastRead.current = Date.now();
         if (readProjects) setProjectsEpoch((current) => current + 1);
       } catch (cause) {
@@ -542,7 +609,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         reads.current -= 1;
       }
     },
-    [hostGuard, noteOlder, readThrough, requestGuard, setRows, transports],
+    [hostGuard, keeps, noteOlder, readThrough, requestGuard, setRows, transports],
   );
   const refresh = useCallback(() => load(true), [load]);
   // One computer read on its own, for the modes its change notices named. It
@@ -864,7 +931,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // Drafts follow the pairings: one taken off the phone, paired again or
   // rejected has its drafts left out of the next write.
   useEffect(() => {
-    if (keeps) liveKeptDrafts().setPairings(pairings);
+    if (!keeps) return;
+    liveKeptDrafts().setPairings(pairings);
+    liveKeptPages().setPairings(pairings);
   }, [keeps, pairings]);
   // iOS gives an app that leaves the front a few seconds, so words typed a
   // moment ago are written at once.
@@ -1110,6 +1179,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       loading,
       reading,
       drafts,
+      keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
       clearUndo,
       projects: pickerProjects,
@@ -1121,6 +1191,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       drafts,
       error,
       failures,
+      keeps,
       loading,
       olderSettled,
       pickerProjects,

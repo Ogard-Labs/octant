@@ -95,7 +95,11 @@ export function PullRequestsScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { transports, hosts, health } = useMobileSession();
-  const { rows: threadRows } = useMobileThreads();
+  const { rows: threadRows, keptPages } = useMobileThreads();
+  const savedRows = useCallback(
+    (hostId: string) => keptPages?.pullRequestRows(hostId) ?? [],
+    [keptPages],
+  );
   const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostPullRequestSnapshot>>(
     () => new Map(),
   );
@@ -168,6 +172,7 @@ export function PullRequestsScreen(props: {
                 ],
           hostIds,
           health: healthRef.current,
+          savedRows,
         }),
       );
       setViewerLogins((previous) => {
@@ -180,7 +185,7 @@ export function PullRequestsScreen(props: {
       setLoading(false);
       setRefreshing(false);
     },
-    [hostIds, transports],
+    [hostIds, savedRows, transports],
   );
 
   // Re-apply host health staleness whenever health changes without discarding rows.
@@ -209,9 +214,10 @@ export function PullRequestsScreen(props: {
           })),
         hostIds,
         health,
+        savedRows,
       });
     });
-  }, [health, hostIds]);
+  }, [health, hostIds, savedRows]);
 
   useFocusEffect(
     useCallback(() => {

@@ -31,7 +31,9 @@ describe("kept drafts", () => {
     ];
     const text = keptDraftsText(entries, [studio], NOW);
     expect(text).toBeDefined();
-    expect(restoreKeptDrafts(text ?? null, [studio], NOW)).toEqual(expect.arrayContaining(entries));
+    expect(restoreKeptDrafts(text ?? null, [studio], NOW)).toEqual(
+      expect.arrayContaining([...entries]),
+    );
     expect(restoreKeptDrafts(text ?? null, [studio], NOW)).toHaveLength(2);
   });
 

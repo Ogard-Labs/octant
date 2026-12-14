@@ -264,7 +264,10 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
     );
   const menu = () =>
     container.querySelector<HTMLElement>('[data-testid="mobile-home-composer-host-label"]');
-  session.hosts = [...hosts, { hostId: offline, label: "Mini" }];
+  session.hosts = [
+    ...hosts,
+    { hostId: offline, label: "Mini", hostKeyFingerprint: "key-m", keyId: "device-key" },
+  ];
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   try {
     await render();

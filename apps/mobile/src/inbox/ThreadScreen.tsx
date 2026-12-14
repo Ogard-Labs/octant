@@ -133,6 +133,9 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
+import { useKeptThreadPage } from "./thread/useKeptThreadPage";
+import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
+import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { JumpToLatest } from "./thread/JumpToLatest";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { liveReadingPositions, type ReadingPosition } from "./thread/readingPositions";
@@ -227,6 +230,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const {
     drafts,
     isScratchProject,
+    keptPages,
     lastStanding: standingKept,
     noteStanding,
     projectFor,
@@ -1275,6 +1279,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     projectId: workCitedProjectId,
     checkoutId: codeCitedCheckoutId,
   });
+  // Saved while read, and drawn from the saved page while the computer is out of reach.
+  const livePage = useMemo(() => {
+    if (selected === undefined) return undefined;
+    if (selected.mode === "chat")
+      return chat.view === undefined ? undefined : ({ mode: "chat", view: chat.view } as const);
+    if (selected.mode === "work")
+      return work.turns === undefined ? undefined : ({ mode: "work", turns: work.turns } as const);
+    return code.conversation === undefined
+      ? undefined
+      : ({ mode: "code", conversation: code.conversation } as const);
+  }, [chat.view, code.conversation, selected, work.turns]);
+  const saved = useKeptThreadPage({
+    selected,
+    keptPages: offlineDemo ? undefined : keptPages,
+    live: livePage,
+    unreachable: transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health),
+  });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
@@ -1292,18 +1313,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || !standing.actsAsHostPerson || watchingOnly
       ? {}
       : { toolRecordsTransport: transport }),
-    allowProductMutations: staleGate.allowProductMutations,
-    chat,
-    codeConversation: code.conversation,
+    // A saved page is read: nothing on it can be acted on.
+    allowProductMutations: saved.shown === undefined && staleGate.allowProductMutations,
+    chat: saved.shown?.mode === "chat" ? { ...chat, view: saved.shown.view } : chat,
+    codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,
-    ...(offlineDemo || transport === undefined || selected?.mode !== "code"
+    ...(offlineDemo ||
+    transport === undefined ||
+    selected?.mode !== "code" ||
+    saved.shown !== undefined
       ? {}
       : { onOpenReview: () => openPanes("review") }),
-    ...(citedFilesReady ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) } : {}),
+    ...(citedFilesReady && saved.shown === undefined
+      ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) }
+      : {}),
     replyDetail,
-    turnActionsFor: turnActions.actionsFor,
-    workTurns: work.turns,
+    turnActionsFor: saved.shown === undefined ? turnActions.actionsFor : () => [],
+    workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
@@ -2247,6 +2274,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }
             ListHeaderComponent={
               <View style={styles.listEnds}>
+                {saved.shown !== undefined && saved.savedAt !== undefined ? (
+                  <Text style={styles.connectionStatus} testID="mobile-thread-saved-page">
+                    {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
+                  </Text>
+                ) : null}
                 {/* Above the full Browser view too: handing a page back there
                   answers no prompt, so its Continue has to be in reach. */}
                 {!offlineDemo &&

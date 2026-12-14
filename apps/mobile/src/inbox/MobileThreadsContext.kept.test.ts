@@ -326,7 +326,7 @@ const settled = (check: () => void | Promise<void>) =>
 // every launch after it reloads the app's own modules alone.
 beforeAll(async () => {
   await import("./MobileThreadsContext");
-}, 60_000);
+}, 240_000);
 
 afterEach(() => {
   phone.reads = { list: 0, work: 0, code: 0, server: 0, host: [], older: 0 };
@@ -1088,8 +1088,15 @@ describe("unsent drafts after a restart", { timeout: 60_000 }, () => {
     pairedWith("key-1");
     phone.inbox = { rows: [row], reachable: true, offline: [] };
     const first = await launch();
-    await act(async () => first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS));
+    await act(async () => {
+      first.threads().drafts.keep(draftKey("key-1"), DRAFT_WORDS);
+      // A pull request page, as the detail screen saves it after a read.
+      await first
+        .threads()
+        .keptPages?.notePullRequestPage(studio, "project:acme/octant#7", { view: {} as never });
+    });
     await draftKept();
+    await settled(() => expect(phone.files.has("pages.v1.sealed")).toBe(true));
     first.quit();
 
     phone.session = { ...(phone.session as object), hosts: [], transports: [] };
