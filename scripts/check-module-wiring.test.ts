@@ -718,6 +718,17 @@ describe("findUncalledEndpoints", () => {
     expect(violations).toEqual([]);
   });
 
+  it("does not treat a fixture server's routes in shared test support as served endpoints", () => {
+    const violations = findUncalledEndpoints([
+      {
+        path: "apps/server/src/example/exampleHost.test-support.ts",
+        content: `if (request.url === "/api/version") return json({ version: "0.1.0" });`,
+      },
+    ]);
+
+    expect(violations).toEqual([]);
+  });
+
   it("does not treat path strings in an unreachable island as served endpoints", () => {
     const island = [...KNOWN_ISLANDS.keys()].find((path) => path.startsWith("apps/server/src/"));
     if (island === undefined) {
