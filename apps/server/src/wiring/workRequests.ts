@@ -747,6 +747,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workThreadServiceWithWorkflows,
   );
   const workThreadRoutes = createWorkThreadRouteHandler({
+    readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     hubActScope: hubActScopeSlot.current,
     service: {
       bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),
