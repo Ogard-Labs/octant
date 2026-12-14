@@ -29,11 +29,13 @@ export interface ManagedRepositoryObservation extends ManagedRepositoryIdentity 
 
 /**
  * The only allowed managed-clone lifecycle transitions. `verifying` follows
- * `awaiting-confirmation` directly only on the explicit attach-existing path,
- * which stages nothing and clones nothing.
+ * `awaiting-confirmation` (or `queued`) directly only on the explicit
+ * attach-existing path, which stages nothing and clones nothing. `queued`
+ * holds a batch-confirmed operation until a host clone slot frees up.
  */
 const CLONE_TRANSITIONS: Readonly<Record<GithubCloneState, readonly GithubCloneState[]>> = {
-  "awaiting-confirmation": ["reserved", "verifying", "failed", "cancelled"],
+  "awaiting-confirmation": ["queued", "reserved", "verifying", "failed", "cancelled"],
+  queued: ["reserved", "verifying", "failed", "cancelled"],
   reserved: ["cloning", "failed", "cancelled"],
   cloning: ["verifying", "failed", "cancelled"],
   verifying: ["attaching", "failed", "cancelled", "recovery-required"],
@@ -354,6 +356,11 @@ export function decideGithubCloneRecovery(input: {
     case "cancelled":
     case "recovery-required":
       return { action: "retain" };
+    // The confirmation is journaled, but the window that gave it may be long
+    // gone, so a restart never starts it silently: the person sees it was
+    // interrupted and retries it.
+    case "queued":
+      return { action: "fail", code: "restart-interrupted" };
     case "reserved":
     case "cloning":
       return input.stagingExists

@@ -2425,6 +2425,16 @@ after restart without re-running work. Paired-device access to profile discovery
 and managed clone commands is restricted to host-person-paired Full devices and fails closed with
 403 for hub-introduced devices, restricted pairings, and agent grants.
 
+The host runs a confirmed batch itself. The client sends one `confirm-clone-batch` holding each
+repository's confirmed plan (request, node id, destination digest, mode and Project name); the host
+refuses any item that no longer matches its plan, moves the rest to `queued`, and runs at most three
+clones at a time. With Code Project creation on, the host makes each Project from that clone's own
+receipt and records its `projectId` on the operation, so a receipt never leaves the host. Closing
+the dialog, reloading the window or backgrounding the phone does not stop a batch: reopening "Clone
+repositories" lists the clones still queued or running, and cancelling one removes it from the queue.
+A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
+unasked. One repository picked on its own still confirms and binds in the window that asked.
+
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, Code mode
 only. The sidebar row is shown only when that contribution is effective, its

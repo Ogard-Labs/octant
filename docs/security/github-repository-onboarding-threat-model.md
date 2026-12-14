@@ -335,6 +335,19 @@ accept `issueBinding: false`, keeping every staging, verification, and no-overwr
 and transitioning directly to `completed` with `bindingIssued: false` without minting a binding
 receipt.
 
+### Host-run batches
+
+`confirm-clone-batch` confirms up to 50 operations at once. Each item repeats the `requestId`,
+`nodeId`, `destinationDigest` and `mode` the person was shown, and the host refuses any item whose
+operation is missing, already running, or no longer matches that plan, so one stale item cannot
+confirm a different repository or destination. Accepted items move to `queued` and the host runs at
+most three clones at a time through the same staging, verification and no-overwrite pipeline. When
+Code Projects are requested, the host issues each clone's binding receipt to the requesting
+window's scope and consumes it at once in its own `create-code-project`; the receipt never leaves
+the host, and the resulting `projectId` is journaled on the operation. Cancelling a queued
+operation removes it before any process starts. A queued operation found after a restart fails with
+`restart-interrupted` instead of starting without a person present.
+
 ### Person-paired remote and phone access
 
 `/api/github/profiles`, `/api/github/catalogue/reads`, `/api/github/catalogue/recents`,
