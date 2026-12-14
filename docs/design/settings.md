@@ -123,7 +123,9 @@ has a Composer group after Available modes with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
 for Chat, Work, and Code (all on by default, disabled with their choices kept
 while Off). In reply works with every provider. Prefer provider allows a supported provider to
-make an extra request on the same account. It can count toward usage.
+make an extra request on the same account. A short note on the row tells
+the person about possible plan or API usage before they choose, even while
+Off. The selector announces this note and **More** explains the extra request.
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with

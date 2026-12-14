@@ -1257,12 +1257,16 @@ hairline aligned with the list edges. Ready providers come first, then
 degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those
 that are off or missing. Past the first five, rows fold
-behind **Show N more** with vertical breathing room above the secondary controls
+behind **Show N more** with a down chevron. The same button reads **Show fewer**
+with an up chevron when expanded. Leave space above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one
-vertical edge. The switch stands alone at the trailing edge. Its accessible
+vertical edge. An installed provider keeps its mark at full opacity even when
+off. On a light ground, coloured marks take a little of the label ink for
+contrast. Missing providers and unconfirmed installations that are off keep
+muted marks. The switch stands alone at the trailing edge. Its accessible
 name includes the Enable action, the provider and its state.
 A sign-in problem offers **Sign in via Settings**, and credential, model,
 connection and compatibility problems link to the corresponding review in

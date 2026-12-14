@@ -386,9 +386,18 @@
   color: var(--oct-provider-ready, var(--octant-success-text));
 }
 
-.first-run__provider[data-state="disabled"] > .first-run__provider-glyph,
+.first-run__provider[data-state="disabled"]:not([data-installation="installed"])
+  > .first-run__provider-glyph,
 .first-run__provider[data-state="missing"] > .first-run__provider-glyph {
   opacity: 0.55;
+}
+
+/* Pale marks need some of the label ink against a light dialog. */
+html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
+  .first-run__provider[data-installation="installed"]:not([data-state="missing"])
+  .first-run__provider-glyph
+  > svg.provider-glyph:not([data-ink-mark]) {
+  color: color-mix(in srgb, var(--provider-glyph-color) 80%, var(--oct-fg-strong));
 }
 
 .first-run__provider--with-glyph > .setrow-label {

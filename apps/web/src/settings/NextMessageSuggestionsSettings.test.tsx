@@ -35,7 +35,7 @@ describe("Suggest my next message setting", () => {
     );
     const predictions = screen.getByRole("combobox", { name: "Suggest my next message" });
     expect(predictions).toHaveTextContent("In reply");
-    expect(screen.getByText(/extra request/i)).toBeVisible();
+    expect(predictions).toHaveAccessibleDescription(/Prefer provider.*plan or API usage/);
     await userEvent.click(predictions);
     await userEvent.click(await screen.findByRole("option", { name: "Prefer provider" }));
     expect(onChange).toHaveBeenCalledWith({ enabled: true, modes: ["chat"], native: true });
@@ -76,6 +76,10 @@ describe("Suggest my next message setting", () => {
         value={{ enabled: false, modes: ["chat"] }}
       />,
     );
+    const source = screen.getByRole("combobox", { name: "Suggest my next message" });
+    expect(source).toHaveTextContent("Off");
+    expect(source).toHaveAccessibleDescription(/Prefer provider.*plan or API usage/);
+    expect(screen.getByText(/plan or API usage/)).toBeVisible();
     // Base UI marks a disabled switch with aria-disabled rather than the attribute.
     expect(screen.getByRole("switch", { name: "Suggest my next message in code" })).toHaveAttribute(
       "aria-disabled",

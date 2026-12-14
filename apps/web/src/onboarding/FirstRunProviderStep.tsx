@@ -1,4 +1,6 @@
 import {
+  ChevronDown,
+  ChevronUp,
   CircleCheck,
   CircleDashed,
   LoaderCircle,
@@ -196,6 +198,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     const ordered = inHeldOrder(readiness.providers, heldOrder);
     const shown = showAll ? ordered : ordered.slice(0, PROVIDERS_SHOWN);
     const folded = ordered.length - PROVIDERS_SHOWN;
+    const FoldIcon = showAll ? ChevronUp : ChevronDown;
 
     return (
       <div className="first-run__step">
@@ -241,6 +244,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                 return (
                   <li
                     className="setrow first-run__provider first-run__provider--with-glyph"
+                    data-installation={provider.installation}
                     data-state={provider.state}
                     key={String(provider.instanceId)}
                   >
@@ -320,6 +324,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               variant="ghost"
             >
               {showAll ? "Show fewer" : `Show ${String(folded)} more`}
+              <FoldIcon aria-hidden="true" size={16} />
             </OctantButton>
           ) : null}
         </section>

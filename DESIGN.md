@@ -1988,7 +1988,7 @@ is costly to render mounts only while open.
 
 - **Purpose.** A select for forms and filters.
 - **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
-  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`,
+  `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
   `className`, `triggerClassName`; parts Root, Group, GroupLabel, Item, Popup,
   Portal, Positioner, Trigger, Value. The empty value is `octant-select:empty`.
 - **Tokens.** Trigger 28px with the field paint, 8px gap, 14px, a 12px chevron
