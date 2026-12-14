@@ -8,7 +8,7 @@ their rules in product words. [Workspace](workspace.md) and
 contracts. When a route or command changes, update its row here and keep the
 behavior rule where it lives.
 
-\1`GET /api/thread-list` is the person's own read of one computer's threads across Chat, Work and Code, for a person-paired device (maintainer decision, 2026-12-13). With no query it returns every active and snoozed thread, a settled thread that runs or waits on the person included, by the same `threadShelf` policy. It adds the newest 300 settled threads plus every thread settled in the last 48 hours, and `olderSettled` (the count left and a cursor). `shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time, newest first. `modes=` narrows to some modes. Runtime, review and pull request facts are filled for the current shelf only. More than 20,000 current rows answers the newest with `truncated`. The read composes the modes' own listing reads on the host, so it saves bytes and round trips, not host time.
+## Sidebar navigation reads
 
 Each mode keeps its sidebar current with a projection-only navigation read:
 `GET /api/chat/navigation`, `GET /api/work/navigation`, and
@@ -73,6 +73,20 @@ model and the turn keeps running, however many denials it has had, so the
 answer reports the turn `running`; a bare `interrupted` still counts as
 answered. Home's Needs you, the command palette, and the open Code thread
 all read Code answers this way.
+
+## Thread list for paired devices
+
+`GET /api/thread-list` is the person's own read of one computer's threads across
+Chat, Work and Code, for a person-paired device (maintainer decision,
+2026-12-13). With no query it returns every active and snoozed thread, a settled
+thread that runs or waits on the person included, by the same `threadShelf`
+policy. It adds the newest 300 settled threads plus every thread settled in the
+last 48 hours, and `olderSettled` (the count left and a cursor).
+`shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time,
+newest first. `modes=` narrows to some modes. Runtime, review and pull request
+facts are filled for the current shelf only. More than 20,000 current rows
+answers the newest with `truncated`. The read composes the modes' own listing
+reads on the host, so it saves bytes and round trips, not host time.
 
 ## Stopping a Code turn
 
