@@ -40,6 +40,10 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
       return createUnavailableReadAloudPlayerPort();
     }
     let current: { readonly player: AudioPlayer; readonly settle: () => void } | undefined;
+    // Bumped by every stop. A play that was still preparing its player (the
+    // audio mode is awaited first) sees the change and never starts, since
+    // `current` is not yet there for stop to reach.
+    let stops = 0;
     return {
       available: true,
       async play(audio, _mediaType, onStarted) {
@@ -47,6 +51,7 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
           Paths.cache,
           `${READ_ALOUD_FILE_PREFIX}${globalThis.crypto.randomUUID()}.mp3`,
         );
+        const stopsAtStart = stops;
         let player: AudioPlayer | undefined;
         try {
           file.create();
@@ -57,6 +62,7 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
             handle.close();
           }
           await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+          if (stops !== stopsAtStart) return "stopped";
           const created = createAudioPlayer({ uri: file.uri });
           player = created;
           return await new Promise<ReadAloudPlayback>((resolve) => {
@@ -88,6 +94,7 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
         }
       },
       async stop() {
+        stops += 1;
         current?.settle();
         try {
           current?.player.pause();

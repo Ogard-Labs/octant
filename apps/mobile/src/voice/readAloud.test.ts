@@ -153,6 +153,20 @@ describe("reading a reply aloud on the phone", () => {
     expect(notices.at(-1)).toBe("The audio could not be played.");
   });
 
+  it("abandons the request for the next piece when a piece cannot be played", async () => {
+    const { readAloud, plays, asked } = fixture();
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", longReply);
+    await tick();
+    plays[0]?.started();
+    await tick();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.signal.aborted).toBe(false);
+    plays[0]?.finish("failed");
+    await tick();
+    expect(asked[1]?.signal.aborted).toBe(true);
+  });
+
   it("offers nothing while the host does not report read-aloud ready", async () => {
     const { readAloud, synthesize } = fixture();
     expect(readAloud.view()).toEqual({ kind: "hidden" });

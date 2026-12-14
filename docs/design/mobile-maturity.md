@@ -805,8 +805,11 @@ added.
   the refusal is `429` `rate-limited` with the time until enough room frees.
   Reason: synthesis is billed per character, and 120,000 characters is about
   two hours of speech an hour, more than a person can listen to, which caps
-  what a lost phone spends before it is revoked (maintainer decision, 2026-12-13). The hard line it
-  protects is the owner's spend on their own endpoint.
+  what a lost phone spends before it is revoked. The hard line it protects is
+  that a phone never exceeds what the person allowed on the host: Full access
+  allows listening to replies, not unattended bulk synthesis on the owner's
+  endpoint. The figure is the implementer's choice and awaits maintainer
+  confirmation; the decision of 2026-12-13 sets no budget.
 - A device holds one request at a time (`503` otherwise). Paired devices and
   agent narration together hold at most one of the host's two synthesis slots,
   so the computer's own windows keep one.
@@ -826,7 +829,9 @@ added.
   stopped or fails, and at launch. Playback stops when the app leaves the
   foreground, on Stop, on leaving the thread, and when dictation starts.
   Reason for foreground-only: background playback would need an iOS background
-  audio mode and a store disclosure (maintainer decision, 2026-12-13).
+  audio mode and a store disclosure. The maintainer decision of 2026-12-13 did
+  not address background playback; foreground-only is the implementer's
+  choice and awaits confirmation.
 
 #### How the phone records
 
@@ -921,7 +926,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P11 | Release credential exposed through CI | Manual dispatch from `main`, protected environment, Expo token only; signing material stays in EAS |
 | P12 | Store build or demo exposes host data or bypasses pairing | Demo has no network and no pairing; store build is the same client with the same authority |
 | P13 | Widget snapshot copied off the phone in a device backup | Snapshot holds checked labels only (honoring "Show thread names"), is stored in App Group `Library/Caches/` (never `UserDefaults`), and sets `isExcludedFromBackup = true` on every write; Apple treats exclusion as guidance rather than an absolute guarantee |
-| P14 | A lost or misbehaving Full phone runs up the owner's synthesis bill, or a reply's words leave the host as audio | Only a device the host's own person paired at Full; 120,000 characters an hour and one request at a time per device; paired devices share one synthesis slot; audio is no-store, played from a cache file deleted after playback and at launch; the owner revokes the device (maintainer decision, 2026-12-13) |
+| P14 | A lost or misbehaving Full phone runs up the owner's synthesis bill, or a reply's words leave the host as audio | Only a device the host's own person paired at Full (maintainer decision, 2026-12-13); 120,000 characters an hour (awaits maintainer confirmation) and one request at a time per device; paired devices share one synthesis slot; audio is no-store, played from a cache file deleted after playback and at launch; the owner revokes the device |
 | P15 | A lost Full phone steers a running subagent | Only a device the host's own person paired at Full, on a thread whose Project is active on the computer, through the window's routes and their checks (parent thread, run mode, Project and expected version); at most 4,096 characters per note; the person can revoke the device, and Stop is already reachable from the same phone (maintainer decision, 2026-12-13) |
 | T12 | Another app plants items into share staging | Only a share or this app's dedicated App Group writes there; strict `ShareManifestV1`, symlinks refused, bytes rechecked, bounds enforced, and a person's explicit Send |
 | T13 | Staged shared files read later on disk | App sandbox, `completeUntilFirstUserAuthentication` file protection, `Caches` with backup exclusion, and deletion on Send, Discard, after one day, or when the last computer is removed |

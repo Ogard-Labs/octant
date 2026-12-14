@@ -115,6 +115,9 @@ export class ReadAloud {
 
   #finish(run: number, notice: string | undefined): void {
     if (run !== this.#run) return;
+    // A request already sent for the next piece would still be admitted and
+    // counted against the device's allowance, and would hold its one slot.
+    this.#controller?.abort();
     this.#controller = undefined;
     this.#active = undefined;
     this.#notice = notice;
