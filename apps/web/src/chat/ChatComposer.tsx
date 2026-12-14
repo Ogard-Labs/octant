@@ -159,8 +159,10 @@ export interface ChatComposerProps {
    */
   readonly onSend: (draft: string, opposite?: boolean) => Promise<boolean> | boolean;
   /**
-   * What a message sent while a reply runs does by default on this client.
-   * Names the send button; absent, it keeps the plain queue label.
+   * What a message sent now does by default on this client, given only while
+   * a turn runs: streaming, or waiting on the person's answer. It names the
+   * send button and the composer's status; absent, both keep the plain
+   * send or queue wording.
    */
   readonly whileTurnRuns?: "steer" | "queue";
   /** A queue chord the composer's key handler hands to the thread's queue; true when it acted. */
@@ -387,6 +389,7 @@ export function ChatComposer(props: ChatComposerProps) {
         : undefined),
     stopDisabledReason,
     isSending: props.isSending,
+    ...(props.whileTurnRuns === undefined ? {} : { whileTurnRuns: props.whileTurnRuns }),
     ...(props.threadMentions?.statusMessage === undefined
       ? {}
       : { mentionMessage: props.threadMentions.statusMessage }),
@@ -1030,7 +1033,7 @@ export function ChatComposer(props: ChatComposerProps) {
           sending: props.isSending,
           send: {
             ariaLabel:
-              props.isSending && props.whileTurnRuns !== undefined
+              props.whileTurnRuns !== undefined
                 ? props.whileTurnRuns === "queue"
                   ? "Queue for the next turn"
                   : "Send into the running turn"
@@ -1100,6 +1103,7 @@ function composeStatus(input: {
   readonly sendPending: boolean;
   readonly statusMessage?: string | undefined;
   readonly stopDisabledReason?: string | undefined;
+  readonly whileTurnRuns?: "steer" | "queue";
 }): {
   readonly text: string;
   readonly notices: ReadonlyArray<ComposerNoticeItem>;
@@ -1145,7 +1149,12 @@ function composeStatus(input: {
   } else if (input.isSending) {
     // The Stop control already says a response is running.
     progress = {
-      text: "Response is streaming. Sending adds your message to the queue.",
+      text:
+        input.whileTurnRuns === "steer"
+          ? "Response is streaming. Sending puts your message into the running turn."
+          : input.whileTurnRuns === "queue"
+            ? "Response is streaming. Sending queues your message for the next turn."
+            : "Response is streaming. Sending adds your message to the queue.",
       quiet: true,
     };
   } else if (input.sendDisabledReason !== undefined) {

@@ -817,6 +817,60 @@ describe("Chat host queue", () => {
     }
   });
 
+  it("follows the While a turn runs choice while a reply waits on the person's answer, but not while it waits on a usage limit", async () => {
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    const waiting = viewWithAttempt("waiting");
+    const limited = decodeChatThreadView({
+      ...waiting,
+      turns: waiting.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) => ({
+          ...attempt,
+          usageLimit: { kind: "exhausted" },
+        })),
+      })),
+    });
+    function Harness(props: { readonly view: typeof waiting }) {
+      const [draft, setDraft] = useState("Use the second option");
+      return (
+        <ChatWorkspace
+          messageQueueClient={host}
+          providerSnapshot={providerSnapshot()}
+          controller={controllerFixture({
+            activeView: props.view,
+            pendingDraft: draft,
+            setPendingDraft: setDraft,
+          })}
+        />
+      );
+    }
+    writeTurnSendPreference("queue");
+    try {
+      const { unmount } = render(<Harness view={waiting} />);
+      // The host counts a reply waiting on a question as the running turn, so
+      // the message waits for the next turn as the person chose.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Queue for the next turn" })).toBeEnabled(),
+      );
+      await user.click(screen.getByRole("button", { name: "Queue for the next turn" }));
+      await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+      expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
+      unmount();
+
+      // A turn parked on a usage limit is not running: nothing to steer into.
+      render(<Harness view={limited} />);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Queue message" })).toBeEnabled(),
+      );
+      await user.click(screen.getByRole("button", { name: "Queue message" }));
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+      expect(host.execute.mock.calls[1]?.[0]).not.toHaveProperty("timing");
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
   it("edits the last queued message with Alt+ArrowUp and sends the first now with Mod+Shift+Enter in the Chat composer", async () => {
     const host = queueTestHost();
     for (const [index, prompt] of ["First", "Second"].entries())

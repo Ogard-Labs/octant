@@ -791,10 +791,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
       stop?.();
     };
   }, [offeredThreadId]);
-  // A message that leaves the queue while a reply runs may have gone into the
-  // running turn, which the reply's own stream never says; the journaled turn
-  // does, so the open thread is read again and the streamed reply is kept.
-  const replyRunning = view !== undefined && latestActiveAttempt(view) !== undefined;
+  // A message that leaves the queue while a turn runs may have gone into that
+  // turn, which the reply's own stream never says; the journaled turn does,
+  // so the open thread is read again and the streamed reply is kept.
+  const replyRunning = view !== undefined && turnTakesMessages(view);
   const queuedIdsRef = useRef<
     { readonly threadId: string; readonly ids: ReadonlySet<string> } | undefined
   >(undefined);
@@ -1091,6 +1091,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const tailAttempt = view.turns.at(-1)?.attempts.at(-1);
   const tailWaiting =
     tailAttempt?.outcome === "waiting" && !parkedStopReleased(view.thread, String(tailAttempt.id));
+  const turnRunning = turnTakesMessages(view);
   const threadBusy = isSending || tailWaiting || (messageQueue.snapshot?.items.length ?? 0) > 0;
   const queueFollowUp =
     isSending ||
@@ -2478,7 +2479,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               ? {}
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
-            whileTurnRuns={turnSendPreference}
+            {...(turnRunning ? { whileTurnRuns: turnSendPreference } : {})}
             onQueueKey={(event) =>
               queueKeys.takeKey(event, {
                 connectionLost,
@@ -2660,9 +2661,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                   },
                   restoreClaim,
                   { text: draft, revision },
-                  // The choice is for messages sent while a reply runs; one
-                  // queued behind a paused or held queue keeps its default.
-                  isSending ? messageTiming(turnSendPreference, opposite === true) : undefined,
+                  // The choice is for messages sent while a turn runs; one
+                  // queued behind a paused or held queue, or behind a turn
+                  // parked on a usage limit, keeps its default.
+                  turnRunning ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
                 return result === "accepted";
               } catch {
@@ -2906,6 +2908,19 @@ function branchTitle(sourceTitle: string): string {
 
 /** How long a Stop may take before the person is offered Force stop. */
 const FORCE_STOP_AFTER_MS = 10_000;
+
+/**
+ * Whether a message sent now meets a running turn: a reply streaming, or one
+ * waiting on the person's answer, which the host counts as running too. So
+ * the While a turn runs choice applies, and a message that leaves the queue
+ * may have gone into that turn. A turn parked on a usage limit runs nothing a
+ * message could go into.
+ */
+function turnTakesMessages(view: ChatThreadView): boolean {
+  if (latestActiveAttempt(view) !== undefined) return true;
+  const tail = view.turns.at(-1)?.attempts.at(-1);
+  return tail?.outcome === "waiting" && tail.usageLimit === undefined;
+}
 
 function latestActiveAttempt(view: ChatThreadView): ChatAttempt | undefined {
   for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {
