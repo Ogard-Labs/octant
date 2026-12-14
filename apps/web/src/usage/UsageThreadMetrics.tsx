@@ -15,7 +15,7 @@ import { UsageName } from "./UsageName";
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
   input: "Input",
   output: "Output",
-  cache: "Cache",
+  cache: "Input cache hit",
   speed: "Speed",
   "first-token": "First token",
   cost: "Cost",
@@ -24,8 +24,7 @@ const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
 /**
  * Per-thread rows and the turn drill-in for a usage reading.
  *
- * The figures are the composer's: cache, speed, first token, and cost come
- * from the shared wording, and a column with nothing to say is left out.
+ * Shares readings with Thread info and omits columns no thread measured.
  */
 export function UsageThreadMetrics(props: {
   readonly summary: TurnMetricsSummary | undefined;
@@ -47,10 +46,10 @@ export function UsageThreadMetrics(props: {
       note={
         reading.listedTurnsOnly
           ? "Older turns are missing, so these figures cover only the turns listed."
-          : "Same figures as the line under the composer. Figures the provider did not report are left out."
+          : "In the thread composer, choose + → Thread info → Turn details. Unreported figures are omitted."
       }
     >
-      <div className="usage-table-scroll">
+      <div className="usage-thread-metrics-scroll">
         <table
           aria-label="Usage by thread"
           className={`usage-dashboard__table usage-thread-metrics${props.isNarrow === true ? " usage-dashboard__table--narrow" : ""}`}
@@ -100,20 +99,25 @@ function ThreadRows(props: {
   const kind = `${props.row.mode}-thread`;
   return (
     <>
-      <tr>
+      <tr className="usage-thread-metrics__summary">
         <th id={headingId} scope="row">
           <UsageName id={props.row.threadId} kind={kind} />
         </th>
         {props.columns.map((column) => {
           const stat = props.row.stats.find((candidate) => candidate.key === column);
           return (
-            <td key={column}>
-              {stat === undefined ? null : (
+            <td key={column} className="usage-thread-metrics__reading">
+              <span className="usage-thread-metrics__key" aria-hidden="true">
+                {COLUMN_LABEL[column]}
+              </span>
+              {stat === undefined ? (
+                "—"
+              ) : (
                 <span
                   aria-label={stat.label}
                   {...(stat.hint === undefined ? {} : { title: stat.hint })}
                 >
-                  {stat.text}
+                  {stat.value ?? stat.text}
                 </span>
               )}
             </td>

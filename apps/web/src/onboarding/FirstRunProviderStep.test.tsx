@@ -8,7 +8,11 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
-import { FirstRunProviderStep, type FirstRunProviderStepProps } from "./FirstRunProviderStep";
+import {
+  FirstRunProviderStep,
+  type FirstRunProviderStepProps,
+  type FirstRunProviderSetup,
+} from "./FirstRunProviderStep";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
 
 const instanceId = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
@@ -57,6 +61,17 @@ function cli(index: number, displayName: string, enabled: boolean): ProviderInst
   } as unknown as ProviderInstance;
 }
 
+function readyObservation(provider: ProviderInstance) {
+  return {
+    instanceId: provider.id,
+    readiness: "ready",
+    processState: "running",
+    models: [{ id: "model", displayName: "Model" }],
+    capabilities: {},
+    observedAt: AT,
+  } as unknown as ProviderObservedState;
+}
+
 /** A finished scan that searched every provider's folder and found the named ones. */
 function readinessFor(
   instances: ReadonlyArray<ProviderInstance>,
@@ -66,19 +81,7 @@ function readinessFor(
   return summarizeFirstRunReadiness({
     providerStatus: "ready",
     instances,
-    observedByInstance: new Map(
-      ready.map((provider) => [
-        provider.id,
-        {
-          instanceId: provider.id,
-          readiness: "ready",
-          processState: "running",
-          models: [{ id: "model", displayName: "Model" }],
-          capabilities: {},
-          observedAt: AT,
-        } as unknown as ProviderObservedState,
-      ]),
-    ),
+    observedByInstance: new Map(ready.map((provider) => [provider.id, readyObservation(provider)])),
     discovery: {
       scanning: false,
       snapshot: {
@@ -432,4 +435,96 @@ describe.each(HOSTS)("FirstRunProviderStep on a $hostPlatform host", (host) => {
     expect(screen.getByRole("button", { name: `Check ${host.computer} again` })).toBeVisible();
     expect(document.body.textContent).not.toMatch(host.elsewhere);
   });
+});
+
+function withSetup(state: "ready" | "unauthenticated", enabled = true) {
+  const account = {
+    ...claude,
+    driverKind: "codex",
+    displayName: "Personal",
+    enabled,
+  } as ProviderInstance;
+  const observedByInstance = new Map([
+    [account.id, { ...readyObservation(account), readiness: state, detectedVersion: "1.2.3" }],
+  ]);
+  const setup = {
+    instances: [account],
+    discoverySnapshot: undefined,
+    observedByInstance,
+    busy: false,
+    credentialManagementAvailable: true,
+    probingIds: new Set<ProviderInstanceId>(),
+    onCreate: vi.fn(),
+    onCreateAcpAgent: vi.fn(),
+    onCreateClaude: vi.fn(),
+    onProbe: vi.fn(),
+    onBeginProviderAuthentication: vi.fn<FirstRunProviderSetup["onBeginProviderAuthentication"]>(
+      async () => undefined,
+    ),
+    onCompleteProviderAuthentication: vi.fn(),
+    onUpdateProviderCli: vi.fn(async () => true),
+    latestVersions: new Map([[account.id, "1.3.0"]]),
+  };
+  const view = mount({
+    setup,
+    onSetProviderEnabled: vi.fn(),
+    readiness: summarizeFirstRunReadiness({
+      providerStatus: "ready",
+      instances: setup.instances,
+      observedByInstance,
+      discovery: searchedThisMac,
+    }),
+  });
+  return { setup, view, account };
+}
+
+it("starts account sign-in here and leaves the provider enabled", async () => {
+  const { setup, view, account } = withSetup("unauthenticated");
+  expect(setup.onBeginProviderAuthentication).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Sign in Personal" }));
+  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account.id);
+  expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
+  expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
+});
+
+it("checks the chosen provider and runs its CLI update only when requested", async () => {
+  const { setup, account } = withSetup("ready");
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Manage Personal" }));
+  expect(screen.getByText(/1\.2\.3.*1\.3\.0/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Check connection for Personal" }));
+  expect(setup.onProbe).toHaveBeenCalledWith(account.id);
+  expect(setup.onUpdateProviderCli).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Update CLI for Personal" }));
+  expect(setup.onUpdateProviderCli).toHaveBeenCalledExactlyOnceWith(account.id);
+});
+
+it("adds accounts without leaving setup and keeps disabled providers inactive", async () => {
+  const { setup, view } = withSetup("unauthenticated", false);
+  expect(screen.queryByRole("button", { name: "Manage Personal" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign in Personal" })).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Set up a provider" }));
+  const wizard = await screen.findByRole("dialog", { name: "Add provider account" });
+  await user.click(within(wizard).getByRole("button", { name: "Cancel" }));
+  expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
+  expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
+  expect(setup.onCreate).not.toHaveBeenCalled();
+});
+
+it("protects an unfinished browser sign-in from competing checks and updates", async () => {
+  const { setup } = withSetup("unauthenticated");
+  setup.onBeginProviderAuthentication.mockResolvedValue({
+    attemptId: "attempt" as never,
+    signInUrl: "https://example.com/sign-in",
+    expiresAt: new Date(Date.now() + 600000).toISOString() as never,
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Manage Personal" }));
+  await user.click(screen.getByRole("button", { name: "Sign in Personal" }));
+  expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Check connection for Personal" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Update CLI for Personal" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Check connection for Personal" })).toBeEnabled();
 });

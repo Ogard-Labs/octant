@@ -60,6 +60,7 @@ import {
   CODE_TAB,
   CODE_THREAD_PULL_REQUESTS,
   FIRST_RUN_READINESS,
+  FIRST_RUN_SETUP,
   codeProjectClient,
   localUsageHistoryFixture,
   modelPickerCatalog,
@@ -787,6 +788,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onSetProviderEnabled={async () => true}
         onStartThread={noop}
         projects={[]}
+        providerSetup={FIRST_RUN_SETUP}
         readiness={FIRST_RUN_READINESS}
         scanning={false}
         workEnabled

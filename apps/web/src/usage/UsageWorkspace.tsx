@@ -1,5 +1,7 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName } from "./UsageName";
+import { UsageQualityLine } from "./UsageQualityLine";
+import { formatCacheHit } from "@octant/domain";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   UsageAttributionDimension,
@@ -465,22 +467,14 @@ function SummarySection({ dashboard }: { readonly dashboard: UsageDashboardRespo
         />
       </dl>
 
-      <h3 className="usage-workspace__subheading">Measurement coverage</h3>
-      <ul className="usage-workspace__coverage">
-        {summary.coverage.map((slice) => (
-          <li data-quality={slice.quality} key={slice.quality}>
-            <span className="usage-workspace__coverage-label">{QUALITY_WORDS[slice.quality]}</span>
-            <span className="usage-workspace__coverage-count">
-              {slice.requestCount} request{slice.requestCount === 1 ? "" : "s"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="usage-workspace__note">
-        Totals mix measurements of different accuracy. Exact, estimated, reconciled, stale, and
-        unavailable requests are counted separately above; unavailable usage is never counted as
-        zero.
-      </p>
+      <UsageQualityLine
+        counts={summary.coverage.map((slice) => [slice.requestCount, slice.quality])}
+      />
+      {summary.requestsWithUnavailableUsage > 0 ? (
+        <p className="usage-workspace__note">
+          Unavailable usage is excluded from token totals and never counted as zero.
+        </p>
+      ) : null}
 
       <ul className="usage-workspace__highlights">
         <li>
@@ -578,8 +572,8 @@ function CacheSection({ stats }: { readonly stats: UsageCacheStats }) {
             <RateMeter label="Cache traffic read share" ratio={stats.tokenCacheHitRatio} />
           </p>
           <p className="usage-workspace__note">
-            Reads divided by reads plus writes excludes uncached input, so this is not a
-            prompt-cache hit rate. Unknown counters are not counted as zero.
+            Read share divides reads by reads plus writes. The input cache hit rate divides reads by
+            all input, including uncached tokens. Missing counts stay unknown.
           </p>
           <div className="usage-table-scroll">
             <table aria-label="Provider prompt cache reuse" className="usage-table">
@@ -624,7 +618,7 @@ function CacheSection({ stats }: { readonly stats: UsageCacheStats }) {
 
 function RateMeter(props: { readonly label: string; readonly ratio: number | undefined }) {
   if (props.ratio === undefined) return <span data-unavailable="true">Unavailable</span>;
-  const percent = `${Math.round(props.ratio * 100)}%`;
+  const percent = formatCacheHit(props.ratio);
   return (
     <>
       <meter aria-label={props.label} max={1} min={0} value={props.ratio} /> <span>{percent}</span>

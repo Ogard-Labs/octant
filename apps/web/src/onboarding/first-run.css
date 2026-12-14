@@ -14,6 +14,11 @@
   background: var(--oct-bg);
 }
 
+/* Show a single set of steps and actions while adding an account. */
+.first-run[data-nested-dialog-open] {
+  visibility: hidden;
+}
+
 .first-run__body {
   flex: 1 1 auto;
   min-height: min(100%, 8rem);
@@ -235,6 +240,12 @@
   }
 }
 
+@container first-run (width < 30rem) {
+  .first-run__computer-name {
+    display: none;
+  }
+}
+
 @container first-run (width < 20rem) {
   .first-run__rail-title {
     position: absolute;
@@ -415,6 +426,7 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
 
 /* Install on a missing Claude Code or Codex sits under the name and state,
    with the sentence that says what runs before its button. */
+.first-run__provider--with-glyph > .first-run__connection,
 .first-run__provider--with-glyph > .first-run__install {
   grid-column: 2;
   grid-row: 3;
@@ -424,6 +436,31 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding-block: var(--oct-space-1);
+}
+
+.first-run__provider .first-run__manage {
+  margin-inline-start: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
+  min-height: 24px;
+  font: inherit;
+  vertical-align: middle;
+  gap: var(--oct-space-1);
+}
+
+.first-run__provider--with-glyph > .first-run__connection-result {
+  grid-column: 2 / -1;
+  grid-row: auto;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+.first-run__connection {
+  min-width: 0;
+}
+
+.first-run__connection > .account-sign-in {
+  min-width: 0;
+  flex-basis: 100%;
 }
 
 .first-run__install > .setrow-hint {
@@ -675,4 +712,29 @@ button.first-run__fact-action {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-3);
+}
+
+.first-run__computer-guide {
+  container: computer-guide / inline-size;
+  padding-block-start: var(--oct-space-4);
+}
+
+.first-run__computer-guide .settings-view__actions {
+  align-items: center;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+/* The setup rail can leave less room here than the window width suggests. */
+@container computer-guide (width < 34rem) {
+  .first-run__computer-guide .setrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .first-run__computer-guide .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-block-start: var(--oct-space-2);
+  }
 }
