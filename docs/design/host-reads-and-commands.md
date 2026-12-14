@@ -49,6 +49,22 @@ threads rather than failing its page; one that predates the Work thread route
 answers 404 and the client reads the Work bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
+A running reply grows on the phone without a thread read. Chat asks its event
+stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
+from each frame with the applier the desktop uses (`chatStreamFrames`, shared in
+`packages/client-runtime`); it reads the newest window again only when a frame
+cannot be applied (a settled attempt, an attempt or turn the view does not
+hold, a missing body), when the stream fails, and on returning to the
+foreground. A Code turn is followed through its operation events, read after a
+cursor on the live cadence: the host answers at once with at most 100 frames and
+the provider text inline (the route does not park), so the reply grows from the
+frames and the conversation window is read again only when a frame changed
+something the frames do not carry (a tool step, an approval, changed files),
+when the turn ends, when the host answers 409 (the replay cannot continue), and
+on returning to the foreground; a host without the route is read on the window
+cadence as before. A Work turn is read on the window cadence: its stream parks
+on the host, and the phone's request channel does not hold a request open.
+
 ## Settings reads
 
 `GET /api/code/settings` and `GET /api/work/settings` answer the Code and Work
@@ -226,8 +242,17 @@ Review page reads a Code thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it
 walks them as before.
 
-The phone and the CLI open a Code thread on its newest window and offer no
-Load earlier. The phone asks 20 turns and resolves their text in one evidence
+The phone opens a Chat, Work or Code thread on its newest window and offers
+**Load earlier messages** above the oldest turn it shows, which reads the page
+`before` that turn and puts it above the turns held, so the reader stays where
+they were; a newest read that follows joins onto the earlier pages already
+loaded when its first turn is one of them, and otherwise replaces them
+(maintainer decision, 2026-12-13). Chat asks 30 turns through its window route
+(a host without one answers 404 and the phone reads the whole thread), Work
+asks 30 through `/api/work/turns/window/:threadId` (a host without it is read
+through the whole transcript, which has no Load earlier), and Code asks 20.
+The CLI opens a Code thread on its newest window and offers no Load earlier.
+The Code phone resolves each page's text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
 is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
