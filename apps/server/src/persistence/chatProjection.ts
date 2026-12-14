@@ -934,6 +934,30 @@ export function readChatThread(
   return readRawThread(connection, threadId);
 }
 
+/**
+ * The Chat threads with an attempt still queued or streaming, in the order
+ * `readChatThreads` lists them. The start-time reaper reads only these: it
+ * used to decode every thread view, about 150 ms at 6,000 threads, to find
+ * the few a stopped host left running.
+ */
+export function readChatThreadIdsWithRunningAttempts(
+  connection: SqliteConnection,
+): ReadonlyArray<ChatThreadId> {
+  const rows = connection
+    .prepare(`
+      SELECT t.thread_id
+      FROM chat_thread_projection AS t
+      WHERE t.lifecycle != 'deleted'
+        AND t.thread_id IN (
+          SELECT thread_id FROM chat_attempt_projection
+          WHERE json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
+        )
+      ORDER BY t.updated_at DESC, t.thread_id ASC
+    `)
+    .all() as ReadonlyArray<{ readonly thread_id: string }>;
+  return rows.map((row) => decodeChatThreadId(row.thread_id));
+}
+
 export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`

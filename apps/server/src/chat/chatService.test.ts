@@ -12818,6 +12818,43 @@ describe("ChatService provider session recovery", () => {
     expect(service.read(thread.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
   });
 
+  it("a restart cuts off only the Chat attempts that were running, reading no other thread", async () => {
+    const { service, persistence } = openFixture();
+    const created = [];
+    for (const title of ["Idle one", "Cut off", "Idle two"]) {
+      const result = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
+      if (result.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      created.push(result.thread);
+    }
+    const [idleOne, running, idleTwo] = created;
+    if (idleOne === undefined || running === undefined || idleTwo === undefined) {
+      throw new Error("Expected three threads.");
+    }
+    seedLeftoverStreamingAttempt(persistence, running, {
+      turnId: "85000000-0000-4000-8000-000000000051",
+      attemptId: "85000000-0000-4000-8000-000000000052",
+      sessionId: "85000000-0000-4000-8000-000000000053",
+      manifestId: "85000000-0000-4000-8000-000000000054",
+      contentId: "85000000-0000-4000-8000-000000000055",
+      title: "Cut off",
+    });
+    const readThreads = vi.spyOn(persistence, "readChatThreads");
+    const readView = vi.spyOn(persistence, "readChatThreadView");
+
+    const { cutOff } = await service.reapStaleProviderSessions({ staleAfterMs: 0 });
+
+    expect(cutOff).toEqual([
+      {
+        threadId: running.id,
+        turnId: "85000000-0000-4000-8000-000000000051",
+        attemptId: "85000000-0000-4000-8000-000000000052",
+      },
+    ]);
+    expect(readThreads).not.toHaveBeenCalled();
+    expect(readView.mock.calls.map(([threadId]) => String(threadId))).toEqual([String(running.id)]);
+    expect(service.read(running.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
+  });
+
   it("isolates a non-conflict journal failure so remaining threads still recover", async () => {
     const { service, persistence } = openFixture();
     const failing = await service.execute({
