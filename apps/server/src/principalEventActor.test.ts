@@ -48,6 +48,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "serverProjects/remoteSetupCheckRoutes.ts":
     "read-only SSH setup probe; changes and journals nothing",
   "serverProjects/serverResourceRoutes.ts": "reads a server's load; changes nothing",
+  "speech/speechRoutes.ts":
+    "transcribes a clip or reads a reply aloud; keeps neither and journals nothing",
   "workFileListingRoutes.ts": "lists a folder's entries; changes nothing",
   "providers/providerUsageLimitsRoutes.ts":
     "reads the limits and asks the providers again; journals nothing",
