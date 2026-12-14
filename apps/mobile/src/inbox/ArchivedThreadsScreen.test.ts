@@ -1,0 +1,206 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import { ThemeProvider } from "../../design-system/theme";
+import { MOBILE_COPY } from "../copy";
+import { ArchivedThreadsScreen } from "./ArchivedThreadsScreen";
+
+const paired = vi.hoisted(() => ({
+  transports: [] as MobileRemoteTransport[],
+  actingAsPerson: new Set<string>(),
+}));
+vi.mock("react-native", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
+}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../ui/Icon", () => ({ Icon: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+}));
+// The header belongs to the navigation stack, which this screen is drawn without.
+vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => ({ transports: paired.transports }),
+}));
+vi.mock("./MobileThreadsContext", () => {
+  const lastStanding = (hostId: string) => ({
+    actsAsHostPerson: paired.actingAsPerson.has(String(hostId)),
+  });
+  return { useMobileThreadActions: () => ({ lastStanding }) };
+});
+// A row's own drawing is covered beside it; here each one is its title.
+vi.mock("./ThreadRow", () => ({
+  ThreadRow: (props: { readonly row: MobileInboxRow }) =>
+    createElement("div", { "data-testid": "archived-row" }, props.row.title),
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+  paired.transports = [];
+  paired.actingAsPerson.clear();
+});
+
+const studio = "11111111-1111-4111-8111-111111111111";
+const laptop = "22222222-2222-4222-8222-222222222222";
+const shared = "33333333-3333-4333-8333-333333333333";
+
+interface ArchivePage {
+  readonly titles: ReadonlyArray<string>;
+  readonly next?: string;
+}
+
+/** A row's title is its thread id, and its day of the month orders it. */
+const archivedRow = (title: string) => ({
+  mode: "code",
+  threadId: title.toLowerCase().replaceAll(" ", "-"),
+  title,
+  lifecycle: "archived",
+  updatedAt: `2026-11-${title.slice(-2)}T10:00:00.000Z`,
+  version: 1,
+});
+
+/**
+ * One paired computer, answering its archive by cursor: the first page under
+ * "" and each later one under the cursor that asks for it.
+ */
+function computer(
+  hostId: string,
+  pages: Readonly<Record<string, ArchivePage>>,
+  options: { readonly actsAsPerson: boolean } = { actsAsPerson: true },
+) {
+  const reads: string[] = [];
+  if (options.actsAsPerson) paired.actingAsPerson.add(hostId);
+  paired.transports.push({
+    hostId,
+    authenticatedFetch: async (input) => {
+      reads.push(`${input.method} ${input.path}?${input.query ?? ""}`);
+      const page = pages[new URLSearchParams(input.query).get("before") ?? ""];
+      if (input.path !== "/api/thread-list" || page === undefined) {
+        return new Response("{}", { status: 500 });
+      }
+      return new Response(
+        JSON.stringify({
+          version: 1,
+          shelf: "archived",
+          rows: page.titles.map(archivedRow),
+          ...(page.next === undefined ? {} : { next: { before: page.next } }),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+  return reads;
+}
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+async function openArchived(): Promise<HTMLElement> {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => {
+    root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(ArchivedThreadsScreen, { onOpenThread: () => undefined }),
+      ),
+    );
+  });
+  await settle();
+  return host;
+}
+
+const shownTitles = (host: HTMLElement) =>
+  [...host.querySelectorAll('[data-testid="archived-row"]')].map((row) => row.textContent);
+const loadMoreRow = (host: HTMLElement) =>
+  host.querySelector<HTMLElement>('[data-testid="mobile-archived-more"]');
+
+async function pressLoadMore(host: HTMLElement) {
+  const more = loadMoreRow(host);
+  if (more === null) throw new Error(`There is no "${MOBILE_COPY.archivedMore}" to press.`);
+  await act(async () => more.click());
+  await settle();
+}
+
+const firstRead = "GET /api/thread-list?shelf=archived";
+const readBefore = (cursor: string) => `${firstRead}&before=${cursor}`;
+
+describe("the Archived screen", () => {
+  it("shows the archive of each computer that lets this phone act as its person, and reads no other", async () => {
+    const studioReads = computer(studio, { "": { titles: ["Studio thread 20"] } });
+    const laptopReads = computer(laptop, { "": { titles: ["Laptop thread 21"] } });
+    const sharedReads = computer(
+      shared,
+      { "": { titles: ["Shared thread 22"] } },
+      { actsAsPerson: false },
+    );
+
+    const host = await openArchived();
+
+    expect(studioReads).toEqual([firstRead]);
+    expect(laptopReads).toEqual([firstRead]);
+    expect(sharedReads).toEqual([]);
+    expect(shownTitles(host)).toEqual(["Laptop thread 21", "Studio thread 20"]);
+  });
+
+  it("says nothing is archived, and offers no more, when the archives are empty", async () => {
+    computer(studio, { "": { titles: [] } });
+
+    const host = await openArchived();
+
+    expect(host.textContent).toContain(MOBILE_COPY.archivedNone);
+    expect(shownTitles(host)).toEqual([]);
+    expect(loadMoreRow(host)).toBeNull();
+  });
+
+  it("shows each archived thread once when Load more runs after a computer's archive ended", async () => {
+    const studioReads = computer(studio, {
+      "": { titles: ["Studio thread 28"], next: "studio-2" },
+      "studio-2": { titles: ["Studio thread 18"] },
+    });
+    const laptopReads = computer(laptop, {
+      "": { titles: ["Laptop thread 27"], next: "laptop-2" },
+      "laptop-2": { titles: ["Laptop thread 17"], next: "laptop-3" },
+      // A page may hand back a row an earlier one already held.
+      "laptop-3": { titles: ["Laptop thread 17", "Laptop thread 07"] },
+    });
+    const host = await openArchived();
+    expect(shownTitles(host)).toEqual(["Studio thread 28", "Laptop thread 27"]);
+    expect(loadMoreRow(host)).not.toBeNull();
+
+    await pressLoadMore(host);
+
+    expect(studioReads).toEqual([firstRead, readBefore("studio-2")]);
+    expect(laptopReads).toEqual([firstRead, readBefore("laptop-2")]);
+    expect(shownTitles(host)).toEqual([
+      "Studio thread 28",
+      "Laptop thread 27",
+      "Studio thread 18",
+      "Laptop thread 17",
+    ]);
+    expect(loadMoreRow(host)).not.toBeNull();
+
+    await pressLoadMore(host);
+
+    expect(studioReads).toEqual([firstRead, readBefore("studio-2")]);
+    expect(laptopReads).toEqual([firstRead, readBefore("laptop-2"), readBefore("laptop-3")]);
+    expect(shownTitles(host)).toEqual([
+      "Studio thread 28",
+      "Laptop thread 27",
+      "Studio thread 18",
+      "Laptop thread 17",
+      "Laptop thread 07",
+    ]);
+    expect(loadMoreRow(host)).toBeNull();
+  });
+});
