@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createGitCheckout, linkInCheckout } from "./code/gitCheckoutFixture.testing";
+import { createGitCheckout, linkInCheckout } from "./code/gitCheckoutFixture.test-support";
 import { createFileMentionIo, pinFileMentionRoot } from "./fileMentionIo";
 
 describe("pinFileMentionRoot", () => {
