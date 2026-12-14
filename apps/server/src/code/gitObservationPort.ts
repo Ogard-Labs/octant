@@ -618,7 +618,9 @@ export class GitObservationPort {
    * edited stays, with the incoming part in its diff. Nothing is written: only
    * trees and commits Git already holds are read, so there is no object to keep.
    * A commit the agent wrote does not count: one it pushed moved upstream by a push,
-   * which Git logs apart from a fetch, so that move is skipped.
+   * which Git logs apart from a fetch. When upstream's last move was that push, the
+   * upstream is skipped; when a fetch moved it on later in the turn, only what came
+   * after the pushed commit is incoming.
    */
   async readIncoming(
     input: {
@@ -680,18 +682,49 @@ export class GitObservationPort {
           "reflog",
           "show",
           "-n",
-          "1",
-          "--format=%gs",
+          String(UPSTREAM_REFLOG_ENTRIES),
+          "--format=%H %gs",
           `refs/remotes/${upstream}`,
         ]);
-        if (moved.exitCode === 0 && moved.stdout.trim() === "update by push") continue;
-        const before = await oid("merge-base", "--end-of-options", input.startHead, upstream);
+        const pushed =
+          moved.exitCode === 0
+            ? moved.stdout
+                .split("\n")
+                .filter((line) => line.endsWith(" update by push"))
+                .map((line) => line.slice(0, line.indexOf(" ")))
+                .filter((commit) => GIT_OBJECT_ID.test(commit))
+            : [];
+        if (moved.exitCode === 0 && moved.stdout.split("\n")[0]?.endsWith(" update by push")) {
+          continue;
+        }
+        const base = await oid("merge-base", "--end-of-options", input.startHead, upstream);
         const now = await oid("merge-base", "--end-of-options", head, upstream);
-        if (before === undefined || now === undefined || before === now) continue;
+        if (base === undefined || now === undefined) continue;
+        // A fetch after the agent's own push moves upstream past the pushed commit, so the
+        // latest move is no longer the push. Counting from the newest pushed commit that
+        // sits between the turn's base and now keeps the agent's commits out of the
+        // incoming set; with both counted, a pull of a teammate's commit after a push
+        // hid the agent's own files from the review.
+        let before = base;
+        for (const commit of pushed) {
+          const afterBase = await run(["merge-base", "--is-ancestor", base, commit]);
+          if (afterBase.exitCode !== 0) continue;
+          const held = await run(["merge-base", "--is-ancestor", commit, now]);
+          if (held.exitCode !== 0) continue;
+          before = commit;
+          break;
+        }
+        if (before === now) continue;
         // Only upstream moving forward is incoming; a rewound one is not.
         const forward = await run(["merge-base", "--is-ancestor", before, now]);
         if (forward.exitCode !== 0) continue;
-        const counted = await run(["rev-list", "--count", `${input.startHead}..${now}`]);
+        const counted = await run([
+          "rev-list",
+          "--count",
+          now,
+          `^${input.startHead}`,
+          `^${before}`,
+        ]);
         const commits = Number.parseInt(counted.stdout.trim(), 10);
         if (counted.exitCode !== 0 || !Number.isSafeInteger(commits) || commits < 1) continue;
         const names = (result: CommandResult) =>
@@ -1336,6 +1369,8 @@ function quotedAlternatesEntry(path: string): string {
 }
 
 const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** How far back an upstream's reflog is searched for the agent's own push. */
+const UPSTREAM_REFLOG_ENTRIES = 50;
 
 export interface GitTreeChange {
   readonly path: string;
