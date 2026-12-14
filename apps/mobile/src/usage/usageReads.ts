@@ -21,6 +21,8 @@ export type ComputerUsage =
       readonly status: "read";
       readonly accounts: ReadonlyArray<MobileUsageAccount>;
       readonly names: UsageAccountNames;
+      /** When the computer last read these figures from its providers. */
+      readonly refreshedAt?: string;
     }
   | { readonly status: "refused" }
   | { readonly status: "unavailable"; readonly message: string };
@@ -60,6 +62,7 @@ export async function readComputerUsage(
   return {
     status: "read",
     accounts: mobileUsageAccounts(usage.snapshot, Date.now()),
+    refreshedAt: usage.snapshot.refreshedAt,
     names: new Map(
       directory.map((entry) => [
         entry.providerInstanceId,
@@ -100,6 +103,7 @@ export async function readPairedComputerUsage(input: {
           : {
               status: "read",
               accounts: mobileUsageAccounts(member.limits, now),
+              refreshedAt: member.limits.refreshedAt,
               names: new Map(
                 (member.providers ?? []).map((provider) => [
                   provider.id,

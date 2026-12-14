@@ -648,11 +648,12 @@ function LiveStatusSyncBridge() {
 }
 
 function UsageWidgetSyncBridge() {
-  const { environment, hosts, hostsLoaded, transportForHost } = useMobileSession();
+  const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
   useUsageWidgetSync({
     enabled: environment.kind === "live",
     hosts,
     hostsLoaded,
+    health,
     transportForHost,
     publisher: mobileUsageWidget(),
   });

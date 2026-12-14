@@ -63,6 +63,8 @@ export interface UsageWidgetComputerRead {
     string,
     { readonly displayName: string; readonly driverKind?: string }
   >;
+  /** When the computer last read these figures; the snapshot is dated by the oldest. */
+  readonly refreshedAt?: string;
 }
 
 const NEUTRAL_PROVIDER_NAME = "Provider account";

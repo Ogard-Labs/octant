@@ -5,6 +5,7 @@ import {
   createUsageWidgetPreference,
   createUsageWidgetPublisher,
   readUsageForWidget,
+  usageWidgetHostRead,
   type UsageWidgetHostRead,
   type UsageWidgetPort,
 } from "./usageWidget";
@@ -183,6 +184,51 @@ describe("usage widget publisher", () => {
     });
     await publisher.publish({ hostIds: ["h2"], reads: new Map([["h2", undefined]]) });
     expect(file()?.computers.map((computer) => computer.label)).toEqual(["Linux Box"]);
+  });
+});
+
+describe("usage widget host reads", () => {
+  it("keeps no rows for a computer that stops sharing usage with this phone", async () => {
+    const { publisher, file } = setup();
+    await publisher.setOn(true);
+    await publisher.publish({
+      hostIds: ["h1", "h2"],
+      reads: new Map([
+        ["h1", hostRead("Studio Mac")],
+        ["h2", hostRead("Linux Box")],
+      ]),
+    });
+    await publisher.publish({
+      hostIds: ["h1", "h2"],
+      reads: new Map([
+        ["h1", usageWidgetHostRead("Studio Mac", { usage: { status: "refused" } })],
+        ["h2", hostRead("Linux Box")],
+      ]),
+    });
+    expect(file()?.computers.map((computer) => computer.label)).toEqual(["Linux Box"]);
+  });
+
+  it("keeps the last rows of a computer out of reach", () => {
+    expect(
+      usageWidgetHostRead("Studio Mac", {
+        usage: { status: "unavailable", message: "The computer could not be reached." },
+      }),
+    ).toBeUndefined();
+  });
+
+  it("dates the snapshot by when the computer last read its figures", async () => {
+    const { publisher, file } = setup();
+    await publisher.setOn(true);
+    const read = usageWidgetHostRead("Studio Mac", {
+      usage: {
+        status: "read",
+        accounts: [ACCOUNT],
+        names: new Map(),
+        refreshedAt: "2026-12-14T11:40:00.000Z",
+      },
+    });
+    await publisher.publish({ hostIds: ["h1"], reads: new Map([["h1", read]]) });
+    expect(file()?.updatedAt).toBe("2026-12-14T11:40:00.000Z");
   });
 });
 

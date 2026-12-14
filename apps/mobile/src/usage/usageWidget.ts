@@ -113,16 +113,40 @@ export function usageWidgetHostRead(
   hostLabel: string,
   read: Pick<PairedComputerUsageRead, "usage" | "spokes">,
 ): UsageWidgetHostRead {
+  // A computer that no longer shares usage with this phone keeps no rows; one
+  // out of reach keeps the rows last read from it.
+  if (read.usage.status === "refused") return [];
   if (read.usage.status !== "read") return undefined;
-  const computers: UsageWidgetComputerRead[] = [
-    { label: hostLabel, accounts: read.usage.accounts, names: read.usage.names },
-  ];
+  const computers: UsageWidgetComputerRead[] = [computerRead(hostLabel, read.usage)];
   for (const spoke of read.spokes ?? []) {
     const usage: ComputerUsage = spoke.usage;
     if (usage.status !== "read") continue;
-    computers.push({ label: hubSpokeLabel(spoke), accounts: usage.accounts, names: usage.names });
+    computers.push(computerRead(hubSpokeLabel(spoke), usage));
   }
   return computers;
+}
+
+function computerRead(
+  label: string,
+  usage: Extract<ComputerUsage, { readonly status: "read" }>,
+): UsageWidgetComputerRead {
+  return {
+    label,
+    accounts: usage.accounts,
+    names: usage.names,
+    ...(usage.refreshedAt === undefined ? {} : { refreshedAt: usage.refreshedAt }),
+  };
+}
+
+/** The oldest of `at` and the times the computers say they read their figures. */
+function readTime(at: Date, computers: ReadonlyArray<UsageWidgetComputerRead>): Date {
+  let oldest = at;
+  for (const computer of computers) {
+    if (computer.refreshedAt === undefined) continue;
+    const refreshed = new Date(computer.refreshedAt);
+    if (!Number.isNaN(refreshed.getTime()) && refreshed < oldest) oldest = refreshed;
+  }
+  return oldest;
 }
 
 export interface UsageWidgetPublisher {
@@ -203,7 +227,9 @@ export function createUsageWidgetPublisher(input: {
         for (const hostId of [...held.keys()]) if (!current.has(hostId)) held.delete(hostId);
         for (const hostId of reads.hostIds) {
           const computers = reads.reads.get(hostId);
-          if (computers !== undefined) held.set(hostId, { readAt: at, computers });
+          if (computers !== undefined) {
+            held.set(hostId, { readAt: readTime(at, computers), computers });
+          }
         }
         order = reads.hostIds;
         // Nothing read yet this session: leave the last snapshot as it is.
