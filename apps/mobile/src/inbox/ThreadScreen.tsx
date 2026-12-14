@@ -195,6 +195,11 @@ export interface ThreadScreenProps {
   readonly inspectorHost?: ThreadInspectorHost | undefined;
   /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
   readonly stageBar?: StageBarControls | undefined;
+  /**
+   * False while a page pushed over the thread (Settings, a pull request) keeps
+   * it mounted but out of sight. Defaults to true.
+   */
+  readonly onScreen?: boolean | undefined;
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
@@ -1247,6 +1252,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport: offlineDemo ? undefined : transport,
     enabled: standing.actsAsHostPerson,
     recording: voice?.state === "recording",
+    onScreen: props.onScreen !== false,
   });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 

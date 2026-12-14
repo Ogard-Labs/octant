@@ -826,7 +826,11 @@ added.
   piece only after the previous one starts playing.
 - Audio is kept only as a cache file while it plays, deleted when it ends, is
   stopped or fails, and at launch. Playback stops when the app leaves the
-  foreground, on Stop, on leaving the thread, and when dictation starts.
+  foreground, on Stop, on leaving the thread, and when dictation starts. A page
+  pushed over the thread (Settings, a pull request) counts as leaving it,
+  though the thread stays mounted beneath. While dictation records or a page
+  covers the thread, no reply offers Read aloud, and a reply still being set
+  up when either begins does not start (`ReadAloud.setHeld`).
   Reason for foreground-only: background playback would need an iOS background
   audio mode and a store disclosure, and voice stays in the foreground as the
   microphone does (P8).

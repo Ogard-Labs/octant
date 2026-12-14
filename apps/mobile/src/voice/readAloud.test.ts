@@ -134,6 +134,39 @@ describe("reading a reply aloud on the phone", () => {
     expect(playing.views.at(-1)).toEqual({ kind: "hidden" });
   });
 
+  it("offers nothing and refuses to start while held, and a hold stops the reply playing", async () => {
+    // Held while the microphone records (one audio session) or a page covers
+    // the thread (no Stop in sight).
+    const { readAloud, player, plays, asked, views } = fixture();
+    readAloud.setReady(true);
+    readAloud.setHeld(true);
+    expect(views.at(-1)).toEqual({ kind: "hidden" });
+    await readAloud.speak("reply-1", "A short reply.");
+    expect(asked).toHaveLength(0);
+    expect(plays).toHaveLength(0);
+    readAloud.setHeld(false);
+    expect(views.at(-1)).toEqual({ kind: "idle" });
+
+    void readAloud.speak("reply-2", "Another reply.");
+    await tick();
+    plays[0]?.started();
+    await tick();
+    expect(views.at(-1)).toEqual({ kind: "speaking", messageKey: "reply-2" });
+    readAloud.setHeld(true);
+    await tick();
+    expect(player.stop).toHaveBeenCalled();
+    expect(views.at(-1)).toEqual({ kind: "hidden" });
+
+    // Dictation starting while a new reply is still being set up.
+    readAloud.setHeld(false);
+    const before = asked.length;
+    void readAloud.speak("reply-3", "A third reply.");
+    readAloud.setHeld(true);
+    await tick();
+    expect(asked).toHaveLength(before);
+    expect(views.at(-1)).toEqual({ kind: "hidden" });
+  });
+
   it("shows the computer's refusal and plays nothing", async () => {
     const { readAloud, plays, views, notices } = fixture({
       synthesize: async () => ({

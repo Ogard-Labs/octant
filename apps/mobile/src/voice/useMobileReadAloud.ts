@@ -11,15 +11,19 @@ import type { ReadAloudContextValue } from "./ReadAloudContext";
 
 /**
  * Read aloud for one thread on one host. The host's readiness is read when the
- * host changes and whenever the app returns to the foreground; leaving the
- * foreground or the screen, or starting to dictate, stops the reply. Only a
- * device the host's own person paired at Full is ever told it is ready, so
- * `enabled` is a courtesy that keeps the others from asking.
+ * host changes and whenever the app returns to the foreground. Leaving the
+ * foreground or the screen, or starting to dictate, stops the reply, and
+ * nothing is offered until the thread is in sight and the microphone is off;
+ * a page pushed over the thread leaves it mounted, so `onScreen` follows
+ * navigation focus. Only a device the host's own person paired at Full is
+ * ever told it is ready, so `enabled` is a courtesy that keeps the others from
+ * asking.
  */
 export function useMobileReadAloud(input: {
   readonly transport: MobileRemoteTransport | undefined;
   readonly enabled: boolean;
   readonly recording: boolean;
+  readonly onScreen: boolean;
 }): { readonly context: ReadAloudContextValue | undefined; readonly notice: string | undefined } {
   const player = useExpoReadAloudPlayer();
   const [view, setView] = useState<ReadAloudView>({ kind: "hidden" });
@@ -76,10 +80,12 @@ export function useMobileReadAloud(input: {
     };
   }, [readAloud, input.transport, input.enabled]);
 
-  // The microphone and the speaker share one audio session.
+  // The microphone and the speaker share one audio session, and a covered
+  // thread shows no Stop.
+  const held = input.recording || !input.onScreen;
   useEffect(() => {
-    if (input.recording) void readAloud.stop();
-  }, [readAloud, input.recording]);
+    readAloud.setHeld(held);
+  }, [readAloud, held]);
 
   const context = useMemo<ReadAloudContextValue | undefined>(
     () =>

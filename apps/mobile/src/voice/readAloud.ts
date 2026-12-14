@@ -24,6 +24,7 @@ export interface ReadAloudOptions {
 export class ReadAloud {
   readonly #options: ReadAloudOptions;
   #ready = false;
+  #held = false;
   // Bumped by every stop and every new reply, so a late answer for an
   // earlier one is dropped instead of played.
   #run = 0;
@@ -43,7 +44,9 @@ export class ReadAloud {
     if (this.#active !== undefined) {
       return { kind: this.#active.phase, messageKey: this.#active.messageKey };
     }
-    return this.#ready && this.#options.player.available ? { kind: "idle" } : { kind: "hidden" };
+    return this.#ready && !this.#held && this.#options.player.available
+      ? { kind: "idle" }
+      : { kind: "hidden" };
   }
 
   setReady(ready: boolean): void {
@@ -52,12 +55,26 @@ export class ReadAloud {
     else this.#emit();
   }
 
+  /**
+   * Held while the microphone records, since the speaker shares its one audio
+   * session, and while a page covers the thread, which leaves no Stop in
+   * sight. A hold stops the reply and offers nothing until it lifts.
+   */
+  setHeld(held: boolean): void {
+    this.#held = held;
+    if (held) void this.stop();
+    else this.#emit();
+  }
+
   async speak(messageKey: string, text: string): Promise<void> {
-    if (!this.#ready || !this.#options.player.available) return;
+    if (!this.#ready || this.#held || !this.#options.player.available) return;
     const pieces = readAloudPieces(spokenMessage(text));
     const first = pieces[0];
     if (first === undefined) return;
     await this.stop();
+    // A hold or the host going not-ready during that stop already stopped
+    // this reply before it had a run to check.
+    if (!this.#ready || this.#held) return;
     const run = this.#run;
     const controller = new AbortController();
     this.#controller = controller;
