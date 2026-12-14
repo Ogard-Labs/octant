@@ -591,9 +591,10 @@
   steered-message records and, on a thread with earlier turns, one usage row
   per earlier turn, so one queue change costs a window one read per open Code
   thread whose running turn it follows; a turn found through a read is polled
-  at the same price every two seconds anyway. The phone holds no stream of a
-  Code turn, so it re-reads the thread on a short cadence while its newest
-  turn runs or a turn waits. While it shows the newest turns settled, it looks
+  at the same price every two seconds anyway. The phone follows a running
+  Code turn through its operation events after a cursor, and re-reads the
+  thread on a short cadence only while a turn waits, the events cannot be read,
+  or a frame changed something they do not carry. While it shows the newest turns settled, it looks
   at the newest turn alone, without its text, every ten seconds while in
   front (the price of one poll), and refreshes once when the host's newest
   turn is not the one it shows, even one that already finished, or runs or

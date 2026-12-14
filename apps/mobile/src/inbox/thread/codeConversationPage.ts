@@ -49,8 +49,10 @@ function parkedAtUsageLimit(
 
 /**
  * Whether the phone keeps re-reading the thread: its newest turn runs, or a
- * turn waits. The phone holds no stream of a Code turn, so without this a
- * running reply, and a message sent into it, shows only at the next refresh.
+ * turn waits. A running turn is followed through its operation frames while
+ * they arrive (useCodeThread), and this stands for the reads that cover it
+ * otherwise: without it a running reply, and a message sent into it, shows only
+ * at the next refresh.
  * A turn parked at a usage limit does not count: it waits for a reset that may
  * be hours away, and the phone read it every 750 ms until then. The screen
  * reads again when the reset comes. It decides reading alone; the composer

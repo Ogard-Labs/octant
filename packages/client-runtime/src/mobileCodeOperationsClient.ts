@@ -33,6 +33,7 @@ import {
   type CodeProjectPullRequestMergeMethod,
   type TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts";
+import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { fetchMobileCodeSettings } from "./mobileHostSettings";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
@@ -487,10 +488,9 @@ export type MobileCodeTurnStep = Extract<
 >;
 
 /**
- * How many of a Code thread's turns the phone shows: the newest, or those
- * ending at a message search hit. The phone has no way to load earlier turns,
- * and a live turn re-reads this page on a short cadence, so the page stays
- * small.
+ * How many of a Code thread's turns the phone reads at once: the newest, those
+ * ending at a message search hit, or the page before the oldest it shows.
+ * Load earlier adds pages, so a live turn's page stays small.
  */
 export const MOBILE_CODE_CONVERSATION_TURNS = 20;
 
@@ -569,6 +569,12 @@ export async function loadMobileCodeConversation(
      */
     readonly through?: string;
     /**
+     * Read the page of turns before this provider turn, to put above the turns
+     * the phone already shows. A host that no longer holds the turn answers
+     * the newest page, which the caller joins by turn identity.
+     */
+    readonly before?: string;
+    /**
      * Text a previous read of this thread already holds, keyed as
      * `MobileCodeConversation.text`. A part found here is not requested again
      * unless its turn is still running or waiting: a finished turn's text
@@ -578,7 +584,7 @@ export async function loadMobileCodeConversation(
     readonly knownText?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<MobileCodeConversation> {
-  const read = await readCodeTurns(transport, threadId, options.through);
+  const read = await readCodeTurns(transport, threadId, options);
   const kept: CodeConversationTurn[] = [];
   const wanted: Array<{ operationId: string; contentId: string }> = [];
   for (const turn of [...read.turns].reverse()) {
@@ -668,30 +674,38 @@ export async function loadMobileCodeConversation(
 
 /**
  * A page of the thread's turns from the window read: the newest, or the one
- * ending with `through`. An anchor the thread no longer holds (409) falls back
- * to the newest page. A host without the window route answers 404; its
+ * ending with `through`. A `through` anchor the thread no longer holds (409)
+ * falls back to the newest page; a `before` anchor it no longer holds is
+ * refused, since the newest page would be put above the turns held. A host without the window route answers 404; its
  * forward read lists turns oldest first, so it is walked to the end and only
  * its tail is kept.
  */
 async function readCodeTurns(
   transport: MobileRemoteTransport,
   threadId: string,
-  through: string | undefined,
+  anchor: { readonly through?: string | undefined; readonly before?: string | undefined },
 ): Promise<{
   readonly turns: ReadonlyArray<CodeConversationTurn>;
   readonly hasEarlier: boolean;
   readonly hasLater: boolean;
 }> {
   const path = `/api/code/threads/${encodeURIComponent(threadId)}/conversation`;
+  const { through, before } = anchor;
+  const anchored =
+    through !== undefined
+      ? `&through=${encodeURIComponent(through)}`
+      : before !== undefined
+        ? `&before=${encodeURIComponent(before)}`
+        : "";
   let response = await transport.authenticatedFetch({
     method: "GET",
     path: `${path}/window`,
-    query:
-      through === undefined
-        ? `?limit=${MOBILE_CODE_CONVERSATION_TURNS}`
-        : `?limit=${MOBILE_CODE_CONVERSATION_TURNS}&through=${encodeURIComponent(through)}`,
+    query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}${anchored}`,
   });
-  if (through !== undefined && response.status === 409) {
+  if (before !== undefined && through === undefined && response.status === 409) {
+    throw new MobileInboxFailure("stale", "The earlier turns changed; read the thread again.");
+  }
+  if (anchored !== "" && response.status === 409) {
     response = await transport.authenticatedFetch({
       method: "GET",
       path: `${path}/window`,
@@ -1131,4 +1145,71 @@ export async function revokeMobileTerminalBrowserGrant(input: {
           : "Could not revoke Browser access for that terminal.",
     };
   }
+}
+
+/** What one read of a running Code operation's event frames found. */
+export type MobileCodeOperationFollow =
+  | {
+      readonly status: "frames";
+      readonly frames: ReadonlyArray<CodeOperationStreamFrame>;
+      /** The cursor of the last frame, or the one asked after when none arrived. */
+      readonly cursor: number;
+    }
+  /** The host cannot continue the replay from this cursor: read the conversation again. */
+  | { readonly status: "snapshot-required" }
+  /** A host without the route: the phone keeps reading the conversation window instead. */
+  | { readonly status: "unsupported" };
+
+/**
+ * One poll of a running Code operation after `afterCursor`. The host answers at
+ * once with what it has (at most 100 frames) and the provider text already
+ * inline, so a reply that grows costs these frames and not the conversation
+ * window with every turn's text behind it. The caller polls again on its own
+ * cadence from the returned cursor.
+ */
+export async function followMobileCodeOperation(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  operationId: string,
+  afterCursor: number,
+  signal?: AbortSignal,
+): Promise<MobileCodeOperationFollow> {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/code/threads/${encodeURIComponent(threadId)}/operations/${encodeURIComponent(operationId)}/events`,
+    query: `?afterCursor=${String(afterCursor)}`,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (response.status === 409) return { status: "snapshot-required" };
+  if (response.status === 404 || response.status === 503) return { status: "unsupported" };
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Could not follow the Code turn on the host.",
+    );
+  }
+  // The event schemas load with the first stream, not with the conversation read.
+  const { decodeCodeOperationStreamFrame } =
+    await import("@octant/contracts/code-operation-events");
+  const frames: CodeOperationStreamFrame[] = [];
+  let cursor = afterCursor;
+  try {
+    for (const line of (await response.text()).split("\n")) {
+      if (line.length === 0) continue;
+      const frame = decodeCodeOperationStreamFrame(JSON.parse(line));
+      if (
+        String(frame.threadId) !== threadId ||
+        String(frame.operationId) !== operationId ||
+        frame.cursor !== cursor + 1
+      ) {
+        // A gap or a foreign frame: the replay cannot be trusted past here.
+        return { status: "snapshot-required" };
+      }
+      cursor = frame.cursor;
+      frames.push(frame);
+    }
+  } catch {
+    throw new MobileInboxFailure("unavailable", "The host returned an invalid Code turn stream.");
+  }
+  return { status: "frames", frames, cursor };
 }
