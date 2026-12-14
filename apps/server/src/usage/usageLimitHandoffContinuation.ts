@@ -105,7 +105,7 @@ export class UsageLimitHandoffContinuation {
 
   async #decide(stop: HandedOffStop): Promise<Verdict> {
     if (this.#options.refusesNewTurns()) {
-      return notContinued("The host was shutting down, so the thread did not continue.");
+      return notContinued("Octant was shutting down, so the thread did not continue.");
     }
     const moved = this.#movedOrReplaced(stop);
     if (moved !== undefined) return moved;

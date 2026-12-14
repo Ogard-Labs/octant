@@ -23,7 +23,7 @@ function continuationLine(continuation: ThreadUsageLimitContinuation | undefined
   if (continuation === undefined) return "";
   return continuation.kind === "continued"
     ? " Continued there."
-    : ` Did not continue: ${continuation.detail ?? "the host did not send it."}`;
+    : ` Did not continue: ${continuation.detail ?? "the message was not sent."}`;
 }
 
 export interface ThreadAccountControlProps {
