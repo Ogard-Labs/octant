@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import { OctantAlert } from "../../../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../../ui/base/OctantDialogPresence";
 import { OctantButton } from "../../../ui/base/OctantButton";
@@ -78,7 +79,11 @@ export default function ContinueHandover({
                   }))}
                   onValueChange={setChoice}
                 />
-                {error && <span role="alert">{error}</span>}
+                {error && (
+                  <OctantAlert layout="row" tone="warning">
+                    {error}
+                  </OctantAlert>
+                )}
               </>
             }
           >
