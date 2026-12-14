@@ -115,7 +115,12 @@ export interface RemoteThreadsClientOptions {
 }
 
 export type RemoteThreadsGrantResult =
-  | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
+  | {
+      readonly status: "granted";
+      readonly response: PeerThreadsGrantResponse;
+      /** Local check for the direct link used to obtain this offer. Never sent to the peer. */
+      readonly current?: () => boolean;
+    }
   | {
       readonly status: "refused";
       readonly kind:
@@ -127,7 +132,12 @@ export type RemoteThreadsGrantResult =
     };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
-  | { readonly status: "ok"; readonly body: string; readonly used: (() => void) | undefined }
+  | {
+      readonly status: "ok";
+      readonly body: string;
+      readonly used: (() => void) | undefined;
+      readonly current: (() => boolean) | undefined;
+    }
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
@@ -203,7 +213,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         // caller's reservation and never return data under an old grant.
         return { status: "refused", kind: "unavailable" };
       }
-      return { status: "ok", body: response, used: resolved.used };
+      return { status: "ok", body: response, used: resolved.used, current: resolved.current };
     } catch {
       return { status: "refused", kind: onTransportFailure };
     }
@@ -239,6 +249,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return {
           status: "granted",
           response: decodePeerThreadsGrantResponse(JSON.parse(sent.body)),
+          ...(sent.current === undefined ? {} : { current: sent.current }),
         };
       } catch {
         return { status: "refused", kind: "unavailable" };

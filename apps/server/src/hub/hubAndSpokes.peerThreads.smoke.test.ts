@@ -25,6 +25,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
+import { readRemoteFinishWaitTarget } from "../automation/automationThreadFinishRemote";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { Journal } from "../persistence/journal";
@@ -458,6 +459,7 @@ describe("standalone computers", () => {
     const network = new HubTestNetwork();
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const actions = fakeActionsHost(vi.fn());
+    let beforeReply: (() => Promise<void>) | undefined;
     const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.1",
@@ -469,7 +471,14 @@ describe("standalone computers", () => {
       address: "100.64.0.2",
       network,
       cleanups,
-      peerThreadActionsHost: actions.host,
+      peerThreadActionsHost: {
+        thread: actions.host.thread,
+        run: async (input) => {
+          const answer = await actions.host.run(input);
+          await beforeReply?.();
+          return answer;
+        },
+      },
       peerThreadsHost: {
         ...fakeAskedHost(state),
         workerProjects: () => ({
@@ -525,6 +534,14 @@ describe("standalone computers", () => {
     expect(laptop.direct.outgoing(b.id, 1)).toBe(true);
     expect(laptop.direct.outgoing(b.id, 0)).toBe(false);
     expect(studio.direct.outgoing(a.id, 1)).toBe(false);
+    const finish = () =>
+      readRemoteFinishWaitTarget(laptop.remoteThreads, {
+        memberId: b.id,
+        threadId: remoteThreadId,
+        projectId: grantedProjectId,
+        mode: "code",
+      });
+    expect(await finish()).toMatchObject({ kind: "present", facts: { working: true } });
     expect(await laptop.remoteThreads.list(b.id)).toMatchObject({
       status: "listed",
       response: { threads: [{ title: "Remote billing fix" }] },
@@ -586,13 +603,42 @@ describe("standalone computers", () => {
     expect((await pending).status).toBe("refused");
     expect(await save(laptop, b, "off", 2)).toMatchObject({ status: "saved" });
     expect(studio.direct.senders.canMoveThreads(a.id, "receive")).toBe(false);
-    expect(
-      await studio.direct.change(
-        { kind: "revoke", id: a.id, expectedVersion: 2 },
-        owner,
-        () => true,
-      ),
-    ).toMatchObject({ status: "saved" });
+    // An approval belongs to the link on which the Project was offered.
+    const replaced = await workers.start({
+      ...input,
+      assignmentId: randomUUID(),
+      ask: true,
+      linked: {
+        ...input.linked,
+        askApproval: async () => {
+          expect(await save(laptop, b, "off", 3)).toMatchObject({ status: "saved" });
+          return "approved";
+        },
+      },
+    });
+    expect.soft(replaced.isError).toBe(true);
+    expect.soft(actions.runs).toHaveLength(1);
+
+    // If the destination withdraws permission after starting, the caller
+    // keeps an unconfirmed reservation. Neither reply nor replay exposes the worker.
+    beforeReply = async () => {
+      expect(
+        await studio.direct.change(
+          { kind: "revoke", id: a.id, expectedVersion: 2 },
+          owner,
+          () => true,
+        ),
+      ).toMatchObject({ status: "saved" });
+    };
+    const inFlight = { ...input, assignmentId: randomUUID() };
+    const result = await workers.start(inFlight);
+    expect(result).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("may have started") },
+    });
+    expect(await workers.start(inFlight)).toEqual(result);
+    expect(actions.runs).toHaveLength(2);
+    expect(await finish()).toMatchObject({ kind: "unavailable", reason: "grant-removed" });
     expect((await laptop.remoteThreads.grant(b.id)).status).toBe("refused");
     expect(await save(studio, a, "ask", 2)).toMatchObject({ status: "refused" });
     expect(studio.direct.senders.threadActionsLevel(a.id, grantedProjectId)).toBeUndefined();

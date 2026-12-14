@@ -289,7 +289,11 @@ gives no host permission to start work elsewhere.
   worker and hourly limits apply before dispatch. A proposed or Strict start
   asks on the caller thread with the selected computer, Project, ceiling and
   complete assignment. A Work coordinator below Full access always asks.
-  The host rechecks the caller before sending. The destination rechecks
+  The host rechecks the caller before sending. Replacing or ending the
+  outgoing link invalidates a pending approval, even for the same computer.
+  A destination that loses its incoming grant during a launch records the
+  start, withholds the result and leaves the assignment unconfirmed at the
+  caller. The destination rechecks
   authorization and applies its own launch and access rules. It uses its
   default model and its Project's folders or, for Code, a fresh managed
   worktree. Local model routing, folder choices and uncommitted edits never

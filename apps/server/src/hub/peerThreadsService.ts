@@ -484,6 +484,10 @@ export class PeerThreadsService {
       });
       if (!recorded) return "unrecorded";
       startsRecorded.add(threadId);
+      if (sender.current?.() === false) {
+        startsAboveGrant.add(threadId);
+        return "above-grant";
+      }
       const liveLevel = this.#options.liveThreadActionLevel;
       if (liveLevel === undefined) return "recorded";
       const grantNow = liveLevel(String(sender.member.memberId), request.projectId);
@@ -537,7 +541,10 @@ export class PeerThreadsService {
         .holdMemberThreads?.(String(sender.member.memberId))
         .catch(() => undefined);
     }
-    if (!recorded) return { status: "refused", kind: "unavailable" };
+    // The action may have run. Preserve its audit entry but withhold the
+    // result and leave the caller's reservation unconfirmed after a change.
+    if (!recorded || sender.current?.() === false)
+      return { status: "refused", kind: "unavailable" };
     if (!outcome.isError) sender.used?.();
     return {
       status: "acted",
