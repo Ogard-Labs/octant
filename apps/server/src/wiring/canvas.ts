@@ -128,7 +128,7 @@ import {
   replicaSyncedLibraryEntries,
 } from "../replica/replicaArtifactSyncService";
 import { localArtifactSyncFacts } from "../replica/syncedArtifactService";
-import { resolveWebAssetsPath } from "./computerUse";
+import { resolveWebAssetsPath } from "../webAssetsPath";
 import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
