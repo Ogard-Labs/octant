@@ -13,6 +13,8 @@ import {
   type MobileHostRead,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { createThreadReadOutbox } from "./threadReadOutbox";
+import { postMobileThreadReadPositions } from "./threadReadPositionClient";
 
 const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
@@ -295,6 +297,61 @@ describe("listAllHostsMobileInbox", () => {
     expect(row("Code active")).not.toHaveProperty("latestTurnFailed");
     expect(row("Work active")).toMatchObject({ waitingSince: later, latestTurnFailed: true });
     expect(row("Chat")).toMatchObject({ latestTurnFailed: true, limited: {} });
+  });
+
+  it("carries the position the computer's person has read on the rows, so a thread opened on the desktop is not unread here", async () => {
+    const chatThreadId = "00000000-0000-4000-8000-000000000001";
+    const codeThreadId = "00000000-0000-4000-8000-000000000003";
+    const host = transportFor({
+      hostId: "studio",
+      threadId: chatThreadId,
+      title: "Studio chat",
+      updatedAt: now,
+    });
+    const withReadState = (readState: Record<string, unknown>): MobileRemoteTransport => ({
+      ...host,
+      authenticatedFetch: async (request) => {
+        if (request.path === "/api/chat/navigation") {
+          return Response.json({
+            threads: [
+              {
+                id: chatThreadId,
+                title: "Studio chat",
+                providerInstanceId: "10000000-0000-4000-8000-000000000001",
+                updatedAt: now,
+                lastSequence: 9,
+                followUpOpen: false,
+                ...readState,
+              },
+            ],
+          });
+        }
+        if (request.path === "/api/code/bootstrap") {
+          return Response.json({
+            ...emptyCode,
+            activity: [{ threadId: codeThreadId, lastSequence: 40, ...readState }],
+          });
+        }
+        return host.authenticatedFetch(request);
+      },
+    });
+    const shared = await listAllHostsMobileInbox([withReadState({ readThrough: 9 })]);
+    expect(shared.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+      lastSequence: 9,
+      hostReadThrough: 9,
+    });
+    const marked = await listAllHostsMobileInbox([
+      withReadState({ readThrough: 9, markedUnread: true }),
+    ]);
+    expect(marked.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+      hostReadThrough: 9,
+      hostMarkedUnread: true,
+    });
+    // A computer that sends no read state leaves the fields off the row.
+    const older = await listAllHostsMobileInbox([withReadState({})]);
+    expect(older.rows.find((row) => row.threadId === chatThreadId)).not.toHaveProperty(
+      "hostReadThrough",
+    );
   });
 
   it("marks only the waiting offer's own host and thread as needing input", async () => {
@@ -825,6 +882,69 @@ describe("listAllHostsMobileInbox", () => {
       await listAllHostsMobileInbox([transport], { threadListHosts: new Set() });
       expect(pathsOf(transport)).not.toContain("/api/thread-list");
       expect(pathsOf(transport)).toContain("/api/chat/bootstrap");
+    });
+
+    it("shows what the person read on another device and sends what they read here", async () => {
+      const posted: unknown[] = [];
+      const sharing = (readState: Record<string, unknown>) => {
+        const transport = host(() =>
+          Response.json({ ...page, rows: [{ ...page.rows[0], ...readState }] }),
+        );
+        const listed = transport.authenticatedFetch;
+        return {
+          ...transport,
+          authenticatedFetch: vi.fn(async (request: Parameters<typeof listed>[0]) => {
+            if (request.path === "/api/threads/read-positions") {
+              posted.push(JSON.parse(String(request.body)));
+              return Response.json({ kind: "recorded", accepted: 1 });
+            }
+            return listed(request);
+          }) as MobileRemoteTransport["authenticatedFetch"],
+        } satisfies MobileRemoteTransport;
+      };
+      // As the phone does: a computer's outbox opens once its rows carry read
+      // state, and a thread opened here is sent when the computer still has it
+      // unread.
+      const openHere = async (transport: MobileRemoteTransport) => {
+        posted.length = 0;
+        const read = await readMobileHostInbox(transport, { threadList: true });
+        const outbox = createThreadReadOutbox({
+          send: (request) => postMobileThreadReadPositions(transport, request),
+          delayMs: 0,
+        });
+        outbox.setShared(read.rows.some((row) => row.hostReadThrough !== undefined));
+        const row = read.rows.find((entry) => entry.threadId === codeId);
+        const hostRead = row?.hostReadThrough ?? 0;
+        if (
+          row?.lastSequence !== undefined &&
+          (row.hostMarkedUnread === true || row.lastSequence > hostRead)
+        )
+          outbox.moved("code", codeId, row.lastSequence);
+        await outbox.flush();
+        return row;
+      };
+      const sent = [
+        { kind: "read-through", positions: [{ mode: "code", threadId: codeId, sequence: 12 }] },
+      ];
+
+      // Read on the desktop through the latest turn: read here, nothing to send.
+      expect(await openHere(sharing({ readThrough: 12 }))).toMatchObject({
+        lastSequence: 12,
+        hostReadThrough: 12,
+      });
+      expect(posted).toEqual([]);
+      // Marked unread on the desktop: opening it here clears the mark there.
+      expect(await openHere(sharing({ readThrough: 12, markedUnread: true }))).toMatchObject({
+        hostReadThrough: 12,
+        hostMarkedUnread: true,
+      });
+      expect(posted).toEqual(sent);
+      // Read nowhere yet: the phone's read goes to the computer.
+      expect(await openHere(sharing({ readThrough: 0 }))).toMatchObject({ hostReadThrough: 0 });
+      expect(posted).toEqual(sent);
+      // An older computer lists no read state, and is sent none.
+      expect(await openHere(sharing({}))).not.toHaveProperty("hostReadThrough");
+      expect(posted).toEqual([]);
     });
 
     it("pages older settled and archived threads on request", async () => {

@@ -45,6 +45,7 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
+import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
@@ -1449,6 +1450,12 @@ export const ChatNavigationThread = Schema.Struct({
   ...ThreadLimitedFields,
   /** The latest turn failed and nothing has replaced it; absent otherwise. */
   ...ThreadTurnFailedFields,
+  /**
+   * Present only for the host's own person (a local window or a device they
+   * paired); absent from an older host, and for a guest. 0 means the host has
+   * no position for the thread.
+   */
+  ...ThreadReadStateFields,
   /**
    * The attempt the row's failure or usage-limit stop belongs to, so a client
    * tells a retry that stopped again from the stop it already announced.

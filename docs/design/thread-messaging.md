@@ -394,8 +394,9 @@ worker thread under the rules in
   never a secret one), and `attach` (files from the caller's folder, up to
   10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
   `mark-unread`, `merge-back` and the worktree reads refuse in Work with
-  "Not available in Work.": a Work thread has no pinned or unread state and
-  no worktree.
+  "Not available in Work.": a Work thread has no pinned state and no
+  worktree, and mark-unread opens a follow-up that Work does not have (the
+  sidebar's own Mark as unread only moves this device's read cursor).
   - **Asks.** Plan refuses every action and keeps the reads. Under Strict
     every action asks the person, and a decline changes nothing. Otherwise no
     action asks, `settle` and `archive` included, except a `launch` that names

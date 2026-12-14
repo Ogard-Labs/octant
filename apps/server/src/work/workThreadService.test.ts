@@ -323,6 +323,35 @@ describe("WorkThreadService", () => {
     });
   });
 
+  it("reports each listed thread's last turn position on its navigation row and names only threads the window can browse in the bootstrap's activity", async () => {
+    const allowed = thread();
+    const quiet = thread({ id: "72000000-0000-4000-8000-000000000011" as never });
+    const hidden = thread({
+      id: "72000000-0000-4000-8000-000000000006" as never,
+      projectId: "72000000-0000-4000-8000-000000000007" as never,
+      title: "Hidden",
+    });
+    const positions = new Map([
+      [String(allowed.id), 41],
+      [String(hidden.id), 52],
+    ]);
+    const fixture = serviceFixture({
+      threads: [allowed, quiet, hidden],
+      turnProjection: {
+        listForThread: vi.fn(() => []),
+        lastSequenceOf: (threadId) => positions.get(String(threadId)),
+      },
+    });
+
+    const navigation = await fixture.service.navigation(ids.window);
+    expect(navigation.runtime.find((row) => row.threadId === allowed.id)?.lastSequence).toBe(41);
+    expect(navigation.runtime.find((row) => row.threadId === quiet.id)?.lastSequence).toBe(
+      undefined,
+    );
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    expect(bootstrap.activity).toEqual([{ threadId: allowed.id, lastSequence: 41 }]);
+  });
+
   it("marks only the Project's newest open thread when a status date is due", async () => {
     const older = thread();
     const newest = thread({

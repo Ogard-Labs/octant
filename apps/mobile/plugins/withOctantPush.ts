@@ -40,9 +40,13 @@ const NOTIFICATION_SHARED_SOURCES = [
 const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
 const WIDGET_SHARED_SOURCES = [
   "ios/WidgetSnapshot.swift",
+  "ios/UsageWidgetSnapshot.swift",
   "ios/AgentActivityAttributes.swift",
 ] as const;
-const WIDGET_EXTENSION_SOURCES = ["status-widget/OctantStatusWidget.swift"] as const;
+const WIDGET_EXTENSION_SOURCES = [
+  "status-widget/OctantStatusWidget.swift",
+  "status-widget/OctantUsageWidget.swift",
+] as const;
 const PRIVACY_MANIFEST_FILE = "PrivacyInfo.xcprivacy";
 
 /**

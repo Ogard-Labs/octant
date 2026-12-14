@@ -2838,6 +2838,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   const stateStore = createNativeWindowStateStore({
     directory: app.getPath("userData"),
     displays,
+    primaryWorkArea: screen.getPrimaryDisplay().workArea,
     files: {
       mkdir: async (path) => void (await mkdir(path, { recursive: true })),
       readFile: (path) => readFile(path, "utf8"),

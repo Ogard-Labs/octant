@@ -1,3 +1,7 @@
+import {
+  createThreadReadPositionClient,
+  type ThreadReadPositionClient,
+} from "@octant/client-runtime/thread-read-position-client";
 import { createServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import {
   createNewDeviceAlertsClient,
@@ -245,6 +249,7 @@ export interface LaunchedShellClients {
   readonly agentRunClient: AgentRunClient;
   readonly agentRunSettingsClient: AgentRunSettingsClient;
   readonly agentMessageClient: AgentMessageClient;
+  readonly threadReadPositionClient: ThreadReadPositionClient;
   readonly nativeHarnessClient: NativeHarnessClient;
   readonly appleToolchainClient: AppleToolchainClient;
   readonly androidToolchainClient: AndroidToolchainClient;
@@ -468,6 +473,7 @@ export function createLaunchedShellClients(
     sideTaskClient: createSideTaskClient(port),
     finishedReceiptClient: createFinishedReceiptClient(port),
     threadNotesClient: createThreadNotesClient(port),
+    threadReadPositionClient: createThreadReadPositionClient(port),
     goalLoopClient: createLazyGoalLoopClient(port),
     hostClient: options.hostClient ?? createHostClient({ baseUrl: options.serverUrl, fetch }),
     hostResourceClient: createHostResourceClient({

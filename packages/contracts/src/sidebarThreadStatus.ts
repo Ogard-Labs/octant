@@ -15,9 +15,10 @@ import { Schema } from "effect";
  * conclude from a status.
  *
  * Every status is a fact the sidebar already carries. A status it cannot
- * observe — a failed run, a blocked check — is absent rather than inferred from
- * silence, so adding one means giving the sidebar the fact first, and here it
- * also means a word a saved view can persist.
+ * observe — a blocked check — is absent rather than inferred from silence, so
+ * adding one means giving the sidebar the fact first, and here it also means a
+ * word a saved view can persist. `failed` reads the host's own report that the
+ * latest turn failed.
  *
  * `idle` is not here. It is the absence of a claim rather than a state a view
  * could filter for, and a schema that accepted it would invite a saved filter
@@ -27,6 +28,7 @@ export const SidebarThreadStatus = Schema.Literals([
   "working",
   "attention",
   "limited",
+  "failed",
   "waiting",
   "woke",
   "unread",

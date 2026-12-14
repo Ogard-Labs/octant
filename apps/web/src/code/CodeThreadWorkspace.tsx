@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   ComposerDesktopDestination,
@@ -1855,22 +1856,23 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   };
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
-  async function submitFollowUp(toolCatalogHandoff = false, opposite = false) {
+  /** Whether the host took the message, for a send that goes on to the next thread. */
+  async function submitFollowUp(toolCatalogHandoff = false, opposite = false): Promise<boolean> {
     if (props.controller.draftReviewFindingReferencesInvalid) {
       setSendNotice(
         "A saved review reference is unreadable. Clear this draft and prepare the findings again from Review before sending.",
       );
-      return;
+      return false;
     }
     const reviewFindingReferences = props.controller.draftReviewFindingReferences ?? [];
     if (props.controller.draftSideChatReturnsInvalid) {
       setSendNotice(
         "The saved Side Chat reference is unreadable. Clear this draft and return the reply again before sending.",
       );
-      return;
+      return false;
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
-    if (!canSend || queuePreparingRef.current) return;
+    if (!canSend || queuePreparingRef.current) return false;
     const retireStashRecovery = stashSubmission.current?.();
     const onQuoteSend = observeResultQuoteSend(typedScope, draft);
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
@@ -1884,6 +1886,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     setImageSaveMessage(undefined);
     const originThreadKey = String(props.threadId);
     if (queueFollowUp) {
+      let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);
       const captured = attachments.claimForQueue();
@@ -1892,7 +1895,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         const threadMentionIds = await threadMentions.resolveForSend();
         if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
           attachments.releaseQueueClaim(captured);
-          return;
+          return false;
         }
         // The choice is for messages sent while a turn runs; one queued on an
         // idle thread behind a paused or held queue keeps its default.
@@ -1919,7 +1922,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           });
           if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
             attachments.releaseQueueClaim(captured);
-            return;
+            return false;
           }
           const unchanged =
             (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
@@ -1936,14 +1939,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               pathMentions.clear();
               extensionDraft.clear();
             }
-            return;
+            return true;
           }
           if (declined === "refused" || (declined === "declined" && !unchanged)) {
             attachments.releaseQueueClaim(captured);
             setSendNotice(
               declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
             );
-            return;
+            return false;
           }
         }
         await messageQueue.enqueue(
@@ -1963,6 +1966,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             ...typedClaimFor(typedScope, draft),
           },
           () => {
+            accepted = true;
             retireStashRecovery?.();
             attachments.acceptQueueClaim(captured);
             continuation.reset();
@@ -1989,7 +1993,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
-      return;
+      return accepted;
     }
     // The chips stay until the host accepts the turn: a refused or dropped send
     // must leave the message retryable with the same images, not just its text.
@@ -2033,6 +2037,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         extensionDraft.clear();
       }
     }
+    return sent === true;
   }
   /**
    * Attach dropped, pasted or chosen files. Any file may be attached; an
@@ -2066,6 +2071,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (pathMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submitFollowUp().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, draft);
     if (intent === undefined) return;
     event.preventDefault();

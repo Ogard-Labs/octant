@@ -38,6 +38,9 @@ export const SIDEBAR_THREAD_STATUS_ORDER = [
   "working",
   "attention",
   "limited",
+  // After Limited, which already takes precedence over a failure in the stop
+  // notice, and ahead of new activity: a turn that failed is the news.
+  "failed",
   "woke",
   "unread",
   // Last: a watch stays on after it wakes the thread, so ranking the wait
@@ -54,6 +57,7 @@ export const SIDEBAR_THREAD_STATUS_LABEL: Readonly<Record<SidebarThreadStatus, s
   working: "Working",
   attention: "Needs attention",
   limited: "Limited",
+  failed: "Turn failed",
   waiting: "Waiting",
   woke: "Snooze ended",
   unread: "Ready for review",
@@ -77,6 +81,11 @@ export interface SidebarThreadStatusInput {
    * nothing rather than false.
    */
   readonly waiting?: boolean;
+  /**
+   * The host says the latest turn failed and no retry or later turn has
+   * replaced it. Optional: a host that does not report it says nothing.
+   */
+  readonly failed?: boolean;
   /** A snooze ended but the thread has not been opened since. */
   readonly woke: boolean;
   /** The thread has activity past what this client has read. */

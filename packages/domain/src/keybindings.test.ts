@@ -49,6 +49,22 @@ const COMPOSER_ACTION_IDS = [
   "model-picker-next-provider",
 ] as const;
 
+const THREAD_ACTION_IDS = [
+  "thread-next",
+  "thread-previous",
+  "thread-jump-1",
+  "thread-jump-2",
+  "thread-jump-3",
+  "thread-jump-4",
+  "thread-jump-5",
+  "thread-jump-6",
+  "thread-jump-7",
+  "thread-jump-8",
+  "thread-jump-9",
+  "thread-stop",
+  "composer-send-and-next",
+] as const;
+
 const shadowedActions = (keybindings: OctantKeybindings) =>
   OCTANT_KEYBINDING_ACTIONS.map((action) => action.id).filter((actionId) =>
     isShadowedKeybinding(keybindings, actionId),
@@ -262,6 +278,7 @@ describe("resolveKeybindings", () => {
       "terminal-split-right",
       "terminal-split-down",
       ...COMPOSER_ACTION_IDS,
+      ...THREAD_ACTION_IDS,
     ]);
     // A chord a person saved on an earlier action keeps it.
     expect(shadowedActions(resolveOnApple({ "new-todo": "Mod+Shift+B" }))).toEqual([
@@ -576,10 +593,12 @@ describe("the composer's pickers and the moved defaults", () => {
 
 describe("the composer's own actions", () => {
   it("lists the seven composer actions last, with the effort steps unbound", () => {
-    expect(OCTANT_KEYBINDING_ACTIONS.slice(-7).map((action) => action.id)).toEqual(
-      COMPOSER_ACTION_IDS.slice(5),
+    const composerActions = OCTANT_KEYBINDING_ACTIONS.slice(
+      -7 - THREAD_ACTION_IDS.length,
+      -THREAD_ACTION_IDS.length,
     );
-    for (const action of OCTANT_KEYBINDING_ACTIONS.slice(-7)) {
+    expect(composerActions.map((action) => action.id)).toEqual(COMPOSER_ACTION_IDS.slice(5));
+    for (const action of composerActions) {
       expect(action.area).toBe("Composer");
     }
     const resolved = resolveOnApple();
@@ -695,5 +714,62 @@ describe("cycling between open terminals", () => {
       status: "ok",
       chord,
     });
+  });
+});
+
+describe("moving between threads from the keyboard", () => {
+  const keyEventOf = (key: string, mods: { meta?: boolean; ctrl?: boolean; alt?: boolean } = {}) =>
+    keyEvent(key, mods);
+
+  it("moves to the next and previous thread on Command+Option and the arrows on Apple hardware", () => {
+    const bound = resolveOnApple();
+    expect(matchKeybinding(bound, keyEventOf("ArrowDown", { meta: true, alt: true }), true)).toBe(
+      "thread-next",
+    );
+    expect(matchKeybinding(bound, keyEventOf("ArrowUp", { meta: true, alt: true }), true)).toBe(
+      "thread-previous",
+    );
+  });
+
+  it("leaves next and previous thread unset on Windows and Linux, where the system holds Ctrl+Alt+Arrow", () => {
+    const bound = resolveElsewhere();
+    expect(bound.bindings.has("thread-next")).toBe(false);
+    expect(bound.bindings.has("thread-previous")).toBe(false);
+    expect(
+      resolveElsewhere({ "thread-next": "Mod+Alt+J" }).bindings.get("thread-next"),
+    ).toBeDefined();
+  });
+
+  it("jumps to a numbered thread on Mod+1 to Mod+9 in the desktop app and leaves them unset in a browser", () => {
+    const inDesktop = resolveKeybindings({}, true, true);
+    const inBrowser = resolveKeybindings({}, true, false);
+    expect(matchKeybinding(inDesktop, keyEventOf("3", { meta: true }), true)).toBe("thread-jump-3");
+    expect(inBrowser.bindings.has("thread-jump-3")).toBe(false);
+    expect(
+      resolveKeybindings({ "thread-jump-3": "Mod+Alt+3" }, true, false).bindings.has(
+        "thread-jump-3",
+      ),
+    ).toBe(true);
+    const jump = OCTANT_KEYBINDING_ACTIONS.find((action) => action.id === "thread-jump-1");
+    expect(jump === undefined ? undefined : defaultChordFor(jump, true, false)).toBeUndefined();
+  });
+
+  it("stops the running turn on Mod+. and sends and goes next on Mod+Alt+Enter", () => {
+    const bound = resolveOnApple();
+    expect(matchKeybinding(bound, keyEventOf(".", { meta: true }), true)).toBe("thread-stop");
+    expect(
+      eventRunsKeybinding(
+        bound,
+        "composer-send-and-next",
+        keyEventOf("Enter", { meta: true, alt: true }),
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it("lists the new actions after every earlier one, so saved chords keep their action", () => {
+    const ids = OCTANT_KEYBINDING_ACTIONS.map((action) => action.id);
+    expect(ids.indexOf("thread-next")).toBeGreaterThan(ids.indexOf("model-picker-next-provider"));
+    expect(ids.slice(-THREAD_ACTION_IDS.length)).toEqual([...THREAD_ACTION_IDS]);
   });
 });

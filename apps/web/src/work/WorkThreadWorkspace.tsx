@@ -1,3 +1,4 @@
+import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import {
   appendToResultQuoteDraft,
   rememberSentResultQuotes,
@@ -3134,14 +3135,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   // ⌘↩ (Ctrl+↩) sends this one message the opposite way to this client's
   // choice for messages sent while a turn runs.
   const submit = useCallback(
-    async (opposite = false) => {
-      if (!canSubmit || preparingQueue.current) return;
+    async (opposite = false): Promise<boolean> => {
+      if (!canSubmit || preparingQueue.current) return false;
       if (queueFollowUp) {
         preparingQueue.current = true;
         try {
           // The choice is for messages sent while a turn runs; one queued on
           // an idle thread behind a paused or held queue keeps its default.
-          await sendWorkTurn(
+          return await sendWorkTurn(
             true,
             false,
             turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
@@ -3149,16 +3150,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         } finally {
           preparingQueue.current = false;
         }
-        return;
       }
       if (!canSubmit || projectId === undefined) {
-        return;
+        return false;
       }
-      if (props.turnClient !== undefined) {
-        await sendWorkTurn();
-        return;
-      }
-      if (props.mutationClient === undefined) return;
+      if (props.turnClient !== undefined) return await sendWorkTurn();
+      if (props.mutationClient === undefined) return false;
       const retireStashRecovery = stashSubmission.current?.();
       setCreating(true);
       setErrorMessage(undefined);
@@ -3176,7 +3173,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
         if (reply.outcome.kind !== "created") {
           setErrorMessage("The artifact could not be created.");
-          return;
+          return false;
         }
         retireStashRecovery?.();
         composerDraft.clear();
@@ -3187,6 +3184,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       } finally {
         setCreating(false);
       }
+      // An artifact is not a message to the thread, so there is nothing to go on from.
+      return false;
     },
     [
       extensionDraft,
@@ -3329,6 +3328,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (fileMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (sendKeys.sendsAndGoesNext(event)) {
+      event.preventDefault();
+      // Only once the host has accepted the message: a refusal keeps the
+      // person here with the draft and the refusal shown.
+      void submit().then((accepted) => {
+        if (accepted) openNextWaitingThread();
+      });
+      return;
+    }
     const intent = sendKeys.intentOf(event, prompt);
     if (intent !== undefined) {
       event.preventDefault();

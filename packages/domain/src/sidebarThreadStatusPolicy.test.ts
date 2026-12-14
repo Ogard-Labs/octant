@@ -17,6 +17,7 @@ function thread(overrides: Partial<SidebarThreadStatusInput> = {}): SidebarThrea
     attention: overrides.attention ?? false,
     limited: overrides.limited ?? false,
     waiting: overrides.waiting ?? false,
+    failed: overrides.failed ?? false,
     woke: overrides.woke ?? false,
     unread: overrides.unread ?? false,
   };
@@ -29,6 +30,25 @@ describe("SIDEBAR_THREAD_STATUS_ORDER", () => {
     // would resolve to -1 here and silently outrank every other one.
     expect([...SIDEBAR_THREAD_STATUS_ORDER].sort()).toEqual(
       [...SidebarThreadStatus.literals].sort(),
+    );
+  });
+});
+
+describe("a thread whose latest turn failed", () => {
+  it("reads Failed when nothing stronger holds it", () => {
+    expect(resolveSidebarThreadStatus(thread({ failed: true }))).toBe("failed");
+    expect(SIDEBAR_THREAD_STATUS_LABEL.failed).toBe("Turn failed");
+  });
+
+  it("reads Limited when a usage limit holds it too, and Working when a later turn runs", () => {
+    expect(resolveSidebarThreadStatus(thread({ failed: true, limited: true }))).toBe("limited");
+    expect(resolveSidebarThreadStatus(thread({ failed: true, working: true }))).toBe("working");
+    expect(resolveSidebarThreadStatus(thread({ failed: true, attention: true }))).toBe("attention");
+  });
+
+  it("outranks an ended snooze and a finished turn nobody has read", () => {
+    expect(resolveSidebarThreadStatus(thread({ failed: true, woke: true, unread: true }))).toBe(
+      "failed",
     );
   });
 });

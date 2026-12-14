@@ -18,11 +18,13 @@ import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
-import { useChatController } from "../chat/useChatController";
+import { createChatReadCursorStore, useChatController } from "../chat/useChatController";
 import { ThreadAsksContext } from "../transcript/threadAsks";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
+import { createCodeReadCursorStore } from "../code/codeControllerState";
 import { useCodeController } from "../code/useCodeController";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
+import { createThreadReadSync, type ThreadReadSync } from "../threads/threadReadSync";
 import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
@@ -60,6 +62,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/machine-connections-map.css";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { createWorkReadCursorStore } from "../work/workReadCursors";
 import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import {
   canvasClientFor,
@@ -502,6 +505,30 @@ interface RemoteSurfaceProps {
   readonly machineChanges?: MachineChangeRevisions | undefined;
 }
 
+/**
+ * A browser the host's own person paired posts its reads like a window does, so
+ * a host Mark unread clears and Ready for review clears everywhere. A guest
+ * browser gets none: its reads stay on the device.
+ */
+function useRemoteReadSync(props: {
+  readonly actsAsHostPerson: boolean;
+  readonly clients: {
+    readonly threadReadPositionClient?:
+      | RemoteProductClients["threadReadPositionClient"]
+      | undefined;
+  };
+}): ThreadReadSync | undefined {
+  const client = props.clients.threadReadPositionClient;
+  const enabled = props.actsAsHostPerson;
+  return useMemo(
+    () =>
+      enabled && client !== undefined
+        ? createThreadReadSync({ send: (request) => client.send(request) })
+        : undefined,
+    [enabled, client],
+  );
+}
+
 function RemoteChatSurface(
   props: RemoteSurfaceProps & { readonly providerSnapshot?: ProviderRegistrySnapshot },
 ) {
@@ -527,11 +554,17 @@ function RemoteChatSurface(
         : props.clients.canvas,
     [props.actsAsHostPerson, props.clients.canvas, props.clients.canvasImportHtml],
   );
+  const readSync = useRemoteReadSync(props);
+  const chatReadCursorStore = useMemo(
+    () => createChatReadCursorStore(undefined, readSync),
+    [readSync],
+  );
   const controller = useChatController({
     client: props.clients.chat,
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges ? { changeRevision: props.machineChanges.chatNavigation } : {}),
+    ...(readSync === undefined ? {} : { readCursorStore: chatReadCursorStore, readSync }),
   });
   useEffect(() => {
     let cancelled = false;
@@ -670,9 +703,15 @@ function RemoteWorkSurface(props: RemoteSurfaceProps) {
   useEffect(() => {
     if (requestedWork !== undefined) setActiveThreadId(decodeWorkThreadId(requestedWork));
   }, [requestedWork, props.initialThreadRequest]);
+  const readSync = useRemoteReadSync(props);
+  const workReadCursorStore = useMemo(
+    () => createWorkReadCursorStore(undefined, readSync),
+    [readSync],
+  );
   const workNavigation = useWorkThreadNavigation(props.clients.workThread, {
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges ? { changeRevision: props.machineChanges.workNavigation } : {}),
+    ...(readSync === undefined ? {} : { readCursorStore: workReadCursorStore, readSync }),
   });
   const threads = (workNavigation.bootstrap?.threads ?? []).filter(
     (thread) => thread.lifecycle === "active",
@@ -916,6 +955,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   /** Canvas is absent where its routes do not reach the host (a desktop window's paired computer). */
   readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
     readonly shareSnapshot?: RemoteProductClients["shareSnapshot"];
+    readonly threadReadPositionClient?: RemoteProductClients["threadReadPositionClient"];
     readonly desktop?: RemoteProductClients["desktop"];
     readonly canvas?: RemoteProductClients["canvas"];
     readonly canvasImportHtml?: RemoteProductClients["canvasImportHtml"];
@@ -1056,6 +1096,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [props.actsAsHostPerson, props.clients.project, props.connected, props.readOnly]);
+  const readSync = useRemoteReadSync(props);
+  const codeReadCursorStore = useMemo(
+    () => createCodeReadCursorStore(undefined, readSync),
+    [readSync],
+  );
   const controller = useCodeController({
     client: props.clients.code,
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
@@ -1066,6 +1111,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
           messageQueueRevision: props.machineChanges.threadMessageQueue,
         }
       : {}),
+    ...(readSync === undefined ? {} : { readCursorStore: codeReadCursorStore, readSync }),
   });
   const threads = (controller.bootstrap?.threads ?? []).filter(
     (thread) => thread.lifecycle === "active",

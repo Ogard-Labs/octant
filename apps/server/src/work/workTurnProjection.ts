@@ -71,8 +71,25 @@ export class WorkTurnProjection {
    * removed turns; accepting a new turn ends it.
    */
   readonly #rewoundSinceLatest = new Set<string>();
+  /**
+   * The journal position of each thread's latest turn event. A thread's own
+   * aggregate does not move when a turn runs, so this, not its version, is the
+   * number a read cursor can be compared with. Rebuilt with the rest.
+   */
+  readonly #lastSequence = new Map<string, number>();
+
+  /** Notes a committed turn event of `threadId` at `sequence`; positions only move forward. */
+  noteActivity(threadId: string, sequence: number): void {
+    if (sequence > (this.#lastSequence.get(threadId) ?? 0))
+      this.#lastSequence.set(threadId, sequence);
+  }
+
+  lastSequenceOf(threadId: WorkThreadId): number | undefined {
+    return this.#lastSequence.get(String(threadId));
+  }
 
   clear(): void {
+    this.#lastSequence.clear();
     this.#byRequest.clear();
     this.#byThread.clear();
     this.#rewinds.clear();
@@ -563,6 +580,10 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
           "aggregateVersion" in event && typeof event.aggregateVersion === "number"
             ? event.aggregateVersion
             : undefined;
+        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
+        if (typeof threadId === "string") {
+          input.projection.noteActivity(threadId, event.globalSequence);
+        }
         const applyOptions = aggregateVersion === undefined ? undefined : { aggregateVersion };
         if (event.eventName === "work.turn-accepted@1") {
           input.projection.apply(event.payload as WorkTurnAccepted, applyOptions);

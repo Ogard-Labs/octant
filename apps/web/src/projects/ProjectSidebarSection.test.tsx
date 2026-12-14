@@ -6,7 +6,7 @@ import {
   type SidebarRowLayouts,
   type SidebarRowProperties,
 } from "@octant/contracts/shell";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -4038,5 +4038,168 @@ describe("ProjectSidebarSection scratch Projects", () => {
       "Draft Q4 budget",
       String(scratchProjectA.id),
     );
+  });
+});
+
+describe("ProjectSidebarSection selecting several threads", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    chooseProjectTree();
+  });
+
+  const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+  ].map((title, index) => ({
+    projectId: String(chatProjectA.id),
+    threadId: `thread-${title.toLowerCase()}`,
+    title,
+    updatedAt: `2026-08-14T1${String(5 - index)}:00:00.000Z`,
+  }));
+
+  function renderList(actions: ThreadRowActions = {}) {
+    return render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T20:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        threadActions={actions}
+        threads={threads}
+      />,
+    );
+  }
+
+  const rows = () => [...document.querySelectorAll<HTMLElement>("button[data-thread-id]")];
+
+  it("selects the run of rows from the focused one to the one Shift-clicked and announces each as selected", () => {
+    renderList({ onCompleteThread: vi.fn() });
+    const drawn = rows();
+    expect(drawn).toHaveLength(6);
+    act(() => drawn[0]?.focus());
+    fireEvent.click(drawn[4] as HTMLElement, { shiftKey: true });
+    const selected = rows().filter((row) => row.dataset.selected === "true");
+    expect(selected.map((row) => row.dataset.threadId)).toEqual(
+      drawn.slice(0, 5).map((row) => row.dataset.threadId),
+    );
+    for (const row of selected) expect(row.getAttribute("aria-label")).toMatch(/^Selected, /);
+    expect(rows()[5]?.dataset.selected).toBeUndefined();
+  });
+
+  it("sends each selected thread its own command from one menu on the selection", async () => {
+    const onCompleteThread = vi.fn();
+    renderList({ onCompleteThread, onReopenThread: vi.fn() });
+    const drawn = rows();
+    fireEvent.click(drawn[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[2] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[3] as HTMLElement, { ctrlKey: true });
+    fireEvent.contextMenu(drawn[2] as HTMLElement);
+    expect(
+      await screen.findByRole("menu", { name: "Actions for 3 selected threads" }),
+    ).toBeVisible();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
+    expect(onCompleteThread.mock.calls.map(([id]) => id)).toEqual([
+      "thread-one",
+      "thread-three",
+      "thread-four",
+    ]);
+    expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
+  });
+
+  it("lays out the selection's menu as a single row's: placement, then state, then Archive apart and marked destructive", async () => {
+    renderList({
+      onArchiveThread: vi.fn(),
+      onCompleteThread: vi.fn(),
+      onMarkThreadUnread: vi.fn(),
+      onPinThread: vi.fn(),
+      onSnoozeThread: vi.fn(),
+    });
+    const drawn = rows();
+    fireEvent.click(drawn[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    fireEvent.contextMenu(drawn[1] as HTMLElement);
+    const menu = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+    const order = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="separator"]')]
+      .map((element) =>
+        element.getAttribute("role") === "separator"
+          ? "|"
+          : (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
+      )
+      .filter((label) => label !== "");
+    expect(order).toEqual(["Pin", "|", "Mark as unread", "Settle", "Snooze", "|", "Archive"]);
+    expect(within(menu).getByRole("menuitem", { name: "Archive" })).toHaveAttribute(
+      "data-destructive",
+    );
+    expect(within(menu).getByRole("menuitem", { name: "Pin" })).not.toHaveAttribute(
+      "data-destructive",
+    );
+  });
+
+  it("clears the selection on a plain click, which still opens that row, and on Escape", () => {
+    const onSelectThread = vi.fn();
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T20:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[chatProjectA]}
+        threadActions={{ onCompleteThread: vi.fn() }}
+        threads={threads}
+      />,
+    );
+    const drawn = rows();
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[2] as HTMLElement, { metaKey: true });
+    expect(onSelectThread).not.toHaveBeenCalled();
+    fireEvent.click(drawn[3] as HTMLElement);
+    expect(onSelectThread).toHaveBeenCalledWith("thread-four");
+    expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    expect(rows()[1]?.dataset.selected).toBe("true");
+    fireEvent.keyDown(rows()[1] as HTMLElement, { key: "Escape" });
+    expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
+  });
+
+  it("extends the selection one row at a time with Shift and the arrow keys", () => {
+    renderList({ onCompleteThread: vi.fn() });
+    const drawn = rows();
+    act(() => drawn[1]?.focus());
+    fireEvent.keyDown(drawn[1] as HTMLElement, { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(rows()[2] as HTMLElement, { key: "ArrowDown", shiftKey: true });
+    expect(
+      rows()
+        .filter((row) => row.dataset.selected === "true")
+        .map((row) => row.dataset.threadId),
+    ).toEqual(drawn.slice(1, 4).map((row) => row.dataset.threadId));
+    expect(document.activeElement).toBe(rows()[3]);
+  });
+
+  it("offers no Move to folder on the selection while thread folders are off", async () => {
+    renderList({ onCompleteThread: vi.fn(), onArchiveThread: vi.fn() });
+    const drawn = rows();
+    fireEvent.click(drawn[0] as HTMLElement, { metaKey: true });
+    fireEvent.click(drawn[1] as HTMLElement, { metaKey: true });
+    fireEvent.contextMenu(drawn[1] as HTMLElement);
+    await screen.findByRole("menuitem", { name: "Settle" });
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /Move to folder/ })).toBeNull();
   });
 });
