@@ -285,9 +285,11 @@ export function ArchiveView(props: ArchiveViewProps) {
           title={
             archiveUnreadable
               ? "Archive unavailable"
-              : projectFilter !== ALL_PROJECTS && olderArchived
-                ? "No match so far"
-                : "Nothing archived"
+              : projectFilter === ALL_PROJECTS
+                ? "Nothing archived"
+                : olderArchived
+                  ? "No match so far"
+                  : "No match"
           }
           {...(showOlder === null ? {} : { action: showOlder })}
         />

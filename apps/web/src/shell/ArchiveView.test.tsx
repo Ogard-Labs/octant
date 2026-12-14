@@ -64,7 +64,10 @@ describe("ArchiveView", () => {
         workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
         onClose={vi.fn()}
         onOpenThread={vi.fn()}
-        projects={[{ id: String(projectId), name: "Octant" }]}
+        projects={[
+          { id: String(projectId), name: "Octant" },
+          { id: "10000000-0000-4000-8000-000000000002", name: "Site" },
+        ]}
       />,
     );
 
@@ -80,6 +83,12 @@ describe("ArchiveView", () => {
     expect(screen.getByRole("button", { name: /Archived conversation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived implementation/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Archived brief/ })).not.toBeInTheDocument();
+
+    // A Project with no archived thread says so without claiming the archive is empty.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Filter archive by Project"), "Site");
+    expect(screen.getByText("No match")).toBeVisible();
+    expect(screen.getByText("No archived threads belong to this Project.")).toBeVisible();
+    expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
   });
 
   it("shows only the empty line while nothing is archived, with no filter to frame it", async () => {
