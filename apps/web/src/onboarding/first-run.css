@@ -8,6 +8,8 @@
   container: first-run / inline-size;
   display: flex;
   flex-direction: column;
+  /* Borrow up to 12px from each outer gutter before wrapping the footer. */
+  min-inline-size: min(19rem, calc(100vw - 24px));
   block-size: var(--octant-dialog-height);
   padding: 0;
   overflow-y: auto;
@@ -38,41 +40,30 @@
   }
 }
 
-/* Keep the rail clear. On the final step show only the edges with more content. */
-.first-run__body[data-handoff]::before,
-.first-run__body::after {
+/* Mark the edge without painting over a control or the next option's text. */
+.first-run__body:not([data-handoff])::after {
   content: "";
   display: block;
   position: sticky;
+  inset-block-end: 0;
   block-size: var(--oct-space-6);
+  margin-block-start: calc(-1 * var(--oct-space-6));
   margin-inline-start: var(--setup-rail-width);
   pointer-events: none;
-}
-
-.first-run__body[data-handoff]::before {
-  inset-block-start: 0;
-  margin-block-end: calc(-1 * var(--oct-space-6));
-  z-index: 1;
-}
-
-.first-run__body::after {
-  inset-block-end: 0;
-  margin-block-start: calc(-1 * var(--oct-space-6));
-}
-
-.first-run__body:not([data-handoff])::after {
   background: linear-gradient(transparent, var(--octant-float));
-}
-
-@container scroll-state(scrollable: top) {
-  .first-run__body[data-handoff]::before {
-    background: linear-gradient(var(--octant-float) var(--oct-space-2), transparent);
-  }
 }
 
 @container scroll-state(scrollable: bottom) {
   .first-run__body[data-handoff]::after {
-    background: linear-gradient(transparent, var(--octant-float) calc(100% - var(--oct-space-2)));
+    content: "";
+    display: block;
+    position: sticky;
+    inset-block-end: 0;
+    block-size: 1px;
+    margin-block-start: -1px;
+    margin-inline-start: var(--setup-rail-width);
+    background: var(--oct-hairline);
+    pointer-events: none;
   }
 }
 
@@ -262,8 +253,7 @@
   }
 
   .first-run__panel,
-  .first-run__body[data-handoff]::before,
-  .first-run__body::after,
+  .first-run__body,
   .first-run__actions,
   .octant-dialog__popup.first-run > .first-run__notice {
     --setup-inset: var(--oct-space-5);
@@ -288,6 +278,12 @@
 
   .first-run__rail-title {
     font-size: var(--oct-text-xs);
+  }
+}
+
+@container first-run (width < 19rem) {
+  .first-run__panel {
+    --setup-inset: var(--oct-space-4);
   }
 }
 
@@ -603,6 +599,16 @@ button.first-run__fact-action {
   gap: var(--oct-space-3);
 }
 
+@container first-run (width < 20rem) {
+  .first-run__body[data-handoff] .first-run__panel {
+    padding-block-start: var(--oct-space-3);
+  }
+
+  .first-run__body[data-handoff] .first-run__step {
+    gap: var(--oct-space-2);
+  }
+}
+
 .first-run__facts li {
   display: grid;
   grid-template-columns: 16px 6rem minmax(0, 1fr) auto;
@@ -649,7 +655,7 @@ button.first-run__fact-action {
 
 /* Leave the next choice readable above the footer when there is room. */
 .first-run__options > details:has(+ details) {
-  scroll-margin-block-end: var(--oct-space-8);
+  scroll-margin-block-end: max(var(--oct-space-8), 4.5em);
 }
 
 .first-run__optional > summary,
@@ -752,7 +758,8 @@ button.first-run__fact-action {
   }
 }
 
-@container first-run (width < 22rem) {
+/* Keep setup beside its status whenever both labels fit. */
+@container first-run (width < 17rem) {
   .first-run__computer .first-run__provider {
     grid-template-columns: 16px minmax(0, 1fr);
   }
@@ -766,11 +773,27 @@ button.first-run__fact-action {
   .first-run__computer .setrow-control:not(:empty) {
     margin-block-start: var(--oct-space-1);
   }
+}
+
+@container first-run (width < 22rem) {
+  .first-run__computer .first-run__provider {
+    column-gap: var(--oct-space-2);
+    padding-inline-end: var(--oct-space-1);
+  }
+
+  .first-run__select-prefix {
+    display: none;
+  }
+
+  .first-run__session-tools > button > span::first-letter {
+    text-transform: uppercase;
+  }
 
   .first-run__actions:has([data-handoff]) {
     padding-inline: var(--oct-space-3);
   }
 
+  .first-run__computer .setrow-control > button,
   .first-run__sessions > .first-run__discovered-footer > button,
   .first-run__buttons > button {
     padding-inline: var(--oct-space-2);
@@ -1070,9 +1093,21 @@ button.first-run__fact-action {
   font-size: var(--oct-text-xs);
 }
 
+.first-run__session-reason {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--oct-space-1);
+  margin-block-start: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-detail);
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
+}
+
 .first-run__session-result {
-  margin-block-start: var(--oct-space-3);
-  padding-block-start: var(--oct-space-3);
+  margin-block-start: var(--oct-space-2);
+  padding-block-start: var(--oct-space-2);
   border-block-start: 1px solid var(--oct-hairline);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);

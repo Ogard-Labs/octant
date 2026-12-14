@@ -2,42 +2,31 @@
 
 How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings page](../../DESIGN.md#settings-page); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
 
-## Settings sheet
+## Full-window Settings
 
-Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-that takes the window less its margin, at most 1280 by 1000px (the 232px rail,
-the 760px reading column and its gutters), on the float fill with the pop shadow, over the
-sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
-a large window (maintainer request, 2026-11-30). Settings opens no second panel
-over itself for an editor: what a page edits is edited on the page. A
-confirmation or a picker may still be a dialog over the sheet, and it is solid
-there, since the sheet behind it is not blurred as the window is. The app behind it stays mounted and live, and returns exactly as it
-was when Settings closes. The window behind is dimmed and blurred while
-Settings is open, the same on every page and in every window that shows the
-sheet, so Settings is the one thing in front
-([Translucency](../../DESIGN.md#translucency)); a change to the theme or the
-accent shows on the sheet itself and, softened, behind it. The sheet holds the Settings rail and the page, divided by one
-line; the rail is 232px wide there and is not resized (the saved sidebar
-width is the full-window page's). A section's card steps up from the sheet's
-own fill. A native Browser page leaves the window while the sheet is up, as it
-does for a dialog. It closes with the
-close control in its top right corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. The close control's glyph stands as far
-in from the top as from the right edge, in a corner rounded at 20px, on the
-line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
-close control is looked for). On the page gutter it stood 38px in from the
-right and 14px from the top; on the reading column's edge, tried the same day,
-64px in. It carries no "Back to app": the person
-never left. The presentation is decided when Settings opens and kept until it
-closes. The sheet arrives and leaves with the shared
-[overlay motion](../../DESIGN.md#motion); it stays mounted while Settings is
-closed so that its leaving can be seen. While Settings loads, the sheet shows
-Settings in outline on its own fill, inside its own box: a rail and a page of
-skeleton bars (`SettingsLoading`), styled with the shell and not with
-Settings, whose own stylesheet is part of what is still loading. In a window at the narrow breakpoint Settings covers the window, as
-before, with "Back to app"; a sheet open while the window is made narrow
-fills the window and keeps its page. The Usage page still covers the
-workspace at every width.
+Settings fills the window on the workspace colour. It has no scrim, floating
+frame or outside-click target. **Back to app** and Escape return to the
+workspace with its draft and selection intact. Escape first clears a search
+in the field or dismisses a nested picker, drawer or confirmation. Editors
+stay on the page. Workspace shortcuts and native View commands leave the
+covered thread and panels alone.
+
+The page uses the sheet's focus boundary to keep the workspace mounted but
+out of reach until the person returns. Its native Browser view leaves the
+window while Settings is visible. Focus returns to the opener on exit.
+The loading outline and the loaded page share the same columns. The rail
+reserves native window controls when present. It keeps **Back to app** and
+its Escape hint below the scrolling navigation.
+
+At the narrow breakpoint the current section stays open. Search remains in
+the header, and **Settings sections** opens the list in a drawer. The Back
+and sections controls keep their names when only their icons fit. A check
+announces a saved edit without moving the title. Changing width preserves
+the section and search. Selecting a filtered section or opening a setting
+directly clears the previous query so the destination is visible. Usage
+keeps its own full-window view. At 400px of content width or less, Sidebar
+destination names sit above their visibility controls, with move actions
+beside the pair.
 
 ## Groups and pages
 
@@ -61,7 +50,7 @@ preview and keeps custom field zones behind a Customize fields disclosure.
 The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
-once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls
+once scrolled, so a page cut off at the rail's foot reads as a list that scrolls
 rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
@@ -391,8 +380,8 @@ is a plain right-aligned field with its unit inside it (the arrow keys step it;
 there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
 Cobalt blue by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
-window drawn from the preset's own tokens, so a theme can be seen before the
-sheet closes. An error or a scan finding under a provider's name is its own 12px
+window drawn from the preset's own tokens, so a theme can be seen before leaving
+Settings. An error or a scan finding under a provider's name is its own 12px
 line in the name's column. A row's "more" (a custom font stack, network details, what an update
 check sends) sits behind one `.settings-disclosure` recipe: a 12px summary with
 the app's chevron, never the browser's marker. Loading and status lines are one

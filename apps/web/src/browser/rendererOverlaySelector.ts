@@ -22,7 +22,8 @@ export const RENDERER_OVERLAY_SELECTOR = [
   ".octant-dialog__backdrop",
   ".octant-dialog__viewport",
   ".octant-dialog__popup",
-  // Settings floats over a workspace that stays mounted, Browser pane and all.
+  // The workspace and its Browser remain mounted behind a full page.
+  ".octant-page",
   ".octant-sheet__backdrop",
   ".octant-sheet__viewport",
   ".octant-sheet__popup",
@@ -69,6 +70,7 @@ const WINDOW_OVERLAY_SELECTOR = [
   ".workspace-drag-preview",
   ".workspace-drop-overlay",
   ".octant-dialog__backdrop",
+  ".octant-page",
   ".octant-sheet__backdrop",
 ].join(", ");
 

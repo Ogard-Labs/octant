@@ -1,6 +1,5 @@
 export interface SettingsLoadingProps {
   readonly narrow: boolean;
-  readonly sheet: boolean;
 }
 
 const RAIL_ROWS = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
@@ -16,7 +15,7 @@ const PAGE_ROWS = ["first", "second", "third", "fourth"] as const;
  * are in the stylesheet that loads with Settings, which is what this waits for.
  */
 export function SettingsLoading(props: SettingsLoadingProps) {
-  const presentation = props.narrow ? "narrow" : props.sheet ? "sheet" : "page";
+  const presentation = props.narrow ? "narrow" : "page";
   return (
     <div
       aria-label="Opening Settings"

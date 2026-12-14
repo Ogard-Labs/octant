@@ -64,7 +64,6 @@ import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -311,12 +310,6 @@ export interface SettingsViewProps {
    * such row.
    */
   readonly reservesTitlebarInset?: boolean;
-  /**
-   * `"sheet"` when Settings floats over the app: it then closes with a
-   * control in its own corner, and "Back to app" would name a place the
-   * person never left.
-   */
-  readonly presentation?: "page" | "sheet";
   readonly onBack?: () => void;
   readonly onResetLayout: () => void;
   readonly onResetNativeBounds: () => void;
@@ -500,10 +493,10 @@ export function SettingsView(props: SettingsViewProps) {
       : { initialDeepLink: currentSettingsLink(props.initialDeepLink) }),
   });
   const narrow = props.isNarrow === true;
-  const sheet = !narrow && props.presentation === "sheet";
   const contentRef = useRef<HTMLDivElement>(null);
   const previousSection = useRef(route.activeSection);
   const [navigationOpen, setNavigationOpen] = useState(false);
+  if (!narrow && navigationOpen) setNavigationOpen(false);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const navigationClose = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -662,6 +655,7 @@ export function SettingsView(props: SettingsViewProps) {
     <SettingsNavigation
       activeSection={route.activeSection}
       onSelect={(sectionId) => {
+        if (hasQuery) props.onSearchChange("");
         route.openSection(sectionId);
         setNavigationOpen(false);
       }}
@@ -672,13 +666,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <section
       aria-label="Settings"
-      className={
-        narrow
-          ? "settings-view settings-view--narrow"
-          : sheet
-            ? "settings-view settings-view--sheet"
-            : "settings-view"
-      }
+      className={narrow ? "settings-view settings-view--narrow" : "settings-view"}
     >
       {narrow ? null : (
         <aside aria-label="Settings sidebar" className="settings-view__sidebar">
@@ -706,7 +694,7 @@ export function SettingsView(props: SettingsViewProps) {
             <div className="settings-view__navigation-scroll" ref={navigationScroll}>
               {navigation}
             </div>
-            {props.onBack === undefined || sheet ? null : (
+            {props.onBack === undefined ? null : (
               <footer className="settings-view__sidebar-footer">
                 <OctantButton
                   className="oct-nav-name setnav-item window-no-drag settings-view__back justify-start rounded-lg"
@@ -716,6 +704,7 @@ export function SettingsView(props: SettingsViewProps) {
                 >
                   <ArrowLeft aria-hidden="true" className="icon" size={16} />
                   <span>Back to app</span>
+                  <kbd aria-hidden="true">Esc</kbd>
                 </OctantButton>
               </footer>
             )}
@@ -725,7 +714,10 @@ export function SettingsView(props: SettingsViewProps) {
       <div className="settings-view__workspace">
         {narrow ? (
           <header className="settings-view__mobile-header">
-            <div className="settings-view__mobile-titlebar window-drag-region">
+            <div
+              className="settings-view__mobile-titlebar window-drag-region"
+              data-native-inset={props.reservesTitlebarInset || undefined}
+            >
               {props.onBack === undefined ? null : (
                 <OctantButton
                   className="settings-view__mobile-back window-no-drag text-muted-foreground"
@@ -734,7 +726,7 @@ export function SettingsView(props: SettingsViewProps) {
                   variant="ghost"
                 >
                   <ArrowLeft aria-hidden="true" size={16} />
-                  <span>Back to app</span>
+                  <span className="settings-view__mobile-label">Back to app</span>
                 </OctantButton>
               )}
               <span
@@ -761,7 +753,7 @@ export function SettingsView(props: SettingsViewProps) {
                 {saved ? (
                   <span role="status">
                     <Check aria-hidden="true" size={16} />
-                    Saved
+                    <span>Saved</span>
                   </span>
                 ) : null}
               </span>
@@ -776,7 +768,7 @@ export function SettingsView(props: SettingsViewProps) {
                 variant="ghost"
               >
                 <Menu aria-hidden="true" size={16} />
-                <span>Settings sections</span>
+                <span className="settings-view__mobile-label">Settings sections</span>
               </OctantButton>
             </div>
             <SettingsSearchField
@@ -802,20 +794,6 @@ export function SettingsView(props: SettingsViewProps) {
                 </span>
               ) : null}
             </span>
-            {sheet && props.onBack !== undefined ? (
-              <OctantTooltip align="end" label="Close">
-                <OctantButton
-                  aria-label="Close Settings"
-                  className="settings-view__close window-no-drag text-muted-foreground"
-                  onClick={props.onBack}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            ) : null}
           </div>
         )}
         <main className="settings-view__content" ref={contentRef}>
@@ -978,7 +956,7 @@ function SettingsSearchField(props: {
             }
           } else if (event.key === "Escape" && props.value !== "") {
             // A first Escape clears the query and stops here, so the Settings
-            // sheet stays open; Escape on an empty field closes the sheet.
+            // page stays open. Escape on an empty field returns to the app.
             event.preventDefault();
             event.stopPropagation();
             props.onChange("");

@@ -1437,7 +1437,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Code" }));
     await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));
     await user.click(await screen.findByRole("option", { name: /Model B/ }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
@@ -3825,7 +3825,7 @@ describe("App", () => {
         "false",
       ),
     );
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
 
     const freshWelcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(freshWelcome).getByRole("textbox", { name: "First message" }), "Hi");
@@ -4738,7 +4738,7 @@ describe("App", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Controller foundation/ })).queryByText(
@@ -4757,7 +4757,7 @@ describe("App", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() =>
       expect(
         within(screen.getByRole("button", { name: /Controller foundation/ })).getByText(
@@ -6978,7 +6978,7 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
 
     expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(
@@ -7006,7 +7006,12 @@ describe("App", () => {
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep my unsent draft");
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search settings" }), {
+      key: "H",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    await user.keyboard("{Escape}");
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Keep my unsent draft",
@@ -7882,8 +7887,10 @@ describe("App", () => {
     }
 
     await openSettingsFromSidebar(user);
-    // Settings is a sheet over the shell, which keeps its frame and material.
+    // The page owns the window. The workspace keeps its draft and material.
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByTestId("octant-sheet-backdrop")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Back to app" })).toBeVisible();
     expect(document.querySelector(".shell")).toHaveClass(
       "shell-frame",
       "shell--sidebar-translucent",
@@ -7904,14 +7911,14 @@ describe("App", () => {
       }),
     );
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "This computer" }));
     await user.click(await screen.findByRole("button", { name: "Reset native window bounds" }));
     expect(hostBridge.resetBounds).toHaveBeenCalledOnce();
-    // The shell stays mounted under the sheet with live regions of its own,
+    // The shell stays mounted under the page with live regions of its own,
     // so the announcement is looked for inside Settings.
     const settings = screen.getByRole("dialog", { name: "Settings" });
     await waitFor(() =>
@@ -8897,7 +8904,7 @@ describe("App", () => {
     expect(screen.getByRole("switch", { name: "Enable Work" })).toBeVisible();
     expect(providerApi.bootstrap).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(screen.queryByRole("region", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: /Workspace pane:/ })).toHaveAttribute(
       "data-workspace-pane-id",
@@ -8937,7 +8944,7 @@ describe("App", () => {
     const modeSwitcher = screen.getByRole("group", { name: "Mode switcher" });
     await user.click(within(modeSwitcher).getByRole("button", { name: "Buttons" }));
     await user.click(within(modeSwitcher).getByRole("button", { name: "Dropdown" }));
-    await user.click(screen.getByRole("button", { name: "Close Settings" }));
+    await user.click(screen.getByRole("button", { name: "Back to app" }));
     expect(await screen.findByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
     await openSettingsFromSidebar(user);
     // The rail shows an icon until search is asked for.

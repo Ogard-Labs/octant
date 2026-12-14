@@ -90,9 +90,9 @@ all** on a thread.
   If the switch does not land, the step says so and lists nothing.
 - **Selection.** The host lists the matching sessions with title,
   provider account, last activity and branch. Nothing is ticked at first. The
-  Project has **Select all** and **Select none**, the count of selected
-  sessions updates as the person ticks, and **Import N sessions** brings in
-  exactly those. Clearing the last account clears the selection and any prior
+  Project has **Select all** and **Select none** (**All** and **None** in a
+  narrow window). The count updates with the selection. **Import N sessions**
+  brings in exactly those. Clearing the last account clears the selection and any prior
   import result. While a listing is pending or has failed, the count is zero
   and import is disabled. A successful refresh keeps only selections still
   listed for the same Project and account. The Project name, session count and
@@ -112,11 +112,14 @@ all** on a thread.
   refuses an id it did not list for that Project and account. Only a window on
   this computer may use them; a paired device is refused, and Strict refuses
   and hides the step.
-- **Result.** The step groups the imported, skipped and refused counts above
-  any reasons and drops the sessions brought in. A session a thread came to
-  hold after the listing counts as skipped, not refused. A failure or refusal
-  appears beside the counts. For each refused session, show its title and the
-  host’s reason, and keep it selected for retry. Navigation is held while an import runs, and
+- **Result.** The step reports imported, skipped and refused counts and removes
+  completed rows. A session a thread came to hold after the listing counts as
+  skipped. A refusal stays with its row and describes its checkbox. The session
+  stays selected. **Retry** submits only the checked sessions and preserves
+  other rows’ reasons. A selection that also includes a new session uses
+  **Import**. **Refresh list** checks the same range and accounts again.
+  A connection failure or a stopped import is explained with the totals.
+  Navigation is held while an import runs, and
   **Stop** ends it between requests and aborts the one in flight; sessions not
   yet brought in stay listed and ticked, though the host may finish the request
   already sent.
@@ -1331,9 +1334,9 @@ use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
 The dialog holds one height across steps. A step opens at the top. On the
-final view a soft fade at either edge signals more content in that direction.
-Opening a choice reveals its controls and leaves room for the next row when
-possible. Keyboard focus stays on the opener. Reduced motion makes the move
+final view a fine divider above the footer signals more content below.
+No gradient covers the controls. Opening a choice reveals its controls and
+reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
@@ -1341,8 +1344,9 @@ descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
 the left and Skip setup and Continue on the right. On the final view Back
 and Skip setup are quiet text controls beside the filled primary action.
-They fit in one row at 350 px with the standard text size and may wrap to
-keep larger labels readable. In a narrow dialog the
+The final actions fit in one row at 320 and 350 px with 13 or 16 px text.
+The dialog can use half of each outer margin before the actions wrap for
+larger labels. In a narrow dialog the
 steps move above the answers and scroll with them. At the smallest widths
 only their numbered or checked markers show. In a very short window the
 dialog can also scroll to keep the footer reachable.
