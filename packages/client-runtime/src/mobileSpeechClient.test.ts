@@ -229,8 +229,7 @@ describe("read-aloud from a paired phone", () => {
     ).resolves.toMatchObject({ status: "refused", category: "protocol" });
 
     const tooLarge = transportAnswering(
-      () =>
-        new Response(new Uint8Array(10_485_761), { headers: { "content-type": "audio/mpeg" } }),
+      () => new Response(new Uint8Array(10_485_761), { headers: { "content-type": "audio/mpeg" } }),
     );
     await expect(
       synthesizeMobileReply({ transport: tooLarge.transport, text: "x" }),

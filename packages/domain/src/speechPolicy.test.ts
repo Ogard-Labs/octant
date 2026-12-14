@@ -168,9 +168,9 @@ describe("speech endpoint policy", () => {
     expect(PAIRED_READ_ALOUD_REASON).toBe(
       "Read-aloud needs a device this computer's person paired at Full access.",
     );
-    expect(
-      pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }).synthesis,
-    ).toEqual({ status: "unconfigured", settingsTarget: VOICE_SYNTHESIS_TARGET });
+    expect(pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }).synthesis).toEqual(
+      { status: "unconfigured", settingsTarget: VOICE_SYNTHESIS_TARGET },
+    );
     expect(
       pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }).transcription,
     ).toEqual({ status: "unconfigured", settingsTarget: VOICE_TRANSCRIPTION_TARGET });
@@ -218,7 +218,9 @@ describe("on-device transcription", () => {
       speechStatusOf(local, instances, { status: "ready", language: "nb-NO" as never })
         .transcription,
     ).toEqual({ status: "ready", engine: "apple-speech" });
-    expect(pairedDeviceSpeechStatusOf(local, instances, { actsAsHostPerson: true }).transcription).toEqual({
+    expect(
+      pairedDeviceSpeechStatusOf(local, instances, { actsAsHostPerson: true }).transcription,
+    ).toEqual({
       status: "unavailable",
       reason: LOCAL_SPEECH_PAIRED_REASON,
       settingsTarget: VOICE_TRANSCRIPTION_TARGET,

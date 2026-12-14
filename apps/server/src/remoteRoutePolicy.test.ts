@@ -1778,10 +1778,7 @@ describe("remote route policy", () => {
 
   it("forwards read-aloud as a JSON request within its body bound and allows up to 10 MiB of audio back", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
-    const inspect = (
-      contentType: string,
-      body: string | Uint8Array<ArrayBuffer> = "{}",
-    ) =>
+    const inspect = (contentType: string, body: string | Uint8Array<ArrayBuffer> = "{}") =>
       routePolicy.inspect(
         request("/api/speech/synthesis", {
           method: "POST",

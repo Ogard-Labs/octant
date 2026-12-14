@@ -28,9 +28,9 @@ export function useReadAloud(): ReadAloud {
   const speech = useSpeechCapability();
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
-  const playback = useRef<
-    { audio: HTMLAudioElement; url: string; settle: () => void } | undefined
-  >(undefined);
+  const playback = useRef<{ audio: HTMLAudioElement; url: string; settle: () => void } | undefined>(
+    undefined,
+  );
   const requestId = useRef(0);
 
   const providerReady = speech.status.synthesis.status === "ready" && speech.client !== undefined;

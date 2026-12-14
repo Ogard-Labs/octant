@@ -35,6 +35,7 @@ import {
   type RemoteSessionStanding,
   type ThreadExternalContentState,
   stopMobileLiveTasks,
+  steerMobileSubagent,
   stopMobileSubagent,
   createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
@@ -126,6 +127,8 @@ import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
+import { ReadAloudStage } from "../voice/ReadAloudStage";
+import { useMobileReadAloud } from "../voice/useMobileReadAloud";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
@@ -1240,6 +1243,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
     editable: composerEditable,
     appendToDraft,
   });
+  const readAloud = useMobileReadAloud({
+    transport: offlineDemo ? undefined : transport,
+    enabled: standing.actsAsHostPerson,
+    recording: voice?.state === "recording",
+  });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
   // A file a Chat, Work, or Code reply cites opens where the host places it;
@@ -1932,7 +1940,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </View>
         )}
 
-        <View style={styles.stage}>
+        <ReadAloudStage readAloud={readAloud.context} style={styles.stage}>
           <TranscriptList
             ref={listRef}
             // A short thread sits against the composer, where its newest turn is.
@@ -2235,6 +2243,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {turnActions.notice}
                     </Text>
                   ) : null}
+                  {readAloud.notice !== undefined ? (
+                    <Text style={styles.connectionStatus} testID="mobile-read-aloud-notice">
+                      {readAloud.notice}
+                    </Text>
+                  ) : null}
                 </View>
               )
             }
@@ -2372,7 +2385,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               </View>
             </View>
           ) : null}
-        </View>
+        </ReadAloudStage>
 
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
@@ -2785,6 +2798,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   });
                   threadAgents.refresh();
                   return stop.status === "refused" ? stop.message : undefined;
+                },
+                onSteer: async (subagent, message) => {
+                  const sent = await steerMobileSubagent({
+                    transport,
+                    threadId: selected.threadId,
+                    subagent,
+                    message,
+                  });
+                  threadAgents.refresh();
+                  return sent.status === "refused" ? sent.message : undefined;
                 },
                 ...(selected.mode === "chat"
                   ? {}
