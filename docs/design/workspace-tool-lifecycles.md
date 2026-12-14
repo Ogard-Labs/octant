@@ -207,7 +207,12 @@ Code thread receives the message, defaulting to the first linked thread (as
 Auto-fix does); with no thread linked, notes can still be written and **Send
 notes** is disabled with "Link a Code thread to send notes". Sending line notes
 never posts comments or reviews to GitHub, which stays a separate explicit
-action. The message lists each note with its file, side and line or lines, the
+action: on a pull request's diff the note form offers **Comment on GitHub**
+beside **Add note**, which moves the text out of the thread notes into the
+review's line-comment drafts (kept per pull request and head in this window's
+session storage) and posts nothing. Only **Submit review comments**, **Approve**
+or **Request changes** in the Review box under Your actions sends them to
+GitHub, as one review. The message lists each note with its file, side and line or lines, the
 first line's text quoted and cut to 120 characters, then the note. Send waits
 while the thread runs a turn or a pending note is being edited. Notes count as
 sent once the host accepts the message, whatever its turn then does, so a turn
