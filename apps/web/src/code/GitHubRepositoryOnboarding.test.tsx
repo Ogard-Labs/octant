@@ -849,6 +849,100 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
     view.unmount();
     expect(commands.some((command) => command.kind === "cancel-clone")).toBe(false);
   });
+
+  it("keeps following the repositories the host took when a batch confirm fails partway, and releases the rest", async () => {
+    const page = {
+      kind: "repositories",
+      page: {
+        rows: ["alpha", "beta"].map((name) => ({
+          nodeId: `R_${name}`,
+          owner: "octant",
+          name,
+          visibility: "private",
+          defaultBranch: "main",
+          viewerPermission: "admin",
+          capabilities: [],
+        })),
+        sort: "pushed-desc",
+        hasNextPage: false,
+        freshness: { status: "fresh" },
+      },
+    } as GithubCatalogueReadResponse;
+    const client: GithubClient = {
+      ...makeGithubClient(),
+      readCatalogue: async (request) =>
+        request.kind === "recent-repositories"
+          ? ({ kind: "recent-repositories", rows: [] } as never)
+          : page,
+    };
+    const hostOperations = new Map<string, GithubCloneOperation>();
+    const commands: GithubCloneCommand[] = [];
+    const execute = vi.fn(
+      async (command: GithubCloneCommand): Promise<GithubCloneCommandResponse> => {
+        commands.push(command);
+        if (command.kind === "request-clone-batch") {
+          const results = command.items.map((item) => {
+            const requested = operation({
+              requestId: item.requestId,
+              repository: {
+                nodeId: item.nodeId,
+                owner: item.expectedOwner,
+                name: item.expectedName,
+                visibility: "private",
+              },
+            });
+            hostOperations.set(item.requestId, requested);
+            return {
+              requestId: item.requestId,
+              outcome: { kind: "operation", operation: requested },
+            };
+          });
+          return { kind: "batch", results } as GithubCloneCommandResponse;
+        }
+        if (command.kind === "confirm-clone-batch") {
+          // The host queues alpha and starts it, then its journal write for
+          // beta fails, so the window gets an error instead of the batch.
+          const [first] = command.items;
+          const taken = first === undefined ? undefined : hostOperations.get(first.requestId);
+          if (taken !== undefined) {
+            hostOperations.set(taken.requestId, { ...taken, state: "cloning", version: 3 });
+          }
+          throw new Error("This computer could not save the batch.");
+        }
+        if (command.kind === "cancel-clone") {
+          const cancelled = hostOperations.get(command.requestId);
+          if (cancelled === undefined) throw new Error("unknown request");
+          return { kind: "operation", operation: { ...cancelled, state: "cancelled" } };
+        }
+        throw new Error(`unexpected ${command.kind}`);
+      },
+    );
+    renderOnboarding({
+      client,
+      cloneClient: makeCloneClient({
+        execute,
+        listOperations: async () => ({
+          operations: [...hostOperations.values()].map((entry) => ({ operation: entry })),
+        }),
+      }),
+      initialMode: "bulk",
+    });
+
+    fireEvent.click(await screen.findByText("octant/alpha"));
+    fireEvent.click(screen.getByText("octant/beta"));
+    fireEvent.click(screen.getByRole("button", { name: "Review clone plan (2)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clone 2 repositories" }));
+
+    expect(await screen.findByText("This computer could not save the batch.")).toBeInTheDocument();
+    expect(screen.getByText("Cloning…")).toBeInTheDocument();
+    const [alpha, beta] = [...hostOperations.values()];
+    await waitFor(() =>
+      expect(commands.filter((command) => command.kind === "cancel-clone")).toEqual([
+        { kind: "cancel-clone", requestId: beta?.requestId },
+      ]),
+    );
+    expect(alpha?.state).toBe("cloning");
+  });
 });
 
 describe("GitHubRepositoryOnboardingFlow with a pre-selected initial repository", () => {

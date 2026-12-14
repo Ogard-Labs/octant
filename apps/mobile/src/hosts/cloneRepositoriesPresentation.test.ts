@@ -10,6 +10,7 @@ import {
   mobileRepoKey,
   parseMobileRepoReference,
   resolveMobileCollisions,
+  settleUnansweredMobileBatch,
   type MobileCloneQueueItem,
 } from "./cloneRepositoriesPresentation";
 
@@ -161,22 +162,6 @@ describe("cloneRepositoriesPresentation", () => {
   });
 
   it("shows again only the clones a computer still has queued or running", () => {
-    const operation = (requestId: string, state: GithubCloneOperation["state"]) =>
-      ({
-        requestId,
-        state,
-        mode: "clone",
-        repository: { nodeId: "R_1", owner: "acme", name: requestId, visibility: "private" },
-        destination: {
-          inventoryPath: "/Users/me/Repos",
-          destinationPath: `/Users/me/Repos/${requestId}`,
-          digest: "a".repeat(64),
-        },
-        version: 2,
-        requestedAt: "2026-12-14T10:00:00.000Z",
-        updatedAt: "2026-12-14T10:00:00.000Z",
-      }) as GithubCloneOperation;
-
     const shown = mobileClonesInFlight([
       { operation: operation("never-confirmed", "awaiting-confirmation") },
       { operation: operation("waiting", "queued") },
@@ -189,4 +174,48 @@ describe("cloneRepositoriesPresentation", () => {
       ["cloning", "running"],
     ]);
   });
+
+  it("keeps following the repositories a computer took when its batch answer is lost", () => {
+    const queued = (requestId: string) => ({
+      operation: operation(requestId, "awaiting-confirmation"),
+      status: { kind: "queued" as const },
+    });
+    const sent = [queued("taken"), queued("not-taken"), queued("unknown")];
+
+    const settled = settleUnansweredMobileBatch(
+      sent,
+      [
+        { operation: operation("taken", "cloning"), progress: { phase: "cloning" } },
+        { operation: operation("not-taken", "awaiting-confirmation") },
+      ],
+      "The computer did not answer.",
+    );
+
+    expect(settled.map((entry) => [entry.operation.requestId, entry.status])).toEqual([
+      ["taken", { kind: "running", progressMessage: "Cloning…" }],
+      ["not-taken", { kind: "failed", message: "The computer did not answer." }],
+      ["unknown", { kind: "failed", message: "The computer did not answer." }],
+    ]);
+    // Without the computer's list nothing can be followed.
+    expect(
+      settleUnansweredMobileBatch(sent, undefined, "Offline.").map((entry) => entry.status.kind),
+    ).toEqual(["failed", "failed", "failed"]);
+  });
 });
+
+function operation(requestId: string, state: GithubCloneOperation["state"]): GithubCloneOperation {
+  return {
+    requestId,
+    state,
+    mode: "clone",
+    repository: { nodeId: "R_1", owner: "acme", name: requestId, visibility: "private" },
+    destination: {
+      inventoryPath: "/Users/me/Repos",
+      destinationPath: `/Users/me/Repos/${requestId}`,
+      digest: "a".repeat(64),
+    },
+    version: 2,
+    requestedAt: "2026-12-14T10:00:00.000Z",
+    updatedAt: "2026-12-14T10:00:00.000Z",
+  } as GithubCloneOperation;
+}

@@ -819,17 +819,40 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     });
   };
 
-  const failPendingBatch = (message: string) => {
+  /**
+   * A confirm that comes back refused, unreadable, or not at all may still
+   * have queued part of the batch: the host starts what it queued before a
+   * journal write failed, and a lost answer hides a batch it took whole. So
+   * the window asks the host where each repository stands before calling any
+   * of them failed. It follows the ones the host took, and releases the ones
+   * still waiting for confirmation so they stop holding their repositories.
+   */
+  const settleUnansweredBatch = async (requestIds: ReadonlyArray<string>, message: string) => {
+    const onHost = await cloneClient.listOperations().then(
+      (list) => new Map(list.operations.map((entry) => [entry.operation.requestId, entry])),
+      () => undefined,
+    );
+    if (!aliveRef.current) return;
+    for (const requestId of requestIds) {
+      if (onHost?.get(requestId)?.operation.state !== "awaiting-confirmation") continue;
+      void cloneClient.execute({ kind: "cancel-clone", requestId }).catch(() => undefined);
+    }
     setPhase((current) =>
       current.kind !== "batch-running"
         ? current
         : {
             kind: "batch-running",
-            entries: current.entries.map((entry) =>
-              entry.status.kind === "queued"
+            entries: current.entries.map((entry) => {
+              if (entry.status.kind !== "queued") return entry;
+              const taken = onHost?.get(entry.operation.requestId);
+              return taken === undefined || taken.operation.state === "awaiting-confirmation"
                 ? { ...entry, status: { kind: "failed", message } }
-                : entry,
-            ),
+                : {
+                    ...entry,
+                    operation: taken.operation,
+                    status: batchStatusOf(taken.operation, taken.progress),
+                  };
+            }),
           },
     );
   };
@@ -859,6 +882,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         status: { kind: "queued" },
       })),
     });
+    const requestIds = items.map((item) => item.requestId);
     try {
       const response = await cloneClient.execute({
         kind: "confirm-clone-batch",
@@ -868,11 +892,14 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       });
       if (!aliveRef.current) return;
       if (response.kind === "refused") {
-        failPendingBatch(response.remediation ?? REFUSAL_FALLBACKS[response.reason]);
+        await settleUnansweredBatch(
+          requestIds,
+          response.remediation ?? REFUSAL_FALLBACKS[response.reason],
+        );
         return;
       }
       if (response.kind !== "batch") {
-        failPendingBatch("Unexpected response from this computer.");
+        await settleUnansweredBatch(requestIds, "Unexpected response from this computer.");
         return;
       }
       for (const result of response.results) {
@@ -895,7 +922,10 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       }
     } catch (error) {
       if (!aliveRef.current) return;
-      failPendingBatch(error instanceof Error ? error.message : "The clone failed.");
+      await settleUnansweredBatch(
+        requestIds,
+        error instanceof Error ? error.message : "The clone failed.",
+      );
     }
   };
 

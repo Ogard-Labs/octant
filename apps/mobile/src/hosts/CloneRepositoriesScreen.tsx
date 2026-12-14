@@ -44,6 +44,7 @@ import {
   mobileRepoKey,
   parseMobileRepoReference,
   resolveMobileCollisions,
+  settleUnansweredMobileBatch,
   type MobileCloneQueueItem,
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
@@ -858,19 +859,28 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         status: { kind: "queued" },
       })),
     });
-    const failPending = (message: string) =>
+    // A refused, unreadable or lost answer may hide repositories the computer
+    // already queued; read its list before calling any of them failed, and
+    // release the ones still waiting so they stop holding their repositories.
+    const failPending = async (message: string) => {
+      const listed = await listMobileGithubCloneOperations(activeTransport);
+      if (!aliveRef.current) return;
+      const onComputer = listed.status === "ready" ? listed.value.operations : undefined;
+      const batch = new Set(readyEntries.map((entry) => entry.operation.requestId));
+      for (const entry of onComputer ?? []) {
+        const requestId = entry.operation.requestId;
+        if (!batch.has(requestId) || entry.operation.state !== "awaiting-confirmation") continue;
+        void executeMobileGithubClone(activeTransport, { kind: "cancel-clone", requestId });
+      }
       setStep((current) =>
         current.kind !== "running"
           ? current
           : {
               kind: "running",
-              entries: current.entries.map((entry) =>
-                entry.status.kind === "queued"
-                  ? { ...entry, status: { kind: "failed", message } }
-                  : entry,
-              ),
+              entries: settleUnansweredMobileBatch(current.entries, onComputer, message),
             },
       );
+    };
 
     const outcome = await executeMobileGithubClone(activeTransport, {
       kind: "confirm-clone-batch",
@@ -886,15 +896,15 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     });
     if (!aliveRef.current) return;
     if (outcome.status !== "ready") {
-      failPending(outcome.message);
+      await failPending(outcome.message);
       return;
     }
     if (outcome.value.kind === "refused") {
-      failPending(outcome.value.remediation ?? REFUSAL_MESSAGES[outcome.value.reason]);
+      await failPending(outcome.value.remediation ?? REFUSAL_MESSAGES[outcome.value.reason]);
       return;
     }
     if (outcome.value.kind !== "batch") {
-      failPending("Unexpected answer from computer.");
+      await failPending("Unexpected answer from computer.");
       return;
     }
     for (const result of outcome.value.results) {

@@ -62,6 +62,38 @@ export function mobileClonesInFlight(
     }));
 }
 
+/**
+ * Where a batch stands when its confirm came back refused, unreadable, or not
+ * at all. The computer may still have queued part of it: it starts what it
+ * queued before a journal write failed, and a lost answer hides a batch it
+ * took whole. A repository the computer took is followed from its record; one
+ * still waiting for confirmation, or missing, fails with `message`. Without
+ * the computer's list (`undefined`), every queued entry fails.
+ */
+export function settleUnansweredMobileBatch(
+  entries: ReadonlyArray<MobileCloneRunEntry>,
+  onComputer:
+    | ReadonlyArray<{
+        readonly operation: GithubCloneOperation;
+        readonly progress?: GithubCloneProgress | undefined;
+      }>
+    | undefined,
+  message: string,
+): ReadonlyArray<MobileCloneRunEntry> {
+  const byId = new Map(onComputer?.map((entry) => [entry.operation.requestId, entry]));
+  return entries.map((entry): MobileCloneRunEntry => {
+    if (entry.status.kind !== "queued") return entry;
+    const taken = byId.get(entry.operation.requestId);
+    if (taken === undefined || taken.operation.state === "awaiting-confirmation") {
+      return { ...entry, status: { kind: "failed", message } };
+    }
+    return {
+      operation: taken.operation,
+      status: mobileCloneStatusOf(taken.operation, taken.progress),
+    };
+  });
+}
+
 const IN_FLIGHT_STATES: ReadonlySet<GithubCloneOperation["state"]> = new Set([
   "queued",
   "reserved",
