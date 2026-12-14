@@ -6,8 +6,9 @@
  * starts with `+` when more of the message follows, or `=` on its last line.
  * JSON text holds no raw newline, so a line never splits inside one, and the
  * cut never splits a UTF-16 surrogate pair. A reader joins the lines and
- * refuses a message over 1 MiB, a line over 64 KiB before its newline, or a
- * line that is not a frame, so neither side buffers more than that.
+ * refuses a message over 1 MiB, a line over 64 KiB before its newline, a
+ * line that is not a frame, or an empty continuation line, so neither side
+ * buffers more than that.
  */
 
 export const SCRIPTED_WORKFLOW_IPC_FRAME_BYTES = 64 * 1024;
@@ -123,6 +124,11 @@ export class ScriptedWorkflowFrameReader {
       const marker = line.slice(0, 1);
       if (marker !== MORE && marker !== LAST)
         return this.#break(messages, "A line is not a frame.");
+      // A writer never sends an empty continuation line. Each one would add a
+      // piece and no bytes, so the 1 MiB cap would never stop a stream of them.
+      if (marker === MORE && lineBytes === 1) {
+        return this.#break(messages, "A continuation line is empty.");
+      }
       this.#message.push(line.slice(1));
       this.#messageBytes += lineBytes - 1;
       if (this.#messageBytes > SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES) {

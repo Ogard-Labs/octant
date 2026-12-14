@@ -97,7 +97,7 @@ describe("the workflow worker's frames", () => {
     expect(read.messages).toEqual([]);
   });
 
-  it("refuses a line over 64 KiB, a line without a marker, and text that is not JSON, and keeps the messages read before the fault", () => {
+  it("refuses a line over 64 KiB, a line without a marker, an empty continuation line, and text that is not JSON, and keeps the messages read before the fault", () => {
     const good = framed({ type: "idle", answered: 1 }).join("");
     const long = readAll(`${good}=${"x".repeat(SCRIPTED_WORKFLOW_IPC_FRAME_BYTES)}\n`);
     expect(long.broken).toMatch(/64 KiB/);
@@ -109,6 +109,11 @@ describe("the workflow worker's frames", () => {
     const unmarked = readAll(`${good}{"type":"idle"}\n`);
     expect(unmarked.broken).toMatch(/not a frame/);
     expect(unmarked.messages).toEqual([{ type: "idle", answered: 1 }]);
+
+    // Empty continuation lines carry no bytes, so only refusing them bounds a stream of them.
+    const empty = readAll(`${good}${"+\n".repeat(1_000)}=null\n`);
+    expect(empty.broken).toMatch(/continuation line is empty/);
+    expect(empty.messages).toEqual([{ type: "idle", answered: 1 }]);
 
     const notJson = readAll(`${good}=not json\n`);
     expect(notJson.broken).toMatch(/not JSON/);
