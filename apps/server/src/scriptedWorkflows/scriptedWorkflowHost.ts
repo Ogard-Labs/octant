@@ -50,7 +50,6 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
     | "startHostTurn"
     | "observeTurn"
     | "cancelFirstTurn"
-    | "isTurnActive"
     | "isTurnStarting"
     | "restartContinuationReadiness"
   >;
@@ -116,7 +115,18 @@ export function createScriptedWorkflowWorkReceiver(
     },
     threadBusy: (threadId) => {
       const id = decoded(decodeWorkThreadId, threadId);
-      return id !== undefined && (deps.turns.isTurnActive(id) || deps.turns.isTurnStarting(id));
+      if (id === undefined) return false;
+      if (deps.turns.isTurnStarting(id)) return true;
+      // A turn stopped by a usage limit waits for nothing on the thread: Work
+      // accepts a Resume now beside it, so it does not hold a continuation back.
+      return deps
+        .turnsOnThread(id)
+        .some(
+          (turn) =>
+            turn.status === "accepted" ||
+            turn.status === "running" ||
+            (turn.status === "waiting" && turn.failure?.usageLimit === undefined),
+        );
     },
     bindingRevisionOf: (projectId) => {
       const id = decoded(decodeProjectId, projectId);

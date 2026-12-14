@@ -304,6 +304,8 @@ export class RealWorkflowHost {
       recoveredResolve = resolve;
       recoveredReject = reject;
     });
+    // A test that crashes the host during recovery never awaits this one.
+    recovered.catch(() => undefined);
     let stopSignal: () => void = () => undefined;
     const stopped = new Promise<void>((resolve) => {
       stopSignal = resolve;

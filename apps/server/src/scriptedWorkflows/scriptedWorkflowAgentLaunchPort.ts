@@ -140,12 +140,9 @@ function promptFor(
   const schema = request.output;
   const withSchema = (text: string) =>
     schema === undefined ? text : `${text}\n\n${outputInstruction(schema)}`;
-  const claims =
-    run.steps[claim.seq - 1]?.attempts.find((attempt) => attempt.attempt === claim.attempt)
-      ?.claims ?? [];
-  const previous = [...claims]
+  const previous = [...claimsBefore(run, claim)]
     .reverse()
-    .find((candidate) => candidate.claim < claim.claim && candidate.ended !== undefined);
+    .find((candidate) => candidate.ended !== undefined);
   if (claim.slot.startsWith("correction-")) {
     const errors = previous?.ended?.payload.outputErrors;
     return withSchema(
@@ -163,17 +160,32 @@ function promptFor(
   return withSchema(request.brief);
 }
 
+/**
+ * The attempt's claims journaled before this one, in journal order; all of
+ * them while this one is still being claimed. Claim numbers restart in each
+ * slot, so only the order says which came first.
+ */
+function claimsBefore(
+  run: ScriptedWorkflowFoldedRun,
+  claim: ScriptedWorkflowClaimRef,
+): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
+  const claims =
+    run.steps[claim.seq - 1]?.attempts.find((attempt) => attempt.attempt === claim.attempt)
+      ?.claims ?? [];
+  const own = claims.findIndex(
+    (candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim,
+  );
+  return own < 0 ? claims : claims.slice(0, own);
+}
+
 /** The stopped turn a continuation slot continues: the attempt's last accepted claim before it. */
 function stoppedClaim(
   run: ScriptedWorkflowFoldedRun,
   claim: ScriptedWorkflowClaimRef,
 ): ScriptedWorkflowFoldedClaim | undefined {
-  const claims =
-    run.steps[claim.seq - 1]?.attempts.find((attempt) => attempt.attempt === claim.attempt)
-      ?.claims ?? [];
-  return [...claims]
+  return [...claimsBefore(run, claim)]
     .reverse()
-    .find((candidate) => candidate.claim < claim.claim && candidate.accepted !== undefined);
+    .find((candidate) => candidate.accepted !== undefined);
 }
 
 /**
@@ -191,13 +203,14 @@ export function scriptedWorkflowWorkPredecessorHolds(
   phase: "before-acceptance" | "after-acceptance",
 ) => boolean {
   return (run, claim, phase) => {
+    // The driver asks before acceptance while it claims, so B may not be journaled yet.
     const own = run.steps[claim.seq - 1]?.attempts
       .find((attempt) => attempt.attempt === claim.attempt)
       ?.claims.find(
         (candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim,
       );
     const stopped = stoppedClaim(run, claim);
-    if (own?.identity.mode !== "work" || stopped?.identity.mode !== "work") return false;
+    if (stopped?.identity.mode !== "work") return false;
     const read = work.observeTurn(stopped.identity.requestId);
     if (read.status !== "found") return false;
     const predecessor = read.turn;
@@ -211,9 +224,10 @@ export function scriptedWorkflowWorkPredecessorHolds(
     const index = turns.indexOf(String(predecessor.requestId));
     if (index < 0) return false;
     const after = turns.slice(index + 1);
-    return phase === "before-acceptance"
-      ? after.length === 0
-      : after.length === 1 && after[0] === own.identity.requestId;
+    if (phase === "before-acceptance") return after.length === 0;
+    return (
+      own?.identity.mode === "work" && after.length === 1 && after[0] === own.identity.requestId
+    );
   };
 }
 
@@ -414,7 +428,24 @@ export function createScriptedWorkflowWorkLaunchPort(
           message: "The thread has no bound Project revision.",
         };
       }
+      // Another turn on a continued thread runs first; a repeat of this
+      // claim's own send is answered by Work from the turn it started.
+      if (
+        work.threadBusy(input.threadId) &&
+        work.observeTurn(identity.requestId).status !== "found"
+      ) {
+        return {
+          status: "refused",
+          answer: "thread-busy",
+          message: "Another turn is running on the step's thread.",
+        };
+      }
       if (claim.slot.startsWith("continuation-")) {
+        // Fenced first, so a stale or revoked continuation lifts no harness recovery.
+        const current = input.fence("admission");
+        if (current.status !== "current") {
+          return { status: "fenced", recorded: current.status === "refused" };
+        }
         const stopped = stoppedClaim(input.run, claim);
         if (stopped?.identity.mode === "work") {
           const prepared = await work.prepareContinuation(
@@ -540,10 +571,14 @@ export function createScriptedWorkflowWorkLaunchPort(
     interrupt: async (claim) => {
       if (claim.identity.mode !== "work") return;
       const read = work.observeTurn(claim.identity.requestId);
-      if (read.status !== "found") return;
+      if (read.status === "absent") return;
+      // A failed read still stops the claim's turn by identity on its linked
+      // thread; with no thread to name, the driver asks again after its delay.
+      const threadId = read.status === "found" ? String(read.turn.threadId) : linkedThread(claim);
+      if (threadId === undefined) throw new Error("The step's turn could not be read to stop it.");
       await work.cancelTurn({
         requestId: claim.identity.requestId,
-        threadId: String(read.turn.threadId),
+        threadId,
         turnId: claim.identity.turnId,
       });
     },

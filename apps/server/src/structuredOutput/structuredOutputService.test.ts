@@ -1,4 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Journal } from "../persistence/journal";
+import { ConcurrencyConflict } from "../persistence/journalErrors";
+import { scriptedWorkflowThreadLinkId } from "../scriptedWorkflows/scriptedWorkflowEventStore";
+import {
+  heldReply,
+  RealWorkflowHost,
+  submitOutput,
+} from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
+import { WorkTurnService } from "../work/workTurnService";
 import {
   StructuredOutputStore,
   createStructuredOutputHostPort,
@@ -219,4 +229,148 @@ describe("StructuredOutputStore holds", () => {
     store.clear(THREAD);
     expect(store.hasExpectedSchema(THREAD)).toBe(false);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Owned holds across restarts, through the real host
+
+const BRIEF = "[fx:owned-hold] Label the report.";
+const LABEL_SCHEMA = {
+  type: "object",
+  properties: { label: { type: "string" } },
+  required: ["label"],
+  additionalProperties: false,
+};
+const LAUNCH_ACCEPTED_EVENT = "scripted-workflow-run-launch-accepted@1";
+
+const realHosts: RealWorkflowHost[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const host of realHosts.splice(0)) await host.close();
+});
+
+function threadOf(host: RealWorkflowHost, runId: string, attempt: number): string {
+  const link = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, attempt));
+  if (link === undefined) throw new Error(`attempt ${attempt} never linked a thread`);
+  return link.workflowLinkedThreadId;
+}
+
+/**
+ * A person's Run again on the first attempt, whose claim still has no evidence
+ * and, when `withOutput`, an output the agent already submitted. The store holds
+ * that claim's expectation only in this process, so a restart must hold it again.
+ */
+async function runAgainWithClaimAwaitingEvidence(withOutput: boolean) {
+  const host = await RealWorkflowHost.create();
+  realHosts.push(host);
+  await host.start();
+  // The workflow's write of the evidence never lands here, so the claim has none when the person acts.
+  const original = Journal.prototype.append;
+  vi.spyOn(Journal.prototype, "append").mockImplementation(
+    function (this: Journal, input, options) {
+      if (JSON.stringify(input).includes(`"eventName":"${LAUNCH_ACCEPTED_EVENT}"`)) {
+        // As if another writer always got there first: the driver reads again and finds nothing recorded.
+        throw new ConcurrencyConflict({
+          aggregateType: "scripted-workflow-run",
+          aggregateId: "any",
+          expectedVersion: 0,
+          actualVersion: 1,
+        });
+      }
+      return original.call(this, input, options);
+    },
+  );
+  const held = heldReply();
+  let firstTurns = 0;
+  host.provider.respond = (request) => {
+    if (request.toolResults.length > 0) return held.reply;
+    firstTurns += 1;
+    return withOutput && firstTurns === 1 ? submitOutput({ label: "bug" }) : held.reply;
+  };
+  const runId = await host.startRun(host.enable());
+  host.script(runId).agent("triage", { brief: BRIEF, output: LABEL_SCHEMA });
+  await vi.waitFor(
+    () => {
+      const claim = host.engine.store.readRun(runId)?.steps[0]?.attempts[0]?.claims[0];
+      expect(host.provider.requestsMarked(BRIEF)).toHaveLength(withOutput ? 2 : 1);
+      expect(claim?.output !== undefined).toBe(withOutput);
+    },
+    { timeout: 20_000, interval: 50 },
+  );
+  const first = host.engine.store.readRun(runId)?.steps[0]?.attempts[0]?.claims[0];
+  expect(first?.accepted).toBeUndefined();
+
+  const paused = host.engine.store.readRun(runId);
+  if (paused === undefined) throw new Error("the run is gone");
+  // Only the pause is written by the test: no real turn leaves a launch uncertain.
+  host.engine.store.appendRun(paused, [
+    {
+      name: "paused",
+      payload: {
+        reason: "unknown-outcome",
+        seq: 1,
+        attempt: 1,
+        slot: "first",
+        message: "The launch may have run.",
+      },
+    },
+  ]);
+  const pausedAt = host.engine.store.readRun(runId)?.pause?.version;
+  if (pausedAt === undefined) throw new Error("the run did not pause");
+  expect(
+    host.engine.driver.command({
+      kind: "run-again",
+      runId,
+      commandId: randomUUID(),
+      principal: { kind: "local-user" },
+      pausedAt,
+    }),
+  ).toMatchObject({ status: "done" });
+  await vi.waitFor(
+    () => expect(host.engine.store.readRun(runId)?.steps[0]?.attempts[1]?.claims).toHaveLength(1),
+    { timeout: 20_000, interval: 50 },
+  );
+  return { host, runId, threadId: threadOf(host, runId, 1) };
+}
+
+describe("owned holds after a restart", () => {
+  it("after Run again, a restart before the first claim's evidence arrives holds its expectation again before any other writer, with and without accepted output, also on a second boot", async () => {
+    for (const withOutput of [false, true]) {
+      const { host, runId, threadId } = await runAgainWithClaimAwaitingEvidence(withOutput);
+      expect(threadOf(host, runId, 2)).not.toBe(threadId);
+      // The store lives in this process: a restart starts with no expectations at all.
+      vi.restoreAllMocks();
+      const unreadable = vi
+        .spyOn(WorkTurnService.prototype, "observeTurn")
+        .mockReturnValue({ status: "read-failed" });
+
+      for (const boots of [1, 2]) {
+        await host.restart();
+        await host.boot.recovered;
+        const outputs = host.engine.host.structuredOutputs;
+        expect(outputs.isHeld(threadId), `boot ${boots}, output ${withOutput}`).toBe(true);
+        // An ordinary writer installs nothing over the held expectation.
+        outputs.expect(threadId, { type: "string" });
+        expect(outputs.hasExpectedSchema(threadId)).toBe(false);
+        expect(outputs.isHeld(threadId)).toBe(true);
+        const claim = host.engine.store.readRun(runId)?.steps[0]?.attempts[0]?.claims[0];
+        expect(claim?.ended).toBeUndefined();
+        expect(claim?.output !== undefined).toBe(withOutput);
+      }
+
+      // Once the evidence arrives the turn's end is recorded and the hold goes.
+      unreadable.mockRestore();
+      await host.settle(runId);
+      await vi.waitFor(
+        () =>
+          expect(
+            host.engine.store.readRun(runId)?.steps[0]?.attempts[0]?.claims[0]?.ended,
+          ).toBeDefined(),
+        { timeout: 20_000, interval: 50 },
+      );
+      expect(host.engine.host.structuredOutputs.isHeld(threadId)).toBe(false);
+      host.engine.host.structuredOutputs.expect(threadId, { type: "string" });
+      expect(host.engine.host.structuredOutputs.hasExpectedSchema(threadId)).toBe(true);
+    }
+  }, 180_000);
 });
