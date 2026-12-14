@@ -18,6 +18,7 @@ import {
   projectMonogram,
   pullRequestChip,
   pullRequestSpoken,
+  settledThreadNoticeText,
   THREAD_ROW_KINDS,
   threadRowState,
   threadPullRequestStatus,
@@ -124,6 +125,19 @@ describe("a settled row's cause", () => {
     expect(threadRowState(row({ ...settled, settledBy: "person" }), now).spoken).toBe(
       "Settled 2d ago",
     );
+  });
+});
+
+describe("a settled thread's notice", () => {
+  it("says when the thread settled and why, as the desktop's notice does, and nothing for a thread still in play", () => {
+    const settled = { completedAt: "2026-11-23T12:00:00.000Z" } as const;
+    expect(
+      settledThreadNoticeText(row({ ...settled, settledBy: "pull-request-merged" }), now),
+    ).toBe("Settled 2d ago · its pull request merged");
+    expect(settledThreadNoticeText(row({ ...settled, settledBy: "person" }), now)).toBe(
+      "Settled 2d ago",
+    );
+    expect(settledThreadNoticeText(row(), now)).toBeUndefined();
   });
 });
 

@@ -55,6 +55,21 @@ function working(age: string): ThreadRowState {
   };
 }
 
+/**
+ * The line a settled thread's screen carries: when it settled and why. The
+ * row itself stays slim, so the cause is read here, as in the desktop notice.
+ */
+export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string | undefined {
+  if (row.completedAt === undefined) return undefined;
+  const settled = compactAge(row.completedAt, now);
+  return [
+    settled === "" || settled === "0s" ? "Settled just now" : `Settled ${settled} ago`,
+    settledCauseText(row.settledBy),
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+}
+
 export function threadRowState(row: MobileInboxRow, now: Date): ThreadRowState {
   if (row.completedAt !== undefined) {
     const settled = compactAge(row.completedAt, now);

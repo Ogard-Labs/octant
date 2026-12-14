@@ -146,7 +146,7 @@ import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
 import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
-import { threadPullRequestStatus } from "./threadRowState";
+import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { useTurnControl } from "./thread/useTurnControl";
 import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
@@ -201,6 +201,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
   const selected = props.selected;
   const hostId = selected?.hostId;
+  const settledNotice =
+    selected === undefined ? undefined : settledThreadNoticeText(selected, new Date());
   const transport = useMemo(
     () => (hostId === undefined ? undefined : transportForHost(hostId)),
     [hostId, transportForHost],
@@ -2235,6 +2237,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {turnActions.notice}
                     </Text>
                   ) : null}
+                  {settledNotice === undefined ? null : (
+                    <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
+                      {settledNotice}
+                    </Text>
+                  )}
                 </View>
               )
             }
