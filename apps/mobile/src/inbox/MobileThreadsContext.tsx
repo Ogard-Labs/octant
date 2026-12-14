@@ -51,6 +51,8 @@ import { createThreadDrafts, liveThreadDrafts, type ThreadDrafts } from "./threa
 import {
   createHostChangeCoalescer,
   followHostChanges,
+  mergeHostChanges,
+  type FeedPosition,
   type HostChange,
 } from "./hostChangeFollower";
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
@@ -478,10 +480,17 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // computer has its own guard, so a slow older read of it cannot overwrite a
   // newer one, and one computer's read never discards another's.
   const hostGuards = useRef(new Map<string, RequestGuard>());
+  // What a computer's reads owe: a newer read of other modes discards an older
+  // one that is still in flight, so what the older asked for is carried into
+  // the newer, and stays owed until a read that covers it lands.
+  const owedByHost = useRef(new Map<string, HostChange>());
   const refreshHost = useCallback(
-    async (hostId: string, change: HostChange) => {
+    async (hostId: string, asked: HostChange) => {
       const transport = transports.find((entry) => entry.hostId === hostId);
       if (transport === undefined) return;
+      const owed = owedByHost.current.get(hostId);
+      const change = owed === undefined ? asked : mergeHostChanges(owed, asked);
+      owedByHost.current.set(hostId, change);
       let guard = hostGuards.current.get(hostId);
       if (guard === undefined) {
         guard = createRequestGuard();
@@ -504,6 +513,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           ...(change.modes === "all" ? {} : { modes: change.modes }),
         });
         if (!guard.isCurrent(request)) return;
+        owedByHost.current.delete(hostId);
         const answered = answeredBy(read.failure);
         if (answered) answeredHosts.current.add(hostId);
         if (read.failure === undefined) readFrom.current.set(hostId, startedAt);
@@ -571,8 +581,15 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // A computer that refused this session is not asked again until its pairing
   // changes or its standing stops saying this phone acts as the person.
   const refusedBy = useRef(new Map<string, string>());
+  // Where each computer's stream stands, kept while it is not followed so that
+  // following again resumes there. Starting from nothing on a computer past its
+  // retained notices ends in a snapshot notice and a read of everything.
+  const feedPositions = useRef(new Map<string, FeedPosition>());
+  // The effect depends on whether anything follows, not on how many do: a
+  // second follower (a thread opened over the list) must not restart streams.
+  const followed = following > 0;
   useEffect(() => {
-    if (following <= 0) return;
+    if (!followed) return;
     const stops: Array<() => void> = [];
     for (const host of hosts) {
       const transport = transports.find((entry) => entry.hostId === host.hostId);
@@ -582,6 +599,11 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       }
       if (refusedBy.current.get(host.hostId) === pairingKey(host)) continue;
       const controller = new AbortController();
+      let position = feedPositions.current.get(host.hostId);
+      if (position === undefined) {
+        position = { cursor: 0 };
+        feedPositions.current.set(host.hostId, position);
+      }
       const coalescer = createHostChangeCoalescer(
         (change) => void refreshHost(host.hostId, change),
       );
@@ -592,9 +614,14 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           windowCapability: "",
         }),
         signal: controller.signal,
-        onOpen: () => {
-          step.current += 1;
-          feedOpened.current.set(host.hostId, step.current);
+        position,
+        onOpen: (resumed) => {
+          // A stream that resumed from what it had read missed nothing, so the
+          // read that said what the computer holds still holds.
+          if (!resumed || !feedOpened.current.has(host.hostId)) {
+            step.current += 1;
+            feedOpened.current.set(host.hostId, step.current);
+          }
           feedOpen.current.set(host.hostId, true);
         },
         onDrop: () => feedOpen.current.set(host.hostId, false),
@@ -610,7 +637,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return () => {
       for (const stop of stops) stop();
     };
-  }, [following, hosts, personHosts, refreshHost, transports]);
+  }, [followed, hosts, personHosts, refreshHost, transports]);
 
   const loadOlderSettled = useCallback(async () => {
     const pending = [...older].filter(([, entry]) => entry.cursor !== undefined);

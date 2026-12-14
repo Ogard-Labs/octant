@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { readMobileThreadPage, type MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
@@ -9,6 +9,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { useMobileThreadActions } from "./MobileThreadsContext";
 import { ThreadGroup } from "./ThreadGroup";
 
 /**
@@ -19,20 +20,34 @@ export function ArchivedThreadsScreen(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { transports } = useMobileSession();
+  const { lastStanding } = useMobileThreadActions();
+  // Only a computer whose session acts as the person lists its archive; a
+  // ref so a standing noted later does not read the screen again.
+  const standing = useRef(lastStanding);
+  useEffect(() => {
+    standing.current = lastStanding;
+  }, [lastStanding]);
   const [rows, setRows] = useState<ReadonlyArray<MobileInboxRow>>([]);
   // The next page's cursor for each computer that still has one.
   const [cursors, setCursors] = useState<ReadonlyMap<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
 
   const read = useCallback(
-    async (from: ReadonlyMap<string, string | undefined>, signal: AbortSignal) => {
+    async (from: ReadonlyMap<string, string> | undefined, signal: AbortSignal) => {
       setLoading(true);
+      // The first read asks every person computer; "Load more" asks only the
+      // computers that still hold a further page, so one whose archive ended
+      // or whose first read failed is not read from the start again.
+      const asked = transports.filter((transport) =>
+        from === undefined
+          ? standing.current(transport.hostId)?.actsAsHostPerson === true
+          : from.has(String(transport.hostId)),
+      );
       const pages = await Promise.all(
-        transports.map(async (transport) => {
+        asked.map(async (transport) => {
           const hostId = String(transport.hostId);
-          if (from.has(hostId) && from.get(hostId) === undefined) return undefined;
           try {
-            const before = from.get(hostId);
+            const before = from?.get(hostId);
             return {
               hostId,
               page: await readMobileThreadPage(transport, {
@@ -49,7 +64,11 @@ export function ArchivedThreadsScreen(props: {
       );
       if (signal.aborted) return;
       setRows((current) => {
-        const loaded = pages.flatMap((entry) => entry?.page.rows ?? []);
+        const keyOf = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
+        const seen = new Set(current.map(keyOf));
+        const loaded = pages
+          .flatMap((entry) => entry?.page.rows ?? [])
+          .filter((row) => !seen.has(keyOf(row)));
         return [...current, ...loaded].sort((a, b) => (a.freshness < b.freshness ? 1 : -1));
       });
       setCursors((current) => {
@@ -70,7 +89,7 @@ export function ArchivedThreadsScreen(props: {
     const controller = new AbortController();
     setRows([]);
     setCursors(new Map());
-    void read(new Map(), controller.signal);
+    void read(undefined, controller.signal);
     return () => controller.abort();
   }, [read]);
 

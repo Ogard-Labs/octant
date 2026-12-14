@@ -117,12 +117,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
           lastSequence: sequence(9),
         })),
       }),
-      navigationRow: (id) => {
-        const seed = chatSeeds.find((candidate) => candidate.id === id);
-        return seed === undefined
-          ? undefined
-          : { ...runtime(seed), id: seed.id, lastSequence: sequence(9) };
-      },
+      navigationRows: () =>
+        chatSeeds
+          .filter((seed) => seed.lifecycle === "active")
+          .map((seed) => ({ ...runtime(seed), id: seed.id, lastSequence: sequence(9) })),
     },
     work: {
       bootstrap: async () => ({
@@ -221,6 +219,38 @@ describe("thread list", () => {
     expect(page.rows).toHaveLength(40 + 10 + 2 + 300);
     expect(page.olderSettled?.count).toBe(SETTLED - 300);
     expect(page.truncated).toBeUndefined();
+  });
+
+  it("reads the Chat navigation rows once however many unsettled Chats lie past the navigation slice", async () => {
+    const seeds: Seed[] = Array.from({ length: 1_500 }, (_, index) => ({
+      id: `chat-${index}`,
+      mode: "chat" as const,
+      lifecycle: "active" as const,
+      updatedAt: iso(NOW - index * 1_000),
+    }));
+    const sources = sourcesFor(seeds);
+    let reads = 0;
+    const navigationRows = sources.chat.navigationRows;
+    const counted: ThreadListSources = {
+      ...sources,
+      chat: {
+        ...sources.chat,
+        navigationRows: () => {
+          reads += 1;
+          return navigationRows();
+        },
+      },
+    };
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const handler = createThreadListRouteHandler({
+      service: new ThreadListService(counted),
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+    const page = await read(await handler(localRequest()));
+    expect(page.rows).toHaveLength(1_500);
+    expect(reads).toBe(1);
   });
 
   it("holds every thread settled in the last 48 hours even when more than 300 are", async () => {

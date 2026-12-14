@@ -1902,6 +1902,17 @@ export class ChatService {
     return thread === undefined ? undefined : this.#navigationRows()(thread);
   }
 
+  /** Every active, visible Chat's sidebar row, past the bound `navigation` keeps. */
+  navigationRows(): ReadonlyArray<ChatNavigationThread> {
+    this.#assertReady();
+    const hidden = this.#hiddenThreadIds();
+    const row = this.#navigationRows();
+    return this.#persistence
+      .readChatNavigation()
+      .filter((thread) => !hidden.has(String(thread.id)))
+      .map(row);
+  }
+
   #navigationRows(): (thread: ChatNavigationThread) => ChatNavigationThread {
     // Read only when a row could be parked: a streaming turn is executing, and
     // navigation is read on every streaming delta.

@@ -594,7 +594,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       chat: {
         listSearchableThreads: () => chatService.listSearchableThreads(),
         navigation: () => chatService.navigation(),
-        navigationRow: (threadId) => chatService.navigationRow(decodeChatThreadId(threadId)),
+        navigationRows: () => chatService.navigationRows(),
       },
       work: workThreadService,
       code: routeCodeService,

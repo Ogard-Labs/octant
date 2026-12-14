@@ -87,8 +87,12 @@ export interface ThreadListSources {
     /** Active and archived Chats; hidden sidecars are already left out. */
     readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
     readonly navigation: () => { readonly threads: ReadonlyArray<ChatRuntime> };
-    /** One active Chat past the bound that `navigation` keeps. */
-    readonly navigationRow: (threadId: string) => ChatRuntime | undefined;
+    /**
+     * Every active Chat's row without the bound `navigation` keeps, read once
+     * per list so a host with thousands of unsettled Chats does not run the
+     * navigation query once per Chat.
+     */
+    readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
   };
   readonly work: {
     readonly bootstrap: (windowId: WindowId) => Promise<{
@@ -298,15 +302,20 @@ export class ThreadListService {
       const navigation = new Map(
         this.#sources.chat.navigation().threads.map((row) => [String(row.id), row] as const),
       );
+      let unbounded: ReadonlyMap<string, ChatRuntime> | undefined;
       return this.#sources.chat.listSearchableThreads().flatMap((thread) => {
         // A Chat past the navigation bound can only be current when it was
         // never put away or is snoozed; only then is its row worth fetching.
         const mayBeCurrent =
           thread.lifecycle === "active" &&
           (thread.completedAt === undefined || thread.snooze !== undefined);
-        const row =
-          navigation.get(String(thread.id)) ??
-          (mayBeCurrent ? this.#sources.chat.navigationRow(String(thread.id)) : undefined);
+        let row = navigation.get(String(thread.id));
+        if (row === undefined && mayBeCurrent) {
+          unbounded ??= new Map(
+            this.#sources.chat.navigationRows().map((entry) => [String(entry.id), entry] as const),
+          );
+          row = unbounded.get(String(thread.id));
+        }
         return candidate("chat", thread, row, now, {});
       });
     }

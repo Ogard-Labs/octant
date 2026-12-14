@@ -119,6 +119,45 @@ describe("following a computer's changes", () => {
     ]);
   });
 
+  it("reopens from the position it held and says the stream resumed", async () => {
+    const calls: Array<{ cursor: number; epoch: string | undefined }> = [];
+    const subscribe = vi.fn(async function* (
+      cursor: number,
+      signal: AbortSignal,
+      epoch?: string,
+      onOpen?: () => void,
+    ) {
+      calls.push({ cursor, epoch });
+      onOpen?.();
+      if (calls.length === 1) {
+        yield { kind: "changed", sequence: 300, topics: ["code-navigation"], epoch: "e1" } as never;
+        throw new Error("The stream dropped.");
+      }
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    });
+    const opened: boolean[] = [];
+    const position = { cursor: 0 } as { cursor: number; epoch?: string | undefined };
+    const controller = new AbortController();
+    void followHostChanges({
+      client: { subscribe },
+      signal: controller.signal,
+      position,
+      onOpen: (resumed) => opened.push(resumed),
+      onDrop: () => undefined,
+      onRefused: () => undefined,
+      onChange: () => undefined,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    controller.abort();
+    expect(calls).toEqual([
+      { cursor: 0, epoch: undefined },
+      { cursor: 300, epoch: "e1" },
+    ]);
+    expect(opened).toEqual([false, true]);
+  });
+
   it("stops following a computer that refuses the feed", async () => {
     const subscribe = vi.fn(async function* (): AsyncGenerator<never> {
       throw new MachineChangeRefused();

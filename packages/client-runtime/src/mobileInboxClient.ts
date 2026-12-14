@@ -1010,12 +1010,20 @@ export async function readMobileHostInbox(
         readMobileWaitingAsks(transport),
       ]);
       if (read.kind === "page") {
+        // A narrowed read replaces only its modes' rows, so an ask of another
+        // mode must not come back as a row of its own beside the one the
+        // computer's earlier read already holds.
+        const modes = options.modes;
+        const asks =
+          modes === undefined
+            ? waitingAsks
+            : new Map([...waitingAsks].filter(([, entry]) => modes.has(entry.mode)));
         return {
           hostId: transport.hostId,
           rows: withWaitingAsks(
             transport.hostId,
             mobileRowsFromThreadList(transport.hostId, read.page),
-            waitingAsks,
+            asks,
           ),
           modes: options.modes ?? "all",
           ...(read.page.olderSettled === undefined ? {} : { olderSettled: read.page.olderSettled }),

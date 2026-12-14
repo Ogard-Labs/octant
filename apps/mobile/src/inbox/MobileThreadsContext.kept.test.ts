@@ -639,6 +639,29 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     app.quit();
   });
 
+  it("keeps each computer's stream when a second thread follows over the list", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().rows).toHaveLength(1));
+    await act(async () => app.threads().noteStanding(studio, standing));
+    let releaseList: () => void = () => undefined;
+    await act(async () => {
+      releaseList = app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    let releaseThread: () => void = () => undefined;
+    await act(async () => {
+      releaseThread = app.threads().follow();
+    });
+    await act(async () => releaseList());
+    expect(phone.followers).toHaveLength(1);
+    expect(feed.signal.aborted).toBe(false);
+    await act(async () => releaseThread());
+    expect(feed.signal.aborted).toBe(true);
+    app.quit();
+  });
+
   it("holds no feed for a computer whose session does not act as the person, and none that refused it", async () => {
     pairedWith("key-1");
     phone.inbox = { rows: [code("first")], reachable: true, offline: [] };

@@ -41,7 +41,8 @@ function changeOf(frame: MachineChangeFrame): HostChange | undefined {
   return modes.size === 0 && !projects ? undefined : { modes, projects };
 }
 
-function merge(held: HostChange, next: HostChange): HostChange {
+/** The one change that asks for everything either asks for. */
+export function mergeHostChanges(held: HostChange, next: HostChange): HostChange {
   return {
     modes:
       held.modes === "all" || next.modes === "all"
@@ -78,7 +79,7 @@ export function createHostChangeCoalescer(
         hold = setTimeout(release, windowMs);
         return;
       }
-      held = held === undefined ? change : merge(held, change);
+      held = held === undefined ? change : mergeHostChanges(held, change);
     },
     stop() {
       if (hold !== undefined) clearTimeout(hold);
@@ -103,6 +104,12 @@ function sleep(signal: AbortSignal, ms: number): Promise<void> {
 const FIRST_RETRY_MS = 1_000;
 const LONGEST_RETRY_MS = 30_000;
 
+/** Where a computer's stream was last read to, kept by the caller across restarts of the follower. */
+export interface FeedPosition {
+  cursor: number;
+  epoch?: string | undefined;
+}
+
 /**
  * Holds one change stream to one computer while the app is in the foreground,
  * and reports what its notices say. It ends only when `signal` aborts or the
@@ -112,8 +119,19 @@ const LONGEST_RETRY_MS = 30_000;
 export async function followHostChanges(input: {
   readonly client: MachineChangeClient;
   readonly signal: AbortSignal;
-  /** The computer accepted the stream: its notices are now heard. */
-  readonly onOpen: () => void;
+  /**
+   * The computer accepted the stream: its notices are now heard. `resumed` is
+   * true when the stream picked up from a position already read, so nothing
+   * between was missed; a computer that cannot resume answers with a snapshot
+   * notice instead, which asks for a full read.
+   */
+  readonly onOpen: (resumed: boolean) => void;
+  /**
+   * Where the stream stands. A follower restarted with the same position
+   * resumes there instead of from the start, which on a computer past its
+   * retained notices ends in a snapshot notice and a read of everything.
+   */
+  readonly position?: FeedPosition;
   /** The stream is not open: a read of this computer cannot be skipped. */
   readonly onDrop: () => void;
   readonly onChange: (change: HostChange) => void;
@@ -123,8 +141,7 @@ export async function followHostChanges(input: {
 }): Promise<void> {
   const { signal } = input;
   const random = input.random ?? Math.random;
-  let cursor = 0;
-  let epoch: string | undefined;
+  const position: FeedPosition = input.position ?? { cursor: 0 };
   let retryMs = FIRST_RETRY_MS;
   while (!signal.aborted) {
     if (!(await waitForForeground(signal))) return;
@@ -139,14 +156,14 @@ export async function followHostChanges(input: {
     let wait = 0;
     try {
       for await (const frame of input.client.subscribe(
-        cursor,
+        position.cursor,
         attempt.signal,
-        epoch,
-        input.onOpen,
+        position.epoch,
+        () => input.onOpen(position.cursor > 0),
       )) {
         received = true;
-        cursor = frame.sequence;
-        epoch = frame.epoch;
+        position.cursor = frame.sequence;
+        position.epoch = frame.epoch;
         const change = changeOf(frame);
         if (change !== undefined) input.onChange(change);
       }
