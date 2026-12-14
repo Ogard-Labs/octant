@@ -4353,13 +4353,13 @@ between hosts on loopback; what is not built is listed below.
   own hosts' keys, so turning its role back on restores their relays. A spoke the
   hub removed ends the relayed tunnels it still holds. A spoke that follows
   a promoted hub sends that hub its device keys again.
-- **Off by default.** The hub's Device relay switch, each host's Relay
-  hub-grant item, the host's allowance for each device
-  (`octant hub relay allow <device-id>`: only a device the host's own window
-  allowed is listed, and the hub learns only its key's fingerprint), and each
-  device's own per-host choice, "Reach this computer through the hub when
-  away", kept on the device. A browser cannot check a pin, so the relay
-  serves only the phone and desktop apps; a plain browser never relays.
+- **Off by default.** The owner enables Device relay and allows the
+  specific paired device on the serving computer. A standalone computer
+  can serve its own devices (`octant public relay allow <device-id>`).
+  Earlier groups additionally require the host's Relay grant. Each phone
+  and desktop app separately chooses whether to use a relay when away.
+  Get the relay address over a direct connection. A plain browser cannot
+  check the pin and never relays.
 - **When a device relays.** Only when its choice for that host is on, it
   holds the relay address that host told it, and the direct private
   connection failed before anything was sent. A refused host key, or a

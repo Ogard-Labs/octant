@@ -410,7 +410,7 @@ describe("forgetting a paired computer", () => {
     expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
   });
 
-  it("turns this app's own choice to reach a computer through its hub on, off by default", async () => {
+  it("uses a paired computer’s relay only when the person turns it on", async () => {
     let enabled = false;
     const setPairedComputerRelay = vi.fn(async (_origin: string, next: boolean) => {
       enabled = next;
@@ -424,13 +424,15 @@ describe("forgetting a paired computer", () => {
     });
     renderSection(bridge, undefined);
     const choice = await screen.findByRole("switch", {
-      name: "Reach Studio Mac through the hub when away",
+      name: "Use a relay for Studio Mac when away",
     });
     expect(choice.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/Away: private network only/)).toBeTruthy();
     await userEvent.click(choice);
     expect(setPairedComputerRelay).toHaveBeenCalledWith(studio.origin, true);
-    expect(await screen.findByText(/Away, Octant reaches it through its hub/)).toBeTruthy();
+    expect(
+      await screen.findByText(/When the computer is out of reach, Octant tries the saved relay/),
+    ).toBeTruthy();
   });
 
   it("offers no relay choice where the app cannot relay", async () => {

@@ -243,7 +243,7 @@ export function PairedComputersSettingsSection({
   }, [bridge, onPaired]);
 
   // Off by default and kept by this app alone: the computer's own person
-  // still decides whether this device may come through its hub at all.
+  // still decides whether this device may use the relay.
   const chooseRelay = useCallback(
     async (computer: PairedComputer, enabled: boolean) => {
       const changed = await bridge.setPairedComputerRelay?.(computer.origin, enabled);
@@ -428,15 +428,14 @@ export function PairedComputersSettingsSection({
     }
   }
 
-  // The row says what its switch does in either position, as the hub's own
-  // device list does; an app that cannot relay shows no switch and says nothing.
+  // An app that cannot relay should offer no switch or setup instructions.
   const relayNote = (computer: PairedComputer): string => {
     if (bridge.setPairedComputerRelay === undefined) return "";
     const relay = computer.relayThroughHub;
     if (relay?.enabled !== true) return " · Away: private network only.";
     return relay.addressKnown
-      ? " · Away, Octant reaches it through its hub."
-      : " · It hasn't told Octant where its hub is yet. Connect once at home.";
+      ? " · When the computer is out of reach, Octant tries the saved relay."
+      : " · Connect directly once to get the relay address.";
   };
 
   const entry = (
@@ -614,7 +613,7 @@ export function PairedComputersSettingsSection({
                 {bridge.setPairedComputerRelay === undefined ? null : (
                   <OctantSwitch
                     checked={computer.relayThroughHub?.enabled === true}
-                    label={`Reach ${computer.displayName} through the hub when away`}
+                    label={`Use a relay for ${computer.displayName} when away`}
                     onCheckedChange={(enabled) => void chooseRelay(computer, enabled)}
                   />
                 )}
