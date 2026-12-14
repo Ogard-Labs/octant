@@ -336,8 +336,8 @@
   align-items: center;
   row-gap: 2px;
   min-height: 3.75rem;
-  padding: var(--oct-space-2);
-  margin-inline: calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-2) 0;
+  border-top: 0;
   border-bottom: 1px solid var(--oct-hairline);
   border-radius: 0;
 }

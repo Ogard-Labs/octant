@@ -1507,6 +1507,12 @@ input.switch:checked::after {
   background: var(--oct-accent);
   border-color: var(--oct-accent);
 }
+/* Preserve the saved position without the active accent. The switch or
+   its enclosing menu item already applies the shared disabled opacity. */
+.octant-switch[data-slot="switch"][data-checked][data-disabled] {
+  --oct-accent: var(--octant-text-secondary);
+  --oct-accent-on: var(--octant-workspace);
+}
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
   height: 16px;
@@ -8417,4 +8423,12 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .octant-switch__disabled-reason {
   position: absolute;
   inset: 0;
+}
+
+/* Leave space for the switch and row insets. At 320px the full tooltip
+   flipped below the switch and hid the next row's label. */
+.octant-switch__reason-text {
+  display: block;
+  max-width: 60vw;
+  text-wrap: balance;
 }

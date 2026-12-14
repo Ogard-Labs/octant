@@ -1252,17 +1252,18 @@ this computer, first run enables a detected Claude Code or Codex, and other
 detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
-yet. The rows follow directly on the dialog surface with clean hairline row
-dividers. Ready providers come first, then degraded providers that can answer,
-installed ones that are off, then the rest, with a provider that is on and needs
-attention ahead of those that are off or missing. Past the first five, rows fold
+yet. The rows sit directly on the dialog surface, separated by a single
+hairline aligned with the list edges. Ready providers come first, then
+degraded providers that can answer, installed ones that are off, then the
+rest. A provider that is on and needs attention comes ahead of those
+that are off or missing. Past the first five, rows fold
 behind **Show N more** with vertical breathing room above the secondary controls
 and footer. Once the person has used a switch, rows keep their places
 until they leave the step, so a switched row never jumps or folds out of sight.
 Each row gives the provider's mark a dedicated leading column so the name and its
 one state line (dot plus word, matching Settings › Providers & Models) share one
-vertical edge, with the switch on the trailing edge whose accessible name states
-the provider and that state. Installed providers that are off show **Enable**.
+vertical edge. The switch stands alone at the trailing edge. Its accessible
+name includes the Enable action, the provider and its state.
 A sign-in problem offers **Sign in via Settings**, and credential, model,
 connection and compatibility problems link to the corresponding review in
 Providers & Models. These links make no configuration changes. A missing
