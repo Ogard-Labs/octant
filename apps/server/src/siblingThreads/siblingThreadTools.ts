@@ -1002,7 +1002,7 @@ export class SiblingThreadsService {
 
 /** The person's wait limit is in the line, so a model asks for no more than it will get. */
 const waitHelpLine = (waitLimitMs: number): string =>
-  `wait blocks until a thread stops working or timeoutMs passes (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs) / 1_000)}s, max ${String(waitLimitMs / 1_000)}s, set in Settings; pass untilOutput to also wait for octant_submit_output), returning state only; working means timed out. Under Strict, capped by Settings (default ${String(MAX_SIBLING_THREAD_WAITS_PER_TURN)}).`;
+  `wait blocks until a thread stops working or timeoutMs passes (default ${String(Math.min(DEFAULT_SIBLING_THREAD_WAIT_MS, waitLimitMs) / 1_000)}s, max ${String(waitLimitMs / 1_000)}s; pass untilOutput to also wait for octant_submit_output), returning state only; working means timed out. Under Strict, capped by Settings (default ${String(MAX_SIBLING_THREAD_WAITS_PER_TURN)}).`;
 
 const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   help: "help returns this text.",
