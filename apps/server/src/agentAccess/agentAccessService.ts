@@ -924,9 +924,11 @@ export class AgentAccessService {
         "Too many sign-in codes are open. Wait a few minutes and try again.",
       );
     }
-    // 256 is a multiple of the alphabet's 32 symbols, so each byte picks one evenly.
+    // The alphabet has exactly 32 symbols, so a byte's low five bits pick one
+    // evenly. A modulo by the alphabet's length gave the same codes, but code
+    // scanning flagged it as biased because it could not see the length.
     const symbols = [...this.#randomBytes(12)]
-      .map((byte) => AGENT_SIGN_IN_CODE_ALPHABET[byte % AGENT_SIGN_IN_CODE_ALPHABET.length] ?? "")
+      .map((byte) => AGENT_SIGN_IN_CODE_ALPHABET.charAt(byte & 0b11111))
       .join("");
     const expiresAt = now + AGENT_SIGN_IN_CODE_TTL_MS;
     this.#signInCodes.set(sha256(Buffer.from(symbols)).toString("hex"), {
