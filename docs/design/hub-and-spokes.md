@@ -2728,7 +2728,12 @@ See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. Use one default destination and allow an override per
+the moves together. Show live turns, waiting questions, agents and terminals.
+Let the person wait until a row becomes idle, leave it on this computer or
+open its own Project to use the normal Stop and approval controls. Never
+stop a process or send a move when work settles. Keep a pending receipt
+visible even when the original thread disappears from navigation.
+Use one default destination and allow an override per
 thread. Changing a destination clears the affected previews. Pending moves
 and completed receipts keep their original destination. Each selected
 thread gets its own preview, confirmation

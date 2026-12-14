@@ -5,6 +5,7 @@ import type {
 } from "@octant/contracts/thread-move-requests";
 import { useEffect, useId, useRef, useState } from "react";
 import type { CodeThreadNavigationItem } from "../../code/useCodeController";
+import type { CommandThread } from "../../palette/buildOctantCommands";
 import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
@@ -22,6 +23,7 @@ interface PrepareShutdownProps {
   readonly windowCapability: string;
   readonly hold: { current: boolean };
   readonly onClose: () => void;
+  readonly onOpen?: (thread: CommandThread) => void;
 }
 
 type Computers = Extract<PersonalMoveResult, { status: "available" }>["computers"];
@@ -38,40 +40,55 @@ function editable(result: Outcome) {
 }
 
 function candidates({ chat, code, work }: PrepareShutdownProps) {
-  return [
-    ...chat
-      .filter((row) => row.activity !== "working" && row.activity !== "attention" && !row.shelf)
-      .map((row) => ({ ...row, mode: "Chat" })),
-    ...work
-      .filter(
-        (row) =>
-          row.activity !== "working" &&
-          row.activity !== "attention" &&
-          !row.shelf &&
-          !row.workDone &&
-          !row.runningTerminalCount &&
-          !row.coordinator &&
-          !row.coordinatorThreadId &&
-          !row.messageWake,
-      )
-      .map((row) => ({ ...row, mode: "Work" })),
-    ...code
-      .filter(
-        (row) =>
-          row.lifecycle === "active" &&
-          !row.executing &&
-          !row.awaitingInput &&
-          !row.projectConversation &&
-          !row.coordinator &&
-          !row.coordinatorThreadId &&
-          !row.runningTerminalCount,
-      )
-      .map((row) => ({ ...row, mode: "Code" })),
-  ]
-    .filter(
-      (row) => !row.completedAt && !row.snooze && !row.markedDone && !row.runningSubagentCount,
+  const threads = new Map<string, { thread: CommandThread; blocked: string | undefined }>();
+  function add(
+    mode: CommandThread["mode"],
+    row: ChatThreadNavigationItem | CodeThreadNavigationItem,
+    running?: boolean,
+    waiting?: boolean,
+  ) {
+    if (row.completedAt || row.snooze || row.markedDone) return;
+    const threadId = String(row.threadId);
+    const thread = {
+      mode,
+      threadId,
+      title: row.title,
+      ...(row.projectId ? { projectId: String(row.projectId) } : {}),
+    };
+    const blocked = row.runningTerminalCount
+      ? "Terminal running on this computer"
+      : row.runningSubagentCount
+        ? "Agents running on this computer"
+        : waiting
+          ? "Waiting for your answer"
+          : running
+            ? "Running on this computer"
+            : undefined;
+    threads.set(threadId, { thread, blocked });
+  }
+  for (const row of chat) {
+    if (!row.shelf) add("chat", row, row.activity === "working", row.activity === "attention");
+  }
+  for (const row of work) {
+    if (
+      !row.shelf &&
+      !row.workDone &&
+      !row.coordinator &&
+      !row.coordinatorThreadId &&
+      !row.messageWake
     )
-    .map(({ title, threadId, mode }) => ({ title, threadId: String(threadId), mode }));
+      add("work", row, row.activity === "working", row.activity === "attention");
+  }
+  for (const row of code) {
+    if (
+      row.lifecycle === "active" &&
+      !row.projectConversation &&
+      !row.coordinator &&
+      !row.coordinatorThreadId
+    )
+      add("code", row, row.executing, row.awaitingInput);
+  }
+  return threads;
 }
 
 type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
@@ -80,8 +97,16 @@ type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
 export function PrepareShutdown(props: PrepareShutdownProps) {
   const { baseUrl, windowCapability, hold, onClose } = props;
   const heading = useId();
-  const [threads] = useState(() => candidates(props));
+  const live = candidates(props);
+  const [initial] = useState(live);
   const [selected, setSelected] = useState<ReadonlyMap<string, Outcome>>(() => new Map());
+  const threads = Array.from(
+    initial,
+    ([id, original]) => live.get(id) ?? (selected.has(id) ? original : undefined),
+  ).filter((row) => row !== undefined);
+  const running = threads.filter(
+    (row) => row.blocked && editable(selected.get(row.thread.threadId)),
+  );
   const [computers, setComputers] = useState<Computers>();
   const [defaultComputer, setDefaultComputer] = useState("");
   const [destinations, setDestinations] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -106,6 +131,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
     const destination = destinations.get(threadId) ?? defaultComputer;
     if (unresolved(result)) pending = true;
     else if (result?.status === "complete") moved++;
+    else if (live.get(threadId)?.blocked) continue;
     else if (!options.some((option) => option.id === destination)) missingDestination ??= threadId;
     else if (result?.status === "preview" && result.destination === destination) {
       if (result.phoneRequired && !result.phoneRequestId) continue;
@@ -223,6 +249,12 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           : "There are no idle threads to move."}{" "}
         Octant won’t shut down your computer.
       </p>
+      {running.length ? (
+        <p>
+          Wait for active work to finish, open a thread to stop it, or leave it here. Running
+          threads become selectable when idle.
+        </p>
+      ) : null}
       {computers?.length ? (
         <>
           <span className="project-dialog__field-label">Default destination</span>
@@ -258,8 +290,44 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
         </p>
       ) : null}
       <ul className="move-thread__list" aria-busy={busy}>
-        {threads.map(({ threadId, mode, title }) => {
+        {threads.map(({ thread, blocked }) => {
+          const { threadId, title } = thread;
+          const mode = thread.mode === "chat" ? "Chat" : thread.mode === "work" ? "Work" : "Code";
           const result = selected.get(threadId);
+          if (blocked && editable(result) && current?.threadId !== threadId)
+            return (
+              <li className="move-thread__choice" key={threadId}>
+                <span>
+                  {mode} · {title}
+                </span>
+                <span role="status">{blocked}</span>
+                {selected.has(threadId) ? (
+                  <OctantButton
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => toggle(threadId)}
+                  >
+                    Leave here
+                  </OctantButton>
+                ) : null}
+                {props.onOpen ? (
+                  <OctantButton
+                    variant="outline"
+                    size="sm"
+                    aria-label={"Open " + title}
+                    disabled={busy || pending}
+                    onClick={() => {
+                      if (active.current || hold.current) return;
+                      close();
+                      props.onOpen?.(thread);
+                    }}
+                  >
+                    Open thread
+                  </OctantButton>
+                ) : null}
+              </li>
+            );
           return (
             <li className="move-thread__choice" key={threadId}>
               <label className="move-thread__title">
@@ -424,7 +492,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       <div className="project-dialog__actions">
         <OctantButton
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={busy || (pending && !acknowledged)}
           onClick={close}
         >

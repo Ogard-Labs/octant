@@ -12881,6 +12881,7 @@ function LaunchedShell(
               baseUrl={props.launch.serverUrl}
               windowCapability={props.projectWindowCapability}
               hold={moveInProgress}
+              onOpen={openCommandThread}
               onClose={() => setPreparingShutdown(false)}
             />
           </Suspense>

@@ -120,6 +120,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("shows what is running, lets the person open the right Project, and offers review only after work stops", async () => {
+  const user = userEvent.setup();
+  const onOpen = vi.fn();
+  const onClose = vi.fn();
+  const thread = { threadId: chat, title: "Write the report", projectId: studio };
+  function batch(working: boolean) {
+    return (
+      <PrepareShutdown
+        chat={[]}
+        work={[{ ...thread, ...(working ? { activity: "working" as const } : {}) }]}
+        code={[]}
+        baseUrl="http://localhost:4545"
+        windowCapability="window"
+        hold={{ current: false }}
+        onClose={onClose}
+        onOpen={onOpen}
+      />
+    );
+  }
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(batch(true));
+  expect(screen.queryByRole("checkbox", { name: "Select Write the report" })).toBeNull();
+  expect(screen.getByText(/running on this computer/i)).toBeVisible();
+  const button = screen.getByRole("button", { name: "Open Write the report" });
+  await user.click(button);
+  expect(onOpen).toHaveBeenCalledWith({ ...thread, mode: "work" });
+  expect(onClose).toHaveBeenCalledOnce();
+  rerender(batch(false));
+  expect(screen.getByRole("checkbox", { name: "Select Write the report" })).toBeEnabled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("requests the selected thread on the phone before batch confirmation", async () => {
   const { user, calls } = open(
     (command) =>
