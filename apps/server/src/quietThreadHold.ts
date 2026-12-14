@@ -1,4 +1,5 @@
 import type { OctantMode } from "@octant/contracts";
+import type { AutomationDefinition } from "@octant/contracts/automation";
 
 /** What only the host wiring can see about a thread, asked per candidate. */
 export interface QuietThreadHoldSources {
@@ -28,4 +29,28 @@ export function quietThreadHeld(sources: QuietThreadHoldSources) {
       if (sources.hasPendingDecision(mode, threadId)) return true;
       return mode === "code" && sources.keptForOpenPullRequest(threadId);
     };
+}
+
+/**
+ * Whether a routine keeps a thread from settling while it is quiet: one that
+ * runs its turns in the thread or waits for it to finish. A routine that only
+ * came from the thread runs elsewhere, and an archived or used-up one runs no
+ * more, so neither holds the thread; a paused one may resume, so it does.
+ */
+export function routineHoldsThread(
+  definition: Pick<
+    AutomationDefinition,
+    "lifecycle" | "originThreadId" | "targetPolicy" | "trigger"
+  >,
+  threadId: string,
+): boolean {
+  if (definition.lifecycle === "archived" || definition.lifecycle === "exhausted") return false;
+  const waitsOnThread =
+    definition.trigger.kind === "thread-finished" &&
+    String(definition.trigger.targetThreadId) === threadId;
+  const runsInThread =
+    definition.targetPolicy === "same-thread" &&
+    definition.originThreadId !== undefined &&
+    String(definition.originThreadId) === threadId;
+  return waitsOnThread || runsInThread;
 }

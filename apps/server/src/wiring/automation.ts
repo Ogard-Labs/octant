@@ -89,7 +89,7 @@ import {
   type CompletedThreadArchiveInput,
   CompletedThreadArchiveSweep,
 } from "../completedThreadArchiveSweep";
-import { quietThreadHeld as createQuietThreadHeld } from "../quietThreadHold";
+import { quietThreadHeld as createQuietThreadHeld, routineHoldsThread } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import { readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
@@ -1548,13 +1548,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     hasRoutine: (threadId) =>
       persistence.automationProjection
         .listDefinitions()
-        .some(
-          (definition) =>
-            (definition.originThreadId !== undefined &&
-              String(definition.originThreadId) === threadId) ||
-            (definition.trigger.kind === "thread-finished" &&
-              String(definition.trigger.targetThreadId) === threadId),
-        ),
+        .some((definition) => routineHoldsThread(definition, threadId)),
     hasPendingDecision: (mode, threadId) => {
       if (mode === "code") {
         const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));

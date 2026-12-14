@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { quietThreadHeld, type QuietThreadHoldSources } from "./quietThreadHold";
+import {
+  quietThreadHeld,
+  routineHoldsThread,
+  type QuietThreadHoldSources,
+} from "./quietThreadHold";
 
 const none: QuietThreadHoldSources = {
   hasQueuedMessage: () => false,
@@ -44,5 +48,42 @@ describe("quietThreadHeld", () => {
     const held = quietThreadHeld({ ...none, keptForOpenPullRequest: () => true });
     expect(held("code")("t")).toBe(true);
     expect(held("work")("t")).toBe(false);
+  });
+});
+
+describe("routineHoldsThread", () => {
+  const routine = (
+    overrides: Partial<Parameters<typeof routineHoldsThread>[0]>,
+  ): Parameters<typeof routineHoldsThread>[0] =>
+    ({
+      lifecycle: "enabled",
+      targetPolicy: "same-thread",
+      originThreadId: "origin",
+      trigger: { kind: "interval" },
+      ...overrides,
+    }) as Parameters<typeof routineHoldsThread>[0];
+
+  it("holds the thread a routine runs its turns in, while it is enabled or paused", () => {
+    expect(routineHoldsThread(routine({}), "origin")).toBe(true);
+    expect(routineHoldsThread(routine({ lifecycle: "paused" }), "origin")).toBe(true);
+    expect(routineHoldsThread(routine({}), "other")).toBe(false);
+  });
+
+  it("leaves free the thread a routine only came from when it runs in new threads", () => {
+    expect(routineHoldsThread(routine({ targetPolicy: "new-thread" }), "origin")).toBe(false);
+  });
+
+  it("holds the thread a routine waits on to finish", () => {
+    const waiting = routine({
+      targetPolicy: "new-thread",
+      trigger: { kind: "thread-finished", targetThreadId: "watched" } as never,
+    });
+    expect(routineHoldsThread(waiting, "watched")).toBe(true);
+    expect(routineHoldsThread(waiting, "origin")).toBe(false);
+  });
+
+  it("leaves a thread free once its routine is archived or used up", () => {
+    expect(routineHoldsThread(routine({ lifecycle: "archived" }), "origin")).toBe(false);
+    expect(routineHoldsThread(routine({ lifecycle: "exhausted" }), "origin")).toBe(false);
   });
 });
