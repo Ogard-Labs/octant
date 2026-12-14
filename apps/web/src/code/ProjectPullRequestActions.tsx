@@ -63,8 +63,8 @@ export interface ProjectPullRequestActionsProps {
   readonly lineDrafts?: {
     readonly drafts: ReadonlyArray<PullRequestLineDraft>;
     readonly onRemove: (id: string) => void;
-    /** Called once the forge accepted a review that carried the current drafts. */
-    readonly onSent: (headSha: string) => void;
+    /** Called once the forge accepted a review, with the drafts it carried. */
+    readonly onSent: (draftIds: ReadonlyArray<string>) => void;
   };
 }
 
@@ -161,9 +161,11 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
   );
   const lineComments = reviewLineComments(currentDrafts, props.headSha);
   const carried = lineComments.length === 0 ? {} : { comments: lineComments };
+  // Clears only what this review carried: the Changes tab and this box stay
+  // editable while it is on its way, and what the person wrote then is kept.
   const reviewSent = () => {
-    setReviewNote("");
-    lineDrafts?.onSent(props.headSha);
+    setReviewNote((current) => (current === reviewNote ? "" : current));
+    lineDrafts?.onSent(currentDrafts.map((draft) => draft.id));
   };
 
   return (
@@ -266,7 +268,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
           event.preventDefault();
           if (comment.trim() === "") return;
           void run({ kind: "comment", body: comment }, "Posted your comment.", () =>
-            setComment(""),
+            setComment((current) => (current === comment ? "" : current)),
           );
         }}
       >

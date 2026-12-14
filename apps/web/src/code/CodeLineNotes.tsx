@@ -10,6 +10,12 @@ export interface CodeLineNoteAnchor {
   readonly side: "original" | "modified";
   readonly line: number;
   readonly text: string;
+  /**
+   * The commit whose diff the line was picked from, where that matters: a
+   * GitHub line comment belongs to the head the person read, even when a newer
+   * head arrives while the comment is still being written.
+   */
+  readonly revision?: string;
 }
 
 export interface CodeLineNote {
@@ -20,6 +26,7 @@ export interface CodeLineNote {
   readonly endLine: number;
   readonly excerpt: string;
   readonly text: string;
+  readonly revision?: string;
 }
 
 export type CodeLineNotesSendResult =
@@ -119,6 +126,7 @@ export function CodeLineNotes(props: {
         side: nextAnchor.side,
         startLine: nextAnchor.line,
         excerpt: lineNoteExcerpt(nextAnchor.text),
+        ...(nextAnchor.revision === undefined ? {} : { revision: nextAnchor.revision }),
       },
       text: "",
       through: "",

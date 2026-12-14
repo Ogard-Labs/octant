@@ -1087,7 +1087,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     lineDrafts={{
                       drafts: lineDrafts.drafts,
                       onRemove: lineDrafts.remove,
-                      onSent: lineDrafts.clearHead,
+                      onSent: lineDrafts.removeSent,
                     }}
                     loadContext={props.onLoadActionContext}
                     onAct={props.onAct}

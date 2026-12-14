@@ -113,6 +113,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
                 side: selection.side,
                 line: selection.line,
                 text: selection.text,
+                ...(githubDrafts === undefined ? {} : { revision: githubDrafts.headSha }),
               })
             }
           />
@@ -133,7 +134,11 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
               onCommentOnGitHub: (note) =>
                 githubDrafts.onAdd({
                   id: globalThis.crypto.randomUUID(),
-                  headSha: githubDrafts.headSha,
+                  // The head the line was picked from, not the newest one: a push
+                  // can land while the comment is open, and the same line number
+                  // then names other code. A line picked before drafting was
+                  // offered has no known head, so its comment stays outdated.
+                  headSha: note.revision ?? "",
                   path: note.path,
                   side: note.side === "modified" ? "RIGHT" : "LEFT",
                   line: note.endLine,

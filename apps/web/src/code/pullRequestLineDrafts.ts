@@ -111,10 +111,14 @@ export function usePullRequestLineDrafts(key: string) {
     (id: string) => update((drafts) => drafts.filter((draft) => draft.id !== id)),
     [update],
   );
-  /** Drops what a submitted review carried; drafts on other heads stay. */
-  const clearHead = useCallback(
-    (headSha: string) => update((drafts) => drafts.filter((draft) => draft.headSha !== headSha)),
+  /**
+   * Drops the drafts a submitted review carried. Drafts added while it was on
+   * its way, and those on other heads, stay.
+   */
+  const removeSent = useCallback(
+    (ids: ReadonlyArray<string>) =>
+      update((drafts) => drafts.filter((draft) => !ids.includes(draft.id))),
     [update],
   );
-  return { drafts: current, add, remove, clearHead };
+  return { drafts: current, add, remove, removeSent };
 }
