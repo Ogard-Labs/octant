@@ -52,8 +52,10 @@ export function MoveContentReview({
         <>
           <span>
             Octant copies attachments with their messages to {result.name}. The originals stay here.
-            The conversation pauses there. Octant checks whether the model can use the files when
-            you send your next message.
+            The conversation pauses there.{" "}
+            {work || code
+              ? "Open the files in the earlier conversation. Attach them again to share them with the model."
+              : "Octant checks whether the model can use the files when you send your next message."}
           </span>
           <ul aria-label="Attachments to copy" className="move-thread__list">
             {attachments.map(({ turn, name, bytes, image }, index) => (
@@ -68,8 +70,9 @@ export function MoveContentReview({
       ) : null}
       {work ? (
         <span>
-          {work.project.name} · Work · Strict on · {work.source.plan ? "Plan" : "Ask first"}. Files
-          stay here. The next message includes up to 12,000 characters of recent history.
+          {work.project.name} · Work · Strict on · {work.source.plan ? "Plan" : "Ask first"}.
+          Project files stay here. The next message includes up to 12,000 characters of recent
+          history.
         </span>
       ) : null}
       {code ? (

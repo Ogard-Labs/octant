@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -170,6 +170,7 @@ async function host(db: PersistenceService, root: string) {
     service,
     projection,
     turnProjection,
+    readAttachment: async () => Buffer.from("Agenda"),
     exporter,
     busy: () => false,
   });
@@ -241,6 +242,19 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
           projectId: source.projectId,
           authority: { ...authority, confinementPosture: "project-root-confined" },
           status: "completed",
+          ...(choose
+            ? {
+                attachments: [
+                  {
+                    attachmentId: randomUUID(),
+                    displayName: "agenda.txt",
+                    mediaType: "text/plain",
+                    byteLength: 6,
+                    digest: createHash("sha256").update("Agenda").digest("hex"),
+                  },
+                ],
+              }
+            : {}),
           prompt: "Which day?",
           response: "Wednesday.",
           transcript: [],
@@ -375,6 +389,7 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
         expect(result).toMatchObject({
           status: "preview",
           turns: 1,
+          ...(choose ? { attachmentReview: [{ turn: 1, name: "agenda.txt", bytes: 6 }] } : {}),
           work: { project: { projectId: target.projectId, name: "Design" } },
         });
         if (result.status !== "preview") throw new Error("Expected Work preview");
@@ -383,7 +398,7 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
           ...(choose ? { projectChoice } : {}),
           kind: "confirm",
           review: result.review,
-          continueWork: true,
+          ...(!choose ? { continueWork: true as const } : {}),
         } as const;
         expect(await run({ ...command, continueChat: true })).toMatchObject({ status: "refused" });
         let phoneRequestId: string | undefined;
@@ -501,10 +516,32 @@ async function moveWork(loseReceipt: boolean, choose = false, requirePhone = fal
         expect(target.turns).toEqual([]);
         const history = target.options.work.history;
         expect(history.peek(moved.id)?.text).toContain("Wednesday.");
+        if (choose) {
+          expect(history.peek(moved.id)?.text).not.toContain("Agenda");
+          const file = { kind: "read-attachment", threadId: moved.id, index: 0 } as const;
+          const fetch = (index: number, allowed = true) =>
+            receiver().command({ ...file, index }, actor, () => allowed, target.windowId);
+          expect(await fetch(0, false)).toMatchObject({ status: "refused" });
+          expect(await fetch(1)).toMatchObject({ status: "refused" });
+          expect(await fetch(0)).toEqual({
+            status: "attachment",
+            file: { name: "agenda.txt", mediaType: "text/plain", text: "Agenda" },
+          });
+        }
         history.consume(moved.id);
         expect(history.peek(moved.id)).toBeUndefined();
         expect(history.entries(moved.id)).toEqual([
-          { role: "user", text: "Which day?" },
+          {
+            role: "user",
+            text: "Which day?",
+            ...(choose
+              ? {
+                  attachments: [
+                    { name: "agenda.txt", mediaType: "text/plain", index: 0, bytes: 6 },
+                  ],
+                }
+              : {}),
+          },
           { role: "assistant", text: "Wednesday." },
         ]);
       }),

@@ -212,6 +212,11 @@ export const PersonalMoveCommand = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("inspect"), ...source }),
   Schema.Struct({
+    kind: Schema.Literal("read-attachment"),
+    ...source,
+    index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("preview"),
     askPhone: Schema.optional(moveDigest),
     ...source,
@@ -282,7 +287,20 @@ const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
 const priorConversation = {
   history: Schema.optional(
     Schema.Array(
-      Schema.Struct({ role: Schema.Literals(["user", "assistant"]), text: Schema.String }),
+      Schema.Struct({
+        role: Schema.Literals(["user", "assistant"]),
+        text: Schema.String,
+        attachments: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+              name: bounded(255),
+              mediaType: AnyAttachmentMediaType,
+              bytes: Schema.Int.check(Schema.isGreaterThan(0)),
+            }),
+          ),
+        ),
+      }),
     ),
   ),
 };
@@ -294,7 +312,26 @@ const firstMessage = Schema.Struct({
   expectedVersion: Schema.Int.check(Schema.isGreaterThan(0)),
   submissionId: GuidString,
 });
+// Small preparations retain the original envelope. Larger ones use independent
+// signed requests with room for base64 and the reviewed move metadata.
+export const PERSONAL_MOVE_INLINE_BYTES = 4_000_000;
+export const PERSONAL_MOVE_PART_BYTES = 2 * 1024 * 1024;
+export const PERSONAL_MOVE_CONTENT_BYTES = 64 * 1024 * 1024;
+const attachmentMetadata = {
+  name: bounded(255),
+  mediaType: AnyAttachmentMediaType,
+};
+const attachmentBody = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES),
+);
+const movedAttachment = Schema.Union([
+  Schema.Struct({ ...attachmentMetadata, text: attachmentBody }),
+  Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
+]);
+export type MovedAttachment = typeof movedAttachment.Type;
 export const PersonalMoveResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("attachment"), file: movedAttachment }),
   Schema.Struct({
     status: Schema.Literal("handover-review"),
     ...handoverDraft,
@@ -418,11 +455,6 @@ export const decodePersonalMoveResult = Schema.decodeUnknownSync(
 );
 
 const messageText = Schema.String.check(Schema.isMaxLength(1_000_000));
-// Small preparations retain the original envelope. Larger ones use independent
-// signed requests with room for base64 and the reviewed move metadata.
-export const PERSONAL_MOVE_INLINE_BYTES = 4_000_000;
-export const PERSONAL_MOVE_PART_BYTES = 2 * 1024 * 1024;
-export const PERSONAL_MOVE_CONTENT_BYTES = 64 * 1024 * 1024;
 // An absent layer inherits the previous one. Null removes the file at this layer.
 const fileLayer = Schema.optional(
   Schema.NullOr(Schema.String.check(Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES))),
@@ -439,19 +471,6 @@ const movedCommit = Schema.Struct({
   files: Schema.Array(movedFile),
 });
 export type MovedCommit = typeof movedCommit.Type;
-const attachmentMetadata = {
-  name: bounded(255),
-  mediaType: AnyAttachmentMediaType,
-};
-const attachmentBody = Schema.String.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(PERSONAL_MOVE_CONTENT_BYTES),
-);
-const movedAttachment = Schema.Union([
-  Schema.Struct({ ...attachmentMetadata, text: attachmentBody }),
-  Schema.Struct({ ...attachmentMetadata, imageBase64: attachmentBody }),
-]);
-export type MovedAttachment = typeof movedAttachment.Type;
 export const MovedConversation = Schema.Struct({
   attachments: Schema.optional(Schema.Array(movedAttachment).check(Schema.isMinLength(1))),
   commits: Schema.optional(Schema.Array(movedCommit).check(Schema.isMinLength(1))),

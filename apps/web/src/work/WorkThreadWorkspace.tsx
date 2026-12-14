@@ -3752,7 +3752,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
               lead={
                 <>
-                  <PersonalMoveHistory history={props.transfer?.history} />
+                  <PersonalMoveHistory transfer={props.transfer} />
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
                     {...(props.terminalSessionClient === undefined

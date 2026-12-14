@@ -2,6 +2,7 @@ import {
   AddRepositoryToComputerContext,
   type OpenRepositoryBootstrap,
 } from "../../projects/addRepositoryToComputerContext";
+import { PersonalMoveHistory } from "./PersonalMoveHistory";
 import { usePersonalMove } from "./usePersonalMove";
 import type { MovedThreadReference } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
@@ -251,6 +252,43 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
   }
 });
 
+it("reads a moved file only after opening its message attachment", async () => {
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const request = JSON.parse(String(init?.body));
+    if (request.kind === "inspect")
+      return Response.json({
+        status: "available",
+        computers: [],
+        history: [
+          {
+            role: "user",
+            text: "Check dates",
+            attachments: [{ name: "agenda.txt", index: 0, mediaType: "text/plain", bytes: 6 }],
+          },
+        ],
+      });
+    expect(request).toEqual({ kind: "read-attachment", threadId: THREAD.threadId, index: 0 });
+    return Response.json({
+      status: "attachment",
+      file: { name: "agenda.txt", mediaType: "text/plain", text: "Agenda" },
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  function History() {
+    const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
+    return <PersonalMoveHistory transfer={transfer} />;
+  }
+  try {
+    render(<History />);
+    await userEvent.click(await screen.findByText(/Earlier conversation/));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: /agenda.txt/i }));
+    expect(await screen.findByText("Agenda")).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it.each(["chat", "code", "work"] as const)(
   "reviews the %s destination before moving and offers only retry after release",
   async (mode) => {
@@ -405,6 +443,7 @@ it("reviews every commit and its files before moving even when the working tree 
       thread={THREAD}
       threadTitle="Release notes"
       transfer={{
+        readAttachment: vi.fn(),
         busy: false,
         uncertain: false,
         notice: undefined,
@@ -461,6 +500,7 @@ it("offers setup only on a direct pairing and asks for a fresh preview after add
         thread={THREAD}
         threadTitle="Notes"
         transfer={{
+          readAttachment: vi.fn(),
           busy: false,
           uncertain: false,
           notice: undefined,
@@ -621,6 +661,7 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
         thread={{ ...THREAD, mode: "chat" }}
         threadTitle="Release notes"
         transfer={{
+          readAttachment: vi.fn(),
           result: {
             status: "complete",
             name: "Devbox",

@@ -25,7 +25,7 @@ writable throughout setup.
 
 To avoid competing writers or lost context, refuse active work, waiting
 approvals, live thread terminals, debug sessions, provider tasks, pending
-saves, missing evidence, attachments,
+saves, missing evidence, unsupported attachments,
 artifacts, unsupported edits, detached heads, unresolved matches
 and stale reviews. A Project conversation, coordinator, worker, profile,
 fork, alternate folder or linked checkout also stays here because a new
@@ -34,6 +34,9 @@ apply with Strict off. The source rechecks its branch and conversation
 before release. The destination validates managed creation before accepting
 the text and rechecks the Project before activation. A shared Project
 terminal stays on the source and is disclosed in the move review.
+[Sent files](thread-lifecycle.md#moving-a-personal-work-conversation)
+belong to messages. Restoring the checkout never writes these files into
+the repository.
 
 Preflight reads Git metadata, the index, commit and working status locally
 without fetching, invoking checkout filters or refreshing the index. It blocks

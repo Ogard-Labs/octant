@@ -41,6 +41,7 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
 import { gitHandovers } from "./gitHandovers";
+import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 export function managedMoveCommand(
@@ -190,15 +191,15 @@ export async function inspectMovedCodeTurn(
       local.checkout.head !== expected.head
     )
       return;
-    const turns = personalMoveHistory(persistence).read(thread.id, true);
-    if (!turns) return;
+    const previous = personalMoveHistory(persistence).read(thread.id, true);
+    if (!previous) return;
     const commits =
       expected.commits && (await readMoveCommits(root, expected.commits.base, expected.head));
     if (expected.commits && commits?.length !== expected.commits.count) return;
     const conversation = decodeMovedConversation({
       ...(commits ? { commits } : {}),
+      ...previous,
       title: thread.title,
-      turns,
       ...(local.files ? { files: local.files } : {}),
     });
     if (createHash("sha256").update(JSON.stringify(conversation)).digest("hex") !== move.digest)
@@ -212,7 +213,7 @@ export async function inspectMovedCodeTurn(
 export function personalCodeMoves(options: {
   readonly persistence: PersistenceService;
   readonly service: CodeService;
-  readonly exporter: Pick<ThreadExportService, "exportThread">;
+  readonly exporter: Pick<ThreadExportService, "codeForMove">;
   readonly busy: (id: string) => boolean;
 }) {
   const { persistence, service, busy } = options;
@@ -376,10 +377,10 @@ export function personalCodeMoves(options: {
       if (!root) return { error: "Choose a Code thread with its own available checkout." } as const;
       const local = await cleanMoveCheckout(root, undefined, selection);
       if ("reason" in local) return { error: movePreflightMessage(local.reason) } as const;
-      const exported = await options.exporter.exportThread(windowId, "local-window", {
-        mode: "code",
-        threadId: id,
-      });
+      const { exported, turns: localTurns } = await options.exporter.codeForMove(
+        windowId,
+        source.id,
+      );
       if (
         exported.kind !== "exported" ||
         exported.bundle.evidence.artifacts.length ||
@@ -391,13 +392,33 @@ export function personalCodeMoves(options: {
           error: "The complete text history of this Code thread could not be moved.",
         } as const;
       const entries = exported.bundle.transcript.entries;
-      const turns = [...(history.read(id) ?? [])];
+      if (
+        localTurns.length * 2 !== entries.length ||
+        localTurns.some(
+          (turn) =>
+            turn.status !== "completed" || turn.steeredMessages?.length || turn.describedImages,
+        )
+      )
+        return { error: "Only completed, portable Code turns can move." } as const;
+      const previous = history.read(id);
+      const turns = [...(previous?.turns ?? [])];
+      const files = await moveAttachments(
+        localTurns.map((t) => t.attachments),
+        (f) => f.attachmentId,
+        async (metadata) => ({
+          metadata,
+          bytes: await service.readAttachment(windowId, source.id, metadata),
+        }),
+        previous?.attachments,
+      );
+      if (files.error !== undefined) return { error: files.error } as const;
       for (let index = 0; index < entries.length; index += 2) {
         const user = entries[index];
         const answer = entries[index + 1];
         if (user?.role !== "user" || answer?.role !== "assistant")
           return { error: "Only completed Code conversations can move." } as const;
         turns.push({
+          ...files.forTurn(index / 2),
           userText: user.text,
           createdAt: user.occurredAt,
           attempts: [
@@ -432,6 +453,7 @@ export function personalCodeMoves(options: {
           ...(commits ? { commits } : {}),
           title: source.title,
           turns,
+          ...files.content,
           ...(local.files ? { files: local.files } : {}),
         }),
       };

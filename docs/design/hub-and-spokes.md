@@ -2637,13 +2637,18 @@ with Strict off. Show when a Project terminal or development server stays
 on the source. A change in that warning before release needs a new review.
 No terminal details or process state travel to the destination.
 
-For [Chat with files](thread-lifecycle.md#moving-a-personal-chat),
+For [Chat](thread-lifecycle.md#moving-a-personal-chat),
+[Work and Code](thread-lifecycle.md#moving-a-personal-work-conversation) with files,
 the readiness request checks support for text files and, separately, images.
 A destination that accepts only text cannot receive an image move.
 Names and contents stay local until confirmation. The receiving computer
 checks text, image type, metadata removal, file sizes and turn references
 before acknowledging preparation.
-Work and Code cannot receive Chat attachments.
+A sent attachment stays in its original mode. The receiving host keeps
+Work and Code attachments with the conversation after checkout restoration.
+An inspection lists file names, media types, sizes and indices. A local
+owner window can request one indexed file from that thread after a fresh
+access check. No attachment location or source identifier travels.
 
 Up to 4,000,000 encoded bytes travel in a single preparation. Larger
 conversations and reviewed text changes use signed, ordered 2 MiB parts on the

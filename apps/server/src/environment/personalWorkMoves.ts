@@ -25,6 +25,8 @@ import type { ThreadExportService } from "../threadExportService";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { WorkThreadService } from "../work/workThreadService";
 import { shareableProjectName } from "./movePreflight";
+import type { WorkTurnService } from "../work/workTurnService";
+import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -61,10 +63,10 @@ function compatible(project: WorkProject) {
   );
 }
 
-function textOnly(turn: WorkTurnState) {
+function portableTurn(turn: WorkTurnState) {
   return (
     turn.status === "completed" &&
-    !turn.attachments?.length &&
+    !turn.attachments?.some((file) => file.source) &&
     !turn.describedImages &&
     !turn.wroteFiles?.paths.length &&
     !turn.wroteFiles?.truncated &&
@@ -112,6 +114,7 @@ export function personalWorkMoves(options: {
     readonly listForThread: (id: WorkThreadId) => ReadonlyArray<WorkTurnState>;
   };
   readonly exporter: Pick<ThreadExportService, "exportThread">;
+  readonly readAttachment: WorkTurnService["readAttachment"];
   readonly busy: (id: WorkThreadId) => boolean;
 }) {
   const { persistence, projection, turnProjection, service, busy } = options;
@@ -159,7 +162,7 @@ export function personalWorkMoves(options: {
         aggregateId: id,
       }) &&
       service.idleForMove(threadId) &&
-      turnProjection.listForThread(threadId).every(textOnly)
+      turnProjection.listForThread(threadId).every(portableTurn)
     );
   }
   return {
@@ -231,7 +234,7 @@ export function personalWorkMoves(options: {
       )
         return {
           error:
-            "Move only idle text conversations without file changes, attachments or ongoing work.",
+            "Finish outstanding work before moving a conversation without Project file changes.",
         } as const;
       const project = persistence.readProject(source.projectId);
       if (
@@ -261,7 +264,18 @@ export function personalWorkMoves(options: {
         return {
           error: "This Work conversation includes other content or changed during review.",
         } as const;
-      const turns = [...(history.read(id) ?? [])];
+      const previous = history.read(id);
+      const turns = [...(previous?.turns ?? [])];
+      const files = await moveAttachments(
+        localTurns.map((t) => t.attachments),
+        (f) => f.attachmentId,
+        async (metadata) => ({
+          metadata,
+          bytes: await options.readAttachment(windowId, threadId, metadata),
+        }),
+        previous?.attachments,
+      );
+      if (files.error !== undefined) return { error: files.error } as const;
       for (const [index, turn] of localTurns.entries()) {
         const user = exported.bundle.transcript.entries[index * 2];
         const assistant = exported.bundle.transcript.entries[index * 2 + 1];
@@ -279,6 +293,7 @@ export function personalWorkMoves(options: {
         )
           return { error: "Only complete, portable Work conversations can move." } as const;
         turns.push({
+          ...files.forTurn(index),
           userText: user.text,
           createdAt: turn.acceptedAt,
           attempts: [
@@ -293,7 +308,7 @@ export function personalWorkMoves(options: {
       }
       return {
         revision: source.version,
-        conversation: decodeMovedConversation({ title: source.title, turns }),
+        conversation: decodeMovedConversation({ title: source.title, turns, ...files.content }),
         work: {
           nameDigest: digest(project.name),
           bindingDigest: digest(

@@ -161,6 +161,25 @@ export function usePersonalMove(
         : undefined;
   return {
     ...(state.history ? { history: state.history } : {}),
+    async readAttachment(index: number) {
+      const { requestPersonalMove } =
+        await import("@octant/client-runtime/thread-move-request-client");
+      const result = await requestPersonalMove(
+        { baseUrl, windowCapability, fetch: globalThis.fetch },
+        { kind: "read-attachment", threadId, index },
+        new AbortController().signal,
+      );
+      if (result?.status !== "attachment") throw new Error("This attachment is unavailable.");
+      const { file } = result;
+      return new Blob(
+        [
+          "text" in file
+            ? file.text
+            : Uint8Array.from(atob(file.imageBase64), (c) => c.charCodeAt(0)),
+        ],
+        { type: file.mediaType },
+      );
+    },
     ...(state.handover ? { handover: state.handover } : {}),
     result,
     run,

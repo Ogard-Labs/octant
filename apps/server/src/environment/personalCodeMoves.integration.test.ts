@@ -100,7 +100,7 @@ const evidence = (text: string) => ({
 });
 
 // Only the two content blobs and their completed provider turn are synthetic.
-function transcript(service: CodeService) {
+function transcript(service: CodeService, file = false) {
   const user = evidence(prompt);
   const assistant = evidence(answer);
   return new ThreadExportService({
@@ -128,6 +128,19 @@ function transcript(service: CodeService) {
               sessionId: randomUUID(),
               providerInstanceId: thread.providerInstanceId,
               modelId: thread.modelId,
+              ...(file
+                ? {
+                    attachments: [
+                      {
+                        attachmentId: randomUUID(),
+                        displayName: "sketch.md",
+                        mediaType: "text/markdown",
+                        byteLength: 5,
+                        digest: createHash("sha256").update("Draft").digest("hex"),
+                      },
+                    ],
+                  }
+                : {}),
               prompt: user,
               assistant: [assistant],
               status: "completed",
@@ -286,7 +299,7 @@ async function host(
     code: personalCodeMoves({
       persistence,
       service,
-      exporter: transcript(service),
+      exporter: transcript(service, file),
       busy: () => false,
     }),
     chat: {

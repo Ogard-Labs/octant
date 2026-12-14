@@ -1,18 +1,32 @@
 import "../../styles/thread-move-computer.css";
+import { AttachmentStrip } from "../../composer/AttachmentStrip";
 import type { PersonalMoveControl } from "./usePersonalMove";
 
 export function PersonalMoveHistory({
-  history,
+  transfer,
 }: {
-  readonly history: PersonalMoveControl["history"];
+  readonly transfer: PersonalMoveControl | undefined;
 }) {
-  return history?.length ? (
+  return transfer?.history?.length ? (
     <details className="personal-move-history">
       <summary>Earlier conversation on another computer</summary>
-      {history.map((entry, index) => (
+      {transfer.history.map((entry, index) => (
         <section key={index}>
           <strong>{entry.role === "user" ? "You" : "Assistant"}</strong>
           <p>{entry.text}</p>
+          {entry.attachments?.length ? (
+            <AttachmentStrip
+              label="Moved attachments"
+              placement="message"
+              attachments={entry.attachments.map(({ index, name, mediaType, bytes }) => ({
+                id: String(index),
+                name,
+                mediaType,
+                bytes,
+                read: () => transfer.readAttachment(index),
+              }))}
+            />
+          ) : null}
         </section>
       ))}
     </details>

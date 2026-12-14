@@ -2159,6 +2159,8 @@ export function wireRemote(deps: RemoteDependencies) {
       service: workThreadService,
       projection: workThreadProjection,
       turnProjection: deps.workTurnProjection,
+      readAttachment: (windowId, threadId, file) =>
+        workTurnService.readAttachment(windowId, threadId, file),
       exporter: threadExportService,
       busy: (id) =>
         deps.liveTurns.read(id) !== undefined ||

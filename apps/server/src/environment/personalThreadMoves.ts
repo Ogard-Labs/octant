@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
-  isNativeImageAttachment,
   MAX_CHAT_TURN_ATTACHMENTS,
   decodeChatAttachmentId,
   decodeEventActor,
@@ -20,7 +19,6 @@ import {
   type MovedThreadReference,
   type MoveSuggestion,
   type MovedConversation,
-  type MovedAttachment,
   type MoveCheckout,
   type MoveWorkSource,
   type PersonalMove,
@@ -30,12 +28,7 @@ import {
   type PersonalMoveRequest,
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
-import { isBootstrapSensitiveIgnoredPath } from "@octant/domain/repository-bootstrap-policy";
-import { removeImageMetadata } from "../attachments/imageMetadataRemoval";
-import {
-  MAX_CHAT_ATTACHMENT_BYTES,
-  sanitizeChatAttachmentDisplayName,
-} from "../chat/chatAttachmentStore";
+import { attachmentBytes, transferableAttachment, moveAttachments } from "./moveAttachments";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import type { ChatService } from "../chat/chatService";
 import {
@@ -149,40 +142,6 @@ const reviewOf = ({
         : []),
     ]),
   );
-
-function attachmentBytes(file: MovedAttachment) {
-  return "text" in file ? Buffer.from(file.text) : Buffer.from(file.imageBase64, "base64");
-}
-
-function transferableAttachment(file: MovedAttachment) {
-  const { name, mediaType } = file;
-  if (
-    !portableText(name) ||
-    isBootstrapSensitiveIgnoredPath(name) ||
-    sanitizeChatAttachmentDisplayName(name) !== name
-  )
-    return false;
-  if ("imageBase64" in file) {
-    if (file.imageBase64.length > 4 * Math.ceil(MAX_CHAT_ATTACHMENT_BYTES / 3)) return false;
-    const bytes = attachmentBytes(file);
-    if (bytes.length > MAX_CHAT_ATTACHMENT_BYTES || bytes.toString("base64") !== file.imageBase64)
-      return false;
-    // A peer can prepare only a copy that already passed the same metadata policy.
-    const clean = removeImageMetadata(bytes, mediaType, { verifyPng: true });
-    return clean.status === "stripped" && bytes.equals(clean.bytes);
-  }
-  const { text } = file;
-  return (
-    (mediaType.startsWith("text/") ||
-      mediaType === "application/json" ||
-      mediaType === "application/xml" ||
-      mediaType === "application/yaml") &&
-    !text.includes("\0") &&
-    Buffer.byteLength(text) <= MAX_CHAT_ATTACHMENT_BYTES &&
-    Buffer.from(text).toString("utf8") === text &&
-    portableText(text)
-  );
-}
 
 // Check each text independently. JSON escaping must not hide a key or local path.
 function portable(value: MovedConversation) {
@@ -434,67 +393,18 @@ export class PersonalThreadMoves {
       return {
         error: "This Chat has a text-only continuation. Its earlier attachments must stay here.",
       } as const;
-    const attachments: MovedAttachment[] = [];
-    const indexes = new Map<string, number>();
-    const byTurn = new Map<string, readonly number[]>();
-    let remaining = PERSONAL_MOVE_CONTENT_BYTES;
-    for (const turn of turns) {
-      if (!turn.attachmentIds.length) continue;
-      const selected: number[] = [];
-      try {
-        for (const id of turn.attachmentIds) {
-          const prior = indexes.get(id);
-          if (prior !== undefined) {
-            selected.push(prior);
-            continue;
-          }
-          const { metadata, bytes } = await chat.readAttachmentWithMetadata(thread.id, id);
-          remaining -= bytes.byteLength;
-          if (remaining < 0)
-            return {
-              error: "The attachments exceed the 64 MiB move limit. This Chat stays here.",
-            } as const;
-          const { displayName: name, mediaType } = metadata;
-          let attachment: MovedAttachment;
-          if (isNativeImageAttachment(mediaType)) {
-            const image = removeImageMetadata(bytes, mediaType, { verifyPng: true });
-            if (image.status !== "stripped")
-              return {
-                error:
-                  "An image could not be verified and cleaned of camera metadata. This Chat stays here.",
-              } as const;
-            attachment = {
-              name,
-              mediaType,
-              imageBase64: Buffer.from(image.bytes).toString("base64"),
-            };
-          } else {
-            const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-            attachment = { name, mediaType, text };
-            if (!transferableAttachment(attachment))
-              return {
-                error:
-                  "Only ordinary UTF-8 text and supported images can move. Check for sensitive text and private paths. This Chat stays here.",
-              } as const;
-          }
-          selected.push(attachments.length);
-          indexes.set(id, attachments.length);
-          attachments.push(attachment);
-        }
-      } catch {
-        return {
-          error:
-            "An attachment is unavailable or cannot be read as UTF-8 text or a supported image. This Chat stays here.",
-        } as const;
-      }
-      byTurn.set(turn.id, selected);
-    }
+    const files = await moveAttachments(
+      turns.map((t) => t.attachmentIds),
+      (id) => id,
+      (id) => chat.readAttachmentWithMetadata(thread.id, id),
+    );
+    if (files.error !== undefined) return { error: files.error } as const;
     const text = new Map(view.contents.map((c) => [c.contentId, c.body]));
     const conversation = decodeMovedConversation({
       title: thread.title,
-      ...(attachments.length ? { attachments } : {}),
-      turns: turns.map((t) => ({
-        ...(byTurn.has(t.id) ? { attachmentIndexes: byTurn.get(t.id) } : {}),
+      ...files.content,
+      turns: turns.map((t, index) => ({
+        ...files.forTurn(index),
         userText: text.get(t.userMessageRef.contentId),
         createdAt: t.createdAt,
         attempts: t.attempts.map((a) => ({
@@ -674,6 +584,10 @@ export class PersonalThreadMoves {
         await projectMode.authorized(threadId, windowId);
         if (!current()) return unavailable;
       } else this.#options.chat.read(decodeChatThreadId(threadId));
+      if (command.kind === "read-attachment") {
+        const file = projectMode?.history.read(threadId)?.attachments?.[command.index];
+        return file && current() ? { status: "attachment", file } : unavailable;
+      }
       admitted = true;
       let head = this.#out(threadId);
       if (command.kind === "inspect" || head?.record.phase === "complete") {
@@ -788,6 +702,10 @@ export class PersonalThreadMoves {
               !authorized() ||
               updated.revision !== snapshot.revision ||
               updated.checkout?.head !== snapshot.checkout.head ||
+              JSON.stringify(updated.conversation.attachments) !==
+                JSON.stringify(initial.conversation.attachments) ||
+              JSON.stringify(updated.conversation.turns) !==
+                JSON.stringify(initial.conversation.turns) ||
               !updated.checkout.commits
             )
               return unavailable;
@@ -837,11 +755,11 @@ export class PersonalThreadMoves {
           return refuse(movePreflightMessage(peer.reason, true, snapshot.upstream));
         if (withImages && (peer?.status !== "ready" || !peer.canReceiveImages))
           return refuse(
-            "The destination couldn’t confirm support for images. Check its connection and version. This Chat stays here.",
+            "The destination couldn’t confirm support for images. Check its connection and version. This thread stays here.",
           );
         if (attachmentReview.length && (peer?.status !== "ready" || !peer.canReceiveAttachments))
           return refuse(
-            "The destination couldn’t confirm attachment support. Check its connection and version. This Chat stays here.",
+            "The destination couldn’t confirm attachment support. Check its connection and version. This thread stays here.",
           );
         if (withUntracked && (peer?.status !== "ready" || !peer.canReceiveUntracked))
           return refuse(
@@ -907,7 +825,11 @@ export class PersonalThreadMoves {
                 ]),
               )
             : reviewOf(selection);
-        const canContinueCode = snapshot.checkout && peer.project?.versions && peer.canContinueCode;
+        const canContinueCode =
+          !attachmentReview.length &&
+          snapshot.checkout &&
+          peer.project?.versions &&
+          peer.canContinueCode;
         const tracked = conversation.files?.filter((file) => !file.untracked);
         let phoneRequestId: string | undefined;
         if (peer.phoneRequired) {
@@ -987,7 +909,11 @@ export class PersonalThreadMoves {
         if (command.continueCode && !canContinueCode) return unavailable;
         if (command.continueChat && (snapshot.checkout || snapshot.work || attachmentReview.length))
           return unavailable;
-        if (command.continueWork && (!snapshot.work || snapshot.checkout)) return unavailable;
+        if (
+          command.continueWork &&
+          (!snapshot.work || snapshot.checkout || attachmentReview.length)
+        )
+          return unavailable;
         if (review !== command.review || !this.#stillIdle(threadId, revision))
           return refuse("The conversation or destination changed. Review the move again.");
         const move = {
@@ -1177,7 +1103,6 @@ export class PersonalThreadMoves {
       if (request.kind === "check") {
         const receiveVersion = this.#options.permissionVersion(sender);
         if (request.work && request.checkout) return denied;
-        if (request.withAttachments && (request.work || request.checkout)) return denied;
         if (request.withImages && !request.withAttachments) return denied;
         if (request.findBase && (!request.checkout || request.checkout.commits)) return denied;
         if (request.withUntracked && !request.withFiles) return denied;
@@ -1229,6 +1154,8 @@ export class PersonalThreadMoves {
           ...(phoneRequired ? { phoneRequired: true as const } : {}),
           receiveVersion,
           ...target,
+          ...(request.withAttachments ? { canReceiveAttachments: true as const } : {}),
+          ...(request.withImages ? { canReceiveImages: true as const } : {}),
           ...(request.withUntracked ? { canReceiveUntracked: true as const } : {}),
         };
       }
@@ -1363,7 +1290,7 @@ export class PersonalThreadMoves {
       if (request.kind === "prepare") {
         const body = JSON.stringify(request.conversation);
         if (digest(body) !== move.digest || !portable(request.conversation)) return denied;
-        if ((move.code || move.work) && request.conversation.attachments) return denied;
+        if (move.continueCode && request.conversation.attachments) return denied;
         if (
           (request.conversation.files ||
             request.conversation.commits ||
@@ -1417,7 +1344,11 @@ export class PersonalThreadMoves {
           if (projectMode && (conversation.files || conversation.commits)) {
             // Only the checkout owns file content after activation. Keep it
             // out of the transcript and the next provider's context.
-            const body = JSON.stringify({ title: conversation.title, turns: conversation.turns });
+            const body = JSON.stringify({
+              attachments: conversation.attachments,
+              title: conversation.title,
+              turns: conversation.turns,
+            });
             const contentId = randomUUID();
             const sum = digest(body);
             writeChatContent(connection, {

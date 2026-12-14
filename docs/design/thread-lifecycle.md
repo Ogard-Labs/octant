@@ -226,10 +226,19 @@ model and access before confirmation. A changed binding or Project requires
 a new review before transfer.
 
 The host checks both roots, the original window's Project access and the
-destination's provider policy. Pending work, file edits, tools, attachments,
+destination's provider policy. Pending work, Project file edits, tools,
 artifacts and unsupported history block the move even with Strict off to
-prevent loss of work or disclosure of private material. Only the conversation
-text moves. No files, source approvals or provider sessions move with it.
+prevent loss of work or disclosure of private material. Project files,
+source approvals and provider sessions stay on the source.
+
+Work and Code copy eligible attachments with completed messages under the
+[same file checks as Chat](#moving-a-personal-chat). A move with files
+attached to messages always pauses. The receiving window lists each file
+beside its message, reads its bytes on demand under current local Project
+access, and keeps the file with that message on a subsequent move.
+The bounded provider context contains conversation text only. Attach a
+file again to share it with the destination model.
+
 Strict starts on at the destination. Plan stays Plan and all other levels
 start at Ask first. The destination waits for the person's next message,
 which includes up to 12,000 characters of recent conversation as outside

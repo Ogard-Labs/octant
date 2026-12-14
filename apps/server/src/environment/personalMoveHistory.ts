@@ -47,15 +47,37 @@ export function personalMoveHistory({
       createHash("sha256").update(staged.body).digest("hex") !== payload.digest
     )
       throw new Error("Missing moved conversation.");
-    return decodeMovedConversation(JSON.parse(staged.body)).turns;
+    return decodeMovedConversation(JSON.parse(staged.body));
   };
-  const entries = (threadId: string, undelivered = false) =>
-    read(threadId, undelivered)?.flatMap((t) => [
-      { role: "user" as const, text: t.userText },
+  const entries = (threadId: string, undelivered = false) => {
+    const history = read(threadId, undelivered);
+    return history?.turns.flatMap((t) => [
+      {
+        role: "user" as const,
+        text: t.userText,
+        ...(t.attachmentIndexes
+          ? {
+              attachments: t.attachmentIndexes.map((index) => {
+                const file = history.attachments?.[index];
+                if (!file) throw new Error("Missing moved attachment.");
+                return {
+                  index,
+                  name: file.name,
+                  mediaType: file.mediaType,
+                  bytes:
+                    "text" in file
+                      ? Buffer.byteLength(file.text)
+                      : Buffer.byteLength(file.imageBase64, "base64"),
+                };
+              }),
+            }
+          : {}),
+      },
       ...t.attempts.flatMap((a) =>
         a.responses.map((text) => ({ role: "assistant" as const, text })),
       ),
     ]);
+  };
   return {
     read,
     record,
